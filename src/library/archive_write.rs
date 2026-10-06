@@ -213,6 +213,48 @@ pub fn quit_schedules_archive() -> bool {
     false
 }
 
+/// A pack already running keeps the auto-update queued.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BusyAuto {
+    Run,
+    Rearm,
+}
+
+/// Busy does not drop the due repository.
+#[must_use]
+pub fn auto_when_busy(busy: bool) -> BusyAuto {
+    if busy {
+        BusyAuto::Rearm
+    } else {
+        BusyAuto::Run
+    }
+}
+
+/// Put `repo` back on the push map. The previous deadline is replaced by a fresh one.
+pub fn rearm_push_due(
+    pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
+    repo: &std::path::Path,
+    now: std::time::Instant,
+) -> bool {
+    if auto_when_busy(true) == BusyAuto::Rearm {
+        pending.insert(repo.to_path_buf(), now);
+    }
+    pending.contains_key(repo)
+}
+
+/// Turning the switch on drops every pending deadline.
+pub fn clear_pending_if_stopped(
+    stopped: bool,
+    pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
+) -> bool {
+    if stopped {
+        pending.clear();
+        true
+    } else {
+        false
+    }
+}
+
 /// Record a push. The same repository replaces its deadline. Another repository keeps its own.
 pub fn note_push_archive(
     pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
@@ -521,6 +563,35 @@ mod tests {
             true,
             ArchiveFreshness::NotArchived
         ));
+    }
+
+    #[test]
+    fn busy_rearms_instead_of_dropping_the_due_repo() {
+        use std::collections::BTreeMap;
+        use std::path::PathBuf;
+        use std::time::Instant;
+        assert_eq!(auto_when_busy(true), BusyAuto::Rearm);
+        assert_eq!(auto_when_busy(false), BusyAuto::Run);
+        let now = Instant::now();
+        let mut pending = BTreeMap::new();
+        let repo = PathBuf::from("demo");
+        note_push_archive(&mut pending, &repo, now);
+        assert!(rearm_push_due(&mut pending, &repo, now));
+        assert_eq!(pending.len(), 1);
+        assert!(pending.contains_key(&repo));
+    }
+
+    #[test]
+    fn toggle_on_clears_pending_auto_updates() {
+        use std::collections::BTreeMap;
+        use std::path::PathBuf;
+        use std::time::Instant;
+        let mut pending = BTreeMap::new();
+        note_push_archive(&mut pending, &PathBuf::from("demo"), Instant::now());
+        assert!(!clear_pending_if_stopped(false, &mut pending));
+        assert_eq!(pending.len(), 1);
+        assert!(clear_pending_if_stopped(true, &mut pending));
+        assert!(pending.is_empty());
     }
 
     #[test]

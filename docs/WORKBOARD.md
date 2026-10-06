@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.308.0"
+version: "1.309.0"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-06"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | B10 (Delete redesign). Phase 6 **not** finished; do not `git mv` the annex yet |
+| **Next** | B11 (Restore redesign). Phase 6 **not** finished; do not `git mv` the annex yet |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -62,7 +62,7 @@ last_updated: "2026-10-06"
 | B7 | `done` | `.git-mgr/archive.json`, freshness badges, state-driven Archive labels. `e7eeb21` |
 | B8 | `done` | Commit-first close gate, unpushed notice, Update Archive rewrite. `157771c` |
 | B9 | `done` | Stop automatic archive updates, off by default. Push 10 s, idle 2 min, close still updates. `42f2c4a` |
-| B10 | `open` | **Proposed:** Delete redesign — other-copy checks; type name if last copy; always trash |
+| B10 | `done` | Delete checks other copies. Last copy types the name. Always trash. Busy auto-update retries. SHA after the feature commit |
 | B11 | `open` | **Proposed:** Restore only when no active match; origin/upstream; relink |
 | B12 | `open` | **Proposed:** Clone & Archive via temp clone |
 | B13 | `open` | **Proposed:** Final L4 / Phase 6 close-out; then `git mv` annex |
@@ -70,6 +70,7 @@ last_updated: "2026-10-06"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-06 **B10 delete.** Delete Archive checks other copies. The last copy asks for the repository name. The zip goes to the trash. A busy auto-update waits and retries. SHA after the feature commit.
 - 2026-10-06 **B9 automatic archives.** Preferences **Stop automatic archive updates** is off by default. An existing zip rewrites 10 seconds after a push, and after two quiet minutes when it is out of date. Quit does not write. `42f2c4a`.
 - 2026-10-06 **B8 close gate.** Close Repository and Archive & Close require a committed tree. Update Archive rewrites and stays open. Unpushed commits are a toast. `157771c`.
 - 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. `e7eeb21`.
@@ -84,7 +85,6 @@ last_updated: "2026-10-06"
 - 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending. `6dac562`.
 - 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
 - 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing. `558b864`.
-- 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
 
 ---
 

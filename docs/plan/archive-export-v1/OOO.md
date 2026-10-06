@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.10"
+version: "1.0.11"
 status: active
 audience:
   - ai-agents
@@ -303,7 +303,7 @@ B13 Docs / L4 / Phase 6 close-out → archive annex
 | **B7** | Manifest + freshness | **done** | After B6.1 | `archive.json`, badges, state labels |
 | **B8** | Dirty warning / Close gate | **done** | After B7 | Replace dirty warning; committed-tree Close |
 | **B9** | Auto-update + prefs | **done** | After B8 | Toggle OFF by default; push/idle/Close triggers |
-| **B10** | Delete redesign | **open** (**proposed**) | After B9 | Other-copy checks; always trash |
+| **B10** | Delete redesign | **done** | After B9 | Other-copy checks; always trash |
 | **B11** | Restore redesign | **open** (**proposed**) | After B10 | No-active-match only; origin/upstream |
 | **B12** | Clone & Archive | **open** (**proposed**) | After B11 | Temp clone for uncloned |
 | **B13** | Docs / close-out | **open** (**proposed**) | After B12 | L4; then `git mv` annex |
@@ -376,6 +376,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.11 | B10 done. Next is B11. Phase 6 stays open (2026-10-06) |
 | 1.0.10 | B9 done. Next is B10. Phase 6 stays open (2026-10-06) |
 | 1.0.9 | B8 done. Next is B9. Phase 6 stays open (2026-10-06) |
 | 1.0.8 | B7 done. Next is B8. Phase 6 stays open (2026-10-06) |

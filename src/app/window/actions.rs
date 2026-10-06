@@ -393,6 +393,7 @@ fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path)
 fn end_export(reload: &HistoryReload) {
     reload.export_busy.set(false);
     sync_repo_chrome(reload);
+    super::archive_auto::note_archive_hold_cleared(reload);
 }
 
 fn export_ui_error(text: &str) -> String {

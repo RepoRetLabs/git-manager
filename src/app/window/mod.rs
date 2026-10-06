@@ -858,6 +858,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archive_push_due: Rc::new(RefCell::new(BTreeMap::new())),
         archive_push_timer: Rc::new(RefCell::new(None)),
         archive_idle_timer: Rc::new(RefCell::new(None)),
+        archive_push_held: Rc::new(Cell::new(false)),
+        archive_idle_held: Rc::new(Cell::new(false)),
         save_file: save_file.clone(),
         undo: undo.clone(),
         redo: redo.clone(),

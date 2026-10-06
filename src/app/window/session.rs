@@ -411,6 +411,10 @@ pub(crate) struct HistoryReload {
     pub(crate) archive_push_due: Rc<RefCell<BTreeMap<PathBuf, Instant>>>,
     pub(crate) archive_push_timer: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) archive_idle_timer: Rc<RefCell<Option<glib::SourceId>>>,
+    /// A push auto-update waited because a pack was already running.
+    pub(crate) archive_push_held: Rc<Cell<bool>>,
+    /// An idle auto-update waited because a pack was already running.
+    pub(crate) archive_idle_held: Rc<Cell<bool>>,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,

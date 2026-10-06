@@ -819,6 +819,20 @@ pub(crate) fn wire_window(
     restore: &gtk::Button,
     files: &[gio::File],
 ) {
+    if let Some(settings) = reload.settings.clone() {
+        settings.connect_changed(
+            Some(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES),
+            clone!(
+                #[strong]
+                reload,
+                move |settings, _| {
+                    if crate::settings::stop_automatic_archive_updates(Some(settings)) {
+                        super::archive_auto::clear_automatic_archive_timers(&reload);
+                    }
+                }
+            ),
+        );
+    }
     window.connect_close_request(clone!(
         #[strong]
         reload,

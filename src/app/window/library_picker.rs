@@ -3841,9 +3841,84 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
     let Some(path) = selected.borrow().clone() else {
         return;
     };
+    if crate::library::delete_copy::delete_blocked_while_archiving(reload.export_busy.get()) {
+        reload.overlay.add_toast(adw::Toast::new(
+            "An archive is still being written. Delete can run when it finishes.",
+        ));
+        return;
+    }
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        return;
+    };
+    let catalog: Vec<String> = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .map(|repo| repo.slug())
+        .collect();
+    let (copies, name) =
+        crate::library::delete_copy::archive_delete_facts(&projects, &path, &catalog);
+    let others = crate::library::delete_copy::other_copy_count(
+        copies,
+        crate::library::delete_copy::DeleteSubject::Archive,
+    );
+    match crate::library::delete_copy::delete_step(others) {
+        crate::library::delete_copy::DeleteStep::ConfirmTrash => {
+            confirm_archive_trash(reload, selected, path);
+        }
+        crate::library::delete_copy::DeleteStep::TypeName => {
+            confirm_last_archive_copy(reload, selected, path, name);
+        }
+    }
+}
+
+fn confirm_archive_trash(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    path: PathBuf,
+) {
     let dialog = adw::AlertDialog::builder()
         .heading("Delete Archive…")
-        .body("This moves the archive zip to the trash. The projects folder stays.")
+        .body("Another copy remains on this computer or in the recorded remote. This moves the archive to the trash.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("delete", "Delete Archive");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            selected,
+            move |_, response| {
+                if response == "delete" {
+                    trash_archive_zip(&reload, &selected, &path);
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn confirm_last_archive_copy(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    path: PathBuf,
+    name: String,
+) {
+    let entry = gtk::Entry::new();
+    entry.set_placeholder_text(Some(&name));
+    let dialog = adw::AlertDialog::builder()
+        .heading("Delete the last copy?")
+        .body(format!(
+            "Type {name} to move this archive to the trash. Nothing is removed from GitHub."
+        ))
+        .extra_child(&entry)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("delete", "Delete Archive");
@@ -3860,24 +3935,50 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
                 if response != "delete" {
                     return;
                 }
-                match crate::library::archive_write::trash_path(&path) {
-                    Ok(()) => {
-                        selected.borrow_mut().take();
-                        show_archived_repositories(&reload, catalog_signed_in(&reload));
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Archive deleted."));
-                    }
-                    Err(err) => {
-                        reload.overlay.add_toast(adw::Toast::new(&format!(
-                            "Could not trash the archive: {err}"
-                        )));
-                    }
+                let typed = entry.text();
+                if !crate::library::delete_copy::typed_name_allows_trash(typed.as_str(), &name) {
+                    reload.overlay.add_toast(adw::Toast::new(
+                        "Type the repository name to delete the last copy.",
+                    ));
+                    return;
                 }
+                trash_archive_zip(&reload, &selected, &path);
             }
         ),
     );
     dialog.present(Some(&reload.overlay));
+}
+
+fn trash_archive_zip(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    path: &std::path::Path,
+) {
+    if crate::library::delete_copy::delete_blocked_while_archiving(reload.export_busy.get()) {
+        reload.overlay.add_toast(adw::Toast::new(
+            "An archive is still being written. Delete can run when it finishes.",
+        ));
+        return;
+    }
+    if !crate::library::delete_copy::deletion_trashes()
+        || crate::library::delete_copy::deletion_calls_github()
+    {
+        return;
+    }
+    match crate::library::archive_write::trash_path(path) {
+        Ok(()) => {
+            selected.borrow_mut().take();
+            show_archived_repositories(reload, catalog_signed_in(reload));
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Archive moved to the trash."));
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not trash the archive: {err}"
+            )));
+        }
+    }
 }
 
 pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bool) {
@@ -3954,6 +4055,7 @@ fn release_archive_hold(
         reload.editor.set_editing_frozen(false);
         reload.export_busy.set(false);
         sync_repo_chrome(reload);
+        super::archive_auto::note_archive_hold_cleared(reload);
     }
 }
 

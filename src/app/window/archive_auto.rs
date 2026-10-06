@@ -41,12 +41,51 @@ pub(crate) fn note_archive_activity(reload: &HistoryReload) {
     let reload_timer = reload.clone();
     let id = glib::timeout_add_local(wait, move || {
         reload_timer.archive_idle_timer.borrow_mut().take();
-        if !reload_timer.archive_quit.load(Ordering::SeqCst) {
-            spawn_automatic_archive(&reload_timer, repo.clone(), AutoArchiveKind::Idle);
+        if reload_timer.archive_quit.load(Ordering::SeqCst) {
+            return glib::ControlFlow::Break;
         }
+        if archive_write::auto_when_busy(reload_timer.export_busy.get())
+            == archive_write::BusyAuto::Rearm
+        {
+            reload_timer.archive_idle_held.set(true);
+            return glib::ControlFlow::Break;
+        }
+        spawn_automatic_archive(&reload_timer, repo.clone(), AutoArchiveKind::Idle);
         glib::ControlFlow::Break
     });
     *reload.archive_idle_timer.borrow_mut() = Some(id);
+}
+
+/// The Preferences switch turned on. Drop queued updates. Do not latch quit.
+pub(crate) fn clear_automatic_archive_timers(reload: &HistoryReload) {
+    let stopped = settings::stop_automatic_archive_updates(reload.settings.as_ref());
+    if !archive_write::clear_pending_if_stopped(stopped, &mut reload.archive_push_due.borrow_mut())
+    {
+        return;
+    }
+    reload.archive_push_held.set(false);
+    reload.archive_idle_held.set(false);
+    if let Some(id) = reload.archive_push_timer.borrow_mut().take() {
+        id.remove();
+    }
+    if let Some(id) = reload.archive_idle_timer.borrow_mut().take() {
+        id.remove();
+    }
+}
+
+/// A pack finished. Run one auto-update that waited.
+pub(crate) fn note_archive_hold_cleared(reload: &HistoryReload) {
+    if reload.export_busy.get() || reload.archive_quit.load(Ordering::SeqCst) {
+        return;
+    }
+    if reload.archive_push_held.replace(false) {
+        arm_push_timer(reload);
+    }
+    if reload.archive_idle_held.replace(false) {
+        if let Some(repo) = reload.opened_repo.borrow().clone() {
+            spawn_automatic_archive(reload, repo, AutoArchiveKind::Idle);
+        }
+    }
 }
 
 pub(crate) fn cancel_auto_archive(reload: &HistoryReload) {
@@ -92,7 +131,9 @@ fn arm_push_timer(reload: &HistoryReload) {
     let id = glib::timeout_add_local(wait, move || {
         reload_timer.archive_push_timer.borrow_mut().take();
         fire_due_pushes(&reload_timer);
-        arm_push_timer(&reload_timer);
+        if !reload_timer.archive_push_held.get() {
+            arm_push_timer(&reload_timer);
+        }
         glib::ControlFlow::Break
     });
     *reload.archive_push_timer.borrow_mut() = Some(id);
@@ -111,9 +152,23 @@ fn fire_due_pushes(reload: &HistoryReload) {
         .filter(|(_, due)| **due <= now)
         .map(|(path, _)| path.clone())
         .collect();
+    let mut held = false;
     for path in ready {
+        if archive_write::auto_when_busy(reload.export_busy.get()) == archive_write::BusyAuto::Rearm
+        {
+            let _ = archive_write::rearm_push_due(
+                &mut reload.archive_push_due.borrow_mut(),
+                &path,
+                now,
+            );
+            held = true;
+            continue;
+        }
         reload.archive_push_due.borrow_mut().remove(&path);
         spawn_automatic_archive(reload, path, AutoArchiveKind::Push);
+    }
+    if held {
+        reload.archive_push_held.set(true);
     }
 }
 
@@ -149,6 +204,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                     super::archive_freshness::request_archive_freshness(&reload);
                 }
                 super::sidebar::sync_repo_chrome(&reload);
+                note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
             }
             Ok(Err(err)) => {
@@ -158,12 +214,14 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                     .overlay
                     .add_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
                 note_archive_activity(&reload);
+                note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 reload.export_busy.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
+                note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
             }
         }

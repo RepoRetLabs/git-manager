@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.136"
+version: "0.1.137"
 status: current
 audience:
   - security
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.137 | **Delete Archive…** trashes the zip after an other-copy check. The last copy requires the repository name. GitHub is not changed (2026-10-06) |
 | 0.1.136 | GSettings `stop-automatic-archive-updates` (default false). Background archive rewrites do not run on quit (2026-10-06) |
 | 0.1.135 | Writes: close refuses an uncommitted tree. **Update Archive** rewrites the zip and does not trash. Unpushed commits are a notice (2026-10-06) |
 | 0.1.134 | Writes: archive zip includes `.git-mgr/archive.json` (HEAD, fingerprint, slug, remote URL without userinfo, date, app version; no token) (2026-10-06) |
