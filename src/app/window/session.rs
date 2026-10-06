@@ -396,6 +396,13 @@ pub(crate) struct HistoryReload {
     pub(crate) archives_action: gio::SimpleAction,
     pub(crate) archive_action: gio::SimpleAction,
     pub(crate) archive_close_action: gio::SimpleAction,
+    /// Primary-menu Archive section. Labels follow freshness.
+    pub(crate) archive_section: gio::Menu,
+    pub(crate) archive_badge: gtk::Label,
+    pub(crate) archive_state: Rc<Cell<crate::pack::manifest::ArchiveFreshness>>,
+    pub(crate) archive_freshness_gen: Rc<Cell<u64>>,
+    pub(crate) archive_freshness_inflight: Rc<Cell<bool>>,
+    pub(crate) archive_freshness_pending: Rc<Cell<bool>>,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,
@@ -459,6 +466,13 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh_label: gtk::Label,
     /// Header-end button. Visible while `github_sign_in_repair` is set.
     pub(crate) fix_sign_in: gtk::Button,
+    /// Freshness of the selected clone. Hidden until that clone is on disk.
+    pub(crate) freshness: gtk::Label,
+    pub(crate) menu_badge: gtk::Label,
+    pub(crate) archive_row: gtk::Button,
+    pub(crate) archive_label: gtk::Label,
+    pub(crate) close_row: gtk::Button,
+    pub(crate) close_label: gtk::Label,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
@@ -481,6 +495,13 @@ pub(crate) struct GitHubHomePane {
     /// **Change icon** and **Icon info**.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_icon_menu: gtk::MenuButton,
+    /// Freshness of the open worktree, under the logo.
+    pub(crate) account_freshness: gtk::Label,
+    pub(crate) account_menu_badge: gtk::Label,
+    pub(crate) account_archive_row: gtk::Button,
+    pub(crate) account_archive_label: gtk::Label,
+    pub(crate) account_close_row: gtk::Button,
+    pub(crate) account_close_label: gtk::Label,
     pub(crate) missing_repo: gtk::Label,
     pub(crate) publish_push: gtk::Button,
     pub(crate) check_spin: gtk::Spinner,

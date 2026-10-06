@@ -1453,8 +1453,14 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
             reload.export_busy.get(),
         ));
     let can_archive = pack_target && !reload.export_busy.get();
-    reload.archive_action.set_enabled(can_archive);
-    reload.archive_close_action.set_enabled(can_archive);
+    let labels = crate::pack::manifest::action_labels(reload.archive_state.get());
+    reload
+        .archive_action
+        .set_enabled(can_archive && labels.archive.is_some());
+    reload
+        .archive_close_action
+        .set_enabled(can_archive && labels.close.is_some());
+    super::archive_freshness::request_archive_freshness(reload);
     reload
         .save_file
         .set_enabled(visible && reload.editor.is_dirty());

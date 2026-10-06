@@ -203,7 +203,9 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_logo.set_halign(gtk::Align::Center);
     account_logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     let account_logo_button = repo_icon_logo_button(&account_logo);
-    let account_icon_menu = repo_icon_overflow();
+    let account_overflow = repo_icon_overflow();
+    let account_icon_menu = account_overflow.menu.clone();
+    let account_freshness = super::archive_freshness::preview_badge();
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -229,6 +231,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         &account_logo_button,
         &account_icon_menu,
     ));
+    account_page.append(&account_freshness);
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()
@@ -352,6 +355,12 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_logo,
         account_logo_button,
         account_icon_menu,
+        account_freshness,
+        account_menu_badge: account_overflow.badge,
+        account_archive_row: account_overflow.archive,
+        account_archive_label: account_overflow.archive_label,
+        account_close_row: account_overflow.close,
+        account_close_label: account_overflow.close_label,
         missing_repo,
         publish_push,
         check_spin,

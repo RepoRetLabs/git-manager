@@ -2,6 +2,7 @@
 
 mod actions;
 mod archive_center;
+mod archive_freshness;
 mod changes_menu;
 mod composer;
 mod files_changes;
@@ -44,6 +45,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("session_bind.rs"),
     include_str!("actions.rs"),
     include_str!("archive_center.rs"),
+    include_str!("archive_freshness.rs"),
 );
 
 use actions::*;
@@ -480,11 +482,12 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &account_menu);
 
     let archive_section = gio::Menu::new();
-    archive_section.append(Some("_Archived Repositories…"), Some("win.archives"));
-    archive_section.append(Some("_Archive"), Some("win.archive"));
-    archive_section.append(Some("Archive & _Close"), Some("win.archive-close"));
-    archive_section.append(Some("_Export Repository…"), Some("win.export-repository"));
+    archive_freshness::refill_archive_section(
+        &archive_section,
+        crate::pack::manifest::ArchiveFreshness::NotArchived,
+    );
     menu.append_section(None, &archive_section);
+    let archive_badge = archive_freshness::menu_badge();
 
     let window_section = gio::Menu::new();
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
@@ -514,6 +517,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     if let Some(popover) = menu_button.popover() {
         if let Ok(popover) = popover.downcast::<gtk::PopoverMenu>() {
             popover.add_child(&theme::selector(), "theme");
+            popover.add_child(&archive_badge, "archive-freshness");
         }
     }
     let restore = gtk::Button::builder()
@@ -840,6 +844,12 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archives_action: archives_action.clone(),
         archive_action: archive_action.clone(),
         archive_close_action: archive_close_action.clone(),
+        archive_section: archive_section.clone(),
+        archive_badge: archive_badge.clone(),
+        archive_state: archive_freshness::archive_state_cell(),
+        archive_freshness_gen: Rc::new(Cell::new(0)),
+        archive_freshness_inflight: Rc::new(Cell::new(false)),
+        archive_freshness_pending: Rc::new(Cell::new(false)),
         save_file: save_file.clone(),
         undo: undo.clone(),
         redo: redo.clone(),

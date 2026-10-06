@@ -411,7 +411,7 @@ fn export_ui_error(text: &str) -> String {
 mod export_ui_tests {
     #[test]
     fn export_menu_action_is_wired() {
-        let menu = include_str!("mod.rs");
+        let menu = concat!(include_str!("mod.rs"), include_str!("archive_freshness.rs"));
         let bind = include_str!("session_bind.rs");
         let side = include_str!("sidebar.rs");
         assert!(menu.contains("win.export-repository"));

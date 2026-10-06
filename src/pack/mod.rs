@@ -9,6 +9,7 @@
 mod closed;
 mod gate;
 mod gitdir;
+pub mod manifest;
 mod membership;
 mod write;
 
@@ -190,8 +191,34 @@ pub use closed::stage_closed_archive;
 pub use gate::{finish_for_gate, size_gate_choice, zip_exceeds_size_gate, OversizeFinish};
 
 /// Pack `workdir` to a temp zip beside `dest`. Does not rename onto `dest`.
+///
+/// Export calls [`stage_worktree_scope`]. Archive calls [`stage_archive`].
+#[cfg(test)]
 pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
     stage_worktree_scope(workdir, dest, PackScope::Full)
+}
+
+/// Archive pack. Same membership as [`stage_worktree`], plus a stored manifest.
+pub fn stage_archive(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
+    let repo = git::open_repository(workdir)?;
+    if repo.is_bare() || repo.workdir().is_none() {
+        return Err(PackError::NotARepository);
+    }
+    let (mut planned, skipped) = membership::collect(workdir, &repo, dest)?;
+    let fingerprint = manifest::fingerprint_of(&planned)?;
+    let json = manifest::to_json(&manifest::compose(workdir, &repo, &fingerprint))?;
+    planned.insert(
+        manifest::MANIFEST_ZIP_PATH.to_string(),
+        Planned {
+            zip_path: manifest::MANIFEST_ZIP_PATH.to_string(),
+            body: Body::Text(json),
+            store: true,
+        },
+    );
+    gitdir::collect(&repo, &mut planned)?;
+    let mut staged = write::stage_planned(&planned, dest, StagePlan::publish())?;
+    staged.skipped_links = skipped;
+    Ok(staged)
 }
 
 /// [`stage_worktree`] with [`PackScope::WithoutGit`] when the user skips history.

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.304.0"
+version: "1.306.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-05  
+**Updated:** 2026-10-06  
 **Primary program:** `archive-export-v1`  
 **Optional annex:** [docs/plan/archive-export-v1/](./plan/archive-export-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
@@ -41,7 +41,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | B6 shipped. Annex ready to `git mv` to `docs/plan/archive/archive-export-v1/` |
+| **Next** | B8 (dirty warning / Close gate). Phase 6 **not** finished; do not `git mv` the annex yet |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -55,16 +55,25 @@ last_updated: "2026-10-05"
 | B1 | `done` | Center stack, footer, `win.archives`, signed-out archives page. `9d14157` |
 | B2 | `done` | Archive and Archive & Close after verify. `bbe7037` |
 | B3 | `done` | Restore, Export, Show in Files, Delete Archive. `bbe7037` |
-| B4 | `done` | L4, Phase 6 complete, annex ready to archive |
+| B4 | `done` | Interim L4. Phase 6 stayed open for polish + expanded model. |
 | B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged. `ed53270` |
-| B6 | `done` | Archives split, Archive menu section, ⋯ actions, save then unload before trash. `6ec06fa` |
+| B6 | `done` | Archives split, Archive menu section, ⋯ actions, save then unload before trash. `6ec06fa` (docs `3d9195d`) |
+| B6.1 | `prompt delivered` | Editor lock during Archive & Close; dirty re-check; icon theme path + has_icon fallback; Adwaita credit; strip xmlns on 3 icons + paint_tests.rs:102 |
+| B7 | `done` | `.git-mgr/archive.json`, freshness badges, state-driven Archive labels. SHA filled after the feature commit |
+| B8 | `open` | **Proposed:** Replace dirty warning; Close Repository needs committed tree (unpushed = notice) |
+| B9 | `open` | **Proposed:** Prefs toggle (OFF default) + auto-update (10 s push / 2 min idle / Close if stale) |
+| B10 | `open` | **Proposed:** Delete redesign — other-copy checks; type name if last copy; always trash |
+| B11 | `open` | **Proposed:** Restore only when no active match; origin/upstream; relink |
+| B12 | `open` | **Proposed:** Clone & Archive via temp clone |
+| B13 | `open` | **Proposed:** Final L4 / Phase 6 close-out; then `git mv` annex |
 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes. `6ec06fa`.
-- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. Phase 6 stays complete. Annex is ready to move under `docs/plan/archive/`. `ed53270`.
-- 2026-10-05 **archive-export-v1 complete.** Export A0–A5 and Archive + Center B0–B4. Phase 6 is complete. Annex is ready to move under `docs/plan/archive/`. It stays here until that `git mv`.
+- 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. SHA filled after the feature commit.
+- 2026-10-05 **B6.1 / B7–B13 planned.** Phase 6 stays open. B6.1 fix-pass tracker `prompt delivered`. B7–B13 proposed from the locked expanded archive model (Coding Bot transcript unavailable to the planner). Annex must **not** `git mv` yet.
+- 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes. `6ec06fa` (docs `3d9195d`).
+- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. `ed53270`.
 - 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
 - 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
 - 2026-10-05 **B1 Archived Repositories.** Footer row outside the GitHub list. Signed-out Ctrl+Shift+O opens archives. Menu **Archived Repositories…**. `9d14157`.
@@ -76,8 +85,6 @@ last_updated: "2026-10-05"
 - 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
 - 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
-- 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
-
 
 ---
 

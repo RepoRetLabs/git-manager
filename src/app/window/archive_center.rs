@@ -55,6 +55,8 @@ pub(crate) struct ArchiveCenter {
     pub(crate) show_files: gtk::Button,
     pub(crate) delete_zip: gtk::Button,
     pub(crate) heading: adw::WindowTitle,
+    /// Freshness of the matching worktree, when that folder is still on disk.
+    pub(crate) freshness: gtk::Label,
 }
 
 pub(crate) fn build_archive_center() -> ArchiveCenter {
@@ -99,9 +101,11 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     actions.append(&export_zip);
     actions.append(&show_files);
     actions.append(&delete_zip);
+    let freshness = super::archive_freshness::preview_badge();
     preview.append(&logo);
     preview.append(&about);
     preview.append(&stats);
+    preview.append(&freshness);
     preview.append(&actions);
     let page = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     page.set_hexpand(true);
@@ -131,6 +135,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         show_files,
         delete_zip,
         heading,
+        freshness,
     }
 }
 

@@ -164,6 +164,15 @@ fn repo_icon_menu_row(
     action: &str,
     icon_name: &str,
 ) -> gtk::Button {
+    repo_icon_menu_labeled(popover, label, action, icon_name).0
+}
+
+fn repo_icon_menu_labeled(
+    popover: &gtk::Popover,
+    label: &str,
+    action: &str,
+    icon_name: &str,
+) -> (gtk::Button, gtk::Label) {
     let icon = gtk::Image::from_icon_name(icon_name);
     icon.set_pixel_size(16);
     let text = gtk::Label::builder()
@@ -186,10 +195,21 @@ fn repo_icon_menu_row(
     button.connect_clicked(move |_| {
         popover.popdown();
     });
-    button
+    (button, text)
 }
 
-pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
+/// **⋯** rows. Archive labels and the badge are updated when freshness changes.
+#[derive(Clone)]
+pub(crate) struct RepoIconMenu {
+    pub menu: gtk::MenuButton,
+    pub badge: gtk::Label,
+    pub archive: gtk::Button,
+    pub archive_label: gtk::Label,
+    pub close: gtk::Button,
+    pub close_label: gtk::Label,
+}
+
+pub(crate) fn repo_icon_overflow() -> RepoIconMenu {
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
     rows.set_margin_top(6);
     rows.set_margin_bottom(6);
@@ -215,18 +235,22 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
         "help-about-symbolic",
     ));
     rows.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    rows.append(&repo_icon_menu_row(
+    let badge = super::archive_freshness::row_badge();
+    rows.append(&badge);
+    let (archive, archive_label) = repo_icon_menu_labeled(
         &popover,
         "Archive",
         "win.archive",
         "package-x-generic-symbolic",
-    ));
-    rows.append(&repo_icon_menu_row(
+    );
+    rows.append(&archive);
+    let (close, close_label) = repo_icon_menu_labeled(
         &popover,
         "Archive & Close",
         "win.archive-close",
         archive_close_icon_name(archive_close_icon_ready()),
-    ));
+    );
+    rows.append(&close);
     rows.append(&repo_icon_menu_row(
         &popover,
         "Export…",
@@ -243,7 +267,14 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
         .css_classes(["flat", "repo-icon-overflow"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Repository icon")]);
-    button
+    RepoIconMenu {
+        menu: button,
+        badge,
+        archive,
+        archive_label,
+        close,
+        close_label,
+    }
 }
 
 pub(crate) const ARCHIVE_CLOSE_ICON: &str = "io.github.gitmanager.archive-close-symbolic";
@@ -1294,19 +1325,25 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     {
         let page = archives_page.clone();
         let selected_archive = selected_archive.clone();
-        archives_page.list.connect_row_selected(move |_, row| {
-            let Some(row) = row else {
-                selected_archive.borrow_mut().take();
-                return;
-            };
-            let path = PathBuf::from(row.widget_name().as_str());
-            archive_center::show_archive_identity(
-                &page,
-                &path,
-                &crate::library::identity_cache::platform_identity_cache_dir(),
-            );
-            *selected_archive.borrow_mut() = Some(path);
-        });
+        archives_page.list.connect_row_selected(clone!(
+            #[strong]
+            reload,
+            move |_, row| {
+                let Some(row) = row else {
+                    selected_archive.borrow_mut().take();
+                    super::archive_freshness::request_archive_freshness(&reload);
+                    return;
+                };
+                let path = PathBuf::from(row.widget_name().as_str());
+                archive_center::show_archive_identity(
+                    &page,
+                    &path,
+                    &crate::library::identity_cache::platform_identity_cache_dir(),
+                );
+                *selected_archive.borrow_mut() = Some(path);
+                super::archive_freshness::request_archive_freshness(&reload);
+            }
+        ));
     }
     archives_page.restore.connect_clicked(clone!(
         #[strong]
@@ -1511,7 +1548,8 @@ fn build_github_catalog_preview(
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     let logo_button = repo_icon_logo_button(&logo);
-    let icon_menu = repo_icon_overflow();
+    let overflow = repo_icon_overflow();
+    let icon_menu = overflow.menu.clone();
     icon_menu.set_visible(false);
     logo_button.set_action_name(None);
     logo_button.set_tooltip_text(None);
@@ -1722,8 +1760,10 @@ fn build_github_catalog_preview(
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     page.append(&repo_icon_logo_row(&logo_button, &icon_menu));
+    let freshness = super::archive_freshness::preview_badge();
     page.append(&title);
     page.append(&subtitle);
+    page.append(&freshness);
     page.append(&create_fields);
     page.append(&about_editor.root);
     page.append(&create_private);
@@ -1782,6 +1822,12 @@ fn build_github_catalog_preview(
         refresh_spin,
         refresh_label,
         fix_sign_in,
+        freshness,
+        menu_badge: overflow.badge,
+        archive_row: overflow.archive,
+        archive_label: overflow.archive_label,
+        close_row: overflow.close,
+        close_label: overflow.close_label,
     };
     (page, pane)
 }
@@ -2523,6 +2569,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         pane.create_name.set_text(&recents::basename_label(&path));
     }
     pane.create_push.set_visible(true);
+    super::archive_freshness::request_archive_freshness(reload);
 }
 
 pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
@@ -2556,6 +2603,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.clone.set_visible(false);
         pane.clone.set_sensitive(false);
         pane.on_github.set_sensitive(false);
+        super::archive_freshness::request_archive_freshness(reload);
         return;
     };
     let key = slug.to_ascii_lowercase();
@@ -2639,6 +2687,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.forks.set_text("0");
     }
     refresh_github_catalog_about(reload, slug);
+    super::archive_freshness::request_archive_freshness(reload);
 }
 
 fn set_github_catalog_about_loading(pane: &GithubCatalogPane, loading: bool) {

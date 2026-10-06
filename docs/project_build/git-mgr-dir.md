@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.25"
+version: "1.0.26"
 status: current
 audience:
   - ai-agents
@@ -15,7 +15,7 @@ related:
   - ../../src/worktree/pins.rs
   - ../../src/worktree/undo.rs
   - ../WORKBOARD.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # Worktree `.git-mgr` directory
@@ -89,7 +89,7 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
 
-Local archive zips are not stored here. They live in the visible `{projects}/archives/` directory for the projects folder that is selected now. Changing the projects folder lists only that folder's `archives/`. Zips in a previous projects folder stay on disk and show up again if that folder is selected. Archive identity JSON is under the platform cache directory (`glib` user cache), keyed by realpath, mtime, size, and a version stamp. There is no sidecar next to the zip.
+Local archive zips are not stored here. They live in the visible `{projects}/archives/` directory for the projects folder that is selected now. Changing the projects folder lists only that folder's `archives/`. Zips in a previous projects folder stay on disk and show up again if that folder is selected. Each zip stores `.git-mgr/archive.json` (HEAD, worktree fingerprint, slug, remote URL with userinfo removed, date, app version). That file is not written into the worktree. Archive identity JSON is under the platform cache directory (`glib` user cache), keyed by realpath, mtime, size, and a version stamp. There is no sidecar next to the zip.
 
 ## Cross-platform
 
@@ -103,6 +103,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.26 | Archive zips store `.git-mgr/archive.json` inside the zip. It is not a worktree file (2026-10-06) |
 | 1.0.25 | Local archives live in visible `{projects}/archives/`. Identity cache is under the platform cache dir, not beside the zip. A previous projects folder keeps its archives on disk (2026-10-05) |
 | 1.0.24 | Export link targets skip `.git/**`, `.git-mgr/**`, and ignored or excluded paths (2026-10-05) |
 | 1.0.23 | Cross-platform rule: Export materializes in-worktree symlinks and skips the rest (2026-10-05) |

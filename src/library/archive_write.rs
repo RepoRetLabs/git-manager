@@ -97,7 +97,7 @@ pub fn archive_hold_notice(frozen: bool) -> Option<&'static str> {
 pub fn write_verified_archive(workdir: &Path, projects: &Path) -> Result<PathBuf, PackError> {
     let dir = archives::ensure_archives_dir(projects)?;
     let dest = dir.join(pack::export_archive_name(workdir));
-    let staged = pack::stage_worktree(workdir, &dest)?;
+    let staged = pack::stage_archive(workdir, &dest)?;
     if let Err(err) = verify_archive(staged.staged_path()) {
         staged.discard();
         return Err(err);

@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — program annex"
 description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.8"
+version: "1.0.10"
 status: active
 audience:
   - ai-agents
@@ -11,11 +11,12 @@ related:
   - ../../WORKBOARD.md
   - ./OOO.md
   - ./prompts/A-export.md
+  - ./prompts/B7.md
   - ../../research/git-manager-feature-enhancement-list.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../kit/rules/workboard.md
   - ../../project_build/git-mgr-dir.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # archive-export-v1
@@ -30,8 +31,8 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program id** | `archive-export-v1` |
 | **Status** | `active` |
-| **Next phase** | B6 shipped. Ready to `git mv` this folder to `docs/plan/archive/archive-export-v1/` |
-| **Pending track** | None |
+| **Next phase** | B8 (dirty warning / Close gate). Phase 6 is **not** finished — do **not** `git mv` yet |
+| **Pending track** | B8–B13 |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 
 ## Contents of this annex
@@ -52,7 +53,9 @@ last_updated: "2026-10-05"
 | [b3.md](./b3.md) | B3 Progress Tracker — row actions (Restore, Export, Show in Files, Delete) |
 | [b4.md](./b4.md) | B4 Progress Tracker — docs / L4 |
 | [b6.md](./b6.md) | B6 Progress Tracker — archive UI polish and Archive & Close order |
-| [prompts/](./prompts/README.md) | Coder prompts. [A-export.md](./prompts/A-export.md) is the Export track (A0–A3) |
+| [b6-1.md](./b6-1.md) | B6.1 Progress Tracker — polish fix pass (`prompt delivered`) |
+| [b7.md](./b7.md) | B7 Progress Tracker — manifest + freshness + state-driven labels (**done**) |
+| [prompts/](./prompts/README.md) | Coder prompts. [A-export.md](./prompts/A-export.md) Export A0–A3; [B7.md](./prompts/B7.md) B7 |
 
 ## Locked decisions
 
@@ -65,6 +68,27 @@ Export follows a worktree symlink and stores the target's bytes under the link's
 1. Do not duplicate the live phase table into PLAN-CONCEPT.  
 2. Do not start a product phase until it is `active` on the workboard.  
 3. Keep **Next phase** matched to the board `active` or `blocked` row.  
-4. Order: **A0 → A5**, then **B0 → B4**. Export ships before Archive + Center.  
+4. Order: **A0 → A5**, then **B0 → B6**, then **B6.1 → B13**. Export ships before Archive + Center. Phase 6 stays open until B13.  
 5. Docs/planning only for this scaffolding change set. Leave unrelated uncommitted icon-README work untouched.  
 6. On program complete: `git mv` this folder to `docs/plan/archive/archive-export-v1/` and promote promises to L4.
+
+## Later slices (proposed B8–B13)
+
+Coding Bot’s transcript was unavailable to the planner. Until confirmed, treat these one-line goals as **proposed** (locked expanded archive model):
+
+| Slice | Goal |
+|-------|------|
+| B8 | Replace dirty warning; Close Repository needs a committed tree (unpushed = notice only) |
+| B9 | Prefs toggle to stop auto archive updates (OFF by default) + auto-update triggers |
+| B10 | Delete redesign: other-copy checks; type repo name if last copy; always trash |
+| B11 | Restore only when no active repo matches; re-establish origin/upstream; relink |
+| B12 | Clone & Archive for uncloned repos via temp clone |
+| B13 | Docs / L4 / Phase 6 close-out; then `git mv` annex to `docs/plan/archive/` |
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.10 | B7 shipped. Next is B8. Phase 6 stays open (2026-10-06) |
+| 1.0.9 | B6.1 + B7–B13 remain; Phase 6 not finished; undo premature archive-ready note (2026-10-05) |
+| 1.0.8 | B6 shipped note (2026-10-05) |

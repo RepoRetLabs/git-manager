@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.6"
+version: "1.0.8"
 status: active
 audience:
   - ai-agents
@@ -10,13 +10,14 @@ doc_type: plan
 related:
   - ./README.md
   - ./prompts/A-export.md
+  - ./prompts/B7.md
   - ../../WORKBOARD.md
   - ../../research/git-manager-feature-enhancement-list.md
   - ../../../SECURITY.md
   - ../../../kit/rules/workboard.md
   - ../../project_build/git-mgr-dir.md
   - ../../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # archive-export-v1 — order of operations
@@ -146,6 +147,26 @@ Declared zip crate only; no shell tar/zip/git; no git bundle in v1.
 | Row actions | Restore (extract under projects grant → `open_from_library`; rename prompt on collision), Export…, Show in Files, Delete Archive… (confirm → trash), optionally Open on GitHub. |
 | Signed out | Ctrl+Shift+O opens archives view (replaces AlertDialog) with Sign in header button. Account off → shortcut stays disabled. Always-on main-menu `Archived Repositories…` (`win.archives`) under Open Repository. Signing out while dialog open switches to archives. |
 
+
+### Expanded archive model (locked 2026-10-05; B6.1–B13)
+
+| Concern | Decision |
+|---------|----------|
+| **Opt-in** | Archiving is opt-in. Once a repo has an archive, keep it up to date automatically (unless the B9 prefs toggle stops that). |
+| **Manifest** | Inside the zip: `.git-mgr/archive.json` — HEAD sha, worktree fingerprint, slug, remote URL, date, app version. |
+| **States** | not archived / current / out of date — shown as badges. |
+| **Actions** | Archive or Archive & Close; **Close Repository** when current; **Update Archive** when out of date. |
+| **Close** | Needs a committed tree; unpushed commits only trigger a notice. Close = update archive, unload, trash worktree after verify. |
+| **Delete** | Check other copies (GitHub, local, archive). If no other copy, user types the repo name. Local only; never touches GitHub; **always** system trash — nothing deletes permanently. |
+| **Restore** | Shows only when no active repo matches; re-establishes GitHub origin and upstream; relink option. `RestoreError::Collision` rename-on-clash may be unwired. |
+| **Clone & Archive** | Uncloned repos via a temp clone deleted afterward. |
+| **Zip mechanics** | One zip per repo; full rewrite; verify after every write; atomic temp+rename; off the GTK thread. |
+| **Prefs** | Toggle to stop automatic archive updates, **OFF** by default (ships with **B9**). |
+| **Auto-update** | 10 s after a push (debounced); on Close if stale; after 2 min idle if out of date. Not on every commit; quit never writes. |
+| **B8** | Replaces the dirty warning (see [b6.md](./b6.md) out of scope). |
+| **Cross-platform** | Every slice: no symlinks; no shell tar/zip/git/gio; declared crates only; no embedded website URLs / new SVG xmlns; custom popover Image+Label rows (not `gio::MenuItem`). |
+| **Bug IDs** | `BUG-#` in `docs/research/bugs.md`; never bare `B#` for bugs. |
+
 ### Out of scope / risks (pin)
 
 Phase 7 viewers; `.7z`/`.rar`; LFS; submodules (refuse/warn later). Risks: path traversal, symlink escape, entry-count/size caps on restore; `picker_size.rs` archive-aware updates; fixed 800×480 dialog; 24.9 MB is tight (this repo’s objects alone gzip ≈ 22.7 MB).
@@ -190,7 +211,17 @@ Phase 7 viewers; `.7z`/`.rar`; LFS; submodules (refuse/warn later). Risks: path 
 | **B1** | Center stack/footer/archives view; `win.archives`; Ctrl+O exclude | Archive write; Restore extract |
 | **B2** | Archive + Archive & Close (verify → trash) | External zip import |
 | **B3** | Restore / Export / Show in Files / Delete row actions | Phase 7 viewers |
-| **B4** | L4 + continuity + CHANGELOG; annex close-out notes | New product behavior |
+| **B4** | Interim L4 + continuity + CHANGELOG | New product behavior |
+| **B5** | Release unused-warning hygiene | Behavior changes |
+| **B6** | Archives split, menu, ⋯, Archive & Close order | Manifest / freshness |
+| **B6.1** | Editor lock, dirty re-check, icon theme, Adwaita credit, strip xmlns | Manifest / freshness |
+| **B7** | Manifest, freshness badges, state-driven labels | Dirty warning replace; auto-update; Delete/Restore/Clone redesign |
+| **B8** | Dirty warning replacement; Close committed-tree gate | Auto-update; Delete/Restore redesign |
+| **B9** | Prefs toggle + auto-update triggers | Delete/Restore/Clone redesign |
+| **B10** | Delete other-copy checks; always trash | Restore/Clone redesign |
+| **B11** | Restore when no active match; origin/upstream | Clone & Archive |
+| **B12** | Clone & Archive temp clone | Phase 7 viewers |
+| **B13** | Final L4 + annex archive | New product behavior |
 
 ---
 
@@ -221,10 +252,37 @@ B2  Archive · Archive & Close (verify → trash)
 B3  Row actions: Restore · Export · Show in Files · Delete
         │
         ▼
-B4  Docs / L4
+B4  Docs / L4 (interim)
         │
         ▼
-Done  Archive annex
+B5  Release-build warnings hygiene
+        │
+        ▼
+B6  Archive UI polish
+        │
+        ▼
+B6.1  Polish fix pass
+        │
+        ▼
+B7  Manifest + freshness badges + state-driven labels
+        │
+        ▼
+B8  Dirty warning replacement + Close Repository gate
+        │
+        ▼
+B9  Prefs toggle + auto-update triggers
+        │
+        ▼
+B10 Delete redesign
+        │
+        ▼
+B11 Restore redesign
+        │
+        ▼
+B12 Clone & Archive
+        │
+        ▼
+B13 Docs / L4 / Phase 6 close-out → archive annex
 ```
 
 | Phase | Theme | Status | Why this order | Exit criterion |
@@ -234,11 +292,21 @@ Done  Archive annex
 | **A2** | Size / filter | **done** | Gate before menu | 24.9 MB choices; without-git; closed-archive copy |
 | **A3** | Export UI | **done** | Engine ready | Menu → dialog → toast; errors surfaced |
 | **A4** | Symlink materialize | **done** | Zip must stay cross-platform | In-worktree links stored as bytes; outside and broken links skipped |
-| **B0** | Archives + cache | **pending** | Needs pack | Folder create; cache key hit/miss |
-| **B1** | Center chrome | pending | Needs B0 list | Footer + stack + signed-out; Ctrl+O exclude |
-| **B2** | Archive actions | pending | Needs B0+B1 | Verify then trash; dirty warning |
-| **B3** | Row actions | pending | Needs archives UI | Restore/Export/Files/Delete |
-| **B4** | Docs | pending | After behavior | L4 + continuity; program ready to archive |
+| **B0** | Archives + cache | **done** | Needs pack | Folder create; cache key hit/miss |
+| **B1** | Center chrome | **done** | Needs B0 list | Footer + stack + signed-out; Ctrl+O exclude |
+| **B2** | Archive actions | **done** | Needs B0+B1 | Verify then trash; dirty warning |
+| **B3** | Row actions | **done** | Needs archives UI | Restore/Export/Files/Delete |
+| **B4** | Docs (interim) | **done** | After B3 | Interim L4; program **not** closed |
+| **B5** | Warnings hygiene | **done** | Release unused | Locked behavior unchanged |
+| **B6** | Archive UI polish | **done** `6ec06fa` | After B5 | Split, menu, ⋯, save→unload→trash |
+| **B6.1** | Polish fix pass | **prompt delivered** | After B6 | Editor lock, icons, xmlns, Adwaita credit |
+| **B7** | Manifest + freshness | **done** | After B6.1 | `archive.json`, badges, state labels |
+| **B8** | Dirty warning / Close gate | **open** (**proposed**) | After B7 | Replace dirty warning; committed-tree Close |
+| **B9** | Auto-update + prefs | **open** (**proposed**) | After B8 | Toggle OFF by default; push/idle/Close triggers |
+| **B10** | Delete redesign | **open** (**proposed**) | After B9 | Other-copy checks; always trash |
+| **B11** | Restore redesign | **open** (**proposed**) | After B10 | No-active-match only; origin/upstream |
+| **B12** | Clone & Archive | **open** (**proposed**) | After B11 | Temp clone for uncloned |
+| **B13** | Docs / close-out | **open** (**proposed**) | After B12 | L4; then `git mv` annex |
 
 ### Active phase brief
 
@@ -257,7 +325,7 @@ Coder prompt for the Export track: [prompts/A-export.md](./prompts/A-export.md).
 
 ### Later phases (outline)
 
-See slice trackers [a1.md](./a1.md)–[b4.md](./b4.md). Fill active briefs when each row becomes `active` on the board.
+See slice trackers [a1.md](./a1.md)–[b7.md](./b7.md) (and later `b8.md`–`b13.md` when opened). Fill active briefs when each row becomes `active` on the board. B7–B13 goals are **proposed** until Coding Bot’s plan is confirmed.
 
 ---
 
@@ -267,7 +335,7 @@ See slice trackers [a1.md](./a1.md)–[b4.md](./b4.md). Fill active briefs when 
 |-------|-------------------------|
 | **A0** | `cargo check`; Domain A `cargo audit --no-fetch` after lock change |
 | **A1–A3** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit --no-fetch` |
-| **B0–B4** | Same Domain B/A; plus `picker_size` archive-aware tests when B1 touches chrome |
+| **B0–B13** | Same Domain B/A; plus `picker_size` archive-aware tests when chrome changes; B7+ freshness/manifest tests |
 
 QA contracts (product): membership include/exclude; no tokens; STORE order; atomic rename; 24.9 MB gate; closed-archive paths; archives folder visibility; Ctrl+O exclude; footer not in GitHub list; restore jail (path traversal / symlink / size caps).
 
@@ -284,7 +352,9 @@ QA contracts (product): membership include/exclude; no tokens; STORE order; atom
 | **A4** | CLI-GUIDE · CHANGELOG · git-mgr-dir cross-platform note |
 | **B0** | `git-mgr-dir.md` or projects-folder continuity for `archives/` + XDG cache |
 | **B1–B3** | CLI-GUIDE · CHANGELOG as chrome ships |
-| **B4** | SECURITY cite if needed; annex archive checklist |
+| **B4** | Interim L4 (program stays open) |
+| **B6–B12** | CLI-GUIDE · CHANGELOG as chrome ships |
+| **B13** | SECURITY cite if needed; annex archive checklist; `git mv` |
 
 Do not treat this annex as the product contract.
 
@@ -306,6 +376,8 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.8 | B7 done. Next is B8. Phase 6 stays open (2026-10-06) |
+| 1.0.7 | Expanded archive model; B6.1 + proposed B7–B13; Phase 6 remains open (2026-10-05) |
 | 1.0.6 | A5: link targets skip `.git/**`, `.git-mgr/**`, and ignored paths (2026-10-05) |
 | 1.0.5 | A4: materialize in-worktree symlinks; no zip symlink entries (2026-10-05) |
 | 1.0.4 | A3 done: Export menu. B0–B4 still pending (2026-10-05) |
