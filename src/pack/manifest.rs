@@ -100,7 +100,8 @@ pub fn badge_text(state: ArchiveFreshness) -> &'static str {
     }
 }
 
-/// Not archived keeps both actions. Current keeps Close. Out of date keeps Update.
+/// Not archived keeps Archive and Archive & Close.
+/// Current keeps Close Repository. Out of date keeps Update and Close Repository.
 #[must_use]
 pub fn action_labels(state: ArchiveFreshness) -> ArchiveActionLabels {
     match state {
@@ -114,7 +115,7 @@ pub fn action_labels(state: ArchiveFreshness) -> ArchiveActionLabels {
         },
         ArchiveFreshness::OutOfDate => ArchiveActionLabels {
             archive: Some("Update Archive"),
-            close: None,
+            close: Some("Close Repository"),
         },
     }
 }
@@ -533,7 +534,7 @@ mod tests {
             action_labels(ArchiveFreshness::OutOfDate),
             ArchiveActionLabels {
                 archive: Some("Update Archive"),
-                close: None,
+                close: Some("Close Repository"),
             }
         );
         assert_eq!(badge_text(ArchiveFreshness::NotArchived), "Not archived");
@@ -551,6 +552,10 @@ mod tests {
         assert_eq!(
             public_remote_url("ssh://example.invalid/acme/app.git"),
             "ssh://example.invalid/acme/app.git"
+        );
+        assert_eq!(
+            public_remote_url("https://user:token@example.invalid/acme/app.git"),
+            "https://example.invalid/acme/app.git"
         );
     }
 

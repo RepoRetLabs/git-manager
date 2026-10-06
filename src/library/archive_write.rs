@@ -25,40 +25,129 @@ pub fn archive_close_trashes(verified: bool) -> bool {
     verified
 }
 
-/// Dirty trees get a warning. Archive never commits.
-#[must_use]
-pub fn archive_close_needs_dirty_warning(dirty: bool) -> bool {
-    dirty
-}
-
-/// What to do after the editor save that runs before the dirty check.
+/// What to do after the editor save that runs before a close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArchiveCloseStart {
     /// The save failed. Do not pack.
     Stop,
-    /// Close would pack uncommitted work. Ask first.
-    Warn,
-    /// Pack now.
+    /// Uncommitted work. Open the commit UI. Do not close.
+    CommitFirst,
+    /// The tree is committed. Pack or reuse the zip.
     Pack,
 }
 
-/// Save first. An unsaved edit on a clean tree is uncommitted after that save.
+/// Close needs a committed tree. There is no path that closes while dirty.
 #[must_use]
 pub fn archive_close_after_editor_save(
     save_ok: bool,
     close_after: bool,
-    git_dirty_before: bool,
+    git_dirty: bool,
     editor_differed: bool,
 ) -> ArchiveCloseStart {
     if !save_ok {
         return ArchiveCloseStart::Stop;
     }
-    let uncommitted = git_dirty_before || editor_differed;
-    if close_after && archive_close_needs_dirty_warning(uncommitted) {
-        ArchiveCloseStart::Warn
+    let uncommitted = git_dirty || editor_differed;
+    if close_after && uncommitted {
+        ArchiveCloseStart::CommitFirst
     } else {
         ArchiveCloseStart::Pack
     }
+}
+
+/// Dialog responses never continue a dirty close.
+#[must_use]
+pub fn commit_first_continues_close(_response: &str) -> bool {
+    false
+}
+
+/// Unpushed commits are a notice. They do not block the close.
+#[must_use]
+pub fn unpushed_archive_notice(ahead: usize) -> Option<String> {
+    if ahead == 0 {
+        None
+    } else if ahead == 1 {
+        Some("1 commit isn't on GitHub yet — it's saved in the archive".to_string())
+    } else {
+        Some(format!(
+            "{ahead} commits aren't on GitHub yet — they're saved in the archive"
+        ))
+    }
+}
+
+/// How a close treats the zip that is already on disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseZipWork {
+    /// Current, and the existing zip verifies. Do not rewrite.
+    UseExisting,
+    /// Missing, stale, or failed verify. Write and verify.
+    Rewrite,
+}
+
+/// Current skips the rewrite only when the existing zip verifies.
+#[must_use]
+pub fn close_zip_work(
+    state: crate::pack::manifest::ArchiveFreshness,
+    existing_verifies: bool,
+) -> CloseZipWork {
+    if state == crate::pack::manifest::ArchiveFreshness::Current && existing_verifies {
+        CloseZipWork::UseExisting
+    } else {
+        CloseZipWork::Rewrite
+    }
+}
+
+/// Ordered work for one archive action. Update never unloads or trashes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveWork {
+    Rewrite,
+    UseExisting,
+    Unload,
+    Trash,
+}
+
+/// Close writes or reuses the zip, then unloads, then trashes.
+#[must_use]
+pub fn close_work(
+    state: crate::pack::manifest::ArchiveFreshness,
+    existing_verifies: bool,
+) -> Vec<ArchiveWork> {
+    let mut steps = Vec::with_capacity(3);
+    match close_zip_work(state, existing_verifies) {
+        CloseZipWork::UseExisting => steps.push(ArchiveWork::UseExisting),
+        CloseZipWork::Rewrite => steps.push(ArchiveWork::Rewrite),
+    }
+    steps.push(ArchiveWork::Unload);
+    steps.push(ArchiveWork::Trash);
+    steps
+}
+
+/// Update Archive rewrites and leaves the worktree in place.
+#[must_use]
+pub fn update_work() -> Vec<ArchiveWork> {
+    vec![ArchiveWork::Rewrite]
+}
+
+/// Why an archive hold ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveHoldEnd {
+    Error,
+    Cancel,
+    /// The editor was dirty again after the pack. Leave the worktree open.
+    DirtyAbort,
+    Finished,
+}
+
+/// Every exit releases the editor freeze.
+#[must_use]
+pub fn archive_hold_released(end: ArchiveHoldEnd) -> bool {
+    matches!(
+        end,
+        ArchiveHoldEnd::Error
+            | ArchiveHoldEnd::Cancel
+            | ArchiveHoldEnd::DirtyAbort
+            | ArchiveHoldEnd::Finished
+    )
 }
 
 /// What to do with a verified zip when Archive & Close finishes.
@@ -91,6 +180,39 @@ pub const ARCHIVE_HOLD_NOTICE: &str = "Archiving — save will be available when
 #[must_use]
 pub fn archive_hold_notice(frozen: bool) -> Option<&'static str> {
     frozen.then_some(ARCHIVE_HOLD_NOTICE)
+}
+
+/// Zip path for `workdir` under the projects archives folder.
+#[must_use]
+pub fn archive_zip_for(workdir: &Path, projects: &Path) -> PathBuf {
+    archives::archives_dir(projects).join(pack::export_archive_name(workdir))
+}
+
+/// Close reuses a current zip that still verifies. Otherwise it rewrites.
+/// Update always rewrites. The caller trashes only after a close.
+pub fn prepare_archive_zip(
+    workdir: &Path,
+    projects: &Path,
+    close_after: bool,
+) -> Result<PathBuf, PackError> {
+    if !close_after {
+        return if update_work().contains(&ArchiveWork::Rewrite) {
+            write_verified_archive(workdir, projects)
+        } else {
+            Err(PackError::UnsafePath)
+        };
+    }
+    let state = pack::manifest::classify(workdir, projects);
+    let zip = archive_zip_for(workdir, projects);
+    let existing_verifies = verify_archive(&zip).is_ok();
+    let steps = close_work(state, existing_verifies);
+    if steps.contains(&ArchiveWork::Rewrite) {
+        write_verified_archive(workdir, projects)
+    } else if steps.contains(&ArchiveWork::UseExisting) {
+        Ok(zip)
+    } else {
+        Err(PackError::UnsafePath)
+    }
 }
 
 /// Pack `workdir` into `{projects}/archives/{name}.zip` and verify it.
@@ -138,29 +260,95 @@ mod tests {
     }
 
     #[test]
-    fn dirty_tree_warns_and_does_not_mean_commit() {
-        assert!(archive_close_needs_dirty_warning(true));
-        assert!(!archive_close_needs_dirty_warning(false));
+    fn dirty_tree_blocks_the_close_with_no_proceed_path() {
+        assert_eq!(
+            archive_close_after_editor_save(true, true, true, false),
+            ArchiveCloseStart::CommitFirst
+        );
+        assert_eq!(
+            archive_close_after_editor_save(true, true, false, true),
+            ArchiveCloseStart::CommitFirst
+        );
+        assert!(!commit_first_continues_close("cancel"));
+        assert!(!commit_first_continues_close("commit"));
+        assert!(!commit_first_continues_close("archive"));
     }
 
     #[test]
-    fn unsaved_editor_change_on_a_clean_tree_triggers_the_warning() {
-        assert_eq!(
-            archive_close_after_editor_save(true, true, false, true),
-            ArchiveCloseStart::Warn
-        );
+    fn clean_unpushed_close_continues_and_sets_the_notice() {
         assert_eq!(
             archive_close_after_editor_save(true, true, false, false),
             ArchiveCloseStart::Pack
         );
+        let notice = unpushed_archive_notice(3).expect("notice");
         assert_eq!(
-            archive_close_after_editor_save(true, false, false, true),
-            ArchiveCloseStart::Pack
+            notice,
+            "3 commits aren't on GitHub yet — they're saved in the archive"
+        );
+        assert!(unpushed_archive_notice(0).is_none());
+        assert_eq!(
+            archive_close_after_editor_save(true, false, true, false),
+            ArchiveCloseStart::Pack,
+            "Update Archive is not the close gate"
         );
         assert_eq!(
-            archive_close_after_editor_save(false, true, false, true),
+            archive_close_after_editor_save(false, true, false, false),
             ArchiveCloseStart::Stop
         );
+    }
+
+    #[test]
+    fn current_close_skips_the_rewrite_until_verify_fails() {
+        use crate::pack::manifest::ArchiveFreshness;
+        assert_eq!(
+            close_work(ArchiveFreshness::Current, true),
+            vec![
+                ArchiveWork::UseExisting,
+                ArchiveWork::Unload,
+                ArchiveWork::Trash
+            ]
+        );
+        let failed = close_work(ArchiveFreshness::Current, false);
+        assert_eq!(failed.first().copied(), Some(ArchiveWork::Rewrite));
+        assert!(failed.contains(&ArchiveWork::Unload));
+    }
+
+    #[test]
+    fn out_of_date_close_writes_before_unload() {
+        use crate::pack::manifest::ArchiveFreshness;
+        let steps = close_work(ArchiveFreshness::OutOfDate, true);
+        let write = steps
+            .iter()
+            .position(|step| *step == ArchiveWork::Rewrite)
+            .expect("rewrite");
+        let unload = steps
+            .iter()
+            .position(|step| *step == ArchiveWork::Unload)
+            .expect("unload");
+        assert!(write < unload);
+        assert!(steps.contains(&ArchiveWork::Trash));
+        assert_eq!(
+            close_work(ArchiveFreshness::NotArchived, false)
+                .first()
+                .copied(),
+            Some(ArchiveWork::Rewrite)
+        );
+    }
+
+    #[test]
+    fn update_writes_and_never_trashes() {
+        let steps = update_work();
+        assert_eq!(steps, vec![ArchiveWork::Rewrite]);
+        assert!(!steps.contains(&ArchiveWork::Trash));
+        assert!(!steps.contains(&ArchiveWork::Unload));
+    }
+
+    #[test]
+    fn freeze_releases_on_error_cancel_and_dirty_abort() {
+        assert!(archive_hold_released(ArchiveHoldEnd::Error));
+        assert!(archive_hold_released(ArchiveHoldEnd::Cancel));
+        assert!(archive_hold_released(ArchiveHoldEnd::DirtyAbort));
+        assert!(archive_hold_released(ArchiveHoldEnd::Finished));
     }
 
     #[test]

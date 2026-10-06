@@ -3893,44 +3893,68 @@ pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bo
             .add_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
-    let editor_differed = reload.editor.is_dirty();
-    let git_dirty_before = git::load_status(&workdir)
-        .ok()
-        .is_some_and(|status| !status.entries.is_empty());
     let save_ok = save_editor_file(reload);
+    let git_dirty = git::load_status(&workdir)
+        .map(|status| !status.entries.is_empty())
+        .unwrap_or(true);
+    let editor_differed = reload.editor.is_dirty();
     let start = crate::library::archive_write::archive_close_after_editor_save(
         save_ok,
         close_after,
-        git_dirty_before,
+        git_dirty,
         editor_differed,
     );
     if start == crate::library::archive_write::ArchiveCloseStart::Stop {
         return;
     }
-    if start == crate::library::archive_write::ArchiveCloseStart::Warn {
-        let dialog = adw::AlertDialog::builder()
-            .heading("Archive & Close?")
-            .body("This repository has uncommitted changes. Archive & Close does not commit them.")
-            .build();
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("archive", "Archive & Close");
-        dialog.set_close_response("cancel");
-        dialog.connect_response(
-            None,
-            clone!(
-                #[strong]
-                reload,
-                move |_, response| {
-                    if response == "archive" {
-                        spawn_archive(&reload, workdir.clone(), projects.clone(), true);
-                    }
-                }
-            ),
-        );
-        dialog.present(Some(&reload.overlay));
+    if start == crate::library::archive_write::ArchiveCloseStart::CommitFirst {
+        present_commit_first(reload, &workdir);
         return;
     }
     spawn_archive(reload, workdir, projects, close_after);
+}
+
+fn present_commit_first(reload: &HistoryReload, workdir: &std::path::Path) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Commit your changes first")
+        .body("Close keeps a committed tree. Commit these changes, then close again.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("commit", "Commit");
+    dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
+    dialog.set_close_response("cancel");
+    let workdir = workdir.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                release_archive_hold(
+                    &reload,
+                    crate::library::archive_write::ArchiveHoldEnd::Cancel,
+                );
+                if crate::library::archive_write::commit_first_continues_close(response) {
+                    return;
+                }
+                if response == "commit" && show_github_tab_for_commit(&reload, &workdir) {
+                    focus_commit_subject(&reload);
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn release_archive_hold(
+    reload: &HistoryReload,
+    end: crate::library::archive_write::ArchiveHoldEnd,
+) {
+    if crate::library::archive_write::archive_hold_released(end) {
+        reload.editor.set_editing_frozen(false);
+        reload.export_busy.set(false);
+        sync_repo_chrome(reload);
+    }
 }
 
 fn spawn_archive(
@@ -3940,6 +3964,7 @@ fn spawn_archive(
     close_after: bool,
 ) {
     if close_after && !save_editor_file(reload) {
+        release_archive_hold(reload, crate::library::archive_write::ArchiveHoldEnd::Error);
         return;
     }
     if close_after {
@@ -3949,14 +3974,25 @@ fn spawn_archive(
     sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let result = crate::library::archive_write::write_verified_archive(&workdir, &projects);
-        let _ = tx.send((result, workdir));
+        let notice = if close_after {
+            crate::library::archive_write::unpushed_archive_notice(
+                git::unpublished_ahead_count(&workdir).unwrap_or(0),
+            )
+        } else {
+            None
+        };
+        let result =
+            crate::library::archive_write::prepare_archive_zip(&workdir, &projects, close_after);
+        let _ = tx.send((result, workdir, notice));
     });
     let rx = std::rc::Rc::new(std::cell::RefCell::new(rx));
     let reload = reload.clone();
     glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
         match rx.borrow_mut().try_recv() {
-            Ok((Ok(zip), workdir)) => {
+            Ok((Ok(zip), workdir, notice)) => {
+                if let Some(notice) = notice {
+                    reload.overlay.add_toast(adw::Toast::new(&notice));
+                }
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
                     let closing_open =
                         reload.opened_repo.borrow().as_deref() == Some(workdir.as_path());
@@ -3965,12 +4001,13 @@ fn spawn_archive(
                         reload.editor.is_dirty(),
                     ) {
                         crate::library::archive_write::VerifiedClose::KeepOpen => {
-                            reload.editor.set_editing_frozen(false);
                             reload.overlay.add_toast(adw::Toast::new(
                                 "Archived, and left the repository open because of unsaved edits.",
                             ));
-                            reload.export_busy.set(false);
-                            sync_repo_chrome(&reload);
+                            release_archive_hold(
+                                &reload,
+                                crate::library::archive_write::ArchiveHoldEnd::DirtyAbort,
+                            );
                             return glib::ControlFlow::Break;
                         }
                         crate::library::archive_write::VerifiedClose::UnloadThenTrash => {
@@ -4000,16 +4037,19 @@ fn spawn_archive(
                     reload
                         .overlay
                         .add_toast(adw::Toast::new(&format!("Archived {name}.")));
+                    super::archive_freshness::request_archive_freshness(&reload);
                 }
-                reload.editor.set_editing_frozen(false);
-                reload.export_busy.set(false);
-                sync_repo_chrome(&reload);
+                release_archive_hold(
+                    &reload,
+                    crate::library::archive_write::ArchiveHoldEnd::Finished,
+                );
                 glib::ControlFlow::Break
             }
-            Ok((Err(err), _)) => {
-                reload.editor.set_editing_frozen(false);
-                reload.export_busy.set(false);
-                sync_repo_chrome(&reload);
+            Ok((Err(err), _, _)) => {
+                release_archive_hold(
+                    &reload,
+                    crate::library::archive_write::ArchiveHoldEnd::Error,
+                );
                 reload
                     .overlay
                     .add_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
@@ -4017,9 +4057,10 @@ fn spawn_archive(
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                reload.editor.set_editing_frozen(false);
-                reload.export_busy.set(false);
-                sync_repo_chrome(&reload);
+                release_archive_hold(
+                    &reload,
+                    crate::library::archive_write::ArchiveHoldEnd::Error,
+                );
                 reload.overlay.add_toast(adw::Toast::new("Archive failed."));
                 glib::ControlFlow::Break
             }
