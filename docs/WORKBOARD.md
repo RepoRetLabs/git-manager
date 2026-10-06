@@ -63,14 +63,14 @@ last_updated: "2026-10-06"
 | B8 | `done` | Commit-first close gate, unpushed notice, Update Archive rewrite. `157771c` |
 | B9 | `done` | Stop automatic archive updates, off by default. Push 10 s, idle 2 min, close still updates. `42f2c4a` |
 | B10 | `done` | Delete checks other copies. Last copy types the name. Always trash. Busy auto-update retries. `4cc0c10` |
-| B11 | `done` | Restore only when no worktree matches. Relink sets local origin. Name clash asks for another folder. SHA after the feature commit |
+| B11 | `done` | Restore only when no worktree matches. Relink sets local origin. Name clash asks for another folder. `8b1a222` |
 | B12 | `open` | **Proposed:** Clone & Archive via temp clone |
 | B13 | `open` | **Proposed:** Final L4 / Phase 6 close-out; then `git mv` annex |
 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. SHA after the feature commit.
+- 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. `8b1a222`.
 - 2026-10-06 **B10 delete.** Delete Archive checks other copies. The last copy asks for the repository name. The zip goes to the trash. A busy auto-update waits and retries. `4cc0c10`.
 - 2026-10-06 **B9 automatic archives.** Preferences **Stop automatic archive updates** is off by default. An existing zip rewrites 10 seconds after a push, and after two quiet minutes when it is out of date. Quit does not write. `42f2c4a`.
 - 2026-10-06 **B8 close gate.** Close Repository and Archive & Close require a committed tree. Update Archive rewrites and stays open. Unpushed commits are a toast. `157771c`.
