@@ -1331,6 +1331,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             move |_, row| {
                 let Some(row) = row else {
                     selected_archive.borrow_mut().take();
+                    refresh_restore_offer(&reload);
                     super::archive_freshness::request_archive_freshness(&reload);
                     return;
                 };
@@ -1341,6 +1342,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     &crate::library::identity_cache::platform_identity_cache_dir(),
                 );
                 *selected_archive.borrow_mut() = Some(path);
+                refresh_restore_offer(&reload);
                 super::archive_freshness::request_archive_freshness(&reload);
             }
         ));
@@ -3739,6 +3741,12 @@ fn restore_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option
     let Some(zip) = selected.borrow().clone() else {
         return;
     };
+    if reload.export_busy.get() {
+        reload.overlay.add_toast(adw::Toast::new(
+            "An archive is still being written. Restore can run when it finishes.",
+        ));
+        return;
+    }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload
             .overlay
@@ -3746,6 +3754,10 @@ fn restore_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option
         return;
     };
     let name = crate::library::restore::restore_folder_name(&zip);
+    if !crate::library::restore::restore_offered(archive_matches_worktree(reload, &zip, &projects))
+    {
+        return;
+    }
     if crate::library::restore::restore_name_collides(&projects, &name) {
         prompt_restore_name(reload, zip, projects, name);
         return;
@@ -3774,7 +3786,7 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
                     return;
                 }
                 let chosen = entry.text().to_string();
-                if chosen.is_empty()
+                if !crate::library::restore::restore_folder_ok(&chosen)
                     || crate::library::restore::restore_name_collides(&projects, &chosen)
                 {
                     reload
@@ -3790,31 +3802,164 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
 }
 
 fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &str) {
-    let dest = projects.join(name);
-    match crate::library::restore::extract_archive(zip, &dest) {
-        Ok(report) => {
-            for rel in &report.skipped_links {
-                eprintln!("git-mgr restore: skipped link {rel}");
+    if reload.export_busy.get() {
+        reload.overlay.add_toast(adw::Toast::new(
+            "An archive is still being written. Restore can run when it finishes.",
+        ));
+        return;
+    }
+    reload.export_busy.set(true);
+    super::sidebar::sync_repo_chrome(reload);
+    refresh_restore_offer(reload);
+    let zip_path = zip.to_path_buf();
+    let projects = projects.to_path_buf();
+    let projects_for_open = projects.clone();
+    let name = name.to_string();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let restored = crate::library::restore::restore_into_projects(&zip_path, &projects, &name);
+        let planned = restored.as_ref().ok().map(|(dest, _)| {
+            let manifest = crate::pack::manifest::read_manifest(&zip_path).ok();
+            let url = manifest
+                .as_ref()
+                .map(|item| item.remote_url.clone())
+                .unwrap_or_default();
+            let origin = git::list_remotes(dest).ok().and_then(|remotes| {
+                remotes
+                    .into_iter()
+                    .find(|remote| remote.name == "origin")
+                    .map(|remote| remote.url)
+            });
+            let need = crate::library::restore::relink_need(origin.as_deref(), &url);
+            if !crate::library::restore::relink_offered(need) && !url.trim().is_empty() {
+                let _ = git::set_origin_and_upstream(dest, &url);
             }
-            if !report.skipped_links.is_empty() {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
-                    "{} links skipped.",
-                    report.skipped_links.len()
-                )));
-            }
-            match library::open_from_library(projects, &dest) {
-                Ok(opened) => load_history(&opened, reload),
-                Err(err) => {
+            (need, url)
+        });
+        let _ = tx.send((restored, planned));
+    });
+    let rx = Rc::new(RefCell::new(rx));
+    let reload = reload.clone();
+    glib::timeout_add_local(Duration::from_millis(50), move || {
+        match rx.borrow_mut().try_recv() {
+            Ok((Ok((dest, report)), planned)) => {
+                reload.export_busy.set(false);
+                super::sidebar::sync_repo_chrome(&reload);
+                super::archive_auto::note_archive_hold_cleared(&reload);
+                for rel in &report.skipped_links {
+                    eprintln!("git-mgr restore: skipped link {rel}");
+                }
+                if !report.skipped_links.is_empty() {
                     reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Restored, but could not open it: {err}"
+                        "{} links skipped.",
+                        report.skipped_links.len()
                     )));
                 }
+                let (need, url) =
+                    planned.unwrap_or((crate::library::restore::RelinkNeed::Ready, String::new()));
+                if crate::library::restore::relink_offered(need) {
+                    present_relink(&reload, &projects_for_open, dest, url);
+                } else {
+                    open_restored(&reload, &projects_for_open, &dest);
+                }
+                glib::ControlFlow::Break
+            }
+            Ok((Err(err), _)) => {
+                reload.export_busy.set(false);
+                super::sidebar::sync_repo_chrome(&reload);
+                super::archive_auto::note_archive_hold_cleared(&reload);
+                refresh_restore_offer(&reload);
+                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                glib::ControlFlow::Break
+            }
+            Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                reload.export_busy.set(false);
+                super::sidebar::sync_repo_chrome(&reload);
+                super::archive_auto::note_archive_hold_cleared(&reload);
+                refresh_restore_offer(&reload);
+                glib::ControlFlow::Break
             }
         }
+    });
+}
+
+fn present_relink(reload: &HistoryReload, projects: &Path, dest: PathBuf, url: String) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Relink origin?")
+        .body("The recorded remote is missing or does not match this folder. Relink sets the local origin only.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("relink", "Relink");
+    dialog.set_response_appearance("relink", adw::ResponseAppearance::Suggested);
+    dialog.set_close_response("cancel");
+    let projects = projects.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response == "relink" {
+                    if let Err(err) = git::set_origin_and_upstream(&dest, &url) {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new(&format!("Could not relink origin: {err}")));
+                    }
+                }
+                open_restored(&reload, &projects, &dest);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn open_restored(reload: &HistoryReload, projects: &Path, dest: &Path) {
+    match library::open_from_library(projects, dest) {
+        Ok(opened) => load_history(&opened, reload),
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Restored, but could not open it: {err}"
+            )));
         }
     }
+    refresh_restore_offer(reload);
+}
+
+fn archive_matches_worktree(reload: &HistoryReload, zip: &Path, projects: &Path) -> bool {
+    let manifest = crate::pack::manifest::read_manifest(zip).ok();
+    let identity = crate::library::restore::ArchiveIdentity {
+        folder_name: crate::library::restore::restore_folder_name(zip),
+        slug: manifest
+            .as_ref()
+            .map(|item| item.slug.clone())
+            .unwrap_or_default(),
+        remote_url: manifest
+            .as_ref()
+            .map(|item| item.remote_url.clone())
+            .unwrap_or_default(),
+    };
+    let opened = reload.opened_repo.borrow().clone();
+    crate::library::restore::active_worktree_matches(projects, &identity, opened.as_deref())
+}
+
+pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
+    let Some(center) = reload.github_archive_center.borrow().clone() else {
+        return;
+    };
+    let visible = center
+        .list
+        .selected_row()
+        .and_then(|row| {
+            let projects = settings::load_projects_folder(reload.settings.as_ref())?;
+            let zip = PathBuf::from(row.widget_name().as_str());
+            Some(crate::library::restore::restore_offered(
+                archive_matches_worktree(reload, &zip, &projects),
+            ))
+        })
+        .unwrap_or(false);
+    center.restore.set_visible(visible);
+    center.restore.set_sensitive(!reload.export_busy.get());
 }
 
 fn show_archive_in_files(reload: &HistoryReload, path: &Path) {
@@ -3859,8 +4004,13 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
         .iter()
         .map(|repo| repo.slug())
         .collect();
-    let (copies, name) =
-        crate::library::delete_copy::archive_delete_facts(&projects, &path, &catalog);
+    let opened = reload.opened_repo.borrow().clone();
+    let (copies, name) = crate::library::delete_copy::archive_delete_facts(
+        &projects,
+        &path,
+        &catalog,
+        opened.as_deref(),
+    );
     let others = crate::library::delete_copy::other_copy_count(
         copies,
         crate::library::delete_copy::DeleteSubject::Archive,
@@ -4204,6 +4354,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     if let Some(row) = reload.github_catalog_footer.borrow().clone() {
         row.set_subtitle(&archive_center::archive_count_subtitle(count));
     }
+    refresh_restore_offer(reload);
 }
 
 fn refresh_catalog_after_archive(reload: &HistoryReload) {

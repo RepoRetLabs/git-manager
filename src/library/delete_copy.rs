@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use crate::git;
-use crate::library;
 use crate::pack::manifest;
 
 /// Where a copy can still exist.
@@ -107,6 +106,7 @@ pub fn archive_delete_facts(
     projects: &Path,
     zip: &Path,
     catalog: &[String],
+    opened: Option<&Path>,
 ) -> (RepoCopies, String) {
     let name = zip
         .file_stem()
@@ -114,8 +114,6 @@ pub fn archive_delete_facts(
         .filter(|stem| !stem.is_empty())
         .unwrap_or("archive")
         .to_string();
-    let worktree_path = projects.join(&name);
-    let worktree = library::is_worktree_dir(&worktree_path);
     let manifest = manifest::read_manifest(zip).ok();
     let mut remote = manifest
         .as_ref()
@@ -125,19 +123,27 @@ pub fn archive_delete_facts(
         .as_ref()
         .map(|item| item.slug.clone())
         .unwrap_or_default();
-    if remote.trim().is_empty() && worktree {
-        if let Ok(remotes) = git::list_remotes(&worktree_path) {
-            if let Some(url) = remotes.iter().find_map(|remote| {
-                let url = remote.url.trim();
-                (!url.is_empty()).then(|| url.to_string())
-            }) {
-                remote = url;
+    let identity = crate::library::restore::ArchiveIdentity {
+        folder_name: name.clone(),
+        slug: slug.clone(),
+        remote_url: remote.clone(),
+    };
+    let matched = crate::library::restore::matching_worktree(projects, &identity, opened);
+    if remote.trim().is_empty() {
+        if let Some(path) = &matched {
+            if let Ok(remotes) = git::list_remotes(path) {
+                if let Some(url) = remotes.iter().find_map(|remote| {
+                    let url = remote.url.trim();
+                    (!url.is_empty()).then(|| url.to_string())
+                }) {
+                    remote = url;
+                }
             }
         }
     }
     let copies = RepoCopies {
         github: github_copy_present(&remote, &slug, catalog),
-        worktree,
+        worktree: matched.is_some(),
         archive: zip.is_file(),
     };
     (copies, name)
@@ -145,6 +151,9 @@ pub fn archive_delete_facts(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::Write;
+
     use super::*;
 
     fn copies(github: bool, worktree: bool, archive: bool) -> RepoCopies {
@@ -214,5 +223,51 @@ mod tests {
         assert!(github_copy_present("", "app", &catalog));
         assert!(!github_copy_present("", "", &catalog));
         assert!(!github_copy_present("", "demo", &["other/lib".to_string()]));
+    }
+
+    #[test]
+    fn renamed_worktree_counts_as_another_copy() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let projects = tmp.path();
+        let renamed = projects.join("renamed");
+        fs::create_dir(&renamed).expect("dir");
+        let repo = git2::Repository::init(&renamed).expect("init");
+        repo.remote("origin", "configured-remote").expect("remote");
+        drop(repo);
+        let zip = projects.join("demo.zip");
+        {
+            let file = fs::File::create(&zip).expect("zip");
+            let mut writer = zip::ZipWriter::new(file);
+            writer
+                .start_file(
+                    ".git-mgr/archive.json",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .expect("start");
+            writer
+                .write_all(
+                    br#"{"head":"","fingerprint":"","slug":"acme/app","remote_url":"configured-remote","date":"","app_version":"0"}"#,
+                )
+                .expect("json");
+            writer.finish().expect("finish");
+        }
+        assert!(!projects.join("demo").exists());
+        let (copies, name) = archive_delete_facts(projects, &zip, &[], None);
+        assert_eq!(name, "demo");
+        assert!(copies.worktree);
+        assert!(copies.github);
+        assert_eq!(other_copy_count(copies, DeleteSubject::Archive), 2);
+
+        let outside = tempfile::tempdir().expect("outside");
+        let elsewhere = outside.path().join("elsewhere");
+        fs::create_dir(&elsewhere).expect("dir");
+        let repo = git2::Repository::init(&elsewhere).expect("init");
+        repo.remote("origin", "configured-remote").expect("remote");
+        drop(repo);
+        let bare = tempfile::tempdir().expect("bare");
+        let zip_only = bare.path().join("demo.zip");
+        fs::copy(&zip, &zip_only).expect("copy");
+        let (copies, _) = archive_delete_facts(bare.path(), &zip_only, &[], Some(&elsewhere));
+        assert!(copies.worktree);
     }
 }

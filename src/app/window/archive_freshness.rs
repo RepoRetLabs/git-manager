@@ -199,6 +199,7 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         } else {
             center.freshness.set_visible(false);
         }
+        super::library_picker::refresh_restore_offer(reload);
     }
 }
 

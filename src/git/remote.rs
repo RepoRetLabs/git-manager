@@ -89,6 +89,44 @@ pub fn remove_named_remotes(path: &Path, names: &[&str]) -> Result<Vec<String>, 
     Ok(removed)
 }
 
+/// Write local `origin` to `url` and point the current branch at it.
+///
+/// An existing origin is updated. A missing origin is added. Refuses an empty
+/// URL and any URL that contains userinfo. Does not fetch, push, or connect.
+pub fn set_origin_and_upstream(path: &Path, url: &str) -> Result<(), git2::Error> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(git2::Error::from_str("origin URL is empty"));
+    }
+    if url.contains('@') {
+        return Err(git2::Error::from_str(
+            "origin URL must not contain userinfo",
+        ));
+    }
+    let repo = open_repository(path)?;
+    if repo.find_remote("origin").is_ok() {
+        repo.remote_set_url("origin", url)?;
+    } else {
+        repo.remote("origin", url)?;
+    }
+    let Ok(head) = repo.head() else {
+        return Ok(());
+    };
+    let Some(name) = head.shorthand() else {
+        return Ok(());
+    };
+    if name.is_empty() || name.contains(['\n', '\r']) {
+        return Ok(());
+    }
+    let mut config = repo.config()?;
+    config.set_str(&format!("branch.{name}.remote"), "origin")?;
+    config.set_str(
+        &format!("branch.{name}.merge"),
+        &format!("refs/heads/{name}"),
+    )?;
+    Ok(())
+}
+
 /// `origin` if present, else the first remote.
 #[must_use]
 pub fn default_remote_name(remotes: &[RemoteInfo]) -> Option<&str> {
