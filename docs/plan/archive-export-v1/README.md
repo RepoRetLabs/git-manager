@@ -1,0 +1,61 @@
+---
+title: "archive-export-v1 — program annex"
+description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
+version: "1.0.0"
+status: active
+audience:
+  - ai-agents
+  - developers
+doc_type: plan
+related:
+  - ../../WORKBOARD.md
+  - ./OOO.md
+  - ./prompts/A-export.md
+  - ../../research/git-manager-feature-enhancement-list.md
+  - ../../concept/PLAN-CONCEPT.md
+  - ../../../kit/rules/workboard.md
+  - ../../project_build/git-mgr-dir.md
+last_updated: "2026-10-05"
+---
+
+# archive-export-v1
+
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
+**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
+**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
+**Layout:** [git-mgr-dir.md](../../project_build/git-mgr-dir.md)  
+**Backlog:** [Phase 6 — Archive / export](../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)
+
+| Field | Value |
+|-------|--------|
+| **Program id** | `archive-export-v1` |
+| **Status** | `active` |
+| **Next phase** | **A0** (Export track) |
+| **Pending track** | **B0–B4** (Archive + Center) — start after A3 |
+| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
+
+## Contents of this annex
+
+| File | Role |
+|------|------|
+| This README | Status, next phase, link **back** to the board |
+| [OOO.md](./OOO.md) | Goals, locked decisions, master OOO, verify, risks |
+| [a0.md](./a0.md) | A0 Progress Tracker — add the `zip` crate |
+| [a1.md](./a1.md) | A1 Progress Tracker — `src/pack/` engine |
+| [a2.md](./a2.md) | A2 Progress Tracker — size gate + exclude-git + closed-archive copy |
+| [a3.md](./a3.md) | A3 Progress Tracker — Export menu, dialog, toasts |
+| [b0.md](./b0.md) | B0 Progress Tracker — archives folder + XDG identity cache |
+| [b1.md](./b1.md) | B1 Progress Tracker — Center stack, footer, archives view, `win.archives` |
+| [b2.md](./b2.md) | B2 Progress Tracker — Archive and Archive & Close |
+| [b3.md](./b3.md) | B3 Progress Tracker — row actions (Restore, Export, Show in Files, Delete) |
+| [b4.md](./b4.md) | B4 Progress Tracker — docs / L4 |
+| [prompts/](./prompts/README.md) | Coder prompts. [A-export.md](./prompts/A-export.md) is the Export track (A0–A3) |
+
+## Rules
+
+1. Do not duplicate the live phase table into PLAN-CONCEPT.  
+2. Do not start a product phase until it is `active` on the workboard.  
+3. Keep **Next phase** matched to the board `active` or `blocked` row.  
+4. Order: **A0 → A3**, then **B0 → B4**. Export ships before Archive + Center.  
+5. Docs/planning only for this scaffolding change set. Leave unrelated uncommitted icon-README work untouched.  
+6. On program complete: `git mv` this folder to `docs/plan/archive/archive-export-v1/` and promote promises to L4.

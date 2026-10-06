@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.298.2"
+version: "1.299.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,8 @@ last_updated: "2026-10-05"
 # Workboard
 
 **Updated:** 2026-10-05  
-**Primary program:** none  
+**Primary program:** `archive-export-v1`  
+**Optional annex:** [docs/plan/archive-export-v1/](./plan/archive-export-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,10 +37,29 @@ last_updated: "2026-10-05"
 
 ## Active program
 
-No multi-phase program is active.
+| Field | Value |
+|-------|--------|
+| **Program** | `archive-export-v1` — Phase 6 Archive / Export |
+| **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
+| **Next** | **A0** — add `zip` crate (Export track) |
+| **Pending** | A1–A3 Export; B0–B4 Archive + Center |
+
+| Phase | Status | Notes |
+|-------|--------|-------|
+| A0 | `open` | Add declared `zip` crate. Prompt: [prompts/A-export.md](./plan/archive-export-v1/prompts/A-export.md) |
+| A1 | `open` | `src/pack/` engine |
+| A2 | `open` | 24.9 MB gate · exclude-git · closed-archive copy |
+| A3 | `open` | `win.export-repository` · Save dialog · toasts |
+| B0 | `deferred` | archives/ + XDG identity cache (after A3) |
+| B1 | `deferred` | Center stack · footer · `win.archives` · Ctrl+O exclude |
+| B2 | `deferred` | Archive · Archive & Close |
+| B3 | `deferred` | Restore · Export · Show in Files · Delete |
+| B4 | `deferred` | Docs / L4 |
+
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA.
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
 - 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
 - 2026-10-05 **repo-icons-ux-v1 complete.** Logo click installs `icon.svg`. **⋯** holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. Files lists `.git-mgr/data/**` only. `93fb5eb`. Archive.
