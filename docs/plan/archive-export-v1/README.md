@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — program annex"
 description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -30,7 +30,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program id** | `archive-export-v1` |
 | **Status** | `active` |
-| **Next phase** | **A0** (Export track) |
+| **Next phase** | **A1** (`src/pack/` engine) |
 | **Pending track** | **B0–B4** (Archive + Center) — start after A3 |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 

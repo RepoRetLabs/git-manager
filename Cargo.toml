@@ -39,6 +39,8 @@ libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp"] }
 resvg = "0.48"
 hayro = "0.7"
+# Archive/Export zip read, write, and STORE. No shell tar/zip.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [package]
 name = "git-manager"
@@ -70,6 +72,7 @@ libc.workspace = true
 image.workspace = true
 resvg.workspace = true
 hayro.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

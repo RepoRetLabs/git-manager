@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -227,7 +227,7 @@ Done  Archive annex
 
 | Phase | Theme | Status | Why this order | Exit criterion |
 |-------|--------|--------|----------------|----------------|
-| **A0** | `zip` crate | **next** | Engine needs the dep | `zip` declared; `cargo check` resolves |
+| **A0** | `zip` crate | **done** | Engine needs the dep | `zip` declared; `cargo check` resolves |
 | **A1** | Pack engine | open | Membership before UX | Round-trip fixtures; STORE essentials first; atomic write |
 | **A2** | Size / filter | open | Gate before menu | 24.9 MB choices; without-git; closed-archive copy |
 | **A3** | Export UI | open | Engine ready | Menu → dialog → toast; errors surfaced |
@@ -243,7 +243,7 @@ Done  Archive annex
 
 | Field | Value |
 |-------|--------|
-| **Current state** | No `zip` dependency; Cargo.toml forbids undeclared crates. |
+| **Current state** | `zip` is declared (A0). Pack engine is next. |
 | **Issue** | Pack engine cannot compile without a declared zip crate. |
 | **Fix** | Add `zip` to workspace + package dependencies (features minimal for read/write/STORE). |
 | **Allow** | `Cargo.toml`, `Cargo.lock` (via cargo), annex tracker status |
@@ -302,4 +302,5 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | A0 done: `zip` declared (2026-10-05) |
 | 1.0.0 | Register annex: locked decisions (Shaine 2026-10-05); slices A0–A3 next, B0–B4 pending |
