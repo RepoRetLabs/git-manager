@@ -40,5 +40,6 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Export file name and closed-zip source for the Save dialog (2026-10-05) |
 | 1.0.1 | Size gate, exclude-git, closed-archive copy (2026-10-05) |
 | 1.0.0 | Pack engine for Export (2026-10-05) |

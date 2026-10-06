@@ -49,7 +49,7 @@ last_updated: "2026-10-05"
 | A0 | `done` | Declared `zip` 2 (deflate, no default features). `56dd62d` |
 | A1 | `done` | `src/pack/` membership, sanitized git, STORE data first, atomic temp. `d151756` |
 | A2 | `done` | 24.9 MB gate · exclude-git · closed-archive copy. `558b864` |
-| A3 | `done` | `win.export-repository` · Save dialog · toasts |
+| A3 | `done` | `win.export-repository` · Save dialog · toasts. `44dbf46` |
 | B0 | `deferred` | archives/ + XDG identity cache (after A3) |
 | B1 | `deferred` | Center stack · footer · `win.archives` · Ctrl+O exclude |
 | B2 | `deferred` | Archive · Archive & Close |
