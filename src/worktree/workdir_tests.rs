@@ -1717,10 +1717,24 @@ fn primary_menu_open_repository_toggles_list() {
     let account_sec = WINDOW
         .find("menu.append_section(None, &account_menu)")
         .expect("account section");
+    let archive_sec = WINDOW
+        .find("menu.append_section(None, &archive_section)")
+        .expect("archive section");
+    let window_sec = WINDOW
+        .find("menu.append_section(None, &window_section)")
+        .expect("window section");
     assert!(
-        theme_sec < file_sec && file_sec < account_sec,
-        "Open Repository must sit below theme and above GitHub account"
+        theme_sec < file_sec
+            && file_sec < account_sec
+            && account_sec < archive_sec
+            && archive_sec < window_sec,
+        "menu order is theme, Open Repository, GitHub, Archive, window"
     );
+    assert!(WINDOW.contains("\"_Archived Repositories…\""));
+    assert!(WINDOW.contains("\"_Archive\""));
+    assert!(WINDOW.contains("\"Archive & _Close\""));
+    assert!(WINDOW.contains("\"_Export Repository…\""));
+    assert!(!WINDOW.contains("Archive and _Close"));
     assert!(WINDOW.contains("\"win.github-catalog\""));
     assert!(WINDOW.contains("\"<Control><Shift>o\""));
     assert!(WINDOW.contains("github::AccountChrome::CATALOG_LABEL"));

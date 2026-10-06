@@ -125,6 +125,19 @@ pub(crate) fn texture_from_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<
     rgba8_texture(width, height, rgba)
 }
 
+/// Catalog-size texture for an archive identity SVG.
+/// Oversize bytes and invalid markup are omitted.
+#[must_use]
+pub fn catalog_svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len > media::REPO_ICON_BYTES_MAX {
+        return None;
+    }
+    let edge = crate::worktree::data::REPO_ICON_CATALOG_PX;
+    let (width, height, rgba) = rgba_from_svg_icon(bytes, edge)?;
+    texture_from_rgba(width, height, &rgba)
+}
+
 fn rgba8_texture(width: u32, height: u32, rgba: &[u8]) -> Option<gdk::Texture> {
     let w = i32::try_from(width).ok()?;
     let h = i32::try_from(height).ok()?;

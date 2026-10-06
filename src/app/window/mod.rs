@@ -473,15 +473,18 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository-list",
         "<Control>o",
     ));
-    file_section.append(Some("_Archived Repositories…"), Some("win.archives"));
-    file_section.append(Some("_Archive"), Some("win.archive"));
-    file_section.append(Some("Archive and _Close"), Some("win.archive-close"));
-    file_section.append(Some("_Export Repository…"), Some("win.export-repository"));
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();
     fill_account_menu(&account_menu, settings.as_ref());
     menu.append_section(None, &account_menu);
+
+    let archive_section = gio::Menu::new();
+    archive_section.append(Some("_Archived Repositories…"), Some("win.archives"));
+    archive_section.append(Some("_Archive"), Some("win.archive"));
+    archive_section.append(Some("Archive & _Close"), Some("win.archive-close"));
+    archive_section.append(Some("_Export Repository…"), Some("win.export-repository"));
+    menu.append_section(None, &archive_section);
 
     let window_section = gio::Menu::new();
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");

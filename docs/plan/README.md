@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.91"
+version: "1.0.92"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [archive-export-v1](./archive-export-v1/) (Phase 6 complete. Ready to move under `archive/`).
+**Open annex:** [archive-export-v1](./archive-export-v1/) (Phase 6 through B6. Ready to move under `archive/`).
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [archive-export-v1](./archive-export-v1/) | complete | Phase 6 Archive / Export. A0–A5 and B0–B4 shipped. Ready to move under `archive/`. |
+| [archive-export-v1](./archive-export-v1/) | complete | Phase 6 Archive / Export. A0–A5 and B0–B6 shipped. Ready to move under `archive/`. |
 | [archive/repo-icons-ux-v1](./archive/repo-icons-ux-v1/) | done | Logo click installs `icon.svg`. **⋯** holds Change icon, Choose SVG…, and Reveal in Files. Files lists `.git-mgr/data/**` only. Archaeology. |
 | [archive/repo-icons-v1](./archive/repo-icons-v1/) | done | Cloned-repo icons, Change icon help, Choose SVG…. Archaeology. |
 | [archive/files-autosave-v1](./archive/files-autosave-v1/) | done | Files auto-save, header Discard removal, per-file undo until commit, uncommitted-name warning color. Archaeology. |

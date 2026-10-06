@@ -592,7 +592,7 @@ pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
 
 **Done when:** User can archive and export a portable package.
 
-**Program:** [docs/plan/archive-export-v1/](../plan/archive-export-v1/) — Export A0–A5 and Archive + Center B0–B4 are complete. The annex is ready to move to `docs/plan/archive/`.  
+**Program:** [docs/plan/archive-export-v1/](../plan/archive-export-v1/) — Export A0–A5 and Archive + Center B0–B6 are complete. The annex is ready to move to `docs/plan/archive/`.  
 **Coder prompt (Export):** [prompts/A-export.md](../plan/archive-export-v1/prompts/A-export.md)
 
 ### Repository archive, export

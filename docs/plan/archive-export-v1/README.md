@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — program annex"
 description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.7"
+version: "1.0.8"
 status: active
 audience:
   - ai-agents
@@ -30,8 +30,8 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program id** | `archive-export-v1` |
 | **Status** | `active` |
-| **Next phase** | Program complete. Ready to `git mv` this folder to `docs/plan/archive/archive-export-v1/` |
-| **Pending track** | None. B5 cleared release warnings. Program complete |
+| **Next phase** | B6 shipped. Ready to `git mv` this folder to `docs/plan/archive/archive-export-v1/` |
+| **Pending track** | None |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 
 ## Contents of this annex
@@ -51,6 +51,7 @@ last_updated: "2026-10-05"
 | [b2.md](./b2.md) | B2 Progress Tracker — Archive and Archive & Close |
 | [b3.md](./b3.md) | B3 Progress Tracker — row actions (Restore, Export, Show in Files, Delete) |
 | [b4.md](./b4.md) | B4 Progress Tracker — docs / L4 |
+| [b6.md](./b6.md) | B6 Progress Tracker — archive UI polish and Archive & Close order |
 | [prompts/](./prompts/README.md) | Coder prompts. [A-export.md](./prompts/A-export.md) is the Export track (A0–A3) |
 
 ## Locked decisions

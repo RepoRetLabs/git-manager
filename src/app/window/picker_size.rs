@@ -57,6 +57,45 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
 }
 
 #[test]
+fn repo_action_target_prefers_center_selection() {
+    let center = std::path::PathBuf::from("/projects/center");
+    let opened = std::path::PathBuf::from("/projects/opened");
+    assert_eq!(
+        repo_action_target_path(Some(center.clone()), Some(opened.clone())),
+        Some(center)
+    );
+    assert_eq!(
+        repo_action_target_path(None, Some(opened.clone())),
+        Some(opened)
+    );
+    assert_eq!(repo_action_target_path(None, None), None);
+}
+
+#[test]
+fn archive_close_saves_then_unloads_before_trash() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW.find("fn spawn_archive").expect("spawn");
+    let end = WINDOW
+        .find("pub(crate) fn present_archived_repositories")
+        .expect("after spawn");
+    let body = &WINDOW[start..end];
+    let save = body.find("save_editor_file").expect("save");
+    let thread = body.find("std::thread::spawn").expect("pack thread");
+    let unload = body.find("unload_repository").expect("unload");
+    let trash = body.find("trash_path").expect("trash");
+    let fill = body.find("fill_library").expect("library");
+    let refresh = body.find("refresh_catalog_after_archive").expect("catalog");
+    assert!(save < thread && unload < trash && trash < fill && fill < refresh);
+    let present = WINDOW
+        .find("fn present_archive_repository")
+        .expect("present");
+    let warn = &WINDOW[present..start];
+    assert!(warn.contains("Archive & Close"));
+    assert!(!warn.contains("ResponseAppearance::Destructive"));
+    assert!(WINDOW.contains("repo_action_target(reload)"));
+}
+
+#[test]
 fn picker_alloc_width_is_dropdown_not_button() {
     assert_eq!(picker_alloc_width(), PICKER_DROPDOWN_WIDTH_PX);
     assert_ne!(picker_alloc_width(), PATH_BUTTON_WIDTH_PX);
@@ -1311,11 +1350,27 @@ fn library_worktree_row_uses_application_icon() {
     let menu = WINDOW
         .find("pub(crate) fn repo_icon_overflow")
         .expect("overflow");
-    let menu_body = &WINDOW[menu..menu + 1600];
+    let menu_body = &WINDOW[menu..menu + 2800];
     let change = menu_body.find("\"Change icon\"").expect("change");
     let prompt = menu_body.find("\"Icon AI Prompt\"").expect("prompt");
     let info = menu_body.find("\"Icon Info\"").expect("info");
-    assert!(change < prompt && prompt < info);
+    let archive = menu_body.find("\"Archive\"").expect("archive");
+    let archive_close = menu_body
+        .find("\"Archive & Close\"")
+        .expect("archive close");
+    let export = menu_body.find("\"Export…\"").expect("export");
+    assert!(
+        change < prompt
+            && prompt < info
+            && info < archive
+            && archive < archive_close
+            && archive_close < export
+    );
+    assert!(menu_body.contains("package-x-generic-symbolic"));
+    assert!(menu_body.contains("io.github.gitmanager.archive-close-symbolic"));
+    assert!(menu_body.contains("document-send-symbolic"));
+    assert!(menu_body.contains("Separator::new"));
+    assert!(!menu_body.contains("user-trash"));
     assert!(WINDOW.contains("fn present_repo_icon_prompt"));
     assert!(WINDOW.contains("clipboard().set_text"));
     assert!(WINDOW.contains("fn schedule_repo_icon_readme"));

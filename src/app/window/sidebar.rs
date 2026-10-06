@@ -1445,13 +1445,14 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
+    let pack_target = super::library_picker::repo_action_target(reload).is_some();
     reload
         .export_repository
         .set_enabled(crate::pack::export_action_enabled(
-            visible,
+            pack_target,
             reload.export_busy.get(),
         ));
-    let can_archive = visible && !reload.export_busy.get();
+    let can_archive = pack_target && !reload.export_busy.get();
     reload.archive_action.set_enabled(can_archive);
     reload.archive_close_action.set_enabled(can_archive);
     reload

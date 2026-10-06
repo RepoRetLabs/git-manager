@@ -94,6 +94,21 @@ fn t6_svg_decode_uses_resvg_not_pixbuf_loader() {
 }
 
 #[gtk::test]
+fn catalog_svg_texture_rejects_oversize_and_invalid() {
+    let oversize =
+        vec![b'<'; usize::try_from(crate::preview::media::REPO_ICON_BYTES_MAX).unwrap() + 1];
+    assert!(super::catalog_svg_texture(&oversize).is_none());
+    assert!(super::catalog_svg_texture(b"not an svg").is_none());
+    let icon = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#c00"/></svg>"##;
+    let texture = super::catalog_svg_texture(icon).expect("catalog icon");
+    assert_eq!(
+        texture.width(),
+        crate::worktree::data::REPO_ICON_CATALOG_PX as i32
+    );
+    assert_eq!(texture.height(), texture.width());
+}
+
+#[gtk::test]
 fn t7_svg_external_omitted_local_rectangle_long_edge_cap() {
     let external = br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>"#;
     assert!(svg_external_denied(std::str::from_utf8(external).unwrap()));

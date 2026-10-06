@@ -202,7 +202,7 @@ pub(crate) fn wire_fullscreen_chrome(
 
 /// Main-menu Export. Needs the open worktree.
 pub(crate) fn present_export_repository(reload: &HistoryReload) {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let Some(path) = super::library_picker::repo_action_target(reload) else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a repository before exporting."));

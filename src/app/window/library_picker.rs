@@ -214,6 +214,25 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
         "win.repo-icon-info",
         "help-about-symbolic",
     ));
+    rows.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Archive",
+        "win.archive",
+        "package-x-generic-symbolic",
+    ));
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Archive & Close",
+        "win.archive-close",
+        "io.github.gitmanager.archive-close-symbolic",
+    ));
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Export…",
+        "win.export-repository",
+        "document-send-symbolic",
+    ));
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .popover(&popover)
@@ -967,7 +986,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .child(&list)
         .build();
     let list_col = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    list_col.set_hexpand(true);
+    list_col.set_hexpand(false);
+    list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH);
     let refresh_icon = gtk::Image::from_icon_name(github::GITHUB_CATALOG_REFRESH_ICON);
     refresh_icon.set_pixel_size(16);
     refresh_icon.set_valign(gtk::Align::Center);
@@ -1037,26 +1057,23 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     footer_list.append(&footer_row);
     list_col.append(&footer_list);
     let archives_page = archive_center::build_archive_center();
+    let github_split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    github_split.set_hexpand(true);
+    github_split.append(&list_col);
+    github_split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    github_split.append(&preview);
     let catalog_stack = gtk::Stack::new();
-    catalog_stack.add_named(&list_col, Some(archive_center::GITHUB_PAGE));
+    catalog_stack.add_named(&github_split, Some(archive_center::GITHUB_PAGE));
     catalog_stack.add_named(&archives_page.page, Some(archive_center::ARCHIVE_PAGE));
-    let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    split.set_hexpand(true);
-    split.append(&catalog_stack);
-    split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    split.append(&preview);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(12);
     body.set_margin_end(12);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
-    body.append(&split);
+    body.append(&catalog_stack);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
-    header.set_title_widget(Some(&adw::WindowTitle::new(
-        github::AccountChrome::GITHUB_CENTER,
-        "",
-    )));
+    header.set_title_widget(Some(&archives_page.heading));
     archives_page.back.set_visible(false);
     archives_page.sign_in.set_visible(false);
     header.pack_start(&archives_page.back);
@@ -1131,6 +1148,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     .map(|r| r.title().to_string())
             });
             paint_github_catalog_preview(&reload, slug.as_deref());
+            sync_repo_chrome(&reload);
         }
     ));
     local_list.connect_row_selected(clone!(
@@ -1147,6 +1165,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             }
             list.unselect_all();
             paint_github_catalog_local(&reload);
+            sync_repo_chrome(&reload);
         }
     ));
     list.connect_row_activated(clone!(
@@ -1239,10 +1258,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     {
         let page = archives_page.clone();
         let stack = catalog_stack.clone();
+        let dialog_back = dialog.clone();
         archives_page.back.connect_clicked(move |_| {
             stack.set_visible_child_name(archive_center::GITHUB_PAGE);
             page.back.set_visible(false);
             page.sign_in.set_visible(false);
+            page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
+            dialog_back.set_title(github::AccountChrome::GITHUB_CENTER);
         });
     }
     archives_page.sign_in.connect_clicked(clone!(
@@ -1329,6 +1351,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .borrow_mut()
                 .take();
             finish_github_catalog_refresh_progress(&reload);
+            sync_repo_chrome(&reload);
         }
     ));
     if !reuse_host {
@@ -3791,7 +3814,7 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
 }
 
 pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bool) {
-    let Some(workdir) = reload.opened_repo.borrow().clone() else {
+    let Some(workdir) = repo_action_target(reload) else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a repository before archiving."));
@@ -3808,14 +3831,11 @@ pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bo
         .is_some_and(|status| !status.entries.is_empty());
     if close_after && crate::library::archive_write::archive_close_needs_dirty_warning(dirty) {
         let dialog = adw::AlertDialog::builder()
-            .heading("Archive and close?")
-            .body(
-                "This repository has uncommitted changes. Archive and Close does not commit them.",
-            )
+            .heading("Archive & Close?")
+            .body("This repository has uncommitted changes. Archive & Close does not commit them.")
             .build();
         dialog.add_response("cancel", "Cancel");
-        dialog.add_response("archive", "Archive and Close");
-        dialog.set_response_appearance("archive", adw::ResponseAppearance::Destructive);
+        dialog.add_response("archive", "Archive & Close");
         dialog.set_close_response("cancel");
         dialog.connect_response(
             None,
@@ -3841,6 +3861,9 @@ fn spawn_archive(
     projects: std::path::PathBuf,
     close_after: bool,
 ) {
+    if close_after && !save_editor_file(reload) {
+        return;
+    }
     reload.export_busy.set(true);
     sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -3854,12 +3877,16 @@ fn spawn_archive(
         match rx.borrow_mut().try_recv() {
             Ok((Ok(zip), workdir)) => {
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
+                    let closing_open =
+                        reload.opened_repo.borrow().as_deref() == Some(workdir.as_path());
+                    if closing_open {
+                        unload_repository(&reload);
+                    }
                     match crate::library::archive_write::trash_path(&workdir) {
                         Ok(()) => {
                             reload
                                 .overlay
                                 .add_toast(adw::Toast::new("Archived and closed."));
-                            request_leave_editor(&reload, PendingLeave::CloseRepo);
                         }
                         Err(err) => {
                             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -3867,6 +3894,8 @@ fn spawn_archive(
                             )));
                         }
                     }
+                    fill_library(&reload);
+                    refresh_catalog_after_archive(&reload);
                 } else {
                     let name = zip
                         .file_name()
@@ -3914,6 +3943,10 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     let Some(center) = reload.github_archive_center.borrow().clone() else {
         return;
     };
+    center.heading.set_title(archive_center::ARCHIVE_ROW_TITLE);
+    if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+        dialog.set_title(archive_center::ARCHIVE_ROW_TITLE);
+    }
     center.back.set_visible(signed_in);
     center.sign_in.set_visible(!signed_in);
     if !signed_in {
@@ -3927,6 +3960,14 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
         .unwrap_or(0);
     if let Some(row) = reload.github_catalog_footer.borrow().clone() {
         row.set_subtitle(&archive_center::archive_count_subtitle(count));
+    }
+}
+
+fn refresh_catalog_after_archive(reload: &HistoryReload) {
+    let list = reload.github_catalog_list.borrow().clone();
+    let empty = reload.github_catalog_empty.borrow().clone();
+    if let (Some(list), Some(empty)) = (list, empty) {
+        fill_github_catalog_rows(reload, &list, &empty, false);
     }
 }
 
@@ -4047,18 +4088,34 @@ fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
     ctrl && shift && !alt && !super_key && matches!(key, gtk::gdk::Key::o | gtk::gdk::Key::O)
 }
 
-fn choose_repo_icon_target(reload: &HistoryReload) -> Option<PathBuf> {
-    if reload.github_catalog_dialog.borrow().is_some() {
-        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-            if pane.local_list.selected_row().is_some() {
-                return reload.opened_repo.borrow().clone();
-            }
-        }
-        let slug = reload.github_catalog_selected.borrow().clone()?;
-        let key = slug.to_ascii_lowercase();
-        return reload.github_catalog_locals.borrow().get(&key).cloned();
+/// Center selection wins when it is a local clone. Otherwise the open worktree.
+#[must_use]
+pub(crate) fn repo_action_target_path(
+    center: Option<PathBuf>,
+    opened: Option<PathBuf>,
+) -> Option<PathBuf> {
+    center.or(opened)
+}
+
+fn center_selected_clone(reload: &HistoryReload) -> Option<PathBuf> {
+    if reload.github_catalog_dialog.borrow().is_none() {
+        return None;
     }
-    reload.opened_repo.borrow().clone()
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        if pane.local_list.selected_row().is_some() {
+            return reload.opened_repo.borrow().clone();
+        }
+    }
+    let slug = reload.github_catalog_selected.borrow().clone()?;
+    let key = slug.to_ascii_lowercase();
+    reload.github_catalog_locals.borrow().get(&key).cloned()
+}
+
+pub(crate) fn repo_action_target(reload: &HistoryReload) -> Option<PathBuf> {
+    repo_action_target_path(
+        center_selected_clone(reload),
+        reload.opened_repo.borrow().clone(),
+    )
 }
 
 pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
@@ -4152,7 +4209,7 @@ fn repo_icon_install_toast(err: &crate::worktree::data::RepoIconInstallError) ->
 
 /// **Change icon**. Copies one SVG into `{workdir}/.git-mgr/data/icon.svg` and repaints.
 pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
-    let Some(workdir) = choose_repo_icon_target(reload) else {
+    let Some(workdir) = repo_action_target(reload) else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a cloned repository first."));
@@ -4329,7 +4386,7 @@ fn follow_repo_icon_readme(
 
 /// **Icon AI Prompt**. Copies the README prompt body, without the fence. Does not write a file.
 pub(crate) fn present_repo_icon_prompt(reload: &HistoryReload) {
-    let Some(workdir) = choose_repo_icon_target(reload) else {
+    let Some(workdir) = repo_action_target(reload) else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a cloned repository first."));
@@ -4371,7 +4428,7 @@ pub(crate) fn present_repo_icon_prompt(reload: &HistoryReload) {
 
 /// **Icon info**. Writes `.git-mgr/data/README.md` and opens it in Markdown Preview.
 pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
-    let Some(workdir) = choose_repo_icon_target(reload) else {
+    let Some(workdir) = repo_action_target(reload) else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a cloned repository first."));

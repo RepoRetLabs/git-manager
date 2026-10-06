@@ -6,7 +6,10 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use gtk::glib;
 
+use super::library_picker::{GITHUB_CATALOG_DIALOG_WIDTH, GITHUB_CATALOG_PREVIEW_WIDTH};
+use crate::identity::APP_ICON_SYMBOLIC;
 use crate::library::{archives, identity_cache};
 
 pub(crate) const ARCHIVE_PAGE: &str = "archives";
@@ -51,6 +54,7 @@ pub(crate) struct ArchiveCenter {
     pub(crate) export_zip: gtk::Button,
     pub(crate) show_files: gtk::Button,
     pub(crate) delete_zip: gtk::Button,
+    pub(crate) heading: adw::WindowTitle,
 }
 
 pub(crate) fn build_archive_center() -> ArchiveCenter {
@@ -61,12 +65,13 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .hexpand(true)
+        .hexpand(false)
+        .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
         .min_content_height(240)
         .child(&list)
         .build();
-    let logo = gtk::Image::from_icon_name("folder-symbolic");
-    logo.set_pixel_size(64);
+    let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
+    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
     let about = gtk::Label::builder()
         .wrap(true)
         .xalign(0.0)
@@ -82,7 +87,9 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     let preview = gtk::Box::new(gtk::Orientation::Vertical, 12);
     preview.set_margin_top(12);
     preview.set_margin_end(12);
-    preview.set_size_request(280, -1);
+    preview.set_hexpand(false);
+    preview.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
+    preview.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     let restore = gtk::Button::with_label("Restore");
     let export_zip = gtk::Button::with_label("Export…");
     let show_files = gtk::Button::with_label("Show in Files");
@@ -96,12 +103,11 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     preview.append(&about);
     preview.append(&stats);
     preview.append(&actions);
-    let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    split.append(&scroll);
-    split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    split.append(&preview);
-    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    page.append(&split);
+    let page = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    page.set_hexpand(true);
+    page.append(&scroll);
+    page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    page.append(&preview);
     let back = gtk::Button::builder()
         .icon_name("go-previous-symbolic")
         .tooltip_text("GitHub Center")
@@ -111,6 +117,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .label("Sign in")
         .css_classes(["suggested-action"])
         .build();
+    let heading = adw::WindowTitle::new(crate::github::AccountChrome::GITHUB_CENTER, "");
     ArchiveCenter {
         page,
         list,
@@ -123,6 +130,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         export_zip,
         show_files,
         delete_zip,
+        heading,
     }
 }
 
@@ -151,6 +159,7 @@ pub(crate) fn fill_archive_list(list: &gtk::ListBox, projects: Option<&Path>) {
             .unwrap_or("archive");
         let row = adw::ActionRow::builder()
             .title(title)
+            .title_lines(1)
             .activatable(true)
             .build();
         row.set_widget_name(&zip.to_string_lossy());
@@ -167,13 +176,8 @@ pub(crate) fn show_archive_identity(center: &ArchiveCenter, zip: &Path, cache_ro
                 identity.description
             };
             center.about.set_label(&about);
-            let bytes = fs_len(zip);
-            center.stats.set_label(&format!("{bytes} bytes"));
-            if identity.icon_svg.is_some() {
-                center.logo.set_icon_name(Some("emblem-ok-symbolic"));
-            } else {
-                center.logo.set_icon_name(Some("folder-symbolic"));
-            }
+            center.stats.set_label(&glib::format_size(fs_len(zip)));
+            paint_archive_logo(&center.logo, identity.icon_svg.as_deref());
         }
         Err(_) => {
             center.about.set_label("Could not read this archive.");
@@ -185,6 +189,19 @@ pub(crate) fn show_archive_identity(center: &ArchiveCenter, zip: &Path, cache_ro
 
 fn fs_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
+}
+
+fn paint_archive_logo(logo: &gtk::Image, svg: Option<&str>) {
+    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
+    if let Some(texture) = svg
+        .filter(|text| !text.is_empty())
+        .and_then(|text| crate::preview::paint::catalog_svg_texture(text.as_bytes()))
+    {
+        logo.set_paintable(Some(&texture));
+        return;
+    }
+    logo.set_paintable(Option::<&gtk::gdk::Paintable>::None);
+    logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
 }
 
 #[cfg(test)]
@@ -200,6 +217,21 @@ mod tests {
     fn footer_subtitle_counts_archives() {
         assert_eq!(archive_count_subtitle(0), "0 archives");
         assert_eq!(archive_count_subtitle(2), "2 archives");
+    }
+
+    #[test]
+    fn archive_preview_uses_catalog_split_and_app_icon() {
+        const SRC: &str = include_str!("archive_center.rs");
+        let body = &SRC[..SRC.find("mod tests").expect("tests")];
+        assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
+        assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
+        assert!(body.contains(".title_lines(1)"));
+        assert!(body.contains("format_size"));
+        assert!(body.contains("APP_ICON_SYMBOLIC"));
+        assert!(body.contains("catalog_svg_texture"));
+        assert!(body.contains("dialog-warning-symbolic"));
+        assert!(!body.contains("emblem-ok-symbolic"));
+        assert!(!body.contains("folder-symbolic"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.302.0"
+version: "1.303.0"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | Program complete. Annex ready to `git mv` to `docs/plan/archive/archive-export-v1/` |
+| **Next** | B6 shipped. Annex ready to `git mv` to `docs/plan/archive/archive-export-v1/` |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -57,10 +57,12 @@ last_updated: "2026-10-05"
 | B3 | `done` | Restore, Export, Show in Files, Delete Archive. `bbe7037` |
 | B4 | `done` | L4, Phase 6 complete, annex ready to archive |
 | B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged. `ed53270` |
+| B6 | `done` | Archives split, Archive menu section, ⋯ actions, save then unload before trash |
 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes.
 - 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. Phase 6 stays complete. Annex is ready to move under `docs/plan/archive/`. `ed53270`.
 - 2026-10-05 **archive-export-v1 complete.** Export A0–A5 and Archive + Center B0–B4. Phase 6 is complete. Annex is ready to move under `docs/plan/archive/`. It stays here until that `git mv`.
 - 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
@@ -75,7 +77,7 @@ last_updated: "2026-10-05"
 - 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
-- 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
+
 
 ---
 

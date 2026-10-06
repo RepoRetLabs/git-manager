@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Archived Repositories** is its own GitHub Center page: a 400px list beside a 360px preview, titled **Archived Repositories**. A valid archive icon paints there; otherwise the Git Manager mark. The size reads as a file size, such as “1.2 MB”. The main menu **Archive** section sits under GitHub: **Archived Repositories…**, **Archive**, **Archive & Close**, and **Export Repository…**. The repository **⋯** menu adds **Archive**, **Archive & Close**, and **Export…** for the selected clone. **Archive & Close** saves the open file, packs, and verifies. It unloads the open worktree before moving that folder to the trash. The dirty-tree warning stays, and that button is not destructive.
 - **Archive** writes `{projects}/archives/{name}.zip` and replaces that file on the next archive. **Archive and Close** asks when there are uncommitted changes, does not commit them, and moves the worktree to the trash only after the zip verifies.
 - **Archived Repositories** can **Restore** a zip into the projects folder, **Export…** it, **Show in Files**, or **Delete Archive…** (confirm, then trash). Restore refuses unsafe paths and does not create symlinks. A name that already exists asks for another folder name.
 - **Export Repository…** does not follow a symlink into `.git/`, into `.git-mgr/` (including `data/`), or into a file Git would ignore. Those links are counted in the toast with the other skipped links. A folder link skips ignored files inside it the same way.
