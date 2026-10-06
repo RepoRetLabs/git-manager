@@ -101,8 +101,12 @@ pub fn load_repo_icon_pixels(workdir: &Path, edge: u32) -> Option<RepoIconPixels
         return None;
     }
     let path = repo_icon_path(workdir);
-    let meta = fs::metadata(&path).ok()?;
+    let Ok(meta) = fs::metadata(&path) else {
+        forget_repo_icon(workdir);
+        return None;
+    };
     if !meta.is_file() {
+        forget_repo_icon(workdir);
         return None;
     }
     let mtime = meta.modified().ok()?;
@@ -161,6 +165,16 @@ fn cached_icon(key: &Path, mtime: SystemTime, edge: u32) -> IconCacheHit {
             None => IconCacheHit::Miss,
         },
     }
+}
+
+/// Drop a cached decode for `{workdir}/.git-mgr/data/icon.svg`.
+pub fn forget_repo_icon(workdir: &Path) {
+    let mut guard = lock_icon_cache();
+    guard.retain(|key, _| !repo_icon_cache_key(workdir, key));
+}
+
+fn repo_icon_cache_key(workdir: &Path, key: &Path) -> bool {
+    key.starts_with(workdir) && key.ends_with(".git-mgr/data/icon.svg")
 }
 
 fn store_icon_outcome(key: &Path, mtime: SystemTime, outcome: IconOutcome) {
@@ -514,9 +528,37 @@ pub struct RepoIconReadmeFields<'a> {
     pub icon_path: &'a str,
     /// `owner/name` when this worktree is on GitHub.
     pub slug: Option<&'a str>,
+    /// About description, or a placeholder when none is stored.
+    pub purpose: &'a str,
 }
 
-const REPO_ICON_README_BANNER: &str = "> This file is written by Git Manager. **Icon info** overwrites it. It stores no tokens and no GitHub cache.\n\n";
+/// About text for the Icon info prompt. Empty and missing files use a placeholder.
+#[must_use]
+pub fn repo_icon_readme_purpose(workdir: &Path) -> String {
+    load_local_about(workdir)
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "(describe the repository purpose)".to_string())
+}
+
+/// First line of an app-written `{workdir}/.git-mgr/data/README.md`.
+pub const REPO_ICON_README_BANNER_LINE: &str = "> This file is written by Git Manager. The app may refresh it. It stores no tokens and no GitHub cache.";
+
+/// True when the file starts with the app banner, including an older Icon info banner.
+#[must_use]
+pub fn repo_icon_readme_app_managed(body: &str) -> bool {
+    body.trim_start_matches(['\u{feff}', ' ', '\n', '\r'])
+        .starts_with("> This file is written by Git Manager.")
+}
+
+/// What [`ensure_repo_icon_readme`] did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RepoIconReadmeEnsure {
+    /// Missing, or an app-managed file, was written.
+    Wrote,
+    /// A file without the app banner was left alone.
+    KeptUser,
+}
 
 /// `{workdir}/.git-mgr/data/README.md`.
 #[must_use]
@@ -524,22 +566,154 @@ pub fn repo_icon_readme_path(workdir: &Path) -> PathBuf {
     mgr::mgr_root(workdir).join(REPO_ICON_README_REL)
 }
 
-/// Banner plus the template with `{{name}}`, `{{workdir}}`, `{{icon_path}}`, and `{{slug}}` filled in.
+/// Fill `{{name}}` / `{{REPO_NAME}}`, `{{REPO_PURPOSE}}`, `{{workdir}}`, `{{icon_path}}`, and `{{slug}}`.
 #[must_use]
-pub fn render_repo_icon_readme(template: &str, fields: &RepoIconReadmeFields<'_>) -> String {
+pub fn fill_repo_icon_fields(template: &str, fields: &RepoIconReadmeFields<'_>) -> String {
     let slug = fields.slug.unwrap_or("Not on GitHub");
-    let body = template
-        .replace("{{name}}", &readme_field(fields.name))
+    let name = readme_field(fields.name);
+    template
+        .replace("{{REPO_NAME}}", &name)
+        .replace("{{name}}", &name)
+        .replace("{{REPO_PURPOSE}}", &readme_field(fields.purpose))
         .replace("{{workdir}}", &readme_field(fields.workdir))
         .replace("{{icon_path}}", &readme_field(fields.icon_path))
-        .replace("{{slug}}", &readme_field(slug));
-    let mut out = String::with_capacity(REPO_ICON_README_BANNER.len() + body.len());
-    out.push_str(REPO_ICON_README_BANNER);
+        .replace("{{slug}}", &readme_field(slug))
+}
+
+/// Prompt body inside the filled README fence. No opening or closing backtick lines.
+#[must_use]
+pub fn repo_icon_gen_prompt(template: &str, fields: &RepoIconReadmeFields<'_>) -> Option<String> {
+    let readme = render_repo_icon_readme(template, fields);
+    let fence = repo_icon_prompt_fence(&readme)?;
+    fence_interior(&fence)
+}
+
+fn fence_interior(fence: &str) -> Option<String> {
+    let open_end = fence.find('\n')?;
+    let after = &fence[open_end + 1..];
+    let trimmed = after.trim_end_matches(['\n', '\r']);
+    let close_at = trimmed.rfind('\n').map(|index| index + 1).unwrap_or(0);
+    if !fence_close(&trimmed[close_at..], 3) {
+        return None;
+    }
+    Some(after[..close_at].to_string())
+}
+
+/// The `text` fence under the AI prompt heading, including its opening and closing lines.
+#[must_use]
+pub fn repo_icon_prompt_fence(markdown: &str) -> Option<String> {
+    let offset = if let Some(at) = markdown.find("\n## AI prompt\n") {
+        at + 1
+    } else if markdown.starts_with("## AI prompt\n") {
+        0
+    } else {
+        return None;
+    };
+    let mut offset = offset;
+    while offset < markdown.len() {
+        let rest = &markdown[offset..];
+        let line_end = rest
+            .find('\n')
+            .map(|i| offset + i)
+            .unwrap_or(markdown.len());
+        let line = &markdown[offset..line_end];
+        if let Some(ticks) = text_fence_open(line) {
+            let mut cursor = if line_end < markdown.len() {
+                line_end + 1
+            } else {
+                line_end
+            };
+            while cursor < markdown.len() {
+                let rest = &markdown[cursor..];
+                let next = rest
+                    .find('\n')
+                    .map(|i| cursor + i)
+                    .unwrap_or(markdown.len());
+                if fence_close(&markdown[cursor..next], ticks) {
+                    let end = if next < markdown.len() {
+                        next + 1
+                    } else {
+                        next
+                    };
+                    return Some(markdown[offset..end].to_string());
+                }
+                if next >= markdown.len() {
+                    break;
+                }
+                cursor = next + 1;
+            }
+        }
+        if line_end >= markdown.len() {
+            break;
+        }
+        offset = line_end + 1;
+    }
+    None
+}
+
+fn text_fence_open(line: &str) -> Option<usize> {
+    let (ticks, info) = fence_open(line)?;
+    if info == "text" {
+        Some(ticks)
+    } else {
+        None
+    }
+}
+
+fn fence_open(line: &str) -> Option<(usize, &str)> {
+    let rest = line.trim_start_matches(' ');
+    if line.len() - rest.len() > 3 {
+        return None;
+    }
+    let ticks = rest.chars().take_while(|ch| *ch == '`').count();
+    if ticks < 3 {
+        return None;
+    }
+    let info = rest[ticks..].trim();
+    if info.contains('`') {
+        return None;
+    }
+    Some((ticks, info))
+}
+
+fn fence_close(line: &str, ticks: usize) -> bool {
+    let rest = line.trim_start_matches(' ');
+    if line.len() - rest.len() > 3 {
+        return false;
+    }
+    let count = rest.chars().take_while(|ch| *ch == '`').count();
+    count >= ticks && rest.len() == count
+}
+
+/// Banner plus the filled template.
+#[must_use]
+pub fn render_repo_icon_readme(template: &str, fields: &RepoIconReadmeFields<'_>) -> String {
+    let body = fill_repo_icon_fields(template, fields);
+    let mut out = String::with_capacity(REPO_ICON_README_BANNER_LINE.len() + body.len() + 2);
+    out.push_str(REPO_ICON_README_BANNER_LINE);
+    out.push_str("\n\n");
     out.push_str(body.trim_start_matches(['\n', '\r']));
     if !out.ends_with('\n') {
         out.push('\n');
     }
     out
+}
+
+/// Write the README when it is missing or already app-managed. A user file is kept.
+pub fn ensure_repo_icon_readme(workdir: &Path, body: &str) -> io::Result<RepoIconReadmeEnsure> {
+    let dest = repo_icon_readme_path(workdir);
+    if dest.is_file() {
+        let meta = fs::metadata(&dest)?;
+        if meta.len() > LOCAL_ABOUT_MAX_BYTES {
+            return Ok(RepoIconReadmeEnsure::KeptUser);
+        }
+        let existing = fs::read_to_string(&dest)?;
+        if !repo_icon_readme_app_managed(&existing) {
+            return Ok(RepoIconReadmeEnsure::KeptUser);
+        }
+    }
+    store_repo_icon_readme(workdir, body)?;
+    Ok(RepoIconReadmeEnsure::Wrote)
 }
 
 /// Overwrite `{workdir}/.git-mgr/data/README.md` only.
@@ -720,6 +894,14 @@ mod tests {
         assert!(center_red(&again));
         assert!(load_repo_icon_pixels(tmp.path(), 0).is_none());
         assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX + 1).is_none());
+        fs::remove_file(&path).expect("delete icon");
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).is_none());
+        write_icon(tmp.path(), b"not an svg");
+        stamp_after(&path, later, 30);
+        assert!(
+            load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).is_none(),
+            "a deleted icon must not keep the previous decode"
+        );
     }
 
     #[test]
@@ -783,9 +965,11 @@ mod tests {
             workdir: "/home/stubb/code/git-manager",
             icon_path: "/home/stubb/code/git-manager/.git-mgr/data/icon.svg",
             slug: Some("shainemeister/git-manager"),
+            purpose: "a Git history viewer",
         };
         let body = render_repo_icon_readme(template, &fields);
         assert!(body.starts_with("> This file is written by Git Manager."));
+        assert!(body.contains("The app may refresh it."));
         assert!(body.contains("**Repository:** git-manager"));
         assert!(body.contains("**Folder:** /home/stubb/code/git-manager"));
         assert!(body.contains(".git-mgr/data/icon.svg"));
@@ -803,7 +987,17 @@ mod tests {
             },
         );
         assert!(plain.contains("**GitHub:** Not on GitHub"));
+        let prompted = render_repo_icon_readme(
+            "what single silhouette reads as {{REPO_NAME}} ({{REPO_PURPOSE}})?",
+            &fields,
+        );
+        assert!(prompted.contains("git-manager (a Git history viewer)"));
+        assert!(!prompted.contains("{{REPO_"));
         let tmp = tempfile::tempdir().expect("temp");
+        assert_eq!(
+            repo_icon_readme_purpose(tmp.path()),
+            "(describe the repository purpose)"
+        );
         store_repo_icon_readme(tmp.path(), &body).expect("write");
         let dest = repo_icon_readme_path(tmp.path());
         assert_eq!(dest, tmp.path().join(".git-mgr/data/README.md"));
@@ -814,5 +1008,43 @@ mod tests {
         assert_eq!(fs::read_to_string(&dest).expect("again"), plain);
         assert!(store_repo_icon_readme(tmp.path(), "").is_err());
         assert_eq!(fs::read_to_string(&dest).expect("kept"), plain);
+        fs::write(&dest, "# My notes\n").expect("user");
+        assert_eq!(
+            ensure_repo_icon_readme(tmp.path(), &body).expect("skip"),
+            RepoIconReadmeEnsure::KeptUser
+        );
+        assert_eq!(
+            fs::read_to_string(&dest).expect("untouched"),
+            "# My notes\n"
+        );
+        fs::remove_file(&dest).expect("remove");
+        assert_eq!(
+            ensure_repo_icon_readme(tmp.path(), &body).expect("create"),
+            RepoIconReadmeEnsure::Wrote
+        );
+        assert!(repo_icon_readme_app_managed(
+            &fs::read_to_string(&dest).expect("app")
+        ));
+        let older =
+            format!("> This file is written by Git Manager. **Icon info** overwrites it.\n\nold\n");
+        fs::write(&dest, &older).expect("old banner");
+        assert_eq!(
+            ensure_repo_icon_readme(tmp.path(), &plain).expect("refresh"),
+            RepoIconReadmeEnsure::Wrote
+        );
+        let template =
+            "intro\n## AI prompt\n\n```text\nreads as {{REPO_NAME}} ({{REPO_PURPOSE}})\n```\n";
+        let readme = render_repo_icon_readme(template, &fields);
+        let prompt = repo_icon_gen_prompt(template, &fields).expect("fence");
+        let fence = repo_icon_prompt_fence(&readme).expect("readme fence");
+        assert!(fence.contains(&prompt));
+        assert!(!prompt.contains('`'));
+        assert_eq!(prompt, "reads as git-manager (a Git history viewer)\n");
+        let wide = "before\n## AI prompt\n\n````text\n{{REPO_NAME}}\n````\n";
+        let wide_readme = render_repo_icon_readme(wide, &fields);
+        let wide_prompt = repo_icon_gen_prompt(wide, &fields).expect("wide");
+        assert!(wide_readme.contains(&wide_prompt));
+        assert_eq!(wide_prompt, "git-manager\n");
+        assert!(repo_icon_gen_prompt("no fence", &fields).is_none());
     }
 }

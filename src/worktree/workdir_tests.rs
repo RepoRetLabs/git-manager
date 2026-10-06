@@ -1625,6 +1625,11 @@ fn t6_rename_path_has_no_git2() {
 fn t7_rename_is_on_file_menu_not_empty() {
     assert!(tree_menu_items(TreeMenuTarget::File).contains(&TreeMenuItem::Rename));
     assert!(!tree_menu_items(TreeMenuTarget::Empty).contains(&TreeMenuItem::Rename));
+    assert!(tree_menu_locked_hides(TreeMenuItem::Rename, true));
+    assert!(tree_menu_locked_hides(TreeMenuItem::Delete, true));
+    assert!(!tree_menu_locked_hides(TreeMenuItem::Copy, true));
+    assert!(!tree_menu_locked_hides(TreeMenuItem::Delete, false));
+    assert!(!tree_menu_locked_hides(TreeMenuItem::Rename, false));
 }
 
 #[test]
@@ -2194,6 +2199,8 @@ fn t11_tree_folder_icons_open_and_visiting() {
     let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(body.contains("tree_folder_icon_name(row.expanded)"));
+    assert!(body.contains("Path::new(\".git-mgr\")"));
+    assert!(body.contains("APP_ICON_SYMBOLIC"));
     assert!(
         !body.contains("from_icon_name(\"folder-symbolic\")"),
         "directory rows must not use the closed folder-symbolic glyph"

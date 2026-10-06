@@ -21,6 +21,7 @@ use super::history_list::format_commit_time;
 use super::*;
 use crate::editor;
 use crate::git::{self};
+use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview::media;
 use crate::settings;
@@ -765,11 +766,18 @@ pub(crate) fn tree_menu_host_widget(click: &gtk::Widget) -> gtk::Widget {
         .unwrap_or_else(|| click.clone())
 }
 
-pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget, pinned: bool) -> gio::Menu {
+pub(crate) fn tree_menu_model(
+    target: workdir::TreeMenuTarget,
+    pinned: bool,
+    locked_dir: bool,
+) -> gio::Menu {
     let menu = gio::Menu::new();
     let mut section = gio::Menu::new();
     let mut last_kind = None;
     for item in workdir::tree_menu_items(target) {
+        if workdir::tree_menu_locked_hides(*item, locked_dir) {
+            continue;
+        }
         let kind = match item {
             workdir::TreeMenuItem::NewFile | workdir::TreeMenuItem::NewFolder => 0u8,
             workdir::TreeMenuItem::Copy
@@ -1467,9 +1475,12 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
             "pan-end-symbolic"
         };
         box_.append(&tree_sized_icon(gtk::Image::from_icon_name(icon)));
-        box_.append(&tree_sized_icon(gtk::Image::from_icon_name(
-            tree_folder_icon_name(row.expanded),
-        )));
+        let folder = if row.node.rel == Path::new(".git-mgr") {
+            APP_ICON_SYMBOLIC
+        } else {
+            tree_folder_icon_name(row.expanded)
+        };
+        box_.append(&tree_sized_icon(gtk::Image::from_icon_name(folder)));
     } else {
         let spacer = tree_sized_icon(gtk::Image::from_icon_name("pan-end-symbolic"));
         spacer.set_opacity(0.0);
@@ -3002,6 +3013,12 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
     let Some(rel) = current_tree_rel(reload) else {
         return;
     };
+    if crate::worktree::mgr::files_dir_locked(&rel) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("That folder stays in place."));
+        return;
+    }
     let current = rel
         .file_name()
         .and_then(|name| name.to_str())
@@ -3202,6 +3219,15 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
     let Some(first) = targets.first() else {
         return;
     };
+    if targets
+        .iter()
+        .all(|path| crate::worktree::mgr::files_dir_locked(path))
+    {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("That folder stays in place."));
+        return;
+    }
     let display = first
         .file_name()
         .and_then(|name| name.to_str())
@@ -3228,13 +3254,23 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                     return;
                 };
                 let mut err = None;
+                let mut removed_icon = false;
                 for rel in &targets {
+                    if crate::worktree::mgr::files_dir_locked(rel) {
+                        continue;
+                    }
                     if let Err(e) = workdir::delete_path(&repo, rel) {
                         err = Some(e);
                         break;
                     }
+                    if rel == Path::new(".git-mgr/data/icon.svg") {
+                        removed_icon = true;
+                    }
                     reload.editor.drop_undo_path(rel);
                     reload.changes.expanded.borrow_mut().remove(rel);
+                }
+                if removed_icon {
+                    refresh_cloned_repo_icon(&reload, &repo);
                 }
                 reload.changes.tree_current.replace(None);
                 reload.changes.tree_cursor.replace(None);

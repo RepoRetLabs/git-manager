@@ -90,6 +90,12 @@ fn watch_worktree_dir(
             if worktree_event_skipped(&root_cb, &path) {
                 return;
             }
+            if path
+                .strip_prefix(&root_cb)
+                .is_ok_and(|rel| rel == Path::new(".git-mgr/data/icon.svg"))
+            {
+                refresh_cloned_repo_icon(&reload, &root_cb);
+            }
             if path.is_dir() && !path.is_symlink() {
                 let mut extra = Vec::new();
                 watch_worktree_dir(&root_cb, &path, &reload, &mut extra, &seen_cb);
@@ -1336,6 +1342,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
         restore_repo_view(reload, &path);
     }
     sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
+    schedule_repo_icon_readme(reload, &path);
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {

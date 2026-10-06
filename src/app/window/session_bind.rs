@@ -1018,6 +1018,15 @@ pub(crate) fn wire_window(
         ));
         window.add_action(&repo_icon_info);
     }
+    {
+        let repo_icon_prompt = gio::SimpleAction::new("repo-icon-prompt", None);
+        repo_icon_prompt.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| present_repo_icon_prompt(&reload)
+        ));
+        window.add_action(&repo_icon_prompt);
+    }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);

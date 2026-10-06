@@ -489,6 +489,9 @@ fn autosave_mtime_mismatch_skips_the_write() {
     const WATCH: &str = include_str!("../app/window/repo_watch.rs");
     assert!(WATCH.contains("fn attach_worktree_watch"));
     assert!(WATCH.contains("schedule_files_disk_refresh"));
+    assert!(WATCH.contains("schedule_repo_icon_readme"));
+    assert!(WATCH.contains("refresh_cloned_repo_icon"));
+    assert!(WATCH.contains(".git-mgr/data/icon.svg"));
     assert!(WATCH.contains("fn worktree_watch_full"));
     const TREE: &str = include_str!("../app/window/files_tree.rs");
     assert!(TREE.contains("fn refresh_open_file_from_disk"));

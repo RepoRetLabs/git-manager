@@ -285,6 +285,12 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
     }
 }
 
+/// Locked `.git-mgr` and `data/` folders keep Copy and Paste and hide Rename and Delete.
+#[must_use]
+pub fn tree_menu_locked_hides(item: TreeMenuItem, locked_dir: bool) -> bool {
+    locked_dir && matches!(item, TreeMenuItem::Rename | TreeMenuItem::Delete)
+}
+
 /// Paste is enabled when in-app copy **or** an OS file list / uri-list is present.
 #[must_use]
 pub fn tree_menu_paste_sensitive(internal: bool, os_file_list: bool, os_uri_list: bool) -> bool {

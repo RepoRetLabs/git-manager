@@ -1037,7 +1037,16 @@ pub(crate) fn show_tree_context(
     }
     sync_tree_paste_enabled(reload);
     let pinned = rel.is_some_and(|path| !is_dir && reload.editor.worklist_has_pin(path));
-    let model = tree_menu_model(target, pinned);
+    let locked_dir = if selected >= 2 {
+        let picks = reload.changes.tree_picks.borrow();
+        !picks.is_empty()
+            && picks
+                .iter()
+                .all(|path| crate::worktree::mgr::files_dir_locked(path))
+    } else {
+        rel.is_some_and(crate::worktree::mgr::files_dir_locked)
+    };
+    let model = tree_menu_model(target, pinned, locked_dir);
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();
     let host = tree_menu_host_widget(click);

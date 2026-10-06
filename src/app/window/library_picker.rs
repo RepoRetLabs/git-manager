@@ -14,7 +14,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::ObjectExt as GlibDataExt;
 use gtk::prelude::{
-    ActionableExt, AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, WidgetExt,
+    ActionableExt, AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, PopoverExt,
+    WidgetExt,
 };
 
 use super::*;
@@ -112,14 +113,17 @@ fn paint_bound_list_icon(icon: &gtk::Image, workdir: &Path, fallback: &str) {
     }
 }
 
-/// Paint `{workdir}/.git-mgr/data/icon.svg` when it decodes. `false` keeps the themed icon.
+/// Paint `{workdir}/.git-mgr/data/icon.svg` when it decodes.
+/// A miss clears any previous texture so the caller can set the themed icon.
 pub(crate) fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
     let Some(pixels) = crate::worktree::data::load_repo_icon_pixels(workdir, edge) else {
+        icon.set_paintable(Option::<&gtk::gdk::Paintable>::None);
         return false;
     };
     let Some(texture) =
         crate::preview::paint::texture_from_rgba(pixels.width, pixels.height, &pixels.rgba)
     else {
+        icon.set_paintable(Option::<&gtk::gdk::Paintable>::None);
         return false;
     };
     icon.set_paintable(Some(&texture));
@@ -154,13 +158,65 @@ pub(crate) fn repo_icon_logo_button(logo: &gtk::Image) -> gtk::Button {
     button
 }
 
+fn repo_icon_menu_row(
+    popover: &gtk::Popover,
+    label: &str,
+    action: &str,
+    icon_name: &str,
+) -> gtk::Button {
+    let icon = gtk::Image::from_icon_name(icon_name);
+    icon.set_pixel_size(16);
+    let text = gtk::Label::builder()
+        .label(label)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .build();
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.append(&icon);
+    row.append(&text);
+    let button = gtk::Button::builder()
+        .child(&row)
+        .action_name(action)
+        .has_frame(false)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    let popover = popover.clone();
+    button.connect_clicked(move |_| {
+        popover.popdown();
+    });
+    button
+}
+
 pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
-    let menu = gio::Menu::new();
-    menu.append(Some("Change icon"), Some("win.choose-repo-icon"));
-    menu.append(Some("Icon info"), Some("win.repo-icon-info"));
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    rows.set_margin_top(6);
+    rows.set_margin_bottom(6);
+    rows.set_margin_start(6);
+    rows.set_margin_end(6);
+    let popover = gtk::Popover::builder().has_arrow(true).child(&rows).build();
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Change icon",
+        "win.choose-repo-icon",
+        "document-open-symbolic",
+    ));
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Icon AI Prompt",
+        "win.repo-icon-prompt",
+        "edit-copy-symbolic",
+    ));
+    rows.append(&repo_icon_menu_row(
+        &popover,
+        "Icon Info",
+        "win.repo-icon-info",
+        "help-about-symbolic",
+    ));
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
-        .menu_model(&menu)
+        .popover(&popover)
         .has_frame(false)
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Center)
@@ -3598,7 +3654,7 @@ fn choose_repo_icon_target(reload: &HistoryReload) -> Option<PathBuf> {
     reload.opened_repo.borrow().clone()
 }
 
-fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
+pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     sync_library_session_dots(reload);
     if reload.opened_repo.borrow().as_deref() == Some(workdir) {
         repaint_account_logo(reload);
@@ -3728,6 +3784,7 @@ pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
                     match crate::worktree::data::install_repo_icon_from(&workdir, &path) {
                         Ok(()) => {
                             refresh_cloned_repo_icon(&reload, &workdir);
+                            schedule_repo_icon_readme(&reload, &workdir);
                             reload
                                 .overlay
                                 .add_toast(adw::Toast::new("Repository icon updated."));
@@ -3777,6 +3834,134 @@ fn repo_icon_info_slug(reload: &HistoryReload, workdir: &Path) -> Option<String>
     None
 }
 
+fn readme_slug_from_remotes(workdir: &Path) -> Option<String> {
+    let remotes = git::list_remotes(workdir).ok()?;
+    let prefer = git::default_remote_name(&remotes).map(str::to_string);
+    github::github_repo_from_remotes(
+        remotes
+            .iter()
+            .map(|remote| (remote.name.as_str(), remote.url.as_str())),
+        prefer.as_deref(),
+    )
+    .map(|repo| repo.slug())
+}
+
+fn write_repo_icon_readme_now(
+    workdir: &Path,
+    slug: Option<&str>,
+) -> std::io::Result<crate::worktree::data::RepoIconReadmeEnsure> {
+    let name = recents::basename_label(workdir);
+    let purpose = crate::worktree::data::repo_icon_readme_purpose(workdir);
+    let workdir_text = workdir.display().to_string();
+    let icon_text = crate::worktree::data::repo_icon_path(workdir)
+        .display()
+        .to_string();
+    let slug_owned = slug.map(str::to_string);
+    let body = crate::worktree::data::render_repo_icon_readme(
+        crate::app::help::repository_icon_help_body(),
+        &crate::worktree::data::RepoIconReadmeFields {
+            name: &name,
+            workdir: &workdir_text,
+            icon_path: &icon_text,
+            slug: slug_owned.as_deref(),
+            purpose: &purpose,
+        },
+    );
+    crate::worktree::data::ensure_repo_icon_readme(workdir, &body)
+}
+
+/// Render and write the icon README off the UI thread. A user-owned file is kept.
+pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) {
+    let workdir = workdir.to_path_buf();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let slug = readme_slug_from_remotes(&workdir);
+        let outcome = write_repo_icon_readme_now(&workdir, slug.as_deref());
+        let _ = tx.send((workdir, outcome));
+    });
+    let rx = Rc::new(RefCell::new(rx));
+    glib::timeout_add_local(
+        Duration::from_millis(40),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok((workdir, outcome)) => {
+                    glib::idle_add_local_once(clone!(
+                        #[strong]
+                        reload,
+                        move || follow_repo_icon_readme(&reload, &workdir, outcome)
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            }
+        ),
+    );
+}
+
+fn follow_repo_icon_readme(
+    reload: &HistoryReload,
+    workdir: &Path,
+    outcome: std::io::Result<crate::worktree::data::RepoIconReadmeEnsure>,
+) {
+    if !matches!(
+        outcome,
+        Ok(crate::worktree::data::RepoIconReadmeEnsure::Wrote)
+    ) {
+        return;
+    }
+    if reload.opened_repo.borrow().as_deref() != Some(workdir) {
+        return;
+    }
+    if reload.editor.current_rel().as_deref() == Some(Path::new(".git-mgr/data/README.md")) {
+        refresh_open_file_from_disk(reload);
+    }
+}
+
+/// **Icon AI Prompt**. Copies the README prompt body, without the fence. Does not write a file.
+pub(crate) fn present_repo_icon_prompt(reload: &HistoryReload) {
+    let Some(workdir) = choose_repo_icon_target(reload) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a cloned repository first."));
+        return;
+    };
+    let name = recents::basename_label(&workdir);
+    let purpose = crate::worktree::data::repo_icon_readme_purpose(&workdir);
+    let workdir_text = workdir.display().to_string();
+    let icon_text = crate::worktree::data::repo_icon_path(&workdir)
+        .display()
+        .to_string();
+    let slug = repo_icon_info_slug(reload, &workdir);
+    let Some(prompt) = crate::worktree::data::repo_icon_gen_prompt(
+        crate::app::help::repository_icon_help_body(),
+        &crate::worktree::data::RepoIconReadmeFields {
+            name: &name,
+            workdir: &workdir_text,
+            icon_path: &icon_text,
+            slug: slug.as_deref(),
+            purpose: &purpose,
+        },
+    ) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Could not copy the icon prompt."));
+        return;
+    };
+    let Some(display) = gtk::gdk::Display::default() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Could not copy the icon prompt."));
+        return;
+    };
+    display.clipboard().set_text(&prompt);
+    reload
+        .overlay
+        .add_toast(adw::Toast::new("Icon AI prompt copied."));
+}
+
 /// **Icon info**. Writes `.git-mgr/data/README.md` and opens it in Markdown Preview.
 pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
     let Some(workdir) = choose_repo_icon_target(reload) else {
@@ -3785,21 +3970,8 @@ pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
             .add_toast(adw::Toast::new("Open a cloned repository first."));
         return;
     };
-    let icon_path = crate::worktree::data::repo_icon_path(&workdir);
-    let name = recents::basename_label(&workdir);
-    let workdir_text = workdir.display().to_string();
-    let icon_text = icon_path.display().to_string();
     let slug = repo_icon_info_slug(reload, &workdir);
-    let body = crate::worktree::data::render_repo_icon_readme(
-        crate::app::help::repository_icon_help_body(),
-        &crate::worktree::data::RepoIconReadmeFields {
-            name: &name,
-            workdir: &workdir_text,
-            icon_path: &icon_text,
-            slug: slug.as_deref(),
-        },
-    );
-    if let Err(err) = crate::worktree::data::store_repo_icon_readme(&workdir, &body) {
+    if let Err(err) = write_repo_icon_readme_now(&workdir, slug.as_deref()) {
         reload.overlay.add_toast(adw::Toast::new(&format!(
             "Could not write icon info. {err}"
         )));

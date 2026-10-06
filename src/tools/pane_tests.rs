@@ -1895,8 +1895,17 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("editor::versions_commit_message_icon()"));
     assert!(WINDOW.contains("editor::versions_copy_icon()"));
     assert!(WINDOW.contains("editor::versions_close_label()"));
+    let versions = WINDOW
+        .find("fn fill_version_dropdown")
+        .expect("fill_version_dropdown");
+    let versions_end = WINDOW[versions..]
+        .find("fn sync_change_only_check")
+        .map(|at| versions + at)
+        .unwrap_or(versions + 4000);
+    let versions_body = &WINDOW[versions..versions_end];
+    assert!(!versions_body.contains("dialog-information-symbolic"));
+    assert!(!versions_body.contains("edit-copy-symbolic"));
     assert!(!WINDOW.contains("dialog-information-symbolic"));
-    assert!(!WINDOW.contains("edit-copy-symbolic"));
     assert!(WINDOW.contains("version_bar.set_hexpand(false)"));
     assert!(WINDOW.contains("version_bar.set_halign(gtk::Align::Start)"));
     assert!(WINDOW.contains("Some(version_bar.upcast_ref())"));

@@ -1281,6 +1281,7 @@ fn library_worktree_row_uses_application_icon() {
         "library rows remember the worktree so a later session paint can reload icon.svg"
     );
     assert!(WINDOW.contains("fn paint_repo_icon"));
+    assert!(WINDOW.contains("set_paintable(Option::<&gtk::gdk::Paintable>::None)"));
     assert!(WINDOW.contains("load_repo_icon_pixels"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
@@ -1291,10 +1292,31 @@ fn library_worktree_row_uses_application_icon() {
     assert!(WINDOW.contains("\"Change icon\""));
     assert!(WINDOW.contains("tooltip_text(\"Change icon\")"));
     assert!(WINDOW.contains("win.choose-repo-icon"));
-    assert!(WINDOW.contains("\"Icon info\""));
+    assert!(WINDOW.contains("\"Icon Info\""));
+    assert!(WINDOW.contains("\"Icon AI Prompt\""));
+    assert!(WINDOW.contains("help-about-symbolic"));
+    assert!(!WINDOW.contains("info-symbolic"));
+    assert!(WINDOW.contains("edit-copy-symbolic"));
+    assert!(WINDOW.contains("document-open-symbolic"));
+    assert!(WINDOW.contains("fn repo_icon_menu_row"));
+    assert!(WINDOW.contains(".popover(&popover)"));
+    assert!(WINDOW.contains("win.repo-icon-prompt"));
+    let menu = WINDOW
+        .find("pub(crate) fn repo_icon_overflow")
+        .expect("overflow");
+    let menu_body = &WINDOW[menu..menu + 1600];
+    let change = menu_body.find("\"Change icon\"").expect("change");
+    let prompt = menu_body.find("\"Icon AI Prompt\"").expect("prompt");
+    let info = menu_body.find("\"Icon Info\"").expect("info");
+    assert!(change < prompt && prompt < info);
+    assert!(WINDOW.contains("fn present_repo_icon_prompt"));
+    assert!(WINDOW.contains("clipboard().set_text"));
+    assert!(WINDOW.contains("fn schedule_repo_icon_readme"));
+    assert!(WINDOW.contains("std::thread::spawn"));
+    assert!(WINDOW.contains("idle_add_local_once"));
     assert!(WINDOW.contains("win.repo-icon-info"));
     assert!(WINDOW.contains("fn present_repo_icon_info"));
-    assert!(WINDOW.contains("store_repo_icon_readme"));
+    assert!(WINDOW.contains("ensure_repo_icon_readme"));
     assert!(WINDOW.contains("set_md_view(crate::editor::MdViewMode::Preview)"));
     assert!(!WINDOW.contains("show_repository_icon_help"));
     assert!(WINDOW.contains("set_github_account_open(reload, false)"));
