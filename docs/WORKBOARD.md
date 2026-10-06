@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.310.0"
+version: "1.311.0"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-06"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | B12 (Clone & Archive). Phase 6 **not** finished; do not `git mv` the annex yet |
+| **Next** | B13 (docs close-out). Phase 6 **not** finished; do not `git mv` the annex yet |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -64,12 +64,13 @@ last_updated: "2026-10-06"
 | B9 | `done` | Stop automatic archive updates, off by default. Push 10 s, idle 2 min, close still updates. `42f2c4a` |
 | B10 | `done` | Delete checks other copies. Last copy types the name. Always trash. Busy auto-update retries. `4cc0c10` |
 | B11 | `done` | Restore only when no worktree matches. Relink sets local origin. Name clash asks for another folder. `8b1a222` |
-| B12 | `open` | **Proposed:** Clone & Archive via temp clone |
+| B12 | `done` | Clone & Archive temp-clones an uncloned row, writes a verified zip, and removes the temp folder. SHA after the feature commit |
 | B13 | `open` | **Proposed:** Final L4 / Phase 6 close-out; then `git mv` annex |
 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-06 **B12 clone and archive.** An uncloned catalog row can **Clone & Archive**. The temp folder is removed after the zip verifies. SHA after the feature commit.
 - 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. `8b1a222`.
 - 2026-10-06 **B10 delete.** Delete Archive checks other copies. The last copy asks for the repository name. The zip goes to the trash. A busy auto-update waits and retries. `4cc0c10`.
 - 2026-10-06 **B9 automatic archives.** Preferences **Stop automatic archive updates** is off by default. An existing zip rewrites 10 seconds after a push, and after two quiet minutes when it is out of date. Quit does not write. `42f2c4a`.
@@ -84,7 +85,6 @@ last_updated: "2026-10-06"
 - 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder. `25d195e`.
 - 2026-10-05 **A5 link-target deny.** Export skips a symlink into `.git/`, `.git-mgr/`, or an ignored path, including files inside a directory link. `498c590`.
 - 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending. `6dac562`.
-- 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
 
 ---
 

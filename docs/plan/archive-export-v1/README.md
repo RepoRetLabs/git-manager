@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — program annex"
 description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.14"
+version: "1.0.15"
 status: active
 audience:
   - ai-agents
@@ -31,8 +31,8 @@ last_updated: "2026-10-06"
 |-------|--------|
 | **Program id** | `archive-export-v1` |
 | **Status** | `active` |
-| **Next phase** | B12 (Clone & Archive). Phase 6 is **not** finished — do **not** `git mv` yet |
-| **Pending track** | B12–B13 |
+| **Next phase** | B13 (docs close-out). Phase 6 is **not** finished — do **not** `git mv` yet |
+| **Pending track** | B13 |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 
 ## Contents of this annex
@@ -59,6 +59,7 @@ last_updated: "2026-10-06"
 | [b9.md](./b9.md) | B9 Progress Tracker — automatic archive updates (**done**) |
 | [b10.md](./b10.md) | B10 Progress Tracker — Delete other-copy checks (**done**) |
 | [b11.md](./b11.md) | B11 Progress Tracker — Restore when no active match (**done**) |
+| [b12.md](./b12.md) | B12 Progress Tracker — Clone & Archive (**done**) |
 | [prompts/](./prompts/README.md) | Coder prompts. [A-export.md](./prompts/A-export.md) Export A0–A3; [B7.md](./prompts/B7.md) B7 |
 
 ## Locked decisions
@@ -76,19 +77,19 @@ Export follows a worktree symlink and stores the target's bytes under the link's
 5. Docs/planning only for this scaffolding change set. Leave unrelated uncommitted icon-README work untouched.  
 6. On program complete: `git mv` this folder to `docs/plan/archive/archive-export-v1/` and promote promises to L4.
 
-## Later slices (proposed B12–B13)
+## Later slices (proposed B13)
 
 Coding Bot’s transcript was unavailable to the planner. Until confirmed, treat these one-line goals as **proposed** (locked expanded archive model):
 
 | Slice | Goal |
 |-------|------|
-| B12 | Clone & Archive for uncloned repos via temp clone |
 | B13 | Docs / L4 / Phase 6 close-out; then `git mv` annex to `docs/plan/archive/` |
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.15 | B12 shipped. Next is B13. Phase 6 stays open (2026-10-06) |
 | 1.0.14 | B11 shipped. Next is B12. Phase 6 stays open (2026-10-06) |
 | 1.0.13 | B10 shipped. Next is B11. Phase 6 stays open (2026-10-06) |
 | 1.0.12 | B9 shipped. Next is B10. Phase 6 stays open (2026-10-06) |

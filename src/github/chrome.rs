@@ -582,6 +582,8 @@ pub enum GithubCatalogPrimary {
 pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
 pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
+/// Uncloned catalog row. Temp clone, verified zip, then the temp folder is removed.
+pub const GITHUB_CATALOG_CLONE_ARCHIVE: &str = "Clone & Archive";
 pub const GITHUB_CATALOG_PULL: &str = "Pull";
 /// Details control to the right of **Open** for a cloned repository.
 pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull / Push";

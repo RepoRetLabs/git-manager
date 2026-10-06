@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.12"
+version: "1.0.13"
 status: active
 audience:
   - ai-agents
@@ -305,7 +305,7 @@ B13 Docs / L4 / Phase 6 close-out → archive annex
 | **B9** | Auto-update + prefs | **done** | After B8 | Toggle OFF by default; push/idle/Close triggers |
 | **B10** | Delete redesign | **done** | After B9 | Other-copy checks; always trash |
 | **B11** | Restore redesign | **done** | After B10 | No-active-match only; origin/upstream |
-| **B12** | Clone & Archive | **open** (**proposed**) | After B11 | Temp clone for uncloned |
+| **B12** | Clone & Archive | **done** | After B11 | Temp clone for uncloned |
 | **B13** | Docs / close-out | **open** (**proposed**) | After B12 | L4; then `git mv` annex |
 
 ### Active phase brief
@@ -376,6 +376,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.13 | B12 done. Next is B13. Phase 6 stays open (2026-10-06) |
 | 1.0.12 | B11 done. Next is B12. Phase 6 stays open (2026-10-06) |
 | 1.0.11 | B10 done. Next is B11. Phase 6 stays open (2026-10-06) |
 | 1.0.10 | B9 done. Next is B10. Phase 6 stays open (2026-10-06) |

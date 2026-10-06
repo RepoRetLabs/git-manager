@@ -7,6 +7,7 @@
 pub(crate) mod archive_write;
 pub(crate) mod archives;
 pub(crate) mod cache;
+pub(crate) mod clone_archive;
 pub(crate) mod delete_copy;
 pub(crate) mod identity_cache;
 pub(crate) mod recents;
@@ -98,6 +99,12 @@ pub fn path_is_under_grant(root: &Path, path: &Path) -> bool {
     path == root || path.starts_with(&root)
 }
 
+/// A restore or clone-archive temp folder. Library scans skip these.
+#[must_use]
+pub fn is_hidden_work_dir(name: &str) -> bool {
+    name.contains(".restore-") || name.contains(".clone-archive-")
+}
+
 /// A directory that contains `.git` (file or directory) and is not named `.git`.
 #[must_use]
 pub fn is_worktree_dir(path: &Path) -> bool {
@@ -136,7 +143,9 @@ pub fn list_plain_dirs_under(root: &Path) -> WorktreeList {
         if child
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name == ".git" || archives::is_archives_dir_name(name))
+            .is_some_and(|name| {
+                name == ".git" || archives::is_archives_dir_name(name) || is_hidden_work_dir(name)
+            })
         {
             continue;
         }
@@ -292,7 +301,9 @@ fn collect_child_worktrees(dir: &Path, depth: u32, grant: &Path, out: &mut Vec<P
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| {
-                name == ".git" || (dir == grant && archives::is_archives_dir_name(name))
+                name == ".git"
+                    || is_hidden_work_dir(name)
+                    || (dir == grant && archives::is_archives_dir_name(name))
             })
         {
             continue;

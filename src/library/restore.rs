@@ -194,7 +194,9 @@ pub fn matching_worktree(
         if path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| archives::is_archives_dir_name(name) || name.contains(".restore-"))
+            .is_some_and(|name| {
+                archives::is_archives_dir_name(name) || library::is_hidden_work_dir(name)
+            })
         {
             continue;
         }

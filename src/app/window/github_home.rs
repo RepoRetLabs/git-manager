@@ -2562,6 +2562,341 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
     );
 }
 
+pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
+    if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    if library::clone_archive::clone_archive_refused(
+        reload.export_busy.get(),
+        reload.github_clone_inflight.get(),
+    ) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("An archive or clone is already running."));
+        return;
+    }
+    let repo = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .find(|repo| repo.slug() == slug)
+        .cloned();
+    let Some(repo) = repo else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Refresh the GitHub repository list first."));
+        return;
+    };
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload.overlay.add_toast(adw::Toast::new(
+            "Set a projects folder in Preferences to clone.",
+        ));
+        return;
+    };
+    if !clone_archive_row_shown(reload, &repo.slug()) {
+        return;
+    }
+    let url = match github::github_clone_url_to_fetch(&repo) {
+        Ok(url) => url.to_string(),
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let repo_name = repo.name.clone();
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Clone & Archive {}?", repo.slug()))
+        .body("This clones into a temporary folder, writes the archive, and removes that folder.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("archive", "Clone & Archive");
+    dialog.set_response_appearance("archive", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "archive" {
+                    return;
+                }
+                do_clone_archive(&reload, &repo.slug(), &repo_name, &url, &projects);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn do_clone_archive(
+    reload: &HistoryReload,
+    slug: &str,
+    repo_name: &str,
+    url: &str,
+    projects: &Path,
+) {
+    if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    if library::clone_archive::clone_archive_refused(
+        reload.export_busy.get(),
+        reload.github_clone_inflight.get(),
+    ) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("An archive or clone is already running."));
+        return;
+    }
+    let Some(zip_name) = library::clone_archive::clone_archive_zip_name(repo_name) else {
+        reload.overlay.add_toast(adw::Toast::new(
+            "That repository name cannot be an archive.",
+        ));
+        return;
+    };
+    let temp = projects.join(library::clone_archive::clone_archive_temp_name(
+        slug,
+        library::clone_archive::clone_archive_nanos(),
+    ));
+    if temp.exists() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A clone archive folder is already there."));
+        return;
+    }
+    reload.export_busy.set(true);
+    reload.github_clone_inflight.set(true);
+    super::sidebar::sync_repo_chrome(reload);
+    let bar = gtk::ProgressBar::builder()
+        .show_text(true)
+        .text("Cloning…")
+        .hexpand(true)
+        .build();
+    bar.update_property(&[gtk::accessible::Property::Label("Clone progress")]);
+    let progress = adw::AlertDialog::builder()
+        .heading(format!("Clone & Archive {slug}"))
+        .body("This clones into a temporary folder, writes the archive, and removes that folder.")
+        .build();
+    progress.set_extra_child(Some(&bar));
+    progress.add_response("cancel", "Cancel");
+    progress.set_close_response("cancel");
+    progress.set_default_response(Some("cancel"));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    progress.connect_response(
+        Some("cancel"),
+        clone!(
+            #[strong]
+            cancelled,
+            move |_, _| {
+                cancelled.store(true, Ordering::SeqCst);
+            }
+        ),
+    );
+    progress.present(Some(&reload.overlay));
+    let url = url.to_string();
+    let projects = projects.to_path_buf();
+    let repo_name = repo_name.to_string();
+    let zip_label = zip_name.clone();
+    let (tick_tx, tick_rx) = mpsc::channel();
+    let (phase_tx, phase_rx) = mpsc::channel::<()>();
+    let (done_tx, done_rx) = mpsc::channel();
+    let cancelled_worker = cancelled.clone();
+    std::thread::spawn(move || {
+        let cloned =
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
+                git::clone_repository_with_progress(
+                    &url,
+                    &temp,
+                    auth,
+                    Some(&tick_tx),
+                    Some(&cancelled_worker),
+                )
+                .map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
+        let outcome = match cloned {
+            Err(err) => {
+                library::clone_archive::wipe_clone_temp(&temp);
+                if cancelled_worker.load(Ordering::SeqCst) || err.contains("cancelled") {
+                    CloneArchiveDone::Cancelled
+                } else {
+                    CloneArchiveDone::Failed(err)
+                }
+            }
+            Ok(_) => {
+                let _ = phase_tx.send(());
+                match library::clone_archive::finish_clone_archive(
+                    &temp,
+                    &projects,
+                    &repo_name,
+                    cancelled_worker.load(Ordering::SeqCst),
+                ) {
+                    Ok(path) => CloneArchiveDone::Archived(path),
+                    Err(library::clone_archive::CloneArchiveError::Cancelled) => {
+                        CloneArchiveDone::Cancelled
+                    }
+                    Err(err) => CloneArchiveDone::Failed(err.to_string()),
+                }
+            }
+        };
+        let _ = done_tx.send(outcome);
+    });
+    let started = Rc::new(Cell::new(None::<Instant>));
+    let determinate = Rc::new(Cell::new(false));
+    let pulse = Rc::new(RefCell::new(None::<glib::SourceId>));
+    let pulse_id = glib::timeout_add_local(
+        Duration::from_millis(100),
+        clone!(
+            #[strong]
+            bar,
+            #[strong]
+            determinate,
+            move || {
+                if !determinate.get() {
+                    bar.pulse();
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    *pulse.borrow_mut() = Some(pulse_id);
+    let tick_rx = RefCell::new(tick_rx);
+    let phase_rx = RefCell::new(phase_rx);
+    let done_rx = RefCell::new(done_rx);
+    let zip_label = Rc::new(zip_label);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            bar,
+            #[strong]
+            progress,
+            #[strong]
+            started,
+            #[strong]
+            determinate,
+            #[strong]
+            pulse,
+            #[strong]
+            zip_label,
+            move || {
+                while let Ok(tick) = tick_rx.borrow_mut().try_recv() {
+                    apply_clone_progress(&bar, &started, &determinate, tick);
+                }
+                if phase_rx.borrow_mut().try_recv().is_ok() {
+                    determinate.set(false);
+                    bar.set_text(Some("Archiving…"));
+                    bar.set_fraction(0.0);
+                }
+                match done_rx.borrow_mut().try_recv() {
+                    Ok(result) => {
+                        if let Some(id) = pulse.borrow_mut().take() {
+                            id.remove();
+                        }
+                        end_clone_archive(&reload);
+                        match result {
+                            CloneArchiveDone::Archived(path) => {
+                                refresh_archives_after_clone(&reload);
+                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Archived {}",
+                                    path.file_name()
+                                        .and_then(|name| name.to_str())
+                                        .unwrap_or(zip_label.as_str())
+                                )));
+                            }
+                            CloneArchiveDone::Cancelled => {
+                                reload
+                                    .overlay
+                                    .add_toast(adw::Toast::new("Clone cancelled."));
+                            }
+                            CloneArchiveDone::Failed(text) => {
+                                if !present_if_github_session_error(&reload, &text) {
+                                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                                        "Could not archive the clone: {text}"
+                                    )));
+                                }
+                            }
+                        }
+                        progress.close();
+                        glib::ControlFlow::Break
+                    }
+                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        if let Some(id) = pulse.borrow_mut().take() {
+                            id.remove();
+                        }
+                        end_clone_archive(&reload);
+                        progress.close();
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Could not archive the clone."));
+                        glib::ControlFlow::Break
+                    }
+                }
+            }
+        ),
+    );
+}
+
+enum CloneArchiveDone {
+    Archived(PathBuf),
+    Cancelled,
+    Failed(String),
+}
+
+pub(crate) fn clone_archive_row_shown(reload: &HistoryReload, slug: &str) -> bool {
+    let key = slug.to_ascii_lowercase();
+    if reload.github_catalog_locals.borrow().contains_key(&key) {
+        return false;
+    }
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        return false;
+    };
+    let repo = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .find(|repo| repo.slug().eq_ignore_ascii_case(slug))
+        .cloned();
+    let Some(repo) = repo else {
+        return false;
+    };
+    let remote = github::github_clone_url_to_fetch(&repo).unwrap_or("");
+    let identity = library::restore::ArchiveIdentity {
+        folder_name: String::new(),
+        slug: repo.slug(),
+        remote_url: remote.to_string(),
+    };
+    let opened = reload.opened_repo.borrow().clone();
+    let matched =
+        library::restore::active_worktree_matches(&projects, &identity, opened.as_deref());
+    library::clone_archive::clone_archive_shown(true, matched)
+}
+
+fn end_clone_archive(reload: &HistoryReload) {
+    reload.export_busy.set(false);
+    reload.github_clone_inflight.set(false);
+    super::sidebar::sync_repo_chrome(reload);
+    super::archive_auto::note_archive_hold_cleared(reload);
+}
+
+fn refresh_archives_after_clone(reload: &HistoryReload) {
+    let projects = settings::load_projects_folder(reload.settings.as_ref());
+    if let Some(center) = reload.github_archive_center.borrow().clone() {
+        super::archive_center::fill_archive_list(&center.list, projects.as_deref());
+        let count = projects
+            .as_ref()
+            .map(|path| library::archives::list_archive_zips(path).len())
+            .unwrap_or(0);
+        if let Some(row) = reload.github_catalog_footer.borrow().clone() {
+            row.set_subtitle(&super::archive_center::archive_count_subtitle(count));
+        }
+    }
+    super::archive_freshness::request_archive_freshness(reload);
+}
+
 fn finish_github_clone_ok(reload: &HistoryReload, path: &Path) {
     with_worktree_git_identity(reload, path, "Could not set Git identity", || {});
     fill_library(reload);

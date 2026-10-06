@@ -339,8 +339,23 @@ pub fn prepare_archive_zip(
 
 /// Pack `workdir` into `{projects}/archives/{name}.zip` and verify it.
 pub fn write_verified_archive(workdir: &Path, projects: &Path) -> Result<PathBuf, PackError> {
+    write_verified_archive_named(workdir, projects, &pack::export_archive_name(workdir))
+}
+
+/// Pack `workdir` into `{projects}/archives/{file_name}` and verify it.
+///
+/// `file_name` is one zip file name, such as `demo.zip`. An existing zip is
+/// replaced only after the new one verifies.
+pub fn write_verified_archive_named(
+    workdir: &Path,
+    projects: &Path,
+    file_name: &str,
+) -> Result<PathBuf, PackError> {
+    if !archive_zip_name_ok(file_name) {
+        return Err(PackError::UnsafePath);
+    }
     let dir = archives::ensure_archives_dir(projects)?;
-    let dest = dir.join(pack::export_archive_name(workdir));
+    let dest = dir.join(file_name);
     let staged = pack::stage_archive(workdir, &dest)?;
     if let Err(err) = verify_archive(staged.staged_path()) {
         staged.discard();
@@ -349,6 +364,22 @@ pub fn write_verified_archive(workdir: &Path, projects: &Path) -> Result<PathBuf
     staged.publish()?;
     verify_archive(&dest)?;
     Ok(dest)
+}
+
+/// One `name.zip` component. No separators and no parent escape.
+#[must_use]
+pub fn archive_zip_name_ok(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".zip") else {
+        return false;
+    };
+    !stem.is_empty()
+        && !stem.starts_with('.')
+        && !stem.contains('/')
+        && !stem.contains('\\')
+        && !stem.contains("..")
+        && stem
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.')
 }
 
 /// The zip opens, has entries, and does not contain cache or undo paths.

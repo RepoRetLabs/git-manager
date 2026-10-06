@@ -1620,7 +1620,16 @@ fn build_github_catalog_preview(
     let clone = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_CLONE)
         .halign(gtk::Align::Fill)
+        .hexpand(true)
         .css_classes(["file-versions-text", "suggested-action"])
+        .sensitive(false)
+        .build();
+    let clone_archive = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .css_classes(["file-versions-text"])
+        .visible(false)
         .sensitive(false)
         .build();
     let create_push = gtk::Button::builder()
@@ -1730,6 +1739,16 @@ fn build_github_catalog_preview(
             confirm_github_clone(&reload, &slug);
         }
     ));
+    clone_archive.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            let Some(slug) = catalog_selected_slug(&reload) else {
+                return;
+            };
+            confirm_clone_archive(&reload, &slug);
+        }
+    ));
     create_push.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1788,7 +1807,11 @@ fn build_github_catalog_preview(
     page.append(&stats);
     page.append(&open_row);
     page.append(&push_progress);
-    page.append(&clone);
+    let clone_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    clone_row.set_hexpand(true);
+    clone_row.append(&clone);
+    clone_row.append(&clone_archive);
+    page.append(&clone_row);
     page.append(&create_push);
     page.append(&on_github);
     let pane = GithubCatalogPane {
@@ -1810,6 +1833,7 @@ fn build_github_catalog_preview(
         pull_push,
         push_progress,
         clone,
+        clone_archive,
         create_push,
         create_fields,
         create_name,
@@ -2556,6 +2580,8 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.pull_push.set_visible(false);
     pane.clone.set_visible(false);
     pane.clone.set_sensitive(false);
+    pane.clone_archive.set_visible(false);
+    pane.clone_archive.set_sensitive(false);
     pane.on_github.set_sensitive(false);
     pane.on_github.set_visible(false);
     pane.create_fields.set_visible(true);
@@ -2604,6 +2630,8 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.pull_push.set_visible(false);
         pane.clone.set_visible(false);
         pane.clone.set_sensitive(false);
+        pane.clone_archive.set_visible(false);
+        pane.clone_archive.set_sensitive(false);
         pane.on_github.set_sensitive(false);
         super::archive_freshness::request_archive_freshness(reload);
         return;
@@ -2653,6 +2681,9 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     }
     pane.clone.set_visible(!cloned);
     pane.clone.set_sensitive(!cloned);
+    let show_clone_archive = !cloned && clone_archive_row_shown(reload, slug);
+    pane.clone_archive.set_visible(show_clone_archive);
+    pane.clone_archive.set_sensitive(show_clone_archive);
     pane.on_github.set_sensitive(true);
     if cloned {
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);

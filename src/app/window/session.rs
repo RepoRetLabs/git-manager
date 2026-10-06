@@ -462,6 +462,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) pull_push: gtk::Button,
     pub(crate) push_progress: gtk::ProgressBar,
     pub(crate) clone: gtk::Button,
+    /// **Clone & Archive** for an uncloned row with no local slug or remote match.
+    pub(crate) clone_archive: gtk::Button,
     pub(crate) create_push: gtk::Button,
     /// Name, owner, and private fields for a local repository that is not on GitHub.
     pub(crate) create_fields: gtk::ListBox,
