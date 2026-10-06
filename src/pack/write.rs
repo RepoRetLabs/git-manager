@@ -16,6 +16,22 @@ pub(crate) fn stage_planned(
     dest: &Path,
     plan: StagePlan,
 ) -> Result<StagedPack, PackError> {
+    stage_file(dest, plan, |file| {
+        let mut writer = ZipWriter::new(file);
+        for entry in ordered(planned) {
+            write_entry(&mut writer, entry)?;
+        }
+        Ok(writer.finish()?)
+    })
+}
+
+/// Write `dest`'s temp file. The closure owns the file and returns it closed
+/// enough to sync. Dropping the temp on error leaves `dest` untouched.
+pub(crate) fn stage_file(
+    dest: &Path,
+    plan: StagePlan,
+    write_body: impl FnOnce(File) -> Result<File, PackError>,
+) -> Result<StagedPack, PackError> {
     let parent = dest
         .parent()
         .filter(|path| path.is_dir())
@@ -33,13 +49,8 @@ pub(crate) fn stage_planned(
             .write(true)
             .create_new(true)
             .open(&temp)?;
-        let mut writer = ZipWriter::new(file);
-        for entry in ordered(planned) {
-            write_entry(&mut writer, entry)?;
-        }
-        let file = writer.finish()?;
+        let file = write_body(file)?;
         file.sync_all()?;
-        drop(file);
     }
     if plan.fail_before_publish {
         return Err(PackError::FailedBeforePublish);

@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -229,7 +229,7 @@ Done  Archive annex
 |-------|--------|--------|----------------|----------------|
 | **A0** | `zip` crate | **done** | Engine needs the dep | `zip` declared; `cargo check` resolves |
 | **A1** | Pack engine | **done** | Membership before UX | Round-trip fixtures; STORE essentials first; atomic write |
-| **A2** | Size / filter | open | Gate before menu | 24.9 MB choices; without-git; closed-archive copy |
+| **A2** | Size / filter | **done** | Gate before menu | 24.9 MB choices; without-git; closed-archive copy |
 | **A3** | Export UI | open | Engine ready | Menu → dialog → toast; errors surfaced |
 | **B0** | Archives + cache | **pending** | Needs pack | Folder create; cache key hit/miss |
 | **B1** | Center chrome | pending | Needs B0 list | Footer + stack + signed-out; Ctrl+O exclude |
@@ -302,6 +302,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | A2 done: size gate and closed-archive copy (2026-10-05) |
 | 1.0.2 | A1 done: `src/pack/` engine (2026-10-05) |
 | 1.0.1 | A0 done: `zip` declared (2026-10-05) |
 | 1.0.0 | Register annex: locked decisions (Shaine 2026-10-05); slices A0–A3 next, B0–B4 pending |

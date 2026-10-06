@@ -1,9 +1,9 @@
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use zip::CompressionMethod;
-use zip::ZipArchive;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::*;
 use crate::worktree::data;
@@ -256,4 +256,122 @@ fn failure_before_rename_leaves_no_final_zip() {
     assert!(leftover
         .flatten()
         .all(|entry| { !entry.file_name().to_string_lossy().contains("partial") }));
+}
+
+#[test]
+fn size_gate_threshold_and_three_choices() {
+    assert_eq!(ZIP_SIZE_GATE_BYTES, 24_900_000);
+    assert!(!zip_exceeds_size_gate(ZIP_SIZE_GATE_BYTES));
+    assert!(zip_exceeds_size_gate(ZIP_SIZE_GATE_BYTES + 1));
+    assert_eq!(SIZE_GATE_RESPONSES.len(), 3);
+    assert_eq!(
+        gate::size_gate_choice("cancel"),
+        Some(SizeGateChoice::Cancel)
+    );
+    assert_eq!(
+        gate::size_gate_choice("save"),
+        Some(SizeGateChoice::SaveAnyway)
+    );
+    assert_eq!(
+        gate::size_gate_choice("without-git"),
+        Some(SizeGateChoice::WithoutGit)
+    );
+    assert!(gate::size_gate_choice("nope").is_none());
+    assert_eq!(
+        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::Cancel)),
+        gate::OversizeFinish::Discard
+    );
+    assert_eq!(
+        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::SaveAnyway)),
+        gate::OversizeFinish::Publish
+    );
+    assert_eq!(
+        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::WithoutGit)),
+        gate::OversizeFinish::RepackWithoutGit
+    );
+    assert_eq!(
+        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES, Some(SizeGateChoice::Cancel)),
+        gate::OversizeFinish::Publish
+    );
+    let (tmp, dest) = fixture();
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    let repack = gate::apply_gate(staged, None, || unreachable!("under the gate")).expect("apply");
+    assert!(repack.is_none());
+    assert!(dest.is_file());
+    let _ = fs::remove_file(&dest);
+}
+
+#[test]
+fn without_git_omits_git_and_keeps_data() {
+    let (tmp, dest) = fixture();
+    let staged = stage_worktree_scope(tmp.path(), &dest, PackScope::WithoutGit).expect("stage");
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    let icon = format!("{}/{}", mgr::GIT_MGR_DIR, data::REPO_ICON_REL);
+    assert!(names.has(&icon));
+    assert!(names.has("keep.txt"));
+    assert!(!names
+        .rows
+        .iter()
+        .any(|(name, _)| name == ".git" || name.starts_with(".git/")));
+}
+
+fn sample_archive(path: &Path) {
+    let file = fs::File::create(path).expect("create");
+    let mut writer = ZipWriter::new(file);
+    let deflate = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    writer.start_file(".git/HEAD", deflate).expect("head");
+    writer
+        .write_all(b"ref: refs/heads/main\nref: refs/heads/main\n")
+        .expect("head bytes");
+    writer
+        .start_file(".git-mgr/data/icon.svg", stored)
+        .expect("icon");
+    writer.write_all(b"<svg/>").expect("icon bytes");
+    writer.start_file("README.md", deflate).expect("readme");
+    writer
+        .write_all(b"readme readme readme readme readme\n")
+        .expect("readme bytes");
+    writer.finish().expect("finish");
+}
+
+fn entry_facts(path: &Path, name: &str) -> (CompressionMethod, u64, u32) {
+    let file = fs::File::open(path).expect("open");
+    let mut archive = ZipArchive::new(file).expect("zip");
+    let entry = archive.by_name(name).expect(name);
+    (entry.compression(), entry.compressed_size(), entry.crc32())
+}
+
+#[test]
+fn closed_full_export_matches_bytes() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let src = tmp.path().join("src.zip");
+    sample_archive(&src);
+    let dest = tmp.path().join("out.zip");
+    let staged = stage_closed_archive(&src, &dest, PackScope::Full).expect("copy");
+    staged.publish().expect("publish");
+    assert_eq!(fs::read(&src).expect("src"), fs::read(&dest).expect("dest"));
+}
+
+#[test]
+fn closed_without_git_keeps_compression() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let src = tmp.path().join("src.zip");
+    sample_archive(&src);
+    let dest = tmp.path().join("out.zip");
+    let staged = stage_closed_archive(&src, &dest, PackScope::WithoutGit).expect("filter");
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.rows.iter().any(|(name, _)| closed_entry_is_git(name)));
+    assert!(names.has(".git-mgr/data/icon.svg"));
+    assert!(names.has("README.md"));
+    assert_eq!(
+        entry_facts(&src, "README.md"),
+        entry_facts(&dest, "README.md")
+    );
+    assert_eq!(
+        entry_facts(&src, ".git-mgr/data/icon.svg"),
+        entry_facts(&dest, ".git-mgr/data/icon.svg")
+    );
 }

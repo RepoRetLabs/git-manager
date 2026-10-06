@@ -6,6 +6,8 @@
 //! stored first. The write is a temp file in the destination directory,
 //! then a rename. Call [`stage_worktree_off_thread`] off the GTK thread.
 
+mod closed;
+mod gate;
 mod gitdir;
 mod membership;
 mod write;
@@ -159,9 +161,30 @@ impl Drop for StagedPack {
     }
 }
 
+/// How much Git history an export keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackScope {
+    /// Sanitized `.git/` plus the worktree and `.git-mgr/data/**`.
+    Full,
+    /// Worktree and `.git-mgr/data/**` only.
+    WithoutGit,
+}
+
+pub use closed::{closed_entry_is_git, stage_closed_archive};
+pub use gate::{zip_exceeds_size_gate, SizeGateChoice, SIZE_GATE_RESPONSES, ZIP_SIZE_GATE_BYTES};
+
 /// Pack `workdir` to a temp zip beside `dest`. Does not rename onto `dest`.
 pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
-    stage_worktree_plan(workdir, dest, StagePlan::publish())
+    stage_worktree_scope(workdir, dest, PackScope::Full)
+}
+
+/// [`stage_worktree`] with [`PackScope::WithoutGit`] when the user skips history.
+pub fn stage_worktree_scope(
+    workdir: &Path,
+    dest: &Path,
+    scope: PackScope,
+) -> Result<StagedPack, PackError> {
+    stage_worktree_scope_plan(workdir, dest, scope, StagePlan::publish())
 }
 
 pub(crate) fn stage_worktree_plan(
@@ -169,12 +192,23 @@ pub(crate) fn stage_worktree_plan(
     dest: &Path,
     plan: StagePlan,
 ) -> Result<StagedPack, PackError> {
+    stage_worktree_scope_plan(workdir, dest, PackScope::Full, plan)
+}
+
+pub(crate) fn stage_worktree_scope_plan(
+    workdir: &Path,
+    dest: &Path,
+    scope: PackScope,
+    plan: StagePlan,
+) -> Result<StagedPack, PackError> {
     let repo = git::open_repository(workdir)?;
     if repo.is_bare() || repo.workdir().is_none() {
         return Err(PackError::NotARepository);
     }
     let mut planned = membership::collect(workdir, &repo, dest)?;
-    gitdir::collect(&repo, &mut planned)?;
+    if scope == PackScope::Full {
+        gitdir::collect(&repo, &mut planned)?;
+    }
     write::stage_planned(&planned, dest, plan)
 }
 

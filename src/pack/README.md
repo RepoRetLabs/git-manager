@@ -1,7 +1,7 @@
 ---
 title: "src/pack/"
 description: Zip export engine. Membership, sanitized gitdir, STORE-first data files, and atomic temp rename. Not the Export menu.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -24,11 +24,13 @@ Local zip export. No shell `tar`, `zip`, or `git`. Trust: [SECURITY.md](../../SE
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, off-thread pack |
+| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, scope, off-thread pack |
 | `membership.rs` | Push-parity worktree via `load_status` plus unmodified status; forced `.git-mgr/data/**` through `list_children` and `allow_files_rel` |
 | `gitdir.rs` | Sanitized `.git/` (objects, refs, HEAD, packed-refs, index, minimal local config). Drops hooks, logs, and credential material |
+| `gate.rs` | Decimal 24.9 MB gate and Cancel / Save anyway / without Git history |
+| `closed.rs` | Closed-archive byte copy, and a filtered copy that skips `.git/**` without recompressing |
 | `write.rs` | STORE `.git-mgr/data/*` first, deflate the rest, temp file then the caller renames |
-| `tests.rs` | Include/exclude, STORE order, token absence, off-thread pack, no partial final zip |
+| `tests.rs` | Include/exclude, STORE order, token absence, size gate, closed-archive copy, no partial final zip |
 
 ## When to add a sibling
 
@@ -38,4 +40,5 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Size gate, exclude-git, closed-archive copy (2026-10-05) |
 | 1.0.0 | Pack engine for Export (2026-10-05) |
