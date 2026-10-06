@@ -4,7 +4,9 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
+pub(crate) mod archives;
 pub(crate) mod cache;
+pub(crate) mod identity_cache;
 pub(crate) mod recents;
 
 use std::cmp::Ordering;
@@ -128,7 +130,11 @@ pub fn list_plain_dirs_under(root: &Path) -> WorktreeList {
     };
     for entry in entries.flatten() {
         let child = entry.path();
-        if child.file_name().is_some_and(|name| name == ".git") {
+        if child
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == ".git" || archives::is_archives_dir_name(name))
+        {
             continue;
         }
         if !child.is_dir() {
@@ -279,7 +285,13 @@ fn collect_child_worktrees(dir: &Path, depth: u32, grant: &Path, out: &mut Vec<P
     };
     for entry in entries.flatten() {
         let child = entry.path();
-        if child.file_name().is_some_and(|name| name == ".git") {
+        if child
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                name == ".git" || (dir == grant && archives::is_archives_dir_name(name))
+            })
+        {
             continue;
         }
         if !child.is_dir() {
