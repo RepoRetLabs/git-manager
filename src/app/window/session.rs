@@ -325,6 +325,9 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_empty: Rc<RefCell<Option<gtk::Label>>>,
     pub(crate) github_catalog_pane: Rc<RefCell<Option<GithubCatalogPane>>>,
     pub(crate) github_catalog_dialog: Rc<RefCell<Option<adw::Dialog>>>,
+    pub(crate) github_catalog_stack: Rc<RefCell<Option<gtk::Stack>>>,
+    pub(crate) github_catalog_footer: Rc<RefCell<Option<adw::ActionRow>>>,
+    pub(crate) github_archive_center: Rc<RefCell<Option<super::archive_center::ArchiveCenter>>>,
     /// Ctrl+Shift+O sign-in should turn Preparing GitHub into the catalog.
     pub(crate) github_reveal_catalog_after_warmup: Rc<Cell<bool>>,
     pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
@@ -390,6 +393,7 @@ pub(crate) struct HistoryReload {
     pub(crate) export_repository: gio::SimpleAction,
     /// True while an export pack is running or the size-gate dialog is open.
     pub(crate) export_busy: Rc<Cell<bool>>,
+    pub(crate) archives_action: gio::SimpleAction,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,

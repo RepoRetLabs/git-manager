@@ -1,6 +1,7 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 
 mod actions;
+mod archive_center;
 mod changes_menu;
 mod composer;
 mod files_changes;
@@ -42,6 +43,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_watch.rs"),
     include_str!("session_bind.rs"),
     include_str!("actions.rs"),
+    include_str!("archive_center.rs"),
 );
 
 use actions::*;
@@ -471,6 +473,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository-list",
         "<Control>o",
     ));
+    file_section.append(
+        Some("_Archived Repositories…"),
+        Some("win.archives"),
+    );
     file_section.append(Some("_Export Repository…"), Some("win.export-repository"));
     menu.append_section(None, &file_section);
 
@@ -550,6 +556,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     close_repository.set_enabled(false);
     let export_repository = gio::SimpleAction::new("export-repository", None);
     export_repository.set_enabled(false);
+    let archives_action = gio::SimpleAction::new("archives", None);
     let save_file = gio::SimpleAction::new("save-file", None);
     save_file.set_enabled(false);
     let undo = gio::SimpleAction::new("undo", None);
@@ -770,6 +777,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_empty: Rc::new(RefCell::new(None)),
         github_catalog_pane: Rc::new(RefCell::new(None)),
         github_catalog_dialog: Rc::new(RefCell::new(None)),
+        github_catalog_stack: Rc::new(RefCell::new(None)),
+        github_catalog_footer: Rc::new(RefCell::new(None)),
+        github_archive_center: Rc::new(RefCell::new(None)),
         github_reveal_catalog_after_warmup: Rc::new(Cell::new(false)),
         github_catalog_locals: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_selected: Rc::new(RefCell::new(None)),
@@ -821,6 +831,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         close_repository: close_repository.clone(),
         export_repository: export_repository.clone(),
         export_busy: Rc::new(Cell::new(false)),
+        archives_action: archives_action.clone(),
         save_file: save_file.clone(),
         undo: undo.clone(),
         redo: redo.clone(),

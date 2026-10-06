@@ -3585,6 +3585,9 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
             set_github_account_open(reload, false);
             sync_github_home(reload);
+            if reload.github_catalog_dialog.borrow().is_some() {
+                show_archived_repositories(reload, false);
+            }
             if announce && !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new("Signed out"));
             }

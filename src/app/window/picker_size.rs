@@ -50,6 +50,13 @@ fn picker_alloc_height_caps_tall_content() {
 }
 
 #[test]
+fn archive_center_keeps_the_800_by_480_catalog_budget() {
+    assert_eq!(super::archive_center::archive_dialog_size(), (800, 480));
+    assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 800);
+    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
+}
+
+#[test]
 fn picker_alloc_width_is_dropdown_not_button() {
     assert_eq!(picker_alloc_width(), PICKER_DROPDOWN_WIDTH_PX);
     assert_ne!(picker_alloc_width(), PATH_BUTTON_WIDTH_PX);

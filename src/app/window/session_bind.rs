@@ -663,6 +663,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| present_export_repository(&reload)
     ));
+    reload.archives_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| present_archived_repositories(&reload)
+    ));
     reload.save_file.connect_activate(clone!(
         #[strong]
         reload,
@@ -1034,6 +1039,7 @@ pub(crate) fn wire_window(
     }
     window.add_action(&reload.fetch);
     window.add_action(&reload.export_repository);
+    window.add_action(&reload.archives_action);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);

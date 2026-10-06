@@ -937,7 +937,8 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         .trim()
         .is_empty();
     if !signed_in {
-        present_github_catalog_signed_out(reload);
+        present_github_catalog_in(reload, None);
+        show_archived_repositories(reload, false);
         return;
     }
     present_github_catalog_in(reload, None);
@@ -1023,9 +1024,25 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     list_col.append(&pane.local_box);
     list_col.append(&empty);
     list_col.append(&scroll);
+    let projects = settings::load_projects_folder(reload.settings.as_ref());
+    let archive_count = projects
+        .as_ref()
+        .map(|path| library::archives::list_archive_zips(path).len())
+        .unwrap_or(0);
+    let footer_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list"])
+        .build();
+    let footer_row = archive_center::archive_footer_row(archive_count);
+    footer_list.append(&footer_row);
+    list_col.append(&footer_list);
+    let archives_page = archive_center::build_archive_center();
+    let catalog_stack = gtk::Stack::new();
+    catalog_stack.add_named(&list_col, Some(archive_center::GITHUB_PAGE));
+    catalog_stack.add_named(&archives_page.page, Some(archive_center::ARCHIVE_PAGE));
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     split.set_hexpand(true);
-    split.append(&list_col);
+    split.append(&catalog_stack);
     split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     split.append(&preview);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -1040,6 +1057,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         github::AccountChrome::GITHUB_CENTER,
         "",
     )));
+    archives_page.back.set_visible(false);
+    archives_page.sign_in.set_visible(false);
+    header.pack_start(&archives_page.back);
+    header.pack_start(&archives_page.sign_in);
     header.pack_start(&refresh);
     header.pack_end(&fix_sign_in);
     let view = adw::ToolbarView::new();
@@ -1080,7 +1101,16 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| activate_github_refresh(&reload)
+        #[strong]
+        catalog_stack,
+        move |_| {
+            if catalog_stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
+            {
+                show_archived_repositories(&reload, catalog_signed_in(&reload));
+            } else {
+                activate_github_refresh(&reload);
+            }
+        }
     ));
     list.connect_row_selected(clone!(
         #[strong]
@@ -1141,6 +1171,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         local_list,
         #[strong]
         scroll,
+        #[strong]
+        footer_list,
         move |_, key, _, mods| {
             if reload
                 .github_catalog_pane
@@ -1165,6 +1197,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 }
             }
             if catalog_local_key(&list, &local_list, key) {
+                return glib::Propagation::Stop;
+            }
+            if archive_footer_key(&list, &footer_list, key) {
                 return glib::Propagation::Stop;
             }
             if catalog_list_nudge(&list, &scroll, key) {
@@ -1194,6 +1229,42 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
     *reload.github_catalog_dialog.borrow_mut() = Some(dialog.clone());
+    *reload.github_catalog_stack.borrow_mut() = Some(catalog_stack.clone());
+    *reload.github_catalog_footer.borrow_mut() = Some(footer_row.clone());
+    *reload.github_archive_center.borrow_mut() = Some(archives_page.clone());
+    footer_row.connect_activated(clone!(
+        #[strong]
+        reload,
+        move |_| show_archived_repositories(&reload, catalog_signed_in(&reload))
+    ));
+    {
+        let page = archives_page.clone();
+        let stack = catalog_stack.clone();
+        archives_page.back.connect_clicked(move |_| {
+            stack.set_visible_child_name(archive_center::GITHUB_PAGE);
+            page.back.set_visible(false);
+            page.sign_in.set_visible(false);
+        });
+    }
+    archives_page.sign_in.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| start_github_sign_in(&reload)
+    ));
+    {
+        let page = archives_page.clone();
+        archives_page.list.connect_row_selected(move |_, row| {
+            let Some(row) = row else {
+                return;
+            };
+            let path = row.widget_name();
+            archive_center::show_archive_identity(
+                &page,
+                Path::new(path.as_str()),
+                &crate::library::identity_cache::platform_identity_cache_dir(),
+            );
+        });
+    }
     fill_github_catalog_rows(reload, &list, &empty, true);
     refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     dialog.connect_closed(clone!(
@@ -1204,6 +1275,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_empty.borrow_mut().take();
             reload.github_catalog_pane.borrow_mut().take();
             reload.github_catalog_dialog.borrow_mut().take();
+            reload.github_catalog_stack.borrow_mut().take();
+            reload.github_catalog_footer.borrow_mut().take();
+            reload.github_archive_center.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
             reload.github_catalog_confirm_slug.borrow_mut().take();
             reload.github_catalog_about_edit_key.borrow_mut().take();
@@ -3525,37 +3599,79 @@ pub(crate) fn present_github_catalog_pull_assist(
     dialog.present(Some(&reload.overlay));
 }
 
-fn present_github_catalog_signed_out(reload: &HistoryReload) {
-    let note = gtk::Label::builder()
-        .label(github::GITHUB_CATALOG_SIGNED_OUT)
-        .wrap(true)
-        .halign(gtk::Align::Start)
-        .xalign(0.0)
-        .build();
-    let dialog = adw::AlertDialog::builder()
-        .heading("GitHub")
-        .extra_child(&note)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("sign-in", "Sign in");
-    dialog.set_response_appearance("sign-in", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("sign-in"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |dialog, response| {
-                if response == "sign-in" {
-                    dialog.close();
-                    reload.github_reveal_catalog_after_warmup.set(true);
-                    start_github_sign_in(&reload);
-                }
+fn catalog_signed_in(reload: &HistoryReload) -> bool {
+    !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty()
+}
+
+/// Main menu and the Center footer. Account-off still opens this page.
+pub(crate) fn present_archived_repositories(reload: &HistoryReload) {
+    if reload.github_catalog_dialog.borrow().is_none() {
+        present_github_catalog_in(reload, None);
+    }
+    show_archived_repositories(reload, catalog_signed_in(reload));
+}
+
+pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool) {
+    let Some(stack) = reload.github_catalog_stack.borrow().clone() else {
+        return;
+    };
+    stack.set_visible_child_name(archive_center::ARCHIVE_PAGE);
+    let Some(center) = reload.github_archive_center.borrow().clone() else {
+        return;
+    };
+    center.back.set_visible(signed_in);
+    center.sign_in.set_visible(!signed_in);
+    if !signed_in {
+        center
+            .about
+            .set_label(github::GITHUB_CATALOG_SIGNED_OUT);
+    }
+    let projects = settings::load_projects_folder(reload.settings.as_ref());
+    archive_center::fill_archive_list(&center.list, projects.as_deref());
+    let count = projects
+        .as_ref()
+        .map(|path| library::archives::list_archive_zips(path).len())
+        .unwrap_or(0);
+    if let Some(row) = reload.github_catalog_footer.borrow().clone() {
+        row.set_subtitle(&archive_center::archive_count_subtitle(count));
+    }
+}
+
+fn list_row_count(list: &gtk::ListBox) -> i32 {
+    let mut count = 0;
+    while list.row_at_index(count).is_some() {
+        count += 1;
+    }
+    count
+}
+
+fn archive_footer_key(list: &gtk::ListBox, footer: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
+    let down = matches!(key, gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down);
+    let up = matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up);
+    let footer_selected = footer.selected_row().is_some();
+    let count = list_row_count(list);
+    let index = list.selected_row().map(|row| row.index()).unwrap_or(-1);
+    if down && archive_center::footer_takes_down(index, count, footer_selected) {
+        if let Some(row) = footer.row_at_index(0) {
+            list.unselect_all();
+            footer.select_row(Some(&row));
+            let _ = row.grab_focus();
+            return true;
+        }
+    }
+    if up && archive_center::footer_takes_up(footer_selected) {
+        footer.unselect_all();
+        if count > 0 {
+            if let Some(row) = list.row_at_index(count - 1) {
+                list.select_row(Some(&row));
+                let _ = row.grab_focus();
             }
-        ),
-    );
-    dialog.present(Some(&reload.overlay));
+        }
+        return true;
+    }
+    false
 }
 
 /// Selected catalog slug with the `Ref` already dropped.
