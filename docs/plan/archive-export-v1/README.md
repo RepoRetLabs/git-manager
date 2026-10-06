@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — program annex"
 description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.5"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -45,6 +45,7 @@ last_updated: "2026-10-05"
 | [a2.md](./a2.md) | A2 Progress Tracker — size gate + exclude-git + closed-archive copy |
 | [a3.md](./a3.md) | A3 Progress Tracker — Export menu, dialog, toasts |
 | [a4.md](./a4.md) | A4 Progress Tracker — materialize worktree symlinks in the export zip |
+| [a5.md](./a5.md) | A5 Progress Tracker — deny link targets under `.git/`, `.git-mgr/`, and ignore rules |
 | [b0.md](./b0.md) | B0 Progress Tracker — archives folder + XDG identity cache |
 | [b1.md](./b1.md) | B1 Progress Tracker — Center stack, footer, archives view, `win.archives` |
 | [b2.md](./b2.md) | B2 Progress Tracker — Archive and Archive & Close |
@@ -56,13 +57,13 @@ last_updated: "2026-10-05"
 
 Git Manager targets **Windows, macOS, and Linux**. Do not create, emit, or depend on symlinks unless the approach is explicitly cross-platform.
 
-Export follows a worktree symlink and stores the target's bytes under the link's zip path (a directory link copies that tree; duplicate bytes are fine). A canonical-path set stops a cycle. A target outside the worktree, or a broken or unreadable link, is skipped. The success toast says how many links were skipped. Stderr lists those worktree-relative paths only. The zip has no symlink entries. `.git/` objects stay as they are. Zip entry names use `/`.
+Export follows a worktree symlink and stores the target's bytes under the link's zip path (a directory link copies that tree; duplicate bytes are fine). A canonical-path set stops a cycle. After `canonicalize`, skip and count the link when the target is outside the worktree, under `.git/**`, under `.git-mgr/**` (including `data/**`, already packed on its own path), or omitted by the same push-parity ignore and exclude rules as the rest of the worktree. The same checks apply to each entry inside a directory link. A tracked file that matches an ignore rule is still packed. Broken and unreadable links are skipped. The success toast says how many links were skipped. Stderr lists those worktree-relative paths only. The zip has no symlink entries. `.git/` objects stay as they are. Zip entry names use `/`.
 
 ## Rules
 
 1. Do not duplicate the live phase table into PLAN-CONCEPT.  
 2. Do not start a product phase until it is `active` on the workboard.  
 3. Keep **Next phase** matched to the board `active` or `blocked` row.  
-4. Order: **A0 → A4**, then **B0 → B4**. Export ships before Archive + Center.  
+4. Order: **A0 → A5**, then **B0 → B4**. Export ships before Archive + Center.  
 5. Docs/planning only for this scaffolding change set. Leave unrelated uncommitted icon-README work untouched.  
 6. On program complete: `git mv` this folder to `docs/plan/archive/archive-export-v1/` and promote promises to L4.

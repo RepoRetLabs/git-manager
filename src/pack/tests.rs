@@ -1,7 +1,9 @@
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -417,6 +419,7 @@ fn export_toast_counts_skipped_links_without_paths() {
     assert!(!export_success_toast(Path::new("/tmp/repo.zip"), 2).contains('/'));
 }
 
+#[cfg(unix)]
 #[test]
 fn file_symlink_is_stored_as_target_bytes() {
     let (tmp, dest) = fixture();
@@ -429,6 +432,7 @@ fn file_symlink_is_stored_as_target_bytes() {
     assert_eq!(entry_bytes(&dest, "alias.txt"), b"kept\n");
 }
 
+#[cfg(unix)]
 #[test]
 fn dir_symlink_copies_contents_and_stops_on_a_loop() {
     let (tmp, dest) = fixture();
@@ -438,6 +442,7 @@ fn dir_symlink_copies_contents_and_stops_on_a_loop() {
     symlink(".", real.join("loop")).expect("cycle");
     symlink("real", tmp.path().join("link")).expect("dir link");
     let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    let skipped = staged.skipped_links().to_vec();
     staged.publish().expect("publish");
     let names = read_zip(&dest);
     assert!(names.has("link/a.txt"));
@@ -446,8 +451,13 @@ fn dir_symlink_copies_contents_and_stops_on_a_loop() {
         .rows
         .iter()
         .any(|(name, _)| name.contains("loop/loop/loop")));
+    assert_eq!(
+        skipped,
+        vec!["link/loop".to_string(), "real/loop/loop".to_string()]
+    );
 }
 
+#[cfg(unix)]
 #[test]
 fn symlink_outside_the_worktree_is_skipped() {
     let (tmp, dest) = fixture();
@@ -466,6 +476,7 @@ fn symlink_outside_the_worktree_is_skipped() {
     assert!(!secret_in_zip(&dest, "nope"));
 }
 
+#[cfg(unix)]
 #[test]
 fn broken_symlink_is_skipped() {
     let (tmp, dest) = fixture();
@@ -475,6 +486,81 @@ fn broken_symlink_is_skipped() {
     staged.publish().expect("publish");
     let names = read_zip(&dest);
     assert!(!names.has("broken.txt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_to_git_config_is_skipped() {
+    let (tmp, dest) = fixture();
+    let config = tmp.path().join(".git").join("config");
+    let mut raw = fs::read_to_string(&config).expect("read config");
+    raw.push_str("\n# LEAKED_CONFIG_MARKER\n");
+    fs::write(&config, raw).expect("mark config");
+    symlink(&config, tmp.path().join("see-config")).expect("link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert_eq!(staged.skipped_links(), &["see-config".to_string()]);
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.has("see-config"));
+    assert!(!secret_in_zip(&dest, "LEAKED_CONFIG_MARKER"));
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_to_git_mgr_cache_is_skipped() {
+    let (tmp, dest) = fixture();
+    let cache = tmp
+        .path()
+        .join(mgr::GIT_MGR_DIR)
+        .join("github")
+        .join("repos.json");
+    fs::create_dir_all(cache.parent().expect("github")).expect("dir");
+    fs::write(&cache, b"CACHE_MARKER\n").expect("cache");
+    symlink(&cache, tmp.path().join("see-cache")).expect("link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert_eq!(staged.skipped_links(), &["see-cache".to_string()]);
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.has("see-cache"));
+    assert!(!secret_in_zip(&dest, "CACHE_MARKER"));
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_to_ignored_file_is_skipped() {
+    let (tmp, dest) = fixture();
+    symlink("ignored.txt", tmp.path().join("see-ignored")).expect("link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert_eq!(staged.skipped_links(), &["see-ignored".to_string()]);
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.has("see-ignored"));
+    assert!(!names.has("ignored.txt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn dir_symlink_omits_an_ignored_file() {
+    let (tmp, dest) = fixture();
+    let src = tmp.path().join("bunch-src");
+    fs::create_dir(&src).expect("dir");
+    fs::write(src.join("keep.txt"), b"yes").expect("keep");
+    fs::write(src.join("noise.txt"), b"NOISE_MARKER").expect("noise");
+    let ignore = tmp.path().join(".gitignore");
+    let mut rules = fs::read_to_string(&ignore).expect("gitignore");
+    rules.push_str("noise.txt\n");
+    fs::write(&ignore, rules).expect("write ignore");
+    symlink("bunch-src", tmp.path().join("bunch")).expect("link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert!(staged
+        .skipped_links()
+        .contains(&"bunch/noise.txt".to_string()));
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(names.has("bunch/keep.txt"));
+    assert_eq!(entry_bytes(&dest, "bunch/keep.txt"), b"yes");
+    assert!(!names.has("bunch/noise.txt"));
+    assert!(!secret_in_zip(&dest, "NOISE_MARKER"));
 }
 
 #[test]

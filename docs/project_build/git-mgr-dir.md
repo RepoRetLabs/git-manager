@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.23"
+version: "1.0.24"
 status: current
 audience:
   - ai-agents
@@ -85,7 +85,7 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 | Files lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). git2 status still omits every `.git-mgr` path. The file watch descends into `data/` only | User Files create/rename/delete of the `.git-mgr` or `data` directory nodes, or any path outside `data/` (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
 | Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `worklist/undo.json`, or any token |
-| Export follows an in-worktree symlink and stores the target bytes under the link path | Export emits a zip symlink entry, or packs a target outside the worktree |
+| Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
 
@@ -93,7 +93,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 Git Manager targets Windows, macOS, and Linux. Do not create, emit, or depend on symlinks unless the approach is explicitly cross-platform.
 
-Export does not write symlink entries. A worktree symlink is followed and the target's file bytes are stored under the link's path when `canonicalize` stays inside the worktree. A directory link copies that tree. The canonical directory path is remembered so a cycle stops. A target outside the worktree, or a broken or unreadable link, is skipped. The success toast counts those skips. The log line is the worktree-relative path only. Zip names use `/`.
+Export does not write symlink entries. A worktree symlink is followed and the target's file bytes are stored under the link's path when `canonicalize` stays inside the worktree. A directory link copies that tree, and each entry in it is checked the same way. The canonical directory path is remembered so a cycle stops. Skip and count a target that is outside the worktree, under `.git/**`, under `.git-mgr/**` (a link into `data/**` is skipped because those files are already packed), or omitted by the same ignore and exclude rules as push-parity membership. A tracked file that matches an ignore rule is still packed. A broken or unreadable link is skipped. The success toast counts those skips. The log line is the worktree-relative path only. Zip names use `/`.
 
 ---
 
@@ -101,6 +101,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.24 | Export link targets skip `.git/**`, `.git-mgr/**`, and ignored or excluded paths (2026-10-05) |
 | 1.0.23 | Cross-platform rule: Export materializes in-worktree symlinks and skips the rest (2026-10-05) |
 | 1.0.22 | Export packs `.git-mgr/data/**` and omits caches, `worklist/undo.json`, and tokens (2026-10-05) |
 | 1.0.21 | `.git-mgr/data/README.md` is written in the background on open and after **Change icon** unless the file is user-owned (2026-10-05) |

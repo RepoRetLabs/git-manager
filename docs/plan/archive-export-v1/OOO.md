@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.5"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -116,7 +116,7 @@ Declared zip crate only; no shell tar/zip/git; no git bundle in v1.
 | Closed archive | No reopen. Full export = byte-copy. Without-git = stream entries excluding `.git/**` (raw copy, no recompress). |
 | Atomic | Temp + rename. |
 | Zip layout | Put `.git-mgr/data/*` first and **STORE** them. |
-| Symlinks | Follow an in-worktree link and store the target bytes under the link path. No zip symlink entries. Skip outside, broken, and looping links. |
+| Symlinks | Follow an in-worktree link and store the target bytes under the link path. No zip symlink entries. Skip outside, broken, looping, `.git/**`, `.git-mgr/**`, and ignored or excluded targets. |
 
 ### Identity browse cache
 
@@ -306,6 +306,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | A5: link targets skip `.git/**`, `.git-mgr/**`, and ignored paths (2026-10-05) |
 | 1.0.5 | A4: materialize in-worktree symlinks; no zip symlink entries (2026-10-05) |
 | 1.0.4 | A3 done: Export menu. B0–B4 still pending (2026-10-05) |
 | 1.0.3 | A2 done: size gate and closed-archive copy (2026-10-05) |

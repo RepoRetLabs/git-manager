@@ -2,8 +2,11 @@
 //!
 //! A worktree symlink is followed and stored as the target's bytes under the
 //! link's path. Directory links copy the target tree. The canonical path of
-//! each directory link is remembered so a cycle stops. A target outside the
-//! worktree, or a broken or unreadable link, is skipped. Zip names use `/`.
+//! each directory link is remembered so a cycle stops. A target is skipped
+//! when it lies outside the worktree, under `.git/`, under `.git-mgr/`
+//! (including `data/`, which is packed on its own), or when push-parity
+//! ignore rules would omit it. Broken and unreadable links are skipped.
+//! Zip names use `/`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -25,6 +28,7 @@ pub(crate) fn collect(
         planned: BTreeMap::new(),
         skipped: BTreeSet::new(),
         root,
+        repo,
     };
     // Changed and untracked paths. `load_status` omits `.git-mgr` and ignored
     // files, so data/ is collected separately.
@@ -38,17 +42,18 @@ pub(crate) fn collect(
     Ok((bag.planned, skipped))
 }
 
-struct Bag {
+struct Bag<'a> {
     planned: BTreeMap<String, Planned>,
     skipped: BTreeSet<String>,
     root: PathBuf,
+    repo: &'a git2::Repository,
 }
 
 fn insert_status_paths(
     workdir: &Path,
     repo: &git2::Repository,
     dest: &Path,
-    bag: &mut Bag,
+    bag: &mut Bag<'_>,
 ) -> Result<(), PackError> {
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true)
@@ -75,7 +80,7 @@ fn insert_worktree(
     rel: &str,
     dest: &Path,
     store: bool,
-    bag: &mut Bag,
+    bag: &mut Bag<'_>,
 ) -> Result<(), PackError> {
     if rel == mgr::GIT_MGR_DIR || rel.starts_with(&format!("{}/", mgr::GIT_MGR_DIR)) {
         return Ok(());
@@ -90,10 +95,10 @@ fn insert_worktree(
         return Ok(());
     }
     let mut stack = HashSet::new();
-    place(bag, &zip_path, &abs, store, &mut stack)
+    place(bag, &zip_path, &abs, store, &mut stack, false)
 }
 
-fn insert_data(workdir: &Path, bag: &mut Bag) -> Result<(), PackError> {
+fn insert_data(workdir: &Path, bag: &mut Bag<'_>) -> Result<(), PackError> {
     let rel = PathBuf::from(mgr::GIT_MGR_DIR).join(mgr::GIT_MGR_DATA);
     let abs = workdir.join(&rel);
     if !mgr::allow_files_rel(&rel) {
@@ -108,20 +113,21 @@ fn insert_data(workdir: &Path, bag: &mut Bag) -> Result<(), PackError> {
         Err(err) => return Err(err.into()),
     };
     if meta.file_type().is_symlink() {
-        return place(bag, &zip_path, &abs, true, &mut stack);
+        return place(bag, &zip_path, &abs, true, &mut stack, false);
     }
     if meta.is_dir() {
-        walk_dir(bag, &abs, &zip_path, true, &mut stack)?;
+        walk_dir(bag, &abs, &zip_path, true, &mut stack, false)?;
     }
     Ok(())
 }
 
 fn place(
-    bag: &mut Bag,
+    bag: &mut Bag<'_>,
     zip_path: &str,
     abs: &Path,
     store: bool,
     stack: &mut HashSet<PathBuf>,
+    via_link: bool,
 ) -> Result<(), PackError> {
     let meta = match fs::symlink_metadata(abs) {
         Ok(meta) => meta,
@@ -137,13 +143,13 @@ fn place(
         return Ok(());
     }
     if file_type.is_dir() {
-        return walk_dir(bag, abs, zip_path, store, stack);
+        return walk_dir(bag, abs, zip_path, store, stack, via_link);
     }
     Ok(())
 }
 
 fn materialize_link(
-    bag: &mut Bag,
+    bag: &mut Bag<'_>,
     zip_path: &str,
     link: &Path,
     store: bool,
@@ -156,7 +162,7 @@ fn materialize_link(
             return Ok(());
         }
     };
-    if !inside_root(&bag.root, &canon) {
+    if link_target_denied(bag, &canon) {
         note_skip(bag, zip_path);
         return Ok(());
     }
@@ -176,7 +182,7 @@ fn materialize_link(
             note_skip(bag, zip_path);
             return Ok(());
         }
-        let walked = walk_dir(bag, &canon, zip_path, store, stack);
+        let walked = walk_dir(bag, &canon, zip_path, store, stack, true);
         stack.remove(&canon);
         if walked.is_err() {
             note_skip(bag, zip_path);
@@ -189,11 +195,12 @@ fn materialize_link(
 }
 
 fn walk_dir(
-    bag: &mut Bag,
+    bag: &mut Bag<'_>,
     dir: &Path,
     zip_dir: &str,
     store: bool,
     stack: &mut HashSet<PathBuf>,
+    via_link: bool,
 ) -> Result<(), PackError> {
     let entries = fs::read_dir(dir)?;
     for entry in entries {
@@ -209,12 +216,66 @@ fn walk_dir(
         if !mgr::allow_files_rel(child_rel) {
             continue;
         }
-        place(bag, &child_zip, &entry.path(), store, stack)?;
+        let child = entry.path();
+        let child_meta = match fs::symlink_metadata(&child) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) => return Err(err.into()),
+        };
+        // A symlink's target is judged in `materialize_link`. A real file or
+        // directory reached through a link uses the same deny rules.
+        if via_link && !child_meta.file_type().is_symlink() {
+            let canon = match fs::canonicalize(&child) {
+                Ok(path) => path,
+                Err(_) => {
+                    note_skip(bag, &child_zip);
+                    continue;
+                }
+            };
+            if link_target_denied(bag, &canon) {
+                note_skip(bag, &child_zip);
+                continue;
+            }
+        }
+        place(bag, &child_zip, &child, store, stack, via_link)?;
     }
     Ok(())
 }
 
-fn put_file(bag: &mut Bag, zip_path: &str, abs: &Path, store: bool) {
+/// True when a resolved link target must not be packed.
+///
+/// `.git/**` would bypass sanitized config. `.git-mgr/**` would pack caches
+/// or a second copy of `data/`. Ignored and excluded paths stay out, matching
+/// push-parity status. A tracked file that happens to match an ignore rule
+/// is kept.
+fn link_target_denied(bag: &Bag<'_>, canon: &Path) -> bool {
+    if !inside_root(&bag.root, canon) {
+        return true;
+    }
+    let Ok(rel) = canon.strip_prefix(&bag.root) else {
+        return true;
+    };
+    if rel.as_os_str().is_empty() {
+        return false;
+    }
+    let Ok(rel_zip) = zip_path(rel) else {
+        return true;
+    };
+    if rel_zip == ".git" || rel_zip.starts_with(".git/") {
+        return true;
+    }
+    let mgr_prefix = format!("{}/", mgr::GIT_MGR_DIR);
+    if rel_zip == mgr::GIT_MGR_DIR || rel_zip.starts_with(&mgr_prefix) {
+        return true;
+    }
+    match bag.repo.status_file(rel) {
+        Ok(status) if status.contains(git2::Status::IGNORED) => true,
+        Ok(_) => false,
+        Err(_) => bag.repo.is_path_ignored(rel).unwrap_or(false),
+    }
+}
+
+fn put_file(bag: &mut Bag<'_>, zip_path: &str, abs: &Path, store: bool) {
     bag.planned.entry(zip_path.to_string()).or_insert(Planned {
         zip_path: zip_path.to_string(),
         body: Body::File(abs.to_path_buf()),
@@ -222,7 +283,7 @@ fn put_file(bag: &mut Bag, zip_path: &str, abs: &Path, store: bool) {
     });
 }
 
-fn note_skip(bag: &mut Bag, zip_path: &str) {
+fn note_skip(bag: &mut Bag<'_>, zip_path: &str) {
     if zip_path.is_empty() || zip_path.starts_with('/') || zip_path.contains('\\') {
         return;
     }
