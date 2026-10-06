@@ -1,11 +1,13 @@
 //! Final-zip size gate. 24.9 MB is decimal bytes, not mebibytes.
 
+#[cfg(test)]
 use super::PackError;
 
 /// Decimal 24.9 MB. A final zip larger than this asks the user.
 pub const ZIP_SIZE_GATE_BYTES: u64 = 24_900_000;
 
 /// Response ids for Cancel, Save anyway, and Export without Git history.
+#[cfg(test)]
 pub const SIZE_GATE_RESPONSES: [&str; 3] = ["cancel", "save", "without-git"];
 
 /// What the user picked after the zip exceeded [`ZIP_SIZE_GATE_BYTES`].
@@ -60,6 +62,7 @@ pub fn finish_for_gate(bytes: u64, choice: Option<SizeGateChoice>) -> OversizeFi
 /// `repack` runs only for Export without Git history. It must write a new
 /// staged zip. This function publishes or discards; it does not leave a
 /// partial final path.
+#[cfg(test)]
 pub fn apply_gate<F>(
     staged: super::StagedPack,
     choice: Option<SizeGateChoice>,

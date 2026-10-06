@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.300.0"
+version: "1.301.0"
 status: current
 audience:
   - ai-agents
@@ -42,7 +42,6 @@ last_updated: "2026-10-05"
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
 | **Next** | Program complete. Annex ready to `git mv` to `docs/plan/archive/archive-export-v1/` |
-| **Pending** | B0–B4 Archive + Center |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -57,10 +56,12 @@ last_updated: "2026-10-05"
 | B2 | `done` | Archive and Archive & Close after verify. `bbe7037` |
 | B3 | `done` | Restore, Export, Show in Files, Delete Archive. `bbe7037` |
 | B4 | `done` | L4, Phase 6 complete, annex ready to archive |
+| B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged |
 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. Phase 6 stays complete. Annex is ready to move under `docs/plan/archive/`.
 - 2026-10-05 **archive-export-v1 complete.** Export A0–A5 and Archive + Center B0–B4. Phase 6 is complete. Annex is ready to move under `docs/plan/archive/`. It stays here until that `git mv`.
 - 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
 - 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
@@ -75,7 +76,7 @@ last_updated: "2026-10-05"
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
 - 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
-- 2026-10-05 **repo-icons-ux-v1 complete.** Logo click installs `icon.svg`. **⋯** holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. Files lists `.git-mgr/data/**` only. `93fb5eb`. Archive.
+
 ---
 
 ## Deferred

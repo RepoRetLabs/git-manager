@@ -23,7 +23,6 @@ pub enum RestoreError {
     Outside,
     Oversize,
     TooMany,
-    Collision(String),
 }
 
 impl std::fmt::Display for RestoreError {
@@ -35,7 +34,6 @@ impl std::fmt::Display for RestoreError {
             Self::Outside => write!(f, "restore path leaves the projects folder"),
             Self::Oversize => write!(f, "restore entry is too large"),
             Self::TooMany => write!(f, "restore has too many entries"),
-            Self::Collision(name) => write!(f, "a folder named {name} already exists"),
         }
     }
 }

@@ -307,37 +307,49 @@ fn export_dialog_name_and_action_gate() {
 
 #[test]
 fn size_gate_threshold_and_three_choices() {
-    assert_eq!(ZIP_SIZE_GATE_BYTES, 24_900_000);
-    assert!(!zip_exceeds_size_gate(ZIP_SIZE_GATE_BYTES));
-    assert!(zip_exceeds_size_gate(ZIP_SIZE_GATE_BYTES + 1));
-    assert_eq!(SIZE_GATE_RESPONSES.len(), 3);
+    assert_eq!(gate::ZIP_SIZE_GATE_BYTES, 24_900_000);
+    assert!(!zip_exceeds_size_gate(gate::ZIP_SIZE_GATE_BYTES));
+    assert!(zip_exceeds_size_gate(gate::ZIP_SIZE_GATE_BYTES + 1));
+    assert_eq!(gate::SIZE_GATE_RESPONSES.len(), 3);
     assert_eq!(
         gate::size_gate_choice("cancel"),
-        Some(SizeGateChoice::Cancel)
+        Some(gate::SizeGateChoice::Cancel)
     );
     assert_eq!(
         gate::size_gate_choice("save"),
-        Some(SizeGateChoice::SaveAnyway)
+        Some(gate::SizeGateChoice::SaveAnyway)
     );
     assert_eq!(
         gate::size_gate_choice("without-git"),
-        Some(SizeGateChoice::WithoutGit)
+        Some(gate::SizeGateChoice::WithoutGit)
     );
     assert!(gate::size_gate_choice("nope").is_none());
     assert_eq!(
-        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::Cancel)),
+        gate::finish_for_gate(
+            gate::ZIP_SIZE_GATE_BYTES + 1,
+            Some(gate::SizeGateChoice::Cancel)
+        ),
         gate::OversizeFinish::Discard
     );
     assert_eq!(
-        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::SaveAnyway)),
+        gate::finish_for_gate(
+            gate::ZIP_SIZE_GATE_BYTES + 1,
+            Some(gate::SizeGateChoice::SaveAnyway)
+        ),
         gate::OversizeFinish::Publish
     );
     assert_eq!(
-        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES + 1, Some(SizeGateChoice::WithoutGit)),
+        gate::finish_for_gate(
+            gate::ZIP_SIZE_GATE_BYTES + 1,
+            Some(gate::SizeGateChoice::WithoutGit)
+        ),
         gate::OversizeFinish::RepackWithoutGit
     );
     assert_eq!(
-        gate::finish_for_gate(ZIP_SIZE_GATE_BYTES, Some(SizeGateChoice::Cancel)),
+        gate::finish_for_gate(
+            gate::ZIP_SIZE_GATE_BYTES,
+            Some(gate::SizeGateChoice::Cancel)
+        ),
         gate::OversizeFinish::Publish
     );
     let (tmp, dest) = fixture();
@@ -572,7 +584,10 @@ fn closed_without_git_keeps_compression() {
     let staged = stage_closed_archive(&src, &dest, PackScope::WithoutGit).expect("filter");
     staged.publish().expect("publish");
     let names = read_zip(&dest);
-    assert!(!names.rows.iter().any(|(name, _)| closed_entry_is_git(name)));
+    assert!(!names
+        .rows
+        .iter()
+        .any(|(name, _)| closed::closed_entry_is_git(name)));
     assert!(names.has(".git-mgr/data/icon.svg"));
     assert!(names.has("README.md"));
     assert_eq!(

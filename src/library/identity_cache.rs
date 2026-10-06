@@ -102,6 +102,7 @@ pub fn load_identity(zip_path: &Path, cache_root: &Path) -> Result<ArchiveIdenti
 }
 
 /// Sequential load. One zip at a time.
+#[cfg(test)]
 pub fn load_identities(
     zips: &[PathBuf],
     cache_root: &Path,
@@ -112,6 +113,7 @@ pub fn load_identities(
 }
 
 /// True when an uncompressed entry may be read.
+#[cfg(test)]
 #[must_use]
 pub fn entry_within_cap(uncompressed: u64) -> bool {
     uncompressed <= IDENTITY_ENTRY_CAP

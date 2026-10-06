@@ -4,7 +4,7 @@
 //! (honors `.gitignore` and exclude), and a forced `.git-mgr/data/**`.
 //! Caches, `worklist/undo.json`, and OAuth tokens stay out. Data files are
 //! stored first. The write is a temp file in the destination directory,
-//! then a rename. Call [`stage_worktree_off_thread`] off the GTK thread.
+//! then a rename. The window packs with [`stage_export`] off the GTK thread.
 
 mod closed;
 mod gate;
@@ -17,6 +17,7 @@ mod tests;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::thread::JoinHandle;
 
 use crate::git;
@@ -143,6 +144,7 @@ impl StagedPack {
     }
 
     /// Path the zip will take after [`Self::publish`].
+    #[cfg(test)]
     #[must_use]
     pub fn dest(&self) -> &Path {
         &self.dest
@@ -184,11 +186,8 @@ pub enum PackScope {
     WithoutGit,
 }
 
-pub use closed::{closed_entry_is_git, stage_closed_archive};
-pub use gate::{
-    finish_for_gate, size_gate_choice, zip_exceeds_size_gate, OversizeFinish, SizeGateChoice,
-    SIZE_GATE_RESPONSES, ZIP_SIZE_GATE_BYTES,
-};
+pub use closed::stage_closed_archive;
+pub use gate::{finish_for_gate, size_gate_choice, zip_exceeds_size_gate, OversizeFinish};
 
 /// Pack `workdir` to a temp zip beside `dest`. Does not rename onto `dest`.
 pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
@@ -204,6 +203,7 @@ pub fn stage_worktree_scope(
     stage_worktree_scope_plan(workdir, dest, scope, StagePlan::publish())
 }
 
+#[cfg(test)]
 pub(crate) fn stage_worktree_plan(
     workdir: &Path,
     dest: &Path,
@@ -232,6 +232,7 @@ pub(crate) fn stage_worktree_scope_plan(
 }
 
 /// Run [`stage_worktree`] on a background thread.
+#[cfg(test)]
 #[must_use]
 pub fn stage_worktree_off_thread(
     workdir: PathBuf,

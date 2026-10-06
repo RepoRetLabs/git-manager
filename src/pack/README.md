@@ -1,7 +1,7 @@
 ---
 title: "src/pack/"
 description: Zip export engine. Membership, sanitized gitdir, STORE-first data files, and atomic temp rename. Not the Export menu.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ Local zip export. No shell `tar`, `zip`, or `git`. Trust: [SECURITY.md](../../SE
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, scope, off-thread pack, export file name, closed-zip source |
+| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, scope, export file name, closed-zip source. The window calls `stage_export` off the GTK thread |
 | `membership.rs` | Push-parity worktree via `load_status` plus unmodified status; forced `.git-mgr/data/**` through `allow_files_rel`. In-worktree symlinks are stored as the target's bytes. A link into `.git/**`, `.git-mgr/**`, or an ignored path is skipped |
 | `gitdir.rs` | Sanitized `.git/` (objects, refs, HEAD, packed-refs, index, minimal local config). Drops hooks, logs, and credential material |
 | `gate.rs` | Decimal 24.9 MB gate and Cancel / Save anyway / without Git history |
@@ -40,6 +40,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | Test-only pack helpers stay out of the release build (2026-10-05) |
 | 1.0.4 | Link targets under `.git/`, `.git-mgr/`, and ignore rules are skipped (2026-10-05) |
 | 1.0.3 | In-worktree symlinks are stored as target bytes; zip symlink entries are not written (2026-10-05) |
 | 1.0.2 | Export file name and closed-zip source for the Save dialog (2026-10-05) |

@@ -14,6 +14,7 @@ pub(crate) const GITHUB_PAGE: &str = "github";
 pub(crate) const ARCHIVE_ROW_TITLE: &str = "Archived Repositories";
 
 /// Catalog dialog size. Same 800×480 budget as GitHub Center.
+#[cfg(test)]
 #[must_use]
 pub fn archive_dialog_size() -> (i32, i32) {
     (800, 480)
