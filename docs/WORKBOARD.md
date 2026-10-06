@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.299.9"
+version: "1.300.0"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | **B4** — docs close-out |
+| **Next** | Program complete. Annex ready to `git mv` to `docs/plan/archive/archive-export-v1/` |
 | **Pending** | B0–B4 Archive + Center |
 
 | Phase | Status | Notes |
@@ -54,15 +54,16 @@ last_updated: "2026-10-05"
 | A5 | `done` | Link targets skip `.git/**`, `.git-mgr/**`, and ignored paths. `498c590` |
 | B0 | `done` | Visible `{projects}/archives/` and platform identity cache. `25d195e` |
 | B1 | `done` | Center stack, footer, `win.archives`, signed-out archives page. `9d14157` |
-| B2 | `done` | Archive and Archive & Close after verify |
-| B3 | `done` | Restore, Export, Show in Files, Delete Archive |
-| B4 | `open` | Docs / L4 |
+| B2 | `done` | Archive and Archive & Close after verify. `bbe7037` |
+| B3 | `done` | Restore, Export, Show in Files, Delete Archive. `bbe7037` |
+| B4 | `done` | L4, Phase 6 complete, annex ready to archive |
 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug.
-- 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed.
+- 2026-10-05 **archive-export-v1 complete.** Export A0–A5 and Archive + Center B0–B4. Phase 6 is complete. Annex is ready to move under `docs/plan/archive/`. It stays here until that `git mv`.
+- 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
+- 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
 - 2026-10-05 **B1 Archived Repositories.** Footer row outside the GitHub list. Signed-out Ctrl+Shift+O opens archives. Menu **Archived Repositories…**. `9d14157`.
 - 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder. `25d195e`.
 - 2026-10-05 **A5 link-target deny.** Export skips a symlink into `.git/`, `.git-mgr/`, or an ignored path, including files inside a directory link. `498c590`.

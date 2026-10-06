@@ -30,7 +30,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program id** | `archive-export-v1` |
 | **Status** | `active` |
-| **Next phase** | **B1** (Center stack, footer, archives view) |
+| **Next phase** | Program complete. Ready to `git mv` this folder to `docs/plan/archive/archive-export-v1/` |
 | **Pending track** | **B0–B4** (Archive + Center) — start after A4 |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 

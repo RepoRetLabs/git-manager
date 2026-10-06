@@ -11,7 +11,7 @@ Implementation-ordered backlog for Git Manager. Phases are dependency-first so l
 | 3 | Active file + conflict UX | Complete |
 | 4 | Repository Manager + `.git-mgr/data` | |
 | 5 | Repository icons | |
-| 6 | Archive / export | In progress — [archive-export-v1](../plan/archive-export-v1/) |
+| 6 | Archive / export | Complete — [archive-export-v1](../plan/archive-export-v1/) |
 | 7 | Media viewers | |
 | 8 | Bug fix | |
 
@@ -584,7 +584,7 @@ pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
 
 ## Phase 6 — Archive / export
 
-**Status:** In progress — program [archive-export-v1](../plan/archive-export-v1/)
+**Status:** Complete — program [archive-export-v1](../plan/archive-export-v1/)
 
 **Goal:** Archive a repository; export one portable compressed file.
 
@@ -592,7 +592,7 @@ pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
 
 **Done when:** User can archive and export a portable package.
 
-**Program:** [docs/plan/archive-export-v1/](../plan/archive-export-v1/) — Export track A0–A3 next; Archive + Center B0–B4 pending.  
+**Program:** [docs/plan/archive-export-v1/](../plan/archive-export-v1/) — Export A0–A5 and Archive + Center B0–B4 are complete. The annex is ready to move to `docs/plan/archive/`.  
 **Coder prompt (Export):** [prompts/A-export.md](../plan/archive-export-v1/prompts/A-export.md)
 
 ### Repository archive, export
