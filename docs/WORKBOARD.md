@@ -59,7 +59,7 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending.
+- 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
 - 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing. `558b864`.
 - 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
 - 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
