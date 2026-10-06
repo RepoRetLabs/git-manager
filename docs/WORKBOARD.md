@@ -46,7 +46,7 @@ last_updated: "2026-10-05"
 
 | Phase | Status | Notes |
 |-------|--------|-------|
-| A0 | `done` | Declared `zip` 2 (deflate, no default features) |
+| A0 | `done` | Declared `zip` 2 (deflate, no default features). `56dd62d` |
 | A1 | `open` | `src/pack/` engine |
 | A2 | `open` | 24.9 MB gate · exclude-git · closed-archive copy |
 | A3 | `open` | `win.export-repository` · Save dialog · toasts |
@@ -59,7 +59,7 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet.
+- 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
 - 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
