@@ -229,7 +229,8 @@ mod tests {
         let body = &SRC[..SRC.find("mod tests").expect("tests")];
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
-        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 348);
+        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
+        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
         assert!(body.contains("preview.set_hexpand(true)"));
         assert!(!body.contains("set_margin_end"));
         assert!(body.contains(".title_lines(1)"));

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Center uses a 512px list. The details column fills the rest. A local **Update Archive** stays on a visible row.
 - GitHub Center details fill the dialog width. A local repository that is out of date shows **Update Archive** on that primary, and Repository Management uses the same choice. **Create & Push** stays until the first archive. **Push** still wins while commits are unpublished.
 - GitHub Center details sit against the dialog edge. The preview column is 348px, and the archives preview has no extra right margin.
 - Phase 6 Archive / Export is complete. The plan annex is archaeology at `docs/plan/archive/archive-export-v1/`.

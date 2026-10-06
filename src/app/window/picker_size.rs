@@ -54,10 +54,26 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     assert_eq!(super::archive_center::archive_dialog_size(), (800, 480));
     assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 800);
     assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
-    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 400);
-    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 348);
-    assert!(include_str!("library_picker.rs").contains("page.set_hexpand(true)"));
-    assert!(include_str!("archive_center.rs").contains("preview.set_hexpand(true)"));
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
+    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
+    let picker = include_str!("library_picker.rs");
+    let archives = include_str!("archive_center.rs");
+    assert!(picker.contains("page.set_hexpand(true)"));
+    assert!(archives.contains("preview.set_hexpand(true)"));
+    let local = picker
+        .find("fn paint_local_details_primary")
+        .expect("local primary");
+    let local_end = picker[local..]
+        .find("\nfn local_details_archive")
+        .expect("after local primary");
+    let local_body = &picker[local..local + local_end];
+    assert!(
+        local_body.contains("open_row.set_visible(true)"),
+        "Update Archive must not sit in a hidden row: {local_body}"
+    );
+    assert!(local_body.contains("pull_push.set_visible(true)"));
+    assert!(local_body.contains("open.set_visible(false)"));
+    assert!(local_body.contains("clone.set_visible(false)"));
 }
 
 #[test]

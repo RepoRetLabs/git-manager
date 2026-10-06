@@ -811,10 +811,10 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-/// Catalog list column width (Properties / Create family).
-pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
-/// About / Open / Clone preview column.
-pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 348;
+/// Catalog list column. The preview fills the rest of the 800px dialog.
+pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 512;
+/// Details column minimum. `hexpand` grows it into the remaining width.
+pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 252;
 /// List plus preview.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 /// Catalog dialog height. Preparing GitHub uses the same size.
@@ -2618,6 +2618,10 @@ pub(crate) fn paint_local_details_primary(
         offer.as_deref(),
     );
     if primary.click_archive {
+        pane.open.set_visible(false);
+        pane.clone.set_visible(false);
+        pane.clone_archive.set_visible(false);
+        pane.open_row.set_visible(true);
         pane.create_push.set_visible(false);
         pane.pull_push.set_label(&primary.label);
         pane.pull_push
@@ -2627,6 +2631,7 @@ pub(crate) fn paint_local_details_primary(
         pane.pull_push.add_css_class("suggested-action");
         return;
     }
+    pane.open_row.set_visible(false);
     pane.pull_push.set_visible(false);
     pane.pull_push.remove_css_class("suggested-action");
     pane.create_push
