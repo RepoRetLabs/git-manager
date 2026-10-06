@@ -88,7 +88,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .build();
     let preview = gtk::Box::new(gtk::Orientation::Vertical, 12);
     preview.set_margin_top(12);
-    preview.set_hexpand(false);
+    preview.set_hexpand(true);
     preview.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     preview.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     let restore = gtk::Button::with_label("Restore");
@@ -230,6 +230,7 @@ mod tests {
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
         assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 348);
+        assert!(body.contains("preview.set_hexpand(true)"));
         assert!(!body.contains("set_margin_end"));
         assert!(body.contains(".title_lines(1)"));
         assert!(body.contains("format_size"));

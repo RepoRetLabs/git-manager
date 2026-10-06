@@ -1692,12 +1692,16 @@ pub(crate) fn github_tab_primary_copy(
     ahead: usize,
     behind: usize,
     synced: bool,
+    archive_label: Option<&str>,
 ) -> String {
-    if synced && matches!(need, github::GithubSyncNeed::Idle) {
-        github::AccountChrome::GITHUB_CENTER.to_string()
-    } else {
-        github::github_sync_primary_label(need, ahead, behind)
+    let primary = github::catalog_details_primary(false, false, need, ahead, behind, archive_label);
+    if primary.click_archive {
+        return primary.label;
     }
+    if synced && matches!(need, github::GithubSyncNeed::Idle) {
+        return github::AccountChrome::GITHUB_CENTER.to_string();
+    }
+    github::github_sync_primary_label(need, ahead, behind)
 }
 
 /// Idle on a synced repository opens **GitHub Center** instead of staying disabled.
@@ -1849,11 +1853,22 @@ pub(crate) fn sync_github_publish_bar(
             && need != github::GithubSyncNeed::CreateAndPush;
         paint_github_sync_check_spin(reload, checking);
         let synced = github_home_repo(reload).is_some();
+        let offer = rm_archive_offer(reload);
+        let primary =
+            github::catalog_details_primary(false, checking, need, ahead, behind, offer.as_deref());
         let push = if checking {
             github::GITHUB_CATALOG_CHECKING.to_string()
         } else {
-            github_tab_primary_copy(need, ahead, behind, synced)
+            github_tab_primary_copy(need, ahead, behind, synced, offer.as_deref())
         };
+        reload
+            .github_home
+            .publish_push
+            .set_action_name(Some(if primary.click_archive {
+                "win.archive"
+            } else {
+                "win.push"
+            }));
         if !reload.push_inflight.get() {
             reload.github_home.publish_push.set_label(&push);
             reload
@@ -1861,9 +1876,12 @@ pub(crate) fn sync_github_publish_bar(
                 .publish_push
                 .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
         }
-        let suggested = github_sync_primary_suggested(need);
-        let can_click =
-            github_tab_primary_can_click(need, synced, checking, reload.push_inflight.get());
+        let suggested = primary.suggested || primary.click_archive;
+        let can_click = if primary.click_archive {
+            !checking && !reload.push_inflight.get()
+        } else {
+            github_tab_primary_can_click(need, synced, checking, reload.push_inflight.get())
+        };
         reload.github_home.publish_push.set_sensitive(can_click);
         if suggested && !checking && !reload.push_inflight.get() {
             reload
@@ -1879,6 +1897,20 @@ pub(crate) fn sync_github_publish_bar(
     } else {
         paint_github_sync_check_spin(reload, false);
     }
+}
+
+fn rm_archive_offer(reload: &HistoryReload) -> Option<String> {
+    if !reload.github_home.account_freshness.is_visible() {
+        return None;
+    }
+    let opened = reload.opened_repo.borrow().clone()?;
+    let target = super::library_picker::repo_action_target(reload)?;
+    if target != opened {
+        return None;
+    }
+    crate::pack::manifest::action_labels(reload.archive_state.get())
+        .archive
+        .map(str::to_string)
 }
 
 fn paint_github_sync_check_spin(reload: &HistoryReload, checking: bool) {
@@ -5455,11 +5487,21 @@ mod discard_copy_tests {
         ));
         assert!(!github_sync_primary_suggested(github::GithubSyncNeed::Idle));
         assert_eq!(
-            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, true),
+            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, true, None),
             github::AccountChrome::GITHUB_CENTER
         );
         assert_eq!(
-            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, false),
+            github_tab_primary_copy(
+                github::GithubSyncNeed::Idle,
+                0,
+                0,
+                true,
+                Some("Update Archive")
+            ),
+            "Update Archive"
+        );
+        assert_eq!(
+            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, false, None),
             "All commits Pushed"
         );
         assert!(github_tab_primary_can_click(

@@ -1187,9 +1187,9 @@ pub struct CatalogDetailsPrimary {
     pub suggested: bool,
 }
 
-/// `local_unlisted` is Create & Push and ignores the archive.
-/// `checking` stays on the checking label.
-/// `archive_label` is set only when the worktree can be archived and the sync need is idle.
+/// `local_unlisted` is Create & Push unless the archive label is **Update Archive**.
+/// `checking` stays on the checking label for a catalog row.
+/// `archive_label` is **Update Archive**, **Archive**, or absent when the archive is current.
 #[must_use]
 pub fn catalog_details_primary(
     local_unlisted: bool,
@@ -1199,7 +1199,17 @@ pub fn catalog_details_primary(
     behind: usize,
     archive_label: Option<&str>,
 ) -> CatalogDetailsPrimary {
+    let archive_label = archive_label
+        .map(str::trim)
+        .filter(|label| !label.is_empty());
     if local_unlisted {
+        if archive_label == Some("Update Archive") {
+            return CatalogDetailsPrimary {
+                label: "Update Archive".to_string(),
+                click_archive: true,
+                suggested: true,
+            };
+        }
         return CatalogDetailsPrimary {
             label: GITHUB_CATALOG_CREATE_PUSH.to_string(),
             click_archive: false,
@@ -1214,10 +1224,7 @@ pub fn catalog_details_primary(
         };
     }
     if matches!(need, GithubSyncNeed::Idle) {
-        if let Some(label) = archive_label
-            .map(str::trim)
-            .filter(|label| !label.is_empty())
-        {
+        if let Some(label) = archive_label {
             return CatalogDetailsPrimary {
                 label: label.to_string(),
                 click_archive: true,

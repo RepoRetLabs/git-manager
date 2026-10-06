@@ -1724,6 +1724,9 @@ fn build_github_catalog_preview(
         reload,
         move |_| {
             let Some(slug) = catalog_selected_slug(&reload) else {
+                if local_details_archive(&reload) {
+                    present_archive_repository(&reload, false);
+                }
                 return;
             };
             activate_github_catalog_pull_push(&reload, &slug);
@@ -1775,7 +1778,7 @@ fn build_github_catalog_preview(
         }
     ));
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    page.set_hexpand(false);
+    page.set_hexpand(true);
     page.set_vexpand(true);
     page.set_halign(gtk::Align::Fill);
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
@@ -2596,8 +2599,55 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     } else if pane.create_name.text().trim().is_empty() {
         pane.create_name.set_text(&recents::basename_label(&path));
     }
-    pane.create_push.set_visible(true);
+    paint_local_details_primary(reload, &pane, &path);
     super::archive_freshness::request_archive_freshness(reload);
+}
+
+pub(crate) fn paint_local_details_primary(
+    reload: &HistoryReload,
+    pane: &GithubCatalogPane,
+    path: &Path,
+) {
+    let offer = archive_primary_offer(reload, path);
+    let primary = github::catalog_details_primary(
+        true,
+        false,
+        github::GithubSyncNeed::Idle,
+        0,
+        0,
+        offer.as_deref(),
+    );
+    if primary.click_archive {
+        pane.create_push.set_visible(false);
+        pane.pull_push.set_label(&primary.label);
+        pane.pull_push
+            .update_property(&[gtk::accessible::Property::Label(primary.label.as_str())]);
+        pane.pull_push.set_visible(true);
+        pane.pull_push.set_sensitive(true);
+        pane.pull_push.add_css_class("suggested-action");
+        return;
+    }
+    pane.pull_push.set_visible(false);
+    pane.pull_push.remove_css_class("suggested-action");
+    pane.create_push
+        .set_label(github::GITHUB_CATALOG_CREATE_PUSH);
+    pane.create_push.set_visible(true);
+}
+
+fn local_details_archive(reload: &HistoryReload) -> bool {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let offer = archive_primary_offer(reload, &path);
+    github::catalog_details_primary(
+        true,
+        false,
+        github::GithubSyncNeed::Idle,
+        0,
+        0,
+        offer.as_deref(),
+    )
+    .click_archive
 }
 
 pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
