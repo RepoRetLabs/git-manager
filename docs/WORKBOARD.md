@@ -76,10 +76,6 @@ last_updated: "2026-10-05"
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.
 - 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
 - 2026-10-05 **repo-icons-ux-v1 complete.** Logo click installs `icon.svg`. **⋯** holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. Files lists `.git-mgr/data/**` only. `93fb5eb`. Archive.
-- 2026-10-04 **repo-icons-v1 complete.** Cloned-repo `icon.svg`, **Change icon** help, **Choose SVG…**. S0–S1 `edde785`, S2 `9145b89`, S3 `a0ed8a0`. Archive.
-- 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
-- 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.
-
 ---
 
 ## Deferred
