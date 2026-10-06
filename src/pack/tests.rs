@@ -259,6 +259,30 @@ fn failure_before_rename_leaves_no_final_zip() {
 }
 
 #[test]
+fn export_dialog_name_and_action_gate() {
+    assert_eq!(
+        export_archive_name(Path::new("/tmp/git-manager")),
+        "git-manager.zip"
+    );
+    assert_eq!(export_archive_name(Path::new("/tmp/repo.zip")), "repo.zip");
+    assert_eq!(
+        export_dest_path(Path::new("/tmp/out")),
+        PathBuf::from("/tmp/out.zip")
+    );
+    assert_eq!(
+        export_dest_path(Path::new("/tmp/out.ZIP")),
+        PathBuf::from("/tmp/out.ZIP")
+    );
+    assert!(export_action_enabled(true, false));
+    assert!(!export_action_enabled(false, false));
+    assert!(!export_action_enabled(true, true));
+    assert!(matches!(
+        export_source(Path::new("/tmp/git-manager")),
+        ExportSource::Worktree(_)
+    ));
+}
+
+#[test]
 fn size_gate_threshold_and_three_choices() {
     assert_eq!(ZIP_SIZE_GATE_BYTES, 24_900_000);
     assert!(!zip_exceeds_size_gate(ZIP_SIZE_GATE_BYTES));

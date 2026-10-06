@@ -1,7 +1,7 @@
 ---
 title: "src/pack/"
 description: Zip export engine. Membership, sanitized gitdir, STORE-first data files, and atomic temp rename. Not the Export menu.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ Local zip export. No shell `tar`, `zip`, or `git`. Trust: [SECURITY.md](../../SE
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, scope, off-thread pack |
+| `mod.rs` | `PackError`, staged temp zip, `stage_worktree`, scope, off-thread pack, export file name, closed-zip source |
 | `membership.rs` | Push-parity worktree via `load_status` plus unmodified status; forced `.git-mgr/data/**` through `list_children` and `allow_files_rel` |
 | `gitdir.rs` | Sanitized `.git/` (objects, refs, HEAD, packed-refs, index, minimal local config). Drops hooks, logs, and credential material |
 | `gate.rs` | Decimal 24.9 MB gate and Cancel / Save anyway / without Git history |

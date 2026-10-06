@@ -1,7 +1,10 @@
 //! window actions (open, toast, fullscreen).
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -12,6 +15,7 @@ use gtk::prelude::{Cast, WidgetExt};
 use super::*;
 use crate::chrome;
 use crate::github::{self};
+use crate::pack::{self, ExportSource, OversizeFinish, PackScope};
 use crate::settings::{self};
 
 pub(crate) fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
@@ -194,4 +198,233 @@ pub(crate) fn wire_fullscreen_chrome(
         apply_state,
         move |window| apply_state(window)
     ));
+}
+
+/// Main-menu Export. Needs the open worktree.
+pub(crate) fn present_export_repository(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository before exporting."));
+        return;
+    };
+    present_export_for_path(reload, &path);
+}
+
+/// Save dialog, then an off-thread pack.
+///
+/// GitHub Center row Export (B3) calls this with a worktree or a closed `.zip`.
+pub(crate) fn present_export_for_path(reload: &HistoryReload, path: &Path) {
+    if reload.export_busy.get() {
+        return;
+    }
+    let Some(window) = overlay_window(&reload.overlay) else {
+        return;
+    };
+    let name = pack::export_archive_name(path);
+    let dialog = gtk::FileDialog::builder()
+        .title("Export Repository")
+        .modal(true)
+        .accept_label("Save")
+        .initial_name(&name)
+        .build();
+    if let Some(parent) = path.parent() {
+        if parent.is_dir() {
+            dialog.set_initial_folder(Some(&gio::File::for_path(parent)));
+        }
+    }
+    let source_path = path.to_path_buf();
+    let reload = reload.clone();
+    dialog.save(
+        Some(&window),
+        gio::Cancellable::NONE,
+        move |result| match result {
+            Ok(file) => {
+                let Some(dest) = file.path() else {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new("Only a local path can be saved."));
+                    return;
+                };
+                spawn_export(
+                    &reload,
+                    pack::export_source(&source_path),
+                    pack::export_dest_path(&dest),
+                    PackScope::Full,
+                    true,
+                );
+            }
+            Err(err) if is_dialog_dismissed(&err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new("Export cancelled."));
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&export_ui_error(&err.to_string())));
+            }
+        },
+    );
+}
+
+fn spawn_export(
+    reload: &HistoryReload,
+    source: ExportSource,
+    dest: PathBuf,
+    scope: PackScope,
+    ask_gate: bool,
+) {
+    reload.export_busy.set(true);
+    sync_repo_chrome(reload);
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = pack::stage_export(&source, &dest, scope);
+        let _ = tx.send((result, dest, source));
+    });
+    let rx = Rc::new(RefCell::new(rx));
+    let reload = reload.clone();
+    glib::timeout_add_local(Duration::from_millis(50), move || {
+        match rx.borrow_mut().try_recv() {
+            Ok((result, dest, source)) => {
+                match result {
+                    Ok(staged) => finish_export_stage(&reload, staged, source, dest, ask_gate),
+                    Err(err) => {
+                        end_export(&reload);
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new(&pack::export_failure_text(&err)));
+                    }
+                }
+                glib::ControlFlow::Break
+            }
+            Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                end_export(&reload);
+                reload.overlay.add_toast(adw::Toast::new("Export failed."));
+                glib::ControlFlow::Break
+            }
+        }
+    });
+}
+
+fn finish_export_stage(
+    reload: &HistoryReload,
+    staged: pack::StagedPack,
+    source: ExportSource,
+    dest: PathBuf,
+    ask_gate: bool,
+) {
+    if ask_gate && pack::zip_exceeds_size_gate(staged.bytes()) {
+        present_size_gate(reload, staged, source, dest);
+        return;
+    }
+    publish_staged(reload, staged, &dest);
+}
+
+fn present_size_gate(
+    reload: &HistoryReload,
+    staged: pack::StagedPack,
+    source: ExportSource,
+    dest: PathBuf,
+) {
+    let Some(window) = overlay_window(&reload.overlay) else {
+        staged.discard();
+        end_export(reload);
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Export cancelled."));
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Export is larger than 24.9 MB")
+        .body("Save this zip, export without Git history, or cancel. Cancel does not leave a partial file.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("save", "Save anyway");
+    dialog.add_response("without-git", "Export without Git history");
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let slot = Rc::new(RefCell::new(Some(staged)));
+    let reload = reload.clone();
+    dialog.connect_response(None, move |_, response| {
+        let Some(staged) = slot.borrow_mut().take() else {
+            return;
+        };
+        match pack::finish_for_gate(staged.bytes(), pack::size_gate_choice(response)) {
+            OversizeFinish::Publish => publish_staged(&reload, staged, &dest),
+            OversizeFinish::Discard => {
+                staged.discard();
+                end_export(&reload);
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new("Export cancelled."));
+            }
+            OversizeFinish::RepackWithoutGit => {
+                staged.discard();
+                spawn_export(
+                    &reload,
+                    source.clone(),
+                    dest.clone(),
+                    PackScope::WithoutGit,
+                    false,
+                );
+            }
+        }
+    });
+    dialog.present(Some(&window));
+}
+
+fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path) {
+    let toast = exported_toast(dest);
+    match staged.publish() {
+        Ok(()) => reload.overlay.add_toast(adw::Toast::new(&toast)),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&pack::export_failure_text(&err))),
+    }
+    end_export(reload);
+}
+
+fn end_export(reload: &HistoryReload) {
+    reload.export_busy.set(false);
+    sync_repo_chrome(reload);
+}
+
+fn exported_toast(dest: &Path) -> String {
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("repository.zip");
+    format!("Exported {name}.")
+}
+
+fn export_ui_error(text: &str) -> String {
+    if text.to_ascii_lowercase().contains("bearer")
+        || text.contains("gho_")
+        || text.contains("ghp_")
+        || text.contains("github_pat_")
+    {
+        "Export failed.".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+#[cfg(test)]
+mod export_ui_tests {
+    #[test]
+    fn export_menu_action_is_wired() {
+        let menu = include_str!("mod.rs");
+        let bind = include_str!("session_bind.rs");
+        let side = include_str!("sidebar.rs");
+        assert!(menu.contains("win.export-repository"));
+        assert!(menu.contains("Export Repository"));
+        assert!(bind.contains("present_export_repository"));
+        assert!(side.contains("export_action_enabled"));
+        assert!(include_str!("actions.rs").contains("FileDialog"));
+        assert!(include_str!("actions.rs").contains("initial_name"));
+        assert!(include_str!("actions.rs").contains("Export without Git history"));
+        assert!(include_str!("actions.rs").contains("Save anyway"));
+    }
 }

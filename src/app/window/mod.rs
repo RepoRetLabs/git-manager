@@ -471,6 +471,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository-list",
         "<Control>o",
     ));
+    file_section.append(Some("_Export Repository…"), Some("win.export-repository"));
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();
@@ -547,6 +548,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     push.set_enabled(false);
     let close_repository = gio::SimpleAction::new("close-repository", None);
     close_repository.set_enabled(false);
+    let export_repository = gio::SimpleAction::new("export-repository", None);
+    export_repository.set_enabled(false);
     let save_file = gio::SimpleAction::new("save-file", None);
     save_file.set_enabled(false);
     let undo = gio::SimpleAction::new("undo", None);
@@ -816,6 +819,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         push_determinate: Rc::new(Cell::new(false)),
         create_push_popup: Rc::new(RefCell::new(None)),
         close_repository: close_repository.clone(),
+        export_repository: export_repository.clone(),
+        export_busy: Rc::new(Cell::new(false)),
         save_file: save_file.clone(),
         undo: undo.clone(),
         redo: redo.clone(),

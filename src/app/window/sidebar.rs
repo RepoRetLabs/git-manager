@@ -1446,6 +1446,12 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
     reload
+        .export_repository
+        .set_enabled(crate::pack::export_action_enabled(
+            visible,
+            reload.export_busy.get(),
+        ));
+    reload
         .save_file
         .set_enabled(visible && reload.editor.is_dirty());
     reload.undo.set_enabled(visible && reload.editor.can_undo());

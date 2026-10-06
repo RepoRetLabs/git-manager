@@ -658,6 +658,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| request_leave_editor(&reload, PendingLeave::CloseRepo)
     ));
+    reload.export_repository.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| present_export_repository(&reload)
+    ));
     reload.save_file.connect_activate(clone!(
         #[strong]
         reload,
@@ -1028,6 +1033,7 @@ pub(crate) fn wire_window(
         window.add_action(&repo_icon_prompt);
     }
     window.add_action(&reload.fetch);
+    window.add_action(&reload.export_repository);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);

@@ -387,6 +387,9 @@ pub(crate) struct HistoryReload {
     /// Create & Push upload popup. Absent for an ordinary push.
     pub(crate) create_push_popup: Rc<RefCell<Option<CreatePushPopup>>>,
     pub(crate) close_repository: gio::SimpleAction,
+    pub(crate) export_repository: gio::SimpleAction,
+    /// True while an export pack is running or the size-gate dialog is open.
+    pub(crate) export_busy: Rc<Cell<bool>>,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,

@@ -171,7 +171,10 @@ pub enum PackScope {
 }
 
 pub use closed::{closed_entry_is_git, stage_closed_archive};
-pub use gate::{zip_exceeds_size_gate, SizeGateChoice, SIZE_GATE_RESPONSES, ZIP_SIZE_GATE_BYTES};
+pub use gate::{
+    finish_for_gate, size_gate_choice, zip_exceeds_size_gate, OversizeFinish, SizeGateChoice,
+    SIZE_GATE_RESPONSES, ZIP_SIZE_GATE_BYTES,
+};
 
 /// Pack `workdir` to a temp zip beside `dest`. Does not rename onto `dest`.
 pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
@@ -219,4 +222,84 @@ pub fn stage_worktree_off_thread(
     dest: PathBuf,
 ) -> JoinHandle<Result<StagedPack, PackError>> {
     std::thread::spawn(move || stage_worktree(&workdir, &dest))
+}
+
+/// Worktree directory, or a closed `.zip` archive.
+#[derive(Clone, Debug)]
+pub enum ExportSource {
+    Worktree(PathBuf),
+    ClosedArchive(PathBuf),
+}
+
+/// A `.zip` file is a closed archive. Anything else is a worktree path.
+#[must_use]
+pub fn export_source(path: &Path) -> ExportSource {
+    let zip = path.is_file()
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+    if zip {
+        ExportSource::ClosedArchive(path.to_path_buf())
+    } else {
+        ExportSource::Worktree(path.to_path_buf())
+    }
+}
+
+/// Stage `source` at `scope` beside `dest`.
+pub fn stage_export(
+    source: &ExportSource,
+    dest: &Path,
+    scope: PackScope,
+) -> Result<StagedPack, PackError> {
+    match source {
+        ExportSource::Worktree(path) => stage_worktree_scope(path, dest, scope),
+        ExportSource::ClosedArchive(path) => stage_closed_archive(path, dest, scope),
+    }
+}
+
+/// `win.export-repository` is sensitive when a target is open and no pack is running.
+#[must_use]
+pub fn export_action_enabled(has_target: bool, busy: bool) -> bool {
+    has_target && !busy
+}
+
+/// Save dialog file name. `repo` and `repo.zip` both become `repo.zip`.
+#[must_use]
+pub fn export_archive_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("repository");
+    format!("{stem}.zip")
+}
+
+/// Keep a `.zip` suffix on the chosen path.
+#[must_use]
+pub fn export_dest_path(path: &Path) -> PathBuf {
+    let zip = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+    if zip {
+        return path.to_path_buf();
+    }
+    let mut name = path
+        .file_name()
+        .map(std::ffi::OsStr::to_os_string)
+        .unwrap_or_else(|| std::ffi::OsString::from("repository"));
+    name.push(".zip");
+    path.with_file_name(name)
+}
+
+/// Failure text for a toast. Secret-shaped git errors become a generic line.
+#[must_use]
+pub fn export_failure_text(err: &PackError) -> String {
+    let text = err.to_string();
+    if gitdir::value_is_secret(&text) {
+        "Export failed.".to_string()
+    } else {
+        text
+    }
 }

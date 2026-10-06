@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.299.3"
+version: "1.299.4"
 status: current
 audience:
   - ai-agents
@@ -41,15 +41,15 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | **A3** — `win.export-repository`, Save dialog, toasts |
+| **Next** | **B0** — archives folder and XDG identity cache (not started) |
 | **Pending** | B0–B4 Archive + Center |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
 | A0 | `done` | Declared `zip` 2 (deflate, no default features). `56dd62d` |
 | A1 | `done` | `src/pack/` membership, sanitized git, STORE data first, atomic temp. `d151756` |
-| A2 | `done` | 24.9 MB gate · exclude-git · closed-archive copy |
-| A3 | `open` | `win.export-repository` · Save dialog · toasts |
+| A2 | `done` | 24.9 MB gate · exclude-git · closed-archive copy. `558b864` |
+| A3 | `done` | `win.export-repository` · Save dialog · toasts |
 | B0 | `deferred` | archives/ + XDG identity cache (after A3) |
 | B1 | `deferred` | Center stack · footer · `win.archives` · Ctrl+O exclude |
 | B2 | `deferred` | Archive · Archive & Close |
@@ -59,7 +59,8 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing.
+- 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending.
+- 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing. `558b864`.
 - 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
 - 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
