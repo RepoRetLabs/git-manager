@@ -52,7 +52,7 @@ last_updated: "2026-10-05"
 | A3 | `done` | `win.export-repository` · Save dialog · toasts. `44dbf46` |
 | A4 | `done` | Worktree symlinks stored as target bytes. Outside and broken links skipped. `6dac562` |
 | A5 | `done` | Link targets skip `.git/**`, `.git-mgr/**`, and ignored paths. `498c590` |
-| B0 | `done` | Visible `{projects}/archives/` and platform identity cache |
+| B0 | `done` | Visible `{projects}/archives/` and platform identity cache. `25d195e` |
 | B1 | `open` | Center stack · footer · `win.archives` · Ctrl+O exclude |
 | B2 | `deferred` | Archive · Archive & Close |
 | B3 | `deferred` | Restore · Export · Show in Files · Delete |
@@ -61,7 +61,7 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder.
+- 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder. `25d195e`.
 - 2026-10-05 **A5 link-target deny.** Export skips a symlink into `.git/`, `.git-mgr/`, or an ignored path, including files inside a directory link. `498c590`.
 - 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending. `6dac562`.
 - 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
