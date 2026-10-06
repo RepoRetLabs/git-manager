@@ -3043,15 +3043,33 @@ fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPan
             .borrow()
             .as_ref()
             .is_some_and(|inflight| inflight == path);
-    let label = if checking {
-        github::GITHUB_CATALOG_CHECKING.to_string()
+    let offer = if checking {
+        None
     } else {
-        github::github_sync_primary_label(class.need, class.ahead, class.behind)
+        archive_primary_offer(reload, path)
     };
+    let primary = github::catalog_details_primary(
+        false,
+        checking,
+        class.need,
+        class.ahead,
+        class.behind,
+        offer.as_deref(),
+    );
+    let label = primary.label;
     pane.pull_push.set_label(&label);
     pane.pull_push
         .update_property(&[gtk::accessible::Property::Label(label.as_str())]);
-    let suggested = github_sync_primary_suggested(class.need);
+    if primary.click_archive {
+        pane.pull_push.set_sensitive(true);
+        pane.pull_push.add_css_class("suggested-action");
+        pane.open.add_css_class("suggested-action");
+        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+            dialog.set_default_widget(None::<&gtk::Widget>);
+        }
+        return;
+    }
+    let suggested = primary.suggested;
     let can_click = suggested && !checking && !reload.push_inflight.get();
     pane.pull_push.set_sensitive(can_click);
     let confirming = catalog_push_confirm_matches(reload, path);
@@ -3079,6 +3097,20 @@ fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPan
             dialog.set_default_widget(None::<&gtk::Widget>);
         }
     }
+}
+
+fn archive_primary_offer(reload: &HistoryReload, path: &Path) -> Option<String> {
+    let target = repo_action_target(reload)?;
+    if target.as_path() != path {
+        return None;
+    }
+    let pane = reload.github_catalog_pane.borrow().clone()?;
+    if !pane.freshness.is_visible() {
+        return None;
+    }
+    crate::pack::manifest::action_labels(reload.archive_state.get())
+        .archive
+        .map(str::to_string)
 }
 
 fn catalog_push_confirm_matches(reload: &HistoryReload, path: &Path) -> bool {
@@ -3316,6 +3348,28 @@ fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
             return;
         }
     };
+    let checking = class.need != github::GithubSyncNeed::CreateAndPush
+        && reload
+            .github_catalog_sync_inflight
+            .borrow()
+            .as_ref()
+            .is_some_and(|inflight| inflight == &path);
+    if !checking && !reload.push_inflight.get() {
+        if let Some(offer) = archive_primary_offer(reload, &path) {
+            let primary = github::catalog_details_primary(
+                false,
+                false,
+                class.need,
+                class.ahead,
+                class.behind,
+                Some(offer.as_str()),
+            );
+            if primary.click_archive {
+                present_archive_repository(reload, false);
+                return;
+            }
+        }
+    }
     match class.publish {
         github::PublishNeed::SignInFirst => {
             reload.overlay.add_toast(adw::Toast::new(

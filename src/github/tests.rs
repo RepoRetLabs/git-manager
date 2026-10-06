@@ -2621,6 +2621,51 @@ fn t5_sync_ahead_only_is_push_even_is_idle() {
 }
 
 #[test]
+fn catalog_details_primary_prefers_sync_over_a_stale_archive() {
+    let update = Some("Update Archive");
+    let archive = Some("Archive");
+    let idle = GithubSyncNeed::Idle;
+    let out = catalog_details_primary(false, false, idle, 0, 0, update);
+    assert_eq!(out.label, "Update Archive");
+    assert!(out.click_archive);
+    assert!(out.suggested);
+    let missing = catalog_details_primary(false, false, idle, 0, 0, archive);
+    assert_eq!(missing.label, "Archive");
+    assert!(missing.click_archive);
+    let current = catalog_details_primary(false, false, idle, 0, 0, None);
+    assert_eq!(current.label, "All commits Pushed");
+    assert!(!current.click_archive);
+    assert!(!current.suggested);
+    let push = catalog_details_primary(
+        false,
+        false,
+        GithubSyncNeed::Push { ahead: 2 },
+        2,
+        0,
+        update,
+    );
+    assert_eq!(push.label, "Push 2 Commits");
+    assert!(!push.click_archive);
+    assert!(push.suggested);
+    let local = catalog_details_primary(true, false, idle, 0, 0, update);
+    assert_eq!(local.label, "Create & Push");
+    assert!(!local.click_archive);
+    let conflicts = catalog_details_primary(false, false, GithubSyncNeed::Conflicts, 0, 0, update);
+    assert_eq!(conflicts.label, "Resolve conflicts");
+    assert!(!conflicts.click_archive);
+    let pull = catalog_details_primary(false, false, GithubSyncNeed::Pull, 0, 1, update);
+    assert_eq!(pull.label, "Pull 1 Commit");
+    assert!(!pull.click_archive);
+    let dirty = catalog_details_primary(false, false, GithubSyncNeed::PullDirty, 0, 0, archive);
+    assert_eq!(dirty.label, "Pull");
+    assert!(!dirty.click_archive);
+    let checking = catalog_details_primary(false, true, idle, 0, 0, update);
+    assert_eq!(checking.label, "Checking for updates");
+    assert!(!checking.click_archive);
+    assert!(!checking.suggested);
+}
+
+#[test]
 fn t6_sync_catalog_fetch_pull_is_pull_current_is_idle() {
     assert_eq!(
         github_sync_plan(

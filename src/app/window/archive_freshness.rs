@@ -201,6 +201,9 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         }
         super::library_picker::refresh_restore_offer(reload);
     }
+    if let Some(path) = action {
+        super::library_picker::paint_catalog_pull_push_if_open(reload, &path);
+    }
 }
 
 /// Primary-menu label. The literals stay here so the menu oracle can see them.

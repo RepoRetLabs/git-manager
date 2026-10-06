@@ -1178,6 +1178,67 @@ pub fn github_sync_primary_label(need: GithubSyncNeed, ahead: usize, behind: usi
     }
 }
 
+/// Details-pane primary. Sync wins over an archive label. Idle may write the archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CatalogDetailsPrimary {
+    pub label: String,
+    /// Click runs Archive / Update Archive, not Pull or Push.
+    pub click_archive: bool,
+    pub suggested: bool,
+}
+
+/// `local_unlisted` is Create & Push and ignores the archive.
+/// `checking` stays on the checking label.
+/// `archive_label` is set only when the worktree can be archived and the sync need is idle.
+#[must_use]
+pub fn catalog_details_primary(
+    local_unlisted: bool,
+    checking: bool,
+    need: GithubSyncNeed,
+    ahead: usize,
+    behind: usize,
+    archive_label: Option<&str>,
+) -> CatalogDetailsPrimary {
+    if local_unlisted {
+        return CatalogDetailsPrimary {
+            label: GITHUB_CATALOG_CREATE_PUSH.to_string(),
+            click_archive: false,
+            suggested: true,
+        };
+    }
+    if checking {
+        return CatalogDetailsPrimary {
+            label: GITHUB_CATALOG_CHECKING.to_string(),
+            click_archive: false,
+            suggested: false,
+        };
+    }
+    if matches!(need, GithubSyncNeed::Idle) {
+        if let Some(label) = archive_label
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+        {
+            return CatalogDetailsPrimary {
+                label: label.to_string(),
+                click_archive: true,
+                suggested: true,
+            };
+        }
+    }
+    CatalogDetailsPrimary {
+        label: github_sync_primary_label(need, ahead, behind),
+        click_archive: false,
+        suggested: matches!(
+            need,
+            GithubSyncNeed::CreateAndPush
+                | GithubSyncNeed::Conflicts
+                | GithubSyncNeed::PullDirty
+                | GithubSyncNeed::Pull
+                | GithubSyncNeed::Push { .. }
+        ),
+    }
+}
+
 /// Privacy-first default for the shared Create dialog Private switch (T16).
 #[must_use]
 pub fn github_publish_private_default() -> bool {

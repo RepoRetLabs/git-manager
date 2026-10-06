@@ -1967,7 +1967,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !present_body.contains("start_github_catalog_sync_check"),
         "opening the catalog must not start the view check: {present_body}"
     );
-    assert!(PICKER.contains("github_sync_primary_label"));
+    assert!(PICKER.contains("catalog_details_primary"));
     assert!(
         !PICKER.contains("git::catalog_update_need_for_path"),
         "the view check uses catalog_sync_facts_for_path"

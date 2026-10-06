@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Center details primary stays **Push** while commits are unpublished. When sync is idle it becomes **Update Archive** or **Archive**. **Create & Push** stays on a local repository that is not in the catalog. **All commits Pushed** stays when the archive is current.
 - GitHub Center details sit against the dialog edge. The preview column is 348px, and the archives preview has no extra right margin.
 - Phase 6 Archive / Export is complete. The plan annex is archaeology at `docs/plan/archive/archive-export-v1/`.
 - **Clone & Archive**, beside **Clone** on an uncloned GitHub catalog row, clones into a hidden temporary folder, writes `{projects}/archives/{name}.zip`, verifies it, and removes the temporary folder. It is hidden when a local worktree matches that row by slug or remote. The repository is not opened. Cancel removes the temporary folder. A pack, restore, or clone already running refuses another one.
