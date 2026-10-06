@@ -1213,6 +1213,7 @@ pub(crate) fn execute_push(
                                 reload.overlay.add_toast(adw::Toast::new(&format!(
                                     "Pushed to {remote} ({dst})."
                                 )));
+                                super::archive_auto::schedule_push_archive(&reload, &path);
                                 if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
                                     reload_history_scope(&path, &reload);
                                     sync_github_publish_bar(
@@ -1343,6 +1344,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     }
     sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
     schedule_repo_icon_readme(reload, &path);
+    super::archive_auto::note_archive_activity(reload);
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
@@ -1473,6 +1475,16 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         reload.changes.body.buffer().set_text("");
                         refresh_changes(&reload);
                         deselect_change_file_preview(&reload);
+                        if !crate::library::archive_write::auto_archive_runs(
+                            crate::settings::stop_automatic_archive_updates(
+                                reload.settings.as_ref(),
+                            ),
+                            crate::library::archive_write::AutoArchiveKind::Commit,
+                            true,
+                            crate::pack::manifest::ArchiveFreshness::OutOfDate,
+                        ) {
+                            super::archive_auto::note_archive_activity(&reload);
+                        }
                         reload_history_scope(&path, &reload);
                         if merging {
                             resume_pull_after_merge_commit(&reload, &path);

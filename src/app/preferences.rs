@@ -1,5 +1,5 @@
 //! `AdwPreferencesDialog`. Display holds line numbers, Index, and line wrap.
-//! Repository holds the projects folder and the root README pin.
+//! Repository holds the projects folder, the root README pin, and automatic archive updates.
 //! GitHub Account can block sign-in. The client ID is not shown.
 
 use std::cell::Cell;
@@ -16,7 +16,7 @@ use gtk::prelude::{Cast, SettingsExtManual, WidgetExt};
 use crate::recents;
 use crate::settings::{
     self, KEY_GITHUB_ACCOUNT, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
-    KEY_WRAP_TEXT,
+    KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
@@ -70,8 +70,16 @@ pub fn present(
     settings
         .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
         .build();
+    let stop_auto = adw::SwitchRow::builder()
+        .title("Stop automatic archive updates")
+        .subtitle("Leave this off to refresh an existing archive after a push and after two quiet minutes. Closing a stale repository still updates it.")
+        .build();
+    settings
+        .bind(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, &stop_auto, "active")
+        .build();
     add_projects_folder(&repository, parent.as_ref(), settings, &dialog);
     repository.add(&pin_readme);
+    repository.add(&stop_auto);
     page.add(&repository);
 
     let github = adw::PreferencesGroup::builder().title("GitHub").build();

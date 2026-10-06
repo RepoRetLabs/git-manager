@@ -35,6 +35,8 @@ pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
 /// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
 pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
+/// When true, background archive rewrites stay off. Close still updates a stale zip. Default false.
+pub const KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES: &str = "stop-automatic-archive-updates";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
@@ -175,6 +177,14 @@ pub fn github_account_enabled(settings: Option<&gio::Settings>) -> bool {
         .unwrap_or(true)
 }
 
+/// Preferences “Stop automatic archive updates”. Missing settings keep automatic updates on.
+#[must_use]
+pub fn stop_automatic_archive_updates(settings: Option<&gio::Settings>) -> bool {
+    crate::library::archive_write::automatic_archive_stopped(
+        settings.map(|settings| settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES)),
+    )
+}
+
 /// Auto-pin the root README. Default off when settings are missing.
 #[must_use]
 pub fn pin_root_readme(settings: Option<&gio::Settings>) -> bool {
@@ -309,6 +319,17 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ))
+    }
+
+    #[test]
+    fn stop_automatic_archive_updates_defaults_off() {
+        assert!(!stop_automatic_archive_updates(None));
+        let schema = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+        let key = schema
+            .find("name=\"stop-automatic-archive-updates\"")
+            .expect("key");
+        let body = &schema[key..key + 240];
+        assert!(body.contains("<default>false</default>"));
     }
 
     #[test]

@@ -150,6 +150,86 @@ pub fn archive_hold_released(end: ArchiveHoldEnd) -> bool {
     )
 }
 
+/// Dirty-abort left a new zip and the repository open, so the badge must refresh.
+#[must_use]
+pub fn hold_end_requests_freshness(end: ArchiveHoldEnd) -> bool {
+    matches!(end, ArchiveHoldEnd::DirtyAbort)
+}
+
+/// How long after a successful push before an existing archive is rewritten.
+pub const AUTO_ARCHIVE_PUSH_DELAY: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Quiet time with no edit, save, commit, or push before an out-of-date archive is rewritten.
+pub const AUTO_ARCHIVE_IDLE_DELAY: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Why a background archive update was considered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoArchiveKind {
+    /// Successful push. Debounced per repository.
+    Push,
+    /// The open repository has been quiet.
+    Idle,
+    /// A commit does not schedule an update.
+    Commit,
+    /// Quit and shutdown do not write.
+    Quit,
+}
+
+/// Missing settings mean the switch is off, so automatic updates stay allowed.
+#[must_use]
+pub fn automatic_archive_stopped(stored: Option<bool>) -> bool {
+    stored.unwrap_or(false)
+}
+
+/// The Preferences switch blocks background rewrites. Close still updates a stale zip.
+#[must_use]
+pub fn automatic_archive_updates_allowed(stopped: bool) -> bool {
+    !stopped
+}
+
+/// Background rewrite. Close is not decided here.
+#[must_use]
+pub fn auto_archive_runs(
+    stopped: bool,
+    kind: AutoArchiveKind,
+    zip_exists: bool,
+    state: crate::pack::manifest::ArchiveFreshness,
+) -> bool {
+    if !automatic_archive_updates_allowed(stopped) {
+        return false;
+    }
+    match kind {
+        AutoArchiveKind::Commit | AutoArchiveKind::Quit => false,
+        AutoArchiveKind::Push => zip_exists,
+        AutoArchiveKind::Idle => {
+            zip_exists && state == crate::pack::manifest::ArchiveFreshness::OutOfDate
+        }
+    }
+}
+
+/// Quit never arms a timer.
+#[must_use]
+pub fn quit_schedules_archive() -> bool {
+    false
+}
+
+/// Record a push. The same repository replaces its deadline. Another repository keeps its own.
+pub fn note_push_archive(
+    pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
+    repo: &std::path::Path,
+    now: std::time::Instant,
+) -> std::time::Instant {
+    let due = now + AUTO_ARCHIVE_PUSH_DELAY;
+    pending.insert(repo.to_path_buf(), due);
+    due
+}
+
+/// Next idle check.
+#[must_use]
+pub fn note_idle_archive(now: std::time::Instant) -> std::time::Instant {
+    now + AUTO_ARCHIVE_IDLE_DELAY
+}
+
 /// What to do with a verified zip when Archive & Close finishes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerifiedClose {
@@ -349,6 +429,116 @@ mod tests {
         assert!(archive_hold_released(ArchiveHoldEnd::Cancel));
         assert!(archive_hold_released(ArchiveHoldEnd::DirtyAbort));
         assert!(archive_hold_released(ArchiveHoldEnd::Finished));
+    }
+
+    #[test]
+    fn dirty_abort_requests_freshness() {
+        assert!(hold_end_requests_freshness(ArchiveHoldEnd::DirtyAbort));
+        assert!(!hold_end_requests_freshness(ArchiveHoldEnd::Cancel));
+        assert!(!hold_end_requests_freshness(ArchiveHoldEnd::Error));
+    }
+
+    #[test]
+    fn automatic_archive_toggle_defaults_off_and_stop_blocks_rewrite() {
+        use crate::pack::manifest::ArchiveFreshness;
+        assert!(!automatic_archive_stopped(None));
+        assert!(automatic_archive_updates_allowed(false));
+        assert!(!automatic_archive_updates_allowed(true));
+        assert!(!auto_archive_runs(
+            true,
+            AutoArchiveKind::Push,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(!auto_archive_runs(
+            true,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(auto_archive_runs(
+            false,
+            AutoArchiveKind::Push,
+            true,
+            ArchiveFreshness::Current
+        ));
+    }
+
+    #[test]
+    fn push_debounce_is_ten_seconds_and_per_repo() {
+        use std::collections::BTreeMap;
+        use std::path::PathBuf;
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let mut pending = BTreeMap::new();
+        let alpha = PathBuf::from("alpha");
+        let beta = PathBuf::from("beta");
+        let first = note_push_archive(&mut pending, &alpha, now);
+        assert_eq!(first.duration_since(now), AUTO_ARCHIVE_PUSH_DELAY);
+        assert_eq!(AUTO_ARCHIVE_PUSH_DELAY, Duration::from_secs(10));
+        let beta_due = note_push_archive(&mut pending, &beta, now + Duration::from_secs(1));
+        assert_eq!(pending.len(), 2);
+        let replaced = note_push_archive(&mut pending, &alpha, now + Duration::from_secs(4));
+        assert_eq!(
+            replaced.duration_since(now + Duration::from_secs(4)),
+            Duration::from_secs(10)
+        );
+        assert_eq!(pending.get(&beta), Some(&beta_due));
+        assert_ne!(pending.get(&alpha), pending.get(&beta));
+    }
+
+    #[test]
+    fn idle_fires_only_when_out_of_date_and_an_archive_exists() {
+        use crate::pack::manifest::ArchiveFreshness;
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        assert_eq!(
+            note_idle_archive(now).duration_since(now),
+            AUTO_ARCHIVE_IDLE_DELAY
+        );
+        assert_eq!(AUTO_ARCHIVE_IDLE_DELAY, Duration::from_secs(120));
+        assert!(auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            false,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::Current
+        ));
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::NotArchived
+        ));
+    }
+
+    #[test]
+    fn quit_and_commit_schedule_nothing() {
+        use crate::pack::manifest::ArchiveFreshness;
+        assert!(!quit_schedules_archive());
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Quit,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Commit,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
     }
 
     #[test]

@@ -1,9 +1,11 @@
 //! Open-window session types (HistoryReload and panes).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Instant;
 
 use gtk::gio;
@@ -403,6 +405,12 @@ pub(crate) struct HistoryReload {
     pub(crate) archive_freshness_gen: Rc<Cell<u64>>,
     pub(crate) archive_freshness_inflight: Rc<Cell<bool>>,
     pub(crate) archive_freshness_pending: Rc<Cell<bool>>,
+    /// Quit and shutdown clear this and write nothing.
+    pub(crate) archive_quit: Arc<AtomicBool>,
+    /// Per-repository push debounce deadlines.
+    pub(crate) archive_push_due: Rc<RefCell<BTreeMap<PathBuf, Instant>>>,
+    pub(crate) archive_push_timer: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) archive_idle_timer: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,

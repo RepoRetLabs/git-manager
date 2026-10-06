@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.307.0"
+version: "1.308.0"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-06"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | B9 (auto-update / Preferences). Phase 6 **not** finished; do not `git mv` the annex yet |
+| **Next** | B10 (Delete redesign). Phase 6 **not** finished; do not `git mv` the annex yet |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
@@ -61,7 +61,7 @@ last_updated: "2026-10-06"
 | B6.1 | `prompt delivered` | Editor lock during Archive & Close; dirty re-check; icon theme path + has_icon fallback; Adwaita credit; strip xmlns on 3 icons + paint_tests.rs:102 |
 | B7 | `done` | `.git-mgr/archive.json`, freshness badges, state-driven Archive labels. `e7eeb21` |
 | B8 | `done` | Commit-first close gate, unpushed notice, Update Archive rewrite. `157771c` |
-| B9 | `open` | **Proposed:** Prefs toggle (OFF default) + auto-update (10 s push / 2 min idle / Close if stale) |
+| B9 | `done` | Stop automatic archive updates, off by default. Push 10 s, idle 2 min, close still updates. SHA after the feature commit |
 | B10 | `open` | **Proposed:** Delete redesign — other-copy checks; type name if last copy; always trash |
 | B11 | `open` | **Proposed:** Restore only when no active match; origin/upstream; relink |
 | B12 | `open` | **Proposed:** Clone & Archive via temp clone |
@@ -70,6 +70,7 @@ last_updated: "2026-10-06"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-06 **B9 automatic archives.** Preferences **Stop automatic archive updates** is off by default. An existing zip rewrites 10 seconds after a push, and after two quiet minutes when it is out of date. Quit does not write. SHA after the feature commit.
 - 2026-10-06 **B8 close gate.** Close Repository and Archive & Close require a committed tree. Update Archive rewrites and stays open. Unpushed commits are a toast. `157771c`.
 - 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. `e7eeb21`.
 - 2026-10-05 **B6.1 / B7–B13 planned.** Phase 6 stays open. B6.1 fix-pass tracker `prompt delivered`. B7–B13 proposed from the locked expanded archive model (Coding Bot transcript unavailable to the planner). Annex must **not** `git mv` yet.
@@ -84,7 +85,6 @@ last_updated: "2026-10-06"
 - 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
 - 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing. `558b864`.
 - 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
-- 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 
 ---
 

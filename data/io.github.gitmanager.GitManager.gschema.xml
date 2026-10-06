@@ -72,6 +72,11 @@
       <summary>GitHub App client ID</summary>
       <description>Not shown in Preferences. The app ships a public client ID. This saved value is used only if that built-in ID is missing.</description>
     </key>
+    <key name="stop-automatic-archive-updates" type="b">
+      <default>false</default>
+      <summary>Stop automatic archive updates</summary>
+      <description>When true, Git Manager does not rewrite an existing archive after a push or after the repository sits idle. Closing a stale repository still updates that archive. Default false.</description>
+    </key>
     <key name="github-account" type="b">
       <default>true</default>
       <summary>GitHub Account</summary>

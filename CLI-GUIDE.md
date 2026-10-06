@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.421"
+version: "0.1.422"
 status: current
 audience:
   - developers
@@ -116,7 +116,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | **Archive** | No | That same section, and the repository **⋯** menu. Uses the selected GitHub Center clone, or the open worktree. Writes `{projects}/archives/{name}.zip`. The zip stores `.git-mgr/archive.json` (HEAD, a content fingerprint of the archived files, slug, remote URL with any userinfo removed, date, and app version). A badge reads **Not archived**, **Current**, or **Out of date**. **Not archived** keeps this label. **Out of date** changes it to **Update Archive**, which rewrites the zip, verifies it, and leaves the repository open. **Current** hides it |
 | **Archive & Close** | No | Same zip when the archive is missing or out of date. A **Current** archive is verified again and rewritten only when that check fails. Saves the open file first. Uncommitted changes open **Commit your changes first** (**Cancel** or **Commit**). **Commit** opens the commit composer. The close does not continue. Commits that are not on GitHub yet show a toast and do not stop the close. After the zip verifies, unloads the open worktree when that is the target, then moves the folder to the trash. **Not archived** keeps this label. **Current** and **Out of date** change it to **Close Repository** |
 | **Export Repository…** | No | That same section, and **Export…** on **⋯**. Uses the selected clone or the open worktree. Save dialog proposes `{name}.zip`. Packs off the UI thread: sanitized `.git/` (no hooks, reflogs, or credential helpers), worktree files that are not ignored, and `.git-mgr/data/**` stored first (icon, About, README), even when that folder is untracked or excluded. Does not pack `github/`, `library.json`, `worklist/undo.json`, or tokens. A zip larger than 24.9 MB asks you to cancel, save anyway, or export without Git history. Cancel and a failed pack leave no partial zip. A closed archive can be copied as-is, or streamed without `.git/**` and without recompressing. A symlink inside the worktree is stored as the target's bytes under the link path. A directory link copies that tree. A link is skipped when its target is outside the worktree, under `.git/`, under `.git-mgr/` (including `data/`), ignored or excluded, broken, or part of a cycle. The toast says how many. The zip has no symlink entries |
-| **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**), **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
+| **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**, **Stop automatic archive updates**). That switch is off by default. Off means an existing archive is rewritten 10 seconds after a successful push, and after two quiet minutes when it is out of date. The repository stays open. On stops those background updates. Closing a stale repository still updates the zip. Quit does not write one. A commit alone does not. **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
 
 ## Shortcuts
 
@@ -165,6 +165,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.422 | **Stop automatic archive updates** is off by default. A push waits 10 seconds. Two quiet minutes refresh an out-of-date archive. Quit does not write (2026-10-06) |
 | 0.1.421 | **Close Repository** requires a committed tree. **Update Archive** rewrites and stays open. Unpushed commits are a toast (2026-10-06) |
 | 0.1.420 | Archive zip stores `.git-mgr/archive.json`. Badges show **Not archived**, **Current**, or **Out of date**. Labels become **Close Repository** or **Update Archive** (2026-10-06) |
 | 0.1.419 | Archives page is its own 400/360 split titled **Archived Repositories**. Menu **Archive** section and **⋯** Archive / Archive & Close / Export. **Archive & Close** saves, then unloads before trash (2026-10-05) |

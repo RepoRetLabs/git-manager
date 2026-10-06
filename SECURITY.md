@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.135"
+version: "0.1.136"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**, **stop-automatic-archive-updates**), never secrets, diffs, or file contents.
 
 ---
 
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.136 | GSettings `stop-automatic-archive-updates` (default false). Background archive rewrites do not run on quit (2026-10-06) |
 | 0.1.135 | Writes: close refuses an uncommitted tree. **Update Archive** rewrites the zip and does not trash. Unpushed commits are a notice (2026-10-06) |
 | 0.1.134 | Writes: archive zip includes `.git-mgr/archive.json` (HEAD, fingerprint, slug, remote URL without userinfo, date, app version; no token) (2026-10-06) |
 | 0.1.133 | Writes: **Archive & Close** saves the open editor, then unloads the open worktree before `gio` trash. The dirty warning is not a destructive button (2026-10-05) |

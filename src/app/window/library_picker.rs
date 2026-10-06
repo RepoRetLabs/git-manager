@@ -4004,10 +4004,11 @@ fn spawn_archive(
                             reload.overlay.add_toast(adw::Toast::new(
                                 "Archived, and left the repository open because of unsaved edits.",
                             ));
-                            release_archive_hold(
-                                &reload,
-                                crate::library::archive_write::ArchiveHoldEnd::DirtyAbort,
-                            );
+                            let end = crate::library::archive_write::ArchiveHoldEnd::DirtyAbort;
+                            if crate::library::archive_write::hold_end_requests_freshness(end) {
+                                super::archive_freshness::request_archive_freshness(&reload);
+                            }
+                            release_archive_hold(&reload, end);
                             return glib::ControlFlow::Break;
                         }
                         crate::library::archive_write::VerifiedClose::UnloadThenTrash => {

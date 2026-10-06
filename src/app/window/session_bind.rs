@@ -743,9 +743,14 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     ));
     {
         let save_file = reload.save_file.clone();
-        reload.editor.connect_dirty_changed(move |dirty| {
-            save_file.set_enabled(dirty);
-        });
+        reload.editor.connect_dirty_changed(clone!(
+            #[strong]
+            reload,
+            move |dirty| {
+                save_file.set_enabled(dirty);
+                super::archive_auto::note_archive_activity(&reload);
+            }
+        ));
     }
     {
         let undo = reload.undo.clone();
@@ -814,6 +819,16 @@ pub(crate) fn wire_window(
     restore: &gtk::Button,
     files: &[gio::File],
 ) {
+    window.connect_close_request(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if !crate::library::archive_write::quit_schedules_archive() {
+                super::archive_auto::cancel_auto_archive(&reload);
+            }
+            glib::Propagation::Proceed
+        }
+    ));
     wire_tree_menu_app_inactive(reload, window);
     wire_changes_menu_app_inactive(reload, window);
     let picker_keys = gtk::EventControllerKey::new();
