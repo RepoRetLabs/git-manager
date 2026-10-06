@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.417"
+version: "0.1.418"
 status: current
 audience:
   - developers
@@ -110,6 +110,9 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Open Repository** | No | Below Light / Dark / Follow System. Same as **Ctrl+O**: toggle the HeaderBar repository list |
+| **Archived Repositories…** | No | Opens the archives page. Signed out, **Ctrl+Shift+O** opens that page with **Sign in**. The footer row **Archived Repositories** (`N archives`) is not part of the GitHub list |
+| **Archive** | No | With a repository open. Writes `{projects}/archives/{name}.zip` |
+| **Archive and Close** | No | Same zip, then trash the worktree only after the zip verifies. Uncommitted changes are kept out of a commit; the dialog warns |
 | **Export Repository…** | No | With a repository open. Save dialog proposes `{name}.zip`. Packs off the UI thread: sanitized `.git/` (no hooks, reflogs, or credential helpers), worktree files that are not ignored, and `.git-mgr/data/**` stored first (icon, About, README), even when that folder is untracked or excluded. Does not pack `github/`, `library.json`, `worklist/undo.json`, or tokens. A zip larger than 24.9 MB asks you to cancel, save anyway, or export without Git history. Cancel and a failed pack leave no partial zip. A closed archive can be copied as-is, or streamed without `.git/**` and without recompressing. A symlink inside the worktree is stored as the target's bytes under the link path. A directory link copies that tree. A link is skipped when its target is outside the worktree, under `.git/`, under `.git-mgr/` (including `data/`), ignored or excluded, broken, or part of a cycle. The toast says how many. The zip has no symlink entries |
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup. The one-time code is a monospace block with a copy icon; the icon shows Copied, then returns. An explicit GitHub action renews an expired user access token with the saved refresh token and retries that action once. Open, timers, tab enter, and file watch do not. A rejected refresh token, or a saved token that cannot be renewed, shows a toast that the GitHub session is invalid. A git failure that never sent the saved token does not. That toast can be clicked. That opens **GitHub Center** with **Fix sign-in error** at the top right. That button asks you to sign out and sign in again. That confirm dialog uses the same alert size as **Sign in with GitHub** |
 | **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
@@ -162,6 +165,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.418 | **Archive**, **Archive and Close**, and archive row actions Restore, Export, Show in Files, and Delete Archive (2026-10-05) |
 | 0.1.417 | **Export Repository…** skips a symlink into `.git/`, `.git-mgr/`, or an ignored path (2026-10-05) |
 | 0.1.416 | **Export Repository…** stores an in-worktree symlink as the target's bytes. Outside, broken, and looping links are skipped and counted on the toast (2026-10-05) |
 | 0.1.415 | **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB asks to cancel, save anyway, or export without Git history (2026-10-05) |

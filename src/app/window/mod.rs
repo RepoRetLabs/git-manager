@@ -473,10 +473,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository-list",
         "<Control>o",
     ));
-    file_section.append(
-        Some("_Archived Repositories…"),
-        Some("win.archives"),
-    );
+    file_section.append(Some("_Archived Repositories…"), Some("win.archives"));
+    file_section.append(Some("_Archive"), Some("win.archive"));
+    file_section.append(Some("Archive and _Close"), Some("win.archive-close"));
     file_section.append(Some("_Export Repository…"), Some("win.export-repository"));
     menu.append_section(None, &file_section);
 
@@ -557,6 +556,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let export_repository = gio::SimpleAction::new("export-repository", None);
     export_repository.set_enabled(false);
     let archives_action = gio::SimpleAction::new("archives", None);
+    let archive_action = gio::SimpleAction::new("archive", None);
+    archive_action.set_enabled(false);
+    let archive_close_action = gio::SimpleAction::new("archive-close", None);
+    archive_close_action.set_enabled(false);
     let save_file = gio::SimpleAction::new("save-file", None);
     save_file.set_enabled(false);
     let undo = gio::SimpleAction::new("undo", None);
@@ -832,6 +835,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         export_repository: export_repository.clone(),
         export_busy: Rc::new(Cell::new(false)),
         archives_action: archives_action.clone(),
+        archive_action: archive_action.clone(),
+        archive_close_action: archive_close_action.clone(),
         save_file: save_file.clone(),
         undo: undo.clone(),
         redo: redo.clone(),

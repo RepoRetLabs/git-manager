@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use gtk::prelude::*;
 
 use crate::library::{archives, identity_cache};
 
@@ -47,6 +46,10 @@ pub(crate) struct ArchiveCenter {
     pub(crate) stats: gtk::Label,
     pub(crate) back: gtk::Button,
     pub(crate) sign_in: gtk::Button,
+    pub(crate) restore: gtk::Button,
+    pub(crate) export_zip: gtk::Button,
+    pub(crate) show_files: gtk::Button,
+    pub(crate) delete_zip: gtk::Button,
 }
 
 pub(crate) fn build_archive_center() -> ArchiveCenter {
@@ -79,9 +82,19 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     preview.set_margin_top(12);
     preview.set_margin_end(12);
     preview.set_size_request(280, -1);
+    let restore = gtk::Button::with_label("Restore");
+    let export_zip = gtk::Button::with_label("Export…");
+    let show_files = gtk::Button::with_label("Show in Files");
+    let delete_zip = gtk::Button::with_label("Delete Archive…");
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    actions.append(&restore);
+    actions.append(&export_zip);
+    actions.append(&show_files);
+    actions.append(&delete_zip);
     preview.append(&logo);
     preview.append(&about);
     preview.append(&stats);
+    preview.append(&actions);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     split.append(&scroll);
     split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -105,6 +118,10 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         stats,
         back,
         sign_in,
+        restore,
+        export_zip,
+        show_files,
+        delete_zip,
     }
 }
 
@@ -131,7 +148,10 @@ pub(crate) fn fill_archive_list(list: &gtk::ListBox, projects: Option<&Path>) {
             .file_stem()
             .and_then(|name| name.to_str())
             .unwrap_or("archive");
-        let row = adw::ActionRow::builder().title(title).activatable(true).build();
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .activatable(true)
+            .build();
         row.set_widget_name(&zip.to_string_lossy());
         list.append(&row);
     }

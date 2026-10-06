@@ -1104,8 +1104,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         catalog_stack,
         move |_| {
-            if catalog_stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
-            {
+            if catalog_stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE) {
                 show_archived_repositories(&reload, catalog_signed_in(&reload));
             } else {
                 activate_github_refresh(&reload);
@@ -1251,20 +1250,60 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         move |_| start_github_sign_in(&reload)
     ));
+    let selected_archive = Rc::new(RefCell::new(None::<PathBuf>));
     {
         let page = archives_page.clone();
+        let selected_archive = selected_archive.clone();
         archives_page.list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
+                selected_archive.borrow_mut().take();
                 return;
             };
-            let path = row.widget_name();
+            let path = PathBuf::from(row.widget_name().as_str());
             archive_center::show_archive_identity(
                 &page,
-                Path::new(path.as_str()),
+                &path,
                 &crate::library::identity_cache::platform_identity_cache_dir(),
             );
+            *selected_archive.borrow_mut() = Some(path);
         });
     }
+    archives_page.restore.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        selected_archive,
+        move |_| restore_selected_archive(&reload, &selected_archive)
+    ));
+    archives_page.export_zip.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        selected_archive,
+        move |_| {
+            if let Some(path) = selected_archive.borrow().clone() {
+                present_export_for_path(&reload, &path);
+            }
+        }
+    ));
+    archives_page.show_files.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        selected_archive,
+        move |_| {
+            if let Some(path) = selected_archive.borrow().clone() {
+                show_archive_in_files(&reload, &path);
+            }
+        }
+    ));
+    archives_page.delete_zip.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        selected_archive,
+        move |_| delete_selected_archive(&reload, &selected_archive)
+    ));
     fill_github_catalog_rows(reload, &list, &empty, true);
     refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     dialog.connect_closed(clone!(
@@ -3606,6 +3645,260 @@ fn catalog_signed_in(reload: &HistoryReload) -> bool {
 }
 
 /// Main menu and the Center footer. Account-off still opens this page.
+fn restore_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {
+    let Some(zip) = selected.borrow().clone() else {
+        return;
+    };
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        return;
+    };
+    let name = crate::library::restore::restore_folder_name(&zip);
+    if crate::library::restore::restore_name_collides(&projects, &name) {
+        prompt_restore_name(reload, zip, projects, name);
+        return;
+    }
+    finish_restore(reload, &zip, &projects, &name);
+}
+
+fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, name: String) {
+    let entry = gtk::Entry::new();
+    entry.set_text(&format!("{name}-restored"));
+    let dialog = adw::AlertDialog::builder()
+        .heading("Folder already exists")
+        .body("Choose another folder name under the projects folder.")
+        .extra_child(&entry)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("restore", "Restore");
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "restore" {
+                    return;
+                }
+                let chosen = entry.text().to_string();
+                if chosen.is_empty()
+                    || crate::library::restore::restore_name_collides(&projects, &chosen)
+                {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new("Choose a folder name that is free."));
+                    return;
+                }
+                finish_restore(&reload, &zip, &projects, &chosen);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &str) {
+    let dest = projects.join(name);
+    match crate::library::restore::extract_archive(zip, &dest) {
+        Ok(report) => {
+            for rel in &report.skipped_links {
+                eprintln!("git-mgr restore: skipped link {rel}");
+            }
+            if !report.skipped_links.is_empty() {
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "{} links skipped.",
+                    report.skipped_links.len()
+                )));
+            }
+            match library::open_from_library(projects, &dest) {
+                Ok(opened) => load_history(&opened, reload),
+                Err(err) => {
+                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Restored, but could not open it: {err}"
+                    )));
+                }
+            }
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+        }
+    }
+}
+
+fn show_archive_in_files(reload: &HistoryReload, path: &Path) {
+    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+    let parent = overlay_window(&reload.overlay);
+    launcher.open_containing_folder(
+        parent.as_ref(),
+        gio::Cancellable::NONE,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                if let Err(err) = result {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not show the file: {err}")));
+                }
+            }
+        ),
+    );
+}
+
+fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {
+    let Some(path) = selected.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Delete Archive…")
+        .body("This moves the archive zip to the trash. The projects folder stays.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("delete", "Delete Archive");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            selected,
+            move |_, response| {
+                if response != "delete" {
+                    return;
+                }
+                match crate::library::archive_write::trash_path(&path) {
+                    Ok(()) => {
+                        selected.borrow_mut().take();
+                        show_archived_repositories(&reload, catalog_signed_in(&reload));
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Archive deleted."));
+                    }
+                    Err(err) => {
+                        reload.overlay.add_toast(adw::Toast::new(&format!(
+                            "Could not trash the archive: {err}"
+                        )));
+                    }
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bool) {
+    let Some(workdir) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository before archiving."));
+        return;
+    };
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        return;
+    };
+    let dirty = git::load_status(&workdir)
+        .ok()
+        .is_some_and(|status| !status.entries.is_empty());
+    if close_after && crate::library::archive_write::archive_close_needs_dirty_warning(dirty) {
+        let dialog = adw::AlertDialog::builder()
+            .heading("Archive and close?")
+            .body(
+                "This repository has uncommitted changes. Archive and Close does not commit them.",
+            )
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("archive", "Archive and Close");
+        dialog.set_response_appearance("archive", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            None,
+            clone!(
+                #[strong]
+                reload,
+                move |_, response| {
+                    if response == "archive" {
+                        spawn_archive(&reload, workdir.clone(), projects.clone(), true);
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(&reload.overlay));
+        return;
+    }
+    spawn_archive(reload, workdir, projects, close_after);
+}
+
+fn spawn_archive(
+    reload: &HistoryReload,
+    workdir: std::path::PathBuf,
+    projects: std::path::PathBuf,
+    close_after: bool,
+) {
+    reload.export_busy.set(true);
+    sync_repo_chrome(reload);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = crate::library::archive_write::write_verified_archive(&workdir, &projects);
+        let _ = tx.send((result, workdir));
+    });
+    let rx = std::rc::Rc::new(std::cell::RefCell::new(rx));
+    let reload = reload.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+        match rx.borrow_mut().try_recv() {
+            Ok((Ok(zip), workdir)) => {
+                if close_after && crate::library::archive_write::archive_close_trashes(true) {
+                    match crate::library::archive_write::trash_path(&workdir) {
+                        Ok(()) => {
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new("Archived and closed."));
+                            request_leave_editor(&reload, PendingLeave::CloseRepo);
+                        }
+                        Err(err) => {
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Archived, but could not trash the folder: {err}"
+                            )));
+                        }
+                    }
+                } else {
+                    let name = zip
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("archive.zip");
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Archived {name}.")));
+                }
+                reload.export_busy.set(false);
+                sync_repo_chrome(&reload);
+                glib::ControlFlow::Break
+            }
+            Ok((Err(err), _)) => {
+                reload.export_busy.set(false);
+                sync_repo_chrome(&reload);
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                reload.export_busy.set(false);
+                sync_repo_chrome(&reload);
+                reload.overlay.add_toast(adw::Toast::new("Archive failed."));
+                glib::ControlFlow::Break
+            }
+        }
+    });
+}
+
 pub(crate) fn present_archived_repositories(reload: &HistoryReload) {
     if reload.github_catalog_dialog.borrow().is_none() {
         present_github_catalog_in(reload, None);
@@ -3624,9 +3917,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     center.back.set_visible(signed_in);
     center.sign_in.set_visible(!signed_in);
     if !signed_in {
-        center
-            .about
-            .set_label(github::GITHUB_CATALOG_SIGNED_OUT);
+        center.about.set_label(github::GITHUB_CATALOG_SIGNED_OUT);
     }
     let projects = settings::load_projects_folder(reload.settings.as_ref());
     archive_center::fill_archive_list(&center.list, projects.as_deref());

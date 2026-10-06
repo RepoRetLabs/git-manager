@@ -1451,6 +1451,9 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
             visible,
             reload.export_busy.get(),
         ));
+    let can_archive = visible && !reload.export_busy.get();
+    reload.archive_action.set_enabled(can_archive);
+    reload.archive_close_action.set_enabled(can_archive);
     reload
         .save_file
         .set_enabled(visible && reload.editor.is_dirty());

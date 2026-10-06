@@ -394,6 +394,8 @@ pub(crate) struct HistoryReload {
     /// True while an export pack is running or the size-gate dialog is open.
     pub(crate) export_busy: Rc<Cell<bool>>,
     pub(crate) archives_action: gio::SimpleAction,
+    pub(crate) archive_action: gio::SimpleAction,
+    pub(crate) archive_close_action: gio::SimpleAction,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,

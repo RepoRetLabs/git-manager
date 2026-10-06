@@ -4,10 +4,12 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
+pub(crate) mod archive_write;
 pub(crate) mod archives;
 pub(crate) mod cache;
 pub(crate) mod identity_cache;
 pub(crate) mod recents;
+pub(crate) mod restore;
 
 use std::cmp::Ordering;
 use std::fmt;

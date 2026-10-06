@@ -130,6 +130,12 @@ impl StagedPack {
         &self.skipped_links
     }
 
+    /// Temp zip path. Verify this before [`Self::publish`].
+    #[must_use]
+    pub fn staged_path(&self) -> &Path {
+        &self.temp
+    }
+
     /// Decimal byte length of the temp zip.
     #[must_use]
     pub fn bytes(&self) -> u64 {

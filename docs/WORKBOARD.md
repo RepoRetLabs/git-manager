@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.299.8"
+version: "1.299.9"
 status: current
 audience:
   - ai-agents
@@ -41,7 +41,7 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | **B2** — Archive and Archive & Close |
+| **Next** | **B4** — docs close-out |
 | **Pending** | B0–B4 Archive + Center |
 
 | Phase | Status | Notes |
@@ -53,15 +53,17 @@ last_updated: "2026-10-05"
 | A4 | `done` | Worktree symlinks stored as target bytes. Outside and broken links skipped. `6dac562` |
 | A5 | `done` | Link targets skip `.git/**`, `.git-mgr/**`, and ignored paths. `498c590` |
 | B0 | `done` | Visible `{projects}/archives/` and platform identity cache. `25d195e` |
-| B1 | `done` | Center stack, footer, `win.archives`, signed-out archives page |
-| B2 | `open` | Archive · Archive & Close |
-| B3 | `deferred` | Restore · Export · Show in Files · Delete |
-| B4 | `deferred` | Docs / L4 |
+| B1 | `done` | Center stack, footer, `win.archives`, signed-out archives page. `9d14157` |
+| B2 | `done` | Archive and Archive & Close after verify |
+| B3 | `done` | Restore, Export, Show in Files, Delete Archive |
+| B4 | `open` | Docs / L4 |
 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **B1 Archived Repositories.** Footer row outside the GitHub list. Signed-out Ctrl+Shift+O opens archives. Menu **Archived Repositories…**.
+- 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug.
+- 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed.
+- 2026-10-05 **B1 Archived Repositories.** Footer row outside the GitHub list. Signed-out Ctrl+Shift+O opens archives. Menu **Archived Repositories…**. `9d14157`.
 - 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder. `25d195e`.
 - 2026-10-05 **A5 link-target deny.** Export skips a symlink into `.git/`, `.git-mgr/`, or an ignored path, including files inside a directory link. `498c590`.
 - 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending. `6dac562`.
