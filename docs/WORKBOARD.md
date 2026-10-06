@@ -59,7 +59,7 @@ last_updated: "2026-10-06"
 | B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged. `ed53270` |
 | B6 | `done` | Archives split, Archive menu section, ⋯ actions, save then unload before trash. `6ec06fa` (docs `3d9195d`) |
 | B6.1 | `prompt delivered` | Editor lock during Archive & Close; dirty re-check; icon theme path + has_icon fallback; Adwaita credit; strip xmlns on 3 icons + paint_tests.rs:102 |
-| B7 | `done` | `.git-mgr/archive.json`, freshness badges, state-driven Archive labels. SHA filled after the feature commit |
+| B7 | `done` | `.git-mgr/archive.json`, freshness badges, state-driven Archive labels. `e7eeb21` |
 | B8 | `open` | **Proposed:** Replace dirty warning; Close Repository needs committed tree (unpushed = notice) |
 | B9 | `open` | **Proposed:** Prefs toggle (OFF default) + auto-update (10 s push / 2 min idle / Close if stale) |
 | B10 | `open` | **Proposed:** Delete redesign — other-copy checks; type name if last copy; always trash |
@@ -70,7 +70,7 @@ last_updated: "2026-10-06"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. SHA filled after the feature commit.
+- 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. `e7eeb21`.
 - 2026-10-05 **B6.1 / B7–B13 planned.** Phase 6 stays open. B6.1 fix-pass tracker `prompt delivered`. B7–B13 proposed from the locked expanded archive model (Coding Bot transcript unavailable to the planner). Annex must **not** `git mv` yet.
 - 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes. `6ec06fa` (docs `3d9195d`).
 - 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. `ed53270`.
