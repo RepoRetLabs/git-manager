@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.320.0"
+version: "1.321.0"
 status: current
 audience:
   - ai-agents
@@ -43,6 +43,7 @@ None.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-07 Smoke: Center preview matches the repository panel (`69a25f9`). Archive state is a kind-row icon; the primary Archive button stays (`23cab42`). Primary stays none.
 - 2026-10-07 Smoke: Center list marks 32px inside the 50px row. A Local Repositories click selects the card and leaves open on the card. Primary stays none.
 - 2026-10-07 **Program complete.** repository-center-unify-v1 shipped U1–U5. U5 icon density `ceb6aed`. Annex archived. No further slice.
 - 2026-10-07 **U4 shipped.** Create & Push and the Push morph share one dialog: Name, Owner, About, Private, License. `a08ccba`. U4 → `done`.
@@ -57,7 +58,6 @@ None.
 - 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. `8b1a222`.
 - 2026-10-06 **B10 delete.** Delete Archive checks other copies. The last copy asks for the repository name. The zip goes to the trash. A busy auto-update waits and retries. `4cc0c10`.
 - 2026-10-06 **B9 automatic archives.** Preferences **Stop automatic archive updates** is off by default. An existing zip rewrites 10 seconds after a push, and after two quiet minutes when it is out of date. Quit does not write. `42f2c4a`.
-- 2026-10-06 **B8 close gate.** Close Repository and Archive & Close require a committed tree. Update Archive rewrites and stays open. Unpushed commits are a toast. `157771c`.
 
 ## Deferred
 
