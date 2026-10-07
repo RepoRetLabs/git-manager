@@ -10,9 +10,12 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::library_picker::{
-    catalog_split_row, library_prefix_icon, repo_icon_logo_button, repo_icon_logo_row,
-    GITHUB_CATALOG_ABOUT_MIN_HEIGHT, GITHUB_CATALOG_DIALOG_WIDTH, GITHUB_CATALOG_PREVIEW_WIDTH,
+    catalog_preview_port, catalog_split_row, library_prefix_icon, repo_icon_logo_button,
+    repo_icon_logo_row, GITHUB_CATALOG_ABOUT_MIN_HEIGHT, GITHUB_CATALOG_DIALOG_WIDTH,
+    GITHUB_CATALOG_PREVIEW_WIDTH,
 };
+#[cfg(test)]
+use super::library_picker::{GITHUB_CATALOG_DIALOG_HEIGHT, GITHUB_CATALOG_SPLIT_WIDTH};
 use crate::github;
 use crate::identity::APP_ICON_SYMBOLIC;
 use crate::library::{self, archives, identity_cache};
@@ -21,11 +24,11 @@ pub(crate) const ARCHIVE_PAGE: &str = "archives";
 pub(crate) const GITHUB_PAGE: &str = "github";
 pub(crate) const ARCHIVE_ROW_TITLE: &str = "Archived Repositories";
 
-/// Catalog dialog size. Same 800×480 budget as GitHub Center.
+/// Catalog dialog size. Same locked 800×520 budget as GitHub Center.
 #[cfg(test)]
 #[must_use]
 pub fn archive_dialog_size() -> (i32, i32) {
-    (800, 480)
+    (GITHUB_CATALOG_SPLIT_WIDTH, GITHUB_CATALOG_DIALOG_HEIGHT)
 }
 
 /// Footer subtitle. `N archives`, including zero and one.
@@ -149,7 +152,8 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     preview.append(&about_frame_box(&about));
     preview.append(&stats);
     preview.append(&actions);
-    let page = catalog_split_row(&list_col, &preview);
+    let preview_port = catalog_preview_port(&preview);
+    let page = catalog_split_row(&list_col, &preview_port);
     page.set_hexpand(false);
     let back = gtk::Button::builder()
         .icon_name("go-previous-symbolic")
@@ -495,8 +499,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn archive_dialog_uses_the_800_by_480_budget() {
-        assert_eq!(archive_dialog_size(), (800, 480));
+    fn archive_dialog_uses_the_800_by_520_budget() {
+        assert_eq!(archive_dialog_size(), (800, 520));
+        assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 520);
     }
 
     #[test]
@@ -514,6 +519,7 @@ mod tests {
         assert!(body.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
         assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
         assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
+        assert!(body.contains("catalog_preview_port"));
         assert!(body.contains("preview.set_hexpand(false)"));
         assert!(body.contains("page.set_hexpand(false)"));
         assert!(!body.contains("preview.set_hexpand(true)"));

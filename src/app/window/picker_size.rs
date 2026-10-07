@@ -50,10 +50,15 @@ fn picker_alloc_height_caps_tall_content() {
 }
 
 #[test]
-fn archive_center_keeps_the_800_by_480_catalog_budget() {
-    assert_eq!(super::archive_center::archive_dialog_size(), (800, 480));
+fn archive_center_keeps_the_800_by_520_catalog_budget() {
+    assert_eq!(super::archive_center::archive_dialog_size(), (800, 520));
     assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 800);
-    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
+    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 520);
+    assert_eq!(
+        GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y,
+        GITHUB_CATALOG_SHELL_HEIGHT
+    );
+    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
     assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
     assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 788);
@@ -89,9 +94,34 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
         "a new GitHub Center dialog stays floating"
     );
     assert!(
-        present_body.contains("host.set_presentation_mode(adw::DialogPresentationMode::Floating)"),
-        "a reused Preparing GitHub dialog stays floating"
+        present_body.contains("apply_github_catalog_dialog_size(&dialog)"),
+        "fresh and reused dialogs re-apply the locked 800×520 size"
     );
+    assert!(present_body.contains("catalog_preview_port"));
+    assert!(present_body.contains("catalog_shell_port"));
+    assert!(present_body
+        .contains("set_size_request(GITHUB_CATALOG_SPLIT_WIDTH, GITHUB_CATALOG_DIALOG_HEIGHT)"));
+    let sizing = picker
+        .find("pub(crate) fn apply_github_catalog_dialog_size")
+        .expect("size helper");
+    let sizing_end = picker[sizing..]
+        .find("\npub(crate) fn present_github_catalog_in")
+        .expect("present after helper");
+    let sizing_body = &picker[sizing..sizing + sizing_end];
+    assert!(sizing_body.contains("set_content_width(GITHUB_CATALOG_SPLIT_WIDTH)"));
+    assert!(sizing_body.contains("set_content_height(GITHUB_CATALOG_DIALOG_HEIGHT)"));
+    assert!(sizing_body.contains("set_follows_content_size(false)"));
+    assert!(sizing_body.contains("set_presentation_mode(adw::DialogPresentationMode::Floating)"));
+    let port = picker
+        .find("pub(crate) fn catalog_preview_port")
+        .expect("preview port");
+    let port_end = picker[port..]
+        .find("\nfn catalog_shell_port")
+        .expect("shell port after preview");
+    let port_body = &picker[port..port + port_end];
+    assert!(port_body.contains("propagate_natural_height(false)"));
+    assert!(port_body.contains("propagate_natural_width(false)"));
+    assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
     let split = picker
         .find("pub(crate) fn catalog_split_row")
         .expect("split row");
@@ -128,6 +158,10 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     assert!(
         preparing_body.contains(".presentation_mode(adw::DialogPresentationMode::Floating)"),
         "Preparing GitHub stays floating: {preparing_body}"
+    );
+    assert!(
+        auth.contains("apply_github_catalog_dialog_size"),
+        "Preparing GitHub re-applies the locked catalog size"
     );
     let local = picker
         .find("fn paint_local_details_primary")

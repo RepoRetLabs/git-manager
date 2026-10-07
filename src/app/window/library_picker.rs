@@ -820,8 +820,15 @@ pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
     GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH;
 /// Dialog content width. Side margins of 6 sit outside the 788px shell.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
-/// Catalog dialog height. Preparing GitHub uses the same size.
-pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 480;
+/// Dialog content height. Locked. Repo chrome scrolls inside it and cannot raise it.
+pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 520;
+/// Adwaita dialog header bar min-height. The shell sits under this bar.
+pub(crate) const GITHUB_CATALOG_HEADER_PX: i32 = 46;
+/// Body top and bottom margins (12 + 12) inside the dialog content box.
+pub(crate) const GITHUB_CATALOG_BODY_MARGIN_Y: i32 = 24;
+/// Fixed shell height. `520 − 46 − 24`. Natural content cannot exceed this.
+pub(crate) const GITHUB_CATALOG_SHELL_HEIGHT: i32 =
+    GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y;
 /// About pane min height so long descriptions scroll instead of growing the dialog.
 pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = github::GITHUB_ABOUT_FRAME_PX;
 
@@ -1034,10 +1041,55 @@ pub(crate) fn catalog_split_row(
     row.set_hexpand(false);
     row.set_vexpand(true);
     row.set_width_request(GITHUB_CATALOG_SHELL_WIDTH);
+    row.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
     row.append(list);
     row.append(&gutter);
     row.append(preview);
     row
+}
+
+/// Preview column that scrolls instead of raising the dialog.
+pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(page)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
+        .hexpand(false)
+        .vexpand(true)
+        .width_request(GITHUB_CATALOG_PREVIEW_WIDTH)
+        .min_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
+        .max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
+        .build()
+}
+
+/// Shell locked to 788×450. Wider or taller children scroll inside this port.
+fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
+    shell.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
+    gtk::ScrolledWindow::builder()
+        .child(shell)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
+        .hexpand(false)
+        .vexpand(true)
+        .halign(gtk::Align::Center)
+        .width_request(GITHUB_CATALOG_SHELL_WIDTH)
+        .min_content_width(GITHUB_CATALOG_SHELL_WIDTH)
+        .max_content_width(GITHUB_CATALOG_SHELL_WIDTH)
+        .min_content_height(GITHUB_CATALOG_SHELL_HEIGHT)
+        .max_content_height(GITHUB_CATALOG_SHELL_HEIGHT)
+        .build()
+}
+
+/// Re-apply the locked 800×520 floating size. Every present path calls this.
+pub(crate) fn apply_github_catalog_dialog_size(dialog: &adw::Dialog) {
+    dialog.set_content_width(GITHUB_CATALOG_SPLIT_WIDTH);
+    dialog.set_content_height(GITHUB_CATALOG_DIALOG_HEIGHT);
+    dialog.set_follows_content_size(false);
+    dialog.set_presentation_mode(adw::DialogPresentationMode::Floating);
 }
 
 pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw::Dialog>) {
@@ -1110,7 +1162,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     fix_sign_in.update_property(&[gtk::accessible::Property::Label(
         github::AccountChrome::GITHUB_FIX_SIGN_IN,
     )]);
-    let (preview, pane) = build_github_catalog_preview(
+    let (preview_page, pane) = build_github_catalog_preview(
         reload,
         refresh.clone(),
         refresh_icon.clone(),
@@ -1118,6 +1170,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         refresh_label.clone(),
         fix_sign_in.clone(),
     );
+    let preview = catalog_preview_port(&preview_page);
     list_col.append(&pane.local_box);
     list_col.append(&empty);
     list_col.append(&scroll);
@@ -1146,13 +1199,15 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     shell.set_hexpand(false);
     shell.set_vexpand(true);
     shell.set_halign(gtk::Align::Center);
+    shell.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
     shell.append(&catalog_stack);
+    let shell_port = catalog_shell_port(&shell);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(6);
     body.set_margin_end(6);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
-    body.append(&shell);
+    body.append(&shell_port);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
     header.set_title_widget(Some(&archives_page.heading));
@@ -1167,10 +1222,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     view.set_content(Some(&body));
     view.set_hexpand(true);
     view.set_vexpand(true);
+    view.set_size_request(GITHUB_CATALOG_SPLIT_WIDTH, GITHUB_CATALOG_DIALOG_HEIGHT);
     let reuse_host = host.is_some();
     let dialog = if let Some(host) = host {
         host.set_title(github::AccountChrome::GITHUB_CENTER);
-        host.set_presentation_mode(adw::DialogPresentationMode::Floating);
         if let Some(stack) = host
             .child()
             .and_then(|child| child.downcast::<gtk::Stack>().ok())
@@ -1191,6 +1246,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             .child(&view)
             .build()
     };
+    apply_github_catalog_dialog_size(&dialog);
     fix_sign_in.connect_clicked(clone!(
         #[strong]
         reload,

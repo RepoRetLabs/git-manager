@@ -255,6 +255,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
         .presentation_mode(adw::DialogPresentationMode::Floating)
         .child(&pages)
         .build();
+    super::library_picker::apply_github_catalog_dialog_size(&dialog);
     dialog.present(Some(&reload.overlay));
     let started = Instant::now();
     let (tx, rx) = std::sync::mpsc::channel::<(usize, usize, bool)>();
