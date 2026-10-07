@@ -51,14 +51,14 @@ last_updated: "2026-10-07"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | U1 | Shell + rename + size — Repository Center naming, always-on Center, fixed 896×512, shell sketch | `done` | 8c1a48c | Naming + always-on Center; fixed 896×512; shell 588/24/260; H Never on preview |
-| U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `done` | d69db39 | Shared card; H Never; no Name/Owner/Private on the card |
+| U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `done` | ca9168c | Shared card; H Never; no Name/Owner/Private on the card |
 | U3 | Catalog rebuild — Open now → On GitHub → Local → Archives footer; no duplicates | `active` | — | After U2 |
 | U4 | Publish dialog — Create & Push + Push Commit morph; License None+SPDX; license_template + LICENSE file | `open` | — | After U3 |
 | U5 | Icon density — larger list/preview icons; row metrics unchanged | `open` | — | After U4; program complete after ship |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `d69db39`. U2 → `done`. U3 → `active`.
+- 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `ca9168c`. U2 → `done`. U3 → `active`.
 - 2026-10-07 Workboard Commit column aligned to tip `8c1a48c` (U1 amend tip).
 - 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 followed.
 - 2026-10-06 Shaine signed off locked contract. U1 → `active`. Coder prompts reference annex OOO + this board.
