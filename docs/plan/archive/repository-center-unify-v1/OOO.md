@@ -1,29 +1,29 @@
 ---
 title: "repository-center-unify-v1 — order of operations"
-description: Locked Repository Center + RM unify contract (U1–U5). Board-linked annex while open.
-version: "1.0.0"
-status: active
+description: Locked Repository Center + RM unify contract (U1–U5). Archaeology. The live board no longer points here.
+version: "1.0.2"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CHANGELOG.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
-last_updated: "2026-10-06"
+  - ../../../WORKBOARD.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CHANGELOG.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
+last_updated: "2026-10-07"
 ---
 
 # repository-center-unify-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology. The live board no longer points here.  
 **Annex index:** [README.md](./README.md)  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md)
 
 Locked product contract (2026-10-06). Base: git-manager HEAD ~231527d. Main window default 1120×640. Current catalog 800×520.
 
@@ -121,15 +121,16 @@ One product, two doors: Repository Center (catalog) + Repository Management (cur
 
 Shaine reviews this doc before any coder prompt. Tarz writes one slice prompt at a time after sign-off.
 
-**Status:** signed off 2026-10-06 — U1 active on Workboard.
+**Status:** signed off 2026-10-06. Program shipped U1–U5 (`8c1a48c`, `ca9168c`, `610a8d1`, `a08ccba`, `ceb6aed`). Archaeology; the live board no longer points here.
 
 ## 6. Docs and CHANGELOG on ship
 
-On each phase ship (same change set as board SHA): update L4 owners as needed — [CLI-GUIDE.md](../../../CLI-GUIDE.md), [CHANGELOG.md](../../../CHANGELOG.md), [SECURITY.md](../../../SECURITY.md) when contracts/behavior change. Promote durable UI promises out of this annex.
+On each phase ship (same change set as board SHA): update L4 owners as needed — [CLI-GUIDE.md](../../../../CLI-GUIDE.md), [CHANGELOG.md](../../../../CHANGELOG.md), [SECURITY.md](../../../../SECURITY.md) when contracts/behavior change. Promote durable UI promises out of this annex.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Program shipped U1–U5; annex archived (2026-10-07) |
 | 1.0.1 | Shaine signed off; U1 active (2026-10-06) |
 | 1.0.0 | Registered from locked unify contract; U1 blocked on sign-off (2026-10-06) |

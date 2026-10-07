@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.101"
+version: "1.0.102"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-06"
+last_updated: "2026-10-07"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [repository-center-unify-v1](./repository-center-unify-v1/) (U1–U5). Phase 6 archaeology at [archive/archive-export-v1](./archive/archive-export-v1/).
+**Open annex:** none. Archaeology at [archive/](./archive/README.md).
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [repository-center-unify-v1](./repository-center-unify-v1/) | active | Repository Center + RM unify U1–U5. Locked contract in OOO. U1 blocked on Shaine sign-off. |
+| [archive/repository-center-unify-v1](./archive/repository-center-unify-v1/) | done | Repository Center + RM unify U1–U5. U1 `8c1a48c` through U5 `ceb6aed`. Archaeology. |
 | [archive/archive-export-v1](./archive/archive-export-v1/) | done | Phase 6 Archive / Export. A0–A5 and B0–B13 shipped. Archaeology. |
 | [archive/repo-icons-ux-v1](./archive/repo-icons-ux-v1/) | done | Logo click installs `icon.svg`. **⋯** holds Change icon, Choose SVG…, and Reveal in Files. Files lists `.git-mgr/data/**` only. Archaeology. |
 | [archive/repo-icons-v1](./archive/repo-icons-v1/) | done | Cloned-repo icons, Change icon help, Choose SVG…. Archaeology. |
@@ -88,6 +88,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.102 | Program repository-center-unify-v1 complete; annex archived (2026-10-07) |
 | 1.0.101 | Open annex repository-center-unify-v1; U1 blocked on sign-off (2026-10-06) |
 | 1.0.100 | Phase 6 complete. Annex archived (2026-10-06) |
 | 1.0.99 | B12 shipped; B13 remains (2026-10-06) |
