@@ -245,9 +245,13 @@ box.change-github-about-box {
   min-width: 0;
 }
 
-box.change-github-about-stats {
-  margin-top: 4px;
-  margin-bottom: 8px;
+box.change-github-about-counts {
+  margin-left: 8px;
+  margin-right: 4px;
+}
+
+label.change-github-about-count {
+  min-width: 1ch;
 }
 
 progressbar.change-github-push-progress {

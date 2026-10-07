@@ -23,23 +23,37 @@ use crate::recents;
 use crate::settings::{self};
 
 use super::session::{GitHubHomePane, HistoryReload};
-fn github_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
+
+/// One About-row count. The mark stays dim. The number stays visible at 0.
+fn about_count_pair(mark: &str, tooltip: &str) -> (gtk::Box, gtk::Label) {
+    let icon = gtk::Label::builder()
+        .label(mark)
+        .valign(gtk::Align::Center)
+        .css_classes(["dim-label", "caption", "change-github-about-mark"])
+        .tooltip_text(tooltip)
+        .build();
+    icon.update_property(&[gtk::accessible::Property::Label(tooltip)]);
     let count = gtk::Label::builder()
         .label("0")
-        .halign(gtk::Align::Center)
-        .css_classes(["heading", "change-github-stat-count"])
+        .valign(gtk::Align::Center)
+        .xalign(0.0)
+        .css_classes(["caption", "change-github-about-count"])
+        .tooltip_text(tooltip)
         .build();
-    count.update_property(&[gtk::accessible::Property::Label(noun)]);
-    let caption = gtk::Label::builder()
-        .label(noun)
-        .halign(gtk::Align::Center)
-        .css_classes(["dim-label", "caption", "change-github-stat-noun"])
-        .build();
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    col.set_hexpand(true);
-    col.append(&count);
-    col.append(&caption);
-    (col, count)
+    count.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+    let pair = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    pair.set_valign(gtk::Align::Center);
+    pair.append(&icon);
+    pair.append(&count);
+    (pair, count)
+}
+
+fn about_count_dot() -> gtk::Label {
+    gtk::Label::builder()
+        .label("·")
+        .valign(gtk::Align::Center)
+        .css_classes(["dim-label", "caption"])
+        .build()
 }
 
 pub(crate) fn github_home_action_button(label: &str, action: &str) -> gtk::Button {
@@ -151,23 +165,15 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
     let about_text = about_editor.view.clone();
-    let (stars_col, about_stars) = github_stat_column("Stars");
-    let (watching_col, about_watching) = github_stat_column("Watching");
-    let (forks_col, about_forks) = github_stat_column("Forks");
-    let about_stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    about_stats.set_halign(gtk::Align::Fill);
-    about_stats.set_hexpand(true);
-    about_stats.add_css_class("change-github-about-stats");
-    about_stats.append(&stars_col);
-    about_stats.append(&watching_col);
-    about_stats.append(&forks_col);
+    let about_stars = about_editor.stars.clone();
+    let about_watching = about_editor.watching.clone();
+    let about_forks = about_editor.forks.clone();
     let about_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
     about_box.set_halign(gtk::Align::Fill);
     about_box.set_hexpand(true);
     about_box.add_css_class("change-github-about-box");
     about_box.set_visible(false);
     about_box.append(&about_editor.root);
-    about_box.append(&about_stats);
     let repo_kind = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
         .halign(gtk::Align::Center)
@@ -372,7 +378,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         about_box,
         repo_kind,
         about_text,
-        about_stats,
         about_edit,
         about_cancel,
         about_stars,
@@ -817,10 +822,6 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         });
         reload.github_about_loaded.set(true);
     }
-    reload
-        .github_home
-        .about_stats
-        .set_visible(signed_in && !local);
     paint_github_repo_kind(reload, show);
     paint_github_about(reload, show);
     if show && signed_in && repo.is_some() && github_account_view_open(reload) {
@@ -1056,6 +1057,12 @@ pub(crate) struct GithubAboutEditor {
     pub frame: gtk::ScrolledWindow,
     /// Catalog list spinner. Hidden on the GitHub tab.
     pub spin: gtk::Spinner,
+    /// Star count on the About row. `0` when unknown.
+    pub stars: gtk::Label,
+    /// Watching count on the About row. `0` when unknown.
+    pub watching: gtk::Label,
+    /// Fork count on the About row. `0` when unknown.
+    pub forks: gtk::Label,
 }
 
 /// About block shared by the GitHub tab and GitHub repositories.
@@ -1098,9 +1105,22 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .visible(false)
         .build();
     spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let (stars_pair, stars) = about_count_pair("★", "Stars");
+    let (watching_pair, watching) = about_count_pair("👁", "Watching");
+    let (forks_pair, forks) = about_count_pair("⑂", "Forks");
+    let counts = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    counts.set_valign(gtk::Align::Center);
+    counts.set_halign(gtk::Align::End);
+    counts.add_css_class("change-github-about-counts");
+    counts.append(&stars_pair);
+    counts.append(&about_count_dot());
+    counts.append(&watching_pair);
+    counts.append(&about_count_dot());
+    counts.append(&forks_pair);
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     header.set_hexpand(true);
     header.append(&heading);
+    header.append(&counts);
     header.append(&spin);
     header.append(&cancel);
     header.append(&button);
@@ -1153,6 +1173,9 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         view,
         frame,
         spin,
+        stars,
+        watching,
+        forks,
     }
 }
 
@@ -1386,10 +1409,6 @@ fn note_open_about_description(reload: &HistoryReload, path: &Path, description:
     }
     reload.github_about_loaded.set(true);
     paint_about_readout(&reload.github_home.about_text, description);
-    reload
-        .github_home
-        .about_stats
-        .set_visible(github_home_repo(reload).is_some());
 }
 
 fn publish_uploaded_about(
@@ -1416,7 +1435,6 @@ fn publish_uploaded_about(
         reload.github_about_fetched.set(true);
         *reload.github_about_repo.borrow_mut() = Some(repo.slug());
         paint_about_readout(&reload.github_home.about_text, &about.description);
-        reload.github_home.about_stats.set_visible(true);
         reload
             .github_home
             .about_stars

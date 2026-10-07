@@ -18,14 +18,23 @@ use crate::library;
 use crate::pack::manifest::{self, ArchiveFreshness};
 use crate::settings;
 
-/// Rebuild the Archive section. The custom badge child stays bound by id.
+/// Custom child id bound once on the main-menu popover.
+const FRESHNESS_BADGE_ID: &str = "archive-freshness";
+
+/// Rebuild Archive actions. The custom badge stays item 0.
+///
+/// Removing and appending `custom=archive-freshness` makes GTK warn about a
+/// duplicate custom id. Later passes only replace the action rows and
+/// [`paint_badge`] updates the label that is already bound.
 pub(crate) fn refill_archive_section(section: &gio::Menu, state: ArchiveFreshness) {
-    while section.n_items() > 0 {
-        section.remove(0);
+    if !menu_has_freshness_badge(section) {
+        let badge = gio::MenuItem::new(None, None);
+        badge.set_attribute_value("custom", Some(&FRESHNESS_BADGE_ID.to_variant()));
+        section.prepend_item(&badge);
     }
-    let badge = gio::MenuItem::new(None, None);
-    badge.set_attribute_value("custom", Some(&"archive-freshness".to_variant()));
-    section.append_item(&badge);
+    while section.n_items() > 1 {
+        section.remove(section.n_items() - 1);
+    }
     section.append(Some("_Archived Repositories…"), Some("win.archives"));
     let labels = manifest::action_labels(state);
     if let Some(text) = labels.archive {
@@ -154,21 +163,23 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
 
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         if let Some(path) = catalog_worktree(reload) {
-            if let Some(state) = map.get(path.as_path()) {
+            if let Some(state) = map.get(path.as_path()).copied() {
                 paint_menu(
                     &pane.menu_badge,
                     &pane.archive_row,
                     &pane.archive_label,
                     &pane.close_row,
                     &pane.close_label,
-                    *state,
+                    state,
                 );
-                paint_badge(&pane.freshness, *state);
-                pane.freshness.set_visible(true);
+                paint_badge(&pane.freshness, state);
+            } else {
+                paint_badge(&pane.freshness, ArchiveFreshness::NotArchived);
             }
         } else {
-            pane.freshness.set_visible(false);
+            paint_badge(&pane.freshness, ArchiveFreshness::NotArchived);
         }
+        pane.freshness.set_visible(true);
     }
 
     let home = &reload.github_home;
@@ -213,6 +224,14 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
     }
     let status = reload.changes.last.borrow();
     super::files_changes::sync_github_publish_bar(reload, status.as_ref());
+}
+
+fn menu_has_freshness_badge(section: &gio::Menu) -> bool {
+    (0..section.n_items()).any(|index| {
+        section
+            .item_attribute_value(index, "custom", None)
+            .is_some_and(|value| value.str() == Some(FRESHNESS_BADGE_ID))
+    })
 }
 
 /// Primary-menu label. The literals stay here so the menu oracle can see them.
@@ -308,4 +327,45 @@ pub(crate) fn row_badge() -> gtk::Label {
 /// Remember the last applied state so a chrome sync does not flash the wrong label.
 pub(crate) fn archive_state_cell() -> Rc<Cell<ArchiveFreshness>> {
     Rc::new(Cell::new(ArchiveFreshness::NotArchived))
+}
+
+#[cfg(test)]
+mod tests {
+    use gtk::gio;
+    use gtk::prelude::MenuModelExt;
+
+    use super::{refill_archive_section, FRESHNESS_BADGE_ID};
+    use crate::pack::manifest::ArchiveFreshness;
+
+    fn freshness_custom_count(section: &gio::Menu) -> usize {
+        (0..section.n_items())
+            .filter(|index| {
+                section
+                    .item_attribute_value(*index, "custom", None)
+                    .is_some_and(|value| value.str() == Some(FRESHNESS_BADGE_ID))
+            })
+            .count()
+    }
+
+    #[test]
+    fn refill_updates_actions_without_a_second_freshness_id() {
+        let section = gio::Menu::new();
+        refill_archive_section(&section, ArchiveFreshness::NotArchived);
+        assert_eq!(freshness_custom_count(&section), 1);
+        assert_eq!(section.n_items(), 5);
+        refill_archive_section(&section, ArchiveFreshness::Current);
+        assert_eq!(freshness_custom_count(&section), 1);
+        assert_eq!(section.n_items(), 4);
+        refill_archive_section(&section, ArchiveFreshness::OutOfDate);
+        assert_eq!(freshness_custom_count(&section), 1);
+        assert_eq!(section.n_items(), 5);
+        let src = include_str!("archive_freshness.rs");
+        let start = src.find("fn refill_archive_section").expect("refill");
+        let end = src[start..]
+            .find("fn request_archive_freshness")
+            .expect("request");
+        let body = &src[start..start + end];
+        assert!(body.contains("n_items() > 1"));
+        assert!(!body.contains("while section.n_items() > 0"));
+    }
 }

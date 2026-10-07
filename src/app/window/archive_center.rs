@@ -518,7 +518,7 @@ mod tests {
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
         assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
-        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
+        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 500);
         assert!(body.contains("catalog_preview_port"));
         assert!(body.contains("preview.set_hexpand(false)"));
         assert!(body.contains("page.set_hexpand(false)"));

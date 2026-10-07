@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Center margins are 12px on every side. The list is 500px, the gap is 24px, and the preview is 252px, so the shell is 776px inside the same floating 800×520 window. **On GitHub** labels that list. Star, eye, and fork counts sit on the About row and read 0 when they are unknown. The footer is **Open on GitHub** for a linked repository and **Open Folder** for one that is only on this computer, and it hides when nothing is selected. The freshness line under the subtitle stays put (**Not archived**, **Current**, or **Out of date**). The main-menu archive badge updates in place.
 - GitHub Center stays a floating 800×520 window. Choosing another repository, or opening **Archived Repositories**, does not resize it. Extra preview rows scroll inside the details column.
 - GitHub Center keeps a 512px list and a 252px preview. The gap between them is 24px, and the dialog’s side margins are 6px, so the floating 800×480 window still adds up. **Archived Repositories** uses that same split. Extra width stays empty.
 - GitHub Center keeps a 512px list and a 252px preview. Extra width stays empty, and the dialog floats so a fullscreen main window does not stretch those columns. **Archived Repositories** uses that same width. Its rows match the GitHub list, About is a read-only snapshot, **Restore** is the primary action, and **Delete Archive…** is in the **⋯** menu.

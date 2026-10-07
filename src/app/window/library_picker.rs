@@ -812,14 +812,16 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 }
 
 /// Catalog list column. Fixed. It does not grow when the dialog is wider.
-pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 512;
+pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 500;
 /// Details column. Fixed at 252. Surplus width stays empty padding.
 pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 252;
-/// List, the 24px gutter, and the preview. Side margins of 6 sit outside this.
+/// List, the 24px gutter, and the preview. Side margins of 12 sit outside this.
 pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
     GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH;
-/// Dialog content width. Side margins of 6 sit outside the 788px shell.
+/// Dialog content width. Side margins of 12 sit outside the 776px shell.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
+/// One caption line under the subtitle. The slot stays allocated.
+const GITHUB_CATALOG_FRESHNESS_HEIGHT: i32 = 18;
 /// Dialog content height. Locked. Repo chrome scrolls inside it and cannot raise it.
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 520;
 /// Adwaita dialog header bar min-height. The shell sits under this bar.
@@ -1024,7 +1026,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
 
 /// List column, a 24px gutter with the vertical rule, then the preview.
 ///
-/// The row is 788px (`512 + 24 + 252`) and does not grow.
+/// The row is 776px (`500 + 24 + 252`) and does not grow.
 pub(crate) fn catalog_split_row(
     list: &impl IsA<gtk::Widget>,
     preview: &impl IsA<gtk::Widget>,
@@ -1064,7 +1066,7 @@ pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::Scrolle
         .build()
 }
 
-/// Shell locked to 788×450. Wider or taller children scroll inside this port.
+/// Shell locked to 776×450. Wider or taller children scroll inside this port.
 fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
     shell.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
     gtk::ScrolledWindow::builder()
@@ -1172,6 +1174,12 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     );
     let preview = catalog_preview_port(&preview_page);
     list_col.append(&pane.local_box);
+    let github_heading = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_REMOTE_HEADING)
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    list_col.append(&github_heading);
     list_col.append(&empty);
     list_col.append(&scroll);
     let projects = settings::load_projects_folder(reload.settings.as_ref());
@@ -1203,8 +1211,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     shell.append(&catalog_stack);
     let shell_port = catalog_shell_port(&shell);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    body.set_margin_start(6);
-    body.set_margin_end(6);
+    body.set_margin_start(12);
+    body.set_margin_end(12);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
     body.append(&shell_port);
@@ -1608,25 +1616,6 @@ fn catalog_ensure_row_visible(scroll: &gtk::ScrolledWindow, widget: &gtk::Widget
     }
 }
 
-fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
-    let count = gtk::Label::builder()
-        .label("0")
-        .halign(gtk::Align::Center)
-        .css_classes(["heading", "change-github-stat-count"])
-        .build();
-    count.update_property(&[gtk::accessible::Property::Label(noun)]);
-    let caption = gtk::Label::builder()
-        .label(noun)
-        .halign(gtk::Align::Center)
-        .css_classes(["dim-label", "caption", "change-github-stat-noun"])
-        .build();
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    col.set_hexpand(true);
-    col.append(&count);
-    col.append(&caption);
-    (col, count)
-}
-
 fn build_github_catalog_preview(
     reload: &HistoryReload,
     refresh: gtk::Button,
@@ -1669,16 +1658,10 @@ fn build_github_catalog_preview(
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
     let about_spin = about_editor.spin.clone();
+    let stars = about_editor.stars.clone();
+    let watching = about_editor.watching.clone();
+    let forks = about_editor.forks.clone();
     about_edit.set_visible(false);
-    let (stars_col, stars) = catalog_stat_column("Stars");
-    let (watching_col, watching) = catalog_stat_column("Watching");
-    let (forks_col, forks) = catalog_stat_column("Forks");
-    let stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    stats.set_hexpand(true);
-    stats.add_css_class("change-github-about-stats");
-    stats.append(&stars_col);
-    stats.append(&watching_col);
-    stats.append(&forks_col);
     let local_heading = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_LOCAL_HEADING)
         .halign(gtk::Align::Start)
@@ -1784,6 +1767,7 @@ fn build_github_catalog_preview(
         .halign(gtk::Align::Fill)
         .has_frame(false)
         .css_classes(["flat", "link", "change-github-open"])
+        .visible(false)
         .sensitive(false)
         .build();
     let pull_push = gtk::Button::builder()
@@ -1861,12 +1845,7 @@ fn build_github_catalog_preview(
     on_github.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| {
-            let Some(slug) = catalog_selected_slug(&reload) else {
-                return;
-            };
-            open_github_catalog_browser(&reload, &slug);
-        }
+        move |_| activate_catalog_open_footer(&reload)
     ));
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     page.set_hexpand(false);
@@ -1876,6 +1855,8 @@ fn build_github_catalog_preview(
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     page.append(&repo_icon_logo_row(&logo_button, &icon_menu));
     let freshness = super::archive_freshness::preview_badge();
+    freshness.set_visible(true);
+    freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT);
     page.append(&title);
     page.append(&subtitle);
     page.append(&freshness);
@@ -1898,7 +1879,6 @@ fn build_github_catalog_preview(
         .css_classes(["change-github-push-progress"])
         .build();
     push_progress.update_property(&[gtk::accessible::Property::Label("Pull or push progress")]);
-    page.append(&stats);
     page.append(&open_row);
     page.append(&push_progress);
     let clone_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -1933,7 +1913,6 @@ fn build_github_catalog_preview(
         create_name,
         create_owner,
         create_private,
-        stats,
         local_box,
         local_list,
         on_github,
@@ -2667,7 +2646,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
     catalog_about_paint_text(reload, &pane, "local", &description);
     pane.about_edit.set_visible(true);
-    pane.stats.set_visible(false);
+    paint_catalog_about_counts(&pane, 0, 0, 0);
     set_github_catalog_about_loading(&pane, false);
     set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
     pane.open_row.set_visible(false);
@@ -2676,8 +2655,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.clone.set_sensitive(false);
     pane.clone_archive.set_visible(false);
     pane.clone_archive.set_sensitive(false);
-    pane.on_github.set_sensitive(false);
-    pane.on_github.set_visible(false);
+    paint_catalog_open_footer(&pane, CatalogOpenFooter::Folder);
     pane.create_fields.set_visible(true);
     pane.create_private.set_visible(true);
     let login = settings::load_github_login(reload.settings.as_ref());
@@ -2753,8 +2731,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.create_push.set_visible(false);
     pane.create_fields.set_visible(false);
     pane.create_private.set_visible(false);
-    pane.stats.set_visible(true);
-    pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
         reload.github_catalog_confirm_slug.borrow_mut().take();
         pane.open.add_css_class("suggested-action");
@@ -2767,9 +2743,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.subtitle.set_text("");
         catalog_about_paint_text(reload, &pane, "", "");
         pane.about_edit.set_visible(false);
-        pane.stars.set_text("0");
-        pane.watching.set_text("0");
-        pane.forks.set_text("0");
+        paint_catalog_about_counts(&pane, 0, 0, 0);
         set_github_catalog_about_loading(&pane, false);
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
         pane.open_row.set_visible(false);
@@ -2778,7 +2752,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.clone.set_sensitive(false);
         pane.clone_archive.set_visible(false);
         pane.clone_archive.set_sensitive(false);
-        pane.on_github.set_sensitive(false);
+        paint_catalog_open_footer(&pane, CatalogOpenFooter::Hidden);
         super::archive_freshness::request_archive_freshness(reload);
         return;
     };
@@ -2830,7 +2804,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     let show_clone_archive = !cloned && clone_archive_row_shown(reload, slug);
     pane.clone_archive.set_visible(show_clone_archive);
     pane.clone_archive.set_sensitive(show_clone_archive);
-    pane.on_github.set_sensitive(true);
+    paint_catalog_open_footer(&pane, CatalogOpenFooter::GitHub);
     if cloned {
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
     } else {
@@ -2856,14 +2830,10 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         set_github_catalog_about_loading(&pane, false);
     } else if let Some(text) = catalog_pending_description(reload, slug) {
         catalog_about_paint_text(reload, &pane, &key, &text);
-        pane.stars.set_text("0");
-        pane.watching.set_text("0");
-        pane.forks.set_text("0");
+        paint_catalog_about_counts(&pane, 0, 0, 0);
     } else {
         catalog_about_paint_text(reload, &pane, &key, "");
-        pane.stars.set_text("0");
-        pane.watching.set_text("0");
-        pane.forks.set_text("0");
+        paint_catalog_about_counts(&pane, 0, 0, 0);
     }
     refresh_github_catalog_about(reload, slug);
     super::archive_freshness::request_archive_freshness(reload);
@@ -2927,9 +2897,65 @@ fn paint_github_catalog_about(
         pending.as_deref(),
     );
     catalog_about_paint_text(reload, pane, &slug.to_ascii_lowercase(), &description);
-    pane.stars.set_text(&about.stars.to_string());
-    pane.watching.set_text(&about.watching.to_string());
-    pane.forks.set_text(&about.forks.to_string());
+    paint_catalog_about_counts(pane, about.stars, about.watching, about.forks);
+}
+
+fn paint_catalog_about_counts(pane: &GithubCatalogPane, stars: u64, watching: u64, forks: u64) {
+    pane.stars.set_text(&stars.to_string());
+    pane.watching.set_text(&watching.to_string());
+    pane.forks.set_text(&forks.to_string());
+}
+
+/// Details footer under the mode buttons. Empty selection hides it.
+#[derive(Clone, Copy)]
+enum CatalogOpenFooter {
+    Hidden,
+    GitHub,
+    Folder,
+}
+
+fn paint_catalog_open_footer(pane: &GithubCatalogPane, footer: CatalogOpenFooter) {
+    match footer {
+        CatalogOpenFooter::Hidden => {
+            pane.on_github.set_visible(false);
+            pane.on_github.set_sensitive(false);
+        }
+        CatalogOpenFooter::GitHub => {
+            pane.on_github.set_label("Open on GitHub");
+            pane.on_github
+                .set_tooltip_text(Some("Open this repository on GitHub"));
+            pane.on_github
+                .update_property(&[gtk::accessible::Property::Label("Open on GitHub")]);
+            pane.on_github.set_visible(true);
+            pane.on_github.set_sensitive(true);
+        }
+        CatalogOpenFooter::Folder => {
+            pane.on_github.set_label("Open Folder");
+            pane.on_github
+                .set_tooltip_text(Some("Show this folder in Files"));
+            pane.on_github
+                .update_property(&[gtk::accessible::Property::Label("Open Folder")]);
+            pane.on_github.set_visible(true);
+            pane.on_github.set_sensitive(true);
+        }
+    }
+}
+
+fn activate_catalog_open_footer(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if pane.on_github.label().as_deref() == Some("Open Folder") {
+        let Some(path) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        show_path_in_files(reload, &path);
+        return;
+    }
+    let Some(slug) = catalog_selected_slug(reload) else {
+        return;
+    };
+    open_github_catalog_browser(reload, &slug);
 }
 
 fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
@@ -4197,6 +4223,11 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
 }
 
 fn show_archive_in_files(reload: &HistoryReload, path: &Path) {
+    show_path_in_files(reload, path);
+}
+
+/// Same launcher **Show in Files** uses. A folder is revealed in its parent.
+fn show_path_in_files(reload: &HistoryReload, path: &Path) {
     let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
     let parent = overlay_window(&reload.overlay);
     launcher.open_containing_folder(

@@ -1723,9 +1723,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("commits_page.append(&undo_bar)"));
     assert!(!WINDOW.contains("github_body.append(&undo_bar)"));
     assert!(WINDOW.contains(".add_named(&github_home.account_scroll"));
-    assert!(WINDOW.contains("github_stat_column(\"Stars\")"));
-    assert!(WINDOW.contains("github_stat_column(\"Watching\")"));
-    assert!(WINDOW.contains("github_stat_column(\"Forks\")"));
+    assert!(WINDOW.contains("about_count_pair(\"★\", \"Stars\")"));
+    assert!(WINDOW.contains("about_count_pair(\"👁\", \"Watching\")"));
+    assert!(WINDOW.contains("about_count_pair(\"⑂\", \"Forks\")"));
+    assert!(!WINDOW.contains("github_stat_column"));
+    assert!(!WINDOW.contains("change-github-about-stats"));
     assert!(WINDOW.contains("fn refresh_github_about"));
     assert!(WINDOW.contains("fn commit_github_about"));
     assert!(WINDOW.contains("load_repo_about_cache"));

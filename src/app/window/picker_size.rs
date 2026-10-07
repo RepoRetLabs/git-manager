@@ -59,9 +59,9 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
         GITHUB_CATALOG_SHELL_HEIGHT
     );
     assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
-    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 500);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
-    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 788);
+    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 776);
     assert_eq!(
         GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH,
         GITHUB_CATALOG_SHELL_WIDTH
@@ -79,14 +79,15 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     let present_body = &picker[present..present + present_end];
     assert!(
         present_body.contains("shell.set_width_request(GITHUB_CATALOG_SHELL_WIDTH)"),
-        "catalog content sits in a 788px shell"
+        "catalog content sits in a 776px shell"
     );
     assert!(present_body.contains("shell.set_hexpand(false)"));
     assert!(present_body.contains("shell.set_halign(gtk::Align::Center)"));
-    assert!(present_body.contains("body.set_margin_start(6)"));
-    assert!(present_body.contains("body.set_margin_end(6)"));
+    assert!(present_body.contains("body.set_margin_start(12)"));
+    assert!(present_body.contains("body.set_margin_end(12)"));
     assert!(present_body.contains("body.set_margin_top(12)"));
     assert!(present_body.contains("body.set_margin_bottom(12)"));
+    assert!(present_body.contains("GITHUB_CATALOG_REMOTE_HEADING"));
     assert!(present_body.contains("github_split.set_hexpand(false)"));
     assert!(present_body.contains("catalog_split_row"));
     assert!(
@@ -147,6 +148,13 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
         "GitHub details stay 252px"
     );
     assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
+    assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
+    assert!(built_body.contains("freshness.set_visible(true)"));
+    assert!(picker.contains("\"Open Folder\""));
+    assert!(picker.contains("\"Open on GitHub\""));
+    assert!(picker.contains("paint_catalog_open_footer"));
+    assert!(!picker.contains("catalog_stat_column"));
+    assert!(!picker.contains("change-github-about-stats"));
     assert!(archives.contains("preview.set_hexpand(false)"));
     assert!(archives.contains("page.set_hexpand(false)"));
     assert!(!archives.contains("preview.set_hexpand(true)"));

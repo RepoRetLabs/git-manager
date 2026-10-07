@@ -1442,6 +1442,7 @@ fn t10c_catalog_opens_on_listed_worktree() {
     assert!(github_catalog_show_local_row(true, Some("  ")));
     assert!(!github_catalog_show_local_row(true, Some("acme/app")));
     assert_eq!(GITHUB_CATALOG_LOCAL_HEADING, "On this computer");
+    assert_eq!(GITHUB_CATALOG_REMOTE_HEADING, "On GitHub");
     assert_eq!(GITHUB_CATALOG_LOCAL_SUBTITLE, "Local Repository");
     assert_eq!(
         github_open_repo_designation(false, false),

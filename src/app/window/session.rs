@@ -470,7 +470,6 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) create_name: adw::EntryRow,
     pub(crate) create_owner: adw::ActionRow,
     pub(crate) create_private: adw::SwitchRow,
-    pub(crate) stats: gtk::Box,
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,
     pub(crate) on_github: gtk::Button,
@@ -529,7 +528,6 @@ pub(crate) struct GitHubHomePane {
     /// Local Repository, or Public/Private · On device, above About.
     pub(crate) repo_kind: gtk::Label,
     pub(crate) about_text: gtk::TextView,
-    pub(crate) about_stats: gtk::Box,
     pub(crate) about_edit: gtk::Button,
     pub(crate) about_cancel: gtk::Button,
     pub(crate) about_stars: gtk::Label,

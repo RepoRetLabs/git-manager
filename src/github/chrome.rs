@@ -406,6 +406,8 @@ pub fn github_catalog_show_local_row(opened: bool, listed_slug: Option<&str>) ->
 
 /// Section label above that one local row.
 pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
+/// Section label above the GitHub list. Same dim style as the local heading.
+pub const GITHUB_CATALOG_REMOTE_HEADING: &str = "On GitHub";
 /// Subtitle for the open worktree that is not in the GitHub list.
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 /// Details and row action. Confirm still runs Create and push.
