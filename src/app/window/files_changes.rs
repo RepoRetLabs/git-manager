@@ -1900,17 +1900,17 @@ pub(crate) fn sync_github_publish_bar(
 }
 
 fn rm_archive_offer(reload: &HistoryReload) -> Option<String> {
-    if !reload.github_home.account_freshness.is_visible() {
-        return None;
-    }
     let opened = reload.opened_repo.borrow().clone()?;
     let target = super::library_picker::repo_action_target(reload)?;
     if target != opened {
         return None;
     }
-    crate::pack::manifest::action_labels(reload.archive_state.get())
-        .archive
-        .map(str::to_string)
+    let stored = reload.github_home.stored_freshness.borrow();
+    let state = stored
+        .as_ref()
+        .filter(|(have, _)| have == opened.as_path())
+        .map(|(_, state)| *state);
+    super::archive_freshness::archive_offer_label(state).map(str::to_string)
 }
 
 fn paint_github_sync_check_spin(reload: &HistoryReload, checking: bool) {

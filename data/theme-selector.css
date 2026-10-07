@@ -161,6 +161,27 @@ box.repo-card label {
   min-width: 0;
 }
 
+box.repo-card button.archive-state-icon {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
+button.archive-state-icon.dim-label,
+image.archive-state-icon.dim-label {
+  opacity: 0.55;
+}
+
+button.archive-state-icon.warning,
+image.archive-state-icon.warning {
+  color: @warning_color;
+}
+
+button.archive-state-icon.success,
+image.archive-state-icon.success {
+  color: @success_color;
+}
+
 box.github-account-page {
   padding: 12px;
   min-width: 0;

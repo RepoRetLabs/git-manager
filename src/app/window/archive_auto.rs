@@ -187,6 +187,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
         return;
     }
     reload.export_busy.set(true);
+    reload.archive_writing.set(true);
     super::sidebar::sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     let quit = std::sync::Arc::clone(&reload.archive_quit);
@@ -200,6 +201,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
         match rx.borrow_mut().try_recv() {
             Ok(Ok(wrote)) => {
                 reload.export_busy.set(false);
+                reload.archive_writing.set(false);
                 if wrote {
                     super::archive_freshness::request_archive_freshness(&reload);
                 }
@@ -209,6 +211,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
             }
             Ok(Err(err)) => {
                 reload.export_busy.set(false);
+                reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
                 reload
                     .overlay
@@ -220,6 +223,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 reload.export_busy.set(false);
+                reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break

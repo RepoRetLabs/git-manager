@@ -206,8 +206,13 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(built_body.contains("set_width_request(REPO_CARD_CONTENT_WIDTH)"));
     assert!(built_body.contains("set_margin_start(REPO_CARD_PADDING)"));
     assert!(built_body.contains("set_margin_end(REPO_CARD_PADDING)"));
-    assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
-    assert!(built_body.contains("freshness.set_visible(true)"));
+    assert!(!built_body.contains("FRESHNESS_HEIGHT"));
+    assert!(!built_body.contains("freshness.set_height_request"));
+    assert!(built_body.contains("connect_archive_state_button"));
+    assert!(
+        !picker.contains("GITHUB_CATALOG_FRESHNESS_HEIGHT"),
+        "the separate 18px freshness line is gone"
+    );
     assert!(
         built_body.contains("build_repo_card"),
         "Repository Center preview uses the shared card"

@@ -2,7 +2,7 @@
 //!
 //! The hash runs off the GTK thread. Labels change. Close behavior does not.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use gtk::gio;
 use gtk::glib;
+use gtk::glib::clone;
 use gtk::prelude::*;
 
 use super::library_picker::{catalog_unlinked_preview_is_opened, repo_action_target};
@@ -20,6 +21,393 @@ use crate::settings;
 
 /// Custom child id bound once on the main-menu popover.
 const FRESHNESS_BADGE_ID: &str = "archive-freshness";
+
+/// Click target reserved on the kind row. The icon drawn inside it is 16px.
+pub(crate) const ARCHIVE_ICON_SLOT_PX: i32 = 24;
+pub(crate) const ARCHIVE_ICON_PX: i32 = 16;
+
+/// Why the icon is dim and refuses a click. Absent means the state is idle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ArchiveIconBusy {
+    Checking,
+    Archiving,
+}
+
+/// What a click on the icon runs. [`ArchiveIconAction::None`] does not run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ArchiveIconAction {
+    None,
+    /// `present_archive_repository(reload, false)`. Never Archive & Close.
+    Archive,
+    OpenArchives,
+}
+
+/// One painted face of the archive icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ArchiveIconFace {
+    pub icon: &'static str,
+    pub fallback: &'static str,
+    pub css_class: &'static str,
+    pub tooltip: &'static str,
+    pub a11y: &'static str,
+    pub sensitive: bool,
+    pub action: ArchiveIconAction,
+}
+
+/// Icon, tooltip, accessible name, and click for one freshness state.
+///
+/// A missing icon paints `fallback` (plain words). It never paints an emoji.
+#[must_use]
+pub(crate) fn freshness_icon(
+    state: ArchiveFreshness,
+    busy: Option<ArchiveIconBusy>,
+) -> ArchiveIconFace {
+    let idle = match state {
+        ArchiveFreshness::NotArchived => ArchiveIconFace {
+            icon: "package-x-generic-symbolic",
+            fallback: "Not archived",
+            css_class: "dim-label",
+            tooltip: "Not archived",
+            a11y: "Not archived. Archive",
+            sensitive: true,
+            action: ArchiveIconAction::Archive,
+        },
+        ArchiveFreshness::OutOfDate => ArchiveIconFace {
+            icon: "software-update-available-symbolic",
+            fallback: "Out of date",
+            css_class: "warning",
+            tooltip: "Archive outdated",
+            a11y: "Archive outdated. Update archive",
+            sensitive: true,
+            action: ArchiveIconAction::Archive,
+        },
+        ArchiveFreshness::Current => ArchiveIconFace {
+            icon: "object-select-symbolic",
+            fallback: "Current",
+            css_class: "success",
+            tooltip: "Archive current",
+            a11y: "Archive current. Open archived repositories",
+            sensitive: true,
+            action: ArchiveIconAction::OpenArchives,
+        },
+    };
+    let Some(busy) = busy else {
+        return idle;
+    };
+    let tooltip = match busy {
+        ArchiveIconBusy::Checking => "Checking…",
+        ArchiveIconBusy::Archiving => "Archiving…",
+    };
+    ArchiveIconFace {
+        icon: idle.icon,
+        fallback: idle.fallback,
+        css_class: "dim-label",
+        tooltip,
+        a11y: tooltip,
+        sensitive: false,
+        action: ArchiveIconAction::None,
+    }
+}
+
+/// Primary-button label for a stored freshness value.
+///
+/// `None` means the worktree has not resolved yet. Visibility of the icon
+/// is not an input: a hidden icon with [`ArchiveFreshness::OutOfDate`] still
+/// returns `Update Archive`.
+#[must_use]
+pub(crate) fn archive_offer_label(stored: Option<ArchiveFreshness>) -> Option<&'static str> {
+    stored.and_then(|state| manifest::action_labels(state).archive)
+}
+
+/// Kind-row control. The slot stays 24px when the button is hidden.
+#[derive(Clone)]
+pub(crate) struct ArchiveStateButton {
+    pub slot: gtk::Overlay,
+    pub button: gtk::Button,
+    pub image: gtk::Image,
+    pub fallback: gtk::Label,
+    pub action: Rc<Cell<ArchiveIconAction>>,
+    pub worktree: Rc<RefCell<Option<PathBuf>>>,
+}
+
+/// Flat circular button. Unresolved until a freshness pass paints it.
+#[must_use]
+pub(crate) fn archive_state_button() -> ArchiveStateButton {
+    let image = gtk::Image::from_icon_name("package-x-generic-symbolic");
+    image.set_pixel_size(ARCHIVE_ICON_PX);
+    image.set_halign(gtk::Align::Center);
+    image.set_valign(gtk::Align::Center);
+    let fallback = gtk::Label::builder()
+        .label("Not archived")
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .visible(false)
+        .css_classes(["caption"])
+        .build();
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    inner.set_halign(gtk::Align::Center);
+    inner.set_valign(gtk::Align::Center);
+    inner.append(&image);
+    inner.append(&fallback);
+    let button = gtk::Button::builder()
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Fill)
+        .hexpand(true)
+        .vexpand(true)
+        .has_frame(false)
+        .can_focus(true)
+        .focusable(true)
+        .focus_on_click(true)
+        .css_classes(["flat", "circular", "archive-state-icon"])
+        .child(&inner)
+        .build();
+    button.set_size_request(ARCHIVE_ICON_SLOT_PX, ARCHIVE_ICON_SLOT_PX);
+    button.set_opacity(0.0);
+    button.set_sensitive(false);
+    let pad = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    pad.set_size_request(ARCHIVE_ICON_SLOT_PX, ARCHIVE_ICON_SLOT_PX);
+    let slot = gtk::Overlay::new();
+    slot.set_child(Some(&pad));
+    slot.add_overlay(&button);
+    slot.set_measure_overlay(&button, false);
+    slot.set_halign(gtk::Align::Center);
+    slot.set_valign(gtk::Align::Center);
+    slot.set_hexpand(false);
+    ArchiveStateButton {
+        slot,
+        button,
+        image,
+        fallback,
+        action: Rc::new(Cell::new(ArchiveIconAction::None)),
+        worktree: Rc::new(RefCell::new(None)),
+    }
+}
+
+/// Passive mark beside an archive subtitle. Not a button and not a click target.
+#[derive(Clone)]
+pub(crate) struct PassiveArchiveMark {
+    pub root: gtk::Box,
+    pub image: gtk::Image,
+    pub fallback: gtk::Label,
+}
+
+#[must_use]
+pub(crate) fn passive_archive_mark() -> PassiveArchiveMark {
+    let image = gtk::Image::from_icon_name("package-x-generic-symbolic");
+    image.set_pixel_size(ARCHIVE_ICON_PX);
+    image.add_css_class("archive-state-icon");
+    let fallback = gtk::Label::builder()
+        .visible(false)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["caption"])
+        .build();
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    root.set_halign(gtk::Align::Center);
+    root.set_valign(gtk::Align::Center);
+    root.set_can_target(false);
+    root.set_can_focus(false);
+    root.set_visible(false);
+    root.append(&image);
+    root.append(&fallback);
+    PassiveArchiveMark {
+        root,
+        image,
+        fallback,
+    }
+}
+
+/// Wire the icon once. Archive & Close stays on `win.archive-close`.
+pub(crate) fn connect_archive_state_button(mark: &ArchiveStateButton, reload: &HistoryReload) {
+    let action = mark.action.clone();
+    let worktree = mark.worktree.clone();
+    mark.button.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            activate_archive_state(&reload, action.get(), worktree.borrow().clone());
+        }
+    ));
+}
+
+/// Run the face that was painted. A pack already running does nothing.
+pub(crate) fn activate_archive_state(
+    reload: &HistoryReload,
+    action: ArchiveIconAction,
+    worktree: Option<PathBuf>,
+) {
+    if reload.export_busy.get() {
+        return;
+    }
+    match action {
+        ArchiveIconAction::None => {}
+        ArchiveIconAction::Archive => {
+            super::library_picker::present_archive_repository(reload, false);
+        }
+        ArchiveIconAction::OpenArchives => {
+            let Some(workdir) = worktree.as_deref() else {
+                super::library_picker::present_archived_repositories(reload);
+                return;
+            };
+            let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+                super::library_picker::present_archived_repositories(reload);
+                return;
+            };
+            let zip = library::archives::archives_dir(&projects)
+                .join(crate::pack::export_archive_name(workdir));
+            super::library_picker::show_archived_zip(reload, &zip);
+        }
+    }
+}
+
+pub(crate) fn archive_icon_busy(reload: &HistoryReload) -> Option<ArchiveIconBusy> {
+    if reload.archive_writing.get() {
+        Some(ArchiveIconBusy::Archiving)
+    } else if reload.archive_freshness_inflight.get() {
+        Some(ArchiveIconBusy::Checking)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn repaint_stored_archive_icons(reload: &HistoryReload) {
+    let busy = archive_icon_busy(reload);
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        paint_card_archive_icon(
+            &pane.freshness,
+            &pane.stored_freshness,
+            catalog_worktree(reload).as_deref(),
+            busy,
+        );
+    }
+    let opened = reload.opened_repo.borrow().clone();
+    paint_card_archive_icon(
+        &reload.github_home.account_freshness,
+        &reload.github_home.stored_freshness,
+        opened.as_deref(),
+        busy,
+    );
+}
+
+fn paint_card_archive_icon(
+    mark: &ArchiveStateButton,
+    stored: &RefCell<Option<(PathBuf, ArchiveFreshness)>>,
+    worktree: Option<&Path>,
+    busy: Option<ArchiveIconBusy>,
+) {
+    let stored = stored.borrow();
+    match (worktree, stored.as_ref()) {
+        (Some(path), Some((have, state))) if have == path => {
+            paint_archive_state_button(mark, *state, busy, Some(path), true);
+        }
+        (Some(path), _) => {
+            paint_archive_state_button(
+                mark,
+                ArchiveFreshness::NotArchived,
+                Some(ArchiveIconBusy::Checking),
+                Some(path),
+                false,
+            );
+        }
+        (None, _) => {
+            paint_archive_state_button(mark, ArchiveFreshness::NotArchived, None, None, false);
+        }
+    }
+}
+
+pub(crate) fn paint_archive_state_button(
+    mark: &ArchiveStateButton,
+    state: ArchiveFreshness,
+    busy: Option<ArchiveIconBusy>,
+    worktree: Option<&Path>,
+    resolved: bool,
+) {
+    *mark.worktree.borrow_mut() = worktree.map(Path::to_path_buf);
+    let face = freshness_icon(state, busy);
+    apply_face(&mark.image, &mark.fallback, &mark.button, &face);
+    if worktree.is_none() {
+        mark.button.set_visible(false);
+        mark.button.set_opacity(0.0);
+        mark.button.set_sensitive(false);
+        mark.action.set(ArchiveIconAction::None);
+        return;
+    }
+    mark.button.set_visible(true);
+    if resolved {
+        mark.button.set_opacity(1.0);
+        mark.button.set_sensitive(face.sensitive);
+        mark.action.set(face.action);
+    } else {
+        mark.button.set_opacity(0.0);
+        mark.button.set_sensitive(false);
+        mark.action.set(ArchiveIconAction::None);
+    }
+}
+
+pub(crate) fn paint_passive_archive_mark(
+    mark: &PassiveArchiveMark,
+    state: Option<ArchiveFreshness>,
+) {
+    let Some(state) = state else {
+        mark.root.set_visible(false);
+        return;
+    };
+    let face = freshness_icon(state, None);
+    mark.root.set_visible(true);
+    mark.root.set_tooltip_text(Some(face.tooltip));
+    apply_image_face(
+        &mark.image,
+        &mark.fallback,
+        face.icon,
+        face.fallback,
+        face.css_class,
+    );
+}
+
+fn apply_face(
+    image: &gtk::Image,
+    fallback: &gtk::Label,
+    button: &gtk::Button,
+    face: &ArchiveIconFace,
+) {
+    for class in ["dim-label", "warning", "success"] {
+        button.remove_css_class(class);
+    }
+    button.add_css_class(face.css_class);
+    button.set_tooltip_text(Some(face.tooltip));
+    button.update_property(&[gtk::accessible::Property::Label(face.a11y)]);
+    apply_image_face(image, fallback, face.icon, face.fallback, face.css_class);
+}
+
+fn apply_image_face(
+    image: &gtk::Image,
+    fallback: &gtk::Label,
+    icon: &str,
+    text: &str,
+    css_class: &str,
+) {
+    for class in ["dim-label", "warning", "success"] {
+        image.remove_css_class(class);
+    }
+    image.add_css_class(css_class);
+    image.add_css_class("archive-state-icon");
+    if icon_theme_has(icon) {
+        image.set_icon_name(Some(icon));
+        image.set_visible(true);
+        fallback.set_visible(false);
+    } else {
+        image.set_visible(false);
+        fallback.set_label(text);
+        fallback.set_visible(true);
+    }
+}
+
+fn icon_theme_has(name: &str) -> bool {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return false;
+    };
+    gtk::IconTheme::for_display(&display).has_icon(name)
+}
 
 /// Rebuild Archive actions. The custom badge stays item 0.
 ///
@@ -52,6 +440,7 @@ pub(crate) fn request_archive_freshness(reload: &HistoryReload) {
     reload.archive_freshness_gen.set(gen);
     if reload.archive_freshness_inflight.get() {
         reload.archive_freshness_pending.set(true);
+        repaint_stored_archive_icons(reload);
         return;
     }
     let projects = settings::load_projects_folder(reload.settings.as_ref());
@@ -61,6 +450,7 @@ pub(crate) fn request_archive_freshness(reload: &HistoryReload) {
         return;
     }
     reload.archive_freshness_inflight.set(true);
+    repaint_stored_archive_icons(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let results: Vec<(PathBuf, ArchiveFreshness)> = targets
@@ -92,6 +482,7 @@ pub(crate) fn request_archive_freshness(reload: &HistoryReload) {
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 reload.archive_freshness_inflight.set(false);
+                repaint_stored_archive_icons(&reload);
                 glib::ControlFlow::Break
             }
         }
@@ -161,9 +552,14 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         .archive_close_action
         .set_enabled(can && labels.close.is_some());
 
+    let busy = archive_icon_busy(reload);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         if let Some(path) = catalog_worktree(reload) {
-            if let Some(state) = map.get(path.as_path()).copied() {
+            let state = map
+                .get(path.as_path())
+                .copied()
+                .unwrap_or(ArchiveFreshness::NotArchived);
+            if map.contains_key(path.as_path()) {
                 paint_menu(
                     &pane.menu_badge,
                     &pane.archive_row,
@@ -172,44 +568,44 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
                     &pane.close_label,
                     state,
                 );
-                paint_badge(&pane.freshness, state);
-            } else {
-                paint_badge(&pane.freshness, ArchiveFreshness::NotArchived);
             }
-        } else {
-            paint_badge(&pane.freshness, ArchiveFreshness::NotArchived);
+            *pane.stored_freshness.borrow_mut() = Some((path, state));
         }
-        pane.freshness.set_visible(true);
+        paint_card_archive_icon(
+            &pane.freshness,
+            &pane.stored_freshness,
+            catalog_worktree(reload).as_deref(),
+            busy,
+        );
     }
 
     let home = &reload.github_home;
-    if let Some(path) = reload.opened_repo.borrow().clone() {
-        if let Some(state) = map.get(path.as_path()) {
+    let opened = reload.opened_repo.borrow().clone();
+    if let Some(path) = opened.clone() {
+        if let Some(state) = map.get(path.as_path()).copied() {
             paint_menu(
                 &home.account_menu_badge,
                 &home.account_archive_row,
                 &home.account_archive_label,
                 &home.account_close_row,
                 &home.account_close_label,
-                *state,
+                state,
             );
-            paint_badge(&home.account_freshness, *state);
-            home.account_freshness.set_visible(true);
+            *home.stored_freshness.borrow_mut() = Some((path, state));
         }
-    } else {
-        home.account_freshness.set_visible(false);
     }
+    paint_card_archive_icon(
+        &home.account_freshness,
+        &home.stored_freshness,
+        opened.as_deref(),
+        busy,
+    );
 
     if let Some(center) = reload.github_archive_center.borrow().clone() {
         let projects = settings::load_projects_folder(reload.settings.as_ref());
-        if let Some(path) = archive_center_worktree(reload, projects.as_deref()) {
-            if let Some(state) = map.get(path.as_path()) {
-                paint_badge(&center.freshness, *state);
-                center.freshness.set_visible(true);
-            }
-        } else {
-            center.freshness.set_visible(false);
-        }
+        let state = archive_center_worktree(reload, projects.as_deref())
+            .and_then(|path| map.get(path.as_path()).copied());
+        paint_passive_archive_mark(&center.freshness, state);
         super::library_picker::refresh_restore_offer(reload);
     }
     if let Some(path) = action.clone() {
@@ -297,17 +693,6 @@ pub(crate) fn menu_badge() -> gtk::Label {
         .build()
 }
 
-/// Preview and account badge. Hidden until a worktree is known.
-#[must_use]
-pub(crate) fn preview_badge() -> gtk::Label {
-    gtk::Label::builder()
-        .label(manifest::badge_text(ArchiveFreshness::NotArchived))
-        .halign(gtk::Align::Center)
-        .visible(false)
-        .css_classes(["caption", "dim-label", "archive-freshness"])
-        .build()
-}
-
 /// In-menu badge above the Archive rows.
 #[must_use]
 pub(crate) fn row_badge() -> gtk::Label {
@@ -365,5 +750,225 @@ mod tests {
         let body = &src[start..start + end];
         assert!(body.contains("n_items() > 1"));
         assert!(!body.contains("while section.n_items() > 0"));
+    }
+
+    #[test]
+    fn freshness_icon_table_covers_idle_and_busy() {
+        use super::{freshness_icon, ArchiveIconAction, ArchiveIconBusy};
+        use crate::pack::manifest::ArchiveFreshness;
+
+        let idle = [
+            (
+                ArchiveFreshness::NotArchived,
+                "package-x-generic-symbolic",
+                "Not archived",
+                "dim-label",
+                "Not archived",
+                "Not archived. Archive",
+                ArchiveIconAction::Archive,
+            ),
+            (
+                ArchiveFreshness::OutOfDate,
+                "software-update-available-symbolic",
+                "Out of date",
+                "warning",
+                "Archive outdated",
+                "Archive outdated. Update archive",
+                ArchiveIconAction::Archive,
+            ),
+            (
+                ArchiveFreshness::Current,
+                "object-select-symbolic",
+                "Current",
+                "success",
+                "Archive current",
+                "Archive current. Open archived repositories",
+                ArchiveIconAction::OpenArchives,
+            ),
+        ];
+        for (state, icon, fallback, class, tip, a11y, action) in idle {
+            let face = freshness_icon(state, None);
+            assert_eq!(face.icon, icon);
+            assert_eq!(face.fallback, fallback);
+            assert!(face.fallback.is_ascii());
+            assert_eq!(face.css_class, class);
+            assert_eq!(face.tooltip, tip);
+            assert_eq!(face.a11y, a11y);
+            assert!(face.sensitive);
+            assert_eq!(face.action, action);
+            for busy in [ArchiveIconBusy::Checking, ArchiveIconBusy::Archiving] {
+                let painted = freshness_icon(state, Some(busy));
+                let expect = match busy {
+                    ArchiveIconBusy::Checking => "Checking…",
+                    ArchiveIconBusy::Archiving => "Archiving…",
+                };
+                assert_eq!(painted.icon, icon);
+                assert_eq!(painted.fallback, fallback);
+                assert_eq!(painted.css_class, "dim-label");
+                assert_eq!(painted.tooltip, expect);
+                assert_eq!(painted.a11y, expect);
+                assert!(!painted.sensitive);
+                assert_eq!(painted.action, ArchiveIconAction::None);
+            }
+        }
+    }
+
+    #[test]
+    fn offer_reads_stored_state_not_icon_visibility() {
+        use crate::pack::manifest::ArchiveFreshness;
+
+        assert_eq!(
+            super::archive_offer_label(Some(ArchiveFreshness::OutOfDate)),
+            Some("Update Archive")
+        );
+        assert_eq!(
+            super::archive_offer_label(Some(ArchiveFreshness::NotArchived)),
+            Some("Archive")
+        );
+        assert_eq!(
+            super::archive_offer_label(Some(ArchiveFreshness::Current)),
+            None
+        );
+        assert_eq!(super::archive_offer_label(None), None);
+        let picker = include_str!("library_picker.rs");
+        let start = picker.find("fn archive_primary_offer").expect("offer");
+        let end = picker[start..]
+            .find("fn catalog_push_confirm_matches")
+            .expect("next");
+        let body = &picker[start..start + end];
+        assert!(body.contains("archive_offer_label"));
+        assert!(!body.contains("is_visible"));
+        assert!(!body.contains("opacity"));
+        let files = include_str!("files_changes.rs");
+        let start = files.find("fn rm_archive_offer").expect("rm offer");
+        let end = files[start..]
+            .find("fn paint_github_sync_check_spin")
+            .expect("next");
+        let body = &files[start..start + end];
+        assert!(body.contains("archive_offer_label"));
+        assert!(!body.contains("is_visible"));
+        assert!(!body.contains("opacity"));
+    }
+
+    #[test]
+    fn icon_click_archives_without_closing() {
+        let src = include_str!("archive_freshness.rs");
+        let start = src
+            .find("pub(crate) fn activate_archive_state")
+            .expect("activate");
+        let end = src[start..]
+            .find("pub(crate) fn archive_icon_busy")
+            .expect("busy");
+        let body = &src[start..start + end];
+        assert!(body.contains("present_archive_repository(reload, false)"));
+        assert!(body.contains("show_archived_zip"));
+        assert!(!body.contains("archive-close"));
+        assert!(!body.contains(", true"));
+        let button = src
+            .find("pub(crate) fn archive_state_button")
+            .expect("button");
+        let button_end = src[button..]
+            .find("pub(crate) struct PassiveArchiveMark")
+            .expect("passive");
+        let built = &src[button..button + button_end];
+        assert!(built.contains("focusable(true)"));
+        assert!(!built.contains("EventControllerKey"));
+        let picker = include_str!("library_picker.rs");
+        assert!(picker.contains("Archived {name}"));
+        assert!(!picker.contains("Archived {name}."));
+        assert!(picker.contains("set_button_label(Some(\"Show\"))"));
+        assert!(picker.contains("reload.archive_writing.set(true)"));
+        assert!(picker.contains("reload.archive_writing.set(false)"));
+        let auto = include_str!("archive_auto.rs");
+        assert!(auto.contains("reload.archive_writing.set(true)"));
+        assert!(auto.contains("reload.archive_writing.set(false)"));
+    }
+
+    #[gtk::test]
+    fn archive_button_follows_busy_and_keeps_its_slot() {
+        use gtk::prelude::WidgetExt;
+
+        use super::{paint_archive_state_button, ArchiveIconAction, ArchiveIconBusy};
+        use crate::pack::manifest::ArchiveFreshness;
+
+        crate::theme::install_icons();
+        let mark = super::archive_state_button();
+        let path = std::path::Path::new("/projects/demo");
+        paint_archive_state_button(&mark, ArchiveFreshness::OutOfDate, None, Some(path), true);
+        assert!(mark.button.is_sensitive());
+        assert!(mark.button.is_focusable());
+        assert_eq!(mark.action.get(), ArchiveIconAction::Archive);
+        let (min, _, _, _) = mark.button.measure(gtk::Orientation::Horizontal, -1);
+        assert!(min >= super::ARCHIVE_ICON_SLOT_PX, "click target {min}");
+        let (tall, _, _, _) = mark.button.measure(gtk::Orientation::Vertical, -1);
+        assert!(tall >= super::ARCHIVE_ICON_SLOT_PX);
+        paint_archive_state_button(
+            &mark,
+            ArchiveFreshness::OutOfDate,
+            Some(ArchiveIconBusy::Checking),
+            Some(path),
+            true,
+        );
+        assert!(!mark.button.is_sensitive());
+        assert_eq!(mark.button.tooltip_text().as_deref(), Some("Checking…"));
+        paint_archive_state_button(
+            &mark,
+            ArchiveFreshness::OutOfDate,
+            Some(ArchiveIconBusy::Archiving),
+            Some(path),
+            true,
+        );
+        assert!(!mark.button.is_sensitive());
+        assert_eq!(mark.button.tooltip_text().as_deref(), Some("Archiving…"));
+        paint_archive_state_button(&mark, ArchiveFreshness::Current, None, Some(path), true);
+        assert!(mark.button.is_sensitive());
+        assert_eq!(mark.action.get(), ArchiveIconAction::OpenArchives);
+        let (slot_min, _, _, _) = mark.slot.measure(gtk::Orientation::Horizontal, -1);
+        paint_archive_state_button(&mark, ArchiveFreshness::NotArchived, None, None, false);
+        assert!(!mark.button.is_visible());
+        let (hidden_min, _, _, _) = mark.slot.measure(gtk::Orientation::Horizontal, -1);
+        assert!(slot_min >= 24 && hidden_min >= 24);
+        assert_eq!(slot_min, hidden_min);
+    }
+
+    #[gtk::test]
+    fn kind_row_keeps_the_slot_when_nothing_is_on_disk() {
+        use gtk::prelude::WidgetExt;
+
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        card.kind.set_text("On GitHub");
+        assert!(card.kind.hexpands());
+        assert!((card.kind.xalign() - 0.5).abs() < f32::EPSILON);
+        assert!(card.archive.slot.is_visible());
+        assert!(card.archive_spacer.is_visible());
+        let (shown, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
+        card.archive.button.set_visible(false);
+        let (hidden, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
+        assert!(shown >= 24 && hidden >= 24);
+        assert_eq!(shown, hidden);
+        assert!((card.kind.xalign() - 0.5).abs() < f32::EPSILON);
+        card.kind.set_text("");
+        assert!(!card.archive.slot.is_visible());
+        assert!(!card.archive_spacer.is_visible());
+    }
+
+    #[gtk::test]
+    fn selecting_the_current_zip_uses_the_row_name() {
+        use gtk::prelude::WidgetExt;
+
+        let list = gtk::ListBox::new();
+        let row = gtk::ListBoxRow::new();
+        row.set_widget_name("/archives/demo.zip");
+        list.append(&row);
+        let other = gtk::ListBoxRow::new();
+        other.set_widget_name("/archives/other.zip");
+        list.append(&other);
+        super::super::library_picker::select_archive_zip(
+            &list,
+            std::path::Path::new("/archives/demo.zip"),
+        );
+        let selected = list.selected_row().expect("row");
+        assert_eq!(selected.widget_name().as_str(), "/archives/demo.zip");
     }
 }

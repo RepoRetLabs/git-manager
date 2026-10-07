@@ -407,6 +407,8 @@ pub(crate) struct HistoryReload {
     pub(crate) archive_freshness_gen: Rc<Cell<u64>>,
     pub(crate) archive_freshness_inflight: Rc<Cell<bool>>,
     pub(crate) archive_freshness_pending: Rc<Cell<bool>>,
+    /// True only while Archive, Update Archive, or an automatic archive write runs.
+    pub(crate) archive_writing: Rc<Cell<bool>>,
     /// Quit and shutdown clear this and write nothing.
     pub(crate) archive_quit: Arc<AtomicBool>,
     /// Per-repository push debounce deadlines.
@@ -482,8 +484,11 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh_label: gtk::Label,
     /// Header-end button. Visible while `github_sign_in_repair` is set.
     pub(crate) fix_sign_in: gtk::Button,
-    /// Freshness of the selected clone. Hidden until that clone is on disk.
-    pub(crate) freshness: gtk::Label,
+    /// Archive icon of the selected clone. The slot stays when the button hides.
+    pub(crate) freshness: super::archive_freshness::ArchiveStateButton,
+    /// Last resolved freshness for one catalog worktree. Offers read this.
+    pub(crate) stored_freshness:
+        Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
     pub(crate) menu_badge: gtk::Label,
     pub(crate) archive_row: gtk::Button,
     pub(crate) archive_label: gtk::Label,
@@ -513,8 +518,11 @@ pub(crate) struct GitHubHomePane {
     /// **Change icon** and **Icon info**.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_icon_menu: gtk::MenuButton,
-    /// Freshness of the open worktree, under the logo.
-    pub(crate) account_freshness: gtk::Label,
+    /// Archive icon of the open worktree, on the kind row.
+    pub(crate) account_freshness: super::archive_freshness::ArchiveStateButton,
+    /// Last resolved freshness for the open worktree. Offers read this.
+    pub(crate) stored_freshness:
+        Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
     pub(crate) account_menu_badge: gtk::Label,
     pub(crate) account_archive_row: gtk::Button,
     pub(crate) account_archive_label: gtk::Label,

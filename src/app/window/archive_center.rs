@@ -69,8 +69,8 @@ pub(crate) struct ArchiveCenter {
     pub(crate) show_files: gtk::Button,
     pub(crate) delete_zip: gtk::Button,
     pub(crate) heading: adw::WindowTitle,
-    /// Freshness of the matching worktree, when that folder is still on disk.
-    pub(crate) freshness: gtk::Label,
+    /// Passive freshness icon beside the date and size. Not a button.
+    pub(crate) freshness: super::archive_freshness::PassiveArchiveMark,
 }
 
 pub(crate) fn build_archive_center() -> ArchiveCenter {
@@ -110,7 +110,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     let subtitle = gtk::Label::builder()
         .label("")
         .halign(gtk::Align::Center)
-        .hexpand(true)
+        .hexpand(false)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dim-label"])
         .build();
@@ -138,12 +138,16 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     actions.append(&archive_action_row(&restore));
     actions.append(&archive_action_row(&export_zip));
     actions.append(&archive_action_row(&show_files));
-    let freshness = super::archive_freshness::preview_badge();
+    let freshness = super::archive_freshness::passive_archive_mark();
+    let subtitle_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    subtitle_row.set_halign(gtk::Align::Center);
+    subtitle_row.set_hexpand(true);
+    subtitle_row.append(&subtitle);
+    subtitle_row.append(&freshness.root);
     let overflow = archive_overflow_menu(&delete_zip);
     preview.append(&repo_icon_logo_row(&logo_button, &overflow));
     preview.append(&title);
-    preview.append(&subtitle);
-    preview.append(&freshness);
+    preview.append(&subtitle_row);
     preview.append(&about_frame_box(&about));
     preview.append(&stats);
     preview.append(&actions);

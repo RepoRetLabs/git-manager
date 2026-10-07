@@ -871,8 +871,6 @@ pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 =
     GITHUB_CATALOG_SHELL_WIDTH - CATALOG_GUTTER - REPO_CARD_PANEL_WIDTH;
 /// Dialog content width. Side margins of 12 sit outside the 872px shell.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 896;
-/// One caption line under the subtitle. The slot stays allocated.
-const GITHUB_CATALOG_FRESHNESS_HEIGHT: i32 = 18;
 /// Dialog content height. Locked. Repo chrome scrolls inside it and cannot raise it.
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 512;
 /// Adwaita dialog header bar min-height. The shell sits under this bar.
@@ -2023,8 +2021,7 @@ fn build_github_catalog_preview(
     page.set_width_request(REPO_CARD_CONTENT_WIDTH);
     lock_preview_row(&page);
     let freshness = card.archive.clone();
-    freshness.set_visible(true);
-    freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT);
+    super::archive_freshness::connect_archive_state_button(&freshness, reload);
     let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     open_slot.set_hexpand(true);
     open_slot.append(&check_spin);
@@ -2083,6 +2080,7 @@ fn build_github_catalog_preview(
         refresh_label,
         fix_sign_in,
         freshness,
+        stored_freshness: Rc::new(RefCell::new(None)),
         menu_badge: card.overflow.badge,
         archive_row: card.overflow.archive,
         archive_label: card.overflow.archive_label,
@@ -3715,12 +3713,12 @@ fn archive_primary_offer(reload: &HistoryReload, path: &Path) -> Option<String> 
         return None;
     }
     let pane = reload.github_catalog_pane.borrow().clone()?;
-    if !pane.freshness.is_visible() {
-        return None;
-    }
-    crate::pack::manifest::action_labels(reload.archive_state.get())
-        .archive
-        .map(str::to_string)
+    let stored = pane.stored_freshness.borrow();
+    let state = stored
+        .as_ref()
+        .filter(|(have, _)| have == target.as_path())
+        .map(|(_, state)| *state);
+    super::archive_freshness::archive_offer_label(state).map(str::to_string)
 }
 
 fn catalog_push_confirm_matches(reload: &HistoryReload, path: &Path) -> bool {
@@ -4909,6 +4907,7 @@ fn release_archive_hold(
     if crate::library::archive_write::archive_hold_released(end) {
         reload.editor.set_editing_frozen(false);
         reload.export_busy.set(false);
+        reload.archive_writing.set(false);
         sync_repo_chrome(reload);
         super::archive_auto::note_archive_hold_cleared(reload);
     }
@@ -4928,6 +4927,7 @@ fn spawn_archive(
         reload.editor.set_editing_frozen(true);
     }
     reload.export_busy.set(true);
+    reload.archive_writing.set(true);
     sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -4992,9 +4992,15 @@ fn spawn_archive(
                         .file_name()
                         .and_then(|name| name.to_str())
                         .unwrap_or("archive.zip");
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Archived {name}.")));
+                    let toast = adw::Toast::new(&format!("Archived {name}"));
+                    toast.set_button_label(Some("Show"));
+                    let zip_for_show = zip.clone();
+                    toast.connect_button_clicked(clone!(
+                        #[strong]
+                        reload,
+                        move |_| show_archived_zip(&reload, &zip_for_show)
+                    ));
+                    reload.overlay.add_toast(toast);
                     super::archive_freshness::request_archive_freshness(&reload);
                 }
                 release_archive_hold(
@@ -5024,6 +5030,27 @@ fn spawn_archive(
             }
         }
     });
+}
+
+/// Open Archived Repositories and select `zip` when that row is in the list.
+pub(crate) fn show_archived_zip(reload: &HistoryReload, zip: &Path) {
+    present_archived_repositories(reload);
+    if let Some(center) = reload.github_archive_center.borrow().clone() {
+        select_archive_zip(&center.list, zip);
+    }
+}
+
+/// Select the row whose widget name is the zip path. Other rows stay put.
+pub(crate) fn select_archive_zip(list: &gtk::ListBox, zip: &Path) {
+    let wanted = zip.to_string_lossy();
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if row.widget_name().as_str() == wanted.as_ref() {
+            list.select_row(Some(&row));
+            return;
+        }
+        index += 1;
+    }
 }
 
 pub(crate) fn present_archived_repositories(reload: &HistoryReload) {

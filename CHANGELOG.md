@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The repository card keeps archive state on the kind row: a flat icon button, 24px, with the kind label centered. **Not archived** and **Archive outdated** run Archive or Update Archive directly. **Archive current** opens Archived Repositories with that zip selected. The button is dim and inactive while a check or a write is running, and it hides when the repository is only on GitHub. The Archive and Update Archive primary button is unchanged. **Archive & Close** stays in the **⋯** menu. The menu badges stay text. This replaces the separate dim freshness line.
 - Repository Center preview is 300px, the same outer width as the Repository Management sidebar maximum. The list is 548px (`872 − 24 − 300`). The preview page keeps 12px of horizontal padding. The window stays a floating 896×512. Archived Repositories uses that same split.
 - Repository Center list marks are 32px inside the existing 50px row, so the gap around each mark grows and the row stays the same height. Archived Repositories uses that same list size. The shared card emblem, on Repository Center and Repository Management, is 128px. It stays centered and does not span the 300px preview. Ctrl+O repository rows stay 16px.
 - A **Local Repositories** click selects the row and shows the shared card. The repository opens from that card, from the row open button, or with Enter.

@@ -320,10 +320,14 @@ mod tests {
         let theme = gtk::IconTheme::for_display(&display);
         assert!(theme.has_icon("io.github.gitmanager.archive-close-symbolic"));
         assert!(theme.has_icon("package-x-generic-symbolic"));
+        assert!(theme.has_icon("software-update-available-symbolic"));
+        assert!(theme.has_icon("object-select-symbolic"));
         assert!(theme.has_icon("document-send-symbolic"));
         for name in [
             "io.github.gitmanager.archive-close-symbolic",
             "package-x-generic-symbolic",
+            "software-update-available-symbolic",
+            "object-select-symbolic",
             "document-send-symbolic",
         ] {
             let icon = theme.lookup_icon(

@@ -861,6 +861,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archive_freshness_gen: Rc::new(Cell::new(0)),
         archive_freshness_inflight: Rc::new(Cell::new(false)),
         archive_freshness_pending: Rc::new(Cell::new(false)),
+        archive_writing: Rc::new(Cell::new(false)),
         archive_quit: Arc::new(AtomicBool::new(false)),
         archive_push_due: Rc::new(RefCell::new(BTreeMap::new())),
         archive_push_timer: Rc::new(RefCell::new(None)),
@@ -876,6 +877,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
+    archive_freshness::connect_archive_state_button(&reload.github_home.account_freshness, &reload);
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
     glib::timeout_add_local(

@@ -1586,17 +1586,23 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Open from GitHub"));
     let card_src = include_str!("../app/window/repo_card.rs");
     let title_at = card_src.find("root.append(&title)").expect("title");
-    let kind_at = card_src.find("root.append(&kind)").expect("kind");
-    let archive_at = card_src.find("root.append(&archive)").expect("archive");
+    let kind_at = card_src.find("root.append(&kind_row)").expect("kind row");
     let about_at = card_src.find("root.append(about)").expect("about");
     let actions_at = card_src.find("root.append(&actions)").expect("actions");
     assert!(
-        title_at < kind_at
-            && kind_at < archive_at
-            && archive_at < about_at
-            && about_at < actions_at,
-        "shared card order is title, kind, archive, About, actions"
+        title_at < kind_at && kind_at < about_at && about_at < actions_at,
+        "shared card order is title, kind row, About, actions"
     );
+    let between = &card_src[kind_at..about_at];
+    assert!(
+        !between.contains("set_visible"),
+        "nothing between the kind row and About shows or hides"
+    );
+    assert!(card_src.contains("kind_row.append(&archive_spacer)"));
+    assert!(card_src.contains("kind_row.append(&kind)"));
+    assert!(card_src.contains("kind_row.append(&archive.slot)"));
+    assert!(!card_src.contains("root.append(&archive)"));
+    assert!(!card_src.contains("root.append(&kind)"));
     assert!(!card_src.contains("EntryRow"));
     assert!(!card_src.contains("title(\"Name\")"));
     assert!(!card_src.contains("title(\"Owner\")"));

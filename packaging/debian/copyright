@@ -22,6 +22,7 @@ Copyright: GNOME Project
 License: CC-BY-SA-3.0 or LGPL-3
 Comment: Copied from adwaita-icon-theme symbolic SVGs.
  Attribution: GNOME Project, https://www.gnome.org
+ software-update-available-symbolic is the archive-outdated mark.
 
 Files: data/icons/hicolor/scalable/actions/delta-symbolic.svg
  data/icons/hicolor/scalable/actions/io.github.gitmanager.archive-close-symbolic.svg

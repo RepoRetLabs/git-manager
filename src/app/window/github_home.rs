@@ -346,6 +346,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_logo_button,
         account_icon_menu,
         account_freshness,
+        stored_freshness: Rc::new(RefCell::new(None)),
         account_menu_badge: account_overflow.badge,
         account_archive_row: account_overflow.archive,
         account_archive_label: account_overflow.archive_label,
@@ -858,10 +859,11 @@ fn paint_account_title(reload: &HistoryReload) {
 }
 
 fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
-    reload.github_home.repo_kind.set_visible(show);
     let linked = show && github_home_repo(reload).is_some();
     paint_github_account_logo(reload, linked);
     if !show {
+        reload.github_home.repo_kind.set_text("");
+        reload.github_home.repo_kind.set_visible(false);
         return;
     }
     let private = linked && open_repo_is_private(reload);
@@ -869,6 +871,7 @@ fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
         .github_home
         .repo_kind
         .set_text(&github::github_open_repo_designation(linked, private));
+    reload.github_home.repo_kind.set_visible(true);
 }
 
 fn open_repo_is_private(reload: &HistoryReload) -> bool {
