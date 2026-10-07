@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.317.0"
+version: "1.318.0"
 status: current
 audience:
   - ai-agents
@@ -44,7 +44,7 @@ last_updated: "2026-10-07"
 | **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) as contracts/behavior change |
 | **Optional annex** | [docs/plan/repository-center-unify-v1/](./plan/repository-center-unify-v1/) — locked contract in [OOO.md](./plan/repository-center-unify-v1/OOO.md) |
 | **Smoke / gates** | Per-slice user-visible success checks in annex OOO; no Phase 7 / unnamed BUG backlog |
-| **Next** | **U4** active — publish dialog; update board + SHA on ship |
+| **Next** | **U5** active — icon density; wait for the U5 prompt |
 
 ### Phases
 
@@ -53,16 +53,17 @@ last_updated: "2026-10-07"
 | U1 | Shell + rename + size — Repository Center naming, always-on Center, fixed 896×512, shell sketch | `done` | 8c1a48c | Naming + always-on Center; fixed 896×512; shell 588/24/260; H Never on preview |
 | U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `done` | ca9168c | Shared card; H Never; no Name/Owner/Private on the card |
 | U3 | Catalog rebuild — Open now → On GitHub → Local → Archives footer; no duplicates | `done` | 610a8d1 | One left scroll; membership; U1 size and U2 card kept |
-| U4 | Publish dialog — Create & Push + Push Commit morph; License None+SPDX; license_template + LICENSE file | `active` | — | After U3 |
-| U5 | Icon density — larger list/preview icons; row metrics unchanged | `open` | — | After U4; program complete after ship |
+| U4 | Publish dialog — Create & Push + Push Commit morph; License None+SPDX; license_template + LICENSE file | `done` | a08ccba | Shared dialog; org-aware Owner; LICENSE before push; fields stay off the card |
+| U5 | Icon density — larger list/preview icons; row metrics unchanged | `active` | — | After U4; program complete after ship |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-07 **U3 shipped.** Repository Center catalog is one left scroll: Open now, On GitHub, Local Repositories, Archives footer. `610a8d1`. U3 → `done`. U4 → `active`.
-- 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `ca9168c`. U2 → `done`. U3 → `active`.
+- 2026-10-07 **U4 shipped.** Create & Push and the Push morph share one dialog: Name, Owner, About, Private, License. `a08ccba`. U4 → `done`. U5 → `active`.
+- 2026-10-07 **U3 shipped.** Repository Center catalog is one left scroll: Open now, On GitHub, Local Repositories, Archives footer. `610a8d1`. U3 → `done`. U4 followed.
+- 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `ca9168c`. U2 → `done`. U3 followed.
 - 2026-10-07 Workboard Commit column aligned to tip `8c1a48c` (U1 amend tip).
 - 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 followed.
-- 2026-10-06 Shaine signed off locked contract. U1 → `active`. Coder prompts reference annex OOO + this board.
+- 2026-10-06 Shaine signed off locked contract. Coder prompts reference annex OOO + this board.
 - 2026-10-06 Registered **repository-center-unify-v1**. Locked contract in annex [OOO.md](./plan/repository-center-unify-v1/OOO.md). U1 `blocked` awaiting Shaine sign-off. Base HEAD ~231527d.
 - 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
 - 2026-10-06 **B12 clone and archive.** An uncloned catalog row can **Clone & Archive**. The temp folder is removed after the zip verifies. `5a5d1a1`.
@@ -72,8 +73,6 @@ last_updated: "2026-10-07"
 - 2026-10-06 **B8 close gate.** Close Repository and Archive & Close require a committed tree. Update Archive rewrites and stays open. Unpushed commits are a toast. `157771c`.
 - 2026-10-06 **B7 manifest and freshness.** Every archive zip stores `.git-mgr/archive.json`. Badges show Not archived, Current, or Out of date. Labels switch to Close Repository or Update Archive. `e7eeb21`.
 - 2026-10-05 **B6.1 / B6.2.** Editor lock, icon theme, and release-safe icon paths. `b0c57a2`, `19e6c93`.
-- 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes. `6ec06fa` (docs `3d9195d`).
-- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. `ed53270`.
 
 ## Deferred
 
