@@ -53,7 +53,7 @@ pub const REPO_ICON_LIBRARY_PX: u32 = 16;
 /// Repository Center list raster (square). The row header stays 50px.
 pub const REPO_ICON_CATALOG_LIST_PX: u32 = 32;
 
-/// Shared-card emblem raster (square). Wider than the list mark, short of the 260px preview.
+/// Shared-card emblem raster (square). Wider than the list mark, short of the 300px preview.
 pub const REPO_ICON_CATALOG_PX: u32 = 128;
 
 const _: () = assert!(REPO_ICON_MAX_BYTES == LOCAL_ABOUT_MAX_BYTES);

@@ -15,7 +15,8 @@ use crate::pane::{self};
 use crate::workdir;
 
 pub(crate) const SIDEBAR_MIN: f64 = 240.0;
-pub(crate) const SIDEBAR_MAX: f64 = 300.0;
+/// Same outer width as the Center preview (`REPO_CARD_PANEL_WIDTH`).
+pub(crate) const SIDEBAR_MAX: f64 = super::library_picker::REPO_CARD_PANEL_WIDTH as f64;
 pub(crate) const SIDEBAR_FRACTION: f64 = 0.27;
 pub(crate) const SIDEBAR_ROW_PX: i32 = 36;
 pub(crate) const SIDEBAR_PAGE_FALLBACK: i32 = 8;

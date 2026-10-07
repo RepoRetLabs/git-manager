@@ -1701,7 +1701,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("max_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));
-    assert!(WINDOW.contains("NaturalWrapMode::None"));
+    assert!(WINDOW.contains("NaturalWrapMode::Word"));
     assert!(WINDOW.contains("account_scroll"));
     assert!(!WINDOW.contains("about_box.set_width_request(280)"));
     assert!(WINDOW.contains("github_cover_stack"));

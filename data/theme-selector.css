@@ -155,7 +155,9 @@ scrolledwindow.github-account-scroll {
   min-width: 0;
 }
 
-box.repo-card {
+box.repo-card,
+box.repo-card button,
+box.repo-card label {
   min-width: 0;
 }
 
@@ -275,7 +277,7 @@ progressbar.change-github-push-progress {
 }
 
 scrolledwindow.change-github-about-edit-scroll {
-  min-width: 280px;
+  min-width: 0;
   min-height: 160px;
 }
 

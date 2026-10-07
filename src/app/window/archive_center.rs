@@ -513,8 +513,8 @@ mod tests {
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
-        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 260);
-        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 588);
+        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 300);
+        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 548);
         assert!(body.contains("catalog_preview_port"));
         assert!(body.contains("catalog_list_port"));
         assert!(body.contains("preview.set_hexpand(false)"));

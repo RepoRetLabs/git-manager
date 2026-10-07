@@ -40,7 +40,7 @@ pub(crate) const CATALOG_LIST_ICON_PX: i32 = 32;
 /// Space left above and below a Center list mark inside that header.
 pub(crate) const CATALOG_LIST_ICON_BUFFER_PX: i32 =
     (CATALOG_ROW_HEADER_MIN_PX - CATALOG_LIST_ICON_PX) / 2;
-/// Flat ⋯ on each side of the shared-card emblem. The emblem plus both flanks stay inside 260px.
+/// Flat ⋯ on each side of the shared-card emblem. The emblem plus both flanks stay inside the preview content.
 const REPO_EMBLEM_FLANK_PX: i32 = 36;
 
 const _: () = assert!(CATALOG_LIST_ICON_PX == 32);
@@ -52,7 +52,13 @@ const _: () =
     assert!(CATALOG_LIST_ICON_PX == crate::worktree::data::REPO_ICON_CATALOG_LIST_PX as i32);
 const _: () = assert!(
     (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
-        < GITHUB_CATALOG_PREVIEW_WIDTH
+        < REPO_CARD_CONTENT_WIDTH
+);
+const _: () = assert!(GITHUB_CATALOG_DIALOG_WIDTH == 548);
+const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 276);
+const _: () = assert!(
+    (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
+        < 240 - REPO_CARD_PADDING * 2
 );
 
 pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
@@ -848,13 +854,21 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-/// Catalog list column. Fixed. It does not grow when the dialog is wider.
-pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 588;
-/// Details column. Fixed at 260. Surplus width stays empty padding.
-pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 260;
-/// List, the 24px gutter, and the preview. Side margins of 12 sit outside this.
-pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
-    GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH;
+/// Repository Management sidebar maximum and Center preview outer width.
+pub(crate) const REPO_CARD_PANEL_WIDTH: i32 = 300;
+/// Horizontal inner padding of the Center preview page. Matches `box.github-account-page`.
+pub(crate) const REPO_CARD_PADDING: i32 = 12;
+/// Gap between the catalog list and the preview.
+pub(crate) const CATALOG_GUTTER: i32 = 24;
+/// Preview content after that horizontal padding.
+pub(crate) const REPO_CARD_CONTENT_WIDTH: i32 = REPO_CARD_PANEL_WIDTH - REPO_CARD_PADDING * 2;
+/// List, the gutter, and the preview. Side margins of 12 sit outside this.
+pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 = 872;
+/// Details column. Same outer width as the Repository Management panel.
+pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = REPO_CARD_PANEL_WIDTH;
+/// Catalog list column. `872 − gutter − panel`. It does not grow when the dialog is wider.
+pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 =
+    GITHUB_CATALOG_SHELL_WIDTH - CATALOG_GUTTER - REPO_CARD_PANEL_WIDTH;
 /// Dialog content width. Side margins of 12 sit outside the 872px shell.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 896;
 /// One caption line under the subtitle. The slot stays allocated.
@@ -1063,13 +1077,13 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
 
 /// List column, a 24px gutter with the vertical rule, then the preview.
 ///
-/// The row is 872px (`588 + 24 + 260`) and does not grow.
+/// The row is 872px (`548 + 24 + 300`) and does not grow.
 pub(crate) fn catalog_split_row(
     list: &impl IsA<gtk::Widget>,
     preview: &impl IsA<gtk::Widget>,
 ) -> gtk::Box {
     let gutter = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    gutter.set_width_request(24);
+    gutter.set_width_request(CATALOG_GUTTER);
     gutter.set_hexpand(false);
     gutter.set_halign(gtk::Align::Center);
     let rule = gtk::Separator::new(gtk::Orientation::Vertical);
@@ -1089,7 +1103,7 @@ pub(crate) fn catalog_split_row(
 
 /// List column scroll shared by Repository Center and Archived Repositories.
 ///
-/// The bar takes layout space inside the 588px column. `Automatic` vertical
+/// The bar takes layout space inside the list column. `Automatic` vertical
 /// policy does not add that bar to the minimum width, so the dialog stays 896.
 pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
@@ -1111,7 +1125,7 @@ pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledW
 /// Preview column that scrolls vertically instead of raising the dialog.
 ///
 /// Horizontal policy is `Never`. A wide child cannot open a bar that escapes
-/// this column. `lock_preview_row` keeps that child's minimum inside 260px.
+/// this column. `lock_preview_row` keeps that child's minimum inside the preview content.
 pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(page)
@@ -1153,7 +1167,7 @@ fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
 /// Present, Archives, select, and every catalog paint call this. Fullscreen
 /// on the main window calls it too. AdwDialog still grows when a child's
 /// minimum exceeds `content_width`, so the paints also keep that minimum
-/// inside the 260px preview.
+/// inside the 300px preview.
 pub(crate) fn apply_github_catalog_dialog_size(dialog: &adw::Dialog) {
     dialog.set_content_width(GITHUB_CATALOG_SPLIT_WIDTH);
     dialog.set_content_height(GITHUB_CATALOG_DIALOG_HEIGHT);
@@ -1177,16 +1191,20 @@ impl Drop for CatalogSizeHold<'_> {
     }
 }
 
-/// Name, Owner, and Private must not report a minimum wider than the preview.
+/// Name, Owner, and Private must not report a minimum wider than the preview content.
+///
+/// Horizontal margins are the page padding. Together with the content width they fill the 300px column.
 fn lock_preview_row(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.upcast_ref::<gtk::Widget>();
     widget.set_hexpand(false);
     widget.set_halign(gtk::Align::Fill);
-    widget.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
+    widget.set_margin_start(REPO_CARD_PADDING);
+    widget.set_margin_end(REPO_CARD_PADDING);
+    widget.set_width_request(REPO_CARD_CONTENT_WIDTH);
 }
 
-/// Long mode labels ellipsize inside the 260px column instead of widening it.
-fn preview_button_may_ellipsize(button: &gtk::Button) {
+/// Long mode labels ellipsize inside the preview instead of widening it.
+pub(crate) fn preview_button_may_ellipsize(button: &gtk::Button) {
     let Some(label) = button
         .child()
         .and_then(|child| child.downcast::<gtk::Label>().ok())
@@ -1999,8 +2017,10 @@ fn build_github_catalog_preview(
     page.set_hexpand(false);
     page.set_vexpand(true);
     page.set_halign(gtk::Align::Fill);
-    page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
-    page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
+    page.set_margin_start(REPO_CARD_PADDING);
+    page.set_margin_end(REPO_CARD_PADDING);
+    page.set_size_request(REPO_CARD_CONTENT_WIDTH, -1);
+    page.set_width_request(REPO_CARD_CONTENT_WIDTH);
     lock_preview_row(&page);
     let freshness = card.archive.clone();
     freshness.set_visible(true);

@@ -59,13 +59,19 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         GITHUB_CATALOG_SHELL_HEIGHT
     );
     assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 442);
-    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 588);
-    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 260);
+    assert_eq!(REPO_CARD_PANEL_WIDTH, 300);
+    assert_eq!(REPO_CARD_PADDING, 12);
+    assert_eq!(CATALOG_GUTTER, 24);
+    assert_eq!(REPO_CARD_CONTENT_WIDTH, 276);
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 548);
+    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, REPO_CARD_PANEL_WIDTH);
     assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 872);
     assert_eq!(
-        GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH,
-        GITHUB_CATALOG_SHELL_WIDTH
+        GITHUB_CATALOG_SHELL_WIDTH - CATALOG_GUTTER - REPO_CARD_PANEL_WIDTH,
+        GITHUB_CATALOG_DIALOG_WIDTH
     );
+    assert_eq!(SIDEBAR_MAX, f64::from(REPO_CARD_PANEL_WIDTH));
+    assert_eq!(SIDEBAR_MIN as i32 - REPO_CARD_PADDING * 2, 216);
     let picker = include_str!("library_picker.rs");
     let archives_src = include_str!("archive_center.rs");
     let archives = &archives_src[..archives_src.find("mod tests").expect("archive tests")];
@@ -181,7 +187,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         .expect("present after split");
     let split_body = &picker[split..split + split_end];
     assert!(
-        split_body.contains("gutter.set_width_request(24)"),
+        split_body.contains("gutter.set_width_request(CATALOG_GUTTER)"),
         "the mid gutter is 24px"
     );
     assert!(split_body.contains("gtk::Orientation::Horizontal, 0"));
@@ -195,9 +201,11 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     let built_body = &picker[built..built + built_end];
     assert!(
         built_body.contains("page.set_hexpand(false)"),
-        "Repository Center details stay 260px"
+        "Repository Center details stay 300px"
     );
-    assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
+    assert!(built_body.contains("set_width_request(REPO_CARD_CONTENT_WIDTH)"));
+    assert!(built_body.contains("set_margin_start(REPO_CARD_PADDING)"));
+    assert!(built_body.contains("set_margin_end(REPO_CARD_PADDING)"));
     assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
     assert!(built_body.contains("freshness.set_visible(true)"));
     assert!(
@@ -1948,7 +1956,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("upsert_github_catalog_about_cache"));
     assert!(WINDOW.contains("Loading About"));
     assert!(WINDOW.contains("EllipsizeMode::End"));
-    assert!(WINDOW.contains("natural_wrap_mode(gtk::NaturalWrapMode::None)"));
+    assert!(WINDOW.contains("natural_wrap_mode(gtk::NaturalWrapMode::Word)"));
     assert!(PICKER.contains("build_github_about_editor()"));
     assert!(PICKER.contains("fn toggle_catalog_about_edit"));
     assert!(PICKER.contains("fn save_catalog_about"));

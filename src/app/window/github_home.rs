@@ -119,6 +119,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
+    preview_button_may_ellipsize(&publish_push);
     // The spinner sits on the button. It does not take a column, so Pull,
     // Push N Commits, and Checking for updates stay one width.
     let check_spin = gtk::Spinner::builder()
@@ -160,6 +161,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
+    preview_button_may_ellipsize(&open_from_github);
     let about_editor = build_github_about_editor();
     apply_github_about_frame_height(&about_editor, github_about_tab_frame_px());
     let about_edit = about_editor.button.clone();
@@ -188,6 +190,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     cover_sign_in.update_property(&[gtk::accessible::Property::Label(
         github::AccountChrome::SIGN_IN_LABEL,
     )]);
+    preview_button_may_ellipsize(&cover_sign_in);
     let account_actions = card.actions.clone();
     let account_logo = card.logo.clone();
     let account_logo_button = card.logo_button.clone();
@@ -200,7 +203,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .hexpand(true)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .natural_wrap_mode(gtk::NaturalWrapMode::Word)
         .justify(gtk::Justification::Center)
         .xalign(0.5)
         .visible(false)
