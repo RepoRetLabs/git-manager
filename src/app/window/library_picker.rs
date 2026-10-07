@@ -35,15 +35,17 @@ pub(crate) const LIBRARY_PREFIX_ICON_PX: i32 = 16;
 
 /// Adwaita `AdwActionRow` `box.header` min-height. Center rows do not raise it.
 pub(crate) const CATALOG_ROW_HEADER_MIN_PX: i32 = 50;
+/// Center list mark. Smaller than the header so the gap around it can grow.
+pub(crate) const CATALOG_LIST_ICON_PX: i32 = 32;
 /// Space left above and below a Center list mark inside that header.
-pub(crate) const CATALOG_LIST_ICON_BUFFER_PX: i32 = 5;
-/// Center list mark. Fills the existing row with [`CATALOG_LIST_ICON_BUFFER_PX`] on each side.
-pub(crate) const CATALOG_LIST_ICON_PX: i32 =
-    CATALOG_ROW_HEADER_MIN_PX - CATALOG_LIST_ICON_BUFFER_PX * 2;
+pub(crate) const CATALOG_LIST_ICON_BUFFER_PX: i32 =
+    (CATALOG_ROW_HEADER_MIN_PX - CATALOG_LIST_ICON_PX) / 2;
 /// Flat ⋯ on each side of the shared-card emblem. The emblem plus both flanks stay inside 260px.
 const REPO_EMBLEM_FLANK_PX: i32 = 36;
 
+const _: () = assert!(CATALOG_LIST_ICON_PX == 32);
 const _: () = assert!(CATALOG_LIST_ICON_PX > LIBRARY_PREFIX_ICON_PX);
+const _: () = assert!(CATALOG_LIST_ICON_BUFFER_PX > 5);
 const _: () =
     assert!(CATALOG_LIST_ICON_PX + CATALOG_LIST_ICON_BUFFER_PX * 2 == CATALOG_ROW_HEADER_MIN_PX);
 const _: () =
@@ -59,7 +61,7 @@ pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
-/// Repository Center list mark. Larger than the Ctrl+O prefix. The row header stays 50px.
+/// Repository Center list mark. Larger than the Ctrl+O prefix. The 50px row header stays.
 pub(crate) fn catalog_list_icon(image: gtk::Image) -> gtk::Image {
     image.set_pixel_size(CATALOG_LIST_ICON_PX);
     image.set_valign(gtk::Align::Center);
@@ -1499,16 +1501,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             activate_github_catalog_primary(&reload, action.title().as_str());
         }
     ));
-    local_list.connect_row_activated(clone!(
-        #[strong]
-        reload,
-        move |_, row| {
-            let Some(path) = catalog_row_path(row) else {
-                return;
-            };
-            open_catalog_worktree(&reload, &path);
-        }
-    ));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -2436,7 +2428,7 @@ fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) 
     let row = adw::ActionRow::builder()
         .title(recents::basename_label(path))
         .subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
-        .activatable(!create_push)
+        .activatable(false)
         .css_classes(["library-github-local"])
         .build();
     row.set_widget_name(&path.to_string_lossy());

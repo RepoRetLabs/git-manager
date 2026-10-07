@@ -10,7 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Repository Center list marks are 40px and leave a small gap inside the existing row, so the row does not grow. Archived Repositories uses that same list size. The shared card emblem, on Repository Center and Repository Management, is 128px. It stays centered and does not span the 260px preview. Ctrl+O repository rows stay 16px.
+- Repository Center list marks are 32px inside the existing 50px row, so the gap around each mark grows and the row stays the same height. Archived Repositories uses that same list size. The shared card emblem, on Repository Center and Repository Management, is 128px. It stays centered and does not span the 260px preview. Ctrl+O repository rows stay 16px.
+- A **Local Repositories** click selects the row and shows the shared card. The repository opens from that card, from the row open button, or with Enter.
 
 #### Added
 

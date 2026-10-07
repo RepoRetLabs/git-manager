@@ -2034,6 +2034,14 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         local_body.contains("catalog_list_icon"),
         "Open now and Local rows use the larger list mark"
     );
+    assert!(
+        local_body.contains(".activatable(false)"),
+        "Open now and Local rows select without opening"
+    );
+    assert!(
+        !PICKER.contains("local_list.connect_row_activated"),
+        "a Local row click must not open the repository"
+    );
     assert!(catalog_row_body.contains("local_path.as_ref()"));
     assert!(PICKER.contains("fn refresh_catalog_list_icons"));
     assert!(PICKER.contains("catalog_local_mark"));
@@ -2308,7 +2316,16 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CSS.contains("min-height: 34px"));
     assert!(CSS.contains("button.library-github-catalog image"));
     assert!(CSS.contains("image.library-github-mark"));
-    assert!(CSS.contains("-gtk-icon-size: 40px"));
+    let list_mark = CSS
+        .find("image.library-github-catalog-mark,")
+        .expect("catalog list mark");
+    let list_mark_block = &CSS[list_mark..];
+    let list_mark_end = list_mark_block.find('}').expect("list mark close");
+    let list_mark_body = &list_mark_block[..list_mark_end];
+    assert!(list_mark_body.contains("library-github-local-mark"));
+    assert!(list_mark_body.contains("library-archive-mark"));
+    assert!(list_mark_body.contains("-gtk-icon-size: 32px"));
+    assert!(!list_mark_body.contains("40px"));
     assert!(CSS.contains("color: @theme_fg_color"));
     assert!(WINDOW.contains("library::cache::library_github_needs_sync"));
     assert!(WINDOW.contains("fn sync_library_github_heading_pulse"));

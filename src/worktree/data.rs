@@ -51,7 +51,7 @@ pub const REPO_ICON_MAX_BYTES: u64 = LOCAL_ABOUT_MAX_BYTES;
 pub const REPO_ICON_LIBRARY_PX: u32 = 16;
 
 /// Repository Center list raster (square). The row header stays 50px.
-pub const REPO_ICON_CATALOG_LIST_PX: u32 = 40;
+pub const REPO_ICON_CATALOG_LIST_PX: u32 = 32;
 
 /// Shared-card emblem raster (square). Wider than the list mark, short of the 260px preview.
 pub const REPO_ICON_CATALOG_PX: u32 = 128;

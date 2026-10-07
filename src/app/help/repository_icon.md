@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
 description: Template for .git-mgr/data/README.md. Icon info fills the repository name, folder, icon path, and GitHub slug.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - users
@@ -10,7 +10,7 @@ doc_type: other
 related:
   - ./README.md
   - ../../../docs/project_build/git-mgr-dir.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-07"
 ---
 
 # Repository icon
@@ -61,5 +61,5 @@ Before drawing, answer in one short line: what single silhouette means {{REPO_PU
 Then write only that SVG to .git-mgr/data/icon.svg (create dirs if needed; touch no other files):
 plain <svg viewBox="0 0 64 64"> — no xmlns or URL attributes, no external refs.
 Transparent canvas; mid-light fill-first shapes (not a near-black mass) plus one accent if needed so planes stay distinct (value steps or a thin light cut if they overlap).
-No plate, outer border, edge halo, or text. Clear at 16px, 40px, and 128px (resvg). Under 64 KiB.
+No plate, outer border, edge halo, or text. Clear at 16px, 32px, and 128px (resvg). Under 64 KiB.
 ````
