@@ -180,7 +180,9 @@ fn repo_icon_rgba_is_fixed_square_and_denies_external() {
         vec![0u8; usize::try_from(crate::preview::media::REPO_ICON_BYTES_MAX).unwrap() + 1];
     assert!(super::rgba_from_svg_icon(&oversize, 16).is_none());
     assert!(super::rgba_from_svg_icon(local, 0).is_none());
-    assert!(super::rgba_from_svg_icon(local, 65).is_none());
+    assert!(
+        super::rgba_from_svg_icon(local, crate::preview::media::REPO_ICON_EDGE_MAX + 1).is_none()
+    );
     const PAINT: &str = include_str!("paint.rs");
     assert!(PAINT.contains("fn rgba_from_svg_icon"));
     assert!(PAINT.contains("svg_external_denied"));

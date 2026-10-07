@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::library_picker::{
-    catalog_list_port, catalog_preview_port, catalog_split_row, library_prefix_icon,
+    catalog_list_icon, catalog_list_port, catalog_preview_port, catalog_split_row,
     repo_icon_logo_button, repo_icon_logo_row, GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
     GITHUB_CATALOG_DIALOG_WIDTH, GITHUB_CATALOG_PREVIEW_WIDTH,
 };
@@ -409,7 +409,8 @@ pub(crate) fn fill_archive_list(center: &ArchiveCenter, projects: Option<&Path>)
             .title_lines(1)
             .activatable(true)
             .build();
-        let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+        let icon = catalog_list_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+        icon.add_css_class("library-archive-mark");
         row.add_prefix(&icon);
         if let Some(stem) = zip.file_stem() {
             if library::is_worktree_dir(&projects.join(stem)) {

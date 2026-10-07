@@ -30,7 +30,7 @@ pub(crate) struct RepoCard {
 /// One card. `about` is the About block (`build_github_about_editor` root).
 pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    logo.set_pixel_size(64);
+    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);

@@ -210,7 +210,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     let login_done = login.clone();
     let access_token = access_token.to_string();
     let logo = gtk::Image::from_icon_name("github-symbolic");
-    logo.set_pixel_size(64);
+    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
     let status = gtk::Label::builder()

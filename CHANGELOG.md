@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Changed
+
+- Repository Center list marks are 40px and leave a small gap inside the existing row, so the row does not grow. Archived Repositories uses that same list size. The shared card emblem, on Repository Center and Repository Management, is 128px. It stays centered and does not span the 260px preview. Ctrl+O repository rows stay 16px.
+
 #### Added
 
 - **Create & Push** on the repository card, and **Push** when that button will create the GitHub repository, open one dialog. The fields are **Name**, **Owner** (the signed-in account or an organization that account belongs to), **About**, **Private**, and **License** (**None**, or a GitHub license with its SPDX id). The name starts as the folder name. **Private** starts on. A chosen license is sent as GitHub's license template, and `LICENSE` is written in the worktree before the upload. Name, Owner, and Private stay off the card.

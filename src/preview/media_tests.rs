@@ -185,7 +185,7 @@ fn repo_icon_fit_is_a_capped_square() {
     assert_eq!(svg_icon_fit(8.0, 8.0, 16), Some((16, 16, 2.0)));
     assert_eq!(svg_icon_fit(32.0, 8.0, 16), Some((16, 4, 0.5)));
     assert!(svg_icon_fit(0.0, 8.0, 16).is_none());
-    assert!(svg_icon_fit(8.0, 8.0, 128).is_none());
+    assert!(svg_icon_fit(8.0, 8.0, REPO_ICON_EDGE_MAX + 1).is_none());
 }
 
 #[test]

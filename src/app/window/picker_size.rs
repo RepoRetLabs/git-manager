@@ -2018,6 +2018,22 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         catalog_row_body.contains("paint_bound_list_icon"),
         "a cloned catalog row paints icon.svg on the prefix"
     );
+    assert!(
+        catalog_row_body.contains("catalog_list_icon"),
+        "catalog rows use the larger list mark, not the 16px Ctrl+O prefix"
+    );
+    assert!(
+        !catalog_row_body.contains("library_prefix_icon"),
+        "catalog rows must not use the Ctrl+O prefix size"
+    );
+    let local_row = PICKER
+        .find("fn catalog_unlinked_row")
+        .expect("unlinked row");
+    let local_body = &PICKER[local_row..local_row + 700];
+    assert!(
+        local_body.contains("catalog_list_icon"),
+        "Open now and Local rows use the larger list mark"
+    );
     assert!(catalog_row_body.contains("local_path.as_ref()"));
     assert!(PICKER.contains("fn refresh_catalog_list_icons"));
     assert!(PICKER.contains("catalog_local_mark"));
@@ -2292,6 +2308,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CSS.contains("min-height: 34px"));
     assert!(CSS.contains("button.library-github-catalog image"));
     assert!(CSS.contains("image.library-github-mark"));
+    assert!(CSS.contains("-gtk-icon-size: 40px"));
     assert!(CSS.contains("color: @theme_fg_color"));
     assert!(WINDOW.contains("library::cache::library_github_needs_sync"));
     assert!(WINDOW.contains("fn sync_library_github_heading_pulse"));

@@ -18,7 +18,8 @@ pub const SVG_RASTER_LONG_EDGE_MAX: u32 = 4096;
 /// Repository icon file cap. Same 64 KiB order as about.json, not [`IMAGE_BYTES_MAX`].
 pub const REPO_ICON_BYTES_MAX: u64 = 64 * 1024;
 /// Repository icon raster is a square at most this many pixels.
-pub const REPO_ICON_EDGE_MAX: u32 = 64;
+/// Matches the shared-card emblem. List rasters stay at or under this edge.
+pub const REPO_ICON_EDGE_MAX: u32 = 128;
 
 const _: () = assert!(REPO_ICON_BYTES_MAX < IMAGE_BYTES_MAX);
 const _: () = assert!(REPO_ICON_BYTES_MAX == 64 * 1024);

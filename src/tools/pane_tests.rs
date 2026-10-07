@@ -1569,7 +1569,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains(".set_icon_name(Some(icon))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
-    assert!(WINDOW.contains("logo.set_pixel_size(64)"));
+    assert!(WINDOW.contains("set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32)"));
     assert!(WINDOW.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
     assert!(!WINDOW.contains("github_account_mark"));
     assert!(!WINDOW.contains("fn paint_github_mark_unpublished"));
@@ -1724,7 +1724,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_get_repo_about_is_allowed"));
     assert!(WINDOW.contains("GithubNetworkReason::UserConfirm"));
     assert!(!WINDOW.contains("css_classes([\"change-github-about-view\"])"));
-    assert!(CSS.contains("-gtk-icon-size: 64px"));
+    assert!(CSS.contains(&format!(
+        "-gtk-icon-size: {}px",
+        crate::worktree::data::REPO_ICON_CATALOG_PX
+    )));
     assert!(CSS.contains("box.github-account-page"));
     assert!(CSS.contains("scrolledwindow.github-account-scroll"));
     assert!(CSS.contains("stack.github-account-cover"));

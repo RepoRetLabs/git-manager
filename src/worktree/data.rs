@@ -50,11 +50,17 @@ pub const REPO_ICON_MAX_BYTES: u64 = LOCAL_ABOUT_MAX_BYTES;
 /// Ctrl+O library prefix raster (square).
 pub const REPO_ICON_LIBRARY_PX: u32 = 16;
 
-/// GitHub Center catalog logo raster (square).
-pub const REPO_ICON_CATALOG_PX: u32 = 64;
+/// Repository Center list raster (square). The row header stays 50px.
+pub const REPO_ICON_CATALOG_LIST_PX: u32 = 40;
+
+/// Shared-card emblem raster (square). Wider than the list mark, short of the 260px preview.
+pub const REPO_ICON_CATALOG_PX: u32 = 128;
 
 const _: () = assert!(REPO_ICON_MAX_BYTES == LOCAL_ABOUT_MAX_BYTES);
 const _: () = assert!(REPO_ICON_MAX_BYTES == crate::preview::media::REPO_ICON_BYTES_MAX);
+const _: () = assert!(REPO_ICON_LIBRARY_PX < REPO_ICON_CATALOG_LIST_PX);
+const _: () = assert!(REPO_ICON_CATALOG_LIST_PX < REPO_ICON_CATALOG_PX);
+const _: () = assert!(REPO_ICON_CATALOG_PX == crate::preview::media::REPO_ICON_EDGE_MAX);
 
 /// Demultiplied `R8G8B8A8` at a fixed square edge.
 #[derive(Clone, Debug, PartialEq, Eq)]

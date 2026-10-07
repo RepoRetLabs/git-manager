@@ -171,9 +171,16 @@ button.github-session-invalid-toast {
 
 image.change-github-account-logo {
   color: @theme_fg_color;
-  -gtk-icon-size: 64px;
-  min-width: 64px;
-  min-height: 64px;
+  -gtk-icon-size: 128px;
+  min-width: 128px;
+  min-height: 128px;
+}
+
+/* Center list marks fill the 50px ActionRow header. They do not raise the row. */
+image.library-github-catalog-mark,
+image.library-github-local-mark,
+image.library-archive-mark {
+  -gtk-icon-size: 40px;
 }
 
 button.repo-icon-logo {

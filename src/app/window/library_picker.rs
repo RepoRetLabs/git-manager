@@ -33,8 +33,35 @@ use super::session::{GithubCatalogPane, HistoryReload};
 /// this as a direct prefix; the worktree app icon sits in a box.
 pub(crate) const LIBRARY_PREFIX_ICON_PX: i32 = 16;
 
+/// Adwaita `AdwActionRow` `box.header` min-height. Center rows do not raise it.
+pub(crate) const CATALOG_ROW_HEADER_MIN_PX: i32 = 50;
+/// Space left above and below a Center list mark inside that header.
+pub(crate) const CATALOG_LIST_ICON_BUFFER_PX: i32 = 5;
+/// Center list mark. Fills the existing row with [`CATALOG_LIST_ICON_BUFFER_PX`] on each side.
+pub(crate) const CATALOG_LIST_ICON_PX: i32 =
+    CATALOG_ROW_HEADER_MIN_PX - CATALOG_LIST_ICON_BUFFER_PX * 2;
+/// Flat ⋯ on each side of the shared-card emblem. The emblem plus both flanks stay inside 260px.
+const REPO_EMBLEM_FLANK_PX: i32 = 36;
+
+const _: () = assert!(CATALOG_LIST_ICON_PX > LIBRARY_PREFIX_ICON_PX);
+const _: () =
+    assert!(CATALOG_LIST_ICON_PX + CATALOG_LIST_ICON_BUFFER_PX * 2 == CATALOG_ROW_HEADER_MIN_PX);
+const _: () =
+    assert!(CATALOG_LIST_ICON_PX == crate::worktree::data::REPO_ICON_CATALOG_LIST_PX as i32);
+const _: () = assert!(
+    (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
+        < GITHUB_CATALOG_PREVIEW_WIDTH
+);
+
 pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image.set_pixel_size(LIBRARY_PREFIX_ICON_PX);
+    image.set_valign(gtk::Align::Center);
+    image
+}
+
+/// Repository Center list mark. Larger than the Ctrl+O prefix. The row header stays 50px.
+pub(crate) fn catalog_list_icon(image: gtk::Image) -> gtk::Image {
+    image.set_pixel_size(CATALOG_LIST_ICON_PX);
     image.set_valign(gtk::Align::Center);
     image
 }
@@ -105,10 +132,18 @@ fn bound_repo_icon_workdir(icon: &gtk::Image) -> Option<PathBuf> {
     Some(unsafe { ptr.as_ref() }.clone())
 }
 
+/// Raster edge for a list image. Uses that image's pixel size when it is allowed.
+fn list_icon_raster_edge(icon: &gtk::Image) -> u32 {
+    u32::try_from(icon.pixel_size())
+        .ok()
+        .filter(|edge| crate::preview::media::repo_icon_edge_allowed(*edge))
+        .unwrap_or(crate::worktree::data::REPO_ICON_LIBRARY_PX)
+}
+
 /// List-size `icon.svg` for a cloned worktree. `fallback` stays when the file is missing or invalid.
 fn paint_bound_list_icon(icon: &gtk::Image, workdir: &Path, fallback: &str) {
     bind_library_repo_icon(icon, workdir);
-    if !paint_repo_icon(icon, workdir, crate::worktree::data::REPO_ICON_LIBRARY_PX) {
+    if !paint_repo_icon(icon, workdir, list_icon_raster_edge(icon)) {
         icon.set_icon_name(Some(fallback));
     }
 }
@@ -2405,7 +2440,7 @@ fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) 
         .css_classes(["library-github-local"])
         .build();
     row.set_widget_name(&path.to_string_lossy());
-    let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+    let icon = catalog_list_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     icon.add_css_class("library-github-local-mark");
     icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     paint_bound_list_icon(&icon, path, APP_ICON_SYMBOLIC);
@@ -2638,7 +2673,7 @@ pub(crate) fn library_github_repo_row(
         .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
         .activatable(false)
         .build();
-    let icon = library_prefix_icon(gtk::Image::from_icon_name("github-symbolic"));
+    let icon = catalog_list_icon(gtk::Image::from_icon_name("github-symbolic"));
     icon.add_css_class("library-github-catalog-mark");
     if let Some(path) = local_path.as_ref() {
         paint_bound_list_icon(&icon, path, "github-symbolic");
