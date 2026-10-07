@@ -1051,10 +1051,14 @@ pub(crate) fn catalog_split_row(
 }
 
 /// Preview column that scrolls instead of raising the dialog.
+///
+/// Horizontal `Never` lets a child's minimum ignore `max_content_width` and
+/// widen the dialog. `Automatic` keeps this port at 252 even when a row's
+/// minimum is wider. The bar stays hidden while the child fits.
 pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(page)
-        .hscrollbar_policy(gtk::PolicyType::Never)
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
@@ -1086,12 +1090,52 @@ fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
         .build()
 }
 
-/// Re-apply the locked 800×520 floating size. Every present path calls this.
+/// Re-apply the locked 800×520 floating size.
+///
+/// Present, Archives, and every catalog paint call this. AdwDialog still
+/// grows when a child's minimum exceeds `content_width`, so the paints also
+/// keep that minimum inside the 252px preview.
 pub(crate) fn apply_github_catalog_dialog_size(dialog: &adw::Dialog) {
     dialog.set_content_width(GITHUB_CATALOG_SPLIT_WIDTH);
     dialog.set_content_height(GITHUB_CATALOG_DIALOG_HEIGHT);
     dialog.set_follows_content_size(false);
     dialog.set_presentation_mode(adw::DialogPresentationMode::Floating);
+}
+
+fn reapply_open_catalog_size(reload: &HistoryReload) {
+    let Some(dialog) = reload.github_catalog_dialog.borrow().clone() else {
+        return;
+    };
+    apply_github_catalog_dialog_size(&dialog);
+}
+
+/// Puts the locked size back when a paint returns, including the early paths.
+struct CatalogSizeHold<'a>(&'a HistoryReload);
+
+impl Drop for CatalogSizeHold<'_> {
+    fn drop(&mut self) {
+        reapply_open_catalog_size(self.0);
+    }
+}
+
+/// Name, Owner, and Private must not report a minimum wider than the preview.
+fn lock_preview_row(widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    widget.set_hexpand(false);
+    widget.set_halign(gtk::Align::Fill);
+    widget.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
+}
+
+/// Long mode labels ellipsize inside the 252px column instead of widening it.
+fn preview_button_may_ellipsize(button: &gtk::Button) {
+    let Some(label) = button
+        .child()
+        .and_then(|child| child.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_hexpand(true);
 }
 
 pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw::Dialog>) {
@@ -1111,8 +1155,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .hexpand(true)
+        .hexpand(false)
+        .propagate_natural_width(false)
         .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
+        .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
         .min_content_height(240)
         .child(&list)
         .build();
@@ -1413,6 +1460,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             page.sign_in.set_visible(false);
             page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
             dialog_back.set_title(github::AccountChrome::GITHUB_CENTER);
+            apply_github_catalog_dialog_size(&dialog_back);
         });
     }
     archives_page.sign_in.connect_clicked(clone!(
@@ -1428,21 +1476,20 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             #[strong]
             reload,
             move |_, row| {
-                let Some(row) = row else {
+                if let Some(row) = row {
+                    let path = PathBuf::from(row.widget_name().as_str());
+                    archive_center::show_archive_identity(
+                        &page,
+                        &path,
+                        &crate::library::identity_cache::platform_identity_cache_dir(),
+                    );
+                    *selected_archive.borrow_mut() = Some(path);
+                } else {
                     selected_archive.borrow_mut().take();
-                    refresh_restore_offer(&reload);
-                    super::archive_freshness::request_archive_freshness(&reload);
-                    return;
-                };
-                let path = PathBuf::from(row.widget_name().as_str());
-                archive_center::show_archive_identity(
-                    &page,
-                    &path,
-                    &crate::library::identity_cache::platform_identity_cache_dir(),
-                );
-                *selected_archive.borrow_mut() = Some(path);
+                }
                 refresh_restore_offer(&reload);
                 super::archive_freshness::request_archive_freshness(&reload);
+                reapply_open_catalog_size(&reload);
             }
         ));
     }
@@ -1744,7 +1791,8 @@ fn build_github_catalog_preview(
     let create_owner = adw::ActionRow::builder().title("Owner").build();
     let create_fields = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .hexpand(true)
+        .hexpand(false)
+        .width_request(GITHUB_CATALOG_PREVIEW_WIDTH)
         .visible(false)
         .css_classes(["boxed-list", "change-github-create-fields"])
         .build();
@@ -1755,6 +1803,10 @@ fn build_github_catalog_preview(
         .active(github::github_publish_private_default())
         .visible(false)
         .build();
+    lock_preview_row(&create_fields);
+    lock_preview_row(&create_name);
+    lock_preview_row(&create_owner);
+    lock_preview_row(&create_private);
     bind_catalog_create_name(
         reload,
         &create_name,
@@ -1847,6 +1899,16 @@ fn build_github_catalog_preview(
         reload,
         move |_| activate_catalog_open_footer(&reload)
     ));
+    for button in [
+        &open,
+        &clone,
+        &clone_archive,
+        &create_push,
+        &pull_push,
+        &on_github,
+    ] {
+        preview_button_may_ellipsize(button);
+    }
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     page.set_hexpand(false);
     page.set_vexpand(true);
@@ -2621,6 +2683,7 @@ pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
 }
 
 pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
+    let _size = CatalogSizeHold(reload);
     reload.github_catalog_confirm_slug.borrow_mut().take();
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
@@ -2725,6 +2788,7 @@ fn local_details_archive(reload: &HistoryReload) -> bool {
 }
 
 pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
+    let _size = CatalogSizeHold(reload);
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
@@ -4594,6 +4658,7 @@ pub(crate) fn present_archived_repositories(reload: &HistoryReload) {
 }
 
 pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool) {
+    let _size = CatalogSizeHold(reload);
     let Some(stack) = reload.github_catalog_stack.borrow().clone() else {
         return;
     };

@@ -87,8 +87,11 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .hexpand(true)
+        .hexpand(false)
+        .propagate_natural_width(false)
         .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
+        .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
         .min_content_height(240)
         .child(&list)
         .build();

@@ -123,6 +123,17 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     assert!(port_body.contains("propagate_natural_height(false)"));
     assert!(port_body.contains("propagate_natural_width(false)"));
     assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
+    assert!(port_body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
+    assert!(
+        present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
+        "Back to GitHub Center re-applies 800×520"
+    );
+    assert!(present_body.contains("reapply_open_catalog_size"));
+    assert!(present_body.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
+    assert!(picker.contains("let _size = CatalogSizeHold(reload);"));
+    assert!(picker.contains("fn lock_preview_row"));
+    assert!(picker.contains("preview_button_may_ellipsize"));
+    assert!(archives.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
     let split = picker
         .find("pub(crate) fn catalog_split_row")
         .expect("split row");
