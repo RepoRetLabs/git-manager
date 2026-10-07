@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.312.0"
+version: "1.315.0"
 status: current
 audience:
   - ai-agents
@@ -14,14 +14,15 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-06"
+  - ./plan/repository-center-unify-v1/README.md
+last_updated: "2026-10-07"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-06  
-**Primary program:** none  
-**Optional annex:** none  
+**Updated:** 2026-10-07  
+**Primary program:** repository-center-unify-v1  
+**Optional annex:** [docs/plan/repository-center-unify-v1/](./plan/repository-center-unify-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,44 +36,31 @@ last_updated: "2026-10-06"
 
 ---
 
-## Active program
+## Active program — Repository Center Unify
 
 | Field | Value |
 |-------|--------|
-| **Program** | none |
-| **Optional annex** | — |
-| **Next** | none |
+| **Goal** | One product, two doors: Repository Center (catalog) + Repository Management (shared card); polish through U5 |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) as contracts/behavior change |
+| **Optional annex** | [docs/plan/repository-center-unify-v1/](./plan/repository-center-unify-v1/) — locked contract in [OOO.md](./plan/repository-center-unify-v1/OOO.md) |
+| **Smoke / gates** | Per-slice user-visible success checks in annex OOO; no Phase 7 / unnamed BUG backlog |
+| **Next** | **U2** active — shared card extract; update board + SHA on ship |
 
-Phase 6 Archive / Export is complete. SHAs: [b13.md](./plan/archive/archive-export-v1/b13.md).
+### Phases
 
-| Phase | Status | Notes |
-|-------|--------|-------|
-| A0 | `done` | Declared `zip` 2. `56dd62d` |
-| A1 | `done` | Pack engine. `d151756` |
-| A2 | `done` | Size gate and closed-archive copy. `558b864` |
-| A3 | `done` | Export menu. `44dbf46` |
-| A4 | `done` | Symlinks stored as target bytes. `6dac562` |
-| A5 | `done` | Link targets skip git metadata and ignored paths. `498c590` |
-| B0 | `done` | Archives folder and identity cache. `25d195e` |
-| B1 | `done` | Archived Repositories page. `9d14157` |
-| B2 | `done` | Archive and Archive & Close. `bbe7037` |
-| B3 | `done` | Restore, Export, Show in Files, Delete. `bbe7037` |
-| B4 | `done` | Interim L4. `eb15a18` |
-| B5 | `done` | Release-warning hygiene. `ed53270` |
-| B6 | `done` | Archives page and Archive & Close order. `6ec06fa` |
-| B6.1 | `done` | Editor lock, icon theme, license credit. `b0c57a2` |
-| B6.2 | `done` | Release-safe icon paths. `19e6c93` |
-| B7 | `done` | Manifest and freshness. `e7eeb21` |
-| B8 | `done` | Commit-first close and Update Archive. `157771c` |
-| B9 | `done` | Automatic archive updates. `42f2c4a` |
-| B10 | `done` | Delete other-copy checks. `4cc0c10` |
-| B11 | `done` | Restore and local relink. `8b1a222` |
-| B12 | `done` | Clone & Archive. `5a5d1a1` |
-| B13 | `done` | Close-out. Annex [archive/archive-export-v1](./plan/archive/archive-export-v1/) |
-
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| U1 | Shell + rename + size — Repository Center naming, always-on Center, fixed 896×512, shell sketch | `done` | cca0c25 | Naming + always-on Center; fixed 896×512; shell 588/24/260; H Never on preview |
+| U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `active` | — | After U1; H Never on preview |
+| U3 | Catalog rebuild — Open now → On GitHub → Local → Archives footer; no duplicates | `open` | — | After U2 |
+| U4 | Publish dialog — Create & Push + Push Commit morph; License None+SPDX; license_template + LICENSE file | `open` | — | After U3 |
+| U5 | Icon density — larger list/preview icons; row metrics unchanged | `open` | — | After U4; program complete after ship |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 → `active`.
+- 2026-10-06 Shaine signed off locked contract. U1 → `active`. Coder prompts reference annex OOO + this board.
+- 2026-10-06 Registered **repository-center-unify-v1**. Locked contract in annex [OOO.md](./plan/repository-center-unify-v1/OOO.md). U1 `blocked` awaiting Shaine sign-off. Base HEAD ~231527d.
 - 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
 - 2026-10-06 **B12 clone and archive.** An uncloned catalog row can **Clone & Archive**. The temp folder is removed after the zip verifies. `5a5d1a1`.
 - 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. `8b1a222`.
@@ -85,10 +73,6 @@ Phase 6 Archive / Export is complete. SHAs: [b13.md](./plan/archive/archive-expo
 - 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. `ed53270`.
 - 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
 - 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
-- 2026-10-05 **B1 Archived Repositories.** Footer row outside the GitHub list. Signed-out Ctrl+Shift+O opens archives. Menu **Archived Repositories…**. `9d14157`.
-- 2026-10-05 **B0 archives folder.** Visible `{projects}/archives/` and a platform-cache identity (realpath, mtime, size, version). Ctrl+O skips that folder. `25d195e`.
-
----
 
 ## Deferred
 

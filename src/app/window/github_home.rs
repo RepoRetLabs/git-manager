@@ -1544,7 +1544,9 @@ fn bind_github_about(reload: &HistoryReload) {
 }
 
 pub(crate) fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
-    reload.github_catalog.set_enabled(signed_in);
+    reload
+        .github_catalog
+        .set_enabled(github::github_catalog_shortcut_enabled(true));
     reload.github_refresh_repos.set_enabled(signed_in);
     reload.github_create_repo.set_enabled(signed_in);
     reload.github_home.refresh_repos.set_visible(signed_in);

@@ -553,7 +553,9 @@ fn t12_account_chrome_signed_out_and_signed_in() {
     assert!(!github_open_from_github_visible(true, false));
     assert!(!github_open_from_github_visible(false, false));
     assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
-    assert_eq!(AccountChrome::CATALOG_LABEL, "GitHub");
+    assert_eq!(AccountChrome::CATALOG_LABEL, "Repository Center…");
+    assert_eq!(AccountChrome::CENTER_LABEL, "Center");
+    assert_eq!(AccountChrome::GITHUB_CENTER, "Repository Center");
     assert_eq!(
         AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         "GitHub session is invalid. Sign out and Sign in again."
@@ -1398,9 +1400,9 @@ fn t3_picker_expand_may_list_open_must_not() {
 #[test]
 fn t4_picker_github_catalog_button_follows_sign_in() {
     assert!(github_catalog_button_visible(true));
-    assert!(!github_catalog_button_visible(false));
+    assert!(github_catalog_button_visible(false));
     assert!(github_catalog_shortcut_enabled(true));
-    assert!(!github_catalog_shortcut_enabled(false));
+    assert!(github_catalog_shortcut_enabled(false));
     assert_eq!(github_warmup_fraction(0, 0), 0.0);
     assert_eq!(github_warmup_fraction(1, 4), 0.25);
     assert!(github_warmup_label(0, 4, std::time::Duration::from_secs(0)).contains("Estimating"));

@@ -1728,7 +1728,7 @@ fn primary_menu_open_repository_toggles_list() {
             && file_sec < account_sec
             && account_sec < archive_sec
             && archive_sec < window_sec,
-        "menu order is theme, Open Repository, GitHub, Archive, window"
+        "menu order is theme, Open Repository, Repository Center, Archive, window"
     );
     assert!(WINDOW.contains("\"_Archived Repositories…\""));
     assert!(WINDOW.contains("\"_Archive\""));
@@ -1736,7 +1736,9 @@ fn primary_menu_open_repository_toggles_list() {
     assert!(WINDOW.contains("\"_Export Repository…\""));
     assert!(!WINDOW.contains("Archive and _Close"));
     assert!(WINDOW.contains("\"win.github-catalog\""));
-    assert!(WINDOW.contains("\"<Control><Shift>o\""));
+    assert!(WINDOW.contains("\"<Control>o\""));
+    const MAIN_ACCEL: &str = include_str!("../main.rs");
+    assert!(MAIN_ACCEL.contains("\"<Control><Shift>o\""));
     assert!(WINDOW.contains("github::AccountChrome::CATALOG_LABEL"));
     assert!(!WINDOW.contains("signed_in_label(&login)"));
     assert!(!WINDOW.contains("_Open Repository…"));
@@ -1751,7 +1753,8 @@ fn primary_menu_open_repository_toggles_list() {
 #[test]
 fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
     const CHROME: &str = include_str!("../app/chrome.rs");
-    assert!(CHROME.contains("GitHub Center"));
+    assert!(CHROME.contains("Repository Center"));
+    assert!(CHROME.contains("<Ctrl>O"));
     assert!(CHROME.contains("<Ctrl><Shift>o"));
     assert!(CHROME.contains("New file"));
     assert!(CHROME.contains("<Ctrl>n"));

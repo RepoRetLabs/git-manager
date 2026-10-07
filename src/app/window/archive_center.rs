@@ -1,4 +1,4 @@
-//! Archived Repositories page inside GitHub Center.
+//! Archived Repositories page inside Repository Center.
 //!
 //! The footer row lives in its own list, not the GitHub list. The page shows
 //! a logo, a read-only About snapshot, and file stats. It does not write the zip.
@@ -24,7 +24,7 @@ pub(crate) const ARCHIVE_PAGE: &str = "archives";
 pub(crate) const GITHUB_PAGE: &str = "github";
 pub(crate) const ARCHIVE_ROW_TITLE: &str = "Archived Repositories";
 
-/// Catalog dialog size. Same locked 800×520 budget as GitHub Center.
+/// Catalog dialog size. Same locked 896×512 budget as Repository Center.
 #[cfg(test)]
 #[must_use]
 pub fn archive_dialog_size() -> (i32, i32) {
@@ -150,7 +150,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     page.set_hexpand(false);
     let back = gtk::Button::builder()
         .icon_name("go-previous-symbolic")
-        .tooltip_text("GitHub Center")
+        .tooltip_text(github::AccountChrome::GITHUB_CENTER)
         .css_classes(["flat"])
         .build();
     let sign_in = gtk::Button::builder()
@@ -492,9 +492,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn archive_dialog_uses_the_800_by_520_budget() {
-        assert_eq!(archive_dialog_size(), (800, 520));
-        assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 520);
+    fn archive_dialog_uses_the_896_by_512_budget() {
+        assert_eq!(archive_dialog_size(), (896, 512));
+        assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 512);
     }
 
     #[test]
@@ -510,8 +510,8 @@ mod tests {
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
-        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
-        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 500);
+        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 260);
+        assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 588);
         assert!(body.contains("catalog_preview_port"));
         assert!(body.contains("catalog_list_port"));
         assert!(body.contains("preview.set_hexpand(false)"));

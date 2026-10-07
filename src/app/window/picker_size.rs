@@ -50,18 +50,18 @@ fn picker_alloc_height_caps_tall_content() {
 }
 
 #[test]
-fn archive_center_keeps_the_800_by_520_catalog_budget() {
-    assert_eq!(super::archive_center::archive_dialog_size(), (800, 520));
-    assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 800);
-    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 520);
+fn archive_center_keeps_the_896_by_512_catalog_budget() {
+    assert_eq!(super::archive_center::archive_dialog_size(), (896, 512));
+    assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 896);
+    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 512);
     assert_eq!(
         GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y,
         GITHUB_CATALOG_SHELL_HEIGHT
     );
-    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
-    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 500);
-    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
-    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 776);
+    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 442);
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 588);
+    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 260);
+    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 872);
     assert_eq!(
         GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH,
         GITHUB_CATALOG_SHELL_WIDTH
@@ -79,7 +79,7 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     let present_body = &picker[present..present + present_end];
     assert!(
         present_body.contains("shell.set_width_request(GITHUB_CATALOG_SHELL_WIDTH)"),
-        "catalog content sits in a 776px shell"
+        "catalog content sits in an 872px shell"
     );
     assert!(present_body.contains("shell.set_hexpand(false)"));
     assert!(present_body.contains("shell.set_halign(gtk::Align::Center)"));
@@ -92,11 +92,11 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     assert!(present_body.contains("catalog_split_row"));
     assert!(
         present_body.contains(".presentation_mode(adw::DialogPresentationMode::Floating)"),
-        "a new GitHub Center dialog stays floating"
+        "a new Repository Center dialog stays floating"
     );
     assert!(
         present_body.contains("apply_github_catalog_dialog_size(&dialog)"),
-        "fresh and reused dialogs re-apply the locked 800×520 size"
+        "fresh and reused dialogs re-apply the locked 896×512 size"
     );
     assert!(present_body.contains("catalog_preview_port"));
     assert!(present_body.contains("catalog_shell_port"));
@@ -123,13 +123,17 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     assert!(port_body.contains("propagate_natural_height(false)"));
     assert!(port_body.contains("propagate_natural_width(false)"));
     assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
-    assert!(port_body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
+    assert!(port_body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
     assert!(port_body.contains("overlay_scrolling(false)"));
     assert!(
         present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
-        "Back to GitHub Center re-applies 800×520"
+        "Back to Repository Center re-applies 896×512"
     );
     assert!(present_body.contains("reapply_open_catalog_size"));
+    assert!(
+        include_str!("session_bind.rs").contains("reapply_open_catalog_size"),
+        "fullscreen of the main window re-applies 896×512"
+    );
     assert!(present_body.contains("catalog_list_port"));
     let list_port = picker
         .find("pub(crate) fn catalog_list_port")
@@ -168,7 +172,7 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     let built_body = &picker[built..built + built_end];
     assert!(
         built_body.contains("page.set_hexpand(false)"),
-        "GitHub details stay 252px"
+        "Repository Center details stay 260px"
     );
     assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
     assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
@@ -1839,10 +1843,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     const PICKER: &str = include_str!("library_picker.rs");
     assert!(WINDOW.contains("icon_name(\"github-symbolic\")"));
-    assert!(WINDOW.contains("label(\"GitHub\")"));
+    assert!(WINDOW.contains("AccountChrome::CENTER_LABEL"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
     assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
-    assert!(WINDOW.contains("GitHub Center (Ctrl+Shift+O)"));
+    assert!(WINDOW.contains("Repository Center (Ctrl+O)"));
     assert!(!WINDOW.contains("Shift+Ctrl+O"));
     assert!(PICKER.contains("fn sync_github_catalog_chrome"));
     let fill = PICKER

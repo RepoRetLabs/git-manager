@@ -68,16 +68,18 @@ impl AccountChrome {
     pub const SIGN_IN_OPTIONAL_LABEL: &'static str = "Sign in with GitHub (optional)";
     /// Menu label when signed in.
     pub const SIGN_OUT_LABEL: &'static str = "Sign out";
-    /// Primary-menu / catalog button label (replaces “Signed in as …”).
-    pub const CATALOG_LABEL: &'static str = "GitHub";
-    /// Ctrl+Shift+O window, shortcut, and the current-repo tab button.
-    pub const GITHUB_CENTER: &'static str = "GitHub Center";
+    /// Primary-menu catalog item. Always shown, including signed out.
+    pub const CATALOG_LABEL: &'static str = "Repository Center…";
+    /// Short label on the repository-list toolbar control.
+    pub const CENTER_LABEL: &'static str = "Center";
+    /// Catalog window title, shortcut overlay, and the current-repo tab button.
+    pub const GITHUB_CENTER: &'static str = "Repository Center";
     /// GitHub-tab header. Opens the account page (Ctrl+Shift+G).
     pub const REPOSITORY_MANAGEMENT: &'static str = "Repository Management";
-    /// Toast when GitHub rejects the saved session. Clicking it opens GitHub Center.
+    /// Toast when GitHub rejects the saved session. Clicking it opens Repository Center.
     pub const GITHUB_SESSION_INVALID_TOAST: &'static str =
         "GitHub session is invalid. Sign out and Sign in again.";
-    /// GitHub Center header button after that toast.
+    /// Repository Center header button after that toast.
     pub const GITHUB_FIX_SIGN_IN: &'static str = "Fix sign-in error";
     /// Confirm heading before the device-code sign-in dialog.
     pub const GITHUB_FIX_SIGN_IN_HEADING: &'static str = "Sign out and sign in";
@@ -166,8 +168,8 @@ pub fn github_mode_enter_uses_transport() -> bool {
     false
 }
 
-/// Opening Ctrl+O paints from the in-memory GitHub list only. Never
-/// `GET /user/repos`, clone, or fetch (T8).
+/// Opening the repository list paints from the in-memory GitHub list only.
+/// Never `GET /user/repos`, clone, or fetch (T8).
 #[must_use]
 #[allow(dead_code)] // deny catalog: SECURITY forbids sockets on picker open
 pub fn github_picker_open_uses_transport() -> bool {
@@ -451,16 +453,16 @@ pub fn github_catalog_initial_slug(
     remotes.first().map(GithubRemoteRepo::slug)
 }
 
-/// Signed-in Ctrl+O Repositories heading shows the GitHub catalog button (T4).
+/// Repository-list **Center** stays up, signed in or not (U1).
 #[must_use]
-pub fn github_catalog_button_visible(signed_in: bool) -> bool {
-    signed_in
+pub fn github_catalog_button_visible(_signed_in: bool) -> bool {
+    true
 }
 
-/// Ctrl+Shift+O stays available while GitHub Account is on, including signed out.
+/// **Ctrl+O** / **Ctrl+Shift+O** stay available when GitHub Account is off.
 #[must_use]
-pub fn github_catalog_shortcut_enabled(account_on: bool) -> bool {
-    account_on
+pub fn github_catalog_shortcut_enabled(_account_on: bool) -> bool {
+    true
 }
 
 /// Signed-out Ctrl+Shift+O body. No repository rows.

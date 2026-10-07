@@ -90,6 +90,11 @@ pub(crate) fn is_dialog_dismissed(err: &glib::Error) -> bool {
 
 pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
     menu.remove_all();
+    menu.append_item(&chrome::accel_item(
+        &format!("_{}", github::AccountChrome::CATALOG_LABEL),
+        "win.github-catalog",
+        "<Control>o",
+    ));
     if !crate::settings::github_account_enabled(settings) {
         return;
     }
@@ -101,11 +106,6 @@ pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Setting
             );
         }
         github::AccountChrome::SignedIn { .. } => {
-            menu.append_item(&chrome::accel_item(
-                &format!("_{}", github::AccountChrome::CATALOG_LABEL),
-                "win.github-catalog",
-                "<Control><Shift>o",
-            ));
             menu.append(
                 Some(&format!("_{}", github::AccountChrome::SIGN_OUT_LABEL)),
                 Some("win.github-sign-out"),

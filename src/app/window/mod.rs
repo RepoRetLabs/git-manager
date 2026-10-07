@@ -140,8 +140,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_create_button.update_property(&[gtk::accessible::Property::Label("Create New")]);
     let library_github_content = adw::ButtonContent::builder()
         .icon_name("github-symbolic")
-        .label("GitHub")
+        .label(crate::github::AccountChrome::CENTER_LABEL)
         .build();
+    if settings::load_github_login(settings.as_ref())
+        .trim()
+        .is_empty()
+    {
+        library_github_content.set_icon_name("");
+    }
     let library_github_button = gtk::Button::builder()
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
@@ -149,11 +155,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["file-versions-text", "library-github-catalog"])
         .build();
     library_github_button.set_child(Some(&library_github_content));
-    library_github_button.set_tooltip_text(Some("GitHub Center (Ctrl+Shift+O)"));
+    library_github_button.set_tooltip_text(Some("Repository Center (Ctrl+O)"));
     library_github_button.update_property(&[gtk::accessible::Property::Label(
         crate::github::AccountChrome::GITHUB_CENTER,
     )]);
-    library_github_button.set_visible(false);
     let library_heading_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     library_heading_row.set_hexpand(true);
     library_heading_row.append(&library_heading);
@@ -474,11 +479,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &theme_section);
 
     let file_section = gio::Menu::new();
-    file_section.append_item(&chrome::accel_item(
-        "_Open Repository",
-        "win.open-repository-list",
-        "<Control>o",
-    ));
+    file_section.append(Some("_Open Repository"), Some("win.open-repository-list"));
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();
@@ -592,7 +593,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     show_github.set_enabled(false);
     // Parked GitHub-section action (nav-v1). Kept so GitHubHomePane buttons stay wired.
     let github_catalog = gio::SimpleAction::new("github-catalog", None);
-    github_catalog.set_enabled(false);
+    github_catalog.set_enabled(true);
     let github_open_repo = gio::SimpleAction::new("github-open-repo", None);
     github_open_repo.set_enabled(false);
     let github_compare = gio::SimpleAction::new("github-compare", None);

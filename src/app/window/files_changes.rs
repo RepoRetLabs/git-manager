@@ -1685,7 +1685,7 @@ pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     }
 }
 
-/// Tab primary copy. A synced repository that is already current reads **GitHub Center**.
+/// Tab primary copy. A synced repository that is already current reads **Repository Center**.
 #[must_use]
 pub(crate) fn github_tab_primary_copy(
     need: github::GithubSyncNeed,
@@ -1704,7 +1704,7 @@ pub(crate) fn github_tab_primary_copy(
     github::github_sync_primary_label(need, ahead, behind)
 }
 
-/// Idle on a synced repository opens **GitHub Center** instead of staying disabled.
+/// Idle on a synced repository opens **Repository Center** instead of staying disabled.
 #[must_use]
 pub(crate) fn github_tab_primary_can_click(
     need: github::GithubSyncNeed,

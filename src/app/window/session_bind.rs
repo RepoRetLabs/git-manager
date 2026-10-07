@@ -1403,6 +1403,11 @@ pub(crate) fn wire_window(
     );
     install_fullscreen_actions(window);
     wire_fullscreen_chrome(window, header, restore);
+    window.connect_fullscreened_notify(clone!(
+        #[strong]
+        reload,
+        move |_| reapply_open_catalog_size(&reload)
+    ));
 
     let deselect = gtk::GestureClick::new();
     deselect.set_propagation_phase(gtk::PropagationPhase::Capture);

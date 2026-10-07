@@ -812,23 +812,23 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 }
 
 /// Catalog list column. Fixed. It does not grow when the dialog is wider.
-pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 500;
-/// Details column. Fixed at 252. Surplus width stays empty padding.
-pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 252;
+pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 588;
+/// Details column. Fixed at 260. Surplus width stays empty padding.
+pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 260;
 /// List, the 24px gutter, and the preview. Side margins of 12 sit outside this.
 pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
     GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH;
-/// Dialog content width. Side margins of 12 sit outside the 776px shell.
-pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
+/// Dialog content width. Side margins of 12 sit outside the 872px shell.
+pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 896;
 /// One caption line under the subtitle. The slot stays allocated.
 const GITHUB_CATALOG_FRESHNESS_HEIGHT: i32 = 18;
 /// Dialog content height. Locked. Repo chrome scrolls inside it and cannot raise it.
-pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 520;
+pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 512;
 /// Adwaita dialog header bar min-height. The shell sits under this bar.
 pub(crate) const GITHUB_CATALOG_HEADER_PX: i32 = 46;
 /// Body top and bottom margins (12 + 12) inside the dialog content box.
 pub(crate) const GITHUB_CATALOG_BODY_MARGIN_Y: i32 = 24;
-/// Fixed shell height. `520 − 46 − 24`. Natural content cannot exceed this.
+/// Fixed shell height. `512 − 46 − 24`. Natural content cannot exceed this.
 pub(crate) const GITHUB_CATALOG_SHELL_HEIGHT: i32 =
     GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y;
 /// About pane min height so long descriptions scroll instead of growing the dialog.
@@ -841,7 +841,7 @@ pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     }
 }
 
-/// Heading button and `win.github-catalog` share signed-in enablement (T4).
+/// **Center** and `win.github-catalog` stay on when GitHub is signed out or off.
 pub(crate) fn sync_github_catalog_chrome(reload: &HistoryReload, signed_in: bool) {
     let account_on = settings::github_account_enabled(reload.settings.as_ref());
     reload
@@ -850,6 +850,14 @@ pub(crate) fn sync_github_catalog_chrome(reload: &HistoryReload, signed_in: bool
     reload
         .library_github_button
         .set_visible(github::github_catalog_button_visible(signed_in));
+    if let Some(content) = reload
+        .library_github_button
+        .child()
+        .and_then(|child| child.downcast::<adw::ButtonContent>().ok())
+    {
+        content.set_label(github::AccountChrome::CENTER_LABEL);
+        content.set_icon_name(if signed_in { "github-symbolic" } else { "" });
+    }
 }
 
 pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
@@ -995,7 +1003,7 @@ fn arm_catalog_push_confirm(reload: &HistoryReload, slug: &str, path: &Path) {
     pane.pull_push.grab_focus();
 }
 
-/// Ctrl+Shift+O. An open GitHub Center closes instead of stacking another one.
+/// Ctrl+O and Ctrl+Shift+O. An open Repository Center closes instead of stacking another one.
 pub(crate) fn toggle_github_catalog(reload: &HistoryReload) {
     if reload.github_catalog_dialog.borrow().is_some() {
         close_github_catalog(reload);
@@ -1026,7 +1034,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
 
 /// List column, a 24px gutter with the vertical rule, then the preview.
 ///
-/// The row is 776px (`500 + 24 + 252`) and does not grow.
+/// The row is 872px (`588 + 24 + 260`) and does not grow.
 pub(crate) fn catalog_split_row(
     list: &impl IsA<gtk::Widget>,
     preview: &impl IsA<gtk::Widget>,
@@ -1050,10 +1058,10 @@ pub(crate) fn catalog_split_row(
     row
 }
 
-/// List column scroll shared by GitHub Center and Archived Repositories.
+/// List column scroll shared by Repository Center and Archived Repositories.
 ///
-/// The bar takes layout space inside the 500px column. `Automatic` vertical
-/// policy does not add that bar to the minimum width, so the dialog stays 800.
+/// The bar takes layout space inside the 588px column. `Automatic` vertical
+/// policy does not add that bar to the minimum width, so the dialog stays 896.
 pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(child)
@@ -1070,16 +1078,14 @@ pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledW
         .build()
 }
 
-/// Preview column that scrolls instead of raising the dialog.
+/// Preview column that scrolls vertically instead of raising the dialog.
 ///
-/// Horizontal `Never` lets a child's minimum ignore `max_content_width` and
-/// widen the dialog. `Automatic` keeps this port at 252 even when a row's
-/// minimum is wider. The bar stays hidden while the child fits, and when it
-/// shows it takes layout space inside the 252px column.
+/// Horizontal policy is `Never`. A wide child cannot open a bar that escapes
+/// this column. `lock_preview_row` keeps that child's minimum inside 260px.
 pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(page)
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .overlay_scrolling(false)
         .propagate_natural_width(false)
@@ -1092,7 +1098,7 @@ pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::Scrolle
         .build()
 }
 
-/// Shell locked to 776×450. Wider or taller children scroll inside this port.
+/// Shell locked to 872×442. Wider or taller children scroll inside this port.
 fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
     shell.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
     gtk::ScrolledWindow::builder()
@@ -1112,11 +1118,12 @@ fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
         .build()
 }
 
-/// Re-apply the locked 800×520 floating size.
+/// Re-apply the locked 896×512 floating size.
 ///
-/// Present, Archives, and every catalog paint call this. AdwDialog still
-/// grows when a child's minimum exceeds `content_width`, so the paints also
-/// keep that minimum inside the 252px preview.
+/// Present, Archives, select, and every catalog paint call this. Fullscreen
+/// on the main window calls it too. AdwDialog still grows when a child's
+/// minimum exceeds `content_width`, so the paints also keep that minimum
+/// inside the 260px preview.
 pub(crate) fn apply_github_catalog_dialog_size(dialog: &adw::Dialog) {
     dialog.set_content_width(GITHUB_CATALOG_SPLIT_WIDTH);
     dialog.set_content_height(GITHUB_CATALOG_DIALOG_HEIGHT);
@@ -1124,7 +1131,7 @@ pub(crate) fn apply_github_catalog_dialog_size(dialog: &adw::Dialog) {
     dialog.set_presentation_mode(adw::DialogPresentationMode::Floating);
 }
 
-fn reapply_open_catalog_size(reload: &HistoryReload) {
+pub(crate) fn reapply_open_catalog_size(reload: &HistoryReload) {
     let Some(dialog) = reload.github_catalog_dialog.borrow().clone() else {
         return;
     };
@@ -1148,7 +1155,7 @@ fn lock_preview_row(widget: &impl IsA<gtk::Widget>) {
     widget.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
 }
 
-/// Long mode labels ellipsize inside the 252px column instead of widening it.
+/// Long mode labels ellipsize inside the 260px column instead of widening it.
 fn preview_button_may_ellipsize(button: &gtk::Button) {
     let Some(label) = button
         .child()
