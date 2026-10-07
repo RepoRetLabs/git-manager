@@ -815,10 +815,10 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 512;
 /// Details column. Fixed at 252. Surplus width stays empty padding.
 pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 252;
-/// List, the 12px gutter, and the preview. Body margins of 12 sit outside this.
+/// List, the 24px gutter, and the preview. Side margins of 6 sit outside this.
 pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
-    GITHUB_CATALOG_DIALOG_WIDTH + 12 + GITHUB_CATALOG_PREVIEW_WIDTH;
-/// Dialog content width. The shell is centered inside the 12px body margins.
+    GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH;
+/// Dialog content width. Side margins of 6 sit outside the 788px shell.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 /// Catalog dialog height. Preparing GitHub uses the same size.
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 480;
@@ -1015,15 +1015,15 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     present_github_catalog_in(reload, None);
 }
 
-/// List column, a 12px gutter with the vertical rule, then the preview.
+/// List column, a 24px gutter with the vertical rule, then the preview.
 ///
-/// The row is 776px (`512 + 12 + 252`) and does not grow.
+/// The row is 788px (`512 + 24 + 252`) and does not grow.
 pub(crate) fn catalog_split_row(
     list: &impl IsA<gtk::Widget>,
     preview: &impl IsA<gtk::Widget>,
 ) -> gtk::Box {
     let gutter = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    gutter.set_width_request(12);
+    gutter.set_width_request(24);
     gutter.set_hexpand(false);
     gutter.set_halign(gtk::Align::Center);
     let rule = gtk::Separator::new(gtk::Orientation::Vertical);
@@ -1148,8 +1148,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     shell.set_halign(gtk::Align::Center);
     shell.append(&catalog_stack);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    body.set_margin_start(12);
-    body.set_margin_end(12);
+    body.set_margin_start(6);
+    body.set_margin_end(6);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
     body.append(&shell);

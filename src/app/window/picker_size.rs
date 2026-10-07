@@ -56,9 +56,9 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
     assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
-    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 776);
+    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 788);
     assert_eq!(
-        GITHUB_CATALOG_DIALOG_WIDTH + 12 + GITHUB_CATALOG_PREVIEW_WIDTH,
+        GITHUB_CATALOG_DIALOG_WIDTH + 24 + GITHUB_CATALOG_PREVIEW_WIDTH,
         GITHUB_CATALOG_SHELL_WIDTH
     );
     let picker = include_str!("library_picker.rs");
@@ -74,10 +74,14 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     let present_body = &picker[present..present + present_end];
     assert!(
         present_body.contains("shell.set_width_request(GITHUB_CATALOG_SHELL_WIDTH)"),
-        "catalog content sits in a 776px shell"
+        "catalog content sits in a 788px shell"
     );
     assert!(present_body.contains("shell.set_hexpand(false)"));
     assert!(present_body.contains("shell.set_halign(gtk::Align::Center)"));
+    assert!(present_body.contains("body.set_margin_start(6)"));
+    assert!(present_body.contains("body.set_margin_end(6)"));
+    assert!(present_body.contains("body.set_margin_top(12)"));
+    assert!(present_body.contains("body.set_margin_bottom(12)"));
     assert!(present_body.contains("github_split.set_hexpand(false)"));
     assert!(present_body.contains("catalog_split_row"));
     assert!(
@@ -88,6 +92,19 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
         present_body.contains("host.set_presentation_mode(adw::DialogPresentationMode::Floating)"),
         "a reused Preparing GitHub dialog stays floating"
     );
+    let split = picker
+        .find("pub(crate) fn catalog_split_row")
+        .expect("split row");
+    let split_end = picker[split..]
+        .find("pub(crate) fn present_github_catalog_in")
+        .expect("present after split");
+    let split_body = &picker[split..split + split_end];
+    assert!(
+        split_body.contains("gutter.set_width_request(24)"),
+        "the mid gutter is 24px"
+    );
+    assert!(split_body.contains("gtk::Orientation::Horizontal, 0"));
+    assert!(split_body.contains("gutter.set_hexpand(false)"));
     let built = picker
         .find("fn build_github_catalog_preview")
         .expect("preview fn");
