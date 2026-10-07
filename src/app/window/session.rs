@@ -465,11 +465,6 @@ pub(crate) struct GithubCatalogPane {
     /// **Clone & Archive** for an uncloned row with no local slug or remote match.
     pub(crate) clone_archive: gtk::Button,
     pub(crate) create_push: gtk::Button,
-    /// Name, owner, and private fields for a local repository that is not on GitHub.
-    pub(crate) create_fields: gtk::ListBox,
-    pub(crate) create_name: adw::EntryRow,
-    pub(crate) create_owner: adw::ActionRow,
-    pub(crate) create_private: adw::SwitchRow,
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,
     pub(crate) on_github: gtk::Button,
@@ -499,6 +494,8 @@ pub(crate) struct GitHubHomePane {
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_page: gtk::Box,
     pub(crate) account_scroll: gtk::ScrolledWindow,
+    /// Open repository name. Same title slot as the Repository Center card.
+    pub(crate) account_title: gtk::Label,
     /// GitHub mark when the open worktree is on GitHub. Git Manager icon otherwise.
     /// Custom `icon.svg` when that file is valid.
     pub(crate) account_logo: gtk::Image,

@@ -1569,13 +1569,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains(".set_icon_name(Some(icon))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
-    assert!(WINDOW.contains("account_logo.set_pixel_size(64)"));
+    assert!(WINDOW.contains("logo.set_pixel_size(64)"));
     assert!(WINDOW.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
     assert!(!WINDOW.contains("github_account_mark"));
     assert!(!WINDOW.contains("fn paint_github_mark_unpublished"));
     assert!(!WINDOW.contains("account_logo.add_css_class(\"unpublished\")"));
     assert!(WINDOW.contains("github_account_create_hint"));
-    assert!(WINDOW.contains("account_page.append(&missing_repo)"));
+    assert!(WINDOW.contains("account_actions.append(&missing_repo)"));
+    assert!(WINDOW.contains("fn build_repo_card"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(!CSS.contains("image.change-github-mark"));
     assert!(CSS.contains("image.change-github-account-logo"));
@@ -1583,25 +1584,28 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("label.change-github-missing-repo"));
     assert!(WINDOW.contains("set_valign(gtk::Align::Start)"));
     assert!(WINDOW.contains("Open from GitHub"));
-    assert!(WINDOW.contains("account_actions.append(&repo_kind)"));
-    assert!(WINDOW.contains("account_actions.append(&about_box)"));
-    let kind_at = WINDOW
-        .find("account_actions.append(&repo_kind)")
-        .expect("repo kind");
-    let about_after = WINDOW[kind_at..].find("account_actions.append(&about_box)");
+    let card_src = include_str!("../app/window/repo_card.rs");
+    let title_at = card_src.find("root.append(&title)").expect("title");
+    let kind_at = card_src.find("root.append(&kind)").expect("kind");
+    let archive_at = card_src.find("root.append(&archive)").expect("archive");
+    let about_at = card_src.find("root.append(about)").expect("about");
+    let actions_at = card_src.find("root.append(&actions)").expect("actions");
     assert!(
-        about_after.is_some(),
-        "repository designation sits above About"
+        title_at < kind_at
+            && kind_at < archive_at
+            && archive_at < about_at
+            && about_at < actions_at,
+        "shared card order is title, kind, archive, About, actions"
     );
+    assert!(!card_src.contains("EntryRow"));
+    assert!(!card_src.contains("title(\"Name\")"));
+    assert!(!card_src.contains("title(\"Owner\")"));
+    assert!(!card_src.contains("title(\"Private\")"));
     assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
-    let about_at = WINDOW
-        .find("account_actions.append(&about_box)")
-        .expect("about");
-    let actions = &WINDOW[about_at..about_at + 400];
-    let push_at = actions
+    let push_at = WINDOW
         .find("account_actions.append(&publish_row)")
         .expect("push row");
-    let open_at = actions
+    let open_at = WINDOW
         .find("account_actions.append(&open_from_github)")
         .expect("open from github");
     assert!(
@@ -1687,32 +1691,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("follows_content_size(false)"));
     assert!(WINDOW.contains(".label(\"About\")"));
     assert!(!WINDOW.contains("title(\"Description\")"));
-    assert!(WINDOW.contains("apply_github_create_name_status"));
     assert!(WINDOW.contains("repo_name_exists"));
-    assert!(WINDOW.contains("github_publish_name_ok_icon"));
-    assert!(WINDOW.contains("github_publish_name_bad_icon"));
-    assert!(WINDOW.contains("GITHUB_CREATE_NAME_LOOKUP_MS"));
-    assert!(WINDOW.contains("create_name.add_suffix(&create_name_icon)"));
-    assert!(WINDOW.contains("name_icon.set_tooltip_text"));
-    assert!(WINDOW.contains("github_publish_name_mark_tooltip"));
-    assert!(WINDOW.contains("show_apply_button(false)"));
-    assert!(WINDOW.contains("fn hide_entry_row_edit_icon"));
-    assert!(WINDOW.contains("hide_entry_row_edit_icon(&create_name)"));
-    assert!(WINDOW.contains("first_lookup"));
-    assert!(WINDOW.contains("fn begin_github_create_name_lookup"));
-    let connect_name = WINDOW
-        .find("name_row.connect_changed")
-        .expect("connect_changed");
-    let fill_name = WINDOW
-        .rfind("create_name.set_text(suggested_name)")
-        .expect("set_text after connect");
-    assert!(
-        connect_name < fill_name,
-        "Name lookup must connect before filling the suggested name"
-    );
+    assert!(WINDOW.contains("fn build_repo_card"));
+    assert!(!WINDOW.contains("page.append(&create_fields)"));
+    assert!(!WINDOW.contains("fn bind_catalog_create_name"));
+    assert!(WINDOW.contains("github_publish_private_default"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_CREATE_PUSH"));
     assert!(WINDOW.contains("Overflow::Hidden"));
-    assert!(WINDOW.contains("name_spin.set_opacity"));
-    assert!(WINDOW.contains("icon.set_opacity"));
     assert!(WINDOW.contains("max_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));

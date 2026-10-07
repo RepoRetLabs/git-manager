@@ -216,7 +216,7 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         super::library_picker::paint_catalog_pull_push_if_open(reload, &path);
     }
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        if pane.create_fields.is_visible() {
+        if pane.local_list.selected_row().is_some() {
             if let Some(path) = reload.opened_repo.borrow().clone() {
                 super::library_picker::paint_local_details_primary(reload, &pane, &path);
             }

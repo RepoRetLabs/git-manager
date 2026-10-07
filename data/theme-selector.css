@@ -155,6 +155,10 @@ scrolledwindow.github-account-scroll {
   min-width: 0;
 }
 
+box.repo-card {
+  min-width: 0;
+}
+
 box.github-account-page {
   padding: 12px;
   min-width: 0;

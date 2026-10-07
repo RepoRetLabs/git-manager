@@ -177,13 +177,15 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
     assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
     assert!(built_body.contains("freshness.set_visible(true)"));
-    let about_at = built_body
-        .find("page.append(&about_editor.root)")
-        .expect("about append");
-    let fields_at = built_body
-        .find("page.append(&create_fields)")
-        .expect("create fields append");
-    assert!(about_at < fields_at, "Name and Owner sit under About");
+    assert!(
+        built_body.contains("build_repo_card"),
+        "Repository Center preview uses the shared card"
+    );
+    assert!(
+        !built_body.contains("EntryRow"),
+        "Name, Owner, and Private stay off the preview card"
+    );
+    assert!(!built_body.contains("page.append(&create_fields)"));
     assert!(picker.contains("\"Open Folder\""));
     assert!(picker.contains("\"Open on GitHub\""));
     assert!(picker.contains("paint_catalog_open_footer"));
@@ -2042,10 +2044,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_initial_slug"));
     assert!(PICKER.contains("github_catalog_show_local_row"));
     assert!(PICKER.contains("fn paint_github_catalog_local"));
-    assert!(PICKER.contains("create_fields.set_visible(true)"));
-    assert!(PICKER.contains("title(\"Name\")"));
-    assert!(PICKER.contains("title(\"Owner\")"));
-    assert!(PICKER.contains("title(\"Private\")"));
+    assert!(PICKER.contains("build_repo_card"));
+    assert!(!PICKER.contains("create_fields.set_visible"));
+    assert!(!PICKER.contains("page.append(&create_fields)"));
     assert!(PICKER.contains("submit_catalog_create_and_push"));
     const CREATE_HOME: &str = include_str!("github_home.rs");
     assert!(CREATE_HOME.contains("fn present_github_create"));
@@ -2399,15 +2400,13 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
     assert!(HOME.contains("account_actions.append(&cover_sign_in)"));
     assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
-    let about_at = HOME
-        .find("account_actions.append(&about_box)")
-        .expect("about");
-    let sign_at = HOME[about_at..]
+    assert!(HOME.contains("build_repo_card"));
+    let sign_at = HOME
         .find("account_actions.append(&cover_sign_in)")
-        .expect("sign-in under About");
-    let push_at = HOME[about_at..]
+        .expect("sign-in");
+    let push_at = HOME
         .find("account_actions.append(&publish_row)")
-        .expect("push under sign-in");
+        .expect("push");
     assert!(sign_at < push_at, "sign-in sits under About and above Push");
     let cover = HOME.find("let cover_sign_in").expect("cover sign-in");
     let cover_body = &HOME[cover..cover + 500];

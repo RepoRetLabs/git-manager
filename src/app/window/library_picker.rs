@@ -1690,31 +1690,6 @@ fn build_github_catalog_preview(
     refresh_label: gtk::Label,
     fix_sign_in: gtk::Button,
 ) -> (gtk::Box, GithubCatalogPane) {
-    let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    logo.set_pixel_size(64);
-    logo.add_css_class("change-github-account-logo");
-    logo.set_halign(gtk::Align::Center);
-    logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
-    let logo_button = repo_icon_logo_button(&logo);
-    let overflow = repo_icon_overflow();
-    let icon_menu = overflow.menu.clone();
-    icon_menu.set_visible(false);
-    logo_button.set_action_name(None);
-    logo_button.set_tooltip_text(None);
-    let title = gtk::Label::builder()
-        .label("Select a repository")
-        .halign(gtk::Align::Center)
-        .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["heading"])
-        .build();
-    let subtitle = gtk::Label::builder()
-        .label("")
-        .halign(gtk::Align::Center)
-        .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label"])
-        .build();
     debug_assert_eq!(
         GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
         github::GITHUB_ABOUT_FRAME_PX
@@ -1783,56 +1758,6 @@ fn build_github_catalog_preview(
     create_push.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_CREATE_PUSH,
     )]);
-    let create_name = adw::EntryRow::builder()
-        .title("Name")
-        .show_apply_button(false)
-        .build();
-    create_name.add_css_class("change-github-create-field");
-    let create_name_spin = gtk::Spinner::builder()
-        .valign(gtk::Align::Center)
-        .width_request(16)
-        .height_request(16)
-        .opacity(0.0)
-        .css_classes(["change-github-create-name-spin"])
-        .build();
-    create_name_spin.update_property(&[gtk::accessible::Property::Label("Checking name")]);
-    let create_name_icon = gtk::Image::builder()
-        .icon_name(github::github_publish_name_ok_icon())
-        .pixel_size(16)
-        .valign(gtk::Align::Center)
-        .opacity(0.0)
-        .css_classes(["change-github-create-name-mark"])
-        .build();
-    create_name_icon.update_property(&[gtk::accessible::Property::Label("Name status")]);
-    create_name.add_suffix(&create_name_spin);
-    create_name.add_suffix(&create_name_icon);
-    hide_entry_row_edit_icon(&create_name);
-    let create_owner = adw::ActionRow::builder().title("Owner").build();
-    let create_fields = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .hexpand(false)
-        .width_request(GITHUB_CATALOG_PREVIEW_WIDTH)
-        .visible(false)
-        .css_classes(["boxed-list", "change-github-create-fields"])
-        .build();
-    create_fields.append(&create_name);
-    create_fields.append(&create_owner);
-    let create_private = adw::SwitchRow::builder()
-        .title("Private")
-        .active(github::github_publish_private_default())
-        .visible(false)
-        .build();
-    lock_preview_row(&create_fields);
-    lock_preview_row(&create_name);
-    lock_preview_row(&create_owner);
-    lock_preview_row(&create_private);
-    bind_catalog_create_name(
-        reload,
-        &create_name,
-        &create_name_icon,
-        &create_name_spin,
-        &create_push,
-    );
     let on_github = gtk::Button::builder()
         .label("Open on GitHub")
         .halign(gtk::Align::Fill)
@@ -1928,22 +1853,21 @@ fn build_github_catalog_preview(
     ] {
         preview_button_may_ellipsize(button);
     }
-    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let card = super::repo_card::build_repo_card(&about_editor.root);
+    card.title.set_text("Select a repository");
+    card.icon_menu.set_visible(false);
+    card.logo_button.set_action_name(None);
+    card.logo_button.set_tooltip_text(None);
+    let page = card.root.clone();
     page.set_hexpand(false);
     page.set_vexpand(true);
     page.set_halign(gtk::Align::Fill);
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
-    page.append(&repo_icon_logo_row(&logo_button, &icon_menu));
-    let freshness = super::archive_freshness::preview_badge();
+    lock_preview_row(&page);
+    let freshness = card.archive.clone();
     freshness.set_visible(true);
     freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT);
-    page.append(&title);
-    page.append(&subtitle);
-    page.append(&freshness);
-    page.append(&about_editor.root);
-    page.append(&create_fields);
-    page.append(&create_private);
     let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     open_slot.set_hexpand(true);
     open_slot.append(&check_spin);
@@ -1960,21 +1884,21 @@ fn build_github_catalog_preview(
         .css_classes(["change-github-push-progress"])
         .build();
     push_progress.update_property(&[gtk::accessible::Property::Label("Pull or push progress")]);
-    page.append(&open_row);
-    page.append(&push_progress);
+    card.actions.append(&open_row);
+    card.actions.append(&push_progress);
     let clone_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     clone_row.set_hexpand(true);
     clone_row.append(&clone);
     clone_row.append(&clone_archive);
-    page.append(&clone_row);
-    page.append(&create_push);
-    page.append(&on_github);
+    card.actions.append(&clone_row);
+    card.actions.append(&create_push);
+    card.actions.append(&on_github);
     let pane = GithubCatalogPane {
-        title,
-        logo,
-        logo_button,
-        icon_menu,
-        subtitle,
+        title: card.title,
+        logo: card.logo,
+        logo_button: card.logo_button,
+        icon_menu: card.icon_menu,
+        subtitle: card.kind,
         about,
         about_edit,
         about_cancel,
@@ -1990,10 +1914,6 @@ fn build_github_catalog_preview(
         clone,
         clone_archive,
         create_push,
-        create_fields,
-        create_name,
-        create_owner,
-        create_private,
         local_box,
         local_list,
         on_github,
@@ -2003,11 +1923,11 @@ fn build_github_catalog_preview(
         refresh_label,
         fix_sign_in,
         freshness,
-        menu_badge: overflow.badge,
-        archive_row: overflow.archive,
-        archive_label: overflow.archive_label,
-        close_row: overflow.close,
-        close_label: overflow.close_label,
+        menu_badge: card.overflow.badge,
+        archive_row: card.overflow.archive,
+        archive_label: card.overflow.archive_label,
+        close_row: card.overflow.close,
+        close_label: card.overflow.close_label,
     };
     (page, pane)
 }
@@ -2738,17 +2658,11 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.clone_archive.set_visible(false);
     pane.clone_archive.set_sensitive(false);
     paint_catalog_open_footer(&pane, CatalogOpenFooter::Folder);
-    pane.create_fields.set_visible(true);
-    pane.create_private.set_visible(true);
-    let login = settings::load_github_login(reload.settings.as_ref());
-    pane.create_owner.set_subtitle(login.trim());
-    pane.create_owner.set_visible(!login.trim().is_empty());
-    if let Some(name) = reload.github_catalog_create_name.borrow_mut().take() {
-        if !name.is_empty() {
-            pane.create_name.set_text(&name);
+    {
+        let mut stored = reload.github_catalog_create_name.borrow_mut();
+        if stored.as_ref().is_none_or(|name| name.trim().is_empty()) {
+            *stored = Some(recents::basename_label(&path));
         }
-    } else if pane.create_name.text().trim().is_empty() {
-        pane.create_name.set_text(&recents::basename_label(&path));
     }
     paint_local_details_primary(reload, &pane, &path);
     super::archive_freshness::request_archive_freshness(reload);
@@ -2812,8 +2726,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     pane.create_push.set_visible(false);
-    pane.create_fields.set_visible(false);
-    pane.create_private.set_visible(false);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
         reload.github_catalog_confirm_slug.borrow_mut().take();
         pane.open.add_css_class("suggested-action");

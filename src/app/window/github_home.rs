@@ -1,7 +1,6 @@
 //! github home helpers for the window shell.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +11,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -169,21 +168,16 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let about_stars = about_editor.stars.clone();
     let about_watching = about_editor.watching.clone();
     let about_forks = about_editor.forks.clone();
-    let about_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let about_box = about_editor.root.clone();
     about_box.set_halign(gtk::Align::Fill);
     about_box.set_hexpand(true);
     about_box.add_css_class("change-github-about-box");
     about_box.set_visible(false);
-    about_box.append(&about_editor.root);
-    let repo_kind = gtk::Label::builder()
-        .label(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
-        .halign(gtk::Align::Center)
-        .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label"])
-        .visible(false)
-        .build();
-    repo_kind.update_property(&[gtk::accessible::Property::Label("Repository kind")]);
+    let card = super::repo_card::build_repo_card(&about_box);
+    let repo_kind = card.kind.clone();
+    repo_kind.set_visible(false);
+    let account_title = card.title.clone();
+    account_title.set_visible(false);
     let cover_sign_in = gtk::Button::builder()
         .label(github::AccountChrome::SIGN_IN_LABEL)
         .action_name("win.github-sign-in")
@@ -194,25 +188,12 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     cover_sign_in.update_property(&[gtk::accessible::Property::Label(
         github::AccountChrome::SIGN_IN_LABEL,
     )]);
-    let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    account_actions.set_halign(gtk::Align::Fill);
-    account_actions.set_valign(gtk::Align::Start);
-    account_actions.set_hexpand(true);
-    account_actions.append(&repo_kind);
-    account_actions.append(&about_box);
-    account_actions.append(&cover_sign_in);
-    account_actions.append(&publish_row);
-    account_actions.append(&publish_progress);
-    account_actions.append(&open_from_github);
-    let account_logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    account_logo.set_pixel_size(64);
-    account_logo.add_css_class("change-github-account-logo");
-    account_logo.set_halign(gtk::Align::Center);
-    account_logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
-    let account_logo_button = repo_icon_logo_button(&account_logo);
-    let account_overflow = repo_icon_overflow();
-    let account_icon_menu = account_overflow.menu.clone();
-    let account_freshness = super::archive_freshness::preview_badge();
+    let account_actions = card.actions.clone();
+    let account_logo = card.logo.clone();
+    let account_logo_button = card.logo_button.clone();
+    let account_overflow = card.overflow.clone();
+    let account_icon_menu = card.icon_menu.clone();
+    let account_freshness = card.archive.clone();
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -228,19 +209,17 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     missing_repo.update_property(&[gtk::accessible::Property::Label(
         github::github_account_create_hint(),
     )]);
-    let account_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let account_page = card.root.clone();
     account_page.set_valign(gtk::Align::Start);
     account_page.set_halign(gtk::Align::Fill);
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
-    account_page.append(&repo_icon_logo_row(
-        &account_logo_button,
-        &account_icon_menu,
-    ));
-    account_page.append(&account_freshness);
-    account_page.append(&missing_repo);
-    account_page.append(&account_actions);
+    account_actions.append(&missing_repo);
+    account_actions.append(&cover_sign_in);
+    account_actions.append(&publish_row);
+    account_actions.append(&publish_progress);
+    account_actions.append(&open_from_github);
     let account_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -359,6 +338,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sidebar,
         account_page,
         account_scroll,
+        account_title,
         account_logo,
         account_logo_button,
         account_icon_menu,
@@ -824,6 +804,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         reload.github_about_loaded.set(true);
     }
     paint_github_repo_kind(reload, show);
+    paint_account_title(reload);
     paint_github_about(reload, show);
     if show && signed_in && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
@@ -856,6 +837,21 @@ fn paint_github_account_logo(reload: &HistoryReload, linked: bool) {
 pub(crate) fn repaint_account_logo(reload: &HistoryReload) {
     let linked = github_home_repo(reload).is_some();
     paint_github_account_logo(reload, linked);
+}
+
+fn paint_account_title(reload: &HistoryReload) {
+    let title = if let Some(repo) = github_home_repo(reload) {
+        repo.slug()
+    } else if let Some(path) = reload.opened_repo.borrow().as_ref() {
+        recents::basename_label(path)
+    } else {
+        String::new()
+    };
+    reload.github_home.account_title.set_text(&title);
+    reload
+        .github_home
+        .account_title
+        .set_visible(!title.is_empty());
 }
 
 fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
@@ -2985,230 +2981,6 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
     present_github_create(reload, GithubCreateMode::Standalone, "");
 }
 
-/// Hide Adwaita EntryRow's `document-edit-symbolic` (class `edit-icon`).
-pub(crate) fn hide_entry_row_edit_icon(row: &adw::EntryRow) {
-    fn walk(widget: &gtk::Widget) {
-        if let Some(image) = widget.downcast_ref::<gtk::Image>() {
-            let edit = image.has_css_class("edit-icon")
-                || image.icon_name().as_deref() == Some("document-edit-symbolic");
-            if edit {
-                image.set_visible(false);
-                image.connect_visible_notify(|image| {
-                    if image.is_visible() {
-                        image.set_visible(false);
-                    }
-                });
-                return;
-            }
-        }
-        let mut child = widget.first_child();
-        while let Some(node) = child {
-            walk(&node);
-            child = node.next_sibling();
-        }
-    }
-    walk(row.upcast_ref());
-}
-
-fn paint_github_create_name_mark(icon: &gtk::Image, mark: github::GithubPublishNameMark) {
-    match mark {
-        github::GithubPublishNameMark::None => {
-            icon.set_opacity(0.0);
-        }
-        github::GithubPublishNameMark::Ok => {
-            icon.set_icon_name(Some(github::github_publish_name_ok_icon()));
-            icon.remove_css_class("error");
-            icon.remove_css_class("change-github-create-name-bad");
-            icon.add_css_class("success");
-            icon.add_css_class("change-github-create-name-ok");
-            icon.set_opacity(1.0);
-        }
-        github::GithubPublishNameMark::Bad => {
-            icon.set_icon_name(Some(github::github_publish_name_bad_icon()));
-            icon.remove_css_class("success");
-            icon.remove_css_class("change-github-create-name-ok");
-            icon.add_css_class("error");
-            icon.add_css_class("change-github-create-name-bad");
-            icon.set_opacity(1.0);
-        }
-    }
-}
-
-fn apply_github_create_name_status(
-    confirm: &gtk::Button,
-    name_row: &adw::EntryRow,
-    name_icon: &gtk::Image,
-    name_spin: &gtk::Spinner,
-    login: &str,
-    cache: &[github::GithubRemoteRepo],
-    remote_taken: Option<bool>,
-    can_lookup: bool,
-    pending: bool,
-) {
-    let name = name_row.text();
-    let status = github::github_publish_name_status(name.as_str(), login, cache);
-    let lookup = github::github_publish_name_needs_lookup(status);
-    let waiting = lookup && can_lookup && remote_taken.is_none();
-    let enabled = if lookup {
-        if can_lookup {
-            github::github_publish_name_confirmed(status, remote_taken)
-        } else {
-            true
-        }
-    } else {
-        false
-    };
-    confirm.set_sensitive(enabled);
-    paint_github_create_name_mark(
-        name_icon,
-        github::github_publish_name_mark(status, remote_taken),
-    );
-    name_icon.set_tooltip_text(
-        github::github_publish_name_mark_tooltip(status, remote_taken, name.as_str()).as_deref(),
-    );
-    let checking = waiting || pending;
-    name_spin.set_opacity(if checking { 1.0 } else { 0.0 });
-    if checking {
-        name_spin.start();
-    } else {
-        name_spin.stop();
-    }
-}
-
-fn begin_github_create_name_lookup(
-    confirm: &gtk::Button,
-    name_row: &adw::EntryRow,
-    name_icon: &gtk::Image,
-    name_spin: &gtk::Spinner,
-    login: String,
-    cache: &Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
-    remote: &Rc<RefCell<HashMap<String, bool>>>,
-    failed: &Rc<RefCell<HashSet<String>>>,
-    lookup_gen: &Rc<Cell<u64>>,
-    reload: &HistoryReload,
-    access_token: &Rc<Option<String>>,
-    client_id: &Rc<String>,
-    name: String,
-    gen: u64,
-) {
-    if gen != lookup_gen.get() || name_row.text().as_str().trim() != name {
-        return;
-    }
-    if !github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
-    }
-    let Some(access_token) = access_token.as_ref().clone() else {
-        return;
-    };
-    let key = name.to_ascii_lowercase();
-    let repo = github::GithubRepoRef {
-        owner: login.trim().to_string(),
-        name: name.clone(),
-    };
-    let (tx, rx) = mpsc::channel();
-    let client_id = client_id.as_ref().clone();
-    std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
-        let client = github::GitHubClient::new(client_id);
-        let result = client.repo_name_exists(&transport, &access_token, &repo);
-        let _ = tx.send(result);
-    });
-    let rx = RefCell::new(rx);
-    glib::timeout_add_local(
-        Duration::from_millis(50),
-        clone!(
-            #[strong]
-            confirm,
-            #[strong]
-            name_row,
-            #[strong]
-            name_icon,
-            #[strong]
-            name_spin,
-            #[strong]
-            login,
-            #[strong]
-            cache,
-            #[strong]
-            remote,
-            #[strong]
-            failed,
-            #[strong]
-            lookup_gen,
-            #[strong]
-            reload,
-            move || match rx.borrow_mut().try_recv() {
-                Ok(result) => {
-                    if gen != lookup_gen.get() || name_row.text().as_str().trim() != name {
-                        return glib::ControlFlow::Break;
-                    }
-                    match result {
-                        Ok(taken) => {
-                            remote.borrow_mut().insert(key.clone(), taken);
-                            if taken {
-                                remember_taken_github_name(&reload, &login, &name);
-                                cache.borrow_mut().insert(
-                                    0,
-                                    github::GithubRemoteRepo::new(
-                                        login.trim(),
-                                        name.clone(),
-                                        format!("https://github.com/{}/{}.git", login.trim(), name),
-                                        true,
-                                    ),
-                                );
-                            }
-                            apply_github_create_name_status(
-                                &confirm,
-                                &name_row,
-                                &name_icon,
-                                &name_spin,
-                                &login,
-                                &cache.borrow(),
-                                Some(taken),
-                                true,
-                                false,
-                            );
-                        }
-                        Err(_) => {
-                            failed.borrow_mut().insert(key.clone());
-                            apply_github_create_name_status(
-                                &confirm,
-                                &name_row,
-                                &name_icon,
-                                &name_spin,
-                                &login,
-                                &cache.borrow(),
-                                None,
-                                false,
-                                false,
-                            );
-                        }
-                    }
-                    glib::ControlFlow::Break
-                }
-                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    if gen == lookup_gen.get() {
-                        failed.borrow_mut().insert(key.clone());
-                        apply_github_create_name_status(
-                            &confirm,
-                            &name_row,
-                            &name_icon,
-                            &name_spin,
-                            &login,
-                            &cache.borrow(),
-                            None,
-                            false,
-                            false,
-                        );
-                    }
-                    glib::ControlFlow::Break
-                }
-            }
-        ),
-    );
-}
-
 fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
     let login = login.trim();
     if login.is_empty() || name.trim().is_empty() {
@@ -3225,160 +2997,6 @@ fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
             format!("https://github.com/{login}/{}.git", name.trim()),
             true,
         ),
-    );
-}
-
-/// Name check for the GitHub Center local-repository form.
-pub(crate) fn bind_catalog_create_name(
-    reload: &HistoryReload,
-    name_row: &adw::EntryRow,
-    name_icon: &gtk::Image,
-    name_spin: &gtk::Spinner,
-    confirm: &gtk::Button,
-) {
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = Rc::new(RefCell::new(reload.github_repos.borrow().clone()));
-    let remote = Rc::new(RefCell::new(HashMap::<String, bool>::new()));
-    let failed = Rc::new(RefCell::new(HashSet::<String>::new()));
-    let lookup_gen = Rc::new(Cell::new(0u64));
-    let debounce = Rc::new(RefCell::new(None::<glib::SourceId>));
-    let access_token = Rc::new(
-        github::LibsecretTokenStore::new()
-            .load()
-            .ok()
-            .flatten()
-            .map(|tokens| tokens.access_token)
-            .filter(|token| !token.is_empty()),
-    );
-    let client_id = Rc::new(github::effective_client_id(reload.settings.as_ref()));
-    let can_lookup = access_token.is_some() && !login.trim().is_empty();
-    let first_lookup = Rc::new(Cell::new(true));
-    name_row.connect_changed(clone!(
-        #[strong]
-        confirm,
-        #[strong]
-        name_icon,
-        #[strong]
-        name_spin,
-        #[strong]
-        login,
-        #[strong]
-        cache,
-        #[strong]
-        remote,
-        #[strong]
-        failed,
-        #[strong]
-        lookup_gen,
-        #[strong]
-        debounce,
-        #[strong]
-        reload,
-        #[strong]
-        access_token,
-        #[strong]
-        client_id,
-        #[strong]
-        first_lookup,
-        move |name_row| {
-            if let Some(id) = debounce.borrow_mut().take() {
-                id.remove();
-            }
-            lookup_gen.set(lookup_gen.get().wrapping_add(1));
-            let name = name_row.text().as_str().trim().to_string();
-            let key = name.to_ascii_lowercase();
-            let status = github::github_publish_name_status(&name, &login, &cache.borrow());
-            let remote_taken = remote.borrow().get(&key).copied();
-            let lookup_ok = can_lookup && !failed.borrow().contains(&key);
-            apply_github_create_name_status(
-                &confirm,
-                name_row,
-                &name_icon,
-                &name_spin,
-                &login,
-                &cache.borrow(),
-                remote_taken,
-                lookup_ok,
-                false,
-            );
-            if !lookup_ok
-                || !github::github_publish_name_needs_lookup(status)
-                || remote_taken.is_some()
-            {
-                return;
-            }
-            let gen = lookup_gen.get();
-            let delay = if first_lookup.replace(false) {
-                Duration::from_millis(0)
-            } else {
-                Duration::from_millis(github::GITHUB_CREATE_NAME_LOOKUP_MS)
-            };
-            let id = glib::timeout_add_local(
-                delay,
-                clone!(
-                    #[strong]
-                    confirm,
-                    #[strong]
-                    name_row,
-                    #[strong]
-                    name_icon,
-                    #[strong]
-                    name_spin,
-                    #[strong]
-                    login,
-                    #[strong]
-                    cache,
-                    #[strong]
-                    remote,
-                    #[strong]
-                    failed,
-                    #[strong]
-                    lookup_gen,
-                    #[strong]
-                    debounce,
-                    #[strong]
-                    reload,
-                    #[strong]
-                    access_token,
-                    #[strong]
-                    client_id,
-                    #[strong]
-                    name,
-                    move || {
-                        debounce.borrow_mut().take();
-                        begin_github_create_name_lookup(
-                            &confirm,
-                            &name_row,
-                            &name_icon,
-                            &name_spin,
-                            login.clone(),
-                            &cache,
-                            &remote,
-                            &failed,
-                            &lookup_gen,
-                            &reload,
-                            &access_token,
-                            &client_id,
-                            name.clone(),
-                            gen,
-                        );
-                        glib::ControlFlow::Break
-                    }
-                ),
-            );
-            *debounce.borrow_mut() = Some(id);
-        }
-    ));
-    apply_github_create_name_status(
-        confirm,
-        name_row,
-        name_icon,
-        name_spin,
-        &login,
-        &cache.borrow(),
-        None,
-        can_lookup,
-        false,
     );
 }
 
@@ -3408,10 +3026,6 @@ pub(crate) fn present_github_create(
         reload.overlay.add_toast(adw::Toast::new(
             "Open a local repository that is not on GitHub.",
         ));
-        return;
-    }
-    if !suggested_name.is_empty() {
-        pane.create_name.set_text(suggested_name);
     }
 }
 
@@ -3660,7 +3274,31 @@ pub(crate) fn submit_catalog_create_and_push(reload: &HistoryReload) {
     if !pane.create_push.is_sensitive() {
         return;
     }
-    let name = pane.create_name.text().trim().to_string();
+    let stored = reload.github_catalog_create_name.borrow().clone();
+    let name = stored
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .map(|path| recents::basename_label(path))
+        })
+        .unwrap_or_default();
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let status =
+        github::github_publish_name_status(&name, login.trim(), &reload.github_repos.borrow());
+    if let Some(message) = github::github_publish_name_mark_tooltip(status, None, &name) {
+        reload.overlay.add_toast(adw::Toast::new(&message));
+        return;
+    }
+    if status != github::GithubPublishNameStatus::Available {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Enter a repository name."));
+        return;
+    }
     let buffer = pane.about.buffer();
     let raw = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
     let description = github::github_clamp_repo_description(raw.as_str());
@@ -3680,7 +3318,7 @@ pub(crate) fn submit_catalog_create_and_push(reload: &HistoryReload) {
     do_github_create(
         reload,
         &name,
-        pane.create_private.is_active(),
+        github::github_publish_private_default(),
         description.as_deref(),
         false,
         false,

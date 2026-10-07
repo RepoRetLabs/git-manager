@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.315.0"
+version: "1.316.0"
 status: current
 audience:
   - ai-agents
@@ -44,21 +44,23 @@ last_updated: "2026-10-07"
 | **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) as contracts/behavior change |
 | **Optional annex** | [docs/plan/repository-center-unify-v1/](./plan/repository-center-unify-v1/) — locked contract in [OOO.md](./plan/repository-center-unify-v1/OOO.md) |
 | **Smoke / gates** | Per-slice user-visible success checks in annex OOO; no Phase 7 / unnamed BUG backlog |
-| **Next** | **U2** active — shared card extract; update board + SHA on ship |
+| **Next** | **U3** active — catalog section rebuild; update board + SHA on ship |
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| U1 | Shell + rename + size — Repository Center naming, always-on Center, fixed 896×512, shell sketch | `done` | cca0c25 | Naming + always-on Center; fixed 896×512; shell 588/24/260; H Never on preview |
-| U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `active` | — | After U1; H Never on preview |
-| U3 | Catalog rebuild — Open now → On GitHub → Local → Archives footer; no duplicates | `open` | — | After U2 |
+| U1 | Shell + rename + size — Repository Center naming, always-on Center, fixed 896×512, shell sketch | `done` | 8c1a48c | Naming + always-on Center; fixed 896×512; shell 588/24/260; H Never on preview |
+| U2 | Shared card — Center preview + RM same card; title→kind/status→archive→About→actions; no Name/Owner/Private | `done` | d69db39 | Shared card; H Never; no Name/Owner/Private on the card |
+| U3 | Catalog rebuild — Open now → On GitHub → Local → Archives footer; no duplicates | `active` | — | After U2 |
 | U4 | Publish dialog — Create & Push + Push Commit morph; License None+SPDX; license_template + LICENSE file | `open` | — | After U3 |
 | U5 | Icon density — larger list/preview icons; row metrics unchanged | `open` | — | After U4; program complete after ship |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 → `active`.
+- 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `d69db39`. U2 → `done`. U3 → `active`.
+- 2026-10-07 Workboard Commit column aligned to tip `8c1a48c` (U1 amend tip).
+- 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 followed.
 - 2026-10-06 Shaine signed off locked contract. U1 → `active`. Coder prompts reference annex OOO + this board.
 - 2026-10-06 Registered **repository-center-unify-v1**. Locked contract in annex [OOO.md](./plan/repository-center-unify-v1/OOO.md). U1 `blocked` awaiting Shaine sign-off. Base HEAD ~231527d.
 - 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
@@ -71,8 +73,6 @@ last_updated: "2026-10-07"
 - 2026-10-05 **B6.1 / B6.2.** Editor lock, icon theme, and release-safe icon paths. `b0c57a2`, `19e6c93`.
 - 2026-10-05 **B6 archive polish.** Archives page is its own 400/360 split titled Archived Repositories. Archive section sits under GitHub. ⋯ can archive, archive-and-close, or export the selected clone. Archive & Close saves, verifies, unloads, then trashes. `6ec06fa` (docs `3d9195d`).
 - 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. `ed53270`.
-- 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
-- 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
 
 ## Deferred
 

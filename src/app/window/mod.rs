@@ -17,6 +17,7 @@ mod picker;
 #[cfg(test)]
 mod picker_size;
 mod preview_host;
+mod repo_card;
 mod repo_watch;
 mod session;
 mod session_bind;
@@ -33,6 +34,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("hunk_nav.rs"),
     include_str!("picker.rs"),
     include_str!("library_picker.rs"),
+    include_str!("repo_card.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),

@@ -68,6 +68,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Repository Center and Repository Management use one card. The order is the title, the kind or status, the archive line, About, then the actions. Name, Owner, and Private are not on that card. **Create & Push** stays a button and uses the folder name (or the name already chosen for that repository) and the private default. The preview still has no horizontal scrollbar.
 - The commit confirm asks **Commit to {branch}?** (or **Create the first commit?**). It does not repeat the staged-file count, whether a merge has files staged, or the subject and comment.
 - **Use Both** leaves out a line one side removed when the other side did not change that line. The other side's edit of that line is kept. This applies with **Hunk selection** off or on.
 - **Use Both** on a conflict writes both sides of every change, rebuilt from the merge base, even when **Hunk selection** is off. **Local** and **Pull** still replace one conflict block.
