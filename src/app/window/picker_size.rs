@@ -124,16 +124,28 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     assert!(port_body.contains("propagate_natural_width(false)"));
     assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
     assert!(port_body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
+    assert!(port_body.contains("overlay_scrolling(false)"));
     assert!(
         present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
         "Back to GitHub Center re-applies 800×520"
     );
     assert!(present_body.contains("reapply_open_catalog_size"));
-    assert!(present_body.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
+    assert!(present_body.contains("catalog_list_port"));
+    let list_port = picker
+        .find("pub(crate) fn catalog_list_port")
+        .expect("list port");
+    let list_port_end = picker[list_port..]
+        .find("pub(crate) fn catalog_preview_port")
+        .expect("preview after list port");
+    let list_port_body = &picker[list_port..list_port + list_port_end];
+    assert!(list_port_body.contains("overlay_scrolling(false)"));
+    assert!(list_port_body.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
+    assert!(list_port_body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
     assert!(picker.contains("let _size = CatalogSizeHold(reload);"));
     assert!(picker.contains("fn lock_preview_row"));
     assert!(picker.contains("preview_button_may_ellipsize"));
-    assert!(archives.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
+    assert!(archives.contains("catalog_list_port"));
+    assert!(archives.contains("list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH)"));
     let split = picker
         .find("pub(crate) fn catalog_split_row")
         .expect("split row");
@@ -161,6 +173,13 @@ fn archive_center_keeps_the_800_by_520_catalog_budget() {
     assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
     assert!(built_body.contains("freshness.set_height_request(GITHUB_CATALOG_FRESHNESS_HEIGHT)"));
     assert!(built_body.contains("freshness.set_visible(true)"));
+    let about_at = built_body
+        .find("page.append(&about_editor.root)")
+        .expect("about append");
+    let fields_at = built_body
+        .find("page.append(&create_fields)")
+        .expect("create fields append");
+    assert!(about_at < fields_at, "Name and Owner sit under About");
     assert!(picker.contains("\"Open Folder\""));
     assert!(picker.contains("\"Open on GitHub\""));
     assert!(picker.contains("paint_catalog_open_footer"));

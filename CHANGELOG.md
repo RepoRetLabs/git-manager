@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Center **About** counts use themed star, eye, and fork icons and stay visible at 0. List and details scrollbars take their own space inside the 500px and 252px columns. On a repository that is only on this computer, **Name** and **Owner** sit under **About**. **Archived Repositories** uses that same list and preview scroll. The window stays a floating 800×520.
 - Choosing a GitHub Center row, including one only on this computer, or opening **Archived Repositories** and coming back, keeps the floating window at 800×520. Name and Owner stay inside the 252px details column.
 - GitHub Center margins are 12px on every side. The list is 500px, the gap is 24px, and the preview is 252px, so the shell is 776px inside the same floating 800×520 window. **On GitHub** labels that list. Star, eye, and fork counts sit on the About row and read 0 when they are unknown. The footer is **Open on GitHub** for a linked repository and **Open Folder** for one that is only on this computer, and it hides when nothing is selected. The freshness line under the subtitle stays put (**Not archived**, **Current**, or **Out of date**). The main-menu archive badge updates in place.
 - GitHub Center stays a floating 800×520 window. Choosing another repository, or opening **Archived Repositories**, does not resize it. Extra preview rows scroll inside the details column.

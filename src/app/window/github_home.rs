@@ -24,12 +24,13 @@ use crate::settings::{self};
 
 use super::session::{GitHubHomePane, HistoryReload};
 
-/// One About-row count. The mark stays dim. The number stays visible at 0.
-fn about_count_pair(mark: &str, tooltip: &str) -> (gtk::Box, gtk::Label) {
-    let icon = gtk::Label::builder()
-        .label(mark)
+/// One About-row count. The icon stays dim. The number stays visible at 0.
+fn about_count_pair(icon_name: &str, tooltip: &str) -> (gtk::Box, gtk::Label) {
+    let icon = gtk::Image::builder()
+        .icon_name(icon_name)
+        .pixel_size(18)
         .valign(gtk::Align::Center)
-        .css_classes(["dim-label", "caption", "change-github-about-mark"])
+        .css_classes(["dim-label", "change-github-about-mark"])
         .tooltip_text(tooltip)
         .build();
     icon.update_property(&[gtk::accessible::Property::Label(tooltip)]);
@@ -1105,9 +1106,9 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .visible(false)
         .build();
     spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
-    let (stars_pair, stars) = about_count_pair("★", "Stars");
-    let (watching_pair, watching) = about_count_pair("👁", "Watching");
-    let (forks_pair, forks) = about_count_pair("⑂", "Forks");
+    let (stars_pair, stars) = about_count_pair("starred-symbolic", "Stars");
+    let (watching_pair, watching) = about_count_pair("view-reveal-symbolic", "Watching");
+    let (forks_pair, forks) = about_count_pair("view-dual-symbolic", "Forks");
     let counts = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     counts.set_valign(gtk::Align::Center);
     counts.set_halign(gtk::Align::End);

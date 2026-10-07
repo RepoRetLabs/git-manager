@@ -10,9 +10,9 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::library_picker::{
-    catalog_preview_port, catalog_split_row, library_prefix_icon, repo_icon_logo_button,
-    repo_icon_logo_row, GITHUB_CATALOG_ABOUT_MIN_HEIGHT, GITHUB_CATALOG_DIALOG_WIDTH,
-    GITHUB_CATALOG_PREVIEW_WIDTH,
+    catalog_list_port, catalog_preview_port, catalog_split_row, library_prefix_icon,
+    repo_icon_logo_button, repo_icon_logo_row, GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
+    GITHUB_CATALOG_DIALOG_WIDTH, GITHUB_CATALOG_PREVIEW_WIDTH,
 };
 #[cfg(test)]
 use super::library_picker::{GITHUB_CATALOG_DIALOG_HEIGHT, GITHUB_CATALOG_SPLIT_WIDTH};
@@ -84,17 +84,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .visible(false)
         .css_classes(["dim-label"])
         .build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .hexpand(false)
-        .propagate_natural_width(false)
-        .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
-        .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
-        .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
-        .min_content_height(240)
-        .child(&list)
-        .build();
+    let scroll = catalog_list_port(&list);
     let list_col = gtk::Box::new(gtk::Orientation::Vertical, 12);
     list_col.set_hexpand(false);
     list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH);
@@ -523,6 +513,7 @@ mod tests {
         assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
         assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 500);
         assert!(body.contains("catalog_preview_port"));
+        assert!(body.contains("catalog_list_port"));
         assert!(body.contains("preview.set_hexpand(false)"));
         assert!(body.contains("page.set_hexpand(false)"));
         assert!(!body.contains("preview.set_hexpand(true)"));

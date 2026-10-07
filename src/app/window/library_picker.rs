@@ -1050,16 +1050,38 @@ pub(crate) fn catalog_split_row(
     row
 }
 
+/// List column scroll shared by GitHub Center and Archived Repositories.
+///
+/// The bar takes layout space inside the 500px column. `Automatic` vertical
+/// policy does not add that bar to the minimum width, so the dialog stays 800.
+pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(child)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(false)
+        .vexpand(true)
+        .hexpand(false)
+        .propagate_natural_width(false)
+        .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
+        .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .min_content_height(240)
+        .build()
+}
+
 /// Preview column that scrolls instead of raising the dialog.
 ///
 /// Horizontal `Never` lets a child's minimum ignore `max_content_width` and
 /// widen the dialog. `Automatic` keeps this port at 252 even when a row's
-/// minimum is wider. The bar stays hidden while the child fits.
+/// minimum is wider. The bar stays hidden while the child fits, and when it
+/// shows it takes layout space inside the 252px column.
 pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(page)
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(false)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .hexpand(false)
@@ -1152,17 +1174,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .xalign(0.0)
         .css_classes(["dim-label"])
         .build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .hexpand(false)
-        .propagate_natural_width(false)
-        .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
-        .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
-        .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
-        .min_content_height(240)
-        .child(&list)
-        .build();
+    let scroll = catalog_list_port(&list);
     let list_col = gtk::Box::new(gtk::Orientation::Vertical, 12);
     list_col.set_hexpand(false);
     list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH);
@@ -1922,8 +1934,8 @@ fn build_github_catalog_preview(
     page.append(&title);
     page.append(&subtitle);
     page.append(&freshness);
-    page.append(&create_fields);
     page.append(&about_editor.root);
+    page.append(&create_fields);
     page.append(&create_private);
     let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     open_slot.set_hexpand(true);
