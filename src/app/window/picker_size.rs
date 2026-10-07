@@ -135,6 +135,28 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         "fullscreen of the main window re-applies 896×512"
     );
     assert!(present_body.contains("catalog_list_port"));
+    assert_eq!(
+        present_body.matches("catalog_list_port(&").count(),
+        1,
+        "the catalog column has one scroll"
+    );
+    let open_at = present_body
+        .find("GITHUB_CATALOG_OPEN_HEADING")
+        .expect("Open now");
+    let remote_at = present_body
+        .find("GITHUB_CATALOG_REMOTE_HEADING")
+        .expect("On GitHub");
+    let local_at = present_body
+        .find("GITHUB_CATALOG_LOCAL_HEADING")
+        .expect("Local Repositories");
+    let footer_at = present_body.find("footer_list").expect("archives footer");
+    let port_at = present_body
+        .find("catalog_list_port(&")
+        .expect("left scroll");
+    assert!(
+        open_at < remote_at && remote_at < local_at && local_at < footer_at && footer_at < port_at,
+        "Open now, On GitHub, Local, then the archives footer share one left scroll"
+    );
     let list_port = picker
         .find("pub(crate) fn catalog_list_port")
         .expect("list port");
@@ -142,6 +164,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         .find("pub(crate) fn catalog_preview_port")
         .expect("preview after list port");
     let list_port_body = &picker[list_port..list_port + list_port_end];
+    assert!(list_port_body.contains("propagate_natural_height(false)"));
     assert!(list_port_body.contains("overlay_scrolling(false)"));
     assert!(list_port_body.contains("max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)"));
     assert!(list_port_body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
@@ -1998,7 +2021,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(catalog_row_body.contains("local_path.as_ref()"));
     assert!(PICKER.contains("fn refresh_catalog_list_icons"));
     assert!(PICKER.contains("catalog_local_mark"));
-    assert!(PICKER.contains("paint_bound_list_icon(&mark, &path, APP_ICON_SYMBOLIC)"));
+    assert!(PICKER.contains("paint_bound_list_icon(&mark, workdir, fallback)"));
+    assert!(
+        PICKER.contains("action.has_css_class(\"library-github-local\")"),
+        "an unlinked Open now or Local row falls back to the app icon"
+    );
     assert!(
         !catalog_row_body.contains("GITHUB_CATALOG_PULL_PUSH"),
         "Pull / Push stays on the details pane: {catalog_row_body}"

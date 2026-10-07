@@ -406,11 +406,74 @@ pub fn github_catalog_show_local_row(opened: bool, listed_slug: Option<&str>) ->
             .is_none()
 }
 
-/// Section label above that one local row.
-pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
-/// Section label above the GitHub list. Same dim style as the local heading.
+/// Where one projects-folder worktree is allowed to appear.
+///
+/// The open repository is only **Open now**. A github.com remote is **On GitHub**.
+/// Every other worktree under the projects folder is **Local Repositories**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogMembership {
+    /// The repository that is open in the main window.
+    OpenNow,
+    /// GitHub-linked. Hidden from Local, and from this section while signed out.
+    OnGitHub,
+    /// No github.com remote.
+    Local,
+}
+
+/// Active wins. Otherwise a GitHub remote and a plain local worktree stay apart.
+#[must_use]
+pub fn catalog_membership(is_active: bool, github_linked: bool) -> CatalogMembership {
+    if is_active {
+        CatalogMembership::OpenNow
+    } else if github_linked {
+        CatalogMembership::OnGitHub
+    } else {
+        CatalogMembership::Local
+    }
+}
+
+/// **On GitHub** is absent until there is a signed-in account.
+#[must_use]
+pub fn catalog_on_github_visible(signed_in: bool) -> bool {
+    signed_in
+}
+
+/// A cached or linked GitHub row is omitted when that slug is the open repository.
+#[must_use]
+pub fn catalog_github_row_visible(slug: &str, active_slug: Option<&str>) -> bool {
+    let slug = slug.trim();
+    if slug.is_empty() {
+        return false;
+    }
+    !active_slug.is_some_and(|active| {
+        let active = active.trim();
+        !active.is_empty() && active.eq_ignore_ascii_case(slug)
+    })
+}
+
+/// Section labels top to bottom. **On GitHub** drops out while signed out.
+/// The last label is the archives folder footer, not a second list of zips.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn catalog_section_labels(signed_in: bool) -> Vec<&'static str> {
+    let mut labels = vec![GITHUB_CATALOG_OPEN_HEADING];
+    if catalog_on_github_visible(signed_in) {
+        labels.push(GITHUB_CATALOG_REMOTE_HEADING);
+    }
+    labels.push(GITHUB_CATALOG_LOCAL_HEADING);
+    labels.push(GITHUB_CATALOG_ARCHIVES_FOOTER);
+    labels
+}
+
+/// Section label above the open repository. That row is not repeated below.
+pub const GITHUB_CATALOG_OPEN_HEADING: &str = "Open now";
+/// Section label above unlinked worktrees in the projects folder.
+pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "Local Repositories";
+/// Section label above GitHub-linked repositories. Same dim style.
 pub const GITHUB_CATALOG_REMOTE_HEADING: &str = "On GitHub";
-/// Subtitle for the open worktree that is not in the GitHub list.
+/// Footer door. Opens the archives page. Archives stay a folder.
+pub const GITHUB_CATALOG_ARCHIVES_FOOTER: &str = "Archived Repositories";
+/// Subtitle for a worktree that has no github.com remote.
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";

@@ -3018,10 +3018,10 @@ pub(crate) fn present_github_create(
     reload.github_catalog_create_keep_origin.set(keep_origin);
     *reload.github_catalog_create_name.borrow_mut() = Some(suggested_name.to_string());
     present_github_catalog(reload);
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+    if reload.github_catalog_pane.borrow().is_none() {
         return;
-    };
-    if !pane.local_box.is_visible() {
+    }
+    if !catalog_has_unlinked_open(reload) {
         reload.github_catalog_create_name.borrow_mut().take();
         reload.overlay.add_toast(adw::Toast::new(
             "Open a local repository that is not on GitHub.",
@@ -3589,7 +3589,20 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
             set_github_account_open(reload, false);
             sync_github_home(reload);
             if reload.github_catalog_dialog.borrow().is_some() {
-                show_archived_repositories(reload, false);
+                if let Some(center) = reload.github_archive_center.borrow().clone() {
+                    let on_archives =
+                        reload
+                            .github_catalog_stack
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|stack| {
+                                stack.visible_child_name().as_deref()
+                                    == Some(super::archive_center::ARCHIVE_PAGE)
+                            });
+                    center.back.set_visible(on_archives);
+                    center.sign_in.set_visible(on_archives);
+                }
+                repaint_github_catalog_if_open(reload);
             }
             if announce && !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new("Signed out"));

@@ -1443,9 +1443,34 @@ fn t10c_catalog_opens_on_listed_worktree() {
     assert!(github_catalog_show_local_row(true, None));
     assert!(github_catalog_show_local_row(true, Some("  ")));
     assert!(!github_catalog_show_local_row(true, Some("acme/app")));
-    assert_eq!(GITHUB_CATALOG_LOCAL_HEADING, "On this computer");
+    assert_eq!(GITHUB_CATALOG_OPEN_HEADING, "Open now");
+    assert_eq!(GITHUB_CATALOG_LOCAL_HEADING, "Local Repositories");
     assert_eq!(GITHUB_CATALOG_REMOTE_HEADING, "On GitHub");
+    assert_eq!(GITHUB_CATALOG_ARCHIVES_FOOTER, "Archived Repositories");
     assert_eq!(GITHUB_CATALOG_LOCAL_SUBTITLE, "Local Repository");
+    assert!(!catalog_on_github_visible(false));
+    assert!(catalog_on_github_visible(true));
+    assert_eq!(
+        catalog_section_labels(true),
+        vec![
+            "Open now",
+            "On GitHub",
+            "Local Repositories",
+            "Archived Repositories",
+        ]
+    );
+    assert_eq!(
+        catalog_section_labels(false),
+        vec!["Open now", "Local Repositories", "Archived Repositories",]
+    );
+    assert_eq!(catalog_membership(true, true), CatalogMembership::OpenNow);
+    assert_eq!(catalog_membership(true, false), CatalogMembership::OpenNow);
+    assert_eq!(catalog_membership(false, true), CatalogMembership::OnGitHub);
+    assert_eq!(catalog_membership(false, false), CatalogMembership::Local);
+    assert!(!catalog_github_row_visible("Acme/App", Some("acme/app")));
+    assert!(catalog_github_row_visible("acme/other", Some("acme/app")));
+    assert!(catalog_github_row_visible("acme/app", None));
+    assert!(!catalog_github_row_visible("  ", Some("acme/app")));
     assert_eq!(
         github_open_repo_designation(false, false),
         "Local Repository"

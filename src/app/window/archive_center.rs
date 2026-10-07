@@ -22,7 +22,7 @@ use crate::library::{self, archives, identity_cache};
 
 pub(crate) const ARCHIVE_PAGE: &str = "archives";
 pub(crate) const GITHUB_PAGE: &str = "github";
-pub(crate) const ARCHIVE_ROW_TITLE: &str = "Archived Repositories";
+pub(crate) const ARCHIVE_ROW_TITLE: &str = github::GITHUB_CATALOG_ARCHIVES_FOOTER;
 
 /// Catalog dialog size. Same locked 896×512 budget as Repository Center.
 #[cfg(test)]
@@ -39,12 +39,14 @@ pub fn archive_count_subtitle(count: usize) -> String {
 
 /// True when Down on the last GitHub row should move to the archives footer.
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn footer_takes_down(selected_index: i32, row_count: i32, footer_selected: bool) -> bool {
     !footer_selected && row_count > 0 && selected_index + 1 == row_count
 }
 
 /// True when Up on the footer should return to the GitHub list.
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn footer_takes_up(footer_selected: bool) -> bool {
     footer_selected
 }

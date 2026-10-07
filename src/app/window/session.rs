@@ -465,6 +465,12 @@ pub(crate) struct GithubCatalogPane {
     /// **Clone & Archive** for an uncloned row with no local slug or remote match.
     pub(crate) clone_archive: gtk::Button,
     pub(crate) create_push: gtk::Button,
+    /// **Open now**. One row, the active repository, or hidden when nothing is open.
+    pub(crate) open_box: gtk::Box,
+    pub(crate) open_list: gtk::ListBox,
+    /// **On GitHub**. Hidden while signed out. The open repository is not in this list.
+    pub(crate) github_box: gtk::Box,
+    /// **Local Repositories**. Unlinked projects-folder worktrees, excluding the open one.
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,
     pub(crate) on_github: gtk::Button,

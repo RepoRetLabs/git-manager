@@ -68,6 +68,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Repository Center uses one left-column scroll. The sections are **Open now** (the open repository only), **On GitHub** (only while signed in; GitHub-linked repositories, not the open one), **Local Repositories** (unlinked repositories in the projects folder, not the open one), then **Archived Repositories**, which opens that page. A repository is listed once. Signed out, **On GitHub** is hidden and the catalog stays up. The window stays 896×512. The preview card is unchanged.
 - Repository Center and Repository Management use one card. The order is the title, the kind or status, the archive line, About, then the actions. Name, Owner, and Private are not on that card. **Create & Push** stays a button and uses the folder name (or the name already chosen for that repository) and the private default. The preview still has no horizontal scrollbar.
 - The commit confirm asks **Commit to {branch}?** (or **Create the first commit?**). It does not repeat the staged-file count, whether a merge has files staged, or the subject and comment.
 - **Use Both** leaves out a line one side removed when the other side did not change that line. The other side's edit of that line is kept. This applies with **Hunk selection** off or on.

@@ -1021,14 +1021,6 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     )) {
         return;
     }
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
-    if !signed_in {
-        present_github_catalog_in(reload, None);
-        show_archived_repositories(reload, false);
-        return;
-    }
     present_github_catalog_in(reload, None);
 }
 
@@ -1071,6 +1063,7 @@ pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledW
         .vexpand(true)
         .hexpand(false)
         .propagate_natural_width(false)
+        .propagate_natural_height(false)
         .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
         .min_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
         .max_content_width(GITHUB_CATALOG_DIALOG_WIDTH)
@@ -1181,8 +1174,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .xalign(0.0)
         .css_classes(["dim-label"])
         .build();
-    let scroll = catalog_list_port(&list);
-    let list_col = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let list_col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list_col.set_hexpand(false);
     list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH);
     let refresh_icon = gtk::Image::from_icon_name(github::GITHUB_CATALOG_REFRESH_ICON);
@@ -1239,15 +1231,28 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         fix_sign_in.clone(),
     );
     let preview = catalog_preview_port(&preview_page);
-    list_col.append(&pane.local_box);
+    let open_heading = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_OPEN_HEADING)
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    pane.open_box.append(&open_heading);
+    pane.open_box.append(&pane.open_list);
     let github_heading = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_REMOTE_HEADING)
         .halign(gtk::Align::Start)
         .css_classes(["dim-label"])
         .build();
-    list_col.append(&github_heading);
-    list_col.append(&empty);
-    list_col.append(&scroll);
+    pane.github_box.append(&github_heading);
+    pane.github_box.append(&empty);
+    pane.github_box.append(&list);
+    let local_heading = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_LOCAL_HEADING)
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    pane.local_box.append(&local_heading);
+    pane.local_box.append(&pane.local_list);
     let projects = settings::load_projects_folder(reload.settings.as_ref());
     let archive_count = projects
         .as_ref()
@@ -1259,7 +1264,15 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .build();
     let footer_row = archive_center::archive_footer_row(archive_count);
     footer_list.append(&footer_row);
-    list_col.append(&footer_list);
+    let sections = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    sections.set_hexpand(false);
+    sections.append(&pane.open_box);
+    sections.append(&pane.github_box);
+    sections.append(&pane.local_box);
+    sections.append(&footer_list);
+    let scroll = catalog_list_port(&sections);
+    list_col.set_vexpand(true);
+    list_col.append(&scroll);
     let archives_page = archive_center::build_archive_center();
     let github_split = catalog_split_row(&list_col, &preview);
     github_split.set_hexpand(false);
@@ -1329,6 +1342,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         move |_| present_github_fix_sign_in(&reload, &dialog)
     ));
     let local_list = pane.local_list.clone();
+    let open_list = pane.open_list.clone();
     refresh.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1337,8 +1351,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         move |_| {
             if catalog_stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE) {
                 show_archived_repositories(&reload, catalog_signed_in(&reload));
-            } else {
+            } else if catalog_signed_in(&reload) {
                 activate_github_refresh(&reload);
+            } else {
+                repaint_github_catalog_if_open(&reload);
             }
         }
     ));
@@ -1347,15 +1363,25 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         #[strong]
         local_list,
+        #[strong]
+        open_list,
+        #[strong]
+        footer_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
             }
-            if row.is_none() && local_list.selected_row().is_some() {
+            if row.is_none()
+                && (local_list.selected_row().is_some()
+                    || open_list.selected_row().is_some()
+                    || footer_list.selected_row().is_some())
+            {
                 return;
             }
             if row.is_some() {
                 local_list.unselect_all();
+                open_list.unselect_all();
+                footer_list.unselect_all();
             }
             let slug = row.and_then(|row| {
                 row.downcast_ref::<adw::ActionRow>()
@@ -1365,11 +1391,42 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             sync_repo_chrome(&reload);
         }
     ));
+    open_list.connect_row_selected(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        list,
+        #[strong]
+        local_list,
+        #[strong]
+        footer_list,
+        move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
+            let Some(row) = row else {
+                return;
+            };
+            list.unselect_all();
+            local_list.unselect_all();
+            footer_list.unselect_all();
+            if row.has_css_class("library-github-local") {
+                paint_github_catalog_local(&reload);
+            } else if let Some(action) = row.downcast_ref::<adw::ActionRow>() {
+                paint_github_catalog_preview(&reload, Some(action.title().as_str()));
+            }
+            sync_repo_chrome(&reload);
+        }
+    ));
     local_list.connect_row_selected(clone!(
         #[strong]
         reload,
         #[strong]
         list,
+        #[strong]
+        open_list,
+        #[strong]
+        footer_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
@@ -1378,6 +1435,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             list.unselect_all();
+            open_list.unselect_all();
+            footer_list.unselect_all();
             paint_github_catalog_local(&reload);
             sync_repo_chrome(&reload);
         }
@@ -1392,6 +1451,29 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             activate_github_catalog_primary(&reload, action.title().as_str());
         }
     ));
+    open_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            if row.has_css_class("library-github-local") {
+                return;
+            }
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            activate_github_catalog_primary(&reload, action.title().as_str());
+        }
+    ));
+    local_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(path) = catalog_row_path(row) else {
+                return;
+            };
+            open_catalog_worktree(&reload, &path);
+        }
+    ));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -1401,6 +1483,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         list,
         #[strong]
         local_list,
+        #[strong]
+        open_list,
         #[strong]
         scroll,
         #[strong]
@@ -1428,23 +1512,31 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     return glib::Propagation::Stop;
                 }
             }
-            if catalog_local_key(&list, &local_list, key) {
+            if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key) {
                 return glib::Propagation::Stop;
             }
-            if archive_footer_key(&list, &footer_list, key) {
-                return glib::Propagation::Stop;
-            }
-            if catalog_list_nudge(&list, &scroll, key) {
+            let nudge_list = if open_list.selected_row().is_some() {
+                open_list.clone()
+            } else if local_list.selected_row().is_some() {
+                local_list.clone()
+            } else {
+                list.clone()
+            };
+            if catalog_list_nudge(&nudge_list, &scroll, key) {
                 return glib::Propagation::Stop;
             }
             if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
                 return glib::Propagation::Proceed;
             }
-            if local_list.selected_row().is_some() {
+            if catalog_unlinked_preview_is_opened(&reload).is_some() {
                 activate_github_catalog_create_push(&reload);
                 return glib::Propagation::Stop;
             }
-            let Some(row) = list.selected_row() else {
+            if let Some(path) = catalog_unlinked_preview_path(&reload) {
+                open_catalog_worktree(&reload, &path);
+                return glib::Propagation::Stop;
+            }
+            let Some(row) = list.selected_row().or_else(|| open_list.selected_row()) else {
                 return glib::Propagation::Proceed;
             };
             let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
@@ -1549,7 +1641,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         move |_| delete_selected_archive(&reload, &selected_archive)
     ));
     fill_github_catalog_rows(reload, &list, &empty, true);
-    refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
+    if catalog_signed_in(reload) {
+        refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
+    }
     dialog.connect_closed(clone!(
         #[strong]
         reload,
@@ -1584,7 +1678,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         list,
         #[strong]
         local_list,
+        #[strong]
+        open_list,
         move || {
+            if let Some(row) = open_list.selected_row() {
+                row.grab_focus();
+                return;
+            }
             if let Some(row) = local_list.selected_row() {
                 row.grab_focus();
                 return;
@@ -1703,19 +1803,19 @@ fn build_github_catalog_preview(
     let watching = about_editor.watching.clone();
     let forks = about_editor.forks.clone();
     about_edit.set_visible(false);
-    let local_heading = gtk::Label::builder()
-        .label(github::GITHUB_CATALOG_LOCAL_HEADING)
-        .halign(gtk::Align::Start)
-        .css_classes(["dim-label"])
+    let open_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list"])
         .build();
+    let open_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    open_box.set_visible(false);
+    let github_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    github_box.set_visible(false);
     let local_list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
         .build();
     let local_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    local_box.set_visible(false);
-    local_box.append(&local_heading);
-    local_box.append(&local_list);
     let check_spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
         .width_request(16)
@@ -1784,6 +1884,16 @@ fn build_github_catalog_preview(
         #[strong]
         reload,
         move |_| {
+            if let Some(path) = catalog_unlinked_preview_path(&reload) {
+                let opened = reload.opened_repo.borrow().clone();
+                if opened
+                    .as_deref()
+                    .is_none_or(|open| !catalog_same_path(open, &path))
+                {
+                    open_catalog_worktree(&reload, &path);
+                    return;
+                }
+            }
             let Some(slug) = catalog_selected_slug(&reload) else {
                 return;
             };
@@ -1914,6 +2024,9 @@ fn build_github_catalog_preview(
         clone,
         clone_archive,
         create_push,
+        open_box,
+        open_list,
+        github_box,
         local_box,
         local_list,
         on_github,
@@ -1980,37 +2093,17 @@ pub(crate) fn fill_github_catalog_rows(
     } else {
         catalog_scroll_offset(list)
     };
-    let _quiet = (!focus).then(|| {
-        reload.github_catalog_row_quiet.set(true);
-        CatalogRowQuiet(Rc::clone(&reload.github_catalog_row_quiet))
-    });
-    let keep = reload.github_catalog_selected.borrow().clone();
-    while let Some(row) = list.row_at_index(0) {
-        list.remove(&row);
-    }
-    let cache = reload.github_repos.borrow().clone();
-    let show_local = sync_github_catalog_local_row(reload);
-    if cache.is_empty() {
-        empty.set_text(if reload.github_repos_inflight.get() {
-            "Listing GitHub repositories…"
-        } else {
-            "Refresh to list repositories on GitHub."
-        });
-        empty.set_visible(true);
-        list.set_visible(false);
-        if show_local {
-            select_github_catalog_local(reload);
-        } else {
-            paint_github_catalog_preview(reload, None);
-        }
-        if let Some((scroll, value)) = place {
-            restore_catalog_scroll(scroll, value);
-        }
+    reload.github_catalog_row_quiet.set(true);
+    let _quiet = CatalogRowQuiet(Rc::clone(&reload.github_catalog_row_quiet));
+    let keep_slug = reload.github_catalog_selected.borrow().clone();
+    let keep_local = catalog_unlinked_preview_path(reload);
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
-    }
-    empty.set_visible(false);
-    list.set_visible(true);
-    let mut local_pairs: Vec<(PathBuf, github::GithubRepoRef)> = Vec::new();
+    };
+    clear_catalog_list(list);
+    clear_catalog_list(&pane.open_list);
+    clear_catalog_list(&pane.local_list);
+    let cache = reload.github_repos.borrow().clone();
     if github::github_picker_should_read_remotes(&cache) {
         for (path, mark) in reload.library_github_marks.borrow().iter() {
             let snap = library::cache::load_library_row_cache(path);
@@ -2022,46 +2115,170 @@ pub(crate) fn fill_github_catalog_rows(
             if snap.is_none() {
                 mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
             }
-            if let Some(remote) = local {
-                local_pairs.push((path.clone(), remote));
-            }
         }
         sync_library_github_heading_pulse(reload);
     }
-    let mut locals = HashMap::new();
-    for repo in &cache {
-        let local_path = local_pairs.iter().find_map(|(path, loc)| {
-            github::github_picker_is_cloned(repo, std::slice::from_ref(loc)).then(|| path.clone())
-        });
-        if let Some(path) = local_path.as_ref() {
-            locals.insert(repo.slug().to_ascii_lowercase(), path.clone());
-        }
-        list.append(&library_github_repo_row(reload, repo, local_path));
-    }
-    *reload.github_catalog_locals.borrow_mut() = locals;
-    let opened = github_catalog_opened_slug(reload);
-    let keep_listed = keep.as_deref().is_some_and(|slug| {
-        cache
+    let signed_in = catalog_signed_in(reload);
+    pane.github_box
+        .set_visible(github::catalog_on_github_visible(signed_in));
+    let paths = catalog_worktree_paths(reload);
+    let links: Vec<(PathBuf, github::GithubRepoRef)> = paths
+        .iter()
+        .filter_map(|path| catalog_github_link(path).map(|link| (path.clone(), link)))
+        .collect();
+    let active = reload.opened_repo.borrow().clone();
+    let active_link = active.as_ref().and_then(|path| {
+        links
             .iter()
-            .any(|repo| repo.slug().eq_ignore_ascii_case(slug))
+            .find(|(candidate, _)| catalog_same_path(candidate, path))
+            .map(|(_, link)| link.clone())
     });
-    if show_local && !keep_listed {
-        select_github_catalog_local(reload);
-    } else if let Some(slug) =
-        github::github_catalog_initial_slug(keep.as_deref(), opened.as_deref(), &cache)
-    {
-        unselect_github_catalog_local(reload);
-        select_github_catalog_slug(list, &slug, focus);
+    let active_slug = github_catalog_opened_slug(reload)
+        .or_else(|| active_link.as_ref().map(github::GithubRepoRef::slug));
+    let mut locals = HashMap::new();
+    let mut shown: Vec<String> = Vec::new();
+    if signed_in {
+        for repo in &cache {
+            let slug = repo.slug();
+            if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+                continue;
+            }
+            let local_path = links.iter().find_map(|(path, link)| {
+                github::github_picker_is_cloned(repo, std::slice::from_ref(link))
+                    .then(|| path.clone())
+            });
+            if let Some(path) = local_path.as_ref() {
+                locals.insert(slug.to_ascii_lowercase(), path.clone());
+            }
+            shown.push(slug.to_ascii_lowercase());
+            list.append(&library_github_repo_row(reload, repo, local_path));
+        }
+        for (path, link) in &links {
+            if active
+                .as_ref()
+                .is_some_and(|open| catalog_same_path(open, path))
+            {
+                continue;
+            }
+            let slug = catalog_slug_for_link(link, &cache);
+            if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+                continue;
+            }
+            if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
+                continue;
+            }
+            let repo = catalog_repo_for_link(&cache, link);
+            locals.insert(slug.to_ascii_lowercase(), path.clone());
+            shown.push(slug.to_ascii_lowercase());
+            list.append(&library_github_repo_row(reload, &repo, Some(path.clone())));
+        }
     }
-    if !focus {
-        if show_local && !keep_listed {
-            list.unselect_all();
-            paint_github_catalog_local(reload);
-        } else if let Some(slug) = list.selected_row().and_then(|row| {
-            row.downcast_ref::<adw::ActionRow>()
-                .map(|action| action.title().to_string())
-        }) {
-            paint_github_catalog_preview(reload, Some(&slug));
+    if let Some(path) = active.as_ref() {
+        pane.open_box.set_visible(true);
+        if let Some(link) = active_link.as_ref() {
+            let slug = catalog_slug_for_link(link, &cache);
+            let repo = catalog_repo_for_link(&cache, link);
+            locals.insert(slug.to_ascii_lowercase(), path.clone());
+            pane.open_list
+                .append(&library_github_repo_row(reload, &repo, Some(path.clone())));
+        } else if github::github_catalog_show_local_row(true, active_slug.as_deref()) {
+            pane.open_list
+                .append(&catalog_unlinked_row(reload, path, true));
+        }
+    } else {
+        pane.open_box.set_visible(false);
+    }
+    for path in &paths {
+        if active
+            .as_ref()
+            .is_some_and(|open| catalog_same_path(open, path))
+        {
+            continue;
+        }
+        let linked = links
+            .iter()
+            .any(|(candidate, _)| catalog_same_path(candidate, path));
+        if github::catalog_membership(false, linked) != github::CatalogMembership::Local {
+            continue;
+        }
+        pane.local_list
+            .append(&catalog_unlinked_row(reload, path, false));
+    }
+    pane.local_list
+        .set_visible(list_row_count(&pane.local_list) > 0);
+    *reload.github_catalog_locals.borrow_mut() = locals;
+    let github_rows = list_row_count(list);
+    if signed_in && github_rows == 0 {
+        empty.set_text(if reload.github_repos_inflight.get() {
+            "Listing GitHub repositories…"
+        } else if cache.is_empty() {
+            "Refresh to list repositories on GitHub."
+        } else {
+            "No other GitHub repositories."
+        });
+        empty.set_visible(true);
+        list.set_visible(false);
+    } else {
+        empty.set_visible(false);
+        list.set_visible(signed_in && github_rows > 0);
+    }
+    pane.open_list.unselect_all();
+    pane.local_list.unselect_all();
+    list.unselect_all();
+    let restored_local = keep_local.as_ref().is_some_and(|path| {
+        select_catalog_path(&pane.open_list, path) || select_catalog_path(&pane.local_list, path)
+    });
+    if restored_local {
+        if pane.open_list.selected_row().is_some() {
+            pane.local_list.unselect_all();
+        } else {
+            pane.open_list.unselect_all();
+        }
+    } else if let Some(slug) = keep_slug
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+    {
+        if active_slug
+            .as_deref()
+            .is_some_and(|active| active.eq_ignore_ascii_case(slug))
+            && pane.open_list.row_at_index(0).is_some()
+        {
+            if let Some(row) = pane.open_list.row_at_index(0) {
+                pane.open_list.select_row(Some(&row));
+            }
+        } else {
+            select_github_catalog_slug(list, slug, false);
+        }
+    } else if let Some(row) = pane.open_list.row_at_index(0) {
+        pane.open_list.select_row(Some(&row));
+    } else if let Some(slug) = github::github_catalog_initial_slug(None, None, &cache) {
+        select_github_catalog_slug(list, &slug, false);
+    } else if let Some(row) = pane.local_list.row_at_index(0) {
+        pane.local_list.select_row(Some(&row));
+    }
+    let any_selected = pane.open_list.selected_row().is_some()
+        || list.selected_row().is_some()
+        || pane.local_list.selected_row().is_some();
+    if !any_selected {
+        if let Some(row) = pane.open_list.row_at_index(0) {
+            pane.open_list.select_row(Some(&row));
+        } else if let Some(row) = list.row_at_index(0) {
+            list.select_row(Some(&row));
+        } else if let Some(row) = pane.local_list.row_at_index(0) {
+            pane.local_list.select_row(Some(&row));
+        }
+    }
+    drop(_quiet);
+    paint_catalog_current(reload);
+    if focus {
+        if let Some(row) = pane
+            .open_list
+            .selected_row()
+            .or_else(|| list.selected_row())
+            .or_else(|| pane.local_list.selected_row())
+        {
+            row.grab_focus();
         }
     }
     if let Some((scroll, value)) = place {
@@ -2069,107 +2286,269 @@ pub(crate) fn fill_github_catalog_rows(
     }
 }
 
-fn sync_github_catalog_local_row(reload: &HistoryReload) -> bool {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return false;
-    };
-    let opened = reload.opened_repo.borrow().clone();
-    let listed = github_catalog_opened_slug(reload);
-    let show = github::github_catalog_show_local_row(opened.is_some(), listed.as_deref());
-    pane.local_box.set_visible(show);
-    if !show {
-        unselect_github_catalog_local(reload);
-        return false;
+fn catalog_worktree_paths(reload: &HistoryReload) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(root) = settings::load_projects_folder(reload.settings.as_ref()) {
+        paths.extend(library::list_worktrees_ordered(&root, 1, &[]).paths);
     }
-    let Some(path) = opened else {
-        return false;
-    };
-    let row = ensure_github_catalog_local_row(reload, &pane.local_list);
-    row.set_title(&recents::basename_label(&path));
-    row.set_subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
-    if let Some(mark) = catalog_local_mark(&row) {
-        paint_bound_list_icon(&mark, &path, APP_ICON_SYMBOLIC);
-    }
-    true
-}
-
-fn ensure_github_catalog_local_row(reload: &HistoryReload, list: &gtk::ListBox) -> adw::ActionRow {
-    if let Some(row) = list.row_at_index(0) {
-        if let Ok(action) = row.downcast::<adw::ActionRow>() {
-            return action;
+    if let Some(open) = reload.opened_repo.borrow().clone() {
+        if !paths.iter().any(|path| catalog_same_path(path, &open)) {
+            paths.insert(0, open);
         }
     }
+    paths
+}
+
+fn catalog_github_link(path: &Path) -> Option<github::GithubRepoRef> {
+    library::cache::load_library_row_cache(path)
+        .as_ref()
+        .and_then(library::cache::LibraryRowSnapshot::github_ref)
+        .or_else(|| library_github_ref(path))
+}
+
+fn catalog_slug_for_link(
+    link: &github::GithubRepoRef,
+    cache: &[github::GithubRemoteRepo],
+) -> String {
+    github::github_catalog_slug_for_opened(Some(link), cache).unwrap_or_else(|| link.slug())
+}
+
+fn catalog_repo_for_link(
+    cache: &[github::GithubRemoteRepo],
+    link: &github::GithubRepoRef,
+) -> github::GithubRemoteRepo {
+    cache
+        .iter()
+        .find(|repo| github::github_picker_is_cloned(repo, std::slice::from_ref(link)))
+        .cloned()
+        .unwrap_or_else(|| {
+            github::GithubRemoteRepo::new(
+                link.owner.clone(),
+                link.name.clone(),
+                format!("https://github.com/{}.git", link.slug()),
+                false,
+            )
+        })
+}
+
+fn clear_catalog_list(list: &gtk::ListBox) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+}
+
+fn catalog_same_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+fn catalog_row_path(row: &gtk::ListBoxRow) -> Option<PathBuf> {
+    let name = row.widget_name();
+    let name = name.as_str();
+    if !name.starts_with('/') {
+        return None;
+    }
+    Some(PathBuf::from(name))
+}
+
+fn select_catalog_path(list: &gtk::ListBox, path: &Path) -> bool {
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if catalog_row_path(&row).is_some_and(|row_path| catalog_same_path(&row_path, path)) {
+            list.select_row(Some(&row));
+            return true;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// Path of the selected unlinked row in **Open now** or **Local Repositories**.
+pub(crate) fn catalog_unlinked_preview_path(reload: &HistoryReload) -> Option<PathBuf> {
+    let pane = reload.github_catalog_pane.borrow().clone()?;
+    for list in [&pane.open_list, &pane.local_list] {
+        let Some(row) = list.selected_row() else {
+            continue;
+        };
+        if row.has_css_class("library-github-local") {
+            return catalog_row_path(&row);
+        }
+    }
+    None
+}
+
+/// The selected unlinked row is the repository already open in the main window.
+pub(crate) fn catalog_unlinked_preview_is_opened(reload: &HistoryReload) -> Option<PathBuf> {
+    let path = catalog_unlinked_preview_path(reload)?;
+    let opened = reload.opened_repo.borrow().clone()?;
+    catalog_same_path(&path, &opened).then_some(path)
+}
+
+/// Create & Push applies only when the open repository has no github.com remote.
+pub(crate) fn catalog_has_unlinked_open(reload: &HistoryReload) -> bool {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    catalog_github_link(&path).is_none()
+}
+
+fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .activatable(false)
+        .title(recents::basename_label(path))
+        .subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
+        .activatable(!create_push)
         .css_classes(["library-github-local"])
         .build();
+    row.set_widget_name(&path.to_string_lossy());
     let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     icon.add_css_class("library-github-local-mark");
     icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
+    paint_bound_list_icon(&icon, path, APP_ICON_SYMBOLIC);
     row.add_prefix(&icon);
-    let suffix = gtk::Button::builder()
-        .icon_name("folder-upload-symbolic")
-        .has_frame(false)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
-        .tooltip_text(github::GITHUB_CATALOG_CREATE_PUSH_TIP)
-        .build();
-    suffix.update_property(&[gtk::accessible::Property::Label(
-        github::GITHUB_CATALOG_CREATE_PUSH,
-    )]);
-    suffix.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| activate_github_catalog_create_push(&reload)
-    ));
-    row.add_suffix(&suffix);
-    list.append(&row);
+    if create_push {
+        let suffix = gtk::Button::builder()
+            .icon_name("folder-upload-symbolic")
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular"])
+            .tooltip_text(github::GITHUB_CATALOG_CREATE_PUSH_TIP)
+            .build();
+        suffix.update_property(&[gtk::accessible::Property::Label(
+            github::GITHUB_CATALOG_CREATE_PUSH,
+        )]);
+        suffix.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| activate_github_catalog_create_push(&reload)
+        ));
+        row.add_suffix(&suffix);
+    } else {
+        let suffix = gtk::Button::builder()
+            .icon_name("document-open-symbolic")
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular"])
+            .tooltip_text(github::GITHUB_CATALOG_OPEN)
+            .build();
+        suffix.update_property(&[gtk::accessible::Property::Label(
+            github::GITHUB_CATALOG_OPEN,
+        )]);
+        let path = path.to_path_buf();
+        suffix.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| open_catalog_worktree(&reload, &path)
+        ));
+        row.add_suffix(&suffix);
+    }
     row
 }
 
-fn select_github_catalog_local(reload: &HistoryReload) {
+fn paint_catalog_current(reload: &HistoryReload) {
+    if catalog_unlinked_preview_path(reload).is_some() {
+        paint_github_catalog_local(reload);
+        return;
+    }
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        paint_github_catalog_preview(reload, None);
         return;
     };
-    let Some(row) = pane.local_list.row_at_index(0) else {
-        return;
-    };
-    pane.local_list.select_row(Some(&row));
+    let row = pane
+        .open_list
+        .selected_row()
+        .or_else(|| reload.github_catalog_list.borrow().clone()?.selected_row());
+    let slug = row.and_then(|row| {
+        row.downcast::<adw::ActionRow>()
+            .ok()
+            .map(|action| action.title().to_string())
+    });
+    paint_github_catalog_preview(reload, slug.as_deref());
 }
 
-fn unselect_github_catalog_local(reload: &HistoryReload) {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+fn open_catalog_worktree(reload: &HistoryReload, path: &Path) {
+    let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
-    pane.local_list.unselect_all();
+    match library::open_from_library(&grant, path) {
+        Ok(opened) => {
+            close_github_catalog(reload);
+            load_history(&opened, reload);
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not open repository: {err}"
+        ))),
+    }
 }
 
-fn catalog_local_key(list: &gtk::ListBox, local_list: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
-    let shown = local_list
-        .parent()
-        .is_some_and(|parent| parent.is_visible());
-    if !shown {
+fn catalog_local_key(
+    open_list: &gtk::ListBox,
+    github_list: &gtk::ListBox,
+    local_list: &gtk::ListBox,
+    footer: &gtk::ListBox,
+    scroll: &gtk::ScrolledWindow,
+    key: gtk::gdk::Key,
+) -> bool {
+    let down = matches!(key, gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down);
+    let up = matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up);
+    if !down && !up {
         return false;
     }
-    if matches!(key, gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down)
-        && local_list.selected_row().is_some()
-    {
-        if let Some(row) = list.row_at_index(0) {
-            list.select_row(Some(&row));
-            row.grab_focus();
-            return true;
-        }
+    let mut sections = Vec::new();
+    if catalog_section_shown(open_list) {
+        sections.push(open_list.clone());
     }
-    if matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up)
-        && list.selected_row().is_some_and(|row| row.index() == 0)
-    {
-        if let Some(row) = local_list.row_at_index(0) {
-            local_list.select_row(Some(&row));
-            row.grab_focus();
-            return true;
-        }
+    if catalog_section_shown(github_list) {
+        sections.push(github_list.clone());
     }
-    false
+    if catalog_section_shown(local_list) {
+        sections.push(local_list.clone());
+    }
+    if list_row_count(footer) > 0 {
+        sections.push(footer.clone());
+    }
+    let Some(current) = sections
+        .iter()
+        .position(|list| list.selected_row().is_some())
+    else {
+        return false;
+    };
+    let list = &sections[current];
+    let count = list_row_count(list);
+    let index = list.selected_row().map(|row| row.index()).unwrap_or(0);
+    let neighbor = if down && index + 1 >= count {
+        current.checked_add(1).filter(|next| *next < sections.len())
+    } else if up && index == 0 {
+        current.checked_sub(1)
+    } else {
+        None
+    };
+    let Some(neighbor) = neighbor else {
+        return false;
+    };
+    let next = &sections[neighbor];
+    let row_index = if down { 0 } else { list_row_count(next) - 1 };
+    let Some(row) = next.row_at_index(row_index) else {
+        return false;
+    };
+    list.unselect_all();
+    next.select_row(Some(&row));
+    row.grab_focus();
+    catalog_ensure_row_visible(scroll, row.upcast_ref());
+    true
+}
+
+fn catalog_section_shown(list: &gtk::ListBox) -> bool {
+    list.is_visible()
+        && list.parent().is_none_or(|parent| parent.is_visible())
+        && list_row_count(list) > 0
 }
 
 fn activate_github_catalog_create_push(reload: &HistoryReload) {
@@ -2509,6 +2888,9 @@ fn cancel_catalog_about_edit(reload: &HistoryReload) {
 }
 
 fn catalog_about_target_key(reload: &HistoryReload) -> Option<String> {
+    if let Some(path) = catalog_unlinked_preview_path(reload) {
+        return Some(path.to_string_lossy().into_owned());
+    }
     let pane = reload.github_catalog_pane.borrow().clone()?;
     if pane.local_list.selected_row().is_some() {
         return Some("local".to_string());
@@ -2526,13 +2908,7 @@ fn save_catalog_about(reload: &HistoryReload, description: &str) -> bool {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return false;
     };
-    if pane.local_list.selected_row().is_some() {
-        let Some(path) = reload.opened_repo.borrow().clone() else {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Could not save About."));
-            return false;
-        };
+    if let Some(path) = catalog_unlinked_preview_path(reload) {
         if !save_worktree_about(reload, &path, None, description) {
             return false;
         }
@@ -2607,7 +2983,7 @@ pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    if pane.local_list.selected_row().is_some() {
+    if catalog_unlinked_preview_path(reload).is_some() {
         paint_github_catalog_local(reload);
         return;
     }
@@ -2628,9 +3004,14 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         return;
     };
     pane.open.add_css_class("suggested-action");
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let Some(path) = catalog_unlinked_preview_path(reload) else {
         return;
     };
+    let opened_here = reload
+        .opened_repo
+        .borrow()
+        .as_ref()
+        .is_some_and(|open| catalog_same_path(open, &path));
     *reload.github_catalog_selected.borrow_mut() = None;
     if !paint_repo_icon(
         &pane.logo,
@@ -2646,7 +3027,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
     let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
-    catalog_about_paint_text(reload, &pane, "local", &description);
+    catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &description);
     pane.about_edit.set_visible(true);
     paint_catalog_about_counts(&pane, 0, 0, 0);
     set_github_catalog_about_loading(&pane, false);
@@ -2658,13 +3039,26 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.clone_archive.set_visible(false);
     pane.clone_archive.set_sensitive(false);
     paint_catalog_open_footer(&pane, CatalogOpenFooter::Folder);
-    {
+    if opened_here {
         let mut stored = reload.github_catalog_create_name.borrow_mut();
         if stored.as_ref().is_none_or(|name| name.trim().is_empty()) {
             *stored = Some(recents::basename_label(&path));
         }
+        drop(stored);
+        paint_local_details_primary(reload, &pane, &path);
+    } else {
+        pane.open_row.set_visible(true);
+        pane.open.set_visible(true);
+        pane.open.set_sensitive(true);
+        pane.open.set_label(github::GITHUB_CATALOG_OPEN);
+        pane.pull_push.set_visible(false);
+        pane.pull_push.remove_css_class("suggested-action");
+        pane.create_push.set_visible(false);
+        pane.clone.set_visible(false);
+        pane.clone.set_sensitive(false);
+        pane.clone_archive.set_visible(false);
+        pane.clone_archive.set_sensitive(false);
     }
-    paint_local_details_primary(reload, &pane, &path);
     super::archive_freshness::request_archive_freshness(reload);
 }
 
@@ -3410,6 +3804,10 @@ pub(crate) fn activate_github_refresh(reload: &HistoryReload) {
         return;
     }
     refresh_github_remote_status(reload);
+    if center_open && !catalog_signed_in(reload) {
+        repaint_github_catalog_if_open(reload);
+        return;
+    }
     if center_open {
         refresh_github_repos(reload, github::GithubNetworkReason::UserRefresh, true);
     }
@@ -4601,7 +4999,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
         dialog.set_title(archive_center::ARCHIVE_ROW_TITLE);
     }
-    center.back.set_visible(signed_in);
+    center.back.set_visible(true);
     center.sign_in.set_visible(!signed_in);
     if !signed_in {
         archive_center::set_archive_about(&center.about, github::GITHUB_CATALOG_SIGNED_OUT);
@@ -4632,33 +5030,6 @@ fn list_row_count(list: &gtk::ListBox) -> i32 {
         count += 1;
     }
     count
-}
-
-fn archive_footer_key(list: &gtk::ListBox, footer: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
-    let down = matches!(key, gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down);
-    let up = matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up);
-    let footer_selected = footer.selected_row().is_some();
-    let count = list_row_count(list);
-    let index = list.selected_row().map(|row| row.index()).unwrap_or(-1);
-    if down && archive_center::footer_takes_down(index, count, footer_selected) {
-        if let Some(row) = footer.row_at_index(0) {
-            list.unselect_all();
-            footer.select_row(Some(&row));
-            let _ = row.grab_focus();
-            return true;
-        }
-    }
-    if up && archive_center::footer_takes_up(footer_selected) {
-        footer.unselect_all();
-        if count > 0 {
-            if let Some(row) = list.row_at_index(count - 1) {
-                list.select_row(Some(&row));
-                let _ = row.grab_focus();
-            }
-        }
-        return true;
-    }
-    false
 }
 
 /// Selected catalog slug with the `Ref` already dropped.
@@ -4756,10 +5127,8 @@ fn center_selected_clone(reload: &HistoryReload) -> Option<PathBuf> {
     if reload.github_catalog_dialog.borrow().is_none() {
         return None;
     }
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        if pane.local_list.selected_row().is_some() {
-            return reload.opened_repo.borrow().clone();
-        }
+    if let Some(path) = catalog_unlinked_preview_path(reload) {
+        return Some(path);
     }
     let slug = reload.github_catalog_selected.borrow().clone()?;
     let key = slug.to_ascii_lowercase();
@@ -4785,9 +5154,10 @@ pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    let local_row = pane.local_list.selected_row().is_some();
+    let local_row =
+        catalog_unlinked_preview_path(reload).is_some_and(|path| catalog_same_path(&path, workdir));
     let showing = if local_row {
-        reload.opened_repo.borrow().as_deref() == Some(workdir)
+        true
     } else {
         reload
             .github_catalog_selected
@@ -4819,35 +5189,42 @@ pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     }
 }
 
-/// GitHub Center list prefixes and the **On this computer** mark for this worktree.
+/// List prefixes for a cloned row and for an unlinked **Open now** or **Local** row.
 fn refresh_catalog_list_icons(reload: &HistoryReload, workdir: &Path) {
     if let Some(list) = reload.github_catalog_list.borrow().clone() {
-        let mut index = 0;
-        while let Some(row) = list.row_at_index(index) {
-            if let Some(action) = row.downcast_ref::<adw::ActionRow>() {
-                if let Some(mark) = catalog_row_mark(action) {
-                    if bound_repo_icon_workdir(&mark).as_deref() == Some(workdir) {
-                        paint_bound_list_icon(&mark, workdir, "github-symbolic");
-                    }
-                }
-            }
-            index += 1;
-        }
-    }
-    if reload.opened_repo.borrow().as_deref() != Some(workdir) {
-        return;
+        refresh_catalog_marks(&list, workdir);
     }
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    let Some(row) = pane.local_list.row_at_index(0) else {
-        return;
-    };
-    let Ok(action) = row.downcast::<adw::ActionRow>() else {
-        return;
-    };
-    if let Some(mark) = catalog_local_mark(&action) {
-        paint_bound_list_icon(&mark, workdir, APP_ICON_SYMBOLIC);
+    refresh_catalog_marks(&pane.open_list, workdir);
+    refresh_catalog_marks(&pane.local_list, workdir);
+}
+
+fn refresh_catalog_marks(list: &gtk::ListBox, workdir: &Path) {
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if let Some(action) = row.downcast_ref::<adw::ActionRow>() {
+            if let Some(mark) = catalog_row_mark(action).or_else(|| catalog_local_mark(action)) {
+                let bound = bound_repo_icon_workdir(&mark);
+                let row_path = catalog_row_path(row.upcast_ref());
+                let matches = bound
+                    .as_deref()
+                    .is_some_and(|path| catalog_same_path(path, workdir))
+                    || row_path
+                        .as_ref()
+                        .is_some_and(|path| catalog_same_path(path, workdir));
+                if matches {
+                    let fallback = if action.has_css_class("library-github-local") {
+                        APP_ICON_SYMBOLIC
+                    } else {
+                        "github-symbolic"
+                    };
+                    paint_bound_list_icon(&mark, workdir, fallback);
+                }
+            }
+        }
+        index += 1;
     }
 }
 
@@ -4926,13 +5303,10 @@ pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
 
 fn repo_icon_info_slug(reload: &HistoryReload, workdir: &Path) -> Option<String> {
     if reload.github_catalog_dialog.borrow().is_some() {
-        let local_row = reload
-            .github_catalog_pane
-            .borrow()
-            .as_ref()
-            .is_some_and(|pane| pane.local_list.selected_row().is_some());
-        if local_row {
-            return github_home_repo(reload).map(|repo| repo.slug());
+        if let Some(path) = catalog_unlinked_preview_path(reload) {
+            if catalog_same_path(&path, workdir) {
+                return readme_slug_from_remotes(workdir);
+            }
         }
         let selected = reload.github_catalog_selected.borrow().clone();
         if let Some(slug) = selected {
