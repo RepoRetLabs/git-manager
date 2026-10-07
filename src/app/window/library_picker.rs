@@ -2583,7 +2583,9 @@ fn activate_github_catalog_create_push(reload: &HistoryReload) {
         head_born,
     );
     match plan.need {
-        github::PublishNeed::CreateAndPush => submit_catalog_create_and_push(reload),
+        github::PublishNeed::CreateAndPush => {
+            present_publish_dialog(reload, &plan.suggested_name, false);
+        }
         github::PublishNeed::RefuseUnborn => {
             reload.overlay.add_toast(adw::Toast::new(
                 "Commit locally before creating a GitHub repository and pushing.",
@@ -3955,9 +3957,7 @@ fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
     match class.need {
         github::GithubSyncNeed::CreateAndPush => {
             if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
-                *reload.github_catalog_create_name.borrow_mut() =
-                    Some(class.suggested_name.clone());
-                paint_github_catalog_local(reload);
+                present_publish_dialog(reload, &class.suggested_name, false);
             } else {
                 reload.overlay.add_toast(adw::Toast::new(
                     "Open this repository, then use Push, to create it on GitHub.",

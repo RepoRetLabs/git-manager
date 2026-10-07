@@ -239,6 +239,36 @@ pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
 }
 
+/// Organization list for the publish dialog Owner field. Same confirm gate as create.
+#[must_use]
+pub fn github_list_orgs_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
+/// Owner menu: the signed-in login first, then organizations they belong to.
+///
+/// Blank and non-path-segment names are dropped. The login is not repeated
+/// when it also appears in `orgs`.
+#[must_use]
+pub fn github_publish_owners(login: &str, orgs: &[String]) -> Vec<String> {
+    let mut owners = Vec::new();
+    let login = login.trim();
+    if github_path_segment(login) {
+        owners.push(login.to_string());
+    }
+    for org in orgs {
+        let org = org.trim();
+        if !github_path_segment(org) {
+            continue;
+        }
+        if owners.iter().any(|have| have.eq_ignore_ascii_case(org)) {
+            continue;
+        }
+        owners.push(org.to_string());
+    }
+    owners
+}
+
 /// PR list runs on Refresh or first enter of the PR row, not a timer (T14).
 #[must_use]
 pub fn github_list_pulls_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -1392,6 +1422,7 @@ pub fn github_publish_name_taken_tooltip(
 }
 
 /// Tooltip on the Name suffix for taken or invalid names.
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_mark_tooltip(
     status: GithubPublishNameStatus,
@@ -1408,9 +1439,11 @@ pub fn github_publish_name_mark_tooltip(
 }
 
 /// Debounce before `GET /repos/{owner}/{name}` while typing in Create.
+#[cfg(test)]
 pub const GITHUB_CREATE_NAME_LOOKUP_MS: u64 = 280;
 
 /// Suffix icon on the Create Name row.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubPublishNameMark {
     /// Hide the suffix.
@@ -1422,18 +1455,21 @@ pub enum GithubPublishNameMark {
 }
 
 /// Adwaita `selection-mode-symbolic` (success color).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_ok_icon() -> &'static str {
     "selection-mode-symbolic"
 }
 
 /// Adwaita `action-unavailable-symbolic` (error color).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_bad_icon() -> &'static str {
     "action-unavailable-symbolic"
 }
 
 /// Local status plus optional remote taken (`None` = not fetched yet).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_mark(
     status: GithubPublishNameStatus,
@@ -1453,6 +1489,7 @@ pub fn github_publish_name_mark(
 }
 
 /// Create is enabled only after a free-name GET (or cache-taken is already blocked).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_confirmed(
     status: GithubPublishNameStatus,
@@ -1462,6 +1499,7 @@ pub fn github_publish_name_confirmed(
 }
 
 /// True when the name is a path segment and not in the local cache (needs GET).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_needs_lookup(status: GithubPublishNameStatus) -> bool {
     status == GithubPublishNameStatus::Available

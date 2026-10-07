@@ -470,6 +470,64 @@ fn ellipsize(text: &str, budget: usize) -> String {
     out
 }
 
+/// Commit one worktree file on top of HEAD. Other staged paths stay staged.
+///
+/// Returns the new commit id, or `Ok(None)` when the file already matches HEAD.
+/// No hooks. Refuses a detached HEAD, a conflicted index, a missing identity,
+/// and a path that is not a single file name.
+pub fn commit_workdir_file(
+    repo_path: &Path,
+    rel: &Path,
+    message: &str,
+) -> Result<Option<String>, git2::Error> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err(git2::Error::from_str("commit message is empty"));
+    }
+    let name = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty() && *name != "." && *name != "..")
+        .ok_or_else(|| git2::Error::from_str("path is not a single file"))?;
+    if rel.components().count() != 1 {
+        return Err(git2::Error::from_str("path is not a single file"));
+    }
+    let repo = open_repository(repo_path)?;
+    match repo.head() {
+        Ok(head) if head.is_branch() => {}
+        Ok(_) => return Err(git2::Error::from_str("detached HEAD")),
+        Err(err) => return Err(err),
+    }
+    let mut live = repo.index()?;
+    if live.has_conflicts() {
+        return Err(git2::Error::from_str("index has conflicts"));
+    }
+    let parent = repo.head()?.peel_to_commit()?;
+    let head_tree = parent.tree()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = workdir.join(rel);
+    if !abs.is_file() {
+        return Err(git2::Error::from_str("file is missing"));
+    }
+    let bytes = std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let blob = repo.blob(&bytes)?;
+    let mut builder = repo.treebuilder(Some(&head_tree))?;
+    builder.insert(name, blob, 0o100644)?;
+    let tree_id = builder.write()?;
+    if tree_id == parent.tree_id() {
+        return Ok(None);
+    }
+    let tree = repo.find_tree(tree_id)?;
+    let sig = repo.signature()?;
+    let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
+    let entry = buffer_index_entry(rel, 0o100644)?;
+    live.add_frombuffer(&entry, &bytes)?;
+    live.write()?;
+    Ok(Some(oid.to_string()))
+}
+
 /// Commit the current index on the current local branch. No hooks.
 ///
 /// Refuses an empty message, nothing staged, detached HEAD, a conflicted

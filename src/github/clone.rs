@@ -26,6 +26,20 @@ pub fn github_create_repo_body(
     private: bool,
     description: Option<&str>,
 ) -> Result<String, GitHubError> {
+    github_create_repo_body_with_license(name, private, description, None)
+}
+
+/// Create JSON. `license_template` is set only for a known GitHub template key.
+///
+/// `auto_init` stays false so GitHub does not add a root commit before the
+/// local history is pushed. A chosen license is still named here, and the
+/// worktree `LICENSE` file is written before that push.
+pub fn github_create_repo_body_with_license(
+    name: &str,
+    private: bool,
+    description: Option<&str>,
+    license_template: Option<&str>,
+) -> Result<String, GitHubError> {
     let name = name.trim();
     if !github_path_segment(name) {
         return Err(GitHubError::InvalidBrowserUri(name.to_string()));
@@ -41,7 +55,34 @@ pub fn github_create_repo_body(
     {
         body["description"] = serde_json::json!(description);
     }
+    if let Some(template) = license_template
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        if !github_license_template_known(template) {
+            return Err(GitHubError::ApiMessage(
+                "unknown license template".to_string(),
+            ));
+        }
+        body["license_template"] = serde_json::json!(template);
+    }
     Ok(body.to_string())
+}
+
+/// Create URL. The signed-in user uses [`USER_REPOS_CREATE_URL`].
+/// Any other path-segment owner uses `POST /orgs/{org}/repos`.
+pub fn github_create_repo_url(owner: &str, login: &str) -> Result<String, GitHubError> {
+    let owner = owner.trim();
+    let login = login.trim();
+    if owner.is_empty() || owner.eq_ignore_ascii_case(login) {
+        return Ok(USER_REPOS_CREATE_URL.to_string());
+    }
+    if !github_path_segment(owner) {
+        return Err(GitHubError::InvalidBrowserUri(owner.to_string()));
+    }
+    Ok(format!(
+        "{ORG_REPOS_CREATE_PREFIX}{owner}{ORG_REPOS_CREATE_SUFFIX}"
+    ))
 }
 
 /// Parse create-repo success JSON (same fields as list rows) (T11).
@@ -66,7 +107,7 @@ pub fn github_origin_url(repo: &GithubRemoteRepo) -> Result<String, GitHubError>
     Ok(url.to_string())
 }
 
-/// `POST /user/repos` with a bearer access token (T11).
+/// `POST /user/repos` with a bearer access token (T11). No license template.
 pub fn create_user_repo(
     transport: &impl GitHubTransport,
     access_token: &str,
@@ -74,11 +115,45 @@ pub fn create_user_repo(
     private: bool,
     description: Option<&str>,
 ) -> Result<GithubRemoteRepo, GitHubError> {
+    create_github_repo(
+        transport,
+        access_token,
+        "",
+        "",
+        name,
+        private,
+        description,
+        None,
+    )
+}
+
+/// Create under `owner` (the signed-in user, or an organization).
+///
+/// `login` is the signed-in account. When `owner` matches it, or either is
+/// empty, the post goes to [`USER_REPOS_CREATE_URL`].
+pub fn create_github_repo(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+    owner: &str,
+    login: &str,
+    name: &str,
+    private: bool,
+    description: Option<&str>,
+    license_template: Option<&str>,
+) -> Result<GithubRemoteRepo, GitHubError> {
     if access_token.is_empty() {
         return Err(GitHubError::MissingField("access_token"));
     }
-    let body = github_create_repo_body(name, private, description)?;
-    let response = transport.post_json_bearer(USER_REPOS_CREATE_URL, access_token, &body)?;
+    let url = github_create_repo_url(owner, login)?;
+    let template = license_template
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let body = if template.is_none() {
+        github_create_repo_body(name, private, description)?
+    } else {
+        github_create_repo_body_with_license(name, private, description, template)?
+    };
+    let response = transport.post_json_bearer(&url, access_token, &body)?;
     match response.status {
         201 => parse_created_repo(&response.body),
         401 => Err(GitHubError::SessionInvalid),

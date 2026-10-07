@@ -73,6 +73,7 @@ impl GitHubClient {
         list_user_repos(transport, access_token)
     }
 
+    #[allow(dead_code)] // free function is the test seam; this wrapper stays on the client
     pub fn create_user_repo(
         &self,
         transport: &impl GitHubTransport,
@@ -82,6 +83,37 @@ impl GitHubClient {
         description: Option<&str>,
     ) -> Result<GithubRemoteRepo, GitHubError> {
         create_user_repo(transport, access_token, name, private, description)
+    }
+
+    pub fn create_github_repo(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        owner: &str,
+        login: &str,
+        name: &str,
+        private: bool,
+        description: Option<&str>,
+        license_template: Option<&str>,
+    ) -> Result<GithubRemoteRepo, GitHubError> {
+        create_github_repo(
+            transport,
+            access_token,
+            owner,
+            login,
+            name,
+            private,
+            description,
+            license_template,
+        )
+    }
+
+    pub fn list_user_orgs(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+    ) -> Result<Vec<String>, GitHubError> {
+        list_user_orgs(transport, access_token)
     }
 
     pub fn list_repo_pulls(

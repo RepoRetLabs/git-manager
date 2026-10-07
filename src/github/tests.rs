@@ -2011,6 +2011,17 @@ fn t7_publish_create_body_description_optional_no_templates() {
     assert!(with.contains("\"auto_init\":false"));
     assert!(!with.contains("license_template"));
     assert!(!with.contains("gitignore_template"));
+    let licensed =
+        github_create_repo_body_with_license("app", true, None, Some("mit")).expect("license");
+    assert!(licensed.contains("\"license_template\":\"mit\""));
+    assert!(licensed.contains("\"auto_init\":false"));
+    assert!(!licensed.contains("gitignore"));
+    let omitted =
+        github_create_repo_body_with_license("app", true, Some("Notes"), Some("  ")).expect("omit");
+    assert!(!omitted.contains("license"));
+    assert!(
+        github_create_repo_body_with_license("app", true, None, Some("not-a-license")).is_err()
+    );
     let transport = MockTransport::json(
         201,
         r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}"#,
@@ -2019,6 +2030,88 @@ fn t7_publish_create_body_description_optional_no_templates() {
     assert!(transport.json_posts.borrow()[0]
         .body
         .contains("\"description\":\"A library\""));
+}
+
+#[test]
+fn t7b_publish_owner_is_user_or_org_and_license_menu_has_spdx() {
+    assert_eq!(
+        github_create_repo_url("octocat", "octocat").expect("user"),
+        USER_REPOS_CREATE_URL
+    );
+    assert_eq!(
+        github_create_repo_url("", "octocat").expect("blank owner"),
+        USER_REPOS_CREATE_URL
+    );
+    assert_eq!(
+        github_create_repo_url("Acme", "octocat").expect("org"),
+        format!("{ORG_REPOS_CREATE_PREFIX}Acme{ORG_REPOS_CREATE_SUFFIX}")
+    );
+    assert!(github_create_repo_url("a/b", "octocat").is_err());
+    let labels = github_license_menu_labels();
+    assert_eq!(labels[0], GITHUB_LICENSE_NONE);
+    assert!(labels.iter().any(|label| label.contains("MIT")));
+    assert!(labels.iter().any(|label| label.contains("Apache-2.0")));
+    assert!(github_license_template_at(0).is_none());
+    assert_eq!(github_license_template_at(1), Some("mit"));
+    let text = github_license_text("mit", 2026, "Ada Lovelace").expect("mit");
+    assert!(text.contains("Copyright (c) 2026 Ada Lovelace"));
+    assert!(!text.contains("[year]"));
+    assert!(!text.contains("[fullname]"));
+    assert!(github_license_text("nope", 2026, "Ada").is_none());
+    let holder = github_license_text("bsd-2-clause", 2026, "  ").expect("bsd");
+    assert!(holder.contains("the copyright holder"));
+    let orgs = parse_user_org_logins(
+        r#"[{"login":"Widgets"},{"login":"widgets"},{"login":"../x"},{"id":1},{"login":"Acme"}]"#,
+    )
+    .expect("orgs");
+    assert_eq!(orgs, vec!["Acme".to_string(), "Widgets".to_string()]);
+    assert_eq!(
+        github_publish_owners("octocat", &orgs),
+        vec![
+            "octocat".to_string(),
+            "Acme".to_string(),
+            "Widgets".to_string()
+        ]
+    );
+    assert_eq!(
+        github_publish_owners("acme", &["Acme".to_string()]),
+        vec!["acme".to_string()]
+    );
+    assert!(github_list_orgs_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_list_orgs_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(!github_list_orgs_is_allowed(GithubNetworkReason::Timer));
+    let transport = MockTransport::json(
+        201,
+        r#"{"name":"app","owner":{"login":"Acme"},"clone_url":"https://github.com/Acme/app.git","private":true}"#,
+    );
+    create_github_repo(
+        &transport,
+        "ghu_test",
+        "Acme",
+        "octocat",
+        "app",
+        true,
+        Some("A library"),
+        Some("mit"),
+    )
+    .expect("org create");
+    let posts = transport.json_posts.borrow();
+    assert_eq!(
+        posts[0].url,
+        format!("{ORG_REPOS_CREATE_PREFIX}Acme{ORG_REPOS_CREATE_SUFFIX}")
+    );
+    assert!(posts[0].body.contains("\"license_template\":\"mit\""));
+    assert!(posts[0].body.contains("\"auto_init\":false"));
+    let listed = MockTransport::json(200, r#"[{"login":"Acme"}]"#);
+    assert_eq!(
+        list_user_orgs(&listed, "ghu_test").expect("list"),
+        vec!["Acme".to_string()]
+    );
+    assert_eq!(listed.gets.borrow()[0].url, USER_ORGS_URL);
 }
 
 #[test]

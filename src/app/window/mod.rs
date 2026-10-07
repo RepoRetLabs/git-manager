@@ -17,6 +17,7 @@ mod picker;
 #[cfg(test)]
 mod picker_size;
 mod preview_host;
+mod publish_dialog;
 mod repo_card;
 mod repo_watch;
 mod session;
@@ -50,6 +51,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("archive_center.rs"),
     include_str!("archive_freshness.rs"),
     include_str!("archive_auto.rs"),
+    include_str!("publish_dialog.rs"),
 );
 
 use actions::*;
@@ -64,6 +66,7 @@ use hunk_nav::*;
 use library_picker::*;
 use picker::*;
 use preview_host::*;
+use publish_dialog::*;
 use repo_watch::*;
 use session::*;
 use session_bind::*;
@@ -804,6 +807,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_row_quiet: Rc::new(Cell::new(false)),
         github_catalog_create_name: Rc::new(RefCell::new(None)),
         github_catalog_create_keep_origin: Rc::new(Cell::new(false)),
+        publish_dialog_open: Rc::new(Cell::new(false)),
         github_catalog_about_edit_key: Rc::new(RefCell::new(None)),
         github_catalog_about: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_about_fetched: Rc::new(RefCell::new(HashSet::new())),

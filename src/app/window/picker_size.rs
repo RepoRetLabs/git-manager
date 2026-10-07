@@ -2057,6 +2057,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(pull_push_body.contains("present_github_catalog_pull_dirty"));
     assert!(pull_push_body.contains("run_github_catalog_pull"));
     assert!(pull_push_body.contains("confirm_catalog_row_push"));
+    assert!(pull_push_body.contains("present_publish_dialog"));
     assert!(
         PICKER.contains("arm_catalog_push_confirm"),
         "Repository Management Push confirms on the Pull / Push button"
@@ -2074,8 +2075,36 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("build_repo_card"));
     assert!(!PICKER.contains("create_fields.set_visible"));
     assert!(!PICKER.contains("page.append(&create_fields)"));
-    assert!(PICKER.contains("submit_catalog_create_and_push"));
+    assert!(PICKER.contains("present_publish_dialog"));
+    const PUBLISH: &str = include_str!("publish_dialog.rs");
+    assert!(PUBLISH.contains("fn present_publish_dialog"));
+    assert!(PUBLISH.contains(".title(\"Name\")"));
+    assert!(PUBLISH.contains(".title(\"Owner\")"));
+    assert!(PUBLISH.contains(".title(\"About\")"));
+    assert!(PUBLISH.contains(".title(\"Private\")"));
+    assert!(PUBLISH.contains(".title(\"License\")"));
+    assert!(PUBLISH.contains("prepare_publish_license"));
+    const WATCH: &str = include_str!("repo_watch.rs");
+    assert!(WATCH.contains("present_publish_dialog"));
+    assert!(
+        !WATCH.contains("present_github_create"),
+        "Push Commit morph uses the shared publish dialog"
+    );
     const CREATE_HOME: &str = include_str!("github_home.rs");
+    let create_body = CREATE_HOME
+        .find("pub(crate) fn do_github_create")
+        .expect("create");
+    let create_slice = &CREATE_HOME[create_body..];
+    let prepare_at = create_slice
+        .find("prepare_publish_license")
+        .expect("license file before push");
+    let launch_at = create_slice
+        .find("launch_github_create_and_push")
+        .expect("launch after license");
+    assert!(
+        prepare_at < launch_at,
+        "LICENSE is written before the create request and the push"
+    );
     assert!(CREATE_HOME.contains("fn present_github_create"));
     assert!(CREATE_HOME.contains("present_github_catalog(reload)"));
     assert!(!CREATE_HOME.contains("heading(\"Create GitHub repository\")"));

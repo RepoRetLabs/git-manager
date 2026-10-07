@@ -2971,14 +2971,8 @@ pub(crate) fn github_open_has_origin(reload: &HistoryReload) -> bool {
         .is_some_and(|remotes| remotes.iter().any(|remote| remote.name == "origin"))
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum GithubCreateMode {
-    Standalone,
-    CreateAndPush { keep_origin: bool },
-}
-
 pub(crate) fn confirm_github_create(reload: &HistoryReload) {
-    present_github_create(reload, GithubCreateMode::Standalone, "");
+    present_github_create(reload);
 }
 
 fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
@@ -3000,23 +2994,13 @@ fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
     );
 }
 
-/// Open GitHub Center on the local repository form. Create & Push uses that form.
-pub(crate) fn present_github_create(
-    reload: &HistoryReload,
-    mode: GithubCreateMode,
-    suggested_name: &str,
-) {
-    let create_and_push = matches!(mode, GithubCreateMode::CreateAndPush { .. });
-    if create_and_push {
-        if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
-            return;
-        }
-    } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+/// Open Repository Center. Standalone create does not push.
+pub(crate) fn present_github_create(reload: &HistoryReload) {
+    if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    let keep_origin = matches!(mode, GithubCreateMode::CreateAndPush { keep_origin: true });
-    reload.github_catalog_create_keep_origin.set(keep_origin);
-    *reload.github_catalog_create_name.borrow_mut() = Some(suggested_name.to_string());
+    reload.github_catalog_create_keep_origin.set(false);
+    *reload.github_catalog_create_name.borrow_mut() = Some(String::new());
     present_github_catalog(reload);
     if reload.github_catalog_pane.borrow().is_none() {
         return;
@@ -3064,8 +3048,10 @@ fn reenable_catalog_create_push(reload: &HistoryReload) {
 fn launch_github_create_and_push(
     reload: &HistoryReload,
     name: String,
+    owner: String,
     private: bool,
     description: Option<String>,
+    license_template: Option<String>,
     keep_origin: bool,
     add_origin: bool,
     make_folder: bool,
@@ -3087,6 +3073,8 @@ fn launch_github_create_and_push(
     let (step_tx, step_rx) = mpsc::channel::<&'static str>();
     let (done_tx, done_rx) = mpsc::channel();
     let worker_name = name.clone();
+    let worker_owner = owner.clone();
+    let worker_license = license_template.clone();
     std::thread::spawn(move || {
         let cancelled = || cancel.load(std::sync::atomic::Ordering::SeqCst);
         if cancelled() {
@@ -3096,11 +3084,16 @@ fn launch_github_create_and_push(
         let transport = github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let login = login.trim();
-        if !login.is_empty()
+        let owner = if worker_owner.trim().is_empty() {
+            login.to_string()
+        } else {
+            worker_owner.trim().to_string()
+        };
+        if !owner.is_empty()
             && github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm)
         {
             let repo = github::GithubRepoRef {
-                owner: login.to_string(),
+                owner: owner.clone(),
                 name: worker_name.clone(),
             };
             match client.repo_name_exists(&transport, &access_token, &repo) {
@@ -3120,12 +3113,15 @@ fn launch_github_create_and_push(
             return;
         }
         let _ = step_tx.send("Creating repository…");
-        let created = match client.create_user_repo(
+        let created = match client.create_github_repo(
             &transport,
             &access_token,
+            &owner,
+            login,
             &worker_name,
             private,
             description.as_deref(),
+            worker_license.as_deref(),
         ) {
             Ok(repo) => repo,
             Err(err) => {
@@ -3148,6 +3144,8 @@ fn launch_github_create_and_push(
             reload,
             #[strong]
             name,
+            #[strong]
+            owner,
             move || {
                 while let Ok(step) = step_rx.borrow_mut().try_recv() {
                     set_create_push_step(&reload, step);
@@ -3171,6 +3169,7 @@ fn launch_github_create_and_push(
                             &reload,
                             job,
                             &name,
+                            &owner,
                             keep_origin,
                             add_origin,
                             make_folder,
@@ -3197,6 +3196,7 @@ fn apply_github_create_job(
     reload: &HistoryReload,
     job: GithubCreateJob,
     name: &str,
+    owner: &str,
     keep_origin: bool,
     add_origin: bool,
     make_folder: bool,
@@ -3215,7 +3215,6 @@ fn apply_github_create_job(
         }
         return;
     }
-    let login = settings::load_github_login(reload.settings.as_ref());
     match job {
         GithubCreateJob::Created(created) => {
             set_create_push_step(reload, "Preparing upload…");
@@ -3229,7 +3228,7 @@ fn apply_github_create_job(
         GithubCreateJob::NameTaken => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
-            remember_taken_github_name(reload, login.trim(), name);
+            remember_taken_github_name(reload, owner, name);
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
@@ -3266,72 +3265,13 @@ fn apply_github_create_job(
     }
 }
 
-/// Create the GitHub repository from the GitHub Center local form and push.
-pub(crate) fn submit_catalog_create_and_push(reload: &HistoryReload) {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    if !pane.create_push.is_sensitive() {
-        return;
-    }
-    let stored = reload.github_catalog_create_name.borrow().clone();
-    let name = stored
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            reload
-                .opened_repo
-                .borrow()
-                .as_ref()
-                .map(|path| recents::basename_label(path))
-        })
-        .unwrap_or_default();
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let status =
-        github::github_publish_name_status(&name, login.trim(), &reload.github_repos.borrow());
-    if let Some(message) = github::github_publish_name_mark_tooltip(status, None, &name) {
-        reload.overlay.add_toast(adw::Toast::new(&message));
-        return;
-    }
-    if status != github::GithubPublishNameStatus::Available {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Enter a repository name."));
-        return;
-    }
-    let buffer = pane.about.buffer();
-    let raw = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    let description = github::github_clamp_repo_description(raw.as_str());
-    let description = if description.is_empty() {
-        None
-    } else {
-        Some(description)
-    };
-    if let Some(path) = reload.opened_repo.borrow().clone() {
-        let _ = crate::worktree::data::store_local_about(
-            &path,
-            description.as_deref().unwrap_or(""),
-            false,
-        );
-    }
-    let keep_origin = reload.github_catalog_create_keep_origin.get();
-    do_github_create(
-        reload,
-        &name,
-        github::github_publish_private_default(),
-        description.as_deref(),
-        false,
-        false,
-        true,
-        keep_origin,
-    );
-}
-
 pub(crate) fn do_github_create(
     reload: &HistoryReload,
     name: &str,
+    owner: &str,
     private: bool,
     description: Option<&str>,
+    license_template: Option<&str>,
     add_origin: bool,
     make_folder: bool,
     push: bool,
@@ -3361,7 +3301,12 @@ pub(crate) fn do_github_create(
     let transport = github::Soup3Transport::new();
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
     let login = settings::load_github_login(reload.settings.as_ref());
-    if github::github_publish_name_taken(login.trim(), name, &reload.github_repos.borrow()) {
+    let owner = if owner.trim().is_empty() {
+        login.trim().to_string()
+    } else {
+        owner.trim().to_string()
+    };
+    if github::github_publish_name_taken(&owner, name, &reload.github_repos.borrow()) {
         reload
             .overlay
             .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
@@ -3370,11 +3315,28 @@ pub(crate) fn do_github_create(
         return;
     }
     if push {
+        if let Some(template) = license_template
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+        {
+            let Some(path) = reload.opened_repo.borrow().clone() else {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "Open a repository before adding a license.",
+                ));
+                return;
+            };
+            if let Err(err) = prepare_publish_license(reload, &path, template) {
+                reload.overlay.add_toast(adw::Toast::new(&err));
+                return;
+            }
+        }
         launch_github_create_and_push(
             reload,
             name.to_string(),
+            owner.clone(),
             private,
             description.map(str::to_string),
+            license_template.map(str::to_string),
             keep_origin,
             add_origin,
             make_folder,
@@ -3384,16 +3346,16 @@ pub(crate) fn do_github_create(
         );
         return;
     }
-    if !login.trim().is_empty()
+    if !owner.is_empty()
         && github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm)
     {
         let repo = github::GithubRepoRef {
-            owner: login.trim().to_string(),
+            owner: owner.clone(),
             name: name.to_string(),
         };
         match client.repo_name_exists(&transport, &tokens.access_token, &repo) {
             Ok(true) => {
-                remember_taken_github_name(reload, login.trim(), name);
+                remember_taken_github_name(reload, &owner, name);
                 reload
                     .overlay
                     .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
@@ -3412,12 +3374,15 @@ pub(crate) fn do_github_create(
             Err(_) => {}
         }
     }
-    let created = match client.create_user_repo(
+    let created = match client.create_github_repo(
         &transport,
         &tokens.access_token,
+        &owner,
+        login.trim(),
         name,
         private,
         description,
+        license_template,
     ) {
         Ok(repo) => repo,
         Err(github::GitHubError::SessionInvalid) => {

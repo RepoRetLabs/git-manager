@@ -3,6 +3,45 @@
 use super::*;
 use serde_json::{Map, Value};
 
+/// `GET /user/orgs` logins the publish dialog can offer as Owner.
+pub fn list_user_orgs(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+) -> Result<Vec<String>, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let response = transport.get_bearer(USER_ORGS_URL, access_token)?;
+    match response.status {
+        200 => parse_user_org_logins(&response.body),
+        401 => Err(GitHubError::SessionInvalid),
+        other => match parse_github_error_message(&response.body) {
+            Ok(message) => Err(GitHubError::ApiMessage(message)),
+            Err(_) => Err(GitHubError::HttpStatus(other)),
+        },
+    }
+}
+
+/// Organization `login` values that are GitHub path segments.
+///
+/// Sorted case-insensitively. A repeated login keeps the first spelling.
+pub fn parse_user_org_logins(body: &str) -> Result<Vec<String>, GitHubError> {
+    let rows = json_array(body)?;
+    let mut logins = Vec::new();
+    for row in rows {
+        let Some(login) = row.get("login").and_then(Value::as_str) else {
+            continue;
+        };
+        let login = login.trim();
+        if github_path_segment(login) {
+            logins.push(login.to_string());
+        }
+    }
+    logins.sort_by(|left, right| left.to_ascii_lowercase().cmp(&right.to_ascii_lowercase()));
+    logins.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    Ok(logins)
+}
+
 pub fn list_user_repos(
     transport: &impl GitHubTransport,
     access_token: &str,

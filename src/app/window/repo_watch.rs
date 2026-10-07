@@ -366,11 +366,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
             return;
         }
         github::PublishNeed::CreateAndPush => {
-            present_github_create(
-                reload,
-                GithubCreateMode::CreateAndPush { keep_origin: false },
-                &plan.suggested_name,
-            );
+            present_publish_dialog(reload, &plan.suggested_name, false);
             return;
         }
         github::PublishNeed::RefuseOtherOwner => {
@@ -390,11 +386,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
     match need {
         github::GithubSyncNeed::CreateAndPush => {
-            present_github_create(
-                reload,
-                GithubCreateMode::CreateAndPush { keep_origin: false },
-                &plan.suggested_name,
-            );
+            present_publish_dialog(reload, &plan.suggested_name, false);
         }
         github::GithubSyncNeed::Conflicts => present_github_sync_conflicts(reload, &path),
         github::GithubSyncNeed::PullDirty => present_github_sync_pull_dirty(reload, &path),
@@ -483,11 +475,7 @@ fn confirm_push_existing(
                 && github::github_fetch_error_is_missing_repo(&message)
         });
         if own_missing && head_born {
-            present_github_create(
-                reload,
-                GithubCreateMode::CreateAndPush { keep_origin: true },
-                suggested_name,
-            );
+            present_publish_dialog(reload, suggested_name, true);
             return;
         }
         report_github_transport_error(reload, url, &message, "fetch");

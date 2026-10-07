@@ -52,6 +52,7 @@ mod cache;
 mod chrome;
 mod clone;
 mod issue;
+mod license;
 mod oauth;
 mod pull;
 mod repo;
@@ -63,6 +64,7 @@ pub use cache::*;
 pub use chrome::*;
 pub use clone::*;
 pub use issue::*;
+pub use license::*;
 pub use oauth::*;
 pub use pull::*;
 pub use repo::*;
@@ -142,6 +144,15 @@ pub const USER_INSTALLATIONS_MAX_PAGES: u32 = 5;
 
 /// Create a repository for the signed-in user (transport POST JSON target).
 pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";
+
+/// Organizations the signed-in user belongs to (transport GET target).
+pub const USER_ORGS_URL: &str = "https://api.github.com/user/orgs?per_page=100";
+
+/// Prefix for `POST /orgs/{org}/repos` when the publish owner is an organization.
+pub const ORG_REPOS_CREATE_PREFIX: &str = "https://api.github.com/orgs/";
+
+/// Suffix for [`ORG_REPOS_CREATE_PREFIX`].
+pub const ORG_REPOS_CREATE_SUFFIX: &str = "/repos";
 
 /// GitHub repository description character limit (`PATCH /repos/…`).
 pub const REPO_DESCRIPTION_MAX: usize = 350;

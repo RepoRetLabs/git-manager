@@ -5268,3 +5268,39 @@ fn t22_reset_leaf_is_not_restore_hard() {
     assert!(RESET.contains("stash_save_paths"));
     assert!(RESTORE.contains("ResetType::Hard"));
 }
+
+#[test]
+fn commit_workdir_file_adds_only_that_file() {
+    let tmp = tempfile::TempDir::new().expect("tmp");
+    let repo = init_repo(tmp.path());
+    write_commit(&repo, &FIXTURE_OLDEST_FIRST[0], None);
+    {
+        let mut cfg = repo.config().expect("config");
+        cfg.set_str("user.name", "Ada").expect("name");
+        cfg.set_str("user.email", "ada@example.test")
+            .expect("email");
+    }
+    fs::write(tmp.path().join("extra.txt"), "keep staged\n").expect("extra");
+    stage_path(tmp.path(), Path::new("extra.txt")).expect("stage");
+    fs::write(tmp.path().join("LICENSE"), "MIT\n").expect("license");
+    assert!(
+        commit_workdir_file(tmp.path(), Path::new("LICENSE"), "Add LICENSE")
+            .expect("commit")
+            .is_some()
+    );
+    assert!(
+        commit_workdir_file(tmp.path(), Path::new("LICENSE"), "Add LICENSE")
+            .expect("second")
+            .is_none()
+    );
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let commit = repo.head().expect("head").peel_to_commit().expect("tip");
+    let tree = commit.tree().expect("tree");
+    assert!(tree.get_name("LICENSE").is_some());
+    assert!(tree.get_name("note.txt").is_some());
+    assert!(tree.get_name("extra.txt").is_none());
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status.entries.iter().any(|entry| {
+        entry.path == "extra.txt" && entry.staged.is_some() && entry.unstaged.is_none()
+    }));
+}

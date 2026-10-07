@@ -342,6 +342,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_create_name: Rc<RefCell<Option<String>>>,
     /// Create & Push keeps an existing origin when the GitHub repository was missing.
     pub(crate) github_catalog_create_keep_origin: Rc<Cell<bool>>,
+    /// The shared publish dialog is already on screen.
+    pub(crate) publish_dialog_open: Rc<Cell<bool>>,
     /// Catalog About editor target (`local` or `owner/name`). Empty when reading.
     pub(crate) github_catalog_about_edit_key: Rc<RefCell<Option<String>>>,
     pub(crate) github_catalog_about: Rc<RefCell<HashMap<String, github::GithubRepoAbout>>>,
