@@ -173,6 +173,9 @@ fn no_remote(offer: RepositoryRemoteOffer) -> bool {
     super::repository_remote_offer_is_create(offer)
 }
 
+/// Tooltip when **Create & Push** will open the repository first.
+pub const OPEN_THEN_CREATE_TOOLTIP: &str = "Open this repository, then create it on GitHub";
+
 /// Same facts, same view. Callers do not pass which panel is showing.
 #[must_use]
 pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
@@ -241,13 +244,28 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     } else {
         hidden(RepoPanelAction::SignIn)
     };
-    let mut primary = if sign_in.visible || open.visible || facts.cloud_only {
+    let mut primary = if sign_in.visible || facts.cloud_only {
         hidden(RepoPanelAction::None)
     } else if worktree {
         primary_for_open(facts)
     } else {
         hidden(RepoPanelAction::None)
     };
+    // Open stays suggested. Create & Push is the primary and is not suggested.
+    // Enter still prefers that primary (`enter_action`). An Idle archive offer
+    // keeps today's primary, so it still outranks Create & Push.
+    if open.visible {
+        let show_create = facts.offer == RepositoryRemoteOffer::CreateAndPush
+            && facts.head_born
+            && facts.signed_in
+            && primary.action == RepoPanelAction::CreateAndPush;
+        if show_create {
+            primary.suggested = false;
+            primary.tooltip = OPEN_THEN_CREATE_TOOLTIP.to_string();
+        } else {
+            primary = hidden(RepoPanelAction::None);
+        }
+    }
     let progress = match facts.inflight {
         RepoInflight::Pulling => Some("Pulling…"),
         RepoInflight::Pushing => Some("Pushing…"),
@@ -506,10 +524,45 @@ mod tests {
         local.archive = Some(ArchiveFreshness::NotArchived);
         local.archive_offer = Some("Archive");
         let view = repo_panel_view(&local);
+        let center = repo_panel_view(&local);
+        assert_eq!(view, center);
         assert!(view.open.visible);
-        assert!(!view.primary.visible);
+        assert!(view.open.suggested);
+        assert_eq!(view.open.action, RepoPanelAction::Open);
+        assert!(view.primary.visible);
+        assert!(!view.primary.suggested);
+        assert_eq!(view.primary.label, "Create & Push");
+        assert_eq!(view.primary.tooltip, OPEN_THEN_CREATE_TOOLTIP);
+        assert_eq!(view.primary.action, RepoPanelAction::CreateAndPush);
         assert_eq!(view.footer.action, RepoPanelAction::OpenFolder);
         assert_eq!(view.footer.label, "Open Folder");
+
+        let mut unborn_closed = local.clone();
+        unborn_closed.offer = RepositoryRemoteOffer::RefuseUnborn;
+        unborn_closed.head_born = false;
+        let view = repo_panel_view(&unborn_closed);
+        assert_eq!(view, repo_panel_view(&unborn_closed));
+        assert!(view.open.visible);
+        assert!(!view.primary.visible);
+
+        let mut signed_out_closed = local.clone();
+        signed_out_closed.signed_in = false;
+        signed_out_closed.offer = RepositoryRemoteOffer::SignInFirst;
+        let view = repo_panel_view(&signed_out_closed);
+        assert_eq!(view, repo_panel_view(&signed_out_closed));
+        assert!(view.open.visible);
+        assert!(!view.primary.visible);
+        assert!(!view.sign_in.visible);
+
+        let mut update_closed = local.clone();
+        update_closed.archive = Some(ArchiveFreshness::OutOfDate);
+        update_closed.archive_offer = Some("Update Archive");
+        let view = repo_panel_view(&update_closed);
+        assert!(view.open.visible);
+        assert!(
+            !view.primary.visible,
+            "an archive offer still outranks Create & Push"
+        );
 
         local.is_open = true;
         let view = repo_panel_view(&local);

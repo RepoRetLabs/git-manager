@@ -4935,7 +4935,7 @@ pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
         .set_md_view(crate::editor::MdViewMode::Preview);
 }
 
-fn close_github_catalog(reload: &HistoryReload) {
+pub(crate) fn close_github_catalog(reload: &HistoryReload) {
     let dialog = reload.github_catalog_dialog.borrow_mut().take();
     if let Some(dialog) = dialog {
         dialog.close();

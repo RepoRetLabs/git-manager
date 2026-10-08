@@ -99,7 +99,17 @@ pub(crate) fn center_repo_facts(cache: &CenterPaintCache) -> RepoPanelFacts {
         }
         CenterRowKind::LocalNotOpen { .. } => {
             has_worktree = true;
-            offer = RepositoryRemoteOffer::CreateAndPush;
+            if let Some(snap) = cache.sync {
+                offer = snap.offer;
+                head_born = snap.head_born;
+                linked = snap.linked;
+                ahead = snap.ahead;
+                behind = snap.behind;
+            } else if cache.signed_in {
+                offer = RepositoryRemoteOffer::CreateAndPush;
+            } else {
+                offer = RepositoryRemoteOffer::SignInFirst;
+            }
         }
         CenterRowKind::LocalOpen {
             head_born: born, ..
@@ -386,6 +396,49 @@ fn empty_cache(signed_in: bool) -> CenterPaintCache {
     }
 }
 
+/// Offer for a local row that has no catalog check yet. Library cache only.
+#[must_use]
+pub(crate) fn unopened_local_offer(
+    signed_in: bool,
+    hint: Option<crate::library::NeedsWorkHint>,
+) -> (RepositoryRemoteOffer, bool) {
+    let head_born = !matches!(
+        hint,
+        Some(crate::library::NeedsWorkHint::Unborn | crate::library::NeedsWorkHint::Detached)
+    );
+    let offer = if !head_born {
+        RepositoryRemoteOffer::RefuseUnborn
+    } else if !signed_in {
+        RepositoryRemoteOffer::SignInFirst
+    } else {
+        RepositoryRemoteOffer::CreateAndPush
+    };
+    (offer, head_born)
+}
+
+fn unopened_local_snapshot(path: &Path, signed_in: bool) -> CatalogPanelSnapshot {
+    let hint = crate::library::cache::load_library_row_cache(path).and_then(|snap| snap.status);
+    let (offer, head_born) = unopened_local_offer(signed_in, hint);
+    let publish = match offer {
+        RepositoryRemoteOffer::CreateAndPush => PublishNeed::CreateAndPush,
+        RepositoryRemoteOffer::RefuseUnborn => PublishNeed::RefuseUnborn,
+        RepositoryRemoteOffer::SignInFirst => PublishNeed::SignInFirst,
+        RepositoryRemoteOffer::PullPush | RepositoryRemoteOffer::RefuseOtherOwner => {
+            PublishNeed::PushExisting
+        }
+    };
+    CatalogPanelSnapshot {
+        offer,
+        linked: false,
+        head_born,
+        ahead: 0,
+        behind: 0,
+        publish,
+        catalog_need: None,
+        head: None,
+    }
+}
+
 fn local_cache(
     reload: &HistoryReload,
     pane: &GithubCatalogPane,
@@ -408,11 +461,12 @@ fn local_cache(
             path: path.to_path_buf(),
         }
     };
-    let snap = reload
+    let stored = reload
         .github_catalog_panel_cache
         .borrow()
         .get(path)
         .copied();
+    let snap = stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, signed_in)));
     let needs_sync =
         snap.is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer));
     let inflight_here = reload
@@ -669,6 +723,65 @@ mod tests {
         assert_eq!(rm.progress.text(), center.progress.text());
     }
 
+    #[test]
+    fn unopened_local_offer_follows_sign_in_and_head() {
+        use crate::library::NeedsWorkHint;
+        assert_eq!(
+            unopened_local_offer(true, Some(NeedsWorkHint::Clean)),
+            (RepositoryRemoteOffer::CreateAndPush, true)
+        );
+        assert_eq!(
+            unopened_local_offer(true, Some(NeedsWorkHint::Unborn)),
+            (RepositoryRemoteOffer::RefuseUnborn, false)
+        );
+        assert_eq!(
+            unopened_local_offer(true, Some(NeedsWorkHint::Detached)),
+            (RepositoryRemoteOffer::RefuseUnborn, false)
+        );
+        assert_eq!(
+            unopened_local_offer(false, Some(NeedsWorkHint::Clean)),
+            (RepositoryRemoteOffer::SignInFirst, true)
+        );
+
+        let path = PathBuf::from("/projects/notes");
+        let mut born = cache_base();
+        born.kind = CenterRowKind::LocalNotOpen { path: path.clone() };
+        born.sync = Some(CatalogPanelSnapshot {
+            offer: RepositoryRemoteOffer::CreateAndPush,
+            linked: false,
+            head_born: true,
+            ahead: 0,
+            behind: 0,
+            publish: crate::github::PublishNeed::CreateAndPush,
+            catalog_need: None,
+            head: None,
+        });
+        let born_view = github::repo_panel_view(&center_repo_facts(&born));
+        assert!(born_view.open.visible);
+        assert_eq!(born_view.primary.action, RepoPanelAction::CreateAndPush);
+
+        let mut unborn = born.clone();
+        unborn.sync = Some(CatalogPanelSnapshot {
+            offer: RepositoryRemoteOffer::RefuseUnborn,
+            linked: false,
+            head_born: false,
+            ahead: 0,
+            behind: 0,
+            publish: crate::github::PublishNeed::RefuseUnborn,
+            catalog_need: None,
+            head: None,
+        });
+        let unborn_view = github::repo_panel_view(&center_repo_facts(&unborn));
+        assert!(unborn_view.open.visible);
+        assert!(!unborn_view.primary.visible);
+
+        let mut signed_out = born.clone();
+        signed_out.signed_in = false;
+        let signed_view = github::repo_panel_view(&center_repo_facts(&signed_out));
+        assert!(signed_view.open.visible);
+        assert!(!signed_view.primary.visible);
+    }
+
     fn linked() -> RepoPanelFacts {
         RepoPanelFacts {
             has_worktree: true,
@@ -749,6 +862,10 @@ mod tests {
             path: local.clone(),
         };
         let local_view = github::repo_panel_view(&center_repo_facts(&local_cache));
+        assert!(local_view.open.visible && local_view.open.suggested);
+        assert_eq!(local_view.primary.action, RepoPanelAction::CreateAndPush);
+        assert!(!local_view.primary.suggested);
+        assert_eq!(local_view.primary.tooltip, github::OPEN_THEN_CREATE_TOOLTIP);
         repo_panel::paint_repo_panel(
             &panel,
             &local_view,

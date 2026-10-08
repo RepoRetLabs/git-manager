@@ -307,23 +307,6 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
     }
 }
 
-/// Direct Push classifier for the open repository. The GitHub tab button uses [`github_tab_push`].
-pub(crate) fn confirm_push(reload: &HistoryReload) {
-    if reload.push_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A push is already in progress."));
-        return;
-    }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository first."));
-        return;
-    };
-    confirm_push_path(reload, &path);
-}
-
 /// Push `path`. A second push is refused while one is already in flight.
 pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     if reload.push_inflight.get() {

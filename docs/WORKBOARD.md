@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.326.0"
+version: "1.327.0"
 status: current
 audience:
   - ai-agents
@@ -52,12 +52,13 @@ last_updated: "2026-10-07"
 | P0b | Wrong-repo action fixes | `done` | `4ad54cb` | Actions follow the repository on screen |
 | P1a | Shared repo panel, RM adopts | `done` | `03f270c` | Repository Management uses the shared panel |
 | P1b | Center adopts shared panel | `done` | `75fa78d` | Repository Center uses that same panel |
-| P1c | Shared panel sizes | `active` | — | One size for both panels |
-| P2 | Create & Push opens the publish dialog in both panels, with open-then-continue | `open` | — | Open the dialog, then continue |
+| P1c | Shared panel sizes | `done` | `6356992` | One size for both panels |
+| P2 | Create & Push opens the publish dialog in both panels, with open-then-continue | `active` | — | Open the dialog, then continue |
 | P3 | Publish-dialog name check mark | `open` | — | Name check mark on the publish dialog |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-07 **P1c shipped.** One size for both panels. `6356992`. P2 `active` (Create & Push opens the publish dialog in both panels, with open-then-continue). Commit —.
 - 2026-10-07 **P1b shipped.** Repository Center uses the shared panel. `75fa78d`. P1c `active` (one size for both panels). Commit —.
 - 2026-10-07 **P1a shipped.** Repository Management uses the shared panel. `03f270c`. P1b `active` (Repository Center uses that same panel). Commit —.
 - 2026-10-07 **P0b shipped.** Actions follow the repository on screen. `4ad54cb`. P1a `active` (Repository Management uses the shared panel). Commit —.
@@ -72,7 +73,6 @@ last_updated: "2026-10-07"
 - 2026-10-07 **U2 shipped.** Shared repo card for Repository Center and Repository Management. `ca9168c`. U2 → `done`. U3 followed.
 - 2026-10-07 Workboard Commit column aligned to tip `8c1a48c` (U1 amend tip).
 - 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 followed.
-- 2026-10-06 Shaine signed off locked contract. Coder prompts reference annex OOO + this board.
 
 
 

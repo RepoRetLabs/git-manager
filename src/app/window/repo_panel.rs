@@ -273,6 +273,83 @@ pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, 
     None
 }
 
+/// Why Create & Push must not open another repository.
+pub(crate) const CREATE_BLOCK_PUSH: &str = "A push is already in progress.";
+pub(crate) const CREATE_BLOCK_CREATE: &str = "A create is already in progress.";
+pub(crate) const CREATE_BLOCK_ARCHIVE: &str = "An archive is already in progress.";
+pub(crate) const CREATE_BLOCK_MERGE: &str = "Finish the merge before opening another repository.";
+
+fn create_continue_block(reload: &HistoryReload) -> Option<&'static str> {
+    if reload.push_inflight.get() {
+        return Some(CREATE_BLOCK_PUSH);
+    }
+    if reload.create_push_popup.borrow().is_some() {
+        return Some(CREATE_BLOCK_CREATE);
+    }
+    if reload.archive_writing.get() {
+        return Some(CREATE_BLOCK_ARCHIVE);
+    }
+    let open = reload.opened_repo.borrow().clone();
+    if open
+        .as_deref()
+        .is_some_and(|path| crate::git::merge_in_progress(path).unwrap_or(false))
+    {
+        return Some(CREATE_BLOCK_MERGE);
+    }
+    None
+}
+
+/// Suggested publish name from `path`'s own status. Not the previously open repository.
+fn publish_suggested_name(reload: &HistoryReload, path: &std::path::Path) -> String {
+    let login = crate::settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow().clone();
+    publish_suggested_name_for(path, &login, &cache)
+}
+
+pub(crate) fn publish_suggested_name_for(
+    path: &std::path::Path,
+    login: &str,
+    cache: &[crate::github::GithubRemoteRepo],
+) -> String {
+    let status = crate::git::load_status(path).ok();
+    let head = status
+        .as_ref()
+        .map(super::repo_facts::RepoHeadFacts::from_status);
+    super::repo_facts::classify_repo_sync(path, head, login, cache, None)
+        .map(|class| class.suggested_name)
+        .unwrap_or_default()
+}
+
+/// Create & Push. An already-open path presents the dialog. Any other path
+/// closes the Center, opens that path, and presents only when the open took.
+pub(crate) fn run_create_and_push(
+    path: &std::path::Path,
+    already_open: bool,
+    blocked: Option<&str>,
+    close_center: &mut dyn FnMut(),
+    open_repo: &mut dyn FnMut(&std::path::Path) -> Option<PathBuf>,
+    suggested_name: &mut dyn FnMut(&std::path::Path) -> String,
+    present: &mut dyn FnMut(&std::path::Path, &str),
+    toast: &mut dyn FnMut(&str),
+) {
+    if already_open {
+        let name = suggested_name(path);
+        present(path, &name);
+        return;
+    }
+    if let Some(reason) = blocked {
+        toast(reason);
+        return;
+    }
+    close_center();
+    let opened = open_repo(path);
+    if !super::library_picker::open_took(opened.as_deref(), path) {
+        return;
+    }
+    let name = suggested_name(path);
+    present(path, &name);
+}
+
 fn target_path(target: &RepoPanelTarget) -> Option<PathBuf> {
     match target {
         RepoPanelTarget::Path(path) => Some(path.clone()),
@@ -357,19 +434,30 @@ pub(crate) fn dispatch_repo_panel(
             let Some(path) = path else {
                 return;
             };
-            let login = crate::settings::load_github_login(reload.settings.as_ref());
-            let cache = reload.github_repos.borrow().clone();
-            let head = {
-                let status = reload.changes.last.borrow();
-                status
-                    .as_ref()
-                    .map(super::repo_facts::RepoHeadFacts::from_status)
+            let opened = reload.opened_repo.borrow().clone();
+            let already_open = super::library_picker::open_took(opened.as_deref(), &path);
+            let blocked = if already_open {
+                None
+            } else {
+                create_continue_block(reload)
             };
-            let suggested =
-                super::repo_facts::classify_repo_sync(&path, head, &login, &cache, None)
-                    .map(|class| class.suggested_name)
-                    .unwrap_or_default();
-            super::publish_dialog::present_publish_dialog(reload, &path, &suggested, false);
+            run_create_and_push(
+                &path,
+                already_open,
+                blocked,
+                &mut || super::library_picker::close_github_catalog(reload),
+                &mut |path| {
+                    super::library_picker::open_catalog_worktree(reload, path);
+                    reload.opened_repo.borrow().clone()
+                },
+                &mut |path| publish_suggested_name(reload, path),
+                &mut |path, name| {
+                    super::publish_dialog::present_publish_dialog(reload, path, name, false);
+                },
+                &mut |text| {
+                    reload.overlay.add_toast(adw::Toast::new(text));
+                },
+            );
         }
         RepoPanelAction::RefuseUnborn => {
             reload.overlay.add_toast(adw::Toast::new(
@@ -485,5 +573,192 @@ mod tests {
                 (RepoPanelAction::SignIn, Some(RepoPanelTarget::Path(path))),
             ]
         );
+    }
+
+    #[gtk::test]
+    fn unopened_local_enter_runs_the_primary() {
+        let panel = build_repo_panel_chrome();
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let path = PathBuf::from("/projects/notes");
+        let target = RepoPanelTarget::Path(path.clone());
+        let mut facts = linked();
+        facts.is_open = false;
+        facts.linked = false;
+        facts.offer = RepositoryRemoteOffer::CreateAndPush;
+        facts.sync = None;
+        let view = github::repo_panel_view(&facts);
+        paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
+        assert!(panel.open.has_css_class("suggested-action"));
+        assert!(!panel.primary.has_css_class("suggested-action"));
+        assert_eq!(
+            enter_action(&panel),
+            Some((RepoPanelAction::CreateAndPush, target))
+        );
+    }
+
+    fn shared_log() -> Rc<RefCell<Vec<String>>> {
+        Rc::new(RefCell::new(Vec::new()))
+    }
+
+    #[gtk::test]
+    fn open_then_continue_closes_opens_then_presents() {
+        let target = PathBuf::from("/projects/notes");
+        let log = shared_log();
+        let close_log = Rc::clone(&log);
+        let open_log = Rc::clone(&log);
+        let name_log = Rc::clone(&log);
+        let present_log = Rc::clone(&log);
+        let toast_log = Rc::clone(&log);
+        run_create_and_push(
+            &target,
+            false,
+            None,
+            &mut || close_log.borrow_mut().push("close".to_string()),
+            &mut |path| {
+                open_log
+                    .borrow_mut()
+                    .push(format!("open:{}", path.display()));
+                Some(target.clone())
+            },
+            &mut |path| {
+                name_log
+                    .borrow_mut()
+                    .push(format!("name:{}", path.display()));
+                "notes".to_string()
+            },
+            &mut |path, name| {
+                present_log
+                    .borrow_mut()
+                    .push(format!("present:{}:{name}", path.display()));
+            },
+            &mut |text| toast_log.borrow_mut().push(format!("toast:{text}")),
+        );
+        assert_eq!(
+            log.borrow().clone(),
+            vec![
+                "close".to_string(),
+                "open:/projects/notes".to_string(),
+                "name:/projects/notes".to_string(),
+                "present:/projects/notes:notes".to_string(),
+            ]
+        );
+    }
+
+    #[gtk::test]
+    fn open_then_continue_stops_when_the_open_does_not_take() {
+        let target = PathBuf::from("/projects/notes");
+        let other = PathBuf::from("/projects/git-manager");
+        for opened in [None, Some(other)] {
+            let log = shared_log();
+            let close_log = Rc::clone(&log);
+            let open_log = Rc::clone(&log);
+            let name_log = Rc::clone(&log);
+            let present_log = Rc::clone(&log);
+            let toast_log = Rc::clone(&log);
+            run_create_and_push(
+                &target,
+                false,
+                None,
+                &mut || close_log.borrow_mut().push("close".to_string()),
+                &mut |_| {
+                    open_log.borrow_mut().push("open".to_string());
+                    opened.clone()
+                },
+                &mut |_| {
+                    name_log.borrow_mut().push("name".to_string());
+                    String::new()
+                },
+                &mut |_, _| present_log.borrow_mut().push("present".to_string()),
+                &mut |_| toast_log.borrow_mut().push("toast".to_string()),
+            );
+            assert_eq!(
+                log.borrow().clone(),
+                vec!["close".to_string(), "open".to_string()]
+            );
+        }
+    }
+
+    #[gtk::test]
+    fn open_then_continue_refuses_while_busy() {
+        let target = PathBuf::from("/projects/notes");
+        for reason in [
+            CREATE_BLOCK_PUSH,
+            CREATE_BLOCK_CREATE,
+            CREATE_BLOCK_ARCHIVE,
+            CREATE_BLOCK_MERGE,
+        ] {
+            let log = shared_log();
+            let close_log = Rc::clone(&log);
+            let open_log = Rc::clone(&log);
+            let name_log = Rc::clone(&log);
+            let present_log = Rc::clone(&log);
+            let toast_log = Rc::clone(&log);
+            run_create_and_push(
+                &target,
+                false,
+                Some(reason),
+                &mut || close_log.borrow_mut().push("close".to_string()),
+                &mut |_| {
+                    open_log.borrow_mut().push("open".to_string());
+                    Some(target.clone())
+                },
+                &mut |_| {
+                    name_log.borrow_mut().push("name".to_string());
+                    String::new()
+                },
+                &mut |_, _| present_log.borrow_mut().push("present".to_string()),
+                &mut |text| toast_log.borrow_mut().push(format!("toast:{text}")),
+            );
+            assert_eq!(log.borrow().clone(), vec![format!("toast:{reason}")]);
+        }
+    }
+
+    #[test]
+    fn suggested_name_comes_from_the_target_path() {
+        let root = tempfile::tempdir().expect("temp");
+        let previous = root.path().join("git-manager");
+        let target = root.path().join("notes");
+        std::fs::create_dir(&previous).expect("previous");
+        std::fs::create_dir(&target).expect("target");
+        born_repo(&previous);
+        born_repo(&target);
+        let previous_name = publish_suggested_name_for(&previous, "octocat", &[]);
+        let target_name = publish_suggested_name_for(&target, "octocat", &[]);
+        assert_eq!(previous_name, "git-manager");
+        assert_eq!(target_name, "notes");
+        assert_ne!(target_name, previous_name);
+
+        let mut presented = None;
+        run_create_and_push(
+            &target,
+            false,
+            None,
+            &mut || {},
+            &mut |_| Some(target.clone()),
+            &mut |path| publish_suggested_name_for(path, "octocat", &[]),
+            &mut |path, name| presented = Some((path.to_path_buf(), name.to_string())),
+            &mut |_| panic!("toast"),
+        );
+        assert_eq!(presented, Some((target, "notes".to_string())));
+    }
+
+    fn born_repo(dir: &std::path::Path) {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
+        std::fs::write(dir.join("note.txt"), "hi").expect("file");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("note.txt"))
+            .expect("stage");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Test", "test@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .expect("commit");
     }
 }
