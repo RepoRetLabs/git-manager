@@ -1082,7 +1082,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     present_github_catalog_in(reload, None);
 }
 
-/// List column, a 24px gutter with the vertical rule, then the preview.
+/// List column, a 24px gutter, then the preview.
 ///
 /// The row is 872px (`548 + 24 + 300`) and does not grow.
 pub(crate) fn catalog_split_row(
@@ -1093,10 +1093,6 @@ pub(crate) fn catalog_split_row(
     gutter.set_width_request(CATALOG_GUTTER);
     gutter.set_hexpand(false);
     gutter.set_halign(gtk::Align::Center);
-    let rule = gtk::Separator::new(gtk::Orientation::Vertical);
-    rule.set_halign(gtk::Align::Center);
-    rule.set_vexpand(true);
-    gutter.append(&rule);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.set_hexpand(false);
     row.set_vexpand(true);
@@ -1143,6 +1139,7 @@ pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::Scrolle
         .min_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
         .max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
         .build();
+    scroll.add_css_class("repo-card-panel");
     super::repo_card::apply_repo_card_scroll(&scroll);
     scroll
 }

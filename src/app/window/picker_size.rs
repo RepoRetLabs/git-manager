@@ -134,6 +134,10 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(port_body.contains("propagate_natural_height(false)"));
     assert!(port_body.contains("apply_repo_card_scroll"));
     assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
+    assert!(
+        port_body.contains("add_css_class(\"repo-card-panel\")"),
+        "the details column paints the sidebar panel"
+    );
     let scroll_policy = include_str!("repo_card.rs");
     let scroll_fn = scroll_policy
         .find("fn apply_repo_card_scroll")
@@ -203,6 +207,14 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     );
     assert!(split_body.contains("gtk::Orientation::Horizontal, 0"));
     assert!(split_body.contains("gutter.set_hexpand(false)"));
+    let split_fn_end = picker[split..]
+        .find("pub(crate) fn catalog_list_port")
+        .expect("list port after split");
+    let split_fn = &picker[split..split + split_fn_end];
+    assert!(
+        !split_fn.contains("Separator::new"),
+        "the gutter keeps its width without a vertical rule"
+    );
     let built = picker
         .find("fn build_github_catalog_preview")
         .expect("preview fn");
@@ -277,6 +289,30 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     );
     assert!(!local_body.contains("pull_push.set_visible"));
     assert!(!local_body.contains("create_push.set_visible"));
+}
+
+#[test]
+fn catalog_preview_port_uses_the_sidebar_panel() {
+    const PICKER: &str = include_str!("library_picker.rs");
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    let port = PICKER
+        .find("pub(crate) fn catalog_preview_port")
+        .expect("preview port");
+    let port_end = PICKER[port..]
+        .find("\nfn catalog_shell_port")
+        .expect("shell port");
+    let port_body = &PICKER[port..port + port_end];
+    assert!(port_body.contains("add_css_class(\"repo-card-panel\")"));
+    assert!(CSS.contains(
+        "scrolledwindow.repo-card-panel { background-color: @sidebar_bg_color; border-radius: 12px; }"
+    ));
+    let account = CSS
+        .find("box.github-account-page {")
+        .expect("account page background");
+    let panel = CSS
+        .find("scrolledwindow.repo-card-panel {")
+        .expect("card panel");
+    assert!(account < panel, "the panel rule sits with the sidebar fill");
 }
 
 #[test]

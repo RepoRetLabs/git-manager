@@ -151,6 +151,9 @@ box.github-account-page {
   background-color: @sidebar_bg_color;
 }
 
+/* Repository Center details column. Same sidebar tone as Repository Management. */
+scrolledwindow.repo-card-panel { background-color: @sidebar_bg_color; border-radius: 12px; }
+
 scrolledwindow.github-account-scroll {
   min-width: 0;
 }
