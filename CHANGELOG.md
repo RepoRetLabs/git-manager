@@ -6,7 +6,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [Unreleased]
+### [0.4.0] - 2026-10-08
 
 #### Added
 

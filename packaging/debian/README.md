@@ -1,7 +1,7 @@
 ---
 title: "Debian packaging"
 description: How to build the vendor git-manager and git-manager-nautilus .debs; when Debian Policy applies.
-version: "1.2.3"
+version: "1.2.4"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ../../kit/RULES.md
   - ../../certification/README.md
   - ../../src/nautilus/README.md
-last_updated: "2026-09-27"
+last_updated: "2026-10-08"
 ---
 
 # Debian packaging
@@ -52,7 +52,7 @@ From the repo root:
 
 The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright`, `changelog.gz` (native package), and `usr/share/lintian/overrides/git-manager`, writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
 
-Writes `packaging/git-manager_0.3.0_amd64.deb` on amd64 and `packaging/git-manager-nautilus_0.3.0_all.deb` (gitignored). Inspect without installing:
+Writes `packaging/git-manager_0.4.0_amd64.deb` on amd64 and `packaging/git-manager-nautilus_0.4.0_all.deb` (gitignored). Inspect without installing:
 
 ```bash
 dpkg-deb --info packaging/git-manager_*_amd64.deb
@@ -68,6 +68,7 @@ Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](..
 
 | Version | Notes |
 |---------|--------|
+| 1.2.4 | Deb filename 0.4.0 (2026-10-08) |
 | 1.2.3 | Lintian override for the skrifa FreeType name list; 0.3.0 changelog weekday is Friday (2026-09-27) |
 | 1.2.2 | Deb filename 0.3.0 (2026-09-18) |
 | 1.2.0 | Optional `git-manager-nautilus` package (Architecture: all) |

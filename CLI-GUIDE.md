@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.447"
+version: "0.1.448"
 status: current
 audience:
   - developers
@@ -12,14 +12,14 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-10-07"
+last_updated: "2026-10-08"
 ---
 
 # Git Manager — CLI and in-app verbs
 
 `git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
 
-**Package version:** 0.3.0
+**Package version:** 0.4.0
 
 | Item | Value |
 |------|--------|
@@ -165,6 +165,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.448 | Package version 0.4.0 (2026-10-08) |
 | 0.1.447 | An unopened local repository in **Repository Center** shows **Create & Push** beside **Open**. That button opens the repository, then the publish dialog. **Open** stays suggested (2026-10-07) |
 | 0.1.446 | **Repository Center** uses the same panel as **Repository Management**: the same labels, tooltips, **Sign in with GitHub**, **Confirm Push**, and footer. The selected row is the target (2026-10-07) |
 | 0.1.445 | **Repository Management** uses the shared panel. Idle reads disabled **All commits Pushed**. Signed out, **Sign in with GitHub** replaces that button. The footer is **Open on GitHub** or **Open Folder**. **Create & Push** and **Confirm Push** stay on that page (2026-10-07) |
