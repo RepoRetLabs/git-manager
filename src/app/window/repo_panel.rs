@@ -362,7 +362,7 @@ fn create_continue_block(reload: &HistoryReload) -> Option<&'static str> {
 }
 
 /// Suggested publish name from `path`'s own status. Not the previously open repository.
-fn publish_suggested_name(reload: &HistoryReload, path: &std::path::Path) -> String {
+pub(crate) fn publish_suggested_name(reload: &HistoryReload, path: &std::path::Path) -> String {
     let login = crate::settings::load_github_login(reload.settings.as_ref());
     let cache = reload.github_repos.borrow().clone();
     publish_suggested_name_for(path, &login, &cache)
@@ -513,27 +513,35 @@ pub(crate) fn dispatch_repo_panel(
             };
             let opened = reload.opened_repo.borrow().clone();
             let already_open = super::library_picker::open_took(opened.as_deref(), &path);
-            let blocked = if already_open {
-                None
-            } else {
-                create_continue_block(reload)
-            };
-            run_create_and_push(
+            if already_open {
+                run_create_and_push(
+                    &path,
+                    true,
+                    None,
+                    &mut || {},
+                    &mut |_| Some(path.clone()),
+                    &mut |path| publish_suggested_name(reload, path),
+                    &mut |path, name| {
+                        super::publish_dialog::present_publish_dialog(reload, path, name, false);
+                    },
+                    &mut |text| {
+                        reload.overlay.add_toast(adw::Toast::new(text));
+                    },
+                );
+                return;
+            }
+            if let Some(reason) = create_continue_block(reload) {
+                reload.overlay.add_toast(adw::Toast::new(reason));
+                return;
+            }
+            if let Some(text) = create_and_push_stop(&path) {
+                reload.overlay.add_toast(adw::Toast::new(&text));
+                return;
+            }
+            super::open_followup::open_then(
+                reload,
                 &path,
-                already_open,
-                blocked,
-                &mut || super::library_picker::close_github_catalog(reload),
-                &mut |path| {
-                    super::library_picker::open_catalog_worktree(reload, path);
-                    reload.opened_repo.borrow().clone()
-                },
-                &mut |path| publish_suggested_name(reload, path),
-                &mut |path, name| {
-                    super::publish_dialog::present_publish_dialog(reload, path, name, false);
-                },
-                &mut |text| {
-                    reload.overlay.add_toast(adw::Toast::new(text));
-                },
+                super::open_followup::OpenFollowup::CreateAndPush,
             );
         }
         RepoPanelAction::RefuseUnborn => {

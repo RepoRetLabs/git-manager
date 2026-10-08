@@ -4512,20 +4512,17 @@ fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
     true
 }
 
-fn focus_commit_subject(reload: &HistoryReload) {
+pub(crate) fn focus_commit_subject(reload: &HistoryReload) {
     let subject = reload.changes.subject.clone();
     glib::idle_add_local_once(move || {
         let _ = subject.grab_focus();
     });
 }
 
-/// Close Repository Center, stage every unstaged path, and focus the commit subject.
+/// Close Repository Center, open `path` when needed, stage every unstaged path,
+/// and focus the commit subject.
 pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Path) {
-    if !show_github_tab_for_commit(reload, path) {
-        return;
-    }
-    stage_all_unstaged(reload);
-    focus_commit_subject(reload);
+    super::open_followup::open_then(reload, path, super::open_followup::OpenFollowup::StageDirty);
 }
 
 pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {

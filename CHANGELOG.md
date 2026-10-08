@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Resolve**, **Stage**, and **Create & Push** on a repository that isn't open now open it first and finish, even after you're asked about unsaved edits.
 - **Pull** and **Push** on a repository that isn't open now use that repository's own status, and its card updates as soon as they finish.
 - **Create & Push** no longer appears for a repository that already has a remote, so code is never pushed somewhere other than the new GitHub repository.
 - **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.333.0"
+version: "1.334.0"
 status: current
 audience:
   - ai-agents
@@ -55,9 +55,11 @@ None.
 | P4 | Test-only publish name helpers | `done` | `4b1b7ae` | Release builds omit those helpers |
 | P11 | Create & Push stays off a repository that already has a remote | `done` | `e2b8d67` | Closed rows read local remotes; the create path refuses one |
 | P12 | Pull and Push on a closed repository use that repository | `done` | `e8ce432` | The card refreshes from that repository's own status |
+| P13 | Resolve, Stage, and Create & Push open a closed repository first | `done` | — | The click finishes after an unsaved-edits prompt |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-08 **P13.** Resolve, Stage, and Create & Push on a closed repository open it first and finish. Status `done`. Commit —.
 - 2026-10-08 **P12.** Pull and Push on a closed repository use that repository's own status, and the card refreshes. Status `done`. Commit `e8ce432`.
 - 2026-10-08 **P11.** Create & Push stays off a closed local repository that already has a remote. Status `done`. Commit `e2b8d67`.
 - 2026-10-08 **Program complete.** repository-panel-unify-v1 shipped P0a–P4. P3 name check `2102d5d`. P4 test-only publish helpers `4b1b7ae`. No annex. No further slice.
@@ -72,7 +74,7 @@ None.
 - 2026-10-07 Registered **repository-panel-unify-v1**. P0a started (archive-icon crash).
 - 2026-10-07 Smoke: the kind-row archive icon follows the selected Local row, dims once, and keeps a known face while re-checking. Primary stays none.
 - 2026-10-07 Smoke: Center preview matches the repository panel (`69a25f9`). Archive state is a kind-row icon; the primary Archive button stays (`23cab42`). Primary stays none.
-- 2026-10-07 Smoke: Center list marks 32px inside the 50px row. A Local Repositories click selects the card and leaves open on the card. Primary stays none.
+
 
 
 

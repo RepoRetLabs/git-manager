@@ -857,6 +857,7 @@ pub(crate) enum PendingLeave {
     CloseRepo,
     OpenRepo {
         path: PathBuf,
+        then: Option<super::open_followup::OpenFollowup>,
     },
     OpenInFiles {
         rel: PathBuf,
@@ -907,7 +908,10 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::ShowGithubAccount => apply_github_account(reload),
         PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
         PendingLeave::CloseRepo => unload_repository(reload),
-        PendingLeave::OpenRepo { path } => load_history(&path, reload),
+        PendingLeave::OpenRepo { path, then } => {
+            load_history(&path, reload);
+            super::open_followup::after_pending_open(reload, &path, then);
+        }
         PendingLeave::OpenInFiles { rel } => {
             show_repo_tab_apply(reload, workdir::RepoTab::Repository, true);
             reveal_tree_path(reload, &rel);

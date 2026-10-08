@@ -545,6 +545,7 @@ fn confirm_push_existing(
 pub(crate) fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
     let files = git::load_conflicts(path).unwrap_or_default();
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
+    let resolve_path = path.to_path_buf();
     present_github_catalog_pull_assist(
         reload,
         github::GITHUB_CATALOG_PULL_CONFLICTS_HEADING,
@@ -556,9 +557,11 @@ pub(crate) fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path)
             #[strong]
             reload,
             move || {
-                show_repo_tab(&reload, workdir::RepoTab::Commits, true);
-                set_github_account_open(&reload, false);
-                show_open_conflict(&reload);
+                super::open_followup::open_then(
+                    &reload,
+                    &resolve_path,
+                    super::open_followup::OpenFollowup::ResolveConflicts,
+                );
             }
         ),
     );
@@ -1248,20 +1251,31 @@ pub(crate) fn execute_push(
 }
 
 pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
-    if editor_needs_leave(reload)
-        && reload
-            .opened_repo
-            .borrow()
-            .as_ref()
-            .is_some_and(|open| open != path)
-    {
+    let _ = load_history_then(path, reload, None);
+}
+
+/// Open `path`. When unsaved edits park the open, `then` rides on that leave.
+///
+/// Returns `then` only when this call did not hand it to the leave prompt.
+/// The caller runs it when the open took. The prompt's own handler runs it
+/// when the user saves or discards.
+pub(crate) fn load_history_then(
+    path: &Path,
+    reload: &HistoryReload,
+    then: Option<super::open_followup::OpenFollowup>,
+) -> Option<super::open_followup::OpenFollowup> {
+    let leaving = editor_needs_leave(reload);
+    let opened_now = reload.opened_repo.borrow().clone();
+    let switching = leaving && opened_now.as_ref().is_some_and(|open| open != path);
+    if switching {
         request_leave_editor(
             reload,
             PendingLeave::OpenRepo {
                 path: path.to_path_buf(),
+                then,
             },
         );
-        return;
+        return None;
     }
     let path = match git::resolve_git_worktree(path) {
         Ok(path) => {
@@ -1272,7 +1286,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
-            return;
+            return then;
         }
     };
     let branches = match git::load_local_branches(&path) {
@@ -1281,7 +1295,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
-            return;
+            return then;
         }
     };
     let status = git::load_status(&path).ok();
@@ -1333,6 +1347,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
     schedule_repo_icon_readme(reload, &path);
     super::archive_auto::note_archive_activity(reload);
+    then
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {

@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.200"
+version: "1.1.201"
 status: current
 audience:
   - developers
@@ -45,6 +45,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Repository Center overlay: catalog list, shared preview card, and row icons. |
+| `open_followup.rs` | Opens a closed repository, then finishes Resolve, Stage, or Create & Push. An unsaved-edits prompt keeps that next step and runs it only when the open takes. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |

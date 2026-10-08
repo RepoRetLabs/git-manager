@@ -14,6 +14,7 @@ mod github_home;
 mod history_list;
 mod hunk_nav;
 mod library_picker;
+mod open_followup;
 mod picker;
 #[cfg(test)]
 mod picker_size;
@@ -52,6 +53,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("tools_host.rs"),
     include_str!("history_list.rs"),
     include_str!("repo_watch.rs"),
+    include_str!("open_followup.rs"),
     include_str!("session_bind.rs"),
     include_str!("actions.rs"),
     include_str!("archive_center.rs"),
