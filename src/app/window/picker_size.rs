@@ -2,6 +2,7 @@
 #![cfg(test)]
 use std::cell::Cell;
 
+use super::repo_card::{REPO_CARD_CONTENT_WIDTH, REPO_CARD_PADDING, REPO_CARD_PANEL_WIDTH};
 use super::*;
 use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -62,7 +63,11 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert_eq!(REPO_CARD_PANEL_WIDTH, 300);
     assert_eq!(REPO_CARD_PADDING, 12);
     assert_eq!(CATALOG_GUTTER, 24);
-    assert_eq!(REPO_CARD_CONTENT_WIDTH, 276);
+    assert_eq!(REPO_CARD_CONTENT_WIDTH, 275);
+    assert_eq!(super::repo_card::REPO_CARD_BORDER_PX, 1);
+    assert_eq!(super::repo_card::repo_management_content_width(1120), 275);
+    assert!(super::repo_card::repo_management_content_width(1111) < REPO_CARD_CONTENT_WIDTH);
+    assert!(super::repo_card::repo_management_content_width(1000) <= REPO_CARD_CONTENT_WIDTH);
     assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 548);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, REPO_CARD_PANEL_WIDTH);
     assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 872);
@@ -127,10 +132,16 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         .expect("shell port after preview");
     let port_body = &picker[port..port + port_end];
     assert!(port_body.contains("propagate_natural_height(false)"));
-    assert!(port_body.contains("propagate_natural_width(false)"));
+    assert!(port_body.contains("apply_repo_card_scroll"));
     assert!(port_body.contains("max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)"));
-    assert!(port_body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
-    assert!(port_body.contains("overlay_scrolling(false)"));
+    let scroll_policy = include_str!("repo_card.rs");
+    let scroll_fn = scroll_policy
+        .find("fn apply_repo_card_scroll")
+        .expect("card scroll policy");
+    let scroll_body = &scroll_policy[scroll_fn..scroll_fn + 280];
+    assert!(scroll_body.contains("PolicyType::Never"));
+    assert!(scroll_body.contains("PolicyType::Automatic"));
+    assert!(scroll_body.contains("set_overlay_scrolling(false)"));
     assert!(
         present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
         "Back to Repository Center re-applies 896×512"
@@ -200,12 +211,11 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         .expect("after preview");
     let built_body = &picker[built..built + built_end];
     assert!(
-        built_body.contains("page.set_hexpand(false)"),
-        "Repository Center details stay 300px"
+        built_body.contains("build_center_preview_page"),
+        "Repository Center details use the shared card page"
     );
-    assert!(built_body.contains("set_width_request(REPO_CARD_CONTENT_WIDTH)"));
-    assert!(built_body.contains("set_margin_start(REPO_CARD_PADDING)"));
-    assert!(built_body.contains("set_margin_end(REPO_CARD_PADDING)"));
+    assert!(picker.contains("RepoCardSlot::Center"));
+    assert!(!built_body.contains("set_width_request(REPO_CARD_CONTENT_WIDTH)"));
     assert!(!built_body.contains("FRESHNESS_HEIGHT"));
     assert!(!built_body.contains("freshness.set_height_request"));
     assert!(built_body.contains("connect_archive_state_button"));
@@ -213,20 +223,25 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         !picker.contains("GITHUB_CATALOG_FRESHNESS_HEIGHT"),
         "the separate 18px freshness line is gone"
     );
+    let shell = picker
+        .find("fn build_center_preview_page")
+        .expect("center page");
+    let shell_body = &picker[shell..shell + 900];
     assert!(
-        built_body.contains("build_repo_card"),
+        shell_body.contains("build_repo_card"),
         "Repository Center preview uses the shared card"
     );
     assert!(
-        !built_body.contains("EntryRow"),
+        !built_body.contains("EntryRow") && !shell_body.contains("EntryRow"),
         "Name, Owner, and Private stay off the preview card"
     );
     assert!(!built_body.contains("page.append(&create_fields)"));
     assert!(
-        built_body.contains("mount_repo_panel"),
+        shell_body.contains("mount_repo_panel"),
         "Repository Center mounts the shared panel"
     );
-    assert!(built_body.contains("build_repo_panel_chrome"));
+    assert!(shell_body.contains("build_repo_panel_chrome"));
+    assert!(shell_body.contains("lock_preview_row"));
     let panel_src = include_str!("../../github/panel.rs");
     assert!(panel_src.contains("\"Open Folder\""));
     assert!(panel_src.contains("\"Open on GitHub\""));
@@ -2711,4 +2726,219 @@ fn git_identity_dialog_is_shared_name_email_form() {
     assert!(with_body.contains("present_git_identity_dialog"));
     assert!(with_body.contains("Name and Email"));
     assert!(with_body.contains("GIT_IDENTITY_REPO_BODY"));
+}
+
+use gtk::prelude::{GtkWindowExt, IsA, WidgetExt};
+
+fn pump_layout(ms: u64) {
+    let ctx = gtk::glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    while std::time::Instant::now() < end {
+        let _ = ctx.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn find_css(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if widget.has_css_class(class) {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_css(&node, class) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn load_app_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("../../../data/theme-selector.css"));
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn present_child(child: &impl IsA<gtk::Widget>, width: i32, height: i32) -> gtk::Window {
+    let window = gtk::Window::new();
+    window.set_decorated(false);
+    window.set_default_size(width, height);
+    window.set_child(Some(child));
+    window.present();
+    pump_layout(280);
+    window
+}
+
+/// Repository Management column at `window_width`, with the header, tabs, title, and undo bar.
+fn present_management(scroll: &gtk::ScrolledWindow, window_width: i32) -> gtk::Window {
+    let tab = gtk::ToggleButton::with_label("GitHub");
+    let tab_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tab_bar.add_css_class("repo-tab-bar");
+    tab_bar.append(&tab);
+    let publish = gtk::Label::new(Some("Repository Management"));
+    let undo = gtk::Button::with_label("Undo last commit");
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    col.set_vexpand(true);
+    scroll.set_vexpand(true);
+    scroll.set_hexpand(true);
+    col.append(&publish);
+    col.append(scroll);
+    col.append(&undo);
+    let inner = adw::ToolbarView::new();
+    inner.add_top_bar(&tab_bar);
+    inner.set_content(Some(&col));
+    let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    side.add_css_class("pane-rule-start");
+    side.set_hexpand(true);
+    side.set_vexpand(true);
+    side.append(&inner);
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&side)
+        .content(&gtk::Label::new(Some("content")))
+        .min_sidebar_width(SIDEBAR_MIN)
+        .max_sidebar_width(SIDEBAR_MAX)
+        .sidebar_width_fraction(SIDEBAR_FRACTION)
+        .sidebar_width_unit(adw::LengthUnit::Px)
+        .show_sidebar(true)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    split.add_css_class("pane-split");
+    let header = adw::HeaderBar::new();
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&split));
+    present_child(&view, window_width, 640)
+}
+
+fn show_idle_actions(primary: &gtk::Button, footer: &gtk::Button) {
+    primary.set_visible(true);
+    footer.set_visible(true);
+}
+
+fn assert_no_horizontal_bar(scroll: &gtk::ScrolledWindow) {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+    assert_eq!(scroll.hscrollbar_policy(), gtk::PolicyType::Never);
+    assert_eq!(scroll.vscrollbar_policy(), gtk::PolicyType::Automatic);
+    assert!(!scroll.is_overlay_scrolling());
+    let horizontal = scroll.hadjustment();
+    let vertical = scroll.vadjustment();
+    assert!(
+        vertical.upper() > vertical.page_size() + 1.0,
+        "the vertical bar should be showing: upper {} page {}",
+        vertical.upper(),
+        vertical.page_size()
+    );
+    assert!(
+        horizontal.upper() <= horizontal.page_size() + 1.0,
+        "vertical bar opened a horizontal scroll: upper {} page {}",
+        horizontal.upper(),
+        horizontal.page_size()
+    );
+    assert_eq!(
+        scroll.hscrollbar().height(),
+        0,
+        "horizontal scrollbar takes layout space"
+    );
+}
+
+/// About and the action area match at 1120×640. A narrower window shrinks Management only.
+#[gtk::test]
+fn repo_panels_share_content_size_at_the_default_window() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _ = adw::init();
+    load_app_css();
+
+    let rm = build_github_home_pane();
+    show_idle_actions(&rm.publish_push, &rm.panel.footer);
+    if let Some(about_root) = find_css(rm.account_page.upcast_ref(), "change-github-about-box") {
+        about_root.set_visible(true);
+    }
+    let rm_about = find_css(rm.account_page.upcast_ref(), "change-github-about-frame")
+        .expect("management about frame");
+    let rm_actions =
+        find_css(rm.account_page.upcast_ref(), "repo-card-actions").expect("management actions");
+    let rm_window = present_management(&rm.account_scroll, 1120);
+
+    let center = build_center_preview_page();
+    show_idle_actions(&center.panel.primary, &center.panel.footer);
+    let center_about = center.about.frame.clone();
+    let center_actions = center.card.actions.clone();
+    let center_scroll = catalog_preview_port(&center.page);
+    let center_window = present_child(
+        &center_scroll,
+        GITHUB_CATALOG_PREVIEW_WIDTH,
+        GITHUB_CATALOG_SHELL_HEIGHT,
+    );
+
+    assert_eq!(
+        (center_window.width(), center_window.height()),
+        (GITHUB_CATALOG_PREVIEW_WIDTH, GITHUB_CATALOG_SHELL_HEIGHT),
+        "Center preview column stays inside the 896×512 dialog"
+    );
+    assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 896);
+    assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 512);
+    assert_eq!(rm_about.width(), center_about.width(), "about width");
+    assert_eq!(rm_about.height(), center_about.height(), "about height");
+    assert_eq!(rm_actions.width(), center_actions.width(), "action width");
+    assert_eq!(
+        rm_actions.height(),
+        center_actions.height(),
+        "action height"
+    );
+    assert_eq!(rm_about.width(), REPO_CARD_CONTENT_WIDTH);
+    assert_eq!(rm_about.height(), super::repo_card::REPO_CARD_ABOUT_HEIGHT);
+    assert_eq!(rm_actions.width(), REPO_CARD_CONTENT_WIDTH);
+    let page = rm.account_scroll.vadjustment();
+    assert!(
+        page.upper() <= page.page_size() + 1.0,
+        "Repository Management clips its footer at 640px: content {} viewport {}",
+        page.upper(),
+        page.page_size()
+    );
+
+    let narrow = build_github_home_pane();
+    show_idle_actions(&narrow.publish_push, &narrow.panel.footer);
+    if let Some(about_root) = find_css(narrow.account_page.upcast_ref(), "change-github-about-box")
+    {
+        about_root.set_visible(true);
+    }
+    let narrow_about = find_css(
+        narrow.account_page.upcast_ref(),
+        "change-github-about-frame",
+    )
+    .expect("narrow about");
+    let narrow_window = present_management(&narrow.account_scroll, 1000);
+    let narrow_width = narrow_about.width();
+    assert_eq!(
+        narrow_width,
+        super::repo_card::repo_management_content_width(1000)
+    );
+    assert!(narrow_width < REPO_CARD_CONTENT_WIDTH);
+    assert!(narrow_width <= center_about.width());
+
+    let short_rm = build_github_home_pane();
+    show_idle_actions(&short_rm.publish_push, &short_rm.panel.footer);
+    let short_rm_window = present_child(&short_rm.account_scroll, 299, 160);
+    assert_no_horizontal_bar(&short_rm.account_scroll);
+
+    let short_center = build_center_preview_page();
+    show_idle_actions(&short_center.panel.primary, &short_center.panel.footer);
+    let short_center_scroll = catalog_preview_port(&short_center.page);
+    let short_center_window =
+        present_child(&short_center_scroll, GITHUB_CATALOG_PREVIEW_WIDTH, 160);
+    assert_no_horizontal_bar(&short_center_scroll);
+
+    drop(rm_window);
+    drop(center_window);
+    drop(narrow_window);
+    drop(short_rm_window);
+    drop(short_center_window);
 }

@@ -110,7 +110,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let open_from_github = panel.footer.clone();
     let cover_sign_in = panel.sign_in.clone();
     let about_editor = build_github_about_editor();
-    apply_github_about_frame_height(&about_editor, github_about_tab_frame_px());
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
     let about_text = about_editor.view.clone();
@@ -139,16 +138,18 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
+    super::repo_card::place_repo_card_page(
+        &account_page,
+        super::repo_card::RepoCardSlot::Management,
+    );
     super::repo_panel::mount_repo_panel(&account_actions, &panel);
     let account_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
         .vexpand(true)
-        .propagate_natural_width(false)
         .css_classes(["github-account-scroll"])
         .child(&account_page)
         .build();
+    super::repo_card::apply_repo_card_scroll(&account_scroll);
     let login_label = gtk::Label::builder()
         .halign(gtk::Align::Start)
         .wrap(true)
@@ -970,6 +971,8 @@ pub(crate) struct GithubAboutEditor {
     /// The framed description. Read-only until Edit, then the same view.
     pub view: gtk::TextView,
     /// Scrolled frame around [`Self::view`].
+    /// Layout tests measure this frame. The About box keeps it as a child.
+    #[allow(dead_code)]
     pub frame: gtk::ScrolledWindow,
     /// Catalog list spinner. Hidden on the GitHub tab.
     pub spin: gtk::Spinner,
@@ -1047,7 +1050,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .cursor_visible(false)
         .hexpand(true)
         .vexpand(false)
-        .height_request(github::GITHUB_ABOUT_FRAME_PX)
+        .height_request(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .top_margin(6)
         .bottom_margin(6)
         .left_margin(6)
@@ -1065,8 +1068,8 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
         .vexpand(false)
-        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
-        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .min_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
+        .max_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .can_focus(false)
@@ -1093,20 +1096,6 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         watching,
         forks,
     }
-}
-
-/// GitHub tab About frame, 50% taller than the shared catalog frame.
-#[must_use]
-pub(crate) fn github_about_tab_frame_px() -> i32 {
-    github::GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2
-}
-
-fn apply_github_about_frame_height(editor: &GithubAboutEditor, height: i32) {
-    editor.view.set_height_request(height);
-    // GTK rejects a minimum taller than the current maximum.
-    editor.frame.set_max_content_height(-1);
-    editor.frame.set_min_content_height(height);
-    editor.frame.set_max_content_height(height);
 }
 
 pub(crate) fn paint_about_readout(view: &gtk::TextView, description: &str) {

@@ -3,10 +3,87 @@
 //! Field order is the logo, the title, the kind row, About, then the actions.
 //! The kind row is a 24px spacer, the kind label, and a 24px archive-icon slot.
 //! Name, Owner, and Private are not on this card.
+//!
+//! Layout numbers live here. At the default 1120px window both panels show the
+//! same content width. Repository Management still narrows when the window is
+//! under 1112px (`floor(width × 0.27)` drops below the 300px sidebar maximum).
 
 use adw::prelude::*;
 use gtk::glib::prelude::ObjectExt;
 use gtk::prelude::{IsA, WidgetExt};
+
+use crate::github::GITHUB_ABOUT_FRAME_PX;
+
+/// Outer width of the Center preview and of Repository Management at the default window.
+pub(crate) const REPO_CARD_PANEL_WIDTH: i32 = 300;
+/// Padding around the card content. Both panels use this, on every side.
+pub(crate) const REPO_CARD_PADDING: i32 = 12;
+/// Pane-rule border on the Repository Management sidebar. The Center column leaves the same pixel.
+pub(crate) const REPO_CARD_BORDER_PX: i32 = 1;
+/// Card content at the default size. `300 − 12 − 12 − 1`.
+pub(crate) const REPO_CARD_CONTENT_WIDTH: i32 =
+    REPO_CARD_PANEL_WIDTH - REPO_CARD_PADDING * 2 - REPO_CARD_BORDER_PX;
+/// About frame. Both panels use the catalog height.
+pub(crate) const REPO_CARD_ABOUT_HEIGHT: i32 = GITHUB_ABOUT_FRAME_PX;
+
+const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
+const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 72);
+const _: () = assert!(REPO_CARD_PANEL_WIDTH - REPO_CARD_BORDER_PX - REPO_CARD_PADDING * 2 == 275);
+
+/// Which panel is placing the page. The padding is the same. Only the Center
+/// leaves the pane-rule pixel, because that border is already inside the sidebar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RepoCardSlot {
+    Management,
+    Center,
+}
+
+/// Sidebar width `AdwOverlaySplitView` uses for this window, in px.
+///
+/// The split truncates `width × 0.27` toward zero, then clamps to 240..=300.
+/// The sidebar reaches 300px at a 1112px window. Narrower windows shrink it.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn repo_sidebar_px(window_width: i32) -> i32 {
+    let raw = f64::from(window_width) * super::sidebar::SIDEBAR_FRACTION;
+    let px = raw.clamp(super::sidebar::SIDEBAR_MIN, super::sidebar::SIDEBAR_MAX);
+    px as i32
+}
+
+/// Repository Management content width for a window of `window_width` pixels.
+///
+/// Subtracts the pane-rule border and the shared padding. This is 275 at the
+/// default 1120px window and smaller below 1112px. It never exceeds
+/// [`REPO_CARD_CONTENT_WIDTH`].
+#[cfg(test)]
+#[must_use]
+pub(crate) fn repo_management_content_width(window_width: i32) -> i32 {
+    repo_sidebar_px(window_width)
+        .saturating_sub(REPO_CARD_BORDER_PX)
+        .saturating_sub(REPO_CARD_PADDING.saturating_mul(2))
+}
+
+/// Inset the card page by [`REPO_CARD_PADDING`]. The Center also leaves the border pixel.
+pub(crate) fn place_repo_card_page(page: &impl IsA<gtk::Widget>, slot: RepoCardSlot) {
+    let page = page.upcast_ref::<gtk::Widget>();
+    let end = match slot {
+        RepoCardSlot::Management => REPO_CARD_PADDING,
+        RepoCardSlot::Center => REPO_CARD_PADDING + REPO_CARD_BORDER_PX,
+    };
+    page.set_margin_top(REPO_CARD_PADDING);
+    page.set_margin_bottom(REPO_CARD_PADDING);
+    page.set_margin_start(REPO_CARD_PADDING);
+    page.set_margin_end(end);
+    page.set_hexpand(true);
+    page.set_halign(gtk::Align::Fill);
+}
+
+/// Card scroll: no horizontal bar, a vertical bar when needed, and that bar takes layout space.
+pub(crate) fn apply_repo_card_scroll(scroll: &gtk::ScrolledWindow) {
+    scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    scroll.set_overlay_scrolling(false);
+    scroll.set_propagate_natural_width(false);
+}
 
 use super::archive_freshness::{self, ARCHIVE_ICON_SLOT_PX};
 use super::library_picker::{
@@ -67,6 +144,7 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     kind_row.append(&archive.slot);
     bind_archive_slot(&kind, &archive_spacer, &archive.slot);
     let actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    actions.add_css_class("repo-card-actions");
     actions.set_halign(gtk::Align::Fill);
     actions.set_hexpand(true);
     actions.set_valign(gtk::Align::Start);

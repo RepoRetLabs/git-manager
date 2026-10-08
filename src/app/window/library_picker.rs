@@ -18,6 +18,10 @@ use gtk::prelude::{
     WidgetExt,
 };
 
+use super::repo_card::{
+    REPO_CARD_ABOUT_HEIGHT, REPO_CARD_BORDER_PX, REPO_CARD_CONTENT_WIDTH, REPO_CARD_PADDING,
+    REPO_CARD_PANEL_WIDTH,
+};
 use super::*;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
@@ -55,10 +59,10 @@ const _: () = assert!(
         < REPO_CARD_CONTENT_WIDTH
 );
 const _: () = assert!(GITHUB_CATALOG_DIALOG_WIDTH == 548);
-const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 276);
+const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(
     (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
-        < 240 - REPO_CARD_PADDING * 2
+        < 240 - REPO_CARD_PADDING * 2 - REPO_CARD_BORDER_PX
 );
 
 pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
@@ -854,14 +858,8 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-/// Repository Management sidebar maximum and Center preview outer width.
-pub(crate) const REPO_CARD_PANEL_WIDTH: i32 = 300;
-/// Horizontal inner padding of the Center preview page. Matches `box.github-account-page`.
-pub(crate) const REPO_CARD_PADDING: i32 = 12;
 /// Gap between the catalog list and the preview.
 pub(crate) const CATALOG_GUTTER: i32 = 24;
-/// Preview content after that horizontal padding.
-pub(crate) const REPO_CARD_CONTENT_WIDTH: i32 = REPO_CARD_PANEL_WIDTH - REPO_CARD_PADDING * 2;
 /// List, the gutter, and the preview. Side margins of 12 sit outside this.
 pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 = 872;
 /// Details column. Same outer width as the Repository Management panel.
@@ -881,7 +879,7 @@ pub(crate) const GITHUB_CATALOG_BODY_MARGIN_Y: i32 = 24;
 pub(crate) const GITHUB_CATALOG_SHELL_HEIGHT: i32 =
     GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y;
 /// About pane min height so long descriptions scroll instead of growing the dialog.
-pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = github::GITHUB_ABOUT_FRAME_PX;
+pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = REPO_CARD_ABOUT_HEIGHT;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     sync_github_catalog_chrome(reload, signed_in);
@@ -1134,19 +1132,17 @@ pub(crate) fn catalog_list_port(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledW
 /// Horizontal policy is `Never`. A wide child cannot open a bar that escapes
 /// this column. `lock_preview_row` keeps that child's minimum inside the preview content.
 pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
+    let scroll = gtk::ScrolledWindow::builder()
         .child(page)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .overlay_scrolling(false)
-        .propagate_natural_width(false)
         .propagate_natural_height(false)
         .hexpand(false)
         .vexpand(true)
         .width_request(GITHUB_CATALOG_PREVIEW_WIDTH)
         .min_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
         .max_content_width(GITHUB_CATALOG_PREVIEW_WIDTH)
-        .build()
+        .build();
+    super::repo_card::apply_repo_card_scroll(&scroll);
+    scroll
 }
 
 /// Shell locked to 872×442. Wider or taller children scroll inside this port.
@@ -1198,16 +1194,13 @@ impl Drop for CatalogSizeHold<'_> {
     }
 }
 
-/// Name, Owner, and Private must not report a minimum wider than the preview content.
+/// Keep the preview page inside the 300px column.
 ///
-/// Horizontal margins are the page padding. Together with the content width they fill the 300px column.
+/// Padding matches Repository Management. One extra end pixel stands in for the
+/// sidebar pane-rule, so the content width is the same 275px at the default size.
+/// The page has no width request, so a vertical bar can narrow it without a horizontal bar.
 fn lock_preview_row(widget: &impl IsA<gtk::Widget>) {
-    let widget = widget.upcast_ref::<gtk::Widget>();
-    widget.set_hexpand(false);
-    widget.set_halign(gtk::Align::Fill);
-    widget.set_margin_start(REPO_CARD_PADDING);
-    widget.set_margin_end(REPO_CARD_PADDING);
-    widget.set_width_request(REPO_CARD_CONTENT_WIDTH);
+    super::repo_card::place_repo_card_page(widget, super::repo_card::RepoCardSlot::Center);
 }
 
 /// Long mode labels ellipsize inside the preview instead of widening it.
@@ -1824,6 +1817,31 @@ fn catalog_ensure_row_visible(scroll: &gtk::ScrolledWindow, widget: &gtk::Widget
     }
 }
 
+/// Center details page: the shared card, its panel, and the shared page insets.
+pub(crate) struct CenterPreviewPage {
+    pub page: gtk::Box,
+    pub about: GithubAboutEditor,
+    pub card: super::repo_card::RepoCard,
+    pub panel: super::repo_panel::RepoPanelChrome,
+}
+
+pub(crate) fn build_center_preview_page() -> CenterPreviewPage {
+    let about = build_github_about_editor();
+    let card = super::repo_card::build_repo_card(&about.root);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    let page = card.root.clone();
+    page.set_vexpand(true);
+    page.set_valign(gtk::Align::Start);
+    lock_preview_row(&page);
+    CenterPreviewPage {
+        page,
+        about,
+        card,
+        panel,
+    }
+}
+
 fn build_github_catalog_preview(
     reload: &HistoryReload,
     refresh: gtk::Button,
@@ -1832,11 +1850,10 @@ fn build_github_catalog_preview(
     refresh_label: gtk::Label,
     fix_sign_in: gtk::Button,
 ) -> (gtk::Box, GithubCatalogPane) {
-    debug_assert_eq!(
-        GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
-        github::GITHUB_ABOUT_FRAME_PX
-    );
-    let about_editor = build_github_about_editor();
+    debug_assert_eq!(GITHUB_CATALOG_ABOUT_MIN_HEIGHT, REPO_CARD_ABOUT_HEIGHT);
+    debug_assert_eq!(REPO_CARD_ABOUT_HEIGHT, github::GITHUB_ABOUT_FRAME_PX);
+    let preview = build_center_preview_page();
+    let about_editor = preview.about;
     let about = about_editor.view.clone();
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
@@ -1858,7 +1875,7 @@ fn build_github_catalog_preview(
         .css_classes(["boxed-list"])
         .build();
     let local_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let panel = super::repo_panel::build_repo_panel_chrome();
+    let panel = preview.panel;
     super::repo_panel::connect_repo_panel(
         &panel,
         clone!(
@@ -1879,20 +1896,12 @@ fn build_github_catalog_preview(
         reload,
         move |_| cancel_catalog_about_edit(&reload)
     ));
-    let card = super::repo_card::build_repo_card(&about_editor.root);
+    let card = preview.card;
     card.title.set_text("Select a repository");
     card.icon_menu.set_visible(false);
     card.logo_button.set_action_name(None);
     card.logo_button.set_tooltip_text(None);
-    let page = card.root.clone();
-    page.set_hexpand(false);
-    page.set_vexpand(true);
-    page.set_halign(gtk::Align::Fill);
-    page.set_margin_start(REPO_CARD_PADDING);
-    page.set_margin_end(REPO_CARD_PADDING);
-    page.set_size_request(REPO_CARD_CONTENT_WIDTH, -1);
-    page.set_width_request(REPO_CARD_CONTENT_WIDTH);
-    lock_preview_row(&page);
+    let page = preview.page;
     let freshness = card.archive.clone();
     super::archive_freshness::connect_archive_state_button(
         &freshness,
@@ -1904,7 +1913,6 @@ fn build_github_catalog_preview(
             }
         ),
     );
-    super::repo_panel::mount_repo_panel(&card.actions, &panel);
     let pane = GithubCatalogPane {
         title: card.title,
         logo: card.logo,

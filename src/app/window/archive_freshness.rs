@@ -1320,9 +1320,8 @@ mod tests {
         let card = super::super::repo_card::build_repo_card(&about);
         card.title.set_text("demo");
         card.kind.set_text("Private · On device");
-        let limit = super::super::sidebar::SIDEBAR_MIN as i32
-            - super::super::library_picker::REPO_CARD_PADDING * 2;
-        assert_eq!(limit, 216);
+        let limit = super::super::repo_card::repo_management_content_width(888);
+        assert_eq!(limit, 215);
         let (min, _, _, _) = card.root.measure(gtk::Orientation::Horizontal, -1);
         assert!(min > 0, "shared card did not measure");
         assert!(
