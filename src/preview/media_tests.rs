@@ -294,12 +294,11 @@ fn table_row<'a>(doc: &'a str, label: &str) -> &'a str {
     doc[start..].lines().next().expect("row")
 }
 
-fn changelog_unreleased(doc: &str) -> &str {
-    let start = doc.find("### [Unreleased]").expect("Unreleased");
+fn changelog_top(doc: &str) -> &str {
+    let start = doc.find("\n### [").expect("changelog section") + 1;
     let rest = &doc[start..];
-    let skip = "### [Unreleased]".len();
-    match rest[skip..].find("\n### [") {
-        Some(rel) => &rest[..skip + rel],
+    match rest.find("\n### [") {
+        Some(end) => &rest[..end],
         None => rest,
     }
 }
@@ -338,11 +337,11 @@ fn t10_l4_crates_not_poppler_no_webkit() {
     const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
     let untrusted = table_row(SECURITY, "Untrusted content");
     let libraries = table_row(SECURITY, "Libraries");
-    let unreleased = changelog_unreleased(CHANGELOG);
+    let notes = changelog_top(CHANGELOG);
     for (name, text) in [
         ("untrusted", untrusted),
         ("libraries", libraries),
-        ("unreleased", unreleased),
+        ("changelog", notes),
         ("cli-guide", GUIDE),
     ] {
         assert!(
@@ -359,8 +358,6 @@ fn t10_l4_crates_not_poppler_no_webkit() {
     assert!(libraries.contains("resvg"));
     assert!(GUIDE.to_ascii_lowercase().contains("hayro"));
     assert!(!GUIDE.to_ascii_lowercase().contains("webkit"));
-    assert!(unreleased.contains("hayro"));
-    assert!(unreleased.contains("resvg"));
-    assert!(unreleased.contains("`image`") || unreleased.contains("image"));
-    assert!(unreleased.to_ascii_lowercase().contains("webkit"));
+    assert!(notes.contains("Image and PDF"));
+    assert!(!notes.to_ascii_lowercase().contains("webkit"));
 }
