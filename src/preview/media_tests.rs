@@ -295,11 +295,18 @@ fn table_row<'a>(doc: &'a str, label: &str) -> &'a str {
 }
 
 fn changelog_top(doc: &str) -> &str {
-    let start = doc.find("\n### [").expect("changelog section") + 1;
-    let rest = &doc[start..];
-    match rest.find("\n### [") {
-        Some(end) => &rest[..end],
-        None => rest,
+    let mut rest = doc;
+    loop {
+        let start = rest.find("\n### [").expect("changelog section") + 1;
+        let from = &rest[start..];
+        let (section, next) = match from.find("\n### [") {
+            Some(end) => (&from[..end], &from[end..]),
+            None => (from, ""),
+        };
+        if !section.starts_with("### [Unreleased]") || next.is_empty() {
+            return section;
+        }
+        rest = next;
     }
 }
 

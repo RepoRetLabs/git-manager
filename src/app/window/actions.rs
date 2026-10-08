@@ -93,7 +93,7 @@ pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Setting
     menu.append_item(&chrome::accel_item(
         &format!("_{}", github::AccountChrome::CATALOG_LABEL),
         "win.github-catalog",
-        "<Control>o",
+        "<Control><Shift>o",
     ));
     if !crate::settings::github_account_enabled(settings) {
         return;

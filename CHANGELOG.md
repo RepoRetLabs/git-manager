@@ -6,11 +6,17 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.
+
 ### [0.4.0] - 2026-10-08
 
 #### Added
 
-- **Repository Center** is the catalog (**Repository Center…**, **Ctrl+O**, **Ctrl+Shift+O**), including when you are signed out. **Open Repository** stays on the header and the primary menu.
+- **Repository Center** is the catalog (**Repository Center…**, **Ctrl+Shift+O**), including when you are signed out. **Open Repository** stays on the header and the primary menu.
 - The list is **Open now**, **On GitHub** while signed in, **Local Repositories**, then **Archived Repositories**. Each repository is listed once.
 - **Repository Center** and **Repository Management** share one card: title, kind, archive state, About, and actions. The selected row is the repository those actions use.
 - Archive state sits on the kind row. **Not archived** and **Archive outdated** archive or update. **Archive current** opens that zip. A GitHub-only row hides the icon.

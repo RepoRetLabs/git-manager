@@ -1059,7 +1059,7 @@ fn clear_push_confirm(reload: &HistoryReload) {
     super::files_changes::sync_github_publish_bar(reload, status.as_ref());
 }
 
-/// Ctrl+O and Ctrl+Shift+O. An open Repository Center closes instead of stacking another one.
+/// Ctrl+Shift+O. An open Repository Center closes instead of stacking another one.
 pub(crate) fn toggle_github_catalog(reload: &HistoryReload) {
     if reload.github_catalog_dialog.borrow().is_some() {
         close_github_catalog(reload);
@@ -1069,6 +1069,8 @@ pub(crate) fn toggle_github_catalog(reload: &HistoryReload) {
 }
 
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
+    // Ctrl+Shift+O while the list is open must not leave that list under the Center.
+    reload.path_button.set_active(false);
     if reload.github_catalog_dialog.borrow().is_some() {
         return;
     }
@@ -4546,7 +4548,7 @@ pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
     }
 }
 
-fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {
+pub(crate) fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {
     if key == gtk::gdk::Key::Escape {
         return !mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
             && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)

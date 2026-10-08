@@ -238,12 +238,12 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
         },
         ToolsCaptureAccel {
             action: "win.open-repository-list",
-            normally: TOOLS_CAPTURE_NONE,
+            normally: &["<Control>o"],
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {
             action: "win.github-catalog",
-            normally: &["<Control>o", "<Control><Shift>o"],
+            normally: &["<Control><Shift>o"],
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {

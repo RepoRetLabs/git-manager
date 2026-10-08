@@ -604,7 +604,7 @@ pub fn github_catalog_button_visible(_signed_in: bool) -> bool {
     true
 }
 
-/// **Ctrl+O** / **Ctrl+Shift+O** stay available when GitHub Account is off.
+/// **Ctrl+Shift+O** stays available when GitHub Account is off.
 #[must_use]
 pub fn github_catalog_shortcut_enabled(_account_on: bool) -> bool {
     true

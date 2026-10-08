@@ -1343,6 +1343,54 @@ fn picker_key_action_maps_arrows_home_end_and_activate() {
 }
 
 #[test]
+fn ctrl_o_inside_the_list_is_not_a_picker_key() {
+    let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+    let ctrl_shift = ctrl | gtk::gdk::ModifierType::SHIFT_MASK;
+    assert!(picker_nav_restricting_mod(ctrl));
+    assert_eq!(picker_key_action(gtk::gdk::Key::o, true), None);
+    assert_eq!(picker_key_action(gtk::gdk::Key::O, true), None);
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::o, true), None);
+    assert!(catalog_dismiss_key(gtk::gdk::Key::o, ctrl_shift));
+    assert!(catalog_dismiss_key(gtk::gdk::Key::O, ctrl_shift));
+    assert!(!catalog_dismiss_key(gtk::gdk::Key::o, ctrl));
+    assert!(catalog_dismiss_key(
+        gtk::gdk::Key::Escape,
+        gtk::gdk::ModifierType::empty()
+    ));
+    assert!(!catalog_dismiss_key(
+        gtk::gdk::Key::Escape,
+        gtk::gdk::ModifierType::SHIFT_MASK
+    ));
+}
+
+#[test]
+fn opening_repository_center_closes_the_repository_list_first() {
+    const PICKER: &str = include_str!("library_picker.rs");
+    let start = PICKER
+        .find("pub(crate) fn present_github_catalog(")
+        .expect("present_github_catalog");
+    let body = &PICKER[start..];
+    let end = body[1..]
+        .find("\npub(crate) fn ")
+        .map(|index| index + 1)
+        .unwrap_or(body.len());
+    let body = &body[..end];
+    let close = body
+        .find("path_button.set_active(false)")
+        .expect("list closes");
+    let already = body
+        .find("github_catalog_dialog")
+        .expect("already-open guard");
+    let open = body
+        .find("present_github_catalog_in")
+        .expect("center opens");
+    assert!(
+        close < already && already < open,
+        "close the repository list before opening Repository Center: {body}"
+    );
+}
+
+#[test]
 fn picker_nav_restricting_mod_ignores_ctrl_alt_super() {
     assert!(!picker_nav_restricting_mod(gtk::gdk::ModifierType::empty()));
     assert!(!picker_nav_restricting_mod(
@@ -1916,7 +1964,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("AccountChrome::CENTER_LABEL"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
     assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
-    assert!(WINDOW.contains("Repository Center (Ctrl+O)"));
+    assert!(WINDOW.contains("Repository Center (Ctrl+Shift+O)"));
     assert!(!WINDOW.contains("Shift+Ctrl+O"));
     assert!(PICKER.contains("fn sync_github_catalog_chrome"));
     let fill = PICKER

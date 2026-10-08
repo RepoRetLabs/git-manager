@@ -647,6 +647,47 @@ fn accel_actions(source: &str) -> Vec<&str> {
     out
 }
 
+/// Startup chord list for one `set_accels_for_action` call.
+/// `TOOLS_MAXIMIZE_ACCEL` names are resolved to the same strings `pane.rs` stores.
+fn startup_accel_keys(source: &str) -> Vec<(String, Vec<String>)> {
+    let marker = "set_accels_for_action(";
+    let mut rest = source;
+    let mut out = Vec::new();
+    while let Some(index) = rest.find(marker) {
+        rest = &rest[index + marker.len()..];
+        let Some(end) = rest.find(';') else {
+            break;
+        };
+        let call = rest[..end]
+            .replace(
+                "TOOLS_MAXIMIZE_ACCEL_US",
+                "\"<Control><Shift>bracketright\"",
+            )
+            .replace("TOOLS_MAXIMIZE_ACCEL", "\"<Control><Shift>braceright\"");
+        rest = &rest[end..];
+        let Some(quote) = call.find('"') else {
+            continue;
+        };
+        let action_at = quote + 1;
+        let Some(action_end) = call[action_at..].find('"') else {
+            continue;
+        };
+        let action = call[action_at..action_at + action_end].to_string();
+        let mut keys = Vec::new();
+        let mut tail = &call[action_at + action_end + 1..];
+        while let Some(start) = tail.find('"') {
+            tail = &tail[start + 1..];
+            let Some(stop) = tail.find('"') else {
+                break;
+            };
+            keys.push(tail[..stop].to_string());
+            tail = &tail[stop + 1..];
+        }
+        out.push((action, keys));
+    }
+    out
+}
+
 #[test]
 fn tools_capture_suspends_startup_accels_except_ctrl_bracketright() {
     let table = tools_capture_accel_table();
@@ -668,6 +709,7 @@ fn tools_capture_suspends_startup_accels_except_ctrl_bracketright() {
     }
     const MAIN: &str = include_str!("../../src/main.rs");
     const SIDEBAR: &str = include_str!("../../src/app/window/sidebar.rs");
+    let startup = startup_accel_keys(MAIN);
     for action in accel_actions(MAIN) {
         let in_table = table.iter().any(|row| row.action == action);
         let cleared = SIDEBAR.contains(&format!("\"{action}\", &[]"));
@@ -676,6 +718,29 @@ fn tools_capture_suspends_startup_accels_except_ctrl_bracketright() {
             "{action} is not suspended while the terminal is focused"
         );
     }
+    for row in table {
+        let keys = startup
+            .iter()
+            .find(|(action, _)| action == row.action)
+            .unwrap_or_else(|| panic!("{} missing from main.rs", row.action));
+        let listed: Vec<&str> = keys.1.iter().map(String::as_str).collect();
+        assert_eq!(
+            row.normally,
+            listed.as_slice(),
+            "{} keys in pane.rs must match main.rs",
+            row.action
+        );
+    }
+    let catalog = table
+        .iter()
+        .find(|row| row.action == "win.github-catalog")
+        .expect("github-catalog");
+    assert_eq!(catalog.normally, &["<Control><Shift>o"]);
+    let list = table
+        .iter()
+        .find(|row| row.action == "win.open-repository-list")
+        .expect("open-repository-list");
+    assert_eq!(list.normally, &["<Control>o"]);
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("fn focus_is_tools_terminal"));
     assert!(!WINDOW.contains("fn release_tools_terminal_space"));
