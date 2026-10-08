@@ -360,6 +360,10 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
             return;
         }
         github::PublishNeed::CreateAndPush => {
+            if let Some(text) = super::repo_panel::create_and_push_stop(&path) {
+                reload.overlay.add_toast(adw::Toast::new(&text));
+                return;
+            }
             present_publish_dialog(reload, &path, &plan.suggested_name, false);
             return;
         }
@@ -380,6 +384,10 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
         github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
     match need {
         github::GithubSyncNeed::CreateAndPush => {
+            if let Some(text) = super::repo_panel::create_and_push_stop(&path) {
+                reload.overlay.add_toast(adw::Toast::new(&text));
+                return;
+            }
             present_publish_dialog(reload, &path, &plan.suggested_name, false);
         }
         github::GithubSyncNeed::Conflicts => present_github_sync_conflicts(reload, &path),

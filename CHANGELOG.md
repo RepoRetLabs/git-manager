@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Create & Push** no longer appears for a repository that already has a remote, so code is never pushed somewhere other than the new GitHub repository.
 - **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.
 
 #### Changed

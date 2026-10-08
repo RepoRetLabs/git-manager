@@ -382,6 +382,17 @@ pub(crate) fn publish_suggested_name_for(
         .unwrap_or_default()
 }
 
+/// Stop Create & Push before a dialog or a create when this path has a remote.
+///
+/// A remote read error also stops. `None` means the path has no remotes.
+pub(crate) fn create_and_push_stop(path: &std::path::Path) -> Option<String> {
+    let name = crate::recents::basename_label(path);
+    match crate::git::list_remotes(path) {
+        Ok(remotes) => github::create_and_push_remote_refusal(&name, remotes.len()),
+        Err(err) => Some(format!("Could not list remotes: {err}")),
+    }
+}
+
 /// Create & Push. An already-open path presents the dialog. Any other path
 /// closes the Center, opens that path, and presents only when the open took.
 pub(crate) fn run_create_and_push(
@@ -394,13 +405,17 @@ pub(crate) fn run_create_and_push(
     present: &mut dyn FnMut(&std::path::Path, &str),
     toast: &mut dyn FnMut(&str),
 ) {
+    if let Some(reason) = blocked {
+        toast(reason);
+        return;
+    }
+    if let Some(text) = create_and_push_stop(path) {
+        toast(&text);
+        return;
+    }
     if already_open {
         let name = suggested_name(path);
         present(path, &name);
-        return;
-    }
-    if let Some(reason) = blocked {
-        toast(reason);
         return;
     }
     close_center();
@@ -878,7 +893,10 @@ mod tests {
 
     #[gtk::test]
     fn open_then_continue_closes_opens_then_presents() {
-        let target = PathBuf::from("/projects/notes");
+        let root = tempfile::tempdir().expect("temp");
+        let target = root.path().join("notes");
+        std::fs::create_dir(&target).expect("dir");
+        born_repo(&target);
         let log = shared_log();
         let close_log = Rc::clone(&log);
         let open_log = Rc::clone(&log);
@@ -913,16 +931,19 @@ mod tests {
             log.borrow().clone(),
             vec![
                 "close".to_string(),
-                "open:/projects/notes".to_string(),
-                "name:/projects/notes".to_string(),
-                "present:/projects/notes:notes".to_string(),
+                format!("open:{}", target.display()),
+                format!("name:{}", target.display()),
+                format!("present:{}:notes", target.display()),
             ]
         );
     }
 
     #[gtk::test]
     fn open_then_continue_stops_when_the_open_does_not_take() {
-        let target = PathBuf::from("/projects/notes");
+        let root = tempfile::tempdir().expect("temp");
+        let target = root.path().join("notes");
+        std::fs::create_dir(&target).expect("dir");
+        born_repo(&target);
         let other = PathBuf::from("/projects/git-manager");
         for opened in [None, Some(other)] {
             let log = shared_log();
@@ -1016,6 +1037,47 @@ mod tests {
             &mut |_| panic!("toast"),
         );
         assert_eq!(presented, Some((target, "notes".to_string())));
+    }
+
+    #[test]
+    fn create_and_push_refuses_a_captured_path_that_already_has_a_remote() {
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("notes");
+        let bare = root.path().join("notes.git");
+        std::fs::create_dir(&work).expect("work");
+        born_repo(&work);
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.bare(true);
+        opts.external_template(false);
+        git2::Repository::init_opts(&bare, &opts).expect("bare");
+        let abs = bare.canonicalize().unwrap_or(bare);
+        let url = abs.to_string_lossy().replace('\\', "/");
+        git2::Repository::open(&work)
+            .expect("open")
+            .remote("origin", &url)
+            .expect("origin");
+        let remotes = crate::git::list_remotes(&work).expect("remotes");
+        let refusal = github::create_and_push_remote_refusal("notes", remotes.len());
+        assert_eq!(
+            refusal.as_deref(),
+            Some("notes already has a remote. Create & Push is only for repositories without one.")
+        );
+        assert!(github::create_and_push_remote_refusal("notes", 0).is_none());
+
+        let mut presented = false;
+        let mut toasted = String::new();
+        run_create_and_push(
+            &work,
+            true,
+            None,
+            &mut || {},
+            &mut |_| Some(work.clone()),
+            &mut |_| "notes".to_string(),
+            &mut |_, _| presented = true,
+            &mut |text| toasted = text.to_string(),
+        );
+        assert!(!presented);
+        assert_eq!(toasted, refusal.expect("refusal"));
     }
 
     fn born_repo(dir: &std::path::Path) {

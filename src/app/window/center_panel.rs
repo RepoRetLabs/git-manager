@@ -99,7 +99,20 @@ pub(crate) fn center_repo_facts(cache: &CenterPaintCache) -> RepoPanelFacts {
         }
         CenterRowKind::LocalNotOpen { .. } => {
             has_worktree = true;
-            if let Some(snap) = cache.sync {
+            let stored = cache.sync;
+            let remote =
+                stored.is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer));
+            if remote {
+                apply_cached_sync(
+                    cache,
+                    &mut offer,
+                    &mut head_born,
+                    &mut linked,
+                    &mut sync,
+                    &mut ahead,
+                    &mut behind,
+                );
+            } else if let Some(snap) = stored {
                 offer = snap.offer;
                 head_born = snap.head_born;
                 linked = snap.linked;
@@ -306,7 +319,7 @@ pub(crate) fn dispatch_center_enter(reload: &HistoryReload) -> bool {
 fn path_needing_check(cache: &CenterPaintCache) -> Option<&Path> {
     match &cache.kind {
         CenterRowKind::OpenLinked { path } | CenterRowKind::ClonedNotOpen { path } => Some(path),
-        CenterRowKind::LocalOpen { path, .. }
+        CenterRowKind::LocalOpen { path, .. } | CenterRowKind::LocalNotOpen { path }
             if cache
                 .sync
                 .is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer)) =>
@@ -347,7 +360,7 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
     let signed_in = !login.trim().is_empty() || !account_on;
     let opened = reload.opened_repo.borrow().clone();
     if let Some(path) = super::library_picker::catalog_unlinked_preview_path(reload) {
-        return local_cache(reload, pane, &path, &opened, signed_in);
+        return local_cache(reload, pane, &path, &opened, signed_in, &login);
     }
     let slug = reload.github_catalog_selected.borrow().clone();
     let Some(slug) = slug.filter(|slug| !slug.trim().is_empty()) else {
@@ -396,29 +409,49 @@ fn empty_cache(signed_in: bool) -> CenterPaintCache {
     }
 }
 
-/// Offer for a local row that has no catalog check yet. Library cache only.
+fn unopened_head_born(hint: Option<crate::library::NeedsWorkHint>) -> bool {
+    !matches!(
+        hint,
+        Some(crate::library::NeedsWorkHint::Unborn | crate::library::NeedsWorkHint::Detached)
+    )
+}
+
+/// No-remote offer from the library hint and sign-in. Remotes are not an input.
+///
+/// The snapshot calls `repository_remote_offer` with the real login.
+/// This helper stays for the sign-in and head matrix.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn unopened_local_offer(
     signed_in: bool,
     hint: Option<crate::library::NeedsWorkHint>,
 ) -> (RepositoryRemoteOffer, bool) {
-    let head_born = !matches!(
-        hint,
-        Some(crate::library::NeedsWorkHint::Unborn | crate::library::NeedsWorkHint::Detached)
-    );
-    let offer = if !head_born {
-        RepositoryRemoteOffer::RefuseUnborn
-    } else if !signed_in {
-        RepositoryRemoteOffer::SignInFirst
-    } else {
-        RepositoryRemoteOffer::CreateAndPush
-    };
+    let head_born = unopened_head_born(hint);
+    let login = if signed_in { "user" } else { "" };
+    let offer = github::repository_remote_offer([], login, head_born);
     (offer, head_born)
 }
 
-fn unopened_local_snapshot(path: &Path, signed_in: bool) -> CatalogPanelSnapshot {
+/// Offer for a closed local row before a catalog check.
+///
+/// Reads local remotes only. A read error is not Create & Push.
+fn unopened_local_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
     let hint = crate::library::cache::load_library_row_cache(path).and_then(|snap| snap.status);
-    let (offer, head_born) = unopened_local_offer(signed_in, hint);
+    let head_born = unopened_head_born(hint);
+    let (offer, linked) = match crate::git::list_remotes(path) {
+        Ok(remotes) => {
+            let pairs: Vec<(&str, &str)> = remotes
+                .iter()
+                .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+                .collect();
+            let offer = github::repository_remote_offer(pairs.iter().copied(), login, head_born);
+            let linked = remotes
+                .iter()
+                .any(|remote| github::parse_github_repo_url(&remote.url).is_some());
+            (offer, linked)
+        }
+        Err(_) => (RepositoryRemoteOffer::PullPush, false),
+    };
     let publish = match offer {
         RepositoryRemoteOffer::CreateAndPush => PublishNeed::CreateAndPush,
         RepositoryRemoteOffer::RefuseUnborn => PublishNeed::RefuseUnborn,
@@ -429,7 +462,7 @@ fn unopened_local_snapshot(path: &Path, signed_in: bool) -> CatalogPanelSnapshot
     };
     CatalogPanelSnapshot {
         offer,
-        linked: false,
+        linked,
         head_born,
         ahead: 0,
         behind: 0,
@@ -445,6 +478,7 @@ fn local_cache(
     path: &Path,
     opened: &Option<PathBuf>,
     signed_in: bool,
+    login: &str,
 ) -> CenterPaintCache {
     let open = opened
         .as_deref()
@@ -466,7 +500,7 @@ fn local_cache(
         .borrow()
         .get(path)
         .copied();
-    let snap = stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, signed_in)));
+    let snap = stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, login)));
     let needs_sync =
         snap.is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer));
     let inflight_here = reload
@@ -780,6 +814,91 @@ mod tests {
         let signed_view = github::repo_panel_view(&center_repo_facts(&signed_out));
         assert!(signed_view.open.visible);
         assert!(!signed_view.primary.visible);
+    }
+
+    fn born_repo(dir: &std::path::Path) {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
+        std::fs::write(dir.join("note.txt"), "hi").expect("file");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("note.txt"))
+            .expect("stage");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Test", "test@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .expect("commit");
+    }
+
+    fn path_remote(dir: &std::path::Path) -> String {
+        let abs = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        abs.to_string_lossy().replace('\\', "/")
+    }
+
+    fn closed_view(path: &std::path::Path, login: &str) -> (CatalogPanelSnapshot, RepoPanelView) {
+        let snap = unopened_local_snapshot(path, login);
+        let mut cache = cache_base();
+        cache.kind = CenterRowKind::LocalNotOpen {
+            path: path.to_path_buf(),
+        };
+        cache.signed_in = !login.trim().is_empty();
+        cache.sync = Some(snap);
+        cache.checking = !github::repository_remote_offer_is_create(snap.offer);
+        let view = github::repo_panel_view(&center_repo_facts(&cache));
+        (snap, view)
+    }
+
+    #[test]
+    fn closed_local_with_a_file_remote_is_not_create_and_push() {
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("notes");
+        let bare = root.path().join("notes.git");
+        std::fs::create_dir(&work).expect("work");
+        born_repo(&work);
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.bare(true);
+        opts.external_template(false);
+        git2::Repository::init_opts(&bare, &opts).expect("bare");
+        let repo = git2::Repository::open(&work).expect("open");
+        repo.remote("origin", &path_remote(&bare)).expect("origin");
+        drop(repo);
+
+        let (snap, view) = closed_view(&work, "octocat");
+        assert_eq!(snap.offer, RepositoryRemoteOffer::PullPush);
+        assert_ne!(snap.offer, RepositoryRemoteOffer::CreateAndPush);
+        assert!(!snap.linked);
+        assert_ne!(view.primary.action, RepoPanelAction::CreateAndPush);
+        assert_ne!(view.primary.label, github::GITHUB_CATALOG_CREATE_PUSH);
+    }
+
+    #[test]
+    fn closed_local_without_remotes_stays_create_and_push() {
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("notes");
+        std::fs::create_dir(&work).expect("work");
+        born_repo(&work);
+        let (snap, view) = closed_view(&work, "octocat");
+        assert_eq!(snap.offer, RepositoryRemoteOffer::CreateAndPush);
+        assert!(snap.head_born);
+        assert_eq!(view.primary.action, RepoPanelAction::CreateAndPush);
+        assert_eq!(view.primary.label, github::GITHUB_CATALOG_CREATE_PUSH);
+    }
+
+    #[test]
+    fn closed_local_remote_read_error_hides_create_and_push() {
+        let root = tempfile::tempdir().expect("temp");
+        let missing = root.path().join("not-a-repo");
+        std::fs::create_dir(&missing).expect("dir");
+        let (snap, view) = closed_view(&missing, "octocat");
+        assert_eq!(snap.offer, RepositoryRemoteOffer::PullPush);
+        assert_ne!(snap.offer, RepositoryRemoteOffer::CreateAndPush);
+        assert_ne!(view.primary.action, RepoPanelAction::CreateAndPush);
+        assert_ne!(view.primary.label, github::GITHUB_CATALOG_CREATE_PUSH);
     }
 
     fn linked() -> RepoPanelFacts {

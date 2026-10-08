@@ -1208,6 +1208,19 @@ pub fn repository_remote_offer_is_create(offer: RepositoryRemoteOffer) -> bool {
     )
 }
 
+/// Toast when Create & Push must not run because `remote_count` is not zero.
+///
+/// `None` when the path has no remotes. Does not read git or open a socket.
+#[must_use]
+pub fn create_and_push_remote_refusal(name: &str, remote_count: usize) -> Option<String> {
+    if remote_count == 0 {
+        return None;
+    }
+    Some(format!(
+        "{name} already has a remote. Create & Push is only for repositories without one."
+    ))
+}
+
 /// What Push should do before fetch or create (github-publish-v1 T1–T6).
 ///
 /// Local remotes + login + HEAD-born only. Does not fetch, POST, or open sockets.
