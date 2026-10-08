@@ -1391,6 +1391,7 @@ pub fn github_publish_name_status(
 }
 
 /// Caption under Name. Duplicate names use the icon tooltip, not this caption.
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_status_copy(
     status: GithubPublishNameStatus,
@@ -1406,6 +1407,7 @@ pub fn github_publish_name_status_copy(
 }
 
 /// Tooltip on the Name suffix when the name is already used.
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_taken_tooltip(
     status: GithubPublishNameStatus,

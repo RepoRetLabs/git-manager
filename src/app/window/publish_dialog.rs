@@ -3,7 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -144,8 +146,10 @@ impl NameRemote {
 /// How the Name row asks whether `{owner}/{name}` already exists.
 #[derive(Clone)]
 enum NameProbe {
-    /// `GET` on a worker. Tests use [`NameProbe::Injected`] instead.
+    /// `GET` on a worker.
     Live,
+    /// Test double for the name lookup.
+    #[cfg(test)]
     Injected(Arc<dyn Fn(&str, &str) -> Result<bool, github::GitHubError> + Send + Sync>),
 }
 
@@ -364,6 +368,7 @@ fn bind_publish_name_mark(
                 let looked_name = name.clone();
                 let looked_owner = owner.clone();
                 match &probe {
+                    #[cfg(test)]
                     NameProbe::Injected(check) => {
                         let check = Arc::clone(check);
                         let looked_name = looked_name.clone();
