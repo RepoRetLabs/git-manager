@@ -93,8 +93,9 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     list_col.append(&empty);
     list_col.append(&scroll);
     let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
+    logo.set_pixel_size(super::repo_card::REPO_CARD_LOGO_PX);
     logo.add_css_class("change-github-account-logo");
+    logo.add_css_class("repo-card-logo");
     logo.set_halign(gtk::Align::Center);
     let logo_button = repo_icon_logo_button(&logo);
     logo_button.set_action_name(None::<&str>);
@@ -482,7 +483,7 @@ fn fs_len(path: &Path) -> u64 {
 }
 
 fn paint_archive_logo(logo: &gtk::Image, svg: Option<&str>) {
-    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
+    logo.set_pixel_size(super::repo_card::REPO_CARD_LOGO_PX);
     if let Some(texture) = svg
         .filter(|text| !text.is_empty())
         .and_then(|text| crate::preview::paint::catalog_svg_texture(text.as_bytes()))

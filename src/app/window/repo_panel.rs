@@ -28,6 +28,10 @@ pub(crate) struct RepoPanelChrome {
     pub open: gtk::Button,
     pub clone_repo: gtk::Button,
     pub clone_archive: gtk::Button,
+    pub slot_a: gtk::Box,
+    pub slot_b: gtk::Box,
+    pub action_pair: gtk::Box,
+    pub footer_slot: gtk::Box,
     pub target: Rc<RefCell<Option<RepoPanelTarget>>>,
     primary_action: Rc<Cell<RepoPanelAction>>,
     footer_action: Rc<Cell<RepoPanelAction>>,
@@ -99,6 +103,21 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     let open = action_button(github::GITHUB_CATALOG_OPEN);
     let clone_repo = action_button(github::GITHUB_CATALOG_CLONE);
     let clone_archive = action_button(github::GITHUB_CATALOG_CLONE_ARCHIVE);
+    let slot_a = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    let slot_b = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    let action_pair = action_slot(super::repo_card::REPO_CARD_ACTIONS_PAIR_PX);
+    action_pair.set_spacing(super::repo_card::REPO_CARD_ACTION_GAP_PX);
+    let footer_slot = action_slot(super::repo_card::REPO_CARD_FOOTER_PX);
+    slot_a.append(&sign_in);
+    slot_a.append(&open);
+    slot_a.append(&clone_repo);
+    slot_a.append(&row);
+    slot_b.append(&clone_archive);
+    slot_b.append(&progress);
+    action_pair.append(&slot_a);
+    action_pair.append(&slot_b);
+    footer_slot.append(&footer);
+    row.set_visible(false);
     RepoPanelChrome {
         primary,
         check_spin,
@@ -109,6 +128,10 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         open,
         clone_repo,
         clone_archive,
+        slot_a,
+        slot_b,
+        action_pair,
+        footer_slot,
         target: Rc::new(RefCell::new(None)),
         primary_action: Rc::new(Cell::new(RepoPanelAction::None)),
         footer_action: Rc::new(Cell::new(RepoPanelAction::None)),
@@ -119,15 +142,46 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     }
 }
 
-/// Pack the panel under the card's action box. Order is sign-in, primary, progress, footer.
+fn action_slot(height: i32) -> gtk::Box {
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    slot.set_height_request(height);
+    slot.set_vexpand(false);
+    slot.set_hexpand(true);
+    slot.set_valign(gtk::Align::Start);
+    slot.add_css_class("repo-card-slot");
+    slot
+}
+
+fn move_widget(widget: &impl IsA<gtk::Widget>, dest: &gtk::Box) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    let dest_widget = dest.upcast_ref::<gtk::Widget>();
+    if widget.parent().is_some_and(|parent| parent == *dest_widget) {
+        return;
+    }
+    widget.unparent();
+    dest.append(widget);
+}
+
+/// Action A holds the primary. When Open and Create & Push are both showing,
+/// Create & Push moves into action B. The slot boxes stay put.
+fn place_primary_row(panel: &RepoPanelChrome, primary_visible: bool) {
+    let beside_open = panel.open.is_visible() && primary_visible;
+    let dest = if beside_open {
+        &panel.slot_b
+    } else {
+        &panel.slot_a
+    };
+    move_widget(&panel.row, dest);
+    // Hide the button's row, not the 34px slot, so an empty primary leaves no gap.
+    // Use the view flag: the row starts hidden, so the button's effective
+    // visibility would still be false until this row is shown.
+    panel.row.set_visible(primary_visible);
+}
+
+/// Pack the fixed action pair and the footer slot. Buttons already sit in those slots.
 pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
-    actions.append(&panel.sign_in);
-    actions.append(&panel.open);
-    actions.append(&panel.clone_repo);
-    actions.append(&panel.clone_archive);
-    actions.append(&panel.row);
-    actions.append(&panel.progress);
-    actions.append(&panel.footer);
+    actions.append(&panel.action_pair);
+    actions.append(&panel.footer_slot);
 }
 
 fn paint_button(button: &gtk::Button, face: &crate::github::RepoPanelButton, hold_label: bool) {
@@ -186,6 +240,7 @@ pub(crate) fn paint_repo_panel(
             panel.progress.set_visible(false);
         }
     }
+    place_primary_row(panel, view.primary.visible);
     pencil.set_visible(view.pencil_visible);
     about_spin.set_visible(view.about_fetching);
     about_spin.set_opacity(if view.about_fetching { 1.0 } else { 0.0 });

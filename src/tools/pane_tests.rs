@@ -1651,8 +1651,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Open on GitHub"));
     assert!(WINDOW.contains("Open Folder"));
     let card_src = include_str!("../app/window/repo_card.rs");
-    let title_at = card_src.find("root.append(&title)").expect("title");
-    let kind_at = card_src.find("root.append(&kind_row)").expect("kind row");
+    let title_at = card_src.find("root.append(&title_slot)").expect("title");
+    let kind_at = card_src.find("root.append(&kind_slot)").expect("kind row");
     let about_at = card_src.find("root.append(about)").expect("about");
     let actions_at = card_src.find("root.append(&actions)").expect("actions");
     assert!(
@@ -1677,10 +1677,10 @@ fn github_tab_stash_is_confirmed() {
     let mount = WINDOW.find("fn mount_repo_panel").expect("mount");
     let mount_body = &WINDOW[mount..mount + 500];
     let row_at = mount_body
-        .find("actions.append(&panel.row)")
+        .find("actions.append(&panel.action_pair)")
         .expect("primary row");
     let footer_at = mount_body
-        .find("actions.append(&panel.footer)")
+        .find("actions.append(&panel.footer_slot)")
         .expect("footer");
     assert!(
         row_at < footer_at,
@@ -1834,7 +1834,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("row.append(&face)"));
     assert!(WINDOW.contains(".hexpand(true)"));
     assert!(CSS.contains("button.change-github-push"));
-    assert!(WINDOW.contains("actions.append(&panel.row)"));
+    assert!(WINDOW.contains("actions.append(&panel.action_pair)"));
     assert!(!WINDOW.contains("account_actions.append(&publish_pull)"));
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
     assert!(WINDOW.contains("github_publish_push_visible"));

@@ -141,7 +141,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     let scroll_body = &scroll_policy[scroll_fn..scroll_fn + 280];
     assert!(scroll_body.contains("PolicyType::Never"));
     assert!(scroll_body.contains("PolicyType::Automatic"));
-    assert!(scroll_body.contains("set_overlay_scrolling(false)"));
+    assert!(scroll_body.contains("set_overlay_scrolling(true)"));
     assert!(
         present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
         "Back to Repository Center re-applies 896×512"
@@ -2579,10 +2579,8 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
     assert!(HOME.contains("build_repo_card"));
     let panel = include_str!("repo_panel.rs");
-    let sign_at = panel
-        .find("actions.append(&panel.sign_in)")
-        .expect("sign-in");
-    let push_at = panel.find("actions.append(&panel.row)").expect("primary");
+    let sign_at = panel.find("slot_a.append(&sign_in)").expect("sign-in");
+    let push_at = panel.find("slot_a.append(&row)").expect("primary");
     assert!(sign_at < push_at, "sign-in sits above the primary");
     assert!(panel.contains("file-versions-text"));
     assert!(panel.contains("library-github-pull-push"));
@@ -2874,7 +2872,7 @@ fn assert_no_horizontal_bar(scroll: &gtk::ScrolledWindow) {
     use gtk::prelude::{AdjustmentExt, WidgetExt};
     assert_eq!(scroll.hscrollbar_policy(), gtk::PolicyType::Never);
     assert_eq!(scroll.vscrollbar_policy(), gtk::PolicyType::Automatic);
-    assert!(!scroll.is_overlay_scrolling());
+    assert!(scroll.is_overlay_scrolling());
     let horizontal = scroll.hadjustment();
     let vertical = scroll.vadjustment();
     assert!(
@@ -2894,6 +2892,141 @@ fn assert_no_horizontal_bar(scroll: &gtk::ScrolledWindow) {
         0,
         "horizontal scrollbar takes layout space"
     );
+}
+
+#[test]
+fn repo_card_slot_heights_stay_under_the_center_column() {
+    let slots = super::repo_card::repo_card_slot_heights();
+    let sum: i32 = slots.iter().sum();
+    assert_eq!(
+        sum,
+        super::repo_card::REPO_CARD_LOGO_PX
+            + super::repo_card::REPO_CARD_TITLE_PX
+            + super::repo_card::REPO_CARD_KIND_PX
+            + super::repo_card::REPO_CARD_ABOUT_HEADER_PX
+            + super::repo_card::REPO_CARD_ABOUT_HEIGHT
+            + super::repo_card::REPO_CARD_ACTIONS_PAIR_PX
+            + super::repo_card::REPO_CARD_FOOTER_PX
+    );
+    assert!(
+        sum <= 442 - 24 - 16,
+        "slot heights sum to {sum}, above the center budget"
+    );
+    const CARD: &str = include_str!("repo_card.rs");
+    const PANEL: &str = include_str!("repo_panel.rs");
+    for name in [
+        "logo_slot",
+        "title_slot",
+        "kind_slot",
+        "slot_a",
+        "slot_b",
+        "action_pair",
+        "footer_slot",
+    ] {
+        let hidden = format!("{name}.set_visible(false)");
+        assert!(!CARD.contains(&hidden), "{name} slot is hidden");
+        assert!(!PANEL.contains(&hidden), "{name} slot is hidden");
+    }
+    assert!(!CARD.contains("set_child_visible"));
+    assert!(!PANEL.contains("set_child_visible"));
+    assert!(!CARD.contains("set_opacity(0"));
+    assert!(!PANEL.contains("set_opacity(0"));
+}
+
+fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
+    use crate::github::{GithubSyncNeed, RepoInflight, RepoPanelFacts, RepositoryRemoteOffer};
+    use crate::pack::manifest::ArchiveFreshness;
+    let mut facts = RepoPanelFacts {
+        has_worktree: true,
+        is_open: true,
+        offer: RepositoryRemoteOffer::PullPush,
+        linked: true,
+        cloud_only: false,
+        head_born: true,
+        sync: Some(GithubSyncNeed::Pull),
+        ahead: 0,
+        behind: 1,
+        signed_in: true,
+        inflight: RepoInflight::Idle,
+        archive: Some(ArchiveFreshness::Current),
+        archive_offer: None,
+        confirm_armed: false,
+        about_fetching: false,
+    };
+    match kind {
+        "cloud" => {
+            facts.has_worktree = false;
+            facts.is_open = false;
+            facts.cloud_only = true;
+            facts.sync = None;
+        }
+        "remote-unopened" => {
+            facts.is_open = false;
+        }
+        "create-unopened" => {
+            facts.is_open = false;
+            facts.linked = false;
+            facts.offer = RepositoryRemoteOffer::CreateAndPush;
+            facts.sync = None;
+        }
+        "create-open" => {
+            facts.linked = false;
+            facts.offer = RepositoryRemoteOffer::CreateAndPush;
+            facts.sync = Some(GithubSyncNeed::CreateAndPush);
+        }
+        "signed-out" => {
+            facts.signed_in = false;
+        }
+        "busy" => {
+            facts.inflight = RepoInflight::Pushing;
+            facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+            facts.ahead = 2;
+        }
+        "checking" => {
+            facts.sync = None;
+            facts.inflight = RepoInflight::Checking;
+        }
+        _ => {}
+    }
+    facts
+}
+
+/// Every action state keeps the same card height. Slots do not collapse.
+#[gtk::test]
+fn repo_card_height_is_the_same_in_every_state() {
+    let _ = adw::init();
+    load_app_css();
+    let kinds = [
+        "remote-open",
+        "cloud",
+        "remote-unopened",
+        "create-unopened",
+        "create-open",
+        "signed-out",
+        "busy",
+        "checking",
+    ];
+    let mut heights = Vec::new();
+    for kind in kinds {
+        let about = build_github_about_editor();
+        let card = super::repo_card::build_repo_card(&about.root);
+        let panel = super::repo_panel::build_repo_panel_chrome();
+        super::repo_panel::mount_repo_panel(&card.actions, &panel);
+        let view = crate::github::repo_panel_view(&card_state_facts(kind));
+        super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+        super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
+        let window = present_child(&card.root, 299, 700);
+        let (_, height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
+        assert!(height > 0, "{kind} did not measure");
+        heights.push((kind, height));
+        drop(window);
+    }
+    let first = heights[0].1;
+    assert!(
+        heights.iter().all(|(_, height)| *height == first),
+        "card height changed between states: {heights:?}"
+    );
+    assert_eq!(first, 416, "measured card height {heights:?}");
 }
 
 /// About and the action area match at 1120×640. A narrower window shrinks Management only.

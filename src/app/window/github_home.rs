@@ -120,12 +120,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     about_box.set_halign(gtk::Align::Fill);
     about_box.set_hexpand(true);
     about_box.add_css_class("change-github-about-box");
-    about_box.set_visible(false);
     let card = super::repo_card::build_repo_card(&about_box);
     let repo_kind = card.kind.clone();
-    repo_kind.set_visible(false);
     let account_title = card.title.clone();
-    account_title.set_visible(false);
+    account_title.set_text("");
+    repo_kind.set_text("");
     let account_actions = card.actions.clone();
     let account_logo = card.logo.clone();
     let account_logo_button = card.logo_button.clone();
@@ -731,7 +730,7 @@ fn paint_github_account_logo(reload: &HistoryReload, linked: bool) {
         paint_repo_icon(
             &reload.github_home.account_logo,
             workdir,
-            crate::worktree::data::REPO_ICON_CATALOG_PX,
+            super::repo_card::REPO_CARD_LOGO_PX as u32,
         )
     });
     if !painted {
@@ -763,10 +762,6 @@ fn paint_account_title(reload: &HistoryReload) {
         String::new()
     };
     reload.github_home.account_title.set_text(&title);
-    reload
-        .github_home
-        .account_title
-        .set_visible(!title.is_empty());
 }
 
 fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
@@ -774,7 +769,6 @@ fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
     paint_github_account_logo(reload, linked);
     if !show {
         reload.github_home.repo_kind.set_text("");
-        reload.github_home.repo_kind.set_visible(false);
         return;
     }
     let private = linked && open_repo_is_private(reload);
@@ -782,7 +776,6 @@ fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
         .github_home
         .repo_kind
         .set_text(&github::github_open_repo_designation(linked, private));
-    reload.github_home.repo_kind.set_visible(true);
 }
 
 fn open_repo_is_private(reload: &HistoryReload) -> bool {
@@ -804,7 +797,6 @@ fn paint_github_about_text(reload: &HistoryReload, description: &str) {
 }
 
 pub(crate) fn paint_github_about(reload: &HistoryReload, show: bool) {
-    reload.github_home.about_box.set_visible(show);
     reload.github_home.about_edit.set_sensitive(show);
     if !show {
         paint_github_about_text(reload, "");
@@ -1004,6 +996,8 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .has_frame(false)
         .receives_default(false)
         .tooltip_text("Edit About")
+        .width_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
+        .height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
         .css_classes(["flat", "circular", "change-github-about-edit"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
@@ -1012,6 +1006,8 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .has_frame(false)
         .tooltip_text("Cancel")
         .visible(false)
+        .width_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
+        .height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
         .css_classes(["flat", "circular", "change-github-about-edit"])
         .build();
     cancel.update_property(&[gtk::accessible::Property::Label("Cancel About")]);
@@ -1038,6 +1034,9 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     counts.append(&forks_pair);
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     header.set_hexpand(true);
+    header.set_height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX);
+    header.set_vexpand(false);
+    header.add_css_class("repo-card-slot");
     header.append(&heading);
     header.append(&counts);
     header.append(&spin);

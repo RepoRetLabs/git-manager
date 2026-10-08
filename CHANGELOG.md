@@ -12,6 +12,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.
 
+#### Changed
+
+- The **Repository Center** and **Repository Management** card fits without scrolling, and its rows keep their place in every state. The logo is smaller, and a scrollbar floats over the card.
+
 ### [0.4.0] - 2026-10-08
 
 #### Added

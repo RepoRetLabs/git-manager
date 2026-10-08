@@ -2909,7 +2909,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     if !paint_repo_icon(
         &pane.logo,
         &path,
-        crate::worktree::data::REPO_ICON_CATALOG_PX,
+        super::repo_card::REPO_CARD_LOGO_PX as u32,
     ) {
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
     }
@@ -2959,11 +2959,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     let key = slug.to_ascii_lowercase();
     let local = reload.github_catalog_locals.borrow().get(&key).cloned();
     let custom = local.as_ref().is_some_and(|path| {
-        paint_repo_icon(
-            &pane.logo,
-            path,
-            crate::worktree::data::REPO_ICON_CATALOG_PX,
-        )
+        paint_repo_icon(&pane.logo, path, super::repo_card::REPO_CARD_LOGO_PX as u32)
     });
     if !custom {
         pane.logo.set_icon_name(Some("github-symbolic"));
@@ -4626,7 +4622,7 @@ pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     if !paint_repo_icon(
         &pane.logo,
         workdir,
-        crate::worktree::data::REPO_ICON_CATALOG_PX,
+        super::repo_card::REPO_CARD_LOGO_PX as u32,
     ) {
         let fallback = if local_row {
             APP_ICON_SYMBOLIC

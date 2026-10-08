@@ -198,6 +198,19 @@ image.change-github-account-logo {
   min-height: 128px;
 }
 
+box.repo-card image.change-github-account-logo,
+image.repo-card-logo {
+  -gtk-icon-size: 96px;
+  min-width: 96px;
+  min-height: 96px;
+}
+
+button.flat.circular.change-github-about-edit {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
 /* Center list marks sit inside the 50px ActionRow header. They do not raise the row. */
 image.library-github-catalog-mark,
 image.library-github-local-mark,

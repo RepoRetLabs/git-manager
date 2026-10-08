@@ -25,10 +25,40 @@ pub(crate) const REPO_CARD_CONTENT_WIDTH: i32 =
     REPO_CARD_PANEL_WIDTH - REPO_CARD_PADDING * 2 - REPO_CARD_BORDER_PX;
 /// About frame. Both panels use the catalog height.
 pub(crate) const REPO_CARD_ABOUT_HEIGHT: i32 = GITHUB_ABOUT_FRAME_PX;
+/// Card emblem. Smaller than the 128px account mark so the card fits the column.
+pub(crate) const REPO_CARD_LOGO_PX: i32 = 96;
+/// Fixed row heights. The same slots stay in every state.
+pub(crate) const REPO_CARD_TITLE_PX: i32 = 18;
+pub(crate) const REPO_CARD_KIND_PX: i32 = 24;
+pub(crate) const REPO_CARD_ABOUT_HEADER_PX: i32 = 24;
+pub(crate) const REPO_CARD_ACTION_PX: i32 = 34;
+pub(crate) const REPO_CARD_ACTION_GAP_PX: i32 = 8;
+/// Action A and action B, including the gap between them.
+pub(crate) const REPO_CARD_ACTIONS_PAIR_PX: i32 =
+    REPO_CARD_ACTION_PX + REPO_CARD_ACTION_GAP_PX + REPO_CARD_ACTION_PX;
+pub(crate) const REPO_CARD_FOOTER_PX: i32 = 34;
+/// Gap between the card rows. The action pair uses the same gap inside its 76px box.
+pub(crate) const REPO_CARD_ROW_GAP_PX: i32 = 8;
+
+/// Logo, title, kind, About header, About frame, action pair, footer.
+#[must_use]
+pub(crate) fn repo_card_slot_heights() -> [i32; 7] {
+    [
+        REPO_CARD_LOGO_PX,
+        REPO_CARD_TITLE_PX,
+        REPO_CARD_KIND_PX,
+        REPO_CARD_ABOUT_HEADER_PX,
+        REPO_CARD_ABOUT_HEIGHT,
+        REPO_CARD_ACTIONS_PAIR_PX,
+        REPO_CARD_FOOTER_PX,
+    ]
+}
 
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 72);
 const _: () = assert!(REPO_CARD_PANEL_WIDTH - REPO_CARD_BORDER_PX - REPO_CARD_PADDING * 2 == 275);
+const _: () = assert!(REPO_CARD_ACTIONS_PAIR_PX == 76);
+const _: () = assert!(REPO_CARD_LOGO_PX == 96);
 
 /// Which panel is placing the page. The padding is the same. Only the Center
 /// leaves the pane-rule pixel, because that border is already inside the sidebar.
@@ -81,7 +111,8 @@ pub(crate) fn place_repo_card_page(page: &impl IsA<gtk::Widget>, slot: RepoCardS
 /// Card scroll: no horizontal bar, a vertical bar when needed, and that bar takes layout space.
 pub(crate) fn apply_repo_card_scroll(scroll: &gtk::ScrolledWindow) {
     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-    scroll.set_overlay_scrolling(false);
+    // Overlay only. At the default font the card fits, so the bar stays hidden.
+    scroll.set_overlay_scrolling(true);
     scroll.set_propagate_natural_width(false);
 }
 
@@ -108,10 +139,21 @@ pub(crate) struct RepoCard {
     pub overflow: RepoIconMenu,
 }
 
+/// A row that keeps its height when its child is hidden.
+fn fixed_slot(height: i32) -> gtk::Box {
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    slot.set_height_request(height);
+    slot.set_vexpand(false);
+    slot.set_hexpand(true);
+    slot.set_valign(gtk::Align::Start);
+    slot.add_css_class("repo-card-slot");
+    slot
+}
+
 /// One card. `about` is the About block (`build_github_about_editor` root).
 pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    logo.set_pixel_size(crate::worktree::data::REPO_ICON_CATALOG_PX as i32);
+    logo.set_pixel_size(REPO_CARD_LOGO_PX);
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
@@ -143,18 +185,26 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     kind_row.append(&kind);
     kind_row.append(&archive.slot);
     bind_archive_slot(&kind, &archive_spacer, &archive.slot);
-    let actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let actions = gtk::Box::new(gtk::Orientation::Vertical, REPO_CARD_ROW_GAP_PX);
     actions.add_css_class("repo-card-actions");
     actions.set_halign(gtk::Align::Fill);
     actions.set_hexpand(true);
     actions.set_valign(gtk::Align::Start);
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    actions.set_vexpand(false);
+    let logo_slot = fixed_slot(REPO_CARD_LOGO_PX);
+    logo_slot.append(&repo_icon_logo_row(&logo_button, &icon_menu));
+    let title_slot = fixed_slot(REPO_CARD_TITLE_PX);
+    title_slot.append(&title);
+    let kind_slot = fixed_slot(REPO_CARD_KIND_PX);
+    kind_slot.append(&kind_row);
+    let root = gtk::Box::new(gtk::Orientation::Vertical, REPO_CARD_ROW_GAP_PX);
     root.set_halign(gtk::Align::Fill);
     root.set_hexpand(true);
+    root.set_vexpand(false);
     root.add_css_class("repo-card");
-    root.append(&repo_icon_logo_row(&logo_button, &icon_menu));
-    root.append(&title);
-    root.append(&kind_row);
+    root.append(&logo_slot);
+    root.append(&title_slot);
+    root.append(&kind_slot);
     root.append(about);
     root.append(&actions);
     RepoCard {

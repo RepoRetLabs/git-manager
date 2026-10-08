@@ -1552,7 +1552,14 @@ fn t3_show_tree_context_parents_outside_scroll() {
     assert!(WINDOW.contains("ancestor"));
     assert!(WINDOW.contains("set_menu_model"));
     assert!(WINDOW.contains("popup"));
-    assert!(!WINDOW.contains("unparent"));
+    let show_tree = WINDOW
+        .find("fn show_tree_context")
+        .expect("show_tree_context");
+    let show_tree_body = &WINDOW[show_tree..show_tree + 1200];
+    assert!(
+        !show_tree_body.contains("unparent"),
+        "the Files menu stays parented on the page"
+    );
     assert!(!WINDOW.contains("set_parent(parent)"));
     assert!(!tree_menu_autohide());
     assert!(WINDOW.contains("fn wire_tree_menu_outside_dismiss"));
