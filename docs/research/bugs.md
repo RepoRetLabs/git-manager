@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ./git-manager-feature-enhancement-list.md
   - ./README.md
   - ../WORKBOARD.md
-last_updated: "2026-10-06"
+last_updated: "2026-10-07"
 ---
 
 # Git Manager — bugs backlog
@@ -50,7 +50,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
-| | | | |
+| BUG-12 | Kind-row archive icon aborts on click | P0a | Introduced in `23cab42`. Clicking the archive icon on Repository Center or Repository Management aborted with `RefCell already borrowed` at `archive_freshness.rs` (the click still held `worktree.borrow()` while `paint_archive_state_button` called `borrow_mut`). Archive, Update Archive, and Archive current each repaint that icon. The click now copies the action and the path into locals before the handler runs. Archive still calls `present_archive_repository(reload, false)`. |
 
 ---
 
@@ -58,6 +58,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | BUG-12 kind-row archive icon `RefCell` abort, introduced in `23cab42`, fixed in P0a (2026-10-07) |
 | 1.0.4 | Added BUG-10 (settings schema build path) and BUG-11 (licence text and URLs) from B6.2 review (2026-10-06) |
 | 1.0.3 | Renamed bug IDs B# → BUG-# to avoid clash with Phase 6 slice IDs (2026-10-05) |
 | 1.0.2 | Added BUG-9 SVG xmlns/URL fixtures scan (2026-10-05) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.322.0"
+version: "1.323.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-10-07"
 # Workboard
 
 **Updated:** 2026-10-07  
-**Primary program:** none  
+**Primary program:** repository-panel-unify-v1  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -35,14 +35,30 @@ last_updated: "2026-10-07"
 
 ---
 
-## Active program
+## Active program — repository-panel-unify-v1
 
-None.
+| Field | Value |
+|-------|--------|
+| **Goal** | One shared repository panel for Repository Center and Repository Management. |
+| **L4 docs to update** | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [src/app/window/README.md](../src/app/window/README.md) |
+| **Optional annex** | — |
+| **Smoke / gates** | `cargo fmt --check` · kit clippy · `cargo audit` · pylint · bandit · `cargo test --all-targets` · certify pre/post |
 
-**Next:** none. repository-center-unify-v1 is complete. Await the next program.
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0a | Archive-icon crash fix | `active` | — | Click copies the action and path before the handler runs |
+| P0b | Wrong-repo action fixes | `open` | — | Actions follow the selected repository |
+| P1a | Shared repo panel, RM adopts | `open` | — | Repository Management uses the shared panel |
+| P1b | Center adopts shared panel | `open` | — | Repository Center uses that same panel |
+| P1c | Shared panel sizes | `open` | — | One size for both panels |
+| P2 | Create & Push opens the publish dialog in both panels, with open-then-continue | `open` | — | Open the dialog, then continue |
+| P3 | Publish-dialog name check mark | `open` | — | Name check mark on the publish dialog |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-07 Registered **repository-panel-unify-v1**. P0a `active` (archive-icon crash). Commit —.
 - 2026-10-07 Smoke: the kind-row archive icon follows the selected Local row, dims once, and keeps a known face while re-checking. Primary stays none.
 - 2026-10-07 Smoke: Center preview matches the repository panel (`69a25f9`). Archive state is a kind-row icon; the primary Archive button stays (`23cab42`). Primary stays none.
 - 2026-10-07 Smoke: Center list marks 32px inside the 50px row. A Local Repositories click selects the card and leaves open on the card. Primary stays none.
@@ -57,7 +73,6 @@ None.
 - 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
 - 2026-10-06 **B12 clone and archive.** An uncloned catalog row can **Clone & Archive**. The temp folder is removed after the zip verifies. `5a5d1a1`.
 - 2026-10-06 **B11 restore.** Restore is shown when no worktree matches by folder name, slug, or remote. Relink sets the local origin. A name clash asks for another folder. `8b1a222`.
-- 2026-10-06 **B10 delete.** Delete Archive checks other copies. The last copy asks for the repository name. The zip goes to the trash. A busy auto-update waits and retries. `4cc0c10`.
 
 ## Deferred
 

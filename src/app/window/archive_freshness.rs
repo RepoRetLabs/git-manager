@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use gtk::gio;
 use gtk::glib;
-use gtk::glib::clone;
 use gtk::prelude::*;
 
 use super::library_picker::{
@@ -225,17 +224,22 @@ pub(crate) fn passive_archive_mark() -> PassiveArchiveMark {
     }
 }
 
-/// Wire the icon once. Archive & Close stays on `win.archive-close`.
-pub(crate) fn connect_archive_state_button(mark: &ArchiveStateButton, reload: &HistoryReload) {
+/// Wire the icon once. The handler is called with the painted action and path.
+///
+/// Those values are copied out before the handler runs. A handler that repaints
+/// this button borrows `worktree` again, and a `Ref` still alive from the
+/// argument list aborts that write.
+pub(crate) fn connect_archive_state_button(
+    mark: &ArchiveStateButton,
+    on_click: impl Fn(ArchiveIconAction, Option<PathBuf>) + 'static,
+) {
     let action = mark.action.clone();
     let worktree = mark.worktree.clone();
-    mark.button.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            activate_archive_state(&reload, action.get(), worktree.borrow().clone());
-        }
-    ));
+    mark.button.connect_clicked(move |_| {
+        let path = worktree.borrow().clone();
+        let act = action.get();
+        on_click(act, path);
+    });
 }
 
 /// Run the face that was painted. A pack already running does nothing.
@@ -914,7 +918,7 @@ mod tests {
     }
 
     #[test]
-    fn icon_click_archives_without_closing() {
+    fn archive_action_does_not_close() {
         let src = include_str!("archive_freshness.rs");
         let start = src
             .find("pub(crate) fn activate_archive_state")
@@ -937,6 +941,7 @@ mod tests {
         assert!(built.contains("focusable(true)"));
         assert!(!built.contains("EventControllerKey"));
         let picker = include_str!("library_picker.rs");
+        assert!(picker.contains("activate_archive_state"));
         assert!(picker.contains("Archived {name}"));
         assert!(!picker.contains("Archived {name}."));
         assert!(picker.contains("set_button_label(Some(\"Show\"))"));
@@ -945,6 +950,88 @@ mod tests {
         let auto = include_str!("archive_auto.rs");
         assert!(auto.contains("reload.archive_writing.set(true)"));
         assert!(auto.contains("reload.archive_writing.set(false)"));
+        assert!(include_str!("mod.rs").contains("activate_archive_state"));
+    }
+
+    #[gtk::test]
+    fn archive_icon_click_reports_the_painted_action_and_path() {
+        use std::cell::RefCell;
+        use std::path::PathBuf;
+        use std::rc::Rc;
+
+        use gtk::prelude::ButtonExt;
+
+        use super::{paint_archive_state_button, ArchiveIconAction};
+        use crate::pack::manifest::ArchiveFreshness;
+
+        crate::theme::install_icons();
+        let mark = super::archive_state_button();
+        let log: Rc<RefCell<Vec<(ArchiveIconAction, Option<PathBuf>)>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        let record = Rc::clone(&log);
+        super::connect_archive_state_button(&mark, move |action, path| {
+            record.borrow_mut().push((action, path));
+        });
+        let path = PathBuf::from("/projects/demo");
+        let cases = [
+            (ArchiveFreshness::NotArchived, ArchiveIconAction::Archive),
+            (ArchiveFreshness::OutOfDate, ArchiveIconAction::Archive),
+            (ArchiveFreshness::Current, ArchiveIconAction::OpenArchives),
+        ];
+        for (state, expect) in cases {
+            log.borrow_mut().clear();
+            paint_archive_state_button(&mark, state, None, Some(&path), true);
+            mark.button.emit_clicked();
+            assert_eq!(log.borrow().as_slice(), &[(expect, Some(path.clone()))]);
+        }
+    }
+
+    #[gtk::test]
+    fn archive_icon_click_can_repaint_the_same_mark() {
+        use std::cell::RefCell;
+        use std::path::{Path, PathBuf};
+        use std::rc::Rc;
+
+        use gtk::prelude::ButtonExt;
+
+        use super::{paint_archive_state_button, ArchiveIconAction};
+        use crate::pack::manifest::ArchiveFreshness;
+
+        crate::theme::install_icons();
+        let mark = super::archive_state_button();
+        let again = mark.clone();
+        let seen: Rc<RefCell<Option<(ArchiveIconAction, Option<PathBuf>)>>> =
+            Rc::new(RefCell::new(None));
+        let record = Rc::clone(&seen);
+        super::connect_archive_state_button(&mark, move |action, path| {
+            *record.borrow_mut() = Some((action, path));
+            paint_archive_state_button(
+                &again,
+                ArchiveFreshness::Current,
+                None,
+                Some(Path::new("/projects/rewritten")),
+                true,
+            );
+        });
+        paint_archive_state_button(
+            &mark,
+            ArchiveFreshness::NotArchived,
+            None,
+            Some(Path::new("/projects/demo")),
+            true,
+        );
+        mark.button.emit_clicked();
+        assert_eq!(
+            seen.borrow().clone(),
+            Some((
+                ArchiveIconAction::Archive,
+                Some(PathBuf::from("/projects/demo"))
+            ))
+        );
+        assert_eq!(
+            mark.worktree.borrow().as_deref(),
+            Some(Path::new("/projects/rewritten"))
+        );
     }
 
     #[gtk::test]

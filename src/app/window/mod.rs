@@ -877,7 +877,16 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
-    archive_freshness::connect_archive_state_button(&reload.github_home.account_freshness, &reload);
+    archive_freshness::connect_archive_state_button(
+        &reload.github_home.account_freshness,
+        clone!(
+            #[strong]
+            reload,
+            move |action, path| {
+                archive_freshness::activate_archive_state(&reload, action, path);
+            }
+        ),
+    );
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
     glib::timeout_add_local(

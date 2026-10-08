@@ -39,6 +39,10 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - Treat `docs/resources/debian-*-policy.md`, `docs/concept/PLAN-CONCEPT.md`, or `docs/gnome-app-wrapper/` as shipping product contracts.
 - Store credentials in the app, open Git network in v1, or execute repo hooks to render history.
 
+## Signal borrows
+
+Inside `connect_*` or other signal and callback closures, never pass `cell.borrow()` or `borrow_mut()` as a call argument or as an `if let` or `match` scrutinee. The guard lives until the end of the statement, so the cell stays borrowed while the call runs. Bind the value to a local first, then call.
+
 ## Project
 
 - **Name:** Git Manager

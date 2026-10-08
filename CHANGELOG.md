@@ -152,6 +152,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Clicking the archive icon on the repository card (Repository Center or Repository Management) no longer aborts with `RefCell already borrowed`. **Not archived** and **Archive outdated** still archive without closing. **Archive current** still opens that zip.
 - Release builds do not embed the source-tree icon path. Debug builds still search `data/icons`. An installed macOS bundle is searched at `Contents/Resources/share/icons`. A save or commit during **Archive & Close** says **Archiving — save will be available when it finishes**.
 - **Archive & Close** saves the open file before the uncommitted-changes warning. While the zip is packed, the editor does not accept typing, file switches, or saves into the worktree. If the editor is dirty again when the zip verifies, the repository stays open and is not trashed. The Archive & Close icon is registered from the app's icon directory, and falls back to the package icon when that name is missing.
 - **Commit subject** and **Commit comment** accept typing and delete again. The add or edit icon sits beside each field. Edit still copies that field's suggestion in.

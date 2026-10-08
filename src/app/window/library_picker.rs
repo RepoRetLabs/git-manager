@@ -993,14 +993,16 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
     }
     let (_, need, _, _) = github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
     if need == github::GithubSyncNeed::Pull {
-        if let Some(path) = reload.opened_repo.borrow().clone() {
+        let opened = reload.opened_repo.borrow().clone();
+        if let Some(path) = opened {
             let remotes = git::list_remotes(&path).unwrap_or_default();
             run_github_sync_pull(reload, &path, &remotes);
         }
         return;
     }
     if need == github::GithubSyncNeed::PullDirty {
-        if let Some(path) = reload.opened_repo.borrow().clone() {
+        let opened = reload.opened_repo.borrow().clone();
+        if let Some(path) = opened {
             let stage_path = path.clone();
             present_github_catalog_pull_dirty(
                 reload,
@@ -2021,7 +2023,16 @@ fn build_github_catalog_preview(
     page.set_width_request(REPO_CARD_CONTENT_WIDTH);
     lock_preview_row(&page);
     let freshness = card.archive.clone();
-    super::archive_freshness::connect_archive_state_button(&freshness, reload);
+    super::archive_freshness::connect_archive_state_button(
+        &freshness,
+        clone!(
+            #[strong]
+            reload,
+            move |action, path| {
+                super::archive_freshness::activate_archive_state(&reload, action, path);
+            }
+        ),
+    );
     let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     open_slot.set_hexpand(true);
     open_slot.append(&check_spin);

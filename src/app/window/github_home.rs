@@ -3437,7 +3437,8 @@ fn finish_created_github_repo(
     let after = github::github_publish_after_create(push, origin_set);
     let want_origin = if push { after.add_origin } else { add_origin };
     if want_origin {
-        if let Some(path) = reload.opened_repo.borrow().clone() {
+        let opened = reload.opened_repo.borrow().clone();
+        if let Some(path) = opened {
             match git::add_origin(&path, &url) {
                 Ok(()) => {
                     sync_github_home(reload);
