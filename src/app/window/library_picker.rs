@@ -3419,7 +3419,7 @@ fn note_catalog_sync_pulled(reload: &HistoryReload, path: &Path) {
 fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
     let primary = *reload.github_catalog_primary.borrow();
     match primary {
-        github::GithubCatalogPrimary::Checking | github::GithubCatalogPrimary::None => {}
+        github::GithubCatalogPrimary::None => {}
         github::GithubCatalogPrimary::Open => open_github_catalog_local(reload, slug),
         github::GithubCatalogPrimary::Clone => confirm_github_clone(reload, slug),
         github::GithubCatalogPrimary::Pull => run_github_catalog_pull(reload, slug),

@@ -1128,6 +1128,8 @@ pub(crate) fn file_row(
             }
             match git::load_file_sides(&repo_path, &commit_id, &path) {
                 Ok(sides) => {
+                    // A History file preview stages that commit's blob bytes, not the
+                    // worktree file, so images and other media show the selected version.
                     let blob = git::load_commit_blob_bytes(&repo_path, &commit_id, &path).ok();
                     reload.preview.stage_media_blob(blob);
                     restore_tools_half_for_file_preview(&reload);

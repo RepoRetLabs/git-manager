@@ -398,26 +398,6 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     }
 }
 
-pub(crate) fn confirm_catalog_row_push(
-    reload: &HistoryReload,
-    path: &Path,
-    slug: &str,
-    remotes: &[git::RemoteInfo],
-    login: &str,
-    head_born: bool,
-    suggested_name: &str,
-) {
-    confirm_push_existing(
-        reload,
-        path,
-        remotes,
-        login,
-        head_born,
-        suggested_name,
-        Some(slug),
-    );
-}
-
 fn confirm_push_existing(
     reload: &HistoryReload,
     path: &Path,

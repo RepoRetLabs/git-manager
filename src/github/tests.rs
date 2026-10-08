@@ -1532,10 +1532,6 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     ));
     assert!(!github_picker_open_uses_transport());
     assert_eq!(
-        github_catalog_primary_label(GithubCatalogPrimary::Checking),
-        GITHUB_CATALOG_CHECKING
-    );
-    assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Fetch),
         GithubCatalogPrimary::Pull
     );
@@ -1544,9 +1540,6 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
         GithubCatalogPrimary::Pull
     );
     assert_eq!(GITHUB_CATALOG_PULL_COMPLETE, "Pull complete.");
-    assert_eq!(GITHUB_CATALOG_PULL_PUSH, "Pull / Push");
-    assert!(!github_catalog_pull_push_visible(false));
-    assert!(github_catalog_pull_push_visible(true));
     assert!(!github_catalog_row_push_highlight(None));
     assert!(!github_catalog_row_push_highlight(Some(0)));
     assert!(github_catalog_row_push_highlight(Some(1)));
@@ -2763,10 +2756,7 @@ fn t3_sync_dirty_behind_is_pull_dirty_clean_is_pull() {
         shared_primary_label(GithubSyncNeed::PullDirty, 0, 2),
         "Pull 2 Commits"
     );
-    assert_eq!(
-        shared_primary_label(GithubSyncNeed::Pull, 0, 0),
-        GITHUB_CATALOG_PULL
-    );
+    assert_eq!(shared_primary_label(GithubSyncNeed::Pull, 0, 0), "Pull");
     assert_eq!(
         shared_primary_label(GithubSyncNeed::Pull, 0, 1),
         "Pull 1 Commit"

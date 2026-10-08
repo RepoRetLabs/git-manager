@@ -20,9 +20,8 @@
 //! On this computer / Local Repository / Create & Push); clean GitHub tab keeps
 //! Repository Management open (`github_clean_account_visible`); shared About
 //! frame height (`GITHUB_ABOUT_FRAME_PX`), On device / Cloud stored row copy,
-//! suffix icon names (`object-select-symbolic` / `folder-download-symbolic`),
-//! catalog Pull / Push shows for every cloned repository
-//! (`github_catalog_pull_push_visible`); list rows light up only when unpublished
+//! suffix icon names (`object-select-symbolic` / `folder-download-symbolic`);
+//! list rows light up only when unpublished
 //! ahead is greater than zero (`github_catalog_row_push_highlight`); click still
 //! uses `github_sync_plan`; catalog primary labels (Checking for updates / Open /
 //! Pull; Pull complete; Refresh / Refreshing; view-refresh-symbolic; Pull left
@@ -705,14 +704,6 @@ pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
     }
 }
 
-/// Details **Pull / Push** shows for a cloned repository (a local GitHub connection).
-///
-/// Cloud-only rows stay **Clone**. Click still runs [`github_sync_plan`].
-#[must_use]
-pub fn github_catalog_pull_push_visible(connected: bool) -> bool {
-    connected
-}
-
 /// Catalog list row lights up when this worktree has commits to push.
 ///
 /// Behind-only and idle clones stay plain. `None` (no upstream) does not light up.
@@ -725,7 +716,6 @@ pub fn github_catalog_row_push_highlight(unpublished_ahead: Option<usize>) -> bo
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubCatalogPrimary {
     None,
-    Checking,
     Open,
     Clone,
     /// Kept for the need map. The details **Open** button no longer becomes Pull.
@@ -738,9 +728,6 @@ pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 /// Uncloned catalog row. Temp clone, verified zip, then the temp folder is removed.
 pub const GITHUB_CATALOG_CLONE_ARCHIVE: &str = "Clone & Archive";
-pub const GITHUB_CATALOG_PULL: &str = "Pull";
-/// Details control to the right of **Open** for a cloned repository.
-pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull / Push";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
@@ -863,17 +850,6 @@ pub fn merge_open_followup(conflict_count: usize, dirty: bool) -> MergeOpenFollo
         MergeOpenFollowup::Stage
     } else {
         MergeOpenFollowup::Continue
-    }
-}
-
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {
-    match primary {
-        GithubCatalogPrimary::Checking => GITHUB_CATALOG_CHECKING,
-        GithubCatalogPrimary::Open | GithubCatalogPrimary::None => GITHUB_CATALOG_OPEN,
-        GithubCatalogPrimary::Clone => GITHUB_CATALOG_CLONE,
-        GithubCatalogPrimary::Pull => GITHUB_CATALOG_PULL,
     }
 }
 
