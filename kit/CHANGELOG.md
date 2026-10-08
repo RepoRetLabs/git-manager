@@ -8,7 +8,7 @@ They record the adopted kit version in the **Kit baseline** table inside `RULES.
 
 Versioned standards also record per-document history in YAML frontmatter and document-history tables. Those document versions are independent of kit and product versions—see [versioning-and-git](./rules/versioning-and-git.md).
 
-**Structure:** `## <Repository Name>` (integrated repository) → `### [Unreleased]` at the top of that H2, or `### [X.Y.Z] - YYYY-MM-DD` (version change/update) → `#### Added` / `#### Changed` / … (categories). Categories follow [Keep a Changelog](https://keepachangelog.com/). Dates are ISO 8601. Unreleased changes use one `### [Unreleased]` and the same categories. On release, rename it to `### [X.Y.Z] - YYYY-MM-DD` in the same change set as the version bump, and start a new empty `[Unreleased]` only when the next change lands.
+**Structure:** `## <Repository Name>` (integrated repository) → `### [Unreleased]` at the top of that H2, or `### [X.Y.Z] - YYYY-MM-DD` (version change/update) → `#### Added` / `#### Changed` / … (categories). Categories follow [Keep a Changelog](https://keepachangelog.com/). Dates are ISO 8601. Unreleased changes use one `### [Unreleased]` and the same categories. On release, rename it to `### [X.Y.Z] - YYYY-MM-DD` in the same change set as the version bump, and start a new empty `[Unreleased]` only when the next change lands. Each project bullet is one user-visible change in one or two plain sentences, 200 characters or fewer, with no function, constant, or file names, pixel sizes, or implementation detail. A fix of a change still under `[Unreleased]` edits that entry.
 
 **Upgrades:** [UPGRADE.md](./UPGRADE.md).
 

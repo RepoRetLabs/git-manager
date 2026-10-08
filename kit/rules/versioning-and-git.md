@@ -1,7 +1,7 @@
 ---
 title: Versioning and Git
-description: Three version surfaces, mandatory CHANGELOG, kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
-version: "1.2.0"
+description: Three version surfaces, mandatory CHANGELOG (200-character entry length), kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
+version: "1.3.0"
 status: current
 audience:
   - developers
@@ -19,7 +19,7 @@ last_updated: "2026-10-08"
 
 # Versioning and Git
 
-Three version surfaces, mandatory CHANGELOG, kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
+Three version surfaces, mandatory CHANGELOG (200-character entry length), kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
 
 **Related:** [RULES.md](../RULES.md) · [UPGRADE.md](../UPGRADE.md) · [CHANGELOG.md](../CHANGELOG.md) · [contracts.md](./contracts.md) · [verification-and-ops.md](./verification-and-ops.md) · [hygiene.md](./hygiene.md) · [PLAN-HOOK.md](../agents/PLAN-HOOK.md)
 
@@ -82,6 +82,7 @@ Every repository that adopts this kit **must** maintain a root **`CHANGELOG.md`*
 | **Format** | [Keep a Changelog](https://keepachangelog.com/) categories; dates ISO 8601 (`YYYY-MM-DD`) |
 | **Structure** | `## <Repository Name>` → `### [Unreleased]` at the top, or dated `### [X.Y.Z] - YYYY-MM-DD` → `#### Added` / `#### Changed` / … |
 | **Categories** | Use as needed: **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security** |
+| **Entry length** | Each bullet is one user-visible change in one or two plain sentences, 200 characters or fewer. No function, constant, or file names, pixel sizes, or implementation detail; those belong in commit bodies and code doc comments. A fix or rework of a change that is still under `[Unreleased]` edits that entry instead of adding a new one. |
 | **Same change set** | Release-worthy behavior or contract changes include the CHANGELOG entry with the code/docs that ship them |
 
 Unreleased changes are recorded under a single `### [Unreleased]` at the top of the repository H2, using the same `####` categories. On release, rename it to `### [X.Y.Z] - YYYY-MM-DD` in the same change set as the version bump, and start a new empty `[Unreleased]` only when the next change lands.
@@ -380,6 +381,7 @@ A remote is optional. When one exists, do not assume write access to `main`/`mas
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | CHANGELOG entry length: 200 characters, user-visible wording, and fold a fix still under `[Unreleased]` (2026-10-08) |
 | 1.2.0 | One `### [Unreleased]` at the top of the repository H2; rename it on the version bump (2026-10-08) |
 | 1.1.0 | Commit-note identity: staged-change summary; signature unchanged (kit 2.13.0) |
 | 1.0.5 | Density restyle (kit 2.8.0); unique rules unchanged |

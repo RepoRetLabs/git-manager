@@ -1,7 +1,7 @@
 ---
 title: Verification and Operations
-description: Owns the verify table, completion rule, cadence, and contributor checklist, including commit-note identity.
-version: "1.7.6"
+description: Owns the verify table, completion rule, cadence, contributor checklist, and the CHANGELOG entry-length anti-pattern.
+version: "1.7.7"
 status: current
 audience:
   - developers
@@ -155,6 +155,7 @@ Ordered steps for humans and AI agents:
 | Leaving SETUP.md forever after adoption | Delete or archive after initiation; keep [Kit baseline](../RULES.md#kit-baseline); use [UPGRADE.md](../UPGRADE.md) |
 | Language style “somehow” without a named gate | Declare tool + pass criteria in verification table |
 | No project `CHANGELOG.md` | Maintain root CHANGELOG (repository H2 → `### [Unreleased]` or version H3 → category H4) |
+| CHANGELOG bullet longer than 200 characters, or a new bullet for a fix still under `[Unreleased]` | One user-visible change in one or two plain sentences; edit the open entry ([versioning-and-git](./versioning-and-git.md#mandatory-project-changelog)) |
 | Package version bump without CHANGELOG section | Rename `[Unreleased]` to matching `### [X.Y.Z] - YYYY-MM-DD` in the same change set |
 | Shipping release-worthy behavior without CHANGELOG | Same change set: behavior + canonical docs + entry under `[Unreleased]`, or the version section that ships it |
 | Kit upgrade with no baseline or CHANGELOG note | Update Adopted kit version/date and project CHANGELOG via [UPGRADE.md](../UPGRADE.md) |
@@ -216,6 +217,7 @@ Before you commit or share a change:
 
 | Version | Notes |
 |---------|--------|
+| 1.7.7 | Anti-pattern: CHANGELOG bullets over 200 characters, or a second bullet for a fix still under `[Unreleased]` (2026-10-08) |
 | 1.7.6 | CHANGELOG anti-patterns and checklist say under `[Unreleased]`, or the version section that ships it (2026-10-08) |
 | 1.7.5 | Restore portable do-not-stage last_certification.*; hub overlay remains |
 | 1.7.4 | Adopter overlay: track last_certification pair; gitignore logs only (kit 2.13.0 payload kept) |
