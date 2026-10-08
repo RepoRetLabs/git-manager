@@ -143,7 +143,8 @@ pub(crate) fn present_publish_dialog(
     if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let path = reload.opened_repo.borrow().clone();
+    let Some(path) = path else {
         reload
             .overlay
             .add_toast(adw::Toast::new("Open a repository first."));
@@ -246,6 +247,8 @@ pub(crate) fn present_publish_dialog(
             private_row,
             #[strong]
             license_row,
+            #[strong]
+            path,
             move |_, response| {
                 if response != "publish" {
                     return;
@@ -260,9 +263,7 @@ pub(crate) fn present_publish_dialog(
                     return;
                 }
                 let description = github::github_clamp_repo_description(about_row.text().as_str());
-                if let Some(path) = reload.opened_repo.borrow().clone() {
-                    let _ = crate::worktree::data::store_local_about(&path, &description, false);
-                }
+                let _ = crate::worktree::data::store_local_about(&path, &description, false);
                 let description = if description.is_empty() {
                     None
                 } else {
@@ -271,6 +272,7 @@ pub(crate) fn present_publish_dialog(
                 let license = github::github_license_template_at(license_row.selected() as usize);
                 do_github_create(
                     &reload,
+                    &path,
                     &name,
                     &owner,
                     private_row.is_active(),

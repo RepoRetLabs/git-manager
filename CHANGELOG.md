@@ -152,6 +152,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Open Folder** in Repository Center opens the folder of the repository on screen. A GitHub repository with no local copy does not open another folder.
+- A push that finds your GitHub repository missing asks to create it only for the repository that is already open. Any other repository says to open it, then use **Create & Push**.
+- A repository that already has a remote, including one that is not on GitHub, is not offered **Create & Push**. **Pull / Push** uses that remote.
+- Staging for a commit runs only after the chosen repository actually opens. A refused open leaves the previous repository's files unstaged.
+- **Create & Push** keeps the repository that was open when the dialog opened. About, origin, and the upload stay on that repository if another one is opened while the dialog is up.
 - Clicking the archive icon on the repository card (Repository Center or Repository Management) no longer aborts with `RefCell already borrowed`. **Not archived** and **Archive outdated** still archive without closing. **Archive current** still opens that zip.
 - Release builds do not embed the source-tree icon path. Debug builds still search `data/icons`. An installed macOS bundle is searched at `Contents/Resources/share/icons`. A save or commit during **Archive & Close** says **Archiving — save will be available when it finishes**.
 - **Archive & Close** saves the open file before the uncommitted-changes warning. While the zip is packed, the editor does not accept typing, file switches, or saves into the worktree. If the editor is dirty again when the zip verifies, the repository stays open and is not trashed. The Archive & Close icon is registered from the app's icon directory, and falls back to the package icon when that name is missing.

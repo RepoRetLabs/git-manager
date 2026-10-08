@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - ai-agents
@@ -51,6 +51,11 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
 | BUG-12 | Kind-row archive icon aborts on click | P0a | Introduced in `23cab42`. Clicking the archive icon on Repository Center or Repository Management aborted with `RefCell already borrowed` at `archive_freshness.rs` (the click still held `worktree.borrow()` while `paint_archive_state_button` called `borrow_mut`). Archive, Update Archive, and Archive current each repaint that icon. The click now copies the action and the path into locals before the handler runs. Archive still calls `present_archive_repository(reload, false)`. |
+| BUG-13 | Center Open Folder opens the wrong folder | P0b | **Open Folder** used the repository open in the main window. It now uses the Center target path: the unlinked Local row, then the selected GitHub row's local copy. A GitHub-only row with no copy does nothing. |
+| BUG-14 | Row push publishes the wrong repository | P0b | When a fetch said the GitHub repository was missing, the publish dialog ran on the open repository. The dialog opens only when that path is the one being pushed. Otherwise the toast says to open it, then use **Create & Push**. |
+| BUG-15 | Create & Push offered for a non-GitHub remote | P0b | A repository whose origin is not github.com was treated as local and offered **Create & Push**, then told it already had a remote. `repository_remote_offer` is the one decision. That repository gets **Pull / Push** for its remote. |
+| BUG-16 | A failed open stages files in the previous repository | P0b | After a refused open, staging still ran in the repository that stayed open. The open must match the target (`open_took`) or nothing is staged. |
+| BUG-17 | Publish follows a repository opened during create | P0b | The publish dialog read the open repository again on submit, and again after create, for About, origin, and push. The path is captured when the dialog opens and kept through those steps. |
 
 ---
 
@@ -58,6 +63,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | BUG-13–BUG-17: actions follow the repository on screen (P0b, 2026-10-07) |
 | 1.0.5 | BUG-12 kind-row archive icon `RefCell` abort, introduced in `23cab42`, fixed in P0a (2026-10-07) |
 | 1.0.4 | Added BUG-10 (settings schema build path) and BUG-11 (licence text and URLs) from B6.2 review (2026-10-06) |
 | 1.0.3 | Renamed bug IDs B# → BUG-# to avoid clash with Phase 6 slice IDs (2026-10-05) |

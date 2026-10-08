@@ -1115,6 +1115,66 @@ pub(crate) fn github_path_segment(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
 }
 
+/// What the repository on screen should offer before a fetch or a create.
+///
+/// A remote that is not github.com is [`RepositoryRemoteOffer::PullPush`].
+/// Create & Push is only a repository with no remotes. Does not fetch or POST.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepositoryRemoteOffer {
+    /// No remotes, signed in, and HEAD is a born branch.
+    CreateAndPush,
+    /// A remote exists and Push should use it. Includes a non-github.com origin.
+    PullPush,
+    /// A github.com remote whose owner is not the signed-in login.
+    RefuseOtherOwner,
+    /// Create & Push would apply, but nobody is signed in.
+    SignInFirst,
+    /// Create & Push would apply, but HEAD is unborn or detached.
+    RefuseUnborn,
+}
+
+/// One decision for Repository Management and Repository Center.
+///
+/// `remotes` are `(name, url)` pairs. `login` may be empty. `head_born` is a
+/// branch that is not unborn and not detached.
+#[must_use]
+pub fn repository_remote_offer<'a>(
+    remotes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    login: &str,
+    head_born: bool,
+) -> RepositoryRemoteOffer {
+    let remotes: Vec<(&str, &str)> = remotes.into_iter().collect();
+    let github = github_repo_from_remotes(remotes.iter().copied(), Some("origin"));
+    let login = login.trim();
+    if let Some(repo) = github.as_ref() {
+        if !login.is_empty() && !repo.owner.eq_ignore_ascii_case(login) {
+            return RepositoryRemoteOffer::RefuseOtherOwner;
+        }
+        return RepositoryRemoteOffer::PullPush;
+    }
+    if !remotes.is_empty() {
+        return RepositoryRemoteOffer::PullPush;
+    }
+    if !head_born {
+        return RepositoryRemoteOffer::RefuseUnborn;
+    }
+    if login.is_empty() {
+        return RepositoryRemoteOffer::SignInFirst;
+    }
+    RepositoryRemoteOffer::CreateAndPush
+}
+
+/// True when the card may show **Create & Push**. A remote never does.
+#[must_use]
+pub fn repository_remote_offer_is_create(offer: RepositoryRemoteOffer) -> bool {
+    matches!(
+        offer,
+        RepositoryRemoteOffer::CreateAndPush
+            | RepositoryRemoteOffer::SignInFirst
+            | RepositoryRemoteOffer::RefuseUnborn
+    )
+}
+
 /// What Push should do before fetch or create (github-publish-v1 T1–T6).
 ///
 /// Local remotes + login + HEAD-born only. Does not fetch, POST, or open sockets.
@@ -1700,26 +1760,48 @@ pub fn github_publish_plan<'a>(
     let remotes: Vec<(&str, &str)> = remotes.into_iter().collect();
     let github = github_repo_from_remotes(remotes.iter().copied(), Some("origin"));
     let suggested_name = publish_suggested_name(github.as_ref(), folder_basename);
-    let login = login.trim();
-    let need = if let Some(repo) = github.as_ref() {
-        if !login.is_empty() && !repo.owner.eq_ignore_ascii_case(login) {
-            PublishNeed::RefuseOtherOwner
-        } else {
-            PublishNeed::PushExisting
-        }
-    } else if !remotes.is_empty() {
-        PublishNeed::PushExisting
-    } else if !head_born {
-        PublishNeed::RefuseUnborn
-    } else if login.is_empty() {
-        PublishNeed::SignInFirst
-    } else {
-        PublishNeed::CreateAndPush
+    let need = match repository_remote_offer(remotes.iter().copied(), login, head_born) {
+        RepositoryRemoteOffer::CreateAndPush => PublishNeed::CreateAndPush,
+        RepositoryRemoteOffer::PullPush => PublishNeed::PushExisting,
+        RepositoryRemoteOffer::RefuseOtherOwner => PublishNeed::RefuseOtherOwner,
+        RepositoryRemoteOffer::SignInFirst => PublishNeed::SignInFirst,
+        RepositoryRemoteOffer::RefuseUnborn => PublishNeed::RefuseUnborn,
     };
     PublishPlan {
         need,
         suggested_name,
     }
+}
+
+/// Where Create & Push writes origin and pushes after the network step.
+///
+/// `opened_now` is ignored. A repository opened while the dialog was up does
+/// not replace `captured`.
+#[must_use]
+pub fn publish_continuation(
+    captured: &std::path::Path,
+    _opened_now: Option<&std::path::Path>,
+    keep_origin: bool,
+    origin_on_captured: bool,
+    push: bool,
+    add_origin: bool,
+) -> PublishContinuation {
+    let origin_set = keep_origin || origin_on_captured;
+    let after = github_publish_after_create(push, origin_set);
+    let want_origin = if push { after.add_origin } else { add_origin };
+    PublishContinuation {
+        path: captured.to_path_buf(),
+        add_origin: want_origin,
+        push: push && after.push && after.skip_diagnostic_fetch,
+    }
+}
+
+/// Captured worktree for the steps after a GitHub create.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishContinuation {
+    pub path: std::path::PathBuf,
+    pub add_origin: bool,
+    pub push: bool,
 }
 
 fn publish_suggested_name(github: Option<&GithubRepoRef>, folder_basename: Option<&str>) -> String {

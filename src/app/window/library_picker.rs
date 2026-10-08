@@ -1574,7 +1574,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return glib::Propagation::Proceed;
             }
             if catalog_unlinked_preview_is_opened(&reload).is_some() {
-                activate_github_catalog_create_push(&reload);
+                activate_opened_local_primary(&reload);
                 return glib::Propagation::Stop;
             }
             if let Some(path) = catalog_unlinked_preview_path(&reload) {
@@ -1950,9 +1950,7 @@ fn build_github_catalog_preview(
         reload,
         move |_| {
             let Some(slug) = catalog_selected_slug(&reload) else {
-                if local_details_archive(&reload) {
-                    present_archive_repository(&reload, false);
-                }
+                activate_opened_local_primary(&reload);
                 return;
             };
             activate_github_catalog_pull_push(&reload, &slug);
@@ -2238,8 +2236,10 @@ pub(crate) fn fill_github_catalog_rows(
             pane.open_list
                 .append(&library_github_repo_row(reload, &repo, Some(path.clone())));
         } else if github::github_catalog_show_local_row(true, active_slug.as_deref()) {
+            let login = settings::load_github_login(reload.settings.as_ref());
+            let create = local_path_offers_create(path, &login);
             pane.open_list
-                .append(&catalog_unlinked_row(reload, path, true));
+                .append(&catalog_unlinked_row(reload, path, create));
         }
     } else {
         pane.open_box.set_visible(false);
@@ -2393,7 +2393,7 @@ fn clear_catalog_list(list: &gtk::ListBox) {
     }
 }
 
-fn catalog_same_path(left: &Path, right: &Path) -> bool {
+pub(crate) fn catalog_same_path(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
     }
@@ -2401,6 +2401,18 @@ fn catalog_same_path(left: &Path, right: &Path) -> bool {
         (Ok(left), Ok(right)) => left == right,
         _ => false,
     }
+}
+
+/// The open took when `opened` is `target`, including after canonicalize.
+#[must_use]
+pub(crate) fn open_took(opened: Option<&Path>, target: &Path) -> bool {
+    opened.is_some_and(|have| catalog_same_path(have, target))
+}
+
+/// The missing-repository publish dialog is only for the repository already open.
+#[must_use]
+pub(crate) fn missing_repo_publish_for_open(opened: Option<&Path>, pushed: &Path) -> bool {
+    open_took(opened, pushed)
 }
 
 fn catalog_row_path(row: &gtk::ListBoxRow) -> Option<PathBuf> {
@@ -2607,8 +2619,79 @@ fn catalog_section_shown(list: &gtk::ListBox) -> bool {
         && list_row_count(list) > 0
 }
 
+fn local_path_offers_create(path: &Path, login: &str) -> bool {
+    let remotes = git::list_remotes(path).unwrap_or_default();
+    let head_born = git::load_status(path)
+        .ok()
+        .is_some_and(|status| !status.unborn && !status.detached);
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    github::repository_remote_offer_is_create(github::repository_remote_offer(
+        pairs.iter().copied(),
+        login,
+        head_born,
+    ))
+}
+
+/// Enter or the local primary. Create & Push only when this repository has no remote.
+fn activate_opened_local_primary(reload: &HistoryReload) {
+    let Some(path) = catalog_unlinked_preview_path(reload) else {
+        return;
+    };
+    let opened = reload.opened_repo.borrow().clone();
+    if !open_took(opened.as_deref(), &path) {
+        return;
+    }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if local_path_offers_create(&path, &login) {
+        if local_details_archive(reload) {
+            present_archive_repository(reload, false);
+            return;
+        }
+        activate_github_catalog_create_push(reload);
+        return;
+    }
+    if local_remote_click_archives(reload, &path) {
+        present_archive_repository(reload, false);
+        return;
+    }
+    super::repo_watch::confirm_push(reload);
+}
+
+fn local_remote_click_archives(reload: &HistoryReload, path: &Path) -> bool {
+    let Ok(class) = classify_catalog_pull_push(reload, path) else {
+        return false;
+    };
+    let checking = class.need != github::GithubSyncNeed::CreateAndPush
+        && reload
+            .github_catalog_sync_inflight
+            .borrow()
+            .as_ref()
+            .is_some_and(|inflight| inflight == path);
+    if checking {
+        return false;
+    }
+    let Some(offer) = archive_primary_offer(reload, path) else {
+        return false;
+    };
+    github::catalog_details_primary(
+        false,
+        false,
+        class.need,
+        class.ahead,
+        class.behind,
+        Some(offer.as_str()),
+    )
+    .click_archive
+}
+
 fn activate_github_catalog_create_push(reload: &HistoryReload) {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let preview = catalog_unlinked_preview_path(reload);
+    let opened = reload.opened_repo.borrow().clone();
+    let path = preview.or(opened);
+    let Some(path) = path else {
         return;
     };
     let remotes = match git::list_remotes(&path) {
@@ -2658,9 +2741,10 @@ fn activate_github_catalog_create_push(reload: &HistoryReload) {
             ));
         }
         github::PublishNeed::PushExisting => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("This repository already has a remote."));
+            let opened = reload.opened_repo.borrow().clone();
+            if open_took(opened.as_deref(), &path) {
+                super::repo_watch::confirm_push(reload);
+            }
         }
     }
 }
@@ -3125,6 +3209,17 @@ pub(crate) fn paint_local_details_primary(
     pane: &GithubCatalogPane,
     path: &Path,
 ) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if !local_path_offers_create(path, &login) {
+        pane.create_push.set_visible(false);
+        pane.open.set_visible(false);
+        pane.clone.set_visible(false);
+        pane.clone_archive.set_visible(false);
+        pane.open_row.set_visible(true);
+        pane.pull_push.set_visible(true);
+        sync_catalog_pull_push_for_view(reload, pane, path);
+        return;
+    }
     let offer = archive_primary_offer(reload, path);
     let primary = github::catalog_details_primary(
         true,
@@ -3157,7 +3252,8 @@ pub(crate) fn paint_local_details_primary(
 }
 
 fn local_details_archive(reload: &HistoryReload) -> bool {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let opened = reload.opened_repo.borrow().clone();
+    let Some(path) = opened else {
         return false;
     };
     let offer = archive_primary_offer(reload, &path);
@@ -3393,7 +3489,8 @@ fn activate_catalog_open_footer(reload: &HistoryReload) {
         return;
     };
     if pane.on_github.label().as_deref() == Some("Open Folder") {
-        let Some(path) = reload.opened_repo.borrow().clone() else {
+        let path = super::archive_freshness::catalog_target_path(reload);
+        let Some(path) = path else {
             return;
         };
         show_path_in_files(reload, &path);
@@ -5129,7 +5226,8 @@ fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
 fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
     close_github_catalog(reload);
     set_github_account_open(reload, false);
-    if reload.opened_repo.borrow().as_deref() != Some(path) {
+    let opened = reload.opened_repo.borrow().clone();
+    if !open_took(opened.as_deref(), path) {
         let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
             reload
                 .overlay
@@ -5145,6 +5243,10 @@ fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
                 return false;
             }
         }
+    }
+    let opened = reload.opened_repo.borrow().clone();
+    if !open_took(opened.as_deref(), path) {
+        return false;
     }
     show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
     true

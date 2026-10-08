@@ -2968,11 +2968,8 @@ fn apply_clone_progress(
     bar.set_text(Some(&text));
 }
 
-pub(crate) fn github_open_has_origin(reload: &HistoryReload) -> bool {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        return false;
-    };
-    git::list_remotes(&path)
+fn path_has_origin(path: &std::path::Path) -> bool {
+    git::list_remotes(path)
         .ok()
         .is_some_and(|remotes| remotes.iter().any(|remote| remote.name == "origin"))
 }
@@ -3053,6 +3050,7 @@ fn reenable_catalog_create_push(reload: &HistoryReload) {
 /// Network create for Create & Push. The progress window opens before any request.
 fn launch_github_create_and_push(
     reload: &HistoryReload,
+    path: std::path::PathBuf,
     name: String,
     owner: String,
     private: bool,
@@ -3149,6 +3147,8 @@ fn launch_github_create_and_push(
             #[strong]
             reload,
             #[strong]
+            path,
+            #[strong]
             name,
             #[strong]
             owner,
@@ -3173,6 +3173,7 @@ fn launch_github_create_and_push(
                                 });
                         apply_github_create_job(
                             &reload,
+                            &path,
                             job,
                             &name,
                             &owner,
@@ -3200,6 +3201,7 @@ fn launch_github_create_and_push(
 
 fn apply_github_create_job(
     reload: &HistoryReload,
+    path: &std::path::Path,
     job: GithubCreateJob,
     name: &str,
     owner: &str,
@@ -3224,7 +3226,15 @@ fn apply_github_create_job(
     match job {
         GithubCreateJob::Created(created) => {
             set_create_push_step(reload, "Preparing upload…");
-            finish_created_github_repo(reload, created, true, keep_origin, add_origin, make_folder);
+            finish_created_github_repo(
+                reload,
+                path,
+                created,
+                true,
+                keep_origin,
+                add_origin,
+                make_folder,
+            );
         }
         GithubCreateJob::Cancelled => {
             close_create_push_popup(reload);
@@ -3273,6 +3283,7 @@ fn apply_github_create_job(
 
 pub(crate) fn do_github_create(
     reload: &HistoryReload,
+    path: &std::path::Path,
     name: &str,
     owner: &str,
     private: bool,
@@ -3325,19 +3336,14 @@ pub(crate) fn do_github_create(
             .map(str::trim)
             .filter(|text| !text.is_empty())
         {
-            let Some(path) = reload.opened_repo.borrow().clone() else {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "Open a repository before adding a license.",
-                ));
-                return;
-            };
-            if let Err(err) = prepare_publish_license(reload, &path, template) {
+            if let Err(err) = prepare_publish_license(reload, path, template) {
                 reload.overlay.add_toast(adw::Toast::new(&err));
                 return;
             }
         }
         launch_github_create_and_push(
             reload,
+            path.to_path_buf(),
             name.to_string(),
             owner.clone(),
             private,
@@ -3409,11 +3415,20 @@ pub(crate) fn do_github_create(
             return;
         }
     };
-    finish_created_github_repo(reload, created, push, keep_origin, add_origin, make_folder);
+    finish_created_github_repo(
+        reload,
+        path,
+        created,
+        push,
+        keep_origin,
+        add_origin,
+        make_folder,
+    );
 }
 
 fn finish_created_github_repo(
     reload: &HistoryReload,
+    path: &std::path::Path,
     created: github::GithubRemoteRepo,
     push: bool,
     keep_origin: bool,
@@ -3433,46 +3448,42 @@ fn finish_created_github_repo(
     reload.github_repos.borrow_mut().insert(0, created.clone());
     paint_github_repo_list(reload, true);
     fill_library(reload);
-    let origin_set = keep_origin || github_open_has_origin(reload);
-    let after = github::github_publish_after_create(push, origin_set);
-    let want_origin = if push { after.add_origin } else { add_origin };
-    if want_origin {
-        let opened = reload.opened_repo.borrow().clone();
-        if let Some(path) = opened {
-            match git::add_origin(&path, &url) {
-                Ok(()) => {
-                    sync_github_home(reload);
-                    repaint_github_catalog_if_open(reload);
-                    if !push {
-                        reload.overlay.add_toast(adw::Toast::new(&format!(
-                            "Created {} and set origin.",
-                            created.slug()
-                        )));
-                        return;
-                    }
-                }
-                Err(err) => {
-                    if push {
-                        close_create_push_popup(reload);
-                    }
+    let opened_now = reload.opened_repo.borrow().clone();
+    let step = github::publish_continuation(
+        path,
+        opened_now.as_deref(),
+        keep_origin,
+        path_has_origin(path),
+        push,
+        add_origin,
+    );
+    if step.add_origin {
+        match git::add_origin(&step.path, &url) {
+            Ok(()) => {
+                sync_github_home(reload);
+                repaint_github_catalog_if_open(reload);
+                if !step.push {
                     reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Created {} on GitHub, but origin was not set: {err}",
+                        "Created {} and set origin.",
                         created.slug()
                     )));
                     return;
                 }
             }
+            Err(err) => {
+                if step.push {
+                    close_create_push_popup(reload);
+                }
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Created {} on GitHub, but origin was not set: {err}",
+                    created.slug()
+                )));
+                return;
+            }
         }
     }
-    if push && after.push && after.skip_diagnostic_fetch {
-        let Some(path) = reload.opened_repo.borrow().clone() else {
-            close_create_push_popup(reload);
-            reload.overlay.add_toast(adw::Toast::new(&format!(
-                "Created {} on GitHub. Open a repository to push.",
-                created.slug()
-            )));
-            return;
-        };
+    if step.push {
+        let path = step.path;
         match git::list_remotes(&path) {
             Ok(remotes) => {
                 let remote_name = git::default_remote_name(&remotes)

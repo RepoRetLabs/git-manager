@@ -260,6 +260,18 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
 }
 
 #[test]
+fn open_took_requires_the_target_repository() {
+    let target = std::path::Path::new("/projects/notes");
+    let other = std::path::Path::new("/projects/git-manager");
+    assert!(open_took(Some(target), target));
+    assert!(!open_took(Some(other), target));
+    assert!(!open_took(None, target));
+    assert!(missing_repo_publish_for_open(Some(target), target));
+    assert!(!missing_repo_publish_for_open(Some(other), target));
+    assert!(!missing_repo_publish_for_open(None, target));
+}
+
+#[test]
 fn repo_action_target_prefers_center_selection() {
     let center = std::path::PathBuf::from("/projects/center");
     let opened = std::path::PathBuf::from("/projects/opened");

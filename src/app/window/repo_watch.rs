@@ -475,7 +475,14 @@ fn confirm_push_existing(
                 && github::github_fetch_error_is_missing_repo(&message)
         });
         if own_missing && head_born {
-            present_publish_dialog(reload, suggested_name, true);
+            let opened = reload.opened_repo.borrow().clone();
+            if super::library_picker::missing_repo_publish_for_open(opened.as_deref(), path) {
+                present_publish_dialog(reload, suggested_name, true);
+            } else {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "Open this repository, then use Create & Push.",
+                ));
+            }
             return;
         }
         report_github_transport_error(reload, url, &message, "fetch");

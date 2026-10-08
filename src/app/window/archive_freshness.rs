@@ -542,6 +542,14 @@ fn push_unique(paths: &mut Vec<PathBuf>, path: Option<PathBuf>) {
     }
 }
 
+/// Path of the repository Repository Center is showing.
+///
+/// An unlinked Local row wins, then the selected GitHub row's local copy.
+/// A GitHub row with no copy is `None`. The open repository is last.
+pub(crate) fn catalog_target_path(reload: &HistoryReload) -> Option<PathBuf> {
+    catalog_worktree(reload)
+}
+
 fn catalog_worktree(reload: &HistoryReload) -> Option<PathBuf> {
     let visible = reload
         .github_catalog_pane

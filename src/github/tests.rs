@@ -1961,6 +1961,46 @@ fn t3_publish_non_github_remotes_are_push_existing() {
 }
 
 #[test]
+fn repository_remote_offer_keeps_create_off_a_foreign_origin() {
+    use std::path::Path;
+    assert_eq!(
+        repository_remote_offer([], "octocat", true),
+        RepositoryRemoteOffer::CreateAndPush
+    );
+    assert_eq!(
+        repository_remote_offer(
+            [("origin", "git@other.example:acme/app.git")],
+            "octocat",
+            true
+        ),
+        RepositoryRemoteOffer::PullPush
+    );
+    assert_ne!(
+        repository_remote_offer(
+            [("origin", "git@other.example:acme/app.git")],
+            "octocat",
+            true
+        ),
+        RepositoryRemoteOffer::CreateAndPush
+    );
+    assert_eq!(
+        repository_remote_offer([("origin", "git@github.com:acme/app.git")], "acme", true),
+        RepositoryRemoteOffer::PullPush
+    );
+    assert_eq!(
+        repository_remote_offer([("origin", "git@github.com:acme/app.git")], "octocat", true),
+        RepositoryRemoteOffer::RefuseOtherOwner
+    );
+    let captured = Path::new("/projects/notes");
+    let switched = Path::new("/projects/other");
+    let step = publish_continuation(captured, Some(switched), false, false, true, false);
+    assert_eq!(step.path.as_path(), captured);
+    assert_ne!(step.path.as_path(), switched);
+    assert!(step.add_origin);
+    assert!(step.push);
+}
+
+#[test]
 fn t4_publish_folder_basename_is_suggestion_only() {
     let remotes = [("origin", "https://github.com/acme/app.git")];
     let with_remote = publish_plan(&remotes, "acme", &[], Some("other-name"), true);
