@@ -1698,10 +1698,6 @@ pub(crate) fn github_sync_primary_suggested(need: github::GithubSyncNeed) -> boo
     )
 }
 
-/// Shown when Pull or Confirm Push starts while an archive write is running.
-pub(crate) const ARCHIVE_STILL_WRITING_TOAST: &str =
-    "An archive is still being written. Try again when it finishes.";
-
 /// Catalog need for `path` from that path's stored facts.
 ///
 /// `local_ahead` and `local_behind` are the worktree graph. Another path's
@@ -1851,21 +1847,6 @@ pub(crate) fn pull_finish_reloads_history(path_is_open: bool) -> bool {
     path_is_open
 }
 
-/// Pull and Confirm Push stop while an archive write is running.
-#[must_use]
-pub(crate) fn sync_refused_while_archive_toast(export_busy: bool) -> Option<&'static str> {
-    export_busy.then_some(ARCHIVE_STILL_WRITING_TOAST)
-}
-
-/// Toast and return true when an archive write still owns the window.
-pub(crate) fn refuse_repo_sync_while_archive(reload: &HistoryReload) -> bool {
-    let Some(text) = sync_refused_while_archive_toast(reload.export_busy.get()) else {
-        return false;
-    };
-    reload.overlay.add_toast(adw::Toast::new(text));
-    true
-}
-
 #[must_use]
 pub(crate) fn github_account_sync_facts(
     reload: &HistoryReload,
@@ -1946,24 +1927,8 @@ pub(crate) fn sync_github_publish_bar(
     drop(stored);
     let linked = super::github_home::github_home_repo(reload).is_some();
     let confirm = reload.repo_confirm_path.borrow().as_deref() == Some(path.as_path());
-    let creating = reload.create_push_popup.borrow().is_some();
-    let pulling = {
-        let bar = &reload.github_home.panel.progress;
-        bar.is_visible() && bar.text().as_deref() == Some("Pulling…")
-    };
-    let inflight = if creating {
-        github::RepoInflight::Creating
-    } else if reload.push_inflight.get() && pulling {
-        github::RepoInflight::Pulling
-    } else if reload.push_inflight.get() {
-        github::RepoInflight::Pushing
-    } else if reload.github_home.sync_check_inflight.get() && github_account_view_open(reload) {
-        github::RepoInflight::Checking
-    } else if reload.archive_writing.get() {
-        github::RepoInflight::Archiving
-    } else {
-        github::RepoInflight::Idle
-    };
+    let checking = reload.github_home.sync_check_inflight.get() && github_account_view_open(reload);
+    let inflight = super::repo_busy::panel_inflight(reload.repo_busy.kind(&path), checking);
     let facts = github::RepoPanelFacts {
         has_worktree: true,
         is_open: true,
@@ -1986,7 +1951,14 @@ pub(crate) fn sync_github_publish_bar(
         about_fetching: reload.github_about_inflight.get(),
     };
     let view = github::repo_panel_view(&facts);
-    let hold = reload.push_inflight.get();
+    let hold = matches!(
+        reload.repo_busy.kind(&path),
+        Some(
+            super::repo_busy::BusyKind::Pulling
+                | super::repo_busy::BusyKind::Pushing
+                | super::repo_busy::BusyKind::Creating
+        )
+    );
     let target = super::repo_panel::RepoPanelTarget::Path(path.clone());
     super::repo_panel::paint_repo_panel(
         &reload.github_home.panel,
@@ -5945,9 +5917,8 @@ mod closed_repo_sync_tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        apply_settled_sync, catalog_need_for_stored, pull_finish_reloads_history,
-        sync_refused_while_archive_toast, PanelSyncCounts, SyncSettleMemory,
-        ARCHIVE_STILL_WRITING_TOAST,
+        apply_settled_sync, catalog_need_for_stored, pull_finish_reloads_history, PanelSyncCounts,
+        SyncSettleMemory,
     };
     use crate::git::{self, CatalogSyncFacts, CatalogUpdateNeed};
     use crate::github::{self, GithubSyncNeed, PublishNeed};
@@ -6119,14 +6090,30 @@ mod closed_repo_sync_tests {
 
     #[test]
     fn pull_refuses_while_an_archive_write_is_running() {
-        assert_eq!(
-            sync_refused_while_archive_toast(true),
-            Some(ARCHIVE_STILL_WRITING_TOAST)
+        let root = tempfile::tempdir().expect("temp");
+        let alpha = root.path().join("alpha");
+        let beta = root.path().join("beta");
+        std::fs::create_dir(&alpha).expect("alpha");
+        std::fs::create_dir(&beta).expect("beta");
+        let busy = crate::window::repo_busy::RepoBusy::default();
+        let _hold = busy
+            .begin(&alpha, crate::window::repo_busy::BusyKind::Archiving)
+            .expect("archive");
+        let expected = format!(
+            "{} is still being archived. Try again when it finishes.",
+            crate::recents::basename_label(&alpha)
         );
         assert_eq!(
-            ARCHIVE_STILL_WRITING_TOAST,
-            "An archive is still being written. Try again when it finishes."
+            crate::window::repo_busy::refusal_for(&busy, &alpha).as_deref(),
+            Some(expected.as_str())
         );
-        assert_eq!(sync_refused_while_archive_toast(false), None);
+        assert!(crate::window::repo_busy::refusal_for(&busy, &beta).is_none());
+        assert!(matches!(
+            busy.begin(&alpha, crate::window::repo_busy::BusyKind::Pulling),
+            Err(crate::window::repo_busy::BusyKind::Archiving)
+        ));
+        assert!(busy
+            .begin(&beta, crate::window::repo_busy::BusyKind::Pulling)
+            .is_ok());
     }
 }

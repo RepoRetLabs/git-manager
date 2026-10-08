@@ -270,8 +270,14 @@ pub(crate) fn activate_archive_state(
     }
 }
 
-pub(crate) fn archive_icon_busy(reload: &HistoryReload) -> Option<ArchiveIconBusy> {
-    if reload.archive_writing.get() {
+pub(crate) fn archive_icon_busy(
+    reload: &HistoryReload,
+    path: Option<&Path>,
+) -> Option<ArchiveIconBusy> {
+    let archiving = path.is_some_and(|path| {
+        reload.repo_busy.kind(path) == Some(super::repo_busy::BusyKind::Archiving)
+    });
+    if archiving {
         Some(ArchiveIconBusy::Archiving)
     } else if reload.archive_freshness_inflight.get() {
         Some(ArchiveIconBusy::Checking)
@@ -281,16 +287,18 @@ pub(crate) fn archive_icon_busy(reload: &HistoryReload) -> Option<ArchiveIconBus
 }
 
 pub(crate) fn repaint_stored_archive_icons(reload: &HistoryReload) {
-    let busy = archive_icon_busy(reload);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        let worktree = catalog_worktree(reload);
+        let busy = archive_icon_busy(reload, worktree.as_deref());
         paint_card_archive_icon(
             &pane.freshness,
             &pane.stored_freshness,
-            catalog_worktree(reload).as_deref(),
+            worktree.as_deref(),
             busy,
         );
     }
     let opened = reload.opened_repo.borrow().clone();
+    let busy = archive_icon_busy(reload, opened.as_deref());
     paint_card_archive_icon(
         &reload.github_home.account_freshness,
         &reload.github_home.stored_freshness,
@@ -620,9 +628,9 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         .archive_close_action
         .set_enabled(can && labels.close.is_some());
 
-    let busy = archive_icon_busy(reload);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        if let Some(path) = catalog_worktree(reload) {
+        let worktree = catalog_worktree(reload);
+        if let Some(path) = worktree.clone() {
             let state = map.get(path.as_path()).copied();
             if let Some(state) = state {
                 paint_menu(
@@ -636,10 +644,11 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
             }
             remember_resolved(&pane.stored_freshness, path, state);
         }
+        let busy = archive_icon_busy(reload, worktree.as_deref());
         paint_card_archive_icon(
             &pane.freshness,
             &pane.stored_freshness,
-            catalog_worktree(reload).as_deref(),
+            worktree.as_deref(),
             busy,
         );
     }
@@ -659,6 +668,7 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
             *home.stored_freshness.borrow_mut() = Some((path, state));
         }
     }
+    let busy = archive_icon_busy(reload, opened.as_deref());
     paint_card_archive_icon(
         &home.account_freshness,
         &home.stored_freshness,

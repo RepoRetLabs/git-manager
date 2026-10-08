@@ -279,7 +279,7 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
     let facts = center_repo_facts(&cache);
     let target = center_target(&cache);
     let view = github::repo_panel_view(&facts);
-    let hold = reload.push_inflight.get();
+    let hold = transfer_hold(reload, target.as_ref());
     repo_panel::paint_repo_panel(
         &pane.panel,
         &view,
@@ -383,7 +383,7 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
     CenterPaintCache {
         kind: CenterRowKind::Cloud { slug },
         signed_in,
-        inflight: transfer_inflight(reload, pane),
+        inflight: RepoInflight::Idle,
         checking: false,
         archive: None,
         archive_offer: None,
@@ -513,7 +513,7 @@ fn local_cache(
     CenterPaintCache {
         kind,
         signed_in,
-        inflight: transfer_inflight(reload, pane),
+        inflight: transfer_inflight(reload, Some(path)),
         checking: needs_sync && (inflight_here || !checked),
         archive,
         archive_offer,
@@ -547,7 +547,7 @@ fn worktree_cache(
     CenterPaintCache {
         kind,
         signed_in,
-        inflight: transfer_inflight(reload, pane),
+        inflight: transfer_inflight(reload, Some(path)),
         checking: inflight_here || snap.is_none(),
         archive,
         archive_offer,
@@ -605,22 +605,26 @@ fn about_fetching(reload: &HistoryReload, slug: &str) -> bool {
         .is_some_and(|inflight| inflight.eq_ignore_ascii_case(slug))
 }
 
-fn transfer_inflight(reload: &HistoryReload, pane: &GithubCatalogPane) -> RepoInflight {
-    if reload.create_push_popup.borrow().is_some() {
-        return RepoInflight::Creating;
-    }
-    let pulling = pane.panel.progress.is_visible()
-        && pane.panel.progress.text().as_deref() == Some("Pulling…");
-    if reload.push_inflight.get() && pulling {
-        return RepoInflight::Pulling;
-    }
-    if reload.push_inflight.get() {
-        return RepoInflight::Pushing;
-    }
-    if reload.archive_writing.get() {
-        return RepoInflight::Archiving;
-    }
-    RepoInflight::Idle
+fn transfer_hold(
+    reload: &HistoryReload,
+    target: Option<&super::repo_panel::RepoPanelTarget>,
+) -> bool {
+    let Some(super::repo_panel::RepoPanelTarget::Path(path)) = target else {
+        return false;
+    };
+    matches!(
+        reload.repo_busy.kind(path),
+        Some(
+            super::repo_busy::BusyKind::Pulling
+                | super::repo_busy::BusyKind::Pushing
+                | super::repo_busy::BusyKind::Creating
+        )
+    )
+}
+
+fn transfer_inflight(reload: &HistoryReload, path: Option<&Path>) -> RepoInflight {
+    let kind = path.and_then(|path| reload.repo_busy.kind(path));
+    super::repo_busy::panel_inflight(kind, false)
 }
 
 /// Focus the confirm button after Push arms it.

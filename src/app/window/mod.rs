@@ -20,6 +20,7 @@ mod picker;
 mod picker_size;
 mod preview_host;
 mod publish_dialog;
+mod repo_busy;
 mod repo_card;
 mod repo_facts;
 mod repo_panel;
@@ -41,6 +42,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("library_picker.rs"),
     include_str!("repo_card.rs"),
     include_str!("repo_facts.rs"),
+    include_str!("repo_busy.rs"),
     include_str!("repo_panel.rs"),
     include_str!("center_panel.rs"),
     include_str!("composer.rs"),
@@ -827,7 +829,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_about_inflight: Rc::new(Cell::new(false)),
         github_catalog_about_inflight_slug: Rc::new(RefCell::new(None)),
         github_catalog_update_gen: Rc::new(Cell::new(0)),
-        github_catalog_update_inflight: Rc::new(Cell::new(false)),
         github_catalog_sync_checked: Rc::new(RefCell::new(HashSet::new())),
         github_catalog_sync_gen: Rc::new(Cell::new(0)),
         github_catalog_sync_inflight: Rc::new(RefCell::new(None)),
@@ -858,9 +859,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         unstage_all_action: unstage_all_action.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
-        push_inflight: Rc::new(Cell::new(false)),
         push_pulse: Rc::new(RefCell::new(None)),
-        push_determinate: Rc::new(Cell::new(false)),
+        repo_busy: repo_busy::RepoBusy::default(),
         create_push_popup: Rc::new(RefCell::new(None)),
         close_repository: close_repository.clone(),
         export_repository: export_repository.clone(),

@@ -352,7 +352,6 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_about_inflight: Rc<Cell<bool>>,
     pub(crate) github_catalog_about_inflight_slug: Rc<RefCell<Option<String>>>,
     pub(crate) github_catalog_update_gen: Rc<Cell<u64>>,
-    pub(crate) github_catalog_update_inflight: Rc<Cell<bool>>,
     /// Paths whose one catalog `ls-remote` already finished.
     pub(crate) github_catalog_sync_checked: Rc<RefCell<HashSet<PathBuf>>>,
     /// Bumped when Refresh supersedes an in-flight catalog `ls-remote`.
@@ -391,9 +390,10 @@ pub(crate) struct HistoryReload {
     pub(crate) unstage_all_action: gio::SimpleAction,
     pub(crate) fetch: gio::SimpleAction,
     pub(crate) push: gio::SimpleAction,
-    pub(crate) push_inflight: Rc<Cell<bool>>,
+    /// One pulse while any repository is pulling, pushing, or being created.
     pub(crate) push_pulse: Rc<RefCell<Option<glib::SourceId>>>,
-    pub(crate) push_determinate: Rc<Cell<bool>>,
+    /// Pull, Push, Create & Push, and Archive, keyed by repository path.
+    pub(crate) repo_busy: super::repo_busy::RepoBusy,
     /// Create & Push upload popup. Absent for an ordinary push.
     pub(crate) create_push_popup: Rc<RefCell<Option<CreatePushPopup>>>,
     pub(crate) close_repository: gio::SimpleAction,

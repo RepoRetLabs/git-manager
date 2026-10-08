@@ -342,10 +342,16 @@ pub(crate) const CREATE_BLOCK_ARCHIVE: &str = "An archive is already in progress
 pub(crate) const CREATE_BLOCK_MERGE: &str = "Finish the merge before opening another repository.";
 
 fn create_continue_block(reload: &HistoryReload) -> Option<&'static str> {
-    if reload.push_inflight.get() {
+    if reload.repo_busy.any(&[
+        super::repo_busy::BusyKind::Pulling,
+        super::repo_busy::BusyKind::Pushing,
+    ]) {
         return Some(CREATE_BLOCK_PUSH);
     }
-    if reload.create_push_popup.borrow().is_some() {
+    if reload
+        .repo_busy
+        .any(&[super::repo_busy::BusyKind::Creating])
+    {
         return Some(CREATE_BLOCK_CREATE);
     }
     if reload.archive_writing.get() {
@@ -487,10 +493,7 @@ pub(crate) fn dispatch_repo_panel(
             let Some(path) = path else {
                 return;
             };
-            if reload.push_inflight.get() {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("A push is already in progress."));
+            if super::repo_busy::refuse_if_busy(reload, &path) {
                 return;
             }
             *reload.repo_confirm_path.borrow_mut() = Some(path);

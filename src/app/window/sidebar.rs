@@ -1444,7 +1444,11 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.show_history_tab.set_enabled(visible);
     reload.show_github_account.set_enabled(visible);
     reload.fetch.set_enabled(visible);
-    reload.push.set_enabled(visible);
+    let opened = reload.opened_repo.borrow().clone();
+    let opened_busy = opened
+        .as_ref()
+        .is_some_and(|path| reload.repo_busy.is_busy(path));
+    reload.push.set_enabled(visible && !opened_busy);
     reload.close_repository.set_enabled(visible);
     let pack_target = super::library_picker::repo_action_target(reload).is_some();
     reload

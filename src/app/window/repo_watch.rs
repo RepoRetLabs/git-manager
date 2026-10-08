@@ -307,15 +307,9 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
     }
 }
 
-/// Push `path`. A second push is refused while one is already in flight.
+/// Push `path`. A second action on this repository is refused by name.
 pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
-    if refuse_repo_sync_while_archive(reload) {
-        return;
-    }
-    if reload.push_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A push is already in progress."));
+    if super::repo_busy::refuse_if_busy(reload, path) {
         return;
     }
     if github::github_mode_enter_uses_transport() {
@@ -629,7 +623,7 @@ fn start_github_sync_pull(
     remotes: &[git::RemoteInfo],
     after_merge: bool,
 ) {
-    if refuse_repo_sync_while_archive(reload) {
+    if super::repo_busy::refuse_if_busy(reload, path) {
         return;
     }
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
@@ -657,7 +651,7 @@ fn run_github_sync_pull_ready(
     remotes: &[git::RemoteInfo],
     after_merge: bool,
 ) {
-    if refuse_repo_sync_while_archive(reload) {
+    if super::repo_busy::refuse_if_busy(reload, path) {
         return;
     }
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
@@ -667,12 +661,6 @@ fn run_github_sync_pull_ready(
         && git::merge_in_progress(path).unwrap_or(false)
         && present_github_sync_merge_followup(reload, path)
     {
-        return;
-    }
-    if reload.push_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A push is already in progress."));
         return;
     }
     let Some(name) = git::default_remote_name(remotes).map(str::to_owned) else {
@@ -688,8 +676,24 @@ fn run_github_sync_pull_ready(
         .unwrap_or("");
     let url = url.to_string();
     let path = path.to_path_buf();
+    let guard = match reload
+        .repo_busy
+        .begin(&path, super::repo_busy::BusyKind::Pulling)
+    {
+        Ok(guard) => guard,
+        Err(kind) => {
+            let name = recents::basename_label(&path);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                    &name, kind,
+                )));
+            return;
+        }
+    };
+    let watched = path.clone();
+    begin_push_progress(reload, &path, "Pulling…", false);
     let (tx, rx) = std::sync::mpsc::channel();
-    begin_push_progress(reload, "Pulling…", false);
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
@@ -705,6 +709,7 @@ fn run_github_sync_pull_ready(
         let _ = tx.send((path, result));
     });
     let rx = Rc::new(RefCell::new(rx));
+    let mut guard = Some(guard);
     glib::timeout_add_local(
         std::time::Duration::from_millis(50),
         clone!(
@@ -712,12 +717,14 @@ fn run_github_sync_pull_ready(
             reload,
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
+                    guard.take();
                     apply_github_sync_continue(&reload, &path, result);
                     glib::ControlFlow::Break
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    finish_push_progress(&reload);
+                    guard.take();
+                    finish_push_progress(&reload, &watched, false);
                     glib::ControlFlow::Break
                 }
             }
@@ -730,7 +737,7 @@ fn apply_github_sync_continue(
     path: &Path,
     result: Result<git::ContinuePull, String>,
 ) {
-    finish_push_progress(reload);
+    finish_push_progress(reload, path, false);
     let settled = match result {
         Ok(git::ContinuePull::Current) => true,
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
@@ -982,62 +989,78 @@ pub(crate) fn close_create_push_popup(reload: &HistoryReload) {
     }
 }
 
-fn begin_push_progress(reload: &HistoryReload, text: &str, on_button: bool) {
-    reload.push_inflight.set(true);
-    reload.push_determinate.set(false);
-    reload.push.set_enabled(false);
-    reload.github_home.publish_push.set_sensitive(false);
+fn open_path_is(reload: &HistoryReload, path: &Path) -> bool {
+    let opened = reload.opened_repo.borrow().clone();
+    opened
+        .as_deref()
+        .is_some_and(|open| super::library_picker::catalog_same_path(open, path))
+}
+
+fn shown_panel_path(panel: &super::repo_panel::RepoPanelChrome) -> Option<PathBuf> {
+    let target = panel.target.borrow().clone();
+    match target {
+        Some(super::repo_panel::RepoPanelTarget::Path(path)) => Some(path),
+        _ => None,
+    }
+}
+
+fn transfer_kinds() -> &'static [super::repo_busy::BusyKind] {
+    use super::repo_busy::BusyKind;
+    &[BusyKind::Pulling, BusyKind::Pushing, BusyKind::Creating]
+}
+
+fn path_transfer_pending(reload: &HistoryReload, path: &Path) -> bool {
+    let kind = reload.repo_busy.kind(path);
+    kind.is_some_and(|kind| transfer_kinds().contains(&kind))
+        && !reload.repo_busy.is_determinate(path)
+}
+
+pub(crate) fn begin_push_progress(
+    reload: &HistoryReload,
+    path: &Path,
+    text: &str,
+    on_button: bool,
+) {
+    if open_path_is(reload, path) {
+        reload.push.set_enabled(false);
+        reload.github_home.publish_push.set_sensitive(false);
+    }
     if on_button {
-        paint_push_button_copy(reload, text);
-        for_each_transfer_bar(reload, |bar| {
+        paint_push_button_copy(reload, path, text);
+        for_each_transfer_bar(reload, path, |bar| {
             bar.set_visible(false);
             bar.set_fraction(0.0);
         });
     } else {
-        for_each_transfer_bar(reload, |bar| {
+        for_each_transfer_bar(reload, path, |bar| {
             bar.set_fraction(0.0);
             bar.set_text(Some(text));
             bar.set_visible(true);
             bar.pulse();
         });
     }
-    stop_push_pulse(reload);
-    let pulse = glib::timeout_add_local(
-        std::time::Duration::from_millis(100),
-        clone!(
-            #[strong]
-            reload,
-            move || {
-                if !reload.push_inflight.get() {
-                    return glib::ControlFlow::Break;
-                }
-                if !reload.push_determinate.get() {
-                    for_each_transfer_bar(&reload, |bar| {
-                        if bar.is_visible() {
-                            bar.pulse();
-                        }
-                    });
-                    if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
-                        popup.bar.pulse();
-                    }
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
-    *reload.push_pulse.borrow_mut() = Some(pulse);
+    ensure_push_pulse(reload);
 }
 
 /// Count on the inactive Push button. The separate bar stays hidden.
-fn paint_push_button_copy(reload: &HistoryReload, text: &str) {
-    let button = &reload.github_home.publish_push;
-    button.set_label(text);
-    button.set_sensitive(false);
-    button.remove_css_class("suggested-action");
-    button.update_property(&[gtk::accessible::Property::Label(text)]);
+fn paint_push_button_copy(reload: &HistoryReload, path: &Path, text: &str) {
+    if open_path_is(reload, path) {
+        let button = &reload.github_home.publish_push;
+        button.set_label(text);
+        button.set_sensitive(false);
+        button.remove_css_class("suggested-action");
+        button.update_property(&[gtk::accessible::Property::Label(text)]);
+    }
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
+    let shown = shown_panel_path(&pane.panel);
+    if !shown
+        .as_deref()
+        .is_some_and(|shown| super::library_picker::catalog_same_path(shown, path))
+    {
+        return;
+    }
     if !pane.panel.primary.is_visible() {
         return;
     }
@@ -1049,34 +1072,11 @@ fn paint_push_button_copy(reload: &HistoryReload, text: &str) {
         .update_property(&[gtk::accessible::Property::Label(text)]);
 }
 
-fn restore_catalog_push_button(reload: &HistoryReload) {
-    let showing_count = reload
-        .github_catalog_pane
-        .borrow()
-        .as_ref()
-        .is_some_and(|pane| {
-            let label = pane.panel.primary.label().unwrap_or_default();
-            label.as_str() == "Pushing…" || label.contains(" / ")
-        });
-    if !showing_count {
+fn restore_catalog_push_button(reload: &HistoryReload, path: &Path) {
+    if !super::library_picker::center_shows_path(reload, path) {
         return;
     }
-    let path = reload
-        .github_catalog_selected
-        .borrow()
-        .as_ref()
-        .and_then(|slug| {
-            reload
-                .github_catalog_locals
-                .borrow()
-                .get(&slug.to_ascii_lowercase())
-                .cloned()
-        })
-        .or_else(|| reload.opened_repo.borrow().clone());
-    let Some(path) = path else {
-        return;
-    };
-    refresh_catalog_pull_push_button(reload, &path);
+    refresh_catalog_pull_push_button(reload, path);
 }
 
 fn stop_push_pulse(reload: &HistoryReload) {
@@ -1085,35 +1085,113 @@ fn stop_push_pulse(reload: &HistoryReload) {
     }
 }
 
-fn for_each_transfer_bar(reload: &HistoryReload, mut paint: impl FnMut(&gtk::ProgressBar)) {
-    paint(&reload.github_home.publish_progress);
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        paint(&pane.panel.progress);
-    }
-}
-
-fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
-    paint_push_button_copy(reload, &git::push_progress_button_copy(progress));
-    if progress.total == 0 {
-        paint_create_push_popup(reload, progress);
+pub(crate) fn ensure_push_pulse(reload: &HistoryReload) {
+    if reload.push_pulse.borrow().is_some() {
         return;
     }
-    reload.push_determinate.set(true);
-    paint_create_push_popup(reload, progress);
+    let pulse = glib::timeout_add_local(
+        std::time::Duration::from_millis(100),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if !reload.repo_busy.any(transfer_kinds()) {
+                    // Break removes this source. Drop the id so a later stop does not remove it again.
+                    reload.push_pulse.borrow_mut().take();
+                    return glib::ControlFlow::Break;
+                }
+                pulse_transfer_bars(&reload);
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    *reload.push_pulse.borrow_mut() = Some(pulse);
 }
 
-fn finish_push_progress(reload: &HistoryReload) {
-    stop_push_pulse(reload);
-    close_create_push_popup(reload);
-    reload.push_inflight.set(false);
-    reload.push_determinate.set(false);
-    for_each_transfer_bar(reload, |bar| {
+fn pulse_transfer_bars(reload: &HistoryReload) {
+    let opened = reload.opened_repo.borrow().clone();
+    if let Some(path) = opened.as_deref() {
+        if path_transfer_pending(reload, path) {
+            let bar = &reload.github_home.publish_progress;
+            if bar.is_visible() {
+                bar.pulse();
+            }
+        }
+    }
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        let shown = shown_panel_path(&pane.panel);
+        if let Some(path) = shown.as_deref() {
+            if path_transfer_pending(reload, path) && pane.panel.progress.is_visible() {
+                pane.panel.progress.pulse();
+            }
+        }
+    }
+    if reload.repo_busy.has_indeterminate(transfer_kinds()) {
+        if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
+            popup.bar.pulse();
+        }
+    }
+}
+
+fn for_each_transfer_bar(
+    reload: &HistoryReload,
+    path: &Path,
+    mut paint: impl FnMut(&gtk::ProgressBar),
+) {
+    if open_path_is(reload, path) {
+        paint(&reload.github_home.publish_progress);
+    }
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        let shown = shown_panel_path(&pane.panel);
+        if shown
+            .as_deref()
+            .is_some_and(|shown| super::library_picker::catalog_same_path(shown, path))
+        {
+            paint(&pane.panel.progress);
+        }
+    }
+}
+
+fn apply_push_progress(
+    reload: &HistoryReload,
+    path: &Path,
+    progress: git::PushProgress,
+    popup: bool,
+) {
+    paint_push_button_copy(reload, path, &git::push_progress_button_copy(progress));
+    if progress.total == 0 {
+        if popup {
+            paint_create_push_popup(reload, progress);
+        }
+        return;
+    }
+    reload.repo_busy.mark_determinate(path);
+    if popup {
+        paint_create_push_popup(reload, progress);
+    }
+}
+
+pub(crate) fn finish_push_progress(reload: &HistoryReload, path: &Path, popup: bool) {
+    for_each_transfer_bar(reload, path, |bar| {
         bar.set_visible(false);
         bar.set_fraction(0.0);
+        bar.set_text(None);
     });
-    reload.push.set_enabled(true);
-    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
-    restore_catalog_push_button(reload);
+    if open_path_is(reload, path) && !reload.repo_busy.is_busy(path) {
+        reload.push.set_enabled(true);
+    }
+    if open_path_is(reload, path) {
+        let status = reload.changes.last.borrow().clone();
+        sync_github_publish_bar(reload, status.as_ref());
+    }
+    if !reload.repo_busy.any(transfer_kinds()) {
+        stop_push_pulse(reload);
+    }
+    if popup {
+        close_create_push_popup(reload);
+    }
+    restore_catalog_push_button(reload, path);
+    super::archive_auto::note_archive_hold_cleared(reload);
 }
 
 pub(crate) fn execute_push(
@@ -1123,10 +1201,7 @@ pub(crate) fn execute_push(
     remote_name: &str,
     popup: bool,
 ) {
-    if reload.push_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A push is already in progress."));
+    if super::repo_busy::refuse_if_busy(reload, path) {
         return;
     }
     let url_for_auth = remotes
@@ -1142,24 +1217,49 @@ pub(crate) fn execute_push(
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         );
+        super::center_panel::paint_center_selection(reload);
         return;
     }
+    let guard = match reload
+        .repo_busy
+        .begin(path, super::repo_busy::BusyKind::Pushing)
+    {
+        Ok(guard) => guard,
+        Err(kind) => {
+            let name = recents::basename_label(path);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                    &name, kind,
+                )));
+            if popup {
+                close_create_push_popup(reload);
+            }
+            super::center_panel::paint_center_selection(reload);
+            return;
+        }
+    };
     if popup && reload.create_push_popup.borrow().is_none() {
         present_create_push_popup(reload);
     }
     if popup {
         set_create_push_step(reload, "Pushing…");
     }
-    let cancel = reload
-        .create_push_popup
-        .borrow()
-        .as_ref()
-        .map(|popup| std::sync::Arc::clone(&popup.cancel));
+    let cancel = if popup {
+        let popup = reload.create_push_popup.borrow();
+        popup
+            .as_ref()
+            .map(|popup| std::sync::Arc::clone(&popup.cancel))
+    } else {
+        None
+    };
+    let cancel_flag = cancel.clone();
     let worker_url = url_for_auth.clone();
     let path = path.to_path_buf();
+    let watched = path.clone();
     let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    begin_push_progress(reload, "Pushing…", true);
+    begin_push_progress(reload, &path, "Pushing…", true);
     std::thread::spawn(move || {
         let result = run_with_github_https_auth(
             &worker_url,
@@ -1180,6 +1280,7 @@ pub(crate) fn execute_push(
     });
     let progress_rx = Rc::new(RefCell::new(progress_rx));
     let done_rx = Rc::new(RefCell::new(done_rx));
+    let mut guard = Some(guard);
     glib::timeout_add_local(
         std::time::Duration::from_millis(50),
         clone!(
@@ -1189,21 +1290,18 @@ pub(crate) fn execute_push(
             url_for_auth,
             move || {
                 while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
-                    apply_push_progress(&reload, progress);
+                    apply_push_progress(&reload, &watched, progress, popup);
                 }
                 match done_rx.borrow_mut().try_recv() {
                     Ok((path, result)) => {
                         while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
-                            apply_push_progress(&reload, progress);
+                            apply_push_progress(&reload, &path, progress, popup);
                         }
-                        let user_cancelled = reload
-                            .create_push_popup
-                            .borrow()
+                        let user_cancelled = cancel_flag
                             .as_ref()
-                            .is_some_and(|popup| {
-                                popup.cancel.load(std::sync::atomic::Ordering::SeqCst)
-                            });
-                        finish_push_progress(&reload);
+                            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst));
+                        guard.take();
+                        finish_push_progress(&reload, &path, popup);
                         match result {
                             Ok((remote, dst)) if !user_cancelled => {
                                 reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -1211,9 +1309,7 @@ pub(crate) fn execute_push(
                                 )));
                                 super::archive_auto::schedule_push_archive(&reload, &path);
                                 settle_sync_facts(&reload, &path);
-                                let open_here =
-                                    reload.opened_repo.borrow().as_deref() == Some(path.as_path());
-                                if open_here {
+                                if open_path_is(&reload, &path) {
                                     reload_history_scope(&path, &reload);
                                     let status = reload.changes.last.borrow().clone();
                                     sync_github_publish_bar(&reload, status.as_ref());
@@ -1241,7 +1337,8 @@ pub(crate) fn execute_push(
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        finish_push_progress(&reload);
+                        guard.take();
+                        finish_push_progress(&reload, &watched, popup);
                         glib::ControlFlow::Break
                     }
                 }

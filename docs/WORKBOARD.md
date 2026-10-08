@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.335.0"
+version: "1.336.0"
 status: current
 audience:
   - ai-agents
@@ -56,9 +56,11 @@ None.
 | P11 | Create & Push stays off a repository that already has a remote | `done` | `e2b8d67` | Closed rows read local remotes; the create path refuses one |
 | P12 | Pull and Push on a closed repository use that repository | `done` | `e8ce432` | The card refreshes from that repository's own status |
 | P13 | Resolve, Stage, and Create & Push open a closed repository first | `done` | `cfc55ac` | The click finishes after an unsaved-edits prompt |
+| P14 | Busy state is tracked per repository | `done` | `—` | One repository's pull, push, create, or archive no longer marks or blocks the others |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-08 **P14.** Busy state is tracked per repository. Status `done`. Commit `—`.
 - 2026-10-08 **P13.** Resolve, Stage, and Create & Push on a closed repository open it first and finish. Status `done`. Commit `cfc55ac`.
 - 2026-10-08 **P12.** Pull and Push on a closed repository use that repository's own status, and the card refreshes. Status `done`. Commit `e8ce432`.
 - 2026-10-08 **P11.** Create & Push stays off a closed local repository that already has a remote. Status `done`. Commit `e2b8d67`.
@@ -73,7 +75,6 @@ None.
 - 2026-10-07 **P0a shipped.** Archive-icon click no longer aborts. `c33e10d`. P0a → `done`.
 - 2026-10-07 Registered **repository-panel-unify-v1**. P0a started (archive-icon crash).
 - 2026-10-07 Smoke: the kind-row archive icon follows the selected Local row, dims once, and keeps a known face while re-checking. Primary stays none.
-- 2026-10-07 Smoke: Center preview matches the repository panel (`69a25f9`). Archive state is a kind-row icon; the primary Archive button stays (`23cab42`). Primary stays none.
 
 
 

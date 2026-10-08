@@ -981,16 +981,13 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
 /// GitHub tab **Push** (`win.push`, Ctrl+Shift+P).
 /// The click runs the shared panel action for the open repository, including **Confirm Push** on this page.
 pub(crate) fn github_tab_push(reload: &HistoryReload) {
-    if reload.push_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A push is already in progress."));
-        return;
-    }
     let opened = reload.opened_repo.borrow().clone();
     let Some(path) = opened else {
         return;
     };
+    if super::repo_busy::refuse_if_busy(reload, &path) {
+        return;
+    }
     let status = reload.changes.last.borrow();
     let head = status
         .as_ref()
@@ -1694,7 +1691,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_about_edit_key.borrow_mut().take();
             let gen = reload.github_catalog_update_gen.get().saturating_add(1);
             reload.github_catalog_update_gen.set(gen);
-            reload.github_catalog_update_inflight.set(false);
             *reload.github_catalog_primary.borrow_mut() = github::GithubCatalogPrimary::None;
             reload
                 .github_catalog_about_inflight_slug
@@ -2264,6 +2260,21 @@ fn clear_catalog_list(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
     }
+}
+
+/// The Center card is showing `path` (an unlinked row, or the selected clone).
+#[must_use]
+pub(crate) fn center_shows_path(reload: &HistoryReload, path: &Path) -> bool {
+    if let Some(shown) = catalog_unlinked_preview_path(reload) {
+        return catalog_same_path(&shown, path);
+    }
+    let slug = reload.github_catalog_selected.borrow().clone();
+    let Some(slug) = slug.filter(|slug| !slug.trim().is_empty()) else {
+        return false;
+    };
+    let key = slug.to_ascii_lowercase();
+    let local = reload.github_catalog_locals.borrow().get(&key).cloned();
+    local.is_some_and(|local| catalog_same_path(&local, path))
 }
 
 pub(crate) fn catalog_same_path(left: &Path, right: &Path) -> bool {
@@ -3422,13 +3433,13 @@ fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
 }
 
 pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
-    if refuse_repo_sync_while_archive(reload) {
-        return;
-    }
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
     };
+    if super::repo_busy::refuse_if_busy(reload, &path) {
+        return;
+    }
     let slug = slug.to_string();
     with_worktree_git_identity(
         reload,
@@ -3445,13 +3456,13 @@ pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
 }
 
 fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
-    if refuse_repo_sync_while_archive(reload) {
-        return;
-    }
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
     };
+    if super::repo_busy::refuse_if_busy(reload, &path) {
+        return;
+    }
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {
@@ -3478,13 +3489,23 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
     let url = url.to_string();
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        pane.panel.primary.set_sensitive(false);
-        pane.panel.progress.set_text(Some("Pulling…"));
-        pane.panel.progress.set_fraction(0.0);
-        pane.panel.progress.set_visible(true);
-        pane.panel.progress.pulse();
-    }
+    let guard = match reload
+        .repo_busy
+        .begin(&path, super::repo_busy::BusyKind::Pulling)
+    {
+        Ok(guard) => guard,
+        Err(kind) => {
+            let name = recents::basename_label(&path);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                    &name, kind,
+                )));
+            return;
+        }
+    };
+    let watched = path.clone();
+    super::repo_watch::begin_push_progress(reload, &path, "Pulling…", false);
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
     reload.github_catalog_update_gen.set(gen);
     let fetch_slug = slug.to_string();
@@ -3498,6 +3519,7 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
+    let mut guard = Some(guard);
     glib::timeout_add_local(
         Duration::from_millis(50),
         clone!(
@@ -3505,21 +3527,28 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
             reload,
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
+                    guard.take();
+                    super::repo_watch::finish_push_progress(&reload, &path, false);
                     apply_github_catalog_pull(&reload, gen, &fetch_slug, &path, result);
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => {
-                    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-                        if pane.panel.progress.is_visible() && !reload.push_inflight.get() {
-                            pane.panel.progress.pulse();
+                    if center_shows_path(&reload, &watched)
+                        && !reload.repo_busy.is_determinate(&watched)
+                    {
+                        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                            if pane.panel.progress.is_visible() {
+                                pane.panel.progress.pulse();
+                            }
                         }
                     }
                     glib::ControlFlow::Continue
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    let key = fetch_slug.to_ascii_lowercase();
-                    if let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() {
-                        paint_catalog_pull_push_if_open(&reload, &path);
+                    guard.take();
+                    super::repo_watch::finish_push_progress(&reload, &watched, false);
+                    if center_shows_path(&reload, &watched) {
+                        paint_catalog_pull_push_if_open(&reload, &watched);
                     }
                     glib::ControlFlow::Break
                 }
@@ -3535,7 +3564,7 @@ fn apply_github_catalog_pull(
     path: &Path,
     result: Result<git::PullResult, String>,
 ) {
-    if reload.github_catalog_pane.borrow().is_some() && !reload.push_inflight.get() {
+    if center_shows_path(reload, path) {
         super::center_panel::paint_center_selection(reload);
     }
     if gen != reload.github_catalog_update_gen.get() {
@@ -4209,6 +4238,9 @@ pub(crate) fn present_archive_for_path(
     workdir: PathBuf,
     close_after: bool,
 ) {
+    if super::repo_busy::refuse_if_busy(reload, &workdir) {
+        return;
+    }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload
             .overlay
@@ -4296,6 +4328,18 @@ fn spawn_archive(
     }
     reload.export_busy.set(true);
     reload.archive_writing.set(true);
+    let guard = match reload
+        .repo_busy
+        .begin(&workdir, super::repo_busy::BusyKind::Archiving)
+    {
+        Ok(guard) => guard,
+        Err(_) => {
+            reload.export_busy.set(false);
+            reload.archive_writing.set(false);
+            sync_repo_chrome(reload);
+            return;
+        }
+    };
     sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -4312,9 +4356,11 @@ fn spawn_archive(
     });
     let rx = std::rc::Rc::new(std::cell::RefCell::new(rx));
     let reload = reload.clone();
+    let mut guard = Some(guard);
     glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
         match rx.borrow_mut().try_recv() {
             Ok((Ok(zip), workdir, notice)) => {
+                guard.take();
                 if let Some(notice) = notice {
                     reload.overlay.add_toast(adw::Toast::new(&notice));
                 }
@@ -4378,6 +4424,7 @@ fn spawn_archive(
                 glib::ControlFlow::Break
             }
             Ok((Err(err), _, _)) => {
+                guard.take();
                 release_archive_hold(
                     &reload,
                     crate::library::archive_write::ArchiveHoldEnd::Error,
@@ -4389,6 +4436,7 @@ fn spawn_archive(
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                guard.take();
                 release_archive_hold(
                     &reload,
                     crate::library::archive_write::ArchiveHoldEnd::Error,

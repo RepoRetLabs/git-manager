@@ -44,7 +44,8 @@ pub(crate) fn note_archive_activity(reload: &HistoryReload) {
         if reload_timer.archive_quit.load(Ordering::SeqCst) {
             return glib::ControlFlow::Break;
         }
-        if archive_write::auto_when_busy(reload_timer.export_busy.get())
+        let path_busy = reload_timer.repo_busy.is_busy(&repo);
+        if archive_write::auto_when_busy(reload_timer.export_busy.get() || path_busy)
             == archive_write::BusyAuto::Rearm
         {
             reload_timer.archive_idle_held.set(true);
@@ -154,7 +155,9 @@ fn fire_due_pushes(reload: &HistoryReload) {
         .collect();
     let mut held = false;
     for path in ready {
-        if archive_write::auto_when_busy(reload.export_busy.get()) == archive_write::BusyAuto::Rearm
+        let path_busy = reload.repo_busy.is_busy(&path);
+        if archive_write::auto_when_busy(reload.export_busy.get() || path_busy)
+            == archive_write::BusyAuto::Rearm
         {
             let _ = archive_write::rearm_push_due(
                 &mut reload.archive_push_due.borrow_mut(),
@@ -188,6 +191,18 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
     }
     reload.export_busy.set(true);
     reload.archive_writing.set(true);
+    let guard = match reload
+        .repo_busy
+        .begin(&workdir, super::repo_busy::BusyKind::Archiving)
+    {
+        Ok(guard) => guard,
+        Err(_) => {
+            reload.export_busy.set(false);
+            reload.archive_writing.set(false);
+            super::sidebar::sync_repo_chrome(reload);
+            return;
+        }
+    };
     super::sidebar::sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
     let quit = std::sync::Arc::clone(&reload.archive_quit);
@@ -197,9 +212,11 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
     });
     let rx = Rc::new(std::cell::RefCell::new(rx));
     let reload = reload.clone();
+    let mut guard = Some(guard);
     glib::timeout_add_local(Duration::from_millis(50), move || {
         match rx.borrow_mut().try_recv() {
             Ok(Ok(wrote)) => {
+                guard.take();
                 reload.export_busy.set(false);
                 reload.archive_writing.set(false);
                 if wrote {
@@ -210,6 +227,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                 glib::ControlFlow::Break
             }
             Ok(Err(err)) => {
+                guard.take();
                 reload.export_busy.set(false);
                 reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
@@ -222,6 +240,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                guard.take();
                 reload.export_busy.set(false);
                 reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);

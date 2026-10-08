@@ -2962,8 +2962,24 @@ fn launch_github_create_and_push(
     access_token: String,
     client_id: String,
 ) {
+    let guard = match reload
+        .repo_busy
+        .begin(&path, super::repo_busy::BusyKind::Creating)
+    {
+        Ok(guard) => guard,
+        Err(kind) => {
+            let name = crate::recents::basename_label(&path);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                    &name, kind,
+                )));
+            return;
+        }
+    };
     present_create_push_popup(reload);
     set_create_push_step(reload, "Checking repository name…");
+    super::repo_watch::ensure_push_pulse(reload);
     super::center_panel::paint_center_selection(reload);
     let cancel = reload
         .create_push_popup
@@ -3038,6 +3054,7 @@ fn launch_github_create_and_push(
     });
     let step_rx = RefCell::new(step_rx);
     let done_rx = RefCell::new(done_rx);
+    let mut guard = Some(guard);
     glib::timeout_add_local(
         Duration::from_millis(50),
         clone!(
@@ -3053,9 +3070,16 @@ fn launch_github_create_and_push(
                 while let Ok(step) = step_rx.borrow_mut().try_recv() {
                     set_create_push_step(&reload, step);
                 }
-                if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
-                    if !reload.push_determinate.get() {
+                if !reload.repo_busy.is_determinate(&path) {
+                    if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
                         popup.bar.pulse();
+                    }
+                    if super::library_picker::center_shows_path(&reload, &path) {
+                        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                            if pane.panel.progress.is_visible() {
+                                pane.panel.progress.pulse();
+                            }
+                        }
                     }
                 }
                 match done_rx.borrow_mut().try_recv() {
@@ -3068,6 +3092,7 @@ fn launch_github_create_and_push(
                                 .is_some_and(|popup| {
                                     popup.cancel.load(std::sync::atomic::Ordering::SeqCst)
                                 });
+                        guard.take();
                         apply_github_create_job(
                             &reload,
                             &path,
@@ -3083,11 +3108,13 @@ fn launch_github_create_and_push(
                     }
                     Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                     Err(mpsc::TryRecvError::Disconnected) => {
+                        guard.take();
                         close_create_push_popup(&reload);
                         reenable_catalog_create_push(&reload);
                         reload.overlay.add_toast(adw::Toast::new(
                             "The connection was lost. The repository was not created.",
                         ));
+                        super::archive_auto::note_archive_hold_cleared(&reload);
                         glib::ControlFlow::Break
                     }
                 }
@@ -3117,6 +3144,9 @@ fn apply_github_create_job(
             )));
         } else {
             reload.overlay.add_toast(adw::Toast::new("Cancelled."));
+        }
+        if !reload.repo_busy.is_busy(path) {
+            super::archive_auto::note_archive_hold_cleared(reload);
         }
         return;
     }
@@ -3175,6 +3205,9 @@ fn apply_github_create_job(
             reenable_catalog_create_push(reload);
             reload.overlay.add_toast(adw::Toast::new(&text));
         }
+    }
+    if !reload.repo_busy.is_busy(path) {
+        super::archive_auto::note_archive_hold_cleared(reload);
     }
 }
 

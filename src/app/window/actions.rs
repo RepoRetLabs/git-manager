@@ -215,6 +215,9 @@ pub(crate) fn present_export_repository(reload: &HistoryReload) {
 ///
 /// Repository Center row Export (B3) calls this with a worktree or a closed `.zip`.
 pub(crate) fn present_export_for_path(reload: &HistoryReload, path: &Path) {
+    if super::repo_busy::refuse_if_busy(reload, path) {
+        return;
+    }
     if reload.export_busy.get() {
         return;
     }
@@ -276,6 +279,27 @@ fn spawn_export(
     ask_gate: bool,
 ) {
     reload.export_busy.set(true);
+    let source_path = match &source {
+        ExportSource::Worktree(path) | ExportSource::ClosedArchive(path) => path.clone(),
+    };
+    let guard = match reload
+        .repo_busy
+        .begin(&source_path, super::repo_busy::BusyKind::Archiving)
+    {
+        Ok(guard) => guard,
+        Err(kind) => {
+            reload.export_busy.set(false);
+            sync_repo_chrome(reload);
+            let name = crate::recents::basename_label(&source_path);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                    &name, kind,
+                )));
+            return;
+        }
+    };
+    let hold = Rc::new(RefCell::new(Some(guard)));
     sync_repo_chrome(reload);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -284,13 +308,16 @@ fn spawn_export(
     });
     let rx = Rc::new(RefCell::new(rx));
     let reload = reload.clone();
+    let hold = Rc::clone(&hold);
     glib::timeout_add_local(Duration::from_millis(50), move || {
         match rx.borrow_mut().try_recv() {
             Ok((result, dest, source)) => {
                 match result {
-                    Ok(staged) => finish_export_stage(&reload, staged, source, dest, ask_gate),
+                    Ok(staged) => {
+                        finish_export_stage(&reload, staged, source, dest, ask_gate, &hold);
+                    }
                     Err(err) => {
-                        end_export(&reload);
+                        end_export(&reload, &hold);
                         reload
                             .overlay
                             .add_toast(adw::Toast::new(&pack::export_failure_text(&err)));
@@ -300,7 +327,7 @@ fn spawn_export(
             }
             Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(mpsc::TryRecvError::Disconnected) => {
-                end_export(&reload);
+                end_export(&reload, &hold);
                 reload.overlay.add_toast(adw::Toast::new("Export failed."));
                 glib::ControlFlow::Break
             }
@@ -314,12 +341,13 @@ fn finish_export_stage(
     source: ExportSource,
     dest: PathBuf,
     ask_gate: bool,
+    hold: &Rc<RefCell<Option<super::repo_busy::BusyGuard>>>,
 ) {
     if ask_gate && pack::zip_exceeds_size_gate(staged.bytes()) {
-        present_size_gate(reload, staged, source, dest);
+        present_size_gate(reload, staged, source, dest, hold);
         return;
     }
-    publish_staged(reload, staged, &dest);
+    publish_staged(reload, staged, &dest, hold);
 }
 
 fn present_size_gate(
@@ -327,10 +355,11 @@ fn present_size_gate(
     staged: pack::StagedPack,
     source: ExportSource,
     dest: PathBuf,
+    hold: &Rc<RefCell<Option<super::repo_busy::BusyGuard>>>,
 ) {
     let Some(window) = overlay_window(&reload.overlay) else {
         staged.discard();
-        end_export(reload);
+        end_export(reload, hold);
         reload
             .overlay
             .add_toast(adw::Toast::new("Export cancelled."));
@@ -347,21 +376,25 @@ fn present_size_gate(
     dialog.set_close_response("cancel");
     let slot = Rc::new(RefCell::new(Some(staged)));
     let reload = reload.clone();
+    let hold = Rc::clone(hold);
     dialog.connect_response(None, move |_, response| {
         let Some(staged) = slot.borrow_mut().take() else {
             return;
         };
         match pack::finish_for_gate(staged.bytes(), pack::size_gate_choice(response)) {
-            OversizeFinish::Publish => publish_staged(&reload, staged, &dest),
+            OversizeFinish::Publish => publish_staged(&reload, staged, &dest, &hold),
             OversizeFinish::Discard => {
                 staged.discard();
-                end_export(&reload);
+                end_export(&reload, &hold);
                 reload
                     .overlay
                     .add_toast(adw::Toast::new("Export cancelled."));
             }
             OversizeFinish::RepackWithoutGit => {
                 staged.discard();
+                if let Some(guard) = hold.borrow_mut().take() {
+                    guard.end();
+                }
                 spawn_export(
                     &reload,
                     source.clone(),
@@ -375,7 +408,12 @@ fn present_size_gate(
     dialog.present(Some(&window));
 }
 
-fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path) {
+fn publish_staged(
+    reload: &HistoryReload,
+    staged: pack::StagedPack,
+    dest: &Path,
+    hold: &Rc<RefCell<Option<super::repo_busy::BusyGuard>>>,
+) {
     let skipped = staged.skipped_links().to_vec();
     let toast = pack::export_success_toast(dest, skipped.len());
     match staged.publish() {
@@ -387,10 +425,13 @@ fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path)
             .overlay
             .add_toast(adw::Toast::new(&pack::export_failure_text(&err))),
     }
-    end_export(reload);
+    end_export(reload, hold);
 }
 
-fn end_export(reload: &HistoryReload) {
+fn end_export(reload: &HistoryReload, hold: &Rc<RefCell<Option<super::repo_busy::BusyGuard>>>) {
+    if let Some(guard) = hold.borrow_mut().take() {
+        guard.end();
+    }
     reload.export_busy.set(false);
     sync_repo_chrome(reload);
     super::archive_auto::note_archive_hold_cleared(reload);
