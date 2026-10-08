@@ -2896,7 +2896,7 @@ fn assert_no_horizontal_bar(scroll: &gtk::ScrolledWindow) {
 
 #[test]
 fn repo_card_slot_heights_stay_under_the_center_column() {
-    let slots = super::repo_card::repo_card_slot_heights();
+    let slots = super::repo_card::REPO_CARD_SLOT_HEIGHTS;
     let sum: i32 = slots.iter().sum();
     assert_eq!(
         sum,

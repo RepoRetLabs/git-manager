@@ -41,18 +41,25 @@ pub(crate) const REPO_CARD_FOOTER_PX: i32 = 34;
 pub(crate) const REPO_CARD_ROW_GAP_PX: i32 = 8;
 
 /// Logo, title, kind, About header, About frame, action pair, footer.
-#[must_use]
-pub(crate) fn repo_card_slot_heights() -> [i32; 7] {
-    [
-        REPO_CARD_LOGO_PX,
-        REPO_CARD_TITLE_PX,
-        REPO_CARD_KIND_PX,
-        REPO_CARD_ABOUT_HEADER_PX,
-        REPO_CARD_ABOUT_HEIGHT,
-        REPO_CARD_ACTIONS_PAIR_PX,
-        REPO_CARD_FOOTER_PX,
-    ]
-}
+pub(crate) const REPO_CARD_SLOT_HEIGHTS: [i32; 7] = [
+    REPO_CARD_LOGO_PX,
+    REPO_CARD_TITLE_PX,
+    REPO_CARD_KIND_PX,
+    REPO_CARD_ABOUT_HEADER_PX,
+    REPO_CARD_ABOUT_HEIGHT,
+    REPO_CARD_ACTIONS_PAIR_PX,
+    REPO_CARD_FOOTER_PX,
+];
+
+const _: () = {
+    let mut sum = 0;
+    let mut index = 0;
+    while index < REPO_CARD_SLOT_HEIGHTS.len() {
+        sum += REPO_CARD_SLOT_HEIGHTS[index];
+        index += 1;
+    }
+    assert!(sum <= 442 - 24 - 16);
+};
 
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 72);
