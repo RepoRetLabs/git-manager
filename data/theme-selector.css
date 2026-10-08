@@ -222,10 +222,6 @@ button.repo-icon-overflow {
   min-height: 0;
 }
 
-label.change-github-missing-repo {
-  min-width: 0;
-}
-
 box.change-github-create-extra,
 list.change-github-create-fields,
 entryrow.change-github-create-field {

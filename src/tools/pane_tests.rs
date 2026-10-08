@@ -1574,16 +1574,17 @@ fn github_tab_stash_is_confirmed() {
     assert!(!WINDOW.contains("github_account_mark"));
     assert!(!WINDOW.contains("fn paint_github_mark_unpublished"));
     assert!(!WINDOW.contains("account_logo.add_css_class(\"unpublished\")"));
-    assert!(WINDOW.contains("github_account_create_hint"));
-    assert!(WINDOW.contains("account_actions.append(&missing_repo)"));
+    assert!(WINDOW.contains("fn build_repo_panel_chrome"));
+    assert!(!WINDOW.contains("account_actions.append(&missing_repo)"));
     assert!(WINDOW.contains("fn build_repo_card"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(!CSS.contains("image.change-github-mark"));
     assert!(CSS.contains("image.change-github-account-logo"));
     assert!(!CSS.contains("image.change-github-account-logo.unpublished"));
-    assert!(CSS.contains("label.change-github-missing-repo"));
+    assert!(!CSS.contains("label.change-github-missing-repo"));
     assert!(WINDOW.contains("set_valign(gtk::Align::Start)"));
-    assert!(WINDOW.contains("Open from GitHub"));
+    assert!(WINDOW.contains("Open on GitHub"));
+    assert!(WINDOW.contains("Open Folder"));
     let card_src = include_str!("../app/window/repo_card.rs");
     let title_at = card_src.find("root.append(&title)").expect("title");
     let kind_at = card_src.find("root.append(&kind_row)").expect("kind row");
@@ -1607,18 +1608,19 @@ fn github_tab_stash_is_confirmed() {
     assert!(!card_src.contains("title(\"Name\")"));
     assert!(!card_src.contains("title(\"Owner\")"));
     assert!(!card_src.contains("title(\"Private\")"));
-    assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
-    let push_at = WINDOW
-        .find("account_actions.append(&publish_row)")
-        .expect("push row");
-    let open_at = WINDOW
-        .find("account_actions.append(&open_from_github)")
-        .expect("open from github");
+    assert!(WINDOW.contains("fn mount_repo_panel"));
+    let mount = WINDOW.find("fn mount_repo_panel").expect("mount");
+    let mount_body = &WINDOW[mount..mount + 500];
+    let row_at = mount_body
+        .find("actions.append(&panel.row)")
+        .expect("primary row");
+    let footer_at = mount_body
+        .find("actions.append(&panel.footer)")
+        .expect("footer");
     assert!(
-        push_at < open_at,
-        "Open from GitHub sits under the Push button"
+        row_at < footer_at,
+        "the footer sits under the primary button"
     );
-    assert!(WINDOW.contains("open_from_github"));
     assert!(WINDOW.contains("label(\"About\")"));
     assert!(WINDOW.contains("document-edit-symbolic"));
     assert!(WINDOW.contains("document-save-symbolic"));
@@ -1648,33 +1650,19 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("github_tab_push(&reload)"));
     let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
-    let tab_push_body = &WINDOW[tab_push..tab_push + 2400];
-    let open_catalog = tab_push_body
-        .find("present_github_catalog(reload)")
-        .expect("open catalog");
-    let pull_in_place = tab_push_body
-        .find("GithubSyncNeed::Pull")
-        .expect("account pull");
+    let tab_push_end = WINDOW[tab_push..]
+        .find("\nfn arm_catalog_push_confirm")
+        .expect("arm follows tab push");
+    let tab_push_body = &WINDOW[tab_push..tab_push + tab_push_end];
     assert!(
-        pull_in_place < open_catalog,
-        "Pull from Repository Management returns before GitHub Center opens"
+        tab_push_body.contains("dispatch_repo_panel"),
+        "Repository Management Push runs on the shared panel"
     );
-    let dirty_in_place = tab_push_body
-        .find("GithubSyncNeed::PullDirty")
-        .expect("dirty pull");
     assert!(
-        dirty_in_place < open_catalog,
-        "Cannot pull stays on this page and does not open GitHub Center"
+        !tab_push_body.contains("present_github_catalog"),
+        "a push confirms in place and does not open Repository Center"
     );
-    assert!(tab_push_body.contains("run_github_sync_pull"));
-    let run_sync = tab_push_body
-        .find("activate_github_catalog_pull_push")
-        .expect("pull or push");
-    assert!(
-        open_catalog < run_sync,
-        "GitHub tab Push opens GitHub repositories before Pull / Push"
-    );
-    assert!(tab_push_body.contains("github_home_repo"));
+    assert!(tab_push_body.contains("repo_panel_view"));
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_about_tab_frame_px"));
     assert!(WINDOW.contains("GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2"));
@@ -1707,7 +1695,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("max_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));
-    assert!(WINDOW.contains("NaturalWrapMode::Word"));
+    assert!(WINDOW.contains("repo_panel_view"));
     assert!(WINDOW.contains("account_scroll"));
     assert!(!WINDOW.contains("about_box.set_width_request(280)"));
     assert!(WINDOW.contains("github_cover_stack"));
@@ -1757,11 +1745,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("image.change-github-account-logo"));
     assert!(CSS.contains("color: @accent_color"));
     assert!(WINDOW.contains("change-github-push"));
-    let push_btn = WINDOW.find(".label(\"Push\")").expect("account Push");
-    let push_body = &WINDOW[push_btn..push_btn + 450];
+    let push_btn = WINDOW
+        .find("fn action_button")
+        .expect("shared panel button");
+    let push_body = &WINDOW[push_btn..push_btn + 500];
     assert!(
         push_body.contains("library-github-pull-push"),
-        "GitHub tab Push must use the GitHub repositories button style"
+        "the shared primary uses the catalog button style"
     );
     assert!(!push_body.contains("\"pill\""));
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
@@ -1787,17 +1777,17 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_account_refresh_visible"));
     assert!(WINDOW.contains("GITHUB_CATALOG_REFRESH_ICON"));
     assert!(!WINDOW.contains("publish_bar.append(&publish_push)"));
-    assert!(WINDOW.contains("publish_face.set_child(Some(&publish_push))"));
-    assert!(WINDOW.contains("publish_face.add_overlay(&check_spin)"));
-    assert!(WINDOW.contains("publish_row.append(&publish_face)"));
+    assert!(WINDOW.contains("face.set_child(Some(&primary))"));
+    assert!(WINDOW.contains("face.add_overlay(&check_spin)"));
+    assert!(WINDOW.contains("row.append(&face)"));
     assert!(WINDOW.contains(".hexpand(true)"));
     assert!(CSS.contains("button.change-github-push"));
-    assert!(WINDOW.contains("account_actions.append(&publish_row)"));
+    assert!(WINDOW.contains("actions.append(&panel.row)"));
     assert!(!WINDOW.contains("account_actions.append(&publish_pull)"));
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
     assert!(WINDOW.contains("github_publish_push_visible"));
     assert!(WINDOW.contains("github_sync_plan"));
-    assert!(WINDOW.contains("github_sync_primary_label"));
+    assert!(WINDOW.contains("repo_panel_view"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
     assert!(WINDOW.contains("GITHUB_CATALOG_PULL"));
     assert!(WINDOW.contains("All commits Pushed"));

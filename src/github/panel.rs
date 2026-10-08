@@ -1,0 +1,593 @@
+//! One repository panel. Facts in, the same buttons out.
+//!
+//! Repository Management and Repository Center both call [`repo_panel_view`].
+//! There is no panel argument. A difference on screen is a difference in facts.
+
+use super::{
+    AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
+    GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CONFIRM_PUSH,
+    GITHUB_CATALOG_CREATE_PUSH, GITHUB_CATALOG_OPEN, GITHUB_CATALOG_PULL_RESOLVE,
+};
+use crate::git::UNPUBLISHED_AHEAD_CAP;
+use crate::pack::manifest::ArchiveFreshness;
+
+/// What the primary, the slots, or the footer will run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RepoPanelAction {
+    None,
+    Pull,
+    /// First click arms confirm. The button then reads **Confirm Push**.
+    Push,
+    ConfirmPush,
+    CreateAndPush,
+    /// Cannot pull. Stage, then commit.
+    StageDirty,
+    ResolveConflicts,
+    Archive,
+    UpdateArchive,
+    SignIn,
+    Open,
+    Clone,
+    CloneAndArchive,
+    OpenOnGitHub,
+    OpenFolder,
+    /// Create would apply, but HEAD is unborn or detached.
+    RefuseUnborn,
+}
+
+/// Why the primary is busy. Idle means the sync label can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RepoInflight {
+    Idle,
+    Checking,
+    Pulling,
+    Pushing,
+    Creating,
+    Archiving,
+}
+
+/// Repository facts. No window and no panel name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoPanelFacts {
+    pub has_worktree: bool,
+    /// The repository on screen is the one open in the main window.
+    pub is_open: bool,
+    pub offer: RepositoryRemoteOffer,
+    /// A github.com remote, or a cloud row for that repository.
+    pub linked: bool,
+    /// Listed on GitHub and not on this computer.
+    pub cloud_only: bool,
+    pub head_born: bool,
+    /// `None` while ahead and behind are not known yet.
+    pub sync: Option<GithubSyncNeed>,
+    pub ahead: usize,
+    pub behind: usize,
+    pub signed_in: bool,
+    pub inflight: RepoInflight,
+    /// `None` while freshness has not been read. The icon uses this state.
+    pub archive: Option<ArchiveFreshness>,
+    /// Label from the one archive-offer helper. `None` when current or unknown.
+    pub archive_offer: Option<&'static str>,
+    pub confirm_armed: bool,
+    pub about_fetching: bool,
+}
+
+/// One button the painter can show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoPanelButton {
+    pub visible: bool,
+    pub label: String,
+    pub tooltip: String,
+    pub sensitive: bool,
+    pub suggested: bool,
+    pub action: RepoPanelAction,
+}
+
+/// What both panels paint. The archive icon still uses the freshness table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoPanelView {
+    pub primary: RepoPanelButton,
+    pub open: RepoPanelButton,
+    pub clone_repo: RepoPanelButton,
+    pub clone_archive: RepoPanelButton,
+    pub sign_in: RepoPanelButton,
+    pub footer: RepoPanelButton,
+    pub progress: Option<&'static str>,
+    pub about_editable: bool,
+    pub pencil_visible: bool,
+    pub about_fetching: bool,
+    /// **⋯** needs a worktree.
+    pub overflow_visible: bool,
+    /// The logo runs **Change icon** only for a worktree.
+    pub logo_action: bool,
+    pub archive: Option<ArchiveFreshness>,
+}
+
+fn hidden(action: RepoPanelAction) -> RepoPanelButton {
+    RepoPanelButton {
+        visible: false,
+        label: String::new(),
+        tooltip: String::new(),
+        sensitive: false,
+        suggested: false,
+        action,
+    }
+}
+
+fn shown(
+    label: impl Into<String>,
+    tooltip: impl Into<String>,
+    sensitive: bool,
+    suggested: bool,
+    action: RepoPanelAction,
+) -> RepoPanelButton {
+    RepoPanelButton {
+        visible: true,
+        label: label.into(),
+        tooltip: tooltip.into(),
+        sensitive,
+        suggested,
+        action,
+    }
+}
+
+fn count_word(n: usize, one: &str, many: &str) -> String {
+    match n {
+        0 => many.to_string(),
+        1 => format!("1 {one}"),
+        n if n > UNPUBLISHED_AHEAD_CAP => format!("{UNPUBLISHED_AHEAD_CAP}+ {many}"),
+        n => format!("{n} {many}"),
+    }
+}
+
+fn pull_label(behind: usize) -> String {
+    match behind {
+        0 => "Pull".to_string(),
+        1 => "Pull 1 Commit".to_string(),
+        n if n > UNPUBLISHED_AHEAD_CAP => format!("Pull {UNPUBLISHED_AHEAD_CAP}+ Commits"),
+        n => format!("Pull {n} Commits"),
+    }
+}
+
+fn push_label(ahead: usize) -> String {
+    match ahead {
+        0 => GITHUB_SYNC_IDLE_LABEL.to_string(),
+        1 => "Push 1 Commit".to_string(),
+        n if n > UNPUBLISHED_AHEAD_CAP => format!("Push {UNPUBLISHED_AHEAD_CAP}+ Commits"),
+        n => format!("Push {n} Commits"),
+    }
+}
+
+fn pull_tip(behind: usize) -> String {
+    format!(
+        "Pull {} from GitHub",
+        count_word(behind, "commit", "commits")
+    )
+}
+
+fn push_tip(ahead: usize) -> String {
+    format!("Push {} to GitHub", count_word(ahead, "commit", "commits"))
+}
+
+fn no_remote(offer: RepositoryRemoteOffer) -> bool {
+    super::repository_remote_offer_is_create(offer)
+}
+
+/// Same facts, same view. Callers do not pass which panel is showing.
+#[must_use]
+pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
+    let worktree = facts.has_worktree;
+    let footer = if facts.linked {
+        shown(
+            "Open on GitHub",
+            "Open this repository on GitHub",
+            true,
+            false,
+            RepoPanelAction::OpenOnGitHub,
+        )
+    } else if worktree {
+        shown(
+            "Open Folder",
+            "Show this folder in Files",
+            true,
+            false,
+            RepoPanelAction::OpenFolder,
+        )
+    } else {
+        hidden(RepoPanelAction::None)
+    };
+    let open = if worktree && !facts.is_open {
+        shown(
+            GITHUB_CATALOG_OPEN,
+            "Open this repository",
+            true,
+            true,
+            RepoPanelAction::Open,
+        )
+    } else {
+        hidden(RepoPanelAction::Open)
+    };
+    let clone_repo = if facts.cloud_only {
+        shown(
+            GITHUB_CATALOG_CLONE,
+            "Clone this repository",
+            true,
+            true,
+            RepoPanelAction::Clone,
+        )
+    } else {
+        hidden(RepoPanelAction::Clone)
+    };
+    let clone_archive = if facts.cloud_only {
+        shown(
+            GITHUB_CATALOG_CLONE_ARCHIVE,
+            "Clone this repository and archive it",
+            true,
+            false,
+            RepoPanelAction::CloneAndArchive,
+        )
+    } else {
+        hidden(RepoPanelAction::CloneAndArchive)
+    };
+    let sign_in = if !facts.signed_in && facts.is_open && (worktree || facts.cloud_only) {
+        shown(
+            AccountChrome::SIGN_IN_LABEL,
+            AccountChrome::SIGN_IN_LABEL,
+            true,
+            facts.linked,
+            RepoPanelAction::SignIn,
+        )
+    } else {
+        hidden(RepoPanelAction::SignIn)
+    };
+    let mut primary = if sign_in.visible || open.visible || facts.cloud_only {
+        hidden(RepoPanelAction::None)
+    } else if worktree {
+        primary_for_open(facts)
+    } else {
+        hidden(RepoPanelAction::None)
+    };
+    let progress = match facts.inflight {
+        RepoInflight::Pulling => Some("Pulling…"),
+        RepoInflight::Pushing => Some("Pushing…"),
+        RepoInflight::Creating => Some("Creating…"),
+        RepoInflight::Idle | RepoInflight::Checking | RepoInflight::Archiving => None,
+    };
+    if !matches!(facts.inflight, RepoInflight::Idle | RepoInflight::Checking) {
+        primary.sensitive = false;
+        primary.suggested = false;
+    }
+    let about = worktree || facts.cloud_only;
+    RepoPanelView {
+        primary,
+        open,
+        clone_repo,
+        clone_archive,
+        sign_in,
+        footer,
+        progress,
+        about_editable: about,
+        pencil_visible: about,
+        about_fetching: facts.about_fetching,
+        overflow_visible: worktree,
+        logo_action: worktree,
+        archive: facts.archive,
+    }
+}
+
+fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
+    if no_remote(facts.offer) {
+        if facts.archive_offer == Some("Update Archive") {
+            return shown(
+                "Update Archive",
+                "Update the archive",
+                true,
+                true,
+                RepoPanelAction::UpdateArchive,
+            );
+        }
+        if facts.offer == RepositoryRemoteOffer::RefuseUnborn || !facts.head_born {
+            return shown(
+                GITHUB_CATALOG_CREATE_PUSH,
+                "Commit locally before creating a GitHub repository and pushing.",
+                true,
+                true,
+                RepoPanelAction::RefuseUnborn,
+            );
+        }
+        return shown(
+            GITHUB_CATALOG_CREATE_PUSH,
+            "Create the GitHub repository and push",
+            true,
+            true,
+            RepoPanelAction::CreateAndPush,
+        );
+    }
+    let unknown = facts.sync.is_none();
+    let checking = facts.inflight == RepoInflight::Checking || unknown;
+    let create = matches!(facts.sync, Some(GithubSyncNeed::CreateAndPush));
+    if checking && !create {
+        return shown(
+            GITHUB_CATALOG_CHECKING,
+            GITHUB_CATALOG_CHECKING,
+            false,
+            false,
+            RepoPanelAction::None,
+        );
+    }
+    let sync = facts.sync.unwrap_or(GithubSyncNeed::Idle);
+    if matches!(sync, GithubSyncNeed::Idle) {
+        if let Some(label) = facts.archive_offer {
+            let action = if label == "Update Archive" {
+                RepoPanelAction::UpdateArchive
+            } else {
+                RepoPanelAction::Archive
+            };
+            let tip = if action == RepoPanelAction::UpdateArchive {
+                "Update the archive"
+            } else {
+                "Archive this repository"
+            };
+            return shown(label, tip, true, true, action);
+        }
+    }
+    let mut button = match sync {
+        GithubSyncNeed::CreateAndPush => shown(
+            GITHUB_CATALOG_CREATE_PUSH,
+            "Create the GitHub repository and push",
+            true,
+            true,
+            RepoPanelAction::CreateAndPush,
+        ),
+        GithubSyncNeed::Conflicts => shown(
+            GITHUB_CATALOG_PULL_RESOLVE,
+            "Resolve conflicts, then pull from GitHub",
+            true,
+            true,
+            RepoPanelAction::ResolveConflicts,
+        ),
+        GithubSyncNeed::PullDirty => shown(
+            pull_label(facts.behind),
+            "Stage changes, then pull from GitHub",
+            true,
+            true,
+            RepoPanelAction::StageDirty,
+        ),
+        GithubSyncNeed::Pull => shown(
+            pull_label(facts.behind),
+            pull_tip(facts.behind),
+            true,
+            true,
+            RepoPanelAction::Pull,
+        ),
+        GithubSyncNeed::Push { ahead } => shown(
+            push_label(ahead),
+            push_tip(ahead),
+            true,
+            true,
+            RepoPanelAction::Push,
+        ),
+        GithubSyncNeed::Idle => shown(
+            GITHUB_SYNC_IDLE_LABEL,
+            "All commits are on GitHub",
+            false,
+            false,
+            RepoPanelAction::None,
+        ),
+    };
+    if facts.confirm_armed && button.action == RepoPanelAction::Push {
+        button.label = GITHUB_CATALOG_CONFIRM_PUSH.to_string();
+        button.tooltip = "Confirm the push to GitHub".to_string();
+        button.action = RepoPanelAction::ConfirmPush;
+        button.sensitive = true;
+        button.suggested = true;
+    }
+    if facts.offer == RepositoryRemoteOffer::RefuseOtherOwner
+        && button.action == RepoPanelAction::Push
+    {
+        button.tooltip =
+            "This github.com remote belongs to another account. Push still uses that remote."
+                .to_string();
+    }
+    button
+}
+
+/// Idle copy shared with the older primary helper. Not **Repository Center**.
+pub const GITHUB_SYNC_IDLE_LABEL: &str = "All commits Pushed";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn linked_open() -> RepoPanelFacts {
+        RepoPanelFacts {
+            has_worktree: true,
+            is_open: true,
+            offer: RepositoryRemoteOffer::PullPush,
+            linked: true,
+            cloud_only: false,
+            head_born: true,
+            sync: Some(GithubSyncNeed::Idle),
+            ahead: 0,
+            behind: 0,
+            signed_in: true,
+            inflight: RepoInflight::Idle,
+            archive: Some(ArchiveFreshness::Current),
+            archive_offer: None,
+            confirm_armed: false,
+            about_fetching: false,
+        }
+    }
+
+    fn button(view: &RepoPanelView) -> &RepoPanelButton {
+        &view.primary
+    }
+
+    #[test]
+    fn one_fact_set_is_one_view_for_both_panels() {
+        let facts = linked_open();
+        let rm = repo_panel_view(&facts);
+        let center = repo_panel_view(&facts);
+        assert_eq!(rm, center, "RM and the Center consume the same view");
+        assert_eq!(button(&rm).label, "All commits Pushed");
+        assert!(!button(&rm).sensitive);
+        assert_eq!(button(&rm).tooltip, "All commits are on GitHub");
+        assert!(!rm.open.visible);
+        assert_eq!(rm.footer.label, "Open on GitHub");
+    }
+
+    #[test]
+    fn panel_view_covers_the_locked_rows() {
+        let mut pull = linked_open();
+        pull.sync = Some(GithubSyncNeed::Pull);
+        pull.behind = 3;
+        pull.archive = Some(ArchiveFreshness::NotArchived);
+        pull.archive_offer = Some("Archive");
+        let view = repo_panel_view(&pull);
+        assert_eq!(view.primary.label, "Pull 3 Commits");
+        assert_eq!(view.primary.tooltip, "Pull 3 commits from GitHub");
+        assert_eq!(view.primary.action, RepoPanelAction::Pull);
+        assert!(view.primary.sensitive && view.primary.suggested);
+
+        let mut push = linked_open();
+        push.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        push.ahead = 2;
+        let view = repo_panel_view(&push);
+        assert_eq!(view.primary.label, "Push 2 Commits");
+        assert_eq!(view.primary.tooltip, "Push 2 commits to GitHub");
+        assert_eq!(view.primary.action, RepoPanelAction::Push);
+
+        let mut dirty = linked_open();
+        dirty.sync = Some(GithubSyncNeed::PullDirty);
+        dirty.behind = 1;
+        let view = repo_panel_view(&dirty);
+        assert_eq!(view.primary.action, RepoPanelAction::StageDirty);
+        assert_eq!(view.primary.tooltip, "Stage changes, then pull from GitHub");
+
+        let mut conflicts = linked_open();
+        conflicts.sync = Some(GithubSyncNeed::Conflicts);
+        let view = repo_panel_view(&conflicts);
+        assert_eq!(view.primary.label, "Resolve conflicts");
+        assert_eq!(view.primary.action, RepoPanelAction::ResolveConflicts);
+
+        let mut closed = linked_open();
+        closed.is_open = false;
+        let view = repo_panel_view(&closed);
+        assert!(!view.primary.visible);
+        assert!(view.open.visible);
+        assert_eq!(view.open.action, RepoPanelAction::Open);
+        assert!(!view.clone_repo.visible);
+
+        let mut cloud = linked_open();
+        cloud.has_worktree = false;
+        cloud.is_open = false;
+        cloud.cloud_only = true;
+        let view = repo_panel_view(&cloud);
+        assert!(view.clone_repo.visible && view.clone_archive.visible);
+        assert!(!view.open.visible);
+        assert!(!view.overflow_visible);
+        assert!(!view.logo_action);
+        assert_eq!(view.footer.action, RepoPanelAction::OpenOnGitHub);
+
+        let mut local = linked_open();
+        local.linked = false;
+        local.is_open = false;
+        local.offer = RepositoryRemoteOffer::CreateAndPush;
+        local.archive = Some(ArchiveFreshness::NotArchived);
+        local.archive_offer = Some("Archive");
+        let view = repo_panel_view(&local);
+        assert!(view.open.visible);
+        assert!(!view.primary.visible);
+        assert_eq!(view.footer.action, RepoPanelAction::OpenFolder);
+        assert_eq!(view.footer.label, "Open Folder");
+
+        local.is_open = true;
+        let view = repo_panel_view(&local);
+        assert!(!view.open.visible);
+        assert_eq!(view.primary.label, "Create & Push");
+        assert_eq!(
+            view.primary.tooltip,
+            "Create the GitHub repository and push"
+        );
+        assert_eq!(view.primary.action, RepoPanelAction::CreateAndPush);
+
+        let mut unborn = local.clone();
+        unborn.offer = RepositoryRemoteOffer::RefuseUnborn;
+        unborn.head_born = false;
+        let view = repo_panel_view(&unborn);
+        assert_eq!(view.primary.action, RepoPanelAction::RefuseUnborn);
+
+        let mut foreign = linked_open();
+        foreign.linked = false;
+        foreign.offer = RepositoryRemoteOffer::PullPush;
+        foreign.sync = Some(GithubSyncNeed::Push { ahead: 1 });
+        foreign.ahead = 1;
+        let view = repo_panel_view(&foreign);
+        assert_eq!(view.primary.action, RepoPanelAction::Push);
+        assert_ne!(view.primary.action, RepoPanelAction::CreateAndPush);
+        assert_eq!(view.footer.action, RepoPanelAction::OpenFolder);
+
+        let mut signed_out = linked_open();
+        signed_out.signed_in = false;
+        let view = repo_panel_view(&signed_out);
+        assert!(view.sign_in.visible);
+        assert!(!view.primary.visible);
+        assert_eq!(view.sign_in.label, "Sign in with GitHub");
+
+        let mut pulling = linked_open();
+        pulling.sync = Some(GithubSyncNeed::Pull);
+        pulling.inflight = RepoInflight::Pulling;
+        let view = repo_panel_view(&pulling);
+        assert_eq!(view.progress, Some("Pulling…"));
+        assert!(!view.primary.sensitive);
+
+        let mut pushing = linked_open();
+        pushing.sync = Some(GithubSyncNeed::Push { ahead: 1 });
+        pushing.inflight = RepoInflight::Pushing;
+        let view = repo_panel_view(&pushing);
+        assert_eq!(view.progress, Some("Pushing…"));
+        assert!(!view.primary.sensitive);
+
+        let mut creating = local.clone();
+        creating.inflight = RepoInflight::Creating;
+        let view = repo_panel_view(&creating);
+        assert_eq!(view.progress, Some("Creating…"));
+        assert!(!view.primary.sensitive);
+
+        let mut missing = linked_open();
+        missing.archive = Some(ArchiveFreshness::NotArchived);
+        missing.archive_offer = Some("Archive");
+        let view = repo_panel_view(&missing);
+        assert_eq!(view.primary.label, "Archive");
+        assert_eq!(view.primary.tooltip, "Archive this repository");
+        assert_eq!(view.primary.action, RepoPanelAction::Archive);
+
+        let mut stale = linked_open();
+        stale.archive = Some(ArchiveFreshness::OutOfDate);
+        stale.archive_offer = Some("Update Archive");
+        let view = repo_panel_view(&stale);
+        assert_eq!(view.primary.label, "Update Archive");
+        assert_eq!(view.primary.tooltip, "Update the archive");
+        assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
+
+        let current = repo_panel_view(&linked_open());
+        assert_eq!(current.primary.action, RepoPanelAction::None);
+        assert_eq!(current.archive, Some(ArchiveFreshness::Current));
+
+        let mut armed = linked_open();
+        armed.sync = Some(GithubSyncNeed::Push { ahead: 4 });
+        armed.ahead = 4;
+        armed.confirm_armed = true;
+        armed.archive = Some(ArchiveFreshness::Current);
+        let view = repo_panel_view(&armed);
+        assert_eq!(view.primary.label, "Confirm Push");
+        assert_eq!(view.primary.action, RepoPanelAction::ConfirmPush);
+        assert!(view.primary.suggested && view.primary.sensitive);
+
+        let mut update_beats_create = local.clone();
+        update_beats_create.archive = Some(ArchiveFreshness::OutOfDate);
+        update_beats_create.archive_offer = Some("Update Archive");
+        let view = repo_panel_view(&update_beats_create);
+        assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
+    }
+}

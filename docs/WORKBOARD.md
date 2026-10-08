@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.324.0"
+version: "1.325.0"
 status: current
 audience:
   - ai-agents
@@ -49,8 +49,8 @@ last_updated: "2026-10-07"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0a | Archive-icon crash fix | `done` | `c33e10d` | Click copies the action and path before the handler runs |
-| P0b | Wrong-repo action fixes | `active` | — | Actions follow the repository on screen |
-| P1a | Shared repo panel, RM adopts | `open` | — | Repository Management uses the shared panel |
+| P0b | Wrong-repo action fixes | `done` | `4ad54cb` | Actions follow the repository on screen |
+| P1a | Shared repo panel, RM adopts | `active` | — | Repository Management uses the shared panel |
 | P1b | Center adopts shared panel | `open` | — | Repository Center uses that same panel |
 | P1c | Shared panel sizes | `open` | — | One size for both panels |
 | P2 | Create & Push opens the publish dialog in both panels, with open-then-continue | `open` | — | Open the dialog, then continue |
@@ -58,7 +58,8 @@ last_updated: "2026-10-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-07 **P0a shipped.** Archive-icon click no longer aborts. `c33e10d`. P0b `active` (actions follow the repository on screen). Commit —.
+- 2026-10-07 **P0b shipped.** Actions follow the repository on screen. `4ad54cb`. P1a `active` (Repository Management uses the shared panel). Commit —.
+- 2026-10-07 **P0a shipped.** Archive-icon click no longer aborts. `c33e10d`. P0b followed.
 - 2026-10-07 Registered **repository-panel-unify-v1**. P0a started (archive-icon crash).
 - 2026-10-07 Smoke: the kind-row archive icon follows the selected Local row, dims once, and keeps a known face while re-checking. Primary stays none.
 - 2026-10-07 Smoke: Center preview matches the repository panel (`69a25f9`). Archive state is a kind-row icon; the primary Archive button stays (`23cab42`). Primary stays none.
@@ -72,7 +73,7 @@ last_updated: "2026-10-07"
 - 2026-10-06 Shaine signed off locked contract. Coder prompts reference annex OOO + this board.
 - 2026-10-06 Registered **repository-center-unify-v1**. Locked contract in annex [OOO.md](./plan/archive/repository-center-unify-v1/OOO.md). U1 `blocked` awaiting Shaine sign-off. Base HEAD ~231527d.
 - 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
-- 2026-10-06 **B12 clone and archive.** An uncloned catalog row can **Clone & Archive**. The temp folder is removed after the zip verifies. `5a5d1a1`.
+
 
 ## Deferred
 

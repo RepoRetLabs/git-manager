@@ -11,15 +11,14 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ActionableExt, ButtonExt, Cast, EventControllerExt, GestureExt, GtkWindowExt, TextBufferExt,
-    TextViewExt, ToggleButtonExt, WidgetExt,
+    ButtonExt, Cast, EventControllerExt, GestureExt, GtkWindowExt, TextBufferExt, TextViewExt,
+    ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
 use crate::chrome;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
-use crate::recents;
 use crate::settings;
 use crate::workdir;
 
@@ -1655,6 +1654,7 @@ pub(crate) fn github_account_bar_visible(repo_open: bool) -> bool {
 }
 
 /// Push inside the username slide-down. Signed in only.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn github_publish_push_visible(signed_in: bool) -> bool {
     signed_in
@@ -1685,42 +1685,7 @@ pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     }
 }
 
-/// Tab primary copy. A synced repository that is already current reads **Repository Center**.
-#[must_use]
-pub(crate) fn github_tab_primary_copy(
-    need: github::GithubSyncNeed,
-    ahead: usize,
-    behind: usize,
-    synced: bool,
-    archive_label: Option<&str>,
-) -> String {
-    let primary = github::catalog_details_primary(false, false, need, ahead, behind, archive_label);
-    if primary.click_archive {
-        return primary.label;
-    }
-    if synced && matches!(need, github::GithubSyncNeed::Idle) {
-        return github::AccountChrome::GITHUB_CENTER.to_string();
-    }
-    github::github_sync_primary_label(need, ahead, behind)
-}
-
-/// Idle on a synced repository opens **Repository Center** instead of staying disabled.
-#[must_use]
-pub(crate) fn github_tab_primary_can_click(
-    need: github::GithubSyncNeed,
-    synced: bool,
-    checking: bool,
-    inflight: bool,
-) -> bool {
-    if checking || inflight {
-        return false;
-    }
-    if synced && matches!(need, github::GithubSyncNeed::Idle) {
-        return true;
-    }
-    github_sync_primary_suggested(need)
-}
-
+#[cfg(test)]
 #[must_use]
 pub(crate) fn github_sync_primary_suggested(need: github::GithubSyncNeed) -> bool {
     matches!(
@@ -1773,50 +1738,23 @@ pub(crate) fn github_account_sync_facts(
             0,
         );
     };
-    let remotes = git::list_remotes(&path).unwrap_or_default();
     let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = reload.github_repos.borrow();
-    let head_born = status.is_some_and(|status| !status.unborn && !status.detached);
-    let basename = recents::basename_label(&path);
-    let pairs: Vec<(&str, &str)> = remotes
-        .iter()
-        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
-        .collect();
-    let publish = github::github_publish_plan(
-        pairs.iter().copied(),
-        &login,
-        &cache,
-        Some(basename.as_str()),
-        head_born,
-    )
-    .need;
-    let (local_ahead, local_behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
-    let facts = reload
+    let cache = reload.github_repos.borrow().clone();
+    let catalog = reload
         .github_catalog_sync_facts
         .borrow()
         .get(&path)
         .copied();
-    let (ahead, behind, catalog_need) = github_sync_graph(facts, local_ahead, local_behind);
-    let has_conflicts = status.is_some_and(git::WorktreeStatus::has_conflicts);
-    let dirty = status.is_some_and(|status| !status.is_clean());
-    let need = github::github_sync_plan(publish, has_conflicts, dirty, ahead, behind, catalog_need);
-    (publish, need, ahead, behind)
-}
-
-fn paint_cover_sign_in(reload: &HistoryReload, show: bool) {
-    let linked = github_home_repo(reload).is_some();
-    let label = github::github_cover_sign_in_label(linked);
-    let button = &reload.github_home.cover_sign_in;
-    button.set_label(label);
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    if github::github_cover_sign_in_suggested(linked) {
-        button.add_css_class("suggested-action");
-    } else {
-        button.remove_css_class("suggested-action");
+    let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
+    match super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog) {
+        Ok(class) => (class.publish, class.need, class.ahead, class.behind),
+        Err(_) => (
+            github::PublishNeed::SignInFirst,
+            github::GithubSyncNeed::Idle,
+            0,
+            0,
+        ),
     }
-    let account_on = settings::github_account_enabled(reload.settings.as_ref());
-    button.set_visible(show && github::github_cover_sign_in_visible(account_on));
-    button.set_action_name(Some("win.github-sign-in"));
 }
 
 pub(crate) fn sync_github_publish_bar(
@@ -1825,100 +1763,99 @@ pub(crate) fn sync_github_publish_bar(
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
-    let (_publish, need, ahead, behind) = github_account_sync_facts(reload, status);
-    let repo_open = reload.opened_repo.borrow().is_some();
+    let opened = reload.opened_repo.borrow().clone();
+    let repo_open = opened.is_some();
     let show_bar = github_account_bar_visible(repo_open);
     reload.changes.publish_bar.set_visible(show_bar);
     paint_github_account_refresh(reload);
-    paint_cover_sign_in(reload, show_bar && !signed_in);
     if !show_bar {
         if github_account_view_open(reload) {
             set_github_account_open(reload, false);
         }
-        reload.github_home.publish_push.set_visible(false);
-        reload
-            .github_home
-            .publish_push
-            .remove_css_class("suggested-action");
-        reload.github_home.missing_repo.set_visible(false);
-        paint_github_sync_check_spin(reload, false);
         return;
     }
-    reload.github_home.missing_repo.set_visible(false);
-    let show_push = github_publish_push_visible(signed_in);
-    reload.github_home.publish_push.set_visible(show_push);
-    if show_push {
-        let checking = reload.github_home.sync_check_inflight.get()
-            && github_account_view_open(reload)
-            && need != github::GithubSyncNeed::CreateAndPush;
-        paint_github_sync_check_spin(reload, checking);
-        let synced = github_home_repo(reload).is_some();
-        let offer = rm_archive_offer(reload);
-        let primary =
-            github::catalog_details_primary(false, checking, need, ahead, behind, offer.as_deref());
-        let push = if checking {
-            github::GITHUB_CATALOG_CHECKING.to_string()
-        } else {
-            github_tab_primary_copy(need, ahead, behind, synced, offer.as_deref())
-        };
-        reload
-            .github_home
-            .publish_push
-            .set_action_name(Some(if primary.click_archive {
-                "win.archive"
-            } else {
-                "win.push"
-            }));
-        if !reload.push_inflight.get() {
-            reload.github_home.publish_push.set_label(&push);
-            reload
-                .github_home
-                .publish_push
-                .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
-        }
-        let suggested = primary.suggested || primary.click_archive;
-        let can_click = if primary.click_archive {
-            !checking && !reload.push_inflight.get()
-        } else {
-            github_tab_primary_can_click(need, synced, checking, reload.push_inflight.get())
-        };
-        reload.github_home.publish_push.set_sensitive(can_click);
-        if suggested && !checking && !reload.push_inflight.get() {
-            reload
-                .github_home
-                .publish_push
-                .add_css_class("suggested-action");
-        } else {
-            reload
-                .github_home
-                .publish_push
-                .remove_css_class("suggested-action");
-        }
-    } else {
-        paint_github_sync_check_spin(reload, false);
-    }
-}
-
-fn rm_archive_offer(reload: &HistoryReload) -> Option<String> {
-    let opened = reload.opened_repo.borrow().clone()?;
-    let target = super::library_picker::repo_action_target(reload)?;
-    if target != opened {
-        return None;
-    }
+    let Some(path) = opened else {
+        return;
+    };
+    let account_on = settings::github_account_enabled(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow().clone();
+    let catalog = reload
+        .github_catalog_sync_facts
+        .borrow()
+        .get(&path)
+        .copied();
+    let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
+    let class = super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog).ok();
+    let target = super::library_picker::repo_action_target(reload);
     let stored = reload.github_home.stored_freshness.borrow();
-    let state = stored
-        .as_ref()
-        .filter(|(have, _)| have == opened.as_path())
-        .map(|(_, state)| *state);
-    super::archive_freshness::archive_offer_label(state).map(str::to_string)
-}
-
-fn paint_github_sync_check_spin(reload: &HistoryReload, checking: bool) {
-    reload.github_home.check_spin.set_visible(checking);
-    if checking {
-        reload.github_home.check_spin.start();
+    let same = target.as_deref() == Some(path.as_path());
+    let archive = if same {
+        stored
+            .as_ref()
+            .filter(|(have, _)| have == &path)
+            .map(|(_, state)| *state)
     } else {
-        reload.github_home.check_spin.stop();
+        None
+    };
+    let archive_offer = if same {
+        super::repo_facts::repo_archive_offer(&path, stored.as_ref())
+    } else {
+        None
+    };
+    drop(stored);
+    let linked = super::github_home::github_home_repo(reload).is_some();
+    let confirm = reload.repo_confirm_path.borrow().as_deref() == Some(path.as_path());
+    let creating = reload.create_push_popup.borrow().is_some();
+    let pulling = {
+        let bar = &reload.github_home.panel.progress;
+        bar.is_visible() && bar.text().as_deref() == Some("Pulling…")
+    };
+    let inflight = if creating {
+        github::RepoInflight::Creating
+    } else if reload.push_inflight.get() && pulling {
+        github::RepoInflight::Pulling
+    } else if reload.push_inflight.get() {
+        github::RepoInflight::Pushing
+    } else if reload.github_home.sync_check_inflight.get() && github_account_view_open(reload) {
+        github::RepoInflight::Checking
+    } else if reload.archive_writing.get() {
+        github::RepoInflight::Archiving
+    } else {
+        github::RepoInflight::Idle
+    };
+    let facts = github::RepoPanelFacts {
+        has_worktree: true,
+        is_open: true,
+        offer: class
+            .as_ref()
+            .map(|class| class.offer)
+            .unwrap_or(github::RepositoryRemoteOffer::SignInFirst),
+        linked,
+        cloud_only: false,
+        head_born: class.as_ref().is_none_or(|class| class.head_born),
+        sync: class.as_ref().map(|class| class.need),
+        ahead: class.as_ref().map(|class| class.ahead).unwrap_or(0),
+        behind: class.as_ref().map(|class| class.behind).unwrap_or(0),
+        // Account off hides Sign in. The primary stays the sync or archive action.
+        signed_in: signed_in || !account_on,
+        inflight,
+        archive,
+        archive_offer,
+        confirm_armed: confirm,
+        about_fetching: reload.github_about_inflight.get(),
+    };
+    let view = github::repo_panel_view(&facts);
+    let hold = reload.push_inflight.get();
+    super::repo_panel::paint_repo_panel(
+        &reload.github_home.panel,
+        &view,
+        Some(&path),
+        &reload.github_home.about_edit,
+        &reload.github_home.about_spin,
+        hold,
+    );
+    if !account_on {
+        reload.github_home.panel.sign_in.set_visible(false);
     }
 }
 
@@ -5486,36 +5423,26 @@ mod discard_copy_tests {
             github::GithubSyncNeed::Push { ahead: 2 }
         ));
         assert!(!github_sync_primary_suggested(github::GithubSyncNeed::Idle));
-        assert_eq!(
-            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, true, None),
-            github::AccountChrome::GITHUB_CENTER
-        );
-        assert_eq!(
-            github_tab_primary_copy(
-                github::GithubSyncNeed::Idle,
-                0,
-                0,
-                true,
-                Some("Update Archive")
-            ),
-            "Update Archive"
-        );
-        assert_eq!(
-            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, false, None),
-            "All commits Pushed"
-        );
-        assert!(github_tab_primary_can_click(
-            github::GithubSyncNeed::Idle,
-            true,
-            false,
-            false
-        ));
-        assert!(!github_tab_primary_can_click(
-            github::GithubSyncNeed::Idle,
-            false,
-            false,
-            false
-        ));
+        let idle = github::repo_panel_view(&github::RepoPanelFacts {
+            has_worktree: true,
+            is_open: true,
+            offer: github::RepositoryRemoteOffer::PullPush,
+            linked: true,
+            cloud_only: false,
+            head_born: true,
+            sync: Some(github::GithubSyncNeed::Idle),
+            ahead: 0,
+            behind: 0,
+            signed_in: true,
+            inflight: github::RepoInflight::Idle,
+            archive: Some(crate::pack::manifest::ArchiveFreshness::Current),
+            archive_offer: None,
+            confirm_armed: false,
+            about_fetching: false,
+        });
+        assert_eq!(idle.primary.label, "All commits Pushed");
+        assert!(!idle.primary.sensitive);
+        assert_ne!(idle.primary.label, github::AccountChrome::GITHUB_CENTER);
         assert_eq!(github_publish_bar_copy(0), "All commits Pushed");
         assert!(!undo_commit_visible(true, false, true, true));
         assert_eq!(stash_files_cover_child(true), "stashed");

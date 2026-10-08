@@ -308,7 +308,6 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
 }
 
 /// Direct Push classifier. The GitHub tab button uses [`github_tab_push`].
-#[allow(dead_code)]
 pub(crate) fn confirm_push(reload: &HistoryReload) {
     if reload.push_inflight.get() {
         reload
@@ -366,7 +365,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
             return;
         }
         github::PublishNeed::CreateAndPush => {
-            present_publish_dialog(reload, &plan.suggested_name, false);
+            present_publish_dialog(reload, &path, &plan.suggested_name, false);
             return;
         }
         github::PublishNeed::RefuseOtherOwner => {
@@ -386,7 +385,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
     match need {
         github::GithubSyncNeed::CreateAndPush => {
-            present_publish_dialog(reload, &plan.suggested_name, false);
+            present_publish_dialog(reload, &path, &plan.suggested_name, false);
         }
         github::GithubSyncNeed::Conflicts => present_github_sync_conflicts(reload, &path),
         github::GithubSyncNeed::PullDirty => present_github_sync_pull_dirty(reload, &path),
@@ -477,7 +476,7 @@ fn confirm_push_existing(
         if own_missing && head_born {
             let opened = reload.opened_repo.borrow().clone();
             if super::library_picker::missing_repo_publish_for_open(opened.as_deref(), path) {
-                present_publish_dialog(reload, suggested_name, true);
+                present_publish_dialog(reload, path, suggested_name, true);
             } else {
                 reload.overlay.add_toast(adw::Toast::new(
                     "Open this repository, then use Create & Push.",
@@ -557,7 +556,7 @@ fn confirm_push_existing(
     }
 }
 
-fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
+pub(crate) fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
     let files = git::load_conflicts(path).unwrap_or_default();
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
     present_github_catalog_pull_assist(
@@ -579,7 +578,7 @@ fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
     );
 }
 
-fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
+pub(crate) fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
     let stage_path = path.to_path_buf();
     present_github_catalog_pull_dirty(
         reload,
@@ -944,6 +943,7 @@ pub(crate) fn present_create_push_popup(reload: &HistoryReload) {
         started: std::time::Instant::now(),
         cancel: cancel_flag,
     });
+    super::files_changes::sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
 
 pub(crate) fn set_create_push_step(reload: &HistoryReload, label: &str) {

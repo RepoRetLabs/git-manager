@@ -1973,7 +1973,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("upsert_github_catalog_about_cache"));
     assert!(WINDOW.contains("Loading About"));
     assert!(WINDOW.contains("EllipsizeMode::End"));
-    assert!(WINDOW.contains("natural_wrap_mode(gtk::NaturalWrapMode::Word)"));
+    assert!(WINDOW.contains("repo_panel_view"));
     assert!(PICKER.contains("build_github_about_editor()"));
     assert!(PICKER.contains("fn toggle_catalog_about_edit"));
     assert!(PICKER.contains("fn save_catalog_about"));
@@ -2098,10 +2098,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("paint after classify");
     let classify_body = &PICKER[classify..classify + classify_end];
     assert!(
-        classify_body.contains("github_sync_plan"),
-        "catalog Pull / Push must classify before it acts: {classify_body}"
+        classify_body.contains("classify_repo_sync"),
+        "catalog Pull / Push uses the one sync classifier: {classify_body}"
     );
-    assert!(classify_body.contains("catalog_graph_for_path"));
+    assert!(classify_body.contains("RepoHeadFacts::from_status"));
     assert!(pull_push_body.contains("present_github_catalog_pull_conflicts"));
     assert!(pull_push_body.contains("present_github_catalog_pull_dirty"));
     assert!(pull_push_body.contains("run_github_catalog_pull"));
@@ -2495,14 +2495,14 @@ fn github_sync_account_primary_t11_t14() {
     const WATCH: &str = include_str!("repo_watch.rs");
     const TREE: &str = include_str!("files_tree.rs");
     const CHROME: &str = include_str!("../../github/chrome.rs");
-    assert!(FILES.contains("github_sync_plan"));
+    assert!(include_str!("repo_facts.rs").contains("github_sync_plan"));
     assert!(FILES.contains("github_clean_account_visible"));
     assert!(FILES.contains("commits_page.append(&undo_bar)"));
     assert!(!FILES.contains("github_body.append(&undo_bar)"));
     assert!(FILES.contains("github_account_auto"));
     assert!(CHROME.contains("fn github_clean_account_visible"));
-    assert!(FILES.contains("github_sync_primary_label"));
-    assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
+    assert!(FILES.contains("repo_panel_view"));
+    assert!(FILES.contains("classify_repo_sync"));
     assert!(FILES.contains("action_name(\"win.show-github-account\")"));
     assert!(FILES.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
     assert!(FILES.contains("Repository Management (Ctrl+Shift+G)"));
@@ -2511,41 +2511,36 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("fn github_account_retracts"));
     assert!(TREE.contains("github_account_retracts"));
     assert!(FILES.contains("github_account_bar_visible(repo_open)"));
-    assert!(FILES.contains("cover_sign_in"));
+    assert!(WINDOW.contains("fn mount_repo_panel"));
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
-    assert!(HOME.contains("account_actions.append(&cover_sign_in)"));
+    assert!(HOME.contains("mount_repo_panel"));
     assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
     assert!(HOME.contains("build_repo_card"));
-    let sign_at = HOME
-        .find("account_actions.append(&cover_sign_in)")
+    let panel = include_str!("repo_panel.rs");
+    let sign_at = panel
+        .find("actions.append(&panel.sign_in)")
         .expect("sign-in");
-    let push_at = HOME
-        .find("account_actions.append(&publish_row)")
-        .expect("push");
-    assert!(sign_at < push_at, "sign-in sits under About and above Push");
-    let cover = HOME.find("let cover_sign_in").expect("cover sign-in");
-    let cover_body = &HOME[cover..cover + 500];
-    assert!(cover_body.contains("file-versions-text"));
-    assert!(cover_body.contains("library-github-pull-push"));
-    assert!(!cover_body.contains("\"pill\""));
-    assert!(FILES.contains("github_cover_sign_in_label"));
-    assert!(FILES.contains("github_cover_sign_in_suggested"));
-    assert!(FILES.contains("github_cover_sign_in_visible"));
-    assert!(HOME.contains("github_open_from_github_visible"));
+    let push_at = panel.find("actions.append(&panel.row)").expect("primary");
+    assert!(sign_at < push_at, "sign-in sits above the primary");
+    assert!(panel.contains("file-versions-text"));
+    assert!(panel.contains("library-github-pull-push"));
+    assert!(!panel.contains("\"pill\""));
+    assert!(include_str!("../../github/panel.rs").contains("Open Folder"));
+    assert!(panel.contains("Open on GitHub"));
     assert!(HOME.contains("let show = repo_open"));
     assert!(HOME.contains("show && signed_in && repo.is_some()"));
     assert!(!FILES.contains("github_account.set_active"));
-    assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
+    assert!(panel.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));
     assert!(CHROME.contains("\"Pull\""));
     assert!(CHROME.contains("All commits Pushed"));
     assert!(FILES.contains("All commits Pushed"));
     assert!(!CHROME.contains("All commits are Pushed"));
     assert!(!FILES.contains("All commits are Pushed"));
-    assert!(HOME.contains("publish_face.set_child(Some(&publish_push))"));
-    assert!(HOME.contains("publish_row.append(&publish_face)"));
-    assert!(HOME.contains(".hexpand(true)"));
-    assert!(HOME.contains("account_actions.append(&publish_row)"));
+    assert!(panel.contains("face.set_child(Some(&primary))"));
+    assert!(panel.contains("row.append(&face)"));
+    assert!(panel.contains(".hexpand(true)"));
+    assert!(HOME.contains("mount_repo_panel"));
     assert!(!HOME.contains("account_actions.append(&publish_pull)"));
     assert!(!HOME.contains("github_home_action_button(\"Pull\""));
     let open = FILES
@@ -2568,7 +2563,7 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("window.set_default_widget(Some(&button))"));
     assert!(FILES.contains("Priority::LOW"));
     assert!(FILES.contains("button.grab_focus()"));
-    assert!(HOME.contains(".receives_default(true)"));
+    assert!(panel.contains(".receives_default(true)"));
     assert!(HOME.contains(".receives_default(false)"));
     let account = TREE
         .find("fn apply_github_account")
@@ -2673,7 +2668,7 @@ fn github_sync_account_primary_t11_t14() {
         .find("fn confirm_push_existing")
         .expect("confirm_push_existing");
     let push_end = WATCH[push..]
-        .find("\nfn present_github_sync_conflicts")
+        .find("fn present_github_sync_conflicts")
         .expect("conflicts after push existing");
     let push_body = &WATCH[push..push + push_end];
     assert!(

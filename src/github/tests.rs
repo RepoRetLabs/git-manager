@@ -2471,29 +2471,6 @@ fn t18_standalone_create_does_not_push() {
 }
 
 #[test]
-fn t19b_account_create_hint_only_for_create_and_push() {
-    assert!(github_account_create_hint_visible(
-        PublishNeed::CreateAndPush
-    ));
-    assert!(!github_account_create_hint_visible(
-        PublishNeed::PushExisting
-    ));
-    assert!(!github_account_create_hint_visible(
-        PublishNeed::SignInFirst
-    ));
-    assert!(!github_account_create_hint_visible(
-        PublishNeed::RefuseUnborn
-    ));
-    assert!(!github_account_create_hint_visible(
-        PublishNeed::RefuseOtherOwner
-    ));
-    let copy = github_account_create_hint();
-    assert!(copy.contains("No GitHub repository has been created"));
-    assert!(copy.contains("Push"));
-    assert!(!looks_like_oauth_token(copy));
-}
-
-#[test]
 fn t19_push_action_has_no_force() {
     use crate::git::PushAction;
     match PushAction::ConfirmPush {

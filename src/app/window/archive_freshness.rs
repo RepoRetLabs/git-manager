@@ -905,24 +905,18 @@ mod tests {
             None
         );
         assert_eq!(super::archive_offer_label(None), None);
+        let facts = include_str!("repo_facts.rs");
+        let start = facts.find("fn repo_archive_offer").expect("offer");
+        let body = &facts[start..];
+        assert!(body.contains("archive_offer_label"));
+        assert!(!body.contains("is_visible"));
+        assert!(!body.contains("opacity"));
         let picker = include_str!("library_picker.rs");
-        let start = picker.find("fn archive_primary_offer").expect("offer");
-        let end = picker[start..]
-            .find("fn catalog_push_confirm_matches")
-            .expect("next");
-        let body = &picker[start..start + end];
-        assert!(body.contains("archive_offer_label"));
-        assert!(!body.contains("is_visible"));
-        assert!(!body.contains("opacity"));
         let files = include_str!("files_changes.rs");
-        let start = files.find("fn rm_archive_offer").expect("rm offer");
-        let end = files[start..]
-            .find("fn paint_github_sync_check_spin")
-            .expect("next");
-        let body = &files[start..start + end];
-        assert!(body.contains("archive_offer_label"));
-        assert!(!body.contains("is_visible"));
-        assert!(!body.contains("opacity"));
+        assert!(picker.contains("repo_archive_offer"));
+        assert!(files.contains("repo_archive_offer"));
+        assert!(!picker.contains("fn rm_archive_offer"));
+        assert!(!files.contains("fn rm_archive_offer"));
     }
 
     #[test]

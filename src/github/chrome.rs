@@ -65,6 +65,7 @@ impl AccountChrome {
     /// Menu label when signed out.
     pub const SIGN_IN_LABEL: &'static str = "Sign in with GitHub";
     /// Account page when the open worktree has no github.com remote.
+    #[cfg(test)]
     pub const SIGN_IN_OPTIONAL_LABEL: &'static str = "Sign in with GitHub (optional)";
     /// Menu label when signed in.
     pub const SIGN_OUT_LABEL: &'static str = "Sign out";
@@ -587,6 +588,7 @@ pub const GITHUB_CATALOG_ON_DEVICE: &str = "On device";
 pub const GITHUB_CATALOG_CLOUD_STORED: &str = "Cloud stored";
 
 /// Account-page sign-in label. Linked worktrees keep **Sign in with GitHub**.
+#[cfg(test)]
 #[must_use]
 pub fn github_cover_sign_in_label(linked: bool) -> &'static str {
     if linked {
@@ -597,18 +599,21 @@ pub fn github_cover_sign_in_label(linked: bool) -> &'static str {
 }
 
 /// Accent only when the open worktree is already a GitHub repository.
+#[cfg(test)]
 #[must_use]
 pub fn github_cover_sign_in_suggested(linked: bool) -> bool {
     linked
 }
 
 /// Sign in is on the account page only while GitHub Account is on.
+#[cfg(test)]
 #[must_use]
 pub fn github_cover_sign_in_visible(account_on: bool) -> bool {
     account_on
 }
 
 /// Open from GitHub is shown for a linked worktree only while GitHub Account is on.
+#[cfg(test)]
 #[must_use]
 pub fn github_open_from_github_visible(account_on: bool, linked: bool) -> bool {
     account_on && linked
@@ -1206,19 +1211,6 @@ pub struct PublishPlan {
 #[must_use]
 pub fn github_create_and_push_is_allowed(reason: GithubNetworkReason) -> bool {
     github_create_repo_is_allowed(reason)
-}
-
-/// Account-page copy when Push will create a github.com repository.
-#[must_use]
-pub fn github_account_create_hint() -> &'static str {
-    "No GitHub repository has been created. Click Push to create one and upload these commits."
-}
-
-/// Hint sits between the slide-down logo and Push only for Create-and-push.
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn github_account_create_hint_visible(need: PublishNeed) -> bool {
-    need == PublishNeed::CreateAndPush
 }
 
 /// True only for [`PublishNeed::CreateAndPush`]. Sign-in and refuse paths must not POST (T13).

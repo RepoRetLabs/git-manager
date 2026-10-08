@@ -103,65 +103,12 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .icon_name("web-browser-symbolic")
         .build();
     content.set_child(Some(&page_actions));
-    let publish_push = gtk::Button::builder()
-        .label("Push")
-        .action_name("win.push")
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .receives_default(true)
-        .css_classes([
-            "file-versions-text",
-            "library-github-pull-push",
-            "change-github-push",
-        ])
-        .tooltip_text("Push unpublished commits")
-        .visible(false)
-        .build();
-    publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
-    preview_button_may_ellipsize(&publish_push);
-    // The spinner sits on the button. It does not take a column, so Pull,
-    // Push N Commits, and Checking for updates stay one width.
-    let check_spin = gtk::Spinner::builder()
-        .halign(gtk::Align::Start)
-        .valign(gtk::Align::Center)
-        .margin_start(10)
-        .can_target(false)
-        .width_request(16)
-        .height_request(16)
-        .visible(false)
-        .build();
-    check_spin.update_property(&[gtk::accessible::Property::Label(
-        github::GITHUB_CATALOG_CHECKING,
-    )]);
-    let publish_face = gtk::Overlay::new();
-    publish_face.set_hexpand(true);
-    publish_face.set_child(Some(&publish_push));
-    publish_face.add_overlay(&check_spin);
-    let publish_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    publish_row.set_halign(gtk::Align::Fill);
-    publish_row.set_hexpand(true);
-    publish_row.append(&publish_face);
-    let publish_progress = gtk::ProgressBar::builder()
-        .show_text(true)
-        .text("Pushing…")
-        .pulse_step(0.08)
-        .hexpand(true)
-        .visible(false)
-        .css_classes(["change-github-push-progress"])
-        .build();
-    publish_progress.update_property(&[gtk::accessible::Property::Label("Push progress")]);
-    let open_from_github = gtk::Button::builder()
-        .label("Open from GitHub")
-        .action_name("win.github-open-repo")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link", "change-github-open"])
-        .tooltip_text("Open this repository on GitHub")
-        .visible(false)
-        .build();
-    open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
-    preview_button_may_ellipsize(&open_from_github);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    let publish_push = panel.primary.clone();
+    let check_spin = panel.check_spin.clone();
+    let publish_progress = panel.progress.clone();
+    let open_from_github = panel.footer.clone();
+    let cover_sign_in = panel.sign_in.clone();
     let about_editor = build_github_about_editor();
     apply_github_about_frame_height(&about_editor, github_about_tab_frame_px());
     let about_edit = about_editor.button.clone();
@@ -180,49 +127,19 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     repo_kind.set_visible(false);
     let account_title = card.title.clone();
     account_title.set_visible(false);
-    let cover_sign_in = gtk::Button::builder()
-        .label(github::AccountChrome::SIGN_IN_LABEL)
-        .action_name("win.github-sign-in")
-        .halign(gtk::Align::Center)
-        .css_classes(["file-versions-text", "library-github-pull-push"])
-        .visible(false)
-        .build();
-    cover_sign_in.update_property(&[gtk::accessible::Property::Label(
-        github::AccountChrome::SIGN_IN_LABEL,
-    )]);
-    preview_button_may_ellipsize(&cover_sign_in);
     let account_actions = card.actions.clone();
     let account_logo = card.logo.clone();
     let account_logo_button = card.logo_button.clone();
     let account_overflow = card.overflow.clone();
     let account_icon_menu = card.icon_menu.clone();
     let account_freshness = card.archive.clone();
-    let missing_repo = gtk::Label::builder()
-        .label(github::github_account_create_hint())
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::Word)
-        .justify(gtk::Justification::Center)
-        .xalign(0.5)
-        .visible(false)
-        .css_classes(["dim-label", "change-github-missing-repo"])
-        .build();
-    missing_repo.update_property(&[gtk::accessible::Property::Label(
-        github::github_account_create_hint(),
-    )]);
     let account_page = card.root.clone();
     account_page.set_valign(gtk::Align::Start);
     account_page.set_halign(gtk::Align::Fill);
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
-    account_actions.append(&missing_repo);
-    account_actions.append(&cover_sign_in);
-    account_actions.append(&publish_row);
-    account_actions.append(&publish_progress);
-    account_actions.append(&open_from_github);
+    super::repo_panel::mount_repo_panel(&account_actions, &panel);
     let account_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -352,7 +269,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_archive_label: account_overflow.archive_label,
         account_close_row: account_overflow.close,
         account_close_label: account_overflow.close_label,
-        missing_repo,
+        panel,
+        about_spin: about_editor.spin.clone(),
         publish_push,
         check_spin,
         sync_catalog_need: Rc::new(RefCell::new(None)),
@@ -434,18 +352,10 @@ pub(crate) fn sync_github_browser_actions(
     reload: &HistoryReload,
     chrome: github::GithubBrowserChrome,
 ) {
-    let account_on = settings::github_account_enabled(reload.settings.as_ref());
     reload.github_open_repo.set_enabled(chrome.show_open);
     reload.github_compare.set_enabled(chrome.show_compare);
     reload.github_new_pr.set_enabled(chrome.show_new_pr);
     reload.github_home.open_repo.set_visible(chrome.show_open);
-    reload
-        .github_home
-        .open_from_github
-        .set_visible(github::github_open_from_github_visible(
-            account_on,
-            chrome.show_open,
-        ));
     reload.github_home.compare.set_visible(chrome.show_compare);
     reload.github_home.new_pr.set_visible(chrome.show_new_pr);
 }
@@ -963,6 +873,7 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
     let slug = repo.slug();
     let gen = reload.github_about_fetch_gen.get();
     reload.github_about_inflight.set(true);
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let transport = github::Soup3Transport::new();
@@ -985,6 +896,7 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
                 Err(mpsc::TryRecvError::Disconnected) => {
                     if gen == reload.github_about_fetch_gen.get() {
                         reload.github_about_inflight.set(false);
+                        sync_github_publish_bar(&reload, reload.changes.last.borrow().as_ref());
                     }
                     glib::ControlFlow::Break
                 }
@@ -1004,6 +916,7 @@ fn apply_github_about_fetch(
     }
     reload.github_about_inflight.set(false);
     reload.github_about_fetched.set(true);
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
     let Some(repo) = github_home_repo(reload) else {
         return;
     };

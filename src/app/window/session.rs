@@ -336,6 +336,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
     /// Slug whose **Pull / Push** button is the confirm control. Set from Repository Management.
     pub(crate) github_catalog_confirm_slug: Rc<RefCell<Option<String>>>,
+    /// Worktree whose primary is waiting on **Confirm Push**. Shared by both panels.
+    pub(crate) repo_confirm_path: Rc<RefCell<Option<PathBuf>>>,
     /// While a catalog refresh rebuilds rows, selection signals must not clear the preview.
     pub(crate) github_catalog_row_quiet: Rc<Cell<bool>>,
     /// Suggested name for the GitHub Center create form. Consumed when the local row is painted.
@@ -528,8 +530,11 @@ pub(crate) struct GitHubHomePane {
     pub(crate) account_archive_label: gtk::Label,
     pub(crate) account_close_row: gtk::Button,
     pub(crate) account_close_label: gtk::Label,
-    pub(crate) missing_repo: gtk::Label,
+    pub(crate) panel: super::repo_panel::RepoPanelChrome,
+    pub(crate) about_spin: gtk::Spinner,
     pub(crate) publish_push: gtk::Button,
+    /// Same spinner as [`Self::panel`]. Kept so a push overlay can find it.
+    #[allow(dead_code)]
     pub(crate) check_spin: gtk::Spinner,
     /// Last `ls-remote` classify for the open worktree (account primary).
     pub(crate) sync_catalog_need: Rc<RefCell<Option<(PathBuf, git::CatalogUpdateNeed)>>>,
@@ -546,9 +551,12 @@ pub(crate) struct GitHubHomePane {
     pub(crate) about_stars: gtk::Label,
     pub(crate) about_watching: gtk::Label,
     pub(crate) about_forks: gtk::Label,
+    /// Footer button. The painter sets **Open on GitHub** or **Open Folder**.
+    #[allow(dead_code)]
     pub(crate) open_from_github: gtk::Button,
     pub(crate) sign_in: gtk::Button,
-    /// Sign in on the account slide-down. Shown when a repository is open and signed out.
+    /// In-card sign-in. The painter shows it when the account is signed out.
+    #[allow(dead_code)]
     pub(crate) cover_sign_in: gtk::Button,
     pub(crate) login_label: gtk::Label,
     pub(crate) repo_label: gtk::Label,

@@ -134,6 +134,7 @@ fn publish_ready(name: &str, owner: &str, cache: &[github::GithubRemoteRepo]) ->
 /// Shared Create & Push dialog. `keep_origin` is the missing-repository push path.
 pub(crate) fn present_publish_dialog(
     reload: &HistoryReload,
+    path: &std::path::Path,
     suggested_name: &str,
     keep_origin: bool,
 ) {
@@ -143,13 +144,7 @@ pub(crate) fn present_publish_dialog(
     if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    let path = reload.opened_repo.borrow().clone();
-    let Some(path) = path else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository first."));
-        return;
-    };
+    let path = path.to_path_buf();
     let login = settings::load_github_login(reload.settings.as_ref());
     let login = login.trim().to_string();
     if login.is_empty() {

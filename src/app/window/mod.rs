@@ -19,6 +19,8 @@ mod picker_size;
 mod preview_host;
 mod publish_dialog;
 mod repo_card;
+mod repo_facts;
+mod repo_panel;
 mod repo_watch;
 mod session;
 mod session_bind;
@@ -36,6 +38,8 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("picker.rs"),
     include_str!("library_picker.rs"),
     include_str!("repo_card.rs"),
+    include_str!("repo_facts.rs"),
+    include_str!("repo_panel.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),
@@ -804,6 +808,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_locals: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_selected: Rc::new(RefCell::new(None)),
         github_catalog_confirm_slug: Rc::new(RefCell::new(None)),
+        repo_confirm_path: Rc::new(RefCell::new(None)),
         github_catalog_row_quiet: Rc::new(Cell::new(false)),
         github_catalog_create_name: Rc::new(RefCell::new(None)),
         github_catalog_create_keep_origin: Rc::new(Cell::new(false)),
@@ -877,6 +882,16 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
+    repo_panel::connect_repo_panel(
+        &reload.github_home.panel,
+        clone!(
+            #[strong]
+            reload,
+            move |action, path| {
+                repo_panel::dispatch_repo_panel(&reload, action, path);
+            }
+        ),
+    );
     archive_freshness::connect_archive_state_button(
         &reload.github_home.account_freshness,
         clone!(
