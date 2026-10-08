@@ -252,7 +252,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
         hidden(RepoPanelAction::None)
     };
     // Open stays suggested. Create & Push is the primary and is not suggested.
-    // Enter still prefers that primary (`enter_action`). An Idle archive offer
+    // Enter follows that suggested button (`enter_action`). An Idle archive offer
     // keeps today's primary, so it still outranks Create & Push.
     if open.visible {
         let show_create = facts.offer == RepositoryRemoteOffer::CreateAndPush

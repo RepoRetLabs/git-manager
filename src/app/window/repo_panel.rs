@@ -248,27 +248,31 @@ pub(crate) fn connect_repo_panel(
     );
 }
 
-/// Enter runs the visible sensitive button, primary first.
+/// Enter runs the highlighted button.
+///
+/// A visible, sensitive, non-[`RepoPanelAction::None`] button with the suggested
+/// style wins, in primary, open, then clone order. When none is suggested, that
+/// same order is the fallback.
 #[must_use]
 pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, RepoPanelTarget)> {
     let target = panel.target.borrow().clone()?;
-    let primary = panel.primary_action.get();
-    if panel.primary.is_visible()
-        && panel.primary.is_sensitive()
-        && primary != RepoPanelAction::None
-    {
-        return Some((primary, target));
+    let choices = [
+        (&panel.primary, panel.primary_action.get()),
+        (&panel.open, panel.open_action.get()),
+        (&panel.clone_repo, panel.clone_action.get()),
+    ];
+    let ready = |button: &gtk::Button, action: RepoPanelAction| {
+        button.is_visible() && button.is_sensitive() && action != RepoPanelAction::None
+    };
+    for (button, action) in choices {
+        if ready(button, action) && button.has_css_class("suggested-action") {
+            return Some((action, target.clone()));
+        }
     }
-    let open = panel.open_action.get();
-    if panel.open.is_visible() && panel.open.is_sensitive() && open != RepoPanelAction::None {
-        return Some((open, target));
-    }
-    let clone_repo = panel.clone_action.get();
-    if panel.clone_repo.is_visible()
-        && panel.clone_repo.is_sensitive()
-        && clone_repo != RepoPanelAction::None
-    {
-        return Some((clone_repo, target));
+    for (button, action) in choices {
+        if ready(button, action) {
+            return Some((action, target.clone()));
+        }
     }
     None
 }
@@ -576,12 +580,28 @@ mod tests {
     }
 
     #[gtk::test]
-    fn unopened_local_enter_runs_the_primary() {
+    fn linked_push_enter_runs_the_suggested_primary() {
         let panel = build_repo_panel_chrome();
         let pencil = gtk::Button::new();
         let spin = gtk::Spinner::new();
         let path = PathBuf::from("/projects/notes");
-        let target = RepoPanelTarget::Path(path.clone());
+        let target = RepoPanelTarget::Path(path);
+        let mut facts = linked();
+        facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        facts.ahead = 2;
+        let view = github::repo_panel_view(&facts);
+        paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
+        assert!(panel.primary.has_css_class("suggested-action"));
+        assert_eq!(enter_action(&panel), Some((RepoPanelAction::Push, target)));
+    }
+
+    #[gtk::test]
+    fn unopened_local_enter_runs_open() {
+        let panel = build_repo_panel_chrome();
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let path = PathBuf::from("/projects/notes");
+        let target = RepoPanelTarget::Path(path);
         let mut facts = linked();
         facts.is_open = false;
         facts.linked = false;
@@ -591,6 +611,26 @@ mod tests {
         paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
         assert!(panel.open.has_css_class("suggested-action"));
         assert!(!panel.primary.has_css_class("suggested-action"));
+        assert_eq!(enter_action(&panel), Some((RepoPanelAction::Open, target)));
+    }
+
+    #[gtk::test]
+    fn enter_falls_back_when_nothing_is_suggested() {
+        let panel = build_repo_panel_chrome();
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let path = PathBuf::from("/projects/notes");
+        let target = RepoPanelTarget::Path(path);
+        let mut facts = linked();
+        facts.is_open = false;
+        facts.linked = false;
+        facts.offer = RepositoryRemoteOffer::CreateAndPush;
+        facts.sync = None;
+        let view = github::repo_panel_view(&facts);
+        paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
+        panel.open.remove_css_class("suggested-action");
+        panel.primary.remove_css_class("suggested-action");
+        assert!(panel.primary.is_visible() && panel.open.is_visible());
         assert_eq!(
             enter_action(&panel),
             Some((RepoPanelAction::CreateAndPush, target))

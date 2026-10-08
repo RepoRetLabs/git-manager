@@ -2426,6 +2426,46 @@ fn t15_cached_login_name_disables_create_until_renamed() {
 }
 
 #[test]
+fn publish_name_mark_follows_status_and_remote() {
+    use GithubPublishNameMark as Mark;
+    use GithubPublishNameStatus as Status;
+    let rows = [
+        (Status::Empty, None, Mark::None, None, false),
+        (
+            Status::Invalid,
+            None,
+            Mark::Bad,
+            Some("Use letters, numbers, '.', '-', or '_'."),
+            false,
+        ),
+        (
+            Status::Taken,
+            None,
+            Mark::Bad,
+            Some("A repository named app already exists."),
+            false,
+        ),
+        (Status::Available, None, Mark::None, None, false),
+        (Status::Available, Some(false), Mark::Ok, None, true),
+        (
+            Status::Available,
+            Some(true),
+            Mark::Bad,
+            Some("A repository named app already exists."),
+            false,
+        ),
+    ];
+    for (status, remote, mark, tip, confirmed) in rows {
+        assert_eq!(github_publish_name_mark(status, remote), mark);
+        assert_eq!(
+            github_publish_name_mark_tooltip(status, remote, "app").as_deref(),
+            tip
+        );
+        assert_eq!(github_publish_name_confirmed(status, remote), confirmed);
+    }
+}
+
+#[test]
 fn t15b_create_name_exists_get_is_confirm_only() {
     assert!(github_check_repo_name_is_allowed(
         GithubNetworkReason::UserConfirm

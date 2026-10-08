@@ -8,6 +8,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Fixed
+
+- The publish dialog's Name shows a check or stop mark again.
+- Enter runs the highlighted button in both repository panels.
+
 #### Changed
 
 - **Repository Management** About box and actions now match the Repository Center size.

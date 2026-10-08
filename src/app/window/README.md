@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.197"
+version: "1.1.198"
 status: current
 audience:
   - developers
@@ -38,7 +38,8 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card, a 72px About frame, and the Center padding and scroll policy |
 | `repo_card.rs` | Shared card and its layout numbers: logo, title, kind row, 72px About, actions. Both panels use this width and padding |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
-| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. Create & Push on a closed path closes the Center, opens that path, then the publish dialog |
+| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. Enter runs the suggested button. Create & Push on a closed path opens that path, then the publish dialog |
+| `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint (`center_repo_facts`, `paint_center_selection`). Reads the catalog cache, not git. Clicks use `dispatch_repo_panel` |
 | `github_auth.rs` | Sign in / Sign out chrome on the window; an invalid-session toast is a button that opens **Repository Center**; **Fix sign-in error** confirms sign-out then opens the device-code dialog; both dialogs use the normal **Sign in with GitHub** alert size |
 | `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk; next page keeps the viewport first index and appends rows); file click restores Tools from maximize to half width; media files load commit blob bytes for the preview |

@@ -1,4 +1,54 @@
 //! GitHub protocol leaf. Types and errors live in `mod.rs`.
+//!
+//! Account copy (primary-menu GitHub catalog label; Repository Center window
+//! title `GITHUB_CENTER`; GitHub-tab Repository Management
+//! `REPOSITORY_MANAGEMENT`; invalid-session toast `GITHUB_SESSION_INVALID_TOAST`
+//! (a saved token that cannot be renewed `github_saved_session_is_unrecoverable`,
+//! or a presented token GitHub still rejects after one refresh;
+//! `github_git_error_is_bad_credentials` does not treat `4010` as `401`; a
+//! dropped connection is `github_git_error_is_connection_lost`; Confirm Push is
+//! `GITHUB_CATALOG_CONFIRM_PUSH`; idle copy is All commits Pushed; choice labels
+//! are Local `CONFLICT_USE_LOCAL` and Pull `CONFLICT_USE_PULL`; Use Both shows
+//! `both_order_icon` (`CONFLICT_ORDER_NEWEST_ICON` / `CONFLICT_ORDER_OLDEST_ICON`)
+//! beside Newest `CONFLICT_BOTH_NEWEST` and Oldest `CONFLICT_BOTH_OLDEST`); Fix
+//! sign-in error `GITHUB_FIX_SIGN_IN`; Sign in / Sign out; signed out, Sign in
+//! with GitHub replaces the primary (`repo_panel_view`); GitHub Account off
+//! hides that button; `github_clean_account_visible` stays open whenever nothing
+//! is left to commit), `github_noreply_identity`, picker match, Ctrl+O catalog
+//! button visibility, catalog initial slug (keep / opened worktree / first);
+//! local row when the open worktree is not listed (`github_catalog_show_local_row`,
+//! On this computer / Local Repository / Create & Push); clean GitHub tab keeps
+//! Repository Management open (`github_clean_account_visible`); shared About
+//! frame height (`GITHUB_ABOUT_FRAME_PX`), On device / Cloud stored row copy,
+//! suffix icon names (`object-select-symbolic` / `folder-download-symbolic`),
+//! catalog Pull / Push shows for every cloned repository
+//! (`github_catalog_pull_push_visible`); list rows light up only when unpublished
+//! ahead is greater than zero (`github_catalog_row_push_highlight`); click still
+//! uses `github_sync_plan`; catalog primary labels (Checking for updates / Open /
+//! Pull; Pull complete; Refresh / Refreshing; view-refresh-symbolic; Pull left
+//! conflicts / Resolve conflicts (body names Local Commit Data and Pull Commit
+//! Data; Hunk selection is `CONFLICT_HUNK_SELECTION`; Use Local, Use Both, and
+//! Use Pull are `CONFLICT_USE_LOCAL`, `CONFLICT_USE_BOTH`, and
+//! `CONFLICT_USE_PULL`; Result pane combines one marker block at a time); Cannot
+//! pull / Stage for commit when dirty (dialog is two thirds of the previous
+//! width); `merge_open_followup` sends a dirty open merge with no conflicted
+//! files to Cannot pull, and a clean one continues Pull (`Continue`) instead of
+//! an empty Resolve conflicts or a commit dialog), clone confirm body
+//! (destination only), `PublishNeed` / after-create / name-taken status, Create
+//! Name `selection-mode-symbolic` / `action-unavailable-symbolic` marks
+//! (taken/invalid copy is the icon tooltip), `GithubSyncNeed` / `github_sync_plan`
+//! (CreateAndPush / Conflicts / PullDirty / Pull / Push / Idle; account primary
+//! paints from this plan; check allow UserAction|FirstEnter on first cover open,
+//! GitHub Center Refresh, and the Repository Management refresh icon; that check
+//! may fetch without merging when the tip is not local so Pull N Commits is
+//! exact; Pull allow UserConfirm; Stage for commit continue), About network
+//! allow (slide-down or catalog select), catalog `ls-remote` allow (one check
+//! when a cloned repository is viewed); Pull N Commits / Push N Commits on the
+//! details button and the account primary, Create Name GET allow
+//! (`github_check_repo_name_is_allowed` is `UserConfirm` only: typing a name in
+//! the open publish dialog is that confirm), Refresh missing-remote check
+//! (`github_refresh_missing_repo_is_allowed`, `github_refresh_deleted_candidates`;
+//! 404 on Refresh or first catalog open), browser URIs, Sign out.
 
 use super::*;
 use gtk::gio;
@@ -305,7 +355,9 @@ pub fn github_update_repo_about_is_allowed(reason: GithubNetworkReason) -> bool 
     reason == GithubNetworkReason::UserConfirm
 }
 
-/// `GET /repos/{owner}/{name}` to refuse a duplicate Create name. Confirm only.
+/// `GET /repos/{owner}/{name}` to refuse a duplicate Create name.
+///
+/// `UserConfirm` only. Typing a name in the open publish dialog is that confirm.
 #[must_use]
 pub fn github_check_repo_name_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
@@ -1339,7 +1391,6 @@ pub fn github_publish_name_status(
 }
 
 /// Caption under Name. Duplicate names use the icon tooltip, not this caption.
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_status_copy(
     status: GithubPublishNameStatus,
@@ -1355,7 +1406,6 @@ pub fn github_publish_name_status_copy(
 }
 
 /// Tooltip on the Name suffix when the name is already used.
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_taken_tooltip(
     status: GithubPublishNameStatus,
@@ -1366,7 +1416,6 @@ pub fn github_publish_name_taken_tooltip(
 }
 
 /// Tooltip on the Name suffix for taken or invalid names.
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_mark_tooltip(
     status: GithubPublishNameStatus,
@@ -1383,11 +1432,9 @@ pub fn github_publish_name_mark_tooltip(
 }
 
 /// Debounce before `GET /repos/{owner}/{name}` while typing in Create.
-#[cfg(test)]
 pub const GITHUB_CREATE_NAME_LOOKUP_MS: u64 = 280;
 
 /// Suffix icon on the Create Name row.
-#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubPublishNameMark {
     /// Hide the suffix.
@@ -1399,21 +1446,18 @@ pub enum GithubPublishNameMark {
 }
 
 /// Adwaita `selection-mode-symbolic` (success color).
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_ok_icon() -> &'static str {
     "selection-mode-symbolic"
 }
 
 /// Adwaita `action-unavailable-symbolic` (error color).
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_bad_icon() -> &'static str {
     "action-unavailable-symbolic"
 }
 
 /// Local status plus optional remote taken (`None` = not fetched yet).
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_mark(
     status: GithubPublishNameStatus,
@@ -1433,7 +1477,6 @@ pub fn github_publish_name_mark(
 }
 
 /// Create is enabled only after a free-name GET (or cache-taken is already blocked).
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_confirmed(
     status: GithubPublishNameStatus,
@@ -1443,7 +1486,6 @@ pub fn github_publish_name_confirmed(
 }
 
 /// True when the name is a path segment and not in the local cache (needs GET).
-#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_needs_lookup(status: GithubPublishNameStatus) -> bool {
     status == GithubPublishNameStatus::Available
