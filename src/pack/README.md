@@ -1,7 +1,7 @@
 ---
 title: "src/pack/"
 description: Zip export engine. Membership, sanitized gitdir, STORE-first data files, and atomic temp rename. Not the Export menu.
-version: "1.0.6"
+version: "1.0.7"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-06"
+last_updated: "2026-10-08"
 ---
 
 # src/pack/
@@ -24,9 +24,9 @@ Local zip export. No shell `tar`, `zip`, or `git`. Trust: [SECURITY.md](../../SE
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `PackError`, staged temp zip, `stage_worktree_scope`, `stage_archive` (adds the stored manifest), scope, export file name, closed-zip source. The window calls `stage_export` off the GTK thread. `stage_worktree` is the full-scope test helper |
+| `mod.rs` | Staged temp zip for export and archive. The window packs off the GTK thread. |
 | `manifest.rs` | `.git-mgr/archive.json` read and write, worktree fingerprint (`Oid::hash_file`, `/` paths, no mtime), and not-archived / current / out-of-date |
-| `membership.rs` | Push-parity worktree via `load_status` plus unmodified status; forced `.git-mgr/data/**` through `allow_files_rel`. In-worktree symlinks are stored as the target's bytes. A link into `.git/**`, `.git-mgr/**`, or an ignored path is skipped |
+| `membership.rs` | Which worktree paths enter an archive or export zip. |
 | `gitdir.rs` | Sanitized `.git/` (objects, refs, HEAD, packed-refs, index, minimal local config). Drops hooks, logs, and credential material |
 | `gate.rs` | Decimal 24.9 MB gate and Cancel / Save anyway / without Git history |
 | `closed.rs` | Closed-archive byte copy, and a filtered copy that skips `.git/**` without recompressing |

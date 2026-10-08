@@ -8,7 +8,7 @@ They record the adopted kit version in the **Kit baseline** table inside `RULES.
 
 Versioned standards also record per-document history in YAML frontmatter and document-history tables. Those document versions are independent of kit and product versions—see [versioning-and-git](./rules/versioning-and-git.md).
 
-**Structure:** `## <Repository Name>` (integrated repository) → `### [X.Y.Z] - YYYY-MM-DD` (version change/update) → `#### Added` / `#### Changed` / … (categories). Categories follow [Keep a Changelog](https://keepachangelog.com/). Dates are ISO 8601. There is no Unreleased section—record each change under the version section that ships it.
+**Structure:** `## <Repository Name>` (integrated repository) → `### [Unreleased]` at the top of that H2, or `### [X.Y.Z] - YYYY-MM-DD` (version change/update) → `#### Added` / `#### Changed` / … (categories). Categories follow [Keep a Changelog](https://keepachangelog.com/). Dates are ISO 8601. Unreleased changes use one `### [Unreleased]` and the same categories. On release, rename it to `### [X.Y.Z] - YYYY-MM-DD` in the same change set as the version bump, and start a new empty `[Unreleased]` only when the next change lands.
 
 **Upgrades:** [UPGRADE.md](./UPGRADE.md).
 

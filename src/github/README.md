@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, GithubSyncNeed / github_sync_plan, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.69"
+version: "1.1.70"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-07"
+last_updated: "2026-10-08"
 ---
 
 # src/github/
@@ -27,11 +27,11 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 |------|----------|
 | `mod.rs` | Error, transport/token traits (`PATCH` JSON bearer), device/token types; re-exports leaves |
 | `oauth.rs` | Device flow, `GitHubClient`, `Soup3Transport`, JSON helpers |
-| `session.rs` | Explicit-action refresh of an expired or rejected user access token (`prepare_github_session`, `renew_github_session`, `github_run_https_git`). One `grant_type=refresh_token` POST, then one retry. Open, timers, tab enter, and FileMonitor do not. Absolute deadlines `access_expires_at` / `refresh_expires_at` are stamped only when a grant arrives |
+| `session.rs` | Refresh of an expired GitHub access token on an explicit action. |
 | `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
 | `repo.rs` | List/merge user, installation, and GraphQL private repos; optional `pushed_at` Unix seconds |
 | `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks; Create Name exists (`GET` 200 vs 404) |
-| `cache.rs` | Worktree `.git-mgr/github/about.json` (public About only; never tokens), `.git-mgr/github/repos.json` (catalog list for the signed-in login; never tokens), and `.git-mgr/github/catalog-about.json` (catalog About by slug for that login; never tokens). `github_catalog_rows_same` ignores `pushed_at` so a catalog refresh can leave the list in place. Ctrl+O row cache is `src/library/cache.rs` |
+| `cache.rs` | Worktree cache of GitHub About and the signed-in catalog. Tokens stay out. |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |

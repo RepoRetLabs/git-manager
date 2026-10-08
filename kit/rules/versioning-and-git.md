@@ -1,7 +1,7 @@
 ---
 title: Versioning and Git
 description: Three version surfaces, mandatory CHANGELOG, kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ./verification-and-ops.md
   - ./hygiene.md
   - ../agents/PLAN-HOOK.md
-last_updated: "2026-09-04"
+last_updated: "2026-10-08"
 ---
 
 # Versioning and Git
@@ -80,21 +80,21 @@ Every repository that adopts this kit **must** maintain a root **`CHANGELOG.md`*
 |------|--------|
 | **Required file** | **Project root** `CHANGELOG.md` — listed in the [authority map](../RULES.md#authority-map) and [hygiene](./hygiene.md); standards stay under `kit/` |
 | **Format** | [Keep a Changelog](https://keepachangelog.com/) categories; dates ISO 8601 (`YYYY-MM-DD`) |
-| **Structure** | `## <Repository Name>` → dated `### [X.Y.Z] - YYYY-MM-DD` → `#### Added` / `#### Changed` / … |
+| **Structure** | `## <Repository Name>` → `### [Unreleased]` at the top, or dated `### [X.Y.Z] - YYYY-MM-DD` → `#### Added` / `#### Changed` / … |
 | **Categories** | Use as needed: **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security** |
 | **Same change set** | Release-worthy behavior or contract changes include the CHANGELOG entry with the code/docs that ship them |
 
-There is **no Unreleased section**. Record each change under the `### [X.Y.Z]` version section that ships it.
+Unreleased changes are recorded under a single `### [Unreleased]` at the top of the repository H2, using the same `####` categories. On release, rename it to `### [X.Y.Z] - YYYY-MM-DD` in the same change set as the version bump, and start a new empty `[Unreleased]` only when the next change lands.
 
 **When a CHANGELOG entry is required**
 
 | Change | CHANGELOG |
 |--------|-----------|
-| Package / public contract version bump | **Required** — matching `### [X.Y.Z]` under the repository H2 |
-| Behavior, CLI, API, schema, security-model change | **Required** under the version section that ships the change |
-| Kit adoption or kit upgrade | **Required** (note kit version; do **not** paste kit release history) |
-| Security fix | **Required** |
-| Pure typo or non-contract wording | Optional; **must not** ship a package version bump without a matching version section |
+| Package / public contract version bump | **Required** — rename `[Unreleased]` to `### [X.Y.Z] - YYYY-MM-DD` under the repository H2 |
+| Behavior, CLI, API, schema, security-model change | **Required** under `[Unreleased]`, or the version section that ships it |
+| Kit adoption or kit upgrade | **Required** under `[Unreleased]`, or the version section that ships it (note kit version; do **not** paste kit release history) |
+| Security fix | **Required** under `[Unreleased]`, or the version section that ships it |
+| Pure typo or non-contract wording | Optional under `[Unreleased]`, or the version section that ships it; **must not** ship a package version bump without a matching version section |
 
 **This kit repository** records kit history under `## repo-kit` in [kit/CHANGELOG.md](../CHANGELOG.md), not under a product repository H2.
 
@@ -380,6 +380,7 @@ A remote is optional. When one exists, do not assume write access to `main`/`mas
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | One `### [Unreleased]` at the top of the repository H2; rename it on the version bump (2026-10-08) |
 | 1.1.0 | Commit-note identity: staged-change summary; signature unchanged (kit 2.13.0) |
 | 1.0.5 | Density restyle (kit 2.8.0); unique rules unchanged |
 | 1.0.4 | Pre-commit check names inventory-gated Python / Rust / C++ Domain A/B (kit 2.5.0) |

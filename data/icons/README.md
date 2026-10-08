@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.19"
+version: "1.0.20"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-10-07"
+last_updated: "2026-10-08"
 ---
 
 # data/icons/
@@ -27,7 +27,7 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 | `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color ring (About, desktop) |
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Recolorable ring (`currentColor`; Ctrl+O worktree rows, empty page). Tools session tints the ring accent |
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg` | Same ring with a notch; CSS-rotated while a Tools command runs |
-| `hicolor/scalable/actions/` | Vendored Adwaita action symbolics (Ctrl+O status: `selection-mode-symbolic`, `help-about-symbolic`, `mail-mark-junk-symbolic`; Tools maximize/restore: `focus-legacy-systray-symbolic`, CSS-mirrored at rest; GitHub Stash: `document-revert-rtl-symbolic`; Unstash: `document-revert-symbolic`; Discard unstaged: `edit-clear-all-symbolic`; GitHub Hunks: `edit-select-symbolic`; Archive: `package-x-generic-symbolic`; Export: `document-send-symbolic`) plus original `delta-symbolic` (Versions Changes), original `io.github.gitmanager.archive-close-symbolic` (Archive & Close), and official GitHub Mark `github.svg` / `github-symbolic.svg` (GitHub-tab username) |
+| `hicolor/scalable/actions/` | Vendored Adwaita action icons, original Git Manager symbolics, and the GitHub mark. |
 | `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
 | `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`, `software-update-available-symbolic` for an outdated archive) |
 | `hicolor/scalable/apps/web-browser-symbolic.svg` | Vendored Adwaita (legacy) browser glyph |

@@ -1,7 +1,7 @@
 ---
 title: Verification and Operations
 description: Owns the verify table, completion rule, cadence, and contributor checklist, including commit-note identity.
-version: "1.7.5"
+version: "1.7.6"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ./versioning-and-git.md
   - ./files.md
   - ../MARKDOWN-STANDARD.md
-last_updated: "2026-09-18"
+last_updated: "2026-10-08"
 ---
 
 # Verification and Operations
@@ -154,9 +154,9 @@ Ordered steps for humans and AI agents:
 | `feat` commit that only edits markdown | Use `docs` / `docs(scope)` |
 | Leaving SETUP.md forever after adoption | Delete or archive after initiation; keep [Kit baseline](../RULES.md#kit-baseline); use [UPGRADE.md](../UPGRADE.md) |
 | Language style “somehow” without a named gate | Declare tool + pass criteria in verification table |
-| No project `CHANGELOG.md` | Maintain root CHANGELOG (repository H2 → version H3 → category H4) |
-| Package version bump without CHANGELOG section | Add matching `### [X.Y.Z]` in the same change set |
-| Shipping release-worthy behavior without CHANGELOG | Same change set: behavior + canonical docs + version + CHANGELOG |
+| No project `CHANGELOG.md` | Maintain root CHANGELOG (repository H2 → `### [Unreleased]` or version H3 → category H4) |
+| Package version bump without CHANGELOG section | Rename `[Unreleased]` to matching `### [X.Y.Z] - YYYY-MM-DD` in the same change set |
+| Shipping release-worthy behavior without CHANGELOG | Same change set: behavior + canonical docs + entry under `[Unreleased]`, or the version section that ships it |
 | Kit upgrade with no baseline or CHANGELOG note | Update Adopted kit version/date and project CHANGELOG via [UPGRADE.md](../UPGRADE.md) |
 | Inventing an alternate kit source URL | Use https://github.com/shainemeister/repo-kit (unless a deliberate fork) |
 | Putting kit release history into a project `CHANGELOG.md` | Keep kit version only in the Kit baseline table |
@@ -185,7 +185,7 @@ Before you commit or share a change:
 - [ ] Inventory/catalog updated if paths changed (when maintained)
 - [ ] [Language surface inventory](./security.md#language-surface-inventory) still matches languages the repo ships
 - [ ] Versions and `last_updated` bumped where contracts changed
-- [ ] **CHANGELOG.md** updated when required (release-worthy behavior, version bump, security, kit adopt/upgrade)
+- [ ] **CHANGELOG.md** updated when required (release-worthy behavior, version bump, security, kit adopt/upgrade) under `[Unreleased]`, or the version section that ships it
 - [ ] Required **verification** from the table above has been run ([Completion rule](#completion-rule))
 - [ ] If product Python changed: **pylint** passed; **Bandit** passed when Python is in inventory
 - [ ] If product Rust changed: **rustfmt** + **clippy** passed; **cargo-audit** passed when Rust is in inventory
@@ -216,6 +216,7 @@ Before you commit or share a change:
 
 | Version | Notes |
 |---------|--------|
+| 1.7.6 | CHANGELOG anti-patterns and checklist say under `[Unreleased]`, or the version section that ships it (2026-10-08) |
 | 1.7.5 | Restore portable do-not-stage last_certification.*; hub overlay remains |
 | 1.7.4 | Adopter overlay: track last_certification pair; gitignore logs only (kit 2.13.0 payload kept) |
 | 1.7.3 | Contributor checklist + anti-pattern cite commit-note identity (kit 2.13.0) |
