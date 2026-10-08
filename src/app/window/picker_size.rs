@@ -2615,8 +2615,8 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
     assert!(HOME.contains("build_repo_card"));
     let panel = include_str!("repo_panel.rs");
-    let sign_at = panel.find("slot_a.append(&sign_in)").expect("sign-in");
-    let push_at = panel.find("slot_a.append(&row)").expect("primary");
+    let sign_at = panel.find("slot_b.append(&sign_in)").expect("sign-in");
+    let push_at = panel.find("slot_b.append(&row)").expect("primary");
     assert!(sign_at < push_at, "sign-in sits above the primary");
     assert!(panel.contains("file-versions-text"));
     assert!(panel.contains("library-github-pull-push"));

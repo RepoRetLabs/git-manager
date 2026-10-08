@@ -16,6 +16,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - The **Repository Center** and **Repository Management** card fits without scrolling, and its rows keep their place in every state. The logo is smaller, and a scrollbar floats over the card.
 - **Repository Center** shows the card on a sidebar-tone panel, like **Repository Management**, with even margins.
+- A single action button sits right above the footer link, so the gap stays the same and buttons keep their place.
 
 ### [0.4.0] - 2026-10-08
 
