@@ -309,6 +309,9 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
 
 /// Push `path`. A second push is refused while one is already in flight.
 pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
+    if refuse_repo_sync_while_archive(reload) {
+        return;
+    }
     if reload.push_inflight.get() {
         reload
             .overlay
@@ -379,7 +382,7 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
         .as_ref()
         .is_some_and(git::WorktreeStatus::has_conflicts);
     let dirty = status.as_ref().is_some_and(|status| !status.is_clean());
-    let catalog_need = github_sync_catalog_need_for_open(reload);
+    let catalog_need = github_sync_catalog_need_for(reload, &path);
     let need =
         github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
     match need {
@@ -623,6 +626,9 @@ fn start_github_sync_pull(
     remotes: &[git::RemoteInfo],
     after_merge: bool,
 ) {
+    if refuse_repo_sync_while_archive(reload) {
+        return;
+    }
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
@@ -648,6 +654,9 @@ fn run_github_sync_pull_ready(
     remotes: &[git::RemoteInfo],
     after_merge: bool,
 ) {
+    if refuse_repo_sync_while_archive(reload) {
+        return;
+    }
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
@@ -719,25 +728,19 @@ fn apply_github_sync_continue(
     result: Result<git::ContinuePull, String>,
 ) {
     finish_push_progress(reload);
-    match result {
-        Ok(git::ContinuePull::Current) => {
-            note_github_sync_settled(reload, path);
-            reload_history_scope(path, reload);
-            sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
-        }
+    let settled = match result {
+        Ok(git::ContinuePull::Current) => true,
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
-            note_github_sync_settled(reload, path);
-            reload_history_scope(path, reload);
-            sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+            true
         }
         Ok(
             git::ContinuePull::Pulled(git::PullResult::Conflicts) | git::ContinuePull::Conflicts,
         ) => {
             present_github_sync_conflicts(reload, path);
-            reload_history_scope(path, reload);
+            false
         }
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
@@ -753,7 +756,18 @@ fn apply_github_sync_continue(
                     .overlay
                     .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
             }
-            reload_history_scope(path, reload);
+            false
+        }
+    };
+    if settled {
+        note_github_sync_settled(reload, path);
+    }
+    let open_here = reload.opened_repo.borrow().as_deref() == Some(path);
+    if pull_finish_reloads_history(open_here) {
+        reload_history_scope(path, reload);
+        if settled {
+            let status = reload.changes.last.borrow().clone();
+            sync_github_publish_bar(reload, status.as_ref());
         }
     }
     refresh_catalog_pull_push_button(reload, path);
@@ -1193,12 +1207,13 @@ pub(crate) fn execute_push(
                                     "Pushed to {remote} ({dst})."
                                 )));
                                 super::archive_auto::schedule_push_archive(&reload, &path);
-                                if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
+                                settle_sync_facts(&reload, &path);
+                                let open_here =
+                                    reload.opened_repo.borrow().as_deref() == Some(path.as_path());
+                                if open_here {
                                     reload_history_scope(&path, &reload);
-                                    sync_github_publish_bar(
-                                        &reload,
-                                        reload.changes.last.borrow().as_ref(),
-                                    );
+                                    let status = reload.changes.last.borrow().clone();
+                                    sync_github_publish_bar(&reload, status.as_ref());
                                 }
                                 refresh_catalog_pull_push_button(&reload, &path);
                             }

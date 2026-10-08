@@ -3422,6 +3422,9 @@ fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
 }
 
 pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
+    if refuse_repo_sync_while_archive(reload) {
+        return;
+    }
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
@@ -3442,6 +3445,9 @@ pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
 }
 
 fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
+    if refuse_repo_sync_while_archive(reload) {
+        return;
+    }
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;

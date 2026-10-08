@@ -1,7 +1,7 @@
 //! files changes helpers for the window shell.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -1698,41 +1698,172 @@ pub(crate) fn github_sync_primary_suggested(need: github::GithubSyncNeed) -> boo
     )
 }
 
+/// Shown when Pull or Confirm Push starts while an archive write is running.
+pub(crate) const ARCHIVE_STILL_WRITING_TOAST: &str =
+    "An archive is still being written. Try again when it finishes.";
+
+/// Catalog need for `path` from that path's stored facts.
+///
+/// `local_ahead` and `local_behind` are the worktree graph. Another path's
+/// facts are ignored.
 #[must_use]
-pub(crate) fn github_sync_catalog_need_for_open(
-    reload: &HistoryReload,
+pub(crate) fn catalog_need_for_stored(
+    facts: &HashMap<PathBuf, git::CatalogSyncFacts>,
+    path: &Path,
+    local_ahead: usize,
+    local_behind: usize,
 ) -> Option<git::CatalogUpdateNeed> {
-    let open = reload.opened_repo.borrow();
-    let path = open.as_ref()?;
-    let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
-    let facts = reload.github_catalog_sync_facts.borrow().get(path).copied();
-    github_sync_graph(facts, local_ahead, local_behind).2
+    github_sync_graph(facts.get(path).copied(), local_ahead, local_behind).2
 }
 
-/// Record a finished pull so both Pull / Push buttons leave the pull count.
-pub(crate) fn note_github_sync_settled(reload: &HistoryReload, path: &Path) {
-    reload.github_catalog_sync_facts.borrow_mut().insert(
-        path.to_path_buf(),
-        git::CatalogSyncFacts {
-            need: git::CatalogUpdateNeed::Current,
-            ahead: 0,
-            behind: 0,
+/// Catalog need for `path`, including a repository that is not open.
+#[must_use]
+pub(crate) fn github_sync_catalog_need_for(
+    reload: &HistoryReload,
+    path: &Path,
+) -> Option<git::CatalogUpdateNeed> {
+    let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let facts = reload.github_catalog_sync_facts.borrow();
+    catalog_need_for_stored(&facts, path, local_ahead, local_behind)
+}
+
+/// Ahead, behind, and catalog need after a finished pull or push.
+///
+/// Counts come from the caller. The catalog need uses [`github_sync_graph`].
+#[must_use]
+pub(crate) fn settled_sync_facts(local_ahead: usize, local_behind: usize) -> SettledSyncFacts {
+    let draft = git::CatalogSyncFacts {
+        need: if local_behind > 0 {
+            git::CatalogUpdateNeed::Pull
+        } else {
+            git::CatalogUpdateNeed::Current
+        },
+        ahead: local_ahead,
+        behind: local_behind,
+        counts_known: true,
+    };
+    let (ahead, behind, catalog_need) = github_sync_graph(Some(draft), local_ahead, local_behind);
+    let need = catalog_need.unwrap_or(git::CatalogUpdateNeed::Current);
+    SettledSyncFacts {
+        facts: git::CatalogSyncFacts {
+            need,
+            ahead,
+            behind,
             counts_known: true,
         },
-    );
-    if let Some(snapshot) = reload.github_catalog_panel_cache.borrow_mut().get_mut(path) {
-        snapshot.ahead = 0;
-        snapshot.behind = 0;
-        snapshot.catalog_need = Some(git::CatalogUpdateNeed::Current);
-        snapshot.publish = github::PublishNeed::PushExisting;
-        if let Some(head) = snapshot.head.as_mut() {
-            head.dirty = false;
-            head.has_conflicts = false;
+        ahead,
+        behind,
+        catalog_need,
+    }
+}
+
+/// One path's panel counts written by [`apply_settled_sync`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PanelSyncCounts {
+    pub ahead: usize,
+    pub behind: usize,
+    pub catalog_need: Option<git::CatalogUpdateNeed>,
+}
+
+/// Facts stored for one path after [`settled_sync_facts`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SettledSyncFacts {
+    pub facts: git::CatalogSyncFacts,
+    pub ahead: usize,
+    pub behind: usize,
+    pub catalog_need: Option<git::CatalogUpdateNeed>,
+}
+
+/// In-memory sync rows a pull or push updates. Home fields belong to `open`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SyncSettleMemory {
+    pub facts: HashMap<PathBuf, git::CatalogSyncFacts>,
+    pub panels: HashMap<PathBuf, PanelSyncCounts>,
+    pub open: Option<PathBuf>,
+    pub home_need: Option<(PathBuf, git::CatalogUpdateNeed)>,
+    pub home_checked: Option<PathBuf>,
+}
+
+/// Store a finished pull or push on `path`. Home fields change only when `path` is open.
+pub(crate) fn apply_settled_sync(
+    memory: &mut SyncSettleMemory,
+    path: &Path,
+    local_ahead: usize,
+    local_behind: usize,
+) {
+    let settled = settled_sync_facts(local_ahead, local_behind);
+    memory.facts.insert(path.to_path_buf(), settled.facts);
+    if let Some(panel) = memory.panels.get_mut(path) {
+        panel.ahead = settled.ahead;
+        panel.behind = settled.behind;
+        panel.catalog_need = settled.catalog_need;
+    }
+    if memory.open.as_deref() == Some(path) {
+        let need = settled.catalog_need.unwrap_or(settled.facts.need);
+        memory.home_need = Some((path.to_path_buf(), need));
+        memory.home_checked = Some(path.to_path_buf());
+    }
+}
+
+/// Recompute `path` after a successful pull or push and store that result.
+pub(crate) fn settle_sync_facts(reload: &HistoryReload, path: &Path) {
+    let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let panel = reload
+        .github_catalog_panel_cache
+        .borrow()
+        .get(path)
+        .map(|snapshot| PanelSyncCounts {
+            ahead: snapshot.ahead,
+            behind: snapshot.behind,
+            catalog_need: snapshot.catalog_need,
+        });
+    let mut memory = SyncSettleMemory {
+        facts: reload.github_catalog_sync_facts.borrow().clone(),
+        panels: HashMap::new(),
+        open: reload.opened_repo.borrow().clone(),
+        home_need: reload.github_home.sync_catalog_need.borrow().clone(),
+        home_checked: reload.github_home.sync_checked_path.borrow().clone(),
+    };
+    if let Some(panel) = panel {
+        memory.panels.insert(path.to_path_buf(), panel);
+    }
+    apply_settled_sync(&mut memory, path, local_ahead, local_behind);
+    *reload.github_catalog_sync_facts.borrow_mut() = memory.facts;
+    if let Some(counts) = memory.panels.get(path) {
+        if let Some(snapshot) = reload.github_catalog_panel_cache.borrow_mut().get_mut(path) {
+            snapshot.ahead = counts.ahead;
+            snapshot.behind = counts.behind;
+            snapshot.catalog_need = counts.catalog_need;
         }
     }
-    *reload.github_home.sync_catalog_need.borrow_mut() =
-        Some((path.to_path_buf(), git::CatalogUpdateNeed::Current));
-    *reload.github_home.sync_checked_path.borrow_mut() = Some(path.to_path_buf());
+    *reload.github_home.sync_catalog_need.borrow_mut() = memory.home_need;
+    *reload.github_home.sync_checked_path.borrow_mut() = memory.home_checked;
+}
+
+/// Record a finished pull or push using that path's own ahead and behind.
+pub(crate) fn note_github_sync_settled(reload: &HistoryReload, path: &Path) {
+    settle_sync_facts(reload, path);
+}
+
+/// History reloads after Pull only for the repository that is open.
+#[must_use]
+pub(crate) fn pull_finish_reloads_history(path_is_open: bool) -> bool {
+    path_is_open
+}
+
+/// Pull and Confirm Push stop while an archive write is running.
+#[must_use]
+pub(crate) fn sync_refused_while_archive_toast(export_busy: bool) -> Option<&'static str> {
+    export_busy.then_some(ARCHIVE_STILL_WRITING_TOAST)
+}
+
+/// Toast and return true when an archive write still owns the window.
+pub(crate) fn refuse_repo_sync_while_archive(reload: &HistoryReload) -> bool {
+    let Some(text) = sync_refused_while_archive_toast(reload.export_busy.get()) else {
+        return false;
+    };
+    reload.overlay.add_toast(adw::Toast::new(text));
+    true
 }
 
 #[must_use]
@@ -5806,5 +5937,196 @@ mod commit_suggestion_tests {
             .expect("undo still writes the buffers, then refreshes");
         assert!(refresh_at < 1200, "refresh follows the buffer write");
         assert!(!after[..refresh_at].contains("set_text"));
+    }
+}
+
+#[cfg(test)]
+mod closed_repo_sync_tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        apply_settled_sync, catalog_need_for_stored, pull_finish_reloads_history,
+        sync_refused_while_archive_toast, PanelSyncCounts, SyncSettleMemory,
+        ARCHIVE_STILL_WRITING_TOAST,
+    };
+    use crate::git::{self, CatalogSyncFacts, CatalogUpdateNeed};
+    use crate::github::{self, GithubSyncNeed, PublishNeed};
+
+    fn facts(need: CatalogUpdateNeed, ahead: usize, behind: usize) -> CatalogSyncFacts {
+        CatalogSyncFacts {
+            need,
+            ahead,
+            behind,
+            counts_known: true,
+        }
+    }
+
+    fn disable_hooks(repo: &git2::Repository, hooks: &Path) {
+        std::fs::create_dir_all(hooks).expect("hooks dir");
+        let mut config = repo.config().expect("config");
+        let hooks_path = hooks.to_str().expect("hooks path");
+        config.set_str("core.hooksPath", hooks_path).expect("hooks");
+    }
+
+    fn write_note(repo: &git2::Repository, body: &str, message: &str) {
+        let workdir = repo.workdir().expect("workdir");
+        std::fs::write(workdir.join("note.txt"), body).expect("note");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("note.txt")).expect("stage");
+        index.write().expect("index write");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = repo.signature().expect("signature");
+        let parent = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+        let parents: Vec<&git2::Commit<'_>> = parent.iter().collect();
+        repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+            .expect("write note");
+    }
+
+    /// Bare remote addressed by its directory path, plus one local commit.
+    fn bare_remote_one_local_commit() -> (tempfile::TempDir, tempfile::TempDir) {
+        let bare = tempfile::tempdir().expect("bare");
+        let work = tempfile::tempdir().expect("work");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false)
+            .bare(true)
+            .initial_head("main");
+        let bare_repo = git2::Repository::init_opts(bare.path(), &opts).expect("bare init");
+        disable_hooks(&bare_repo, &bare.path().join("hooks-disabled"));
+        drop(bare_repo);
+        git::init_repository(work.path(), "P12 Tester", "p12@example.test").expect("init");
+        let repo = git::open_repository(work.path()).expect("open work");
+        disable_hooks(&repo, &work.path().join(".git").join("hooks-disabled"));
+        write_note(&repo, "one\n", "first");
+        let remote = bare.path().canonicalize().expect("bare path");
+        git::set_origin_and_upstream(work.path(), &remote.display().to_string()).expect("origin");
+        git::push_current_branch(work.path(), None).expect("push base");
+        write_note(&repo, "two\n", "local only");
+        drop(repo);
+        (bare, work)
+    }
+
+    #[test]
+    fn confirm_push_catalog_need_uses_the_closed_path() {
+        let open = PathBuf::from("/repos/open");
+        let closed = PathBuf::from("/repos/closed");
+        let mut stored = std::collections::HashMap::new();
+        stored.insert(open.clone(), facts(CatalogUpdateNeed::Current, 0, 0));
+        stored.insert(closed.clone(), facts(CatalogUpdateNeed::Pull, 0, 3));
+        assert_eq!(
+            catalog_need_for_stored(&stored, &closed, 0, 0),
+            Some(CatalogUpdateNeed::Pull)
+        );
+        assert_eq!(
+            catalog_need_for_stored(&stored, &open, 2, 0),
+            Some(CatalogUpdateNeed::Current)
+        );
+    }
+
+    #[test]
+    fn push_settle_clears_ahead_on_a_closed_path_only() {
+        let (_bare, work) = bare_remote_one_local_commit();
+        git::push_current_branch(work.path(), None).expect("push local");
+        let (ahead, behind) = git::unpublished_ahead_behind(work.path()).expect("graph");
+        assert_eq!((ahead, behind), (0, 0));
+        let open = PathBuf::from("/repos/open");
+        let mut memory = SyncSettleMemory {
+            facts: std::collections::HashMap::from([(
+                work.path().to_path_buf(),
+                facts(CatalogUpdateNeed::Pull, 4, 0),
+            )]),
+            panels: std::collections::HashMap::from([(
+                work.path().to_path_buf(),
+                PanelSyncCounts {
+                    ahead: 4,
+                    behind: 1,
+                    catalog_need: Some(CatalogUpdateNeed::Pull),
+                },
+            )]),
+            open: Some(open.clone()),
+            home_need: Some((open.clone(), CatalogUpdateNeed::Pull)),
+            home_checked: Some(open.clone()),
+        };
+        apply_settled_sync(&mut memory, work.path(), ahead, behind);
+        let stored = memory.facts.get(work.path()).expect("closed facts");
+        assert_eq!(stored.ahead, 0);
+        assert_eq!(stored.behind, 0);
+        assert_eq!(stored.need, CatalogUpdateNeed::Current);
+        assert_eq!(
+            memory.panels.get(work.path()),
+            Some(&PanelSyncCounts {
+                ahead: 0,
+                behind: 0,
+                catalog_need: Some(CatalogUpdateNeed::Current),
+            })
+        );
+        assert_eq!(
+            memory.home_need,
+            Some((open.clone(), CatalogUpdateNeed::Pull))
+        );
+        assert_eq!(memory.home_checked, Some(open));
+    }
+
+    #[test]
+    fn pull_settle_keeps_local_commits_ahead() {
+        let (_bare, work) = bare_remote_one_local_commit();
+        let (ahead, behind) = git::unpublished_ahead_behind(work.path()).expect("graph");
+        assert!(ahead > 0);
+        assert_eq!(behind, 0);
+        let open = PathBuf::from("/repos/open");
+        let mut memory = SyncSettleMemory {
+            facts: std::collections::HashMap::from([(
+                work.path().to_path_buf(),
+                facts(CatalogUpdateNeed::Current, 0, 0),
+            )]),
+            panels: std::collections::HashMap::from([(
+                work.path().to_path_buf(),
+                PanelSyncCounts {
+                    ahead: 0,
+                    behind: 2,
+                    catalog_need: Some(CatalogUpdateNeed::Pull),
+                },
+            )]),
+            open: Some(open.clone()),
+            home_need: Some((open.clone(), CatalogUpdateNeed::Current)),
+            home_checked: Some(open.clone()),
+        };
+        apply_settled_sync(&mut memory, work.path(), ahead, behind);
+        let stored = memory.facts.get(work.path()).expect("path facts");
+        assert!(stored.ahead > 0);
+        assert_eq!(stored.behind, 0);
+        let card = github::github_sync_plan(
+            PublishNeed::PushExisting,
+            false,
+            false,
+            stored.ahead,
+            stored.behind,
+            Some(stored.need),
+        );
+        assert!(matches!(card, GithubSyncNeed::Push { ahead } if ahead > 0));
+        assert_eq!(
+            memory.home_need,
+            Some((open.clone(), CatalogUpdateNeed::Current))
+        );
+        assert_eq!(memory.home_checked, Some(open));
+    }
+
+    #[test]
+    fn pull_finish_skips_history_when_the_path_is_closed() {
+        assert!(!pull_finish_reloads_history(false));
+        assert!(pull_finish_reloads_history(true));
+    }
+
+    #[test]
+    fn pull_refuses_while_an_archive_write_is_running() {
+        assert_eq!(
+            sync_refused_while_archive_toast(true),
+            Some(ARCHIVE_STILL_WRITING_TOAST)
+        );
+        assert_eq!(
+            ARCHIVE_STILL_WRITING_TOAST,
+            "An archive is still being written. Try again when it finishes."
+        );
+        assert_eq!(sync_refused_while_archive_toast(false), None);
     }
 }
