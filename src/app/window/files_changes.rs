@@ -155,7 +155,7 @@ pub(crate) fn github_account_refresh_visible(open: bool) -> bool {
 
 /// Ahead, behind, and catalog need from one stored `ls-remote` result.
 ///
-/// GitHub Center and Repository Management both use this so the Pull / Push
+/// Repository Center and Repository Management both use this so the primary
 /// label and the pull count stay the same.
 #[must_use]
 pub(crate) fn github_sync_graph(

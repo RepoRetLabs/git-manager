@@ -3310,7 +3310,7 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
 
 /// Ctrl+R / F5, and both refresh buttons.
 ///
-/// **GitHub Center** refreshes that list and the open repository.
+/// **Repository Center** refreshes that list and the open repository.
 /// **Repository Management** refreshes the open repository. Neither opens the other.
 pub(crate) fn activate_github_refresh(reload: &HistoryReload) {
     let center_open = reload.github_catalog_dialog.borrow().is_some();
@@ -3328,7 +3328,7 @@ pub(crate) fn activate_github_refresh(reload: &HistoryReload) {
     }
 }
 
-/// GitHub Center Refresh. Re-check the open worktree and the clone on screen.
+/// Repository Center Refresh. Re-check the open worktree and the clone on screen.
 /// Does not `ls-remote` every catalog row.
 pub(crate) fn refresh_github_remote_status(reload: &HistoryReload) {
     reload.github_home.sync_checked_path.borrow_mut().take();
@@ -4481,7 +4481,7 @@ fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
     reload.github_catalog_selected.borrow().clone()
 }
 
-/// Close GitHub Center and the account page, open `path` when needed, and show GitHub.
+/// Close Repository Center and the account page, open `path` when needed, and show GitHub.
 fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
     close_github_catalog(reload);
     set_github_account_open(reload, false);
@@ -4518,7 +4518,7 @@ fn focus_commit_subject(reload: &HistoryReload) {
     });
 }
 
-/// Close GitHub Center, stage every unstaged path, and focus the commit subject.
+/// Close Repository Center, stage every unstaged path, and focus the commit subject.
 pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Path) {
     if !show_github_tab_for_commit(reload, path) {
         return;

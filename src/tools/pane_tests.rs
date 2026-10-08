@@ -1776,7 +1776,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_sync_plan"));
     assert!(WINDOW.contains("repo_panel_view"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
-    assert!(WINDOW.contains("GITHUB_CATALOG_PULL"));
+    assert!(include_str!("../github/panel.rs").contains("fn pull_label"));
     assert!(WINDOW.contains("All commits Pushed"));
     assert!(!WINDOW.contains("All commits are Pushed"));
     assert!(WINDOW.contains("set_sensitive(face.sensitive)"));

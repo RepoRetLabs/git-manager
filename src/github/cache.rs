@@ -417,7 +417,7 @@ pub fn github_repo_lists_match(left: &[GithubRemoteRepo], right: &[GithubRemoteR
     })
 }
 
-/// Same GitHub Center rows (slug, visibility, clone URL). `pushed_at` may differ.
+/// Same Repository Center rows (slug, visibility, clone URL). `pushed_at` may differ.
 /// A background refresh uses this so a timestamp change does not rebuild the list.
 #[must_use]
 pub fn github_catalog_rows_same(left: &[GithubRemoteRepo], right: &[GithubRemoteRepo]) -> bool {

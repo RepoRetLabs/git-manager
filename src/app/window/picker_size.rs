@@ -2305,7 +2305,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(
         apply_body.contains("stage_dirty_worktree_for_commit"),
-        "catalog Cannot pull stages and does not open GitHub Center: {apply_body}"
+        "catalog Cannot pull stages and does not open Repository Center: {apply_body}"
     );
     assert!(
         apply_body.contains("present_github_catalog_merge_followup"),

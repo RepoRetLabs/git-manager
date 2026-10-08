@@ -28,7 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Preferences **Repository** has **Stop automatic archive updates**, off by default. An existing archive rewrites after a push and after a quiet period. Quitting does not write one.
 - **Export Repository…** saves a zip of the repository icon and About, files Git would not ignore, and a cleaned Git history. A large zip can leave the history out. Cancel leaves no partial file.
 - Export stores the bytes of a link inside the worktree. It skips links into Git data, app data, ignored files, outside the tree, and broken or looping links, and says how many it skipped.
-- **Change icon** sets the repository icon on **Open Repository**, **GitHub Center**, and **Repository Management**. An unsafe file is refused. Deleting the icon restores the themed marks.
+- **Change icon** sets the repository icon on **Open Repository**, **Repository Center**, and **Repository Management**. An unsafe file is refused. Deleting the icon restores the themed marks.
 - **Icon info** opens a short how-to in Files. **Icon AI Prompt** copies that prompt. Files shows the app-data folder, which cannot be renamed or deleted. Files inside it can.
 - **Create New** on the Open Repository list makes a folder in the projects folder and opens **Initiate Git**. **Ctrl+Shift+N** does that while the list is open.
 - On Files, with that list closed, **Ctrl+Shift+N** still creates a folder. Files watches the worktree and reloads a save from another program when you have no unsaved typing.
@@ -38,13 +38,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files accepts copy, paste, and drop of files and folders from the file manager. The destination stays inside the worktree. Clicking empty space clears the selection.
 - Dragging over a folder highlights it, expands it if you wait, and shows where the copy would land. Drop still copies. It does not move the original or open it.
 - Markdown Preview keeps a **Back** control. It returns to the previous file and its scroll place. Heading links in the same file still scroll this preview.
-- **Ctrl+Shift+G** opens **Repository Management** with one **Pull / Push** primary: **Pull**, **Push N Commits**, **Resolve conflicts**, or **All commits Pushed**. A confirmed **Pull** does not push.
+- **Ctrl+Shift+G** opens **Repository Management** with one primary: **Pull**, **Push N Commits**, **Resolve conflicts**, or **All commits Pushed**. A confirmed **Pull** does not push.
 - **Push** with no GitHub repository yet confirms **Create and push**. **Stashed files** covers Unstaged and Staged until you click it again. **Undo last commit** hides while that list is open.
 - **Discard all** under Unstaged asks first, then clears every unstaged path. Staged files stay. The index is not changed.
 
 #### Changed
 
-- **Repository Management** is the GitHub-tab account page, signed in or not. **Pull / Push** matches **GitHub Center**: **Confirm Push**, the upload count, and **All commits Pushed**.
+- **Repository Management** is the GitHub-tab account page, signed in or not. Its primary matches **Repository Center**: **Confirm Push**, the upload count, and **All commits Pushed**.
 - Signed out, that page still shows the location and **About**. Sign-in is optional for a local-only repository. With **GitHub Account** off, sign-in and **Open from GitHub** do nothing.
 - **About** stays fixed until **Edit**. **Save** keeps the text on this computer and, when the repository is on GitHub, sends the description. A failed send is retried on the next **Save**.
 - Switching repositories does not copy an **About** draft. **Cancel** drops unsaved text. The GitHub-tab field takes the arrow keys. **Open from GitHub** sits under **Push**.
@@ -59,9 +59,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - While a **Use both** file is staged, the comment suggestion adds a merge note. Stashing that file drops only the note. After the merge commit, **Pull** runs again.
 - **Pull** after a discarded merge file clears the open merge. It does not say **Merge in progress**. Conflicted files still use **Resolve conflicts**. Uncommitted files still use **Cannot pull**.
 - **Conflicts** shows a caution icon and disables commit until they are resolved. Unstaged and Staged collapse to **Files Pending Commit**. Another file leaves that preview.
-- **Cannot pull** can **Stage for commit** and place the cursor in the subject. **GitHub Center** does not open for that case.
-- **Ctrl+R** and **F5** refresh **Repository Management** and **GitHub Center**. **Pull** there does not open **GitHub Center**. **Enter** confirms **Push**. **Ctrl+Shift+P** does too.
-- While a push runs, the button shows the count and stays inactive. **Escape** and **Ctrl+Shift+O** still close **GitHub Center**. After a commit, or when that page opens, the file preview clears.
+- **Cannot pull** can **Stage for commit** and place the cursor in the subject. **Repository Center** does not open for that case.
+- **Ctrl+R** and **F5** refresh **Repository Management** and **Repository Center**. **Pull** there does not open **Repository Center**. **Enter** confirms **Push**. **Ctrl+Shift+P** does too.
+- While a push runs, the button shows the count and stays inactive. **Escape** and **Ctrl+Shift+O** still close **Repository Center**. After a commit, or when that page opens, the file preview clears.
 - A rejected GitHub session asks you to sign out and sign in, and opens **Fix sign-in error**. Sign-in uses the built-in client id. Preferences hides that field.
 - **Preferences** is one page. Turning **GitHub Account** off warns you when you are signed in. **Pin root README.md** pins it in **Worklist**. Wrap lines sits under **Display**.
 - Markdown Split stays synchronized. **Show line changes** is **Ctrl+L** or the preview button, including on GitHub, History, and Versions. The Tools terminal keeps **Ctrl+L**.
@@ -80,7 +80,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Markdown Preview shows **Back** and **Forward** on screen, and hides them in Editor, along with **Index**. Prose stays centered and uses the full width of a narrow pane.
 - **Enter** opens the selected file in the editor or toggles a folder. **Esc** returns to the list. **Ctrl+Shift+F** focuses **Filter files**. **Ctrl+F** stays Find.
 - New file and New folder open with the name ready. They no longer warn about paths outside the worktree. The list scrolls only enough to show the highlight. A folder you select stays put.
-- **GitHub Center** stays floating when the row changes or **Archived Repositories** opens. Counts stay visible. A local row shows **Name** and **Owner** under **About**.
+- **Repository Center** stays floating when the row changes or **Archived Repositories** opens. Counts stay visible. A local row shows **Name** and **Owner** under **About**.
 - The footer is **Open on GitHub** or **Open Folder**, and it hides when nothing is selected. List and details scroll inside their own columns. Archives uses that same list and preview.
 - **Ctrl+O** rows show a path under the name. The GitHub mark pulses only for commits to push or pull. The complete dot sits on the path. A Tools session still shows its dot.
 - Header buttons share one hover. Index, Versions, and the active view mode stay filled while on. A disabled button does not brighten. Recent Edits is dimmed when there is nothing to open.
@@ -101,12 +101,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Ctrl+O** GitHub marks turn accent only when the local branch is ahead or behind. A later GitHub time alone does not pulse them.
 - Stash, commit, and pull ask for **Name** and **Email** when Git has none, then save them for that repository only. They do not write the global Git config.
 - **Commit subject** and **Commit comment** accept typing and delete. The add or edit icon sits beside each field. Edit still copies that field's suggestion in.
-- A repository that already has a remote, including one that is not on GitHub, is not offered **Create & Push**. **Pull / Push** uses that remote.
+- A repository that already has a remote, including one that is not on GitHub, is not offered **Create & Push**. **Pull** and **Push** use that remote.
 - A push that finds your GitHub repository missing asks to create it only for the repository that is already open. Any other repository asks you to open it first.
 - **Create & Push** keeps the repository that was open when the dialog opened. Opening another repository while the dialog is up does not move the upload.
 - Staging for a commit runs only after the chosen repository actually opens. A refused open leaves the previous repository's files unstaged.
 - The Debian package lint check accepts the `git-mgr` binary.
-- **About** accepts typing after **Edit**. **Push** on the GitHub tab matches the **Pull / Push** button in **GitHub Center**.
+- **About** accepts typing after **Edit**. **Push** on the GitHub tab matches **Repository Center**.
 
 #### Security
 

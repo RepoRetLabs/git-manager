@@ -38,7 +38,7 @@
 //! (taken/invalid copy is the icon tooltip), `GithubSyncNeed` / `github_sync_plan`
 //! (CreateAndPush / Conflicts / PullDirty / Pull / Push / Idle; account primary
 //! paints from this plan; check allow UserAction|FirstEnter on first cover open,
-//! GitHub Center Refresh, and the Repository Management refresh icon; that check
+//! Repository Center Refresh, and the Repository Management refresh icon; that check
 //! may fetch without merging when the tip is not local so Pull N Commits is
 //! exact; Pull allow UserConfirm; Stage for commit continue), About network
 //! allow (slide-down or catalog select), catalog `ls-remote` allow (one check

@@ -213,7 +213,7 @@ pub(crate) fn present_export_repository(reload: &HistoryReload) {
 
 /// Save dialog, then an off-thread pack.
 ///
-/// GitHub Center row Export (B3) calls this with a worktree or a closed `.zip`.
+/// Repository Center row Export (B3) calls this with a worktree or a closed `.zip`.
 pub(crate) fn present_export_for_path(reload: &HistoryReload, path: &Path) {
     if reload.export_busy.get() {
         return;

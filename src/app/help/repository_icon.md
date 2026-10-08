@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
 description: Template for .git-mgr/data/README.md. Icon info fills the repository name, folder, icon path, and GitHub slug.
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - users
@@ -10,7 +10,7 @@ doc_type: other
 related:
   - ./README.md
   - ../../../docs/project_build/git-mgr-dir.md
-last_updated: "2026-10-07"
+last_updated: "2026-10-08"
 ---
 
 # Repository icon
@@ -20,7 +20,7 @@ last_updated: "2026-10-07"
 **Icon file:** {{icon_path}}
 **GitHub:** {{slug}}
 
-Git Manager can show a custom icon for a **cloned** repository in **Open Repository** (Ctrl+O), in **GitHub Center** / catalog details, and on **Repository Management**.
+Git Manager can show a custom icon for a **cloned** repository in **Open Repository** (Ctrl+O), in **Repository Center** / catalog details, and on **Repository Management**.
 
 ## File
 

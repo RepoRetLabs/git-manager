@@ -478,7 +478,7 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     refresh_github_sync_check_now(reload, false);
 }
 
-/// `force` is GitHub Center Refresh: run again even if this worktree was already checked.
+/// `force` is Repository Center Refresh: run again even if this worktree was already checked.
 pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool) {
     if github::github_mode_enter_uses_transport() {
         return;

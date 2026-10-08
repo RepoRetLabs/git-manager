@@ -193,7 +193,7 @@ pub(crate) struct HistoryReload {
     pub(crate) picker_anim_gen: Rc<Cell<u32>>,
     pub(crate) account_menu: gio::Menu,
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
-    /// GitHub rejected the saved session. GitHub Center shows **Fix sign-in error**.
+    /// GitHub rejected the saved session. Repository Center shows **Fix sign-in error**.
     pub(crate) github_sign_in_repair: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,
     pub(crate) library_create_button: gtk::Button,
@@ -311,7 +311,7 @@ pub(crate) struct HistoryReload {
     pub(crate) github_compare: gio::SimpleAction,
     pub(crate) github_new_pr: gio::SimpleAction,
     pub(crate) github_refresh_repos: gio::SimpleAction,
-    /// Ctrl+R / F5. Repository Management status, or GitHub Center list plus status.
+    /// Ctrl+R / F5. Repository Management status, or Repository Center list plus status.
     pub(crate) github_refresh: gio::SimpleAction,
     pub(crate) github_create_repo: gio::SimpleAction,
     pub(crate) github_refresh_pulls: gio::SimpleAction,
@@ -338,7 +338,7 @@ pub(crate) struct HistoryReload {
     pub(crate) repo_confirm_path: Rc<RefCell<Option<PathBuf>>>,
     /// While a catalog refresh rebuilds rows, selection signals must not clear the preview.
     pub(crate) github_catalog_row_quiet: Rc<Cell<bool>>,
-    /// Suggested name for the GitHub Center create form. Consumed when the local row is painted.
+    /// Suggested name for the Repository Center create form. Consumed when the local row is painted.
     pub(crate) github_catalog_create_name: Rc<RefCell<Option<String>>>,
     /// Create & Push keeps an existing origin when the GitHub repository was missing.
     pub(crate) github_catalog_create_keep_origin: Rc<Cell<bool>>,

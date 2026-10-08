@@ -345,7 +345,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     );
 }
 
-/// Clickable invalid-session notice. Opens GitHub Center, which offers the repair.
+/// Clickable invalid-session notice. Opens Repository Center, which offers the repair.
 pub(crate) fn present_github_session_invalid(reload: &HistoryReload, message: &str) {
     reload.github_sign_in_repair.set(true);
     sync_github_fix_sign_in_button(reload);
