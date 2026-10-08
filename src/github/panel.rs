@@ -196,7 +196,8 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     } else {
         hidden(RepoPanelAction::None)
     };
-    let open = if worktree && !facts.is_open {
+    // A closed worktree shows Open. An armed confirm on that clone shows Confirm Push.
+    let open = if worktree && !facts.is_open && !facts.confirm_armed {
         shown(
             GITHUB_CATALOG_OPEN,
             "Open this repository",
@@ -477,6 +478,15 @@ mod tests {
         assert!(view.open.visible);
         assert_eq!(view.open.action, RepoPanelAction::Open);
         assert!(!view.clone_repo.visible);
+
+        let mut armed_closed = closed.clone();
+        armed_closed.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        armed_closed.ahead = 2;
+        armed_closed.confirm_armed = true;
+        let view = repo_panel_view(&armed_closed);
+        assert!(!view.open.visible);
+        assert_eq!(view.primary.action, RepoPanelAction::ConfirmPush);
+        assert_eq!(view.primary.label, "Confirm Push");
 
         let mut cloud = linked_open();
         cloud.has_worktree = false;

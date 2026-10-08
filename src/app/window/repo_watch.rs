@@ -307,8 +307,25 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
     }
 }
 
-/// Direct Push classifier. The GitHub tab button uses [`github_tab_push`].
+/// Direct Push classifier for the open repository. The GitHub tab button uses [`github_tab_push`].
 pub(crate) fn confirm_push(reload: &HistoryReload) {
+    if reload.push_inflight.get() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository first."));
+        return;
+    };
+    confirm_push_path(reload, &path);
+}
+
+/// Push `path`. A second push is refused while one is already in flight.
+pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     if reload.push_inflight.get() {
         reload
             .overlay
@@ -318,12 +335,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
     if github::github_mode_enter_uses_transport() {
         return;
     }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository first."));
-        return;
-    };
+    let path = path.to_path_buf();
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {
@@ -1038,13 +1050,14 @@ fn paint_push_button_copy(reload: &HistoryReload, text: &str) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    if !pane.pull_push.is_visible() {
+    if !pane.panel.primary.is_visible() {
         return;
     }
-    pane.pull_push.set_label(text);
-    pane.pull_push.set_sensitive(false);
-    pane.pull_push.remove_css_class("suggested-action");
-    pane.pull_push
+    pane.panel.primary.set_label(text);
+    pane.panel.primary.set_sensitive(false);
+    pane.panel.primary.remove_css_class("suggested-action");
+    pane.panel
+        .primary
         .update_property(&[gtk::accessible::Property::Label(text)]);
 }
 
@@ -1054,7 +1067,7 @@ fn restore_catalog_push_button(reload: &HistoryReload) {
         .borrow()
         .as_ref()
         .is_some_and(|pane| {
-            let label = pane.pull_push.label().unwrap_or_default();
+            let label = pane.panel.primary.label().unwrap_or_default();
             label.as_str() == "Pushing…" || label.contains(" / ")
         });
     if !showing_count {
@@ -1087,7 +1100,7 @@ fn stop_push_pulse(reload: &HistoryReload) {
 fn for_each_transfer_bar(reload: &HistoryReload, mut paint: impl FnMut(&gtk::ProgressBar)) {
     paint(&reload.github_home.publish_progress);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        paint(&pane.push_progress);
+        paint(&pane.panel.progress);
     }
 }
 
@@ -1219,25 +1232,19 @@ pub(crate) fn execute_push(
                                 refresh_catalog_pull_push_button(&reload, &path);
                             }
                             Ok(_) => {
-                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
-                                    pane.create_push.set_sensitive(true);
-                                }
+                                super::center_panel::paint_center_selection(&reload);
                                 reload
                                     .overlay
                                     .add_toast(adw::Toast::new("Upload cancelled."));
                             }
                             Err(_err) if user_cancelled => {
-                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
-                                    pane.create_push.set_sensitive(true);
-                                }
+                                super::center_panel::paint_center_selection(&reload);
                                 reload
                                     .overlay
                                     .add_toast(adw::Toast::new("Upload cancelled."));
                             }
                             Err(err) => {
-                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
-                                    pane.create_push.set_sensitive(true);
-                                }
+                                super::center_panel::paint_center_selection(&reload);
                                 report_github_transport_error(&reload, &url_for_auth, &err, "push")
                             }
                         }

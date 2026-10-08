@@ -1046,34 +1046,15 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         about_fetching: reload.github_about_inflight.get(),
     };
     let view = github::repo_panel_view(&facts);
-    super::repo_panel::dispatch_repo_panel(reload, view.primary.action, Some(path));
-}
-
-fn arm_catalog_push_confirm(reload: &HistoryReload, slug: &str, path: &Path) {
-    *reload.repo_confirm_path.borrow_mut() = Some(path.to_path_buf());
-    *reload.github_catalog_confirm_slug.borrow_mut() = Some(slug.to_string());
-    {
-        let status = reload.changes.last.borrow();
-        super::files_changes::sync_github_publish_bar(reload, status.as_ref());
-    }
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    paint_catalog_pull_push_label(reload, &pane, path);
-    if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
-        dialog.set_default_widget(Some(&pane.pull_push));
-    }
-    pane.pull_push.grab_focus();
+    super::repo_panel::dispatch_repo_panel(
+        reload,
+        view.primary.action,
+        Some(super::repo_panel::RepoPanelTarget::Path(path)),
+    );
 }
 
 fn clear_push_confirm(reload: &HistoryReload) {
-    let had_slug = reload
-        .github_catalog_confirm_slug
-        .borrow_mut()
-        .take()
-        .is_some();
-    let had_path = reload.repo_confirm_path.borrow_mut().take().is_some();
-    if !had_slug && !had_path {
+    if reload.repo_confirm_path.borrow_mut().take().is_none() {
         return;
     }
     let status = reload.changes.last.borrow();
@@ -1576,12 +1557,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 close_github_catalog(&reload);
                 return glib::Propagation::Stop;
             }
-            if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
-                let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone();
-                if let Some(slug) = confirm_slug {
-                    activate_github_catalog_pull_push(&reload, &slug);
-                    return glib::Propagation::Stop;
-                }
+            if (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter)
+                && super::center_panel::dispatch_center_enter(&reload)
+            {
+                return glib::Propagation::Stop;
             }
             if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key) {
                 return glib::Propagation::Stop;
@@ -1598,14 +1577,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             }
             if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
                 return glib::Propagation::Proceed;
-            }
-            if catalog_unlinked_preview_is_opened(&reload).is_some() {
-                activate_opened_local_primary(&reload);
-                return glib::Propagation::Stop;
-            }
-            if let Some(path) = catalog_unlinked_preview_path(&reload) {
-                open_catalog_worktree(&reload, &path);
-                return glib::Propagation::Stop;
             }
             let Some(row) = list.selected_row().or_else(|| open_list.selected_row()) else {
                 return glib::Propagation::Proceed;
@@ -1887,126 +1858,17 @@ fn build_github_catalog_preview(
         .css_classes(["boxed-list"])
         .build();
     let local_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let check_spin = gtk::Spinner::builder()
-        .valign(gtk::Align::Center)
-        .width_request(16)
-        .height_request(16)
-        .visible(false)
-        .build();
-    check_spin.update_property(&[gtk::accessible::Property::Label(
-        github::GITHUB_CATALOG_CHECKING,
-    )]);
-    let open = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_OPEN)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .css_classes(["file-versions-text", "suggested-action"])
-        .sensitive(false)
-        .build();
-    let clone = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_CLONE)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .css_classes(["file-versions-text", "suggested-action"])
-        .sensitive(false)
-        .build();
-    let clone_archive = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .css_classes(["file-versions-text"])
-        .visible(false)
-        .sensitive(false)
-        .build();
-    let create_push = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_CREATE_PUSH)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .css_classes(["file-versions-text", "suggested-action"])
-        .visible(false)
-        .build();
-    create_push.set_tooltip_text(Some(github::GITHUB_CATALOG_CREATE_PUSH_TIP));
-    create_push.update_property(&[gtk::accessible::Property::Label(
-        github::GITHUB_CATALOG_CREATE_PUSH,
-    )]);
-    let on_github = gtk::Button::builder()
-        .label("Open on GitHub")
-        .halign(gtk::Align::Fill)
-        .has_frame(false)
-        .css_classes(["flat", "link", "change-github-open"])
-        .visible(false)
-        .sensitive(false)
-        .build();
-    let pull_push = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_PULL_PUSH)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .css_classes(["file-versions-text", "library-github-pull-push"])
-        .visible(false)
-        .build();
-    pull_push.set_tooltip_text(Some(
-        "Pull, then push unpublished commits. Conflicts and a dirty worktree are handled first.",
-    ));
-    pull_push.update_property(&[gtk::accessible::Property::Label(
-        github::GITHUB_CATALOG_PULL_PUSH,
-    )]);
-    open.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            if let Some(path) = catalog_unlinked_preview_path(&reload) {
-                let opened = reload.opened_repo.borrow().clone();
-                if opened
-                    .as_deref()
-                    .is_none_or(|open| !catalog_same_path(open, &path))
-                {
-                    open_catalog_worktree(&reload, &path);
-                    return;
-                }
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::connect_repo_panel(
+        &panel,
+        clone!(
+            #[strong]
+            reload,
+            move |action, target| {
+                super::repo_panel::dispatch_repo_panel(&reload, action, target);
             }
-            let Some(slug) = catalog_selected_slug(&reload) else {
-                return;
-            };
-            activate_github_catalog_primary(&reload, &slug);
-        }
-    ));
-    pull_push.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            let Some(slug) = catalog_selected_slug(&reload) else {
-                activate_opened_local_primary(&reload);
-                return;
-            };
-            activate_github_catalog_pull_push(&reload, &slug);
-        }
-    ));
-    clone.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            let Some(slug) = catalog_selected_slug(&reload) else {
-                return;
-            };
-            confirm_github_clone(&reload, &slug);
-        }
-    ));
-    clone_archive.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            let Some(slug) = catalog_selected_slug(&reload) else {
-                return;
-            };
-            confirm_clone_archive(&reload, &slug);
-        }
-    ));
-    create_push.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| activate_github_catalog_create_push(&reload)
-    ));
+        ),
+    );
     about_edit.connect_clicked(clone!(
         #[strong]
         reload,
@@ -2017,21 +1879,6 @@ fn build_github_catalog_preview(
         reload,
         move |_| cancel_catalog_about_edit(&reload)
     ));
-    on_github.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| activate_catalog_open_footer(&reload)
-    ));
-    for button in [
-        &open,
-        &clone,
-        &clone_archive,
-        &create_push,
-        &pull_push,
-        &on_github,
-    ] {
-        preview_button_may_ellipsize(button);
-    }
     let card = super::repo_card::build_repo_card(&about_editor.root);
     card.title.set_text("Select a repository");
     card.icon_menu.set_visible(false);
@@ -2057,31 +1904,7 @@ fn build_github_catalog_preview(
             }
         ),
     );
-    let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    open_slot.set_hexpand(true);
-    open_slot.append(&check_spin);
-    open_slot.append(&open);
-    let open_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    open_row.set_hexpand(true);
-    open_row.set_homogeneous(true);
-    open_row.append(&open_slot);
-    open_row.append(&pull_push);
-    let push_progress = gtk::ProgressBar::builder()
-        .show_text(true)
-        .hexpand(true)
-        .visible(false)
-        .css_classes(["change-github-push-progress"])
-        .build();
-    push_progress.update_property(&[gtk::accessible::Property::Label("Pull or push progress")]);
-    card.actions.append(&open_row);
-    card.actions.append(&push_progress);
-    let clone_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    clone_row.set_hexpand(true);
-    clone_row.append(&clone);
-    clone_row.append(&clone_archive);
-    card.actions.append(&clone_row);
-    card.actions.append(&create_push);
-    card.actions.append(&on_github);
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
     let pane = GithubCatalogPane {
         title: card.title,
         logo: card.logo,
@@ -2095,20 +1918,12 @@ fn build_github_catalog_preview(
         stars,
         watching,
         forks,
-        check_spin,
-        open_row,
-        open,
-        pull_push,
-        push_progress,
-        clone,
-        clone_archive,
-        create_push,
+        panel,
         open_box,
         open_list,
         github_box,
         local_box,
         local_list,
-        on_github,
         refresh,
         refresh_icon,
         refresh_spin,
@@ -2267,7 +2082,28 @@ pub(crate) fn fill_github_catalog_rows(
             let head = status
                 .as_ref()
                 .map(super::repo_facts::RepoHeadFacts::from_status);
-            let create = local_path_offers_create(path, &login, head);
+            let class = super::repo_facts::classify_repo_sync(path, head, &login, &[], None).ok();
+            let create = class
+                .as_ref()
+                .is_some_and(|class| github::repository_remote_offer_is_create(class.offer));
+            if let Some(class) = class.as_ref() {
+                let checked = reload.github_catalog_sync_checked.borrow().contains(path);
+                if !checked {
+                    reload.github_catalog_panel_cache.borrow_mut().insert(
+                        path.clone(),
+                        super::center_panel::CatalogPanelSnapshot {
+                            offer: class.offer,
+                            linked: false,
+                            head_born: class.head_born,
+                            ahead: class.ahead,
+                            behind: class.behind,
+                            publish: class.publish,
+                            catalog_need: None,
+                            head,
+                        },
+                    );
+                }
+            }
             pane.open_list
                 .append(&catalog_unlinked_row(reload, path, create));
         }
@@ -2519,10 +2355,17 @@ fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) 
         suffix.update_property(&[gtk::accessible::Property::Label(
             github::GITHUB_CATALOG_CREATE_PUSH,
         )]);
+        let row_path = path.to_path_buf();
         suffix.connect_clicked(clone!(
             #[strong]
             reload,
-            move |_| activate_github_catalog_create_push(&reload)
+            move |_| {
+                super::repo_panel::dispatch_repo_panel(
+                    &reload,
+                    crate::github::RepoPanelAction::CreateAndPush,
+                    Some(super::repo_panel::RepoPanelTarget::Path(row_path.clone())),
+                );
+            }
         ));
         row.add_suffix(&suffix);
     } else {
@@ -2647,134 +2490,6 @@ fn catalog_section_shown(list: &gtk::ListBox) -> bool {
     list.is_visible()
         && list.parent().is_none_or(|parent| parent.is_visible())
         && list_row_count(list) > 0
-}
-
-fn local_path_offers_create(
-    path: &Path,
-    login: &str,
-    head: Option<super::repo_facts::RepoHeadFacts>,
-) -> bool {
-    super::repo_facts::classify_repo_sync(path, head, login, &[], None)
-        .is_ok_and(|class| github::repository_remote_offer_is_create(class.offer))
-}
-
-/// Enter or the local primary. Create & Push only when this repository has no remote.
-fn activate_opened_local_primary(reload: &HistoryReload) {
-    let Some(path) = catalog_unlinked_preview_path(reload) else {
-        return;
-    };
-    let opened = reload.opened_repo.borrow().clone();
-    if !open_took(opened.as_deref(), &path) {
-        return;
-    }
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let status = reload.changes.last.borrow();
-    let head = status
-        .as_ref()
-        .map(super::repo_facts::RepoHeadFacts::from_status);
-    drop(status);
-    if local_path_offers_create(&path, &login, head) {
-        if local_details_archive(reload) {
-            present_archive_repository(reload, false);
-            return;
-        }
-        activate_github_catalog_create_push(reload);
-        return;
-    }
-    if local_remote_click_archives(reload, &path) {
-        present_archive_repository(reload, false);
-        return;
-    }
-    super::repo_watch::confirm_push(reload);
-}
-
-fn local_remote_click_archives(reload: &HistoryReload, path: &Path) -> bool {
-    let Ok(class) = classify_catalog_pull_push(reload, path) else {
-        return false;
-    };
-    let checking = class.need != github::GithubSyncNeed::CreateAndPush
-        && reload
-            .github_catalog_sync_inflight
-            .borrow()
-            .as_ref()
-            .is_some_and(|inflight| inflight == path);
-    if checking {
-        return false;
-    }
-    let Some(offer) = archive_primary_offer(reload, path) else {
-        return false;
-    };
-    github::catalog_details_primary(
-        false,
-        false,
-        class.need,
-        class.ahead,
-        class.behind,
-        Some(offer.as_str()),
-    )
-    .click_archive
-}
-
-fn activate_github_catalog_create_push(reload: &HistoryReload) {
-    let preview = catalog_unlinked_preview_path(reload);
-    let opened = reload.opened_repo.borrow().clone();
-    let path = preview.or(opened);
-    let Some(path) = path else {
-        return;
-    };
-    let remotes = match git::list_remotes(&path) {
-        Ok(remotes) => remotes,
-        Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
-            return;
-        }
-    };
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = reload.github_repos.borrow().clone();
-    let status = git::load_status(&path).ok();
-    let head_born = status
-        .as_ref()
-        .is_some_and(|status| !status.unborn && !status.detached);
-    let basename = recents::basename_label(&path);
-    let pairs: Vec<(&str, &str)> = remotes
-        .iter()
-        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
-        .collect();
-    let plan = github::github_publish_plan(
-        pairs.iter().copied(),
-        &login,
-        &cache,
-        Some(basename.as_str()),
-        head_born,
-    );
-    match plan.need {
-        github::PublishNeed::CreateAndPush => {
-            present_publish_dialog(reload, &path, &plan.suggested_name, false);
-        }
-        github::PublishNeed::RefuseUnborn => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "Commit locally before creating a GitHub repository and pushing.",
-            ));
-        }
-        github::PublishNeed::SignInFirst => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "Sign in with GitHub to create a repository and push.",
-            ));
-        }
-        github::PublishNeed::RefuseOtherOwner => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "This github.com remote belongs to another account. Push still uses that remote.",
-            ));
-        }
-        github::PublishNeed::PushExisting => {
-            let opened = reload.opened_repo.borrow().clone();
-            if open_took(opened.as_deref(), &path) {
-                super::repo_watch::confirm_push(reload);
-            }
-        }
-    }
 }
 
 pub(crate) fn repaint_github_catalog_if_open(reload: &HistoryReload) {
@@ -3169,11 +2884,9 @@ pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
 
 pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     let _size = CatalogSizeHold(reload);
-    reload.github_catalog_confirm_slug.borrow_mut().take();
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    pane.open.add_css_class("suggested-action");
     let Some(path) = catalog_unlinked_preview_path(reload) else {
         return;
     };
@@ -3201,104 +2914,14 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.about_edit.set_visible(true);
     paint_catalog_about_counts(&pane, 0, 0, 0);
     set_github_catalog_about_loading(&pane, false);
-    set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
-    pane.open_row.set_visible(false);
-    pane.pull_push.set_visible(false);
-    pane.clone.set_visible(false);
-    pane.clone.set_sensitive(false);
-    pane.clone_archive.set_visible(false);
-    pane.clone_archive.set_sensitive(false);
-    paint_catalog_open_footer(&pane, CatalogOpenFooter::Folder);
     if opened_here {
         let mut stored = reload.github_catalog_create_name.borrow_mut();
         if stored.as_ref().is_none_or(|name| name.trim().is_empty()) {
             *stored = Some(recents::basename_label(&path));
         }
-        drop(stored);
-        paint_local_details_primary(reload, &pane, &path);
-    } else {
-        pane.open_row.set_visible(true);
-        pane.open.set_visible(true);
-        pane.open.set_sensitive(true);
-        pane.open.set_label(github::GITHUB_CATALOG_OPEN);
-        pane.pull_push.set_visible(false);
-        pane.pull_push.remove_css_class("suggested-action");
-        pane.create_push.set_visible(false);
-        pane.clone.set_visible(false);
-        pane.clone.set_sensitive(false);
-        pane.clone_archive.set_visible(false);
-        pane.clone_archive.set_sensitive(false);
     }
+    super::center_panel::paint_center_selection(reload);
     super::archive_freshness::request_archive_freshness(reload);
-}
-
-pub(crate) fn paint_local_details_primary(
-    reload: &HistoryReload,
-    pane: &GithubCatalogPane,
-    path: &Path,
-) {
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let status = reload.changes.last.borrow();
-    let head = status
-        .as_ref()
-        .map(super::repo_facts::RepoHeadFacts::from_status);
-    drop(status);
-    if !local_path_offers_create(path, &login, head) {
-        pane.create_push.set_visible(false);
-        pane.open.set_visible(false);
-        pane.clone.set_visible(false);
-        pane.clone_archive.set_visible(false);
-        pane.open_row.set_visible(true);
-        pane.pull_push.set_visible(true);
-        sync_catalog_pull_push_for_view(reload, pane, path);
-        return;
-    }
-    let offer = archive_primary_offer(reload, path);
-    let primary = github::catalog_details_primary(
-        true,
-        false,
-        github::GithubSyncNeed::Idle,
-        0,
-        0,
-        offer.as_deref(),
-    );
-    if primary.click_archive {
-        pane.open.set_visible(false);
-        pane.clone.set_visible(false);
-        pane.clone_archive.set_visible(false);
-        pane.open_row.set_visible(true);
-        pane.create_push.set_visible(false);
-        pane.pull_push.set_label(&primary.label);
-        pane.pull_push
-            .update_property(&[gtk::accessible::Property::Label(primary.label.as_str())]);
-        pane.pull_push.set_visible(true);
-        pane.pull_push.set_sensitive(true);
-        pane.pull_push.add_css_class("suggested-action");
-        return;
-    }
-    pane.open_row.set_visible(false);
-    pane.pull_push.set_visible(false);
-    pane.pull_push.remove_css_class("suggested-action");
-    pane.create_push
-        .set_label(github::GITHUB_CATALOG_CREATE_PUSH);
-    pane.create_push.set_visible(true);
-}
-
-fn local_details_archive(reload: &HistoryReload) -> bool {
-    let opened = reload.opened_repo.borrow().clone();
-    let Some(path) = opened else {
-        return false;
-    };
-    let offer = archive_primary_offer(reload, &path);
-    github::catalog_details_primary(
-        true,
-        false,
-        github::GithubSyncNeed::Idle,
-        0,
-        0,
-        offer.as_deref(),
-    )
-    .click_archive
 }
 
 pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
@@ -3306,10 +2929,8 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    pane.create_push.set_visible(false);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
         clear_push_confirm(reload);
-        pane.open.add_css_class("suggested-action");
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
         paint_repo_icon_actions(&pane, false);
         pane.logo
@@ -3321,14 +2942,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.about_edit.set_visible(false);
         paint_catalog_about_counts(&pane, 0, 0, 0);
         set_github_catalog_about_loading(&pane, false);
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
-        pane.open_row.set_visible(false);
-        pane.pull_push.set_visible(false);
-        pane.clone.set_visible(false);
-        pane.clone.set_sensitive(false);
-        pane.clone_archive.set_visible(false);
-        pane.clone_archive.set_sensitive(false);
-        paint_catalog_open_footer(&pane, CatalogOpenFooter::Hidden);
+        super::center_panel::paint_center_selection(reload);
         super::archive_freshness::request_archive_freshness(reload);
         return;
     };
@@ -3347,15 +2961,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     paint_repo_icon_actions(&pane, local.is_some());
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
-    let same_confirm = reload
-        .github_catalog_confirm_slug
-        .borrow()
-        .as_deref()
-        .is_some_and(|armed| armed.eq_ignore_ascii_case(slug));
-    if !same_confirm {
-        clear_push_confirm(reload);
-        pane.open.add_css_class("suggested-action");
-    }
     *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
     let cloned = local.is_some();
     let private = reload
@@ -3367,25 +2972,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.title.set_text(slug);
     pane.subtitle
         .set_text(&github::github_catalog_row_subtitle(private, cloned));
-    pane.open_row.set_visible(cloned);
-    pane.pull_push
-        .set_visible(github::github_catalog_pull_push_visible(cloned));
-    if let Some(path) = local.as_ref() {
-        sync_catalog_pull_push_for_view(reload, &pane, path);
-    } else {
-        pane.pull_push.set_sensitive(false);
-    }
-    pane.clone.set_visible(!cloned);
-    pane.clone.set_sensitive(!cloned);
-    let show_clone_archive = !cloned && clone_archive_row_shown(reload, slug);
-    pane.clone_archive.set_visible(show_clone_archive);
-    pane.clone_archive.set_sensitive(show_clone_archive);
-    paint_catalog_open_footer(&pane, CatalogOpenFooter::GitHub);
-    if cloned {
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
-    } else {
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Clone);
-    }
     if let Some(path) = local.as_ref() {
         if let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) {
             if let Some(about) = github::load_repo_about_cache(path, &repo) {
@@ -3412,6 +2998,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         paint_catalog_about_counts(&pane, 0, 0, 0);
     }
     refresh_github_catalog_about(reload, slug);
+    super::center_panel::paint_center_selection(reload);
     super::archive_freshness::request_archive_freshness(reload);
 }
 
@@ -3480,59 +3067,6 @@ fn paint_catalog_about_counts(pane: &GithubCatalogPane, stars: u64, watching: u6
     pane.stars.set_text(&stars.to_string());
     pane.watching.set_text(&watching.to_string());
     pane.forks.set_text(&forks.to_string());
-}
-
-/// Details footer under the mode buttons. Empty selection hides it.
-#[derive(Clone, Copy)]
-enum CatalogOpenFooter {
-    Hidden,
-    GitHub,
-    Folder,
-}
-
-fn paint_catalog_open_footer(pane: &GithubCatalogPane, footer: CatalogOpenFooter) {
-    match footer {
-        CatalogOpenFooter::Hidden => {
-            pane.on_github.set_visible(false);
-            pane.on_github.set_sensitive(false);
-        }
-        CatalogOpenFooter::GitHub => {
-            pane.on_github.set_label("Open on GitHub");
-            pane.on_github
-                .set_tooltip_text(Some("Open this repository on GitHub"));
-            pane.on_github
-                .update_property(&[gtk::accessible::Property::Label("Open on GitHub")]);
-            pane.on_github.set_visible(true);
-            pane.on_github.set_sensitive(true);
-        }
-        CatalogOpenFooter::Folder => {
-            pane.on_github.set_label("Open Folder");
-            pane.on_github
-                .set_tooltip_text(Some("Show this folder in Files"));
-            pane.on_github
-                .update_property(&[gtk::accessible::Property::Label("Open Folder")]);
-            pane.on_github.set_visible(true);
-            pane.on_github.set_sensitive(true);
-        }
-    }
-}
-
-fn activate_catalog_open_footer(reload: &HistoryReload) {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    if pane.on_github.label().as_deref() == Some("Open Folder") {
-        let path = super::archive_freshness::catalog_target_path(reload);
-        let Some(path) = path else {
-            return;
-        };
-        show_path_in_files(reload, &path);
-        return;
-    }
-    let Some(slug) = catalog_selected_slug(reload) else {
-        return;
-    };
-    open_github_catalog_browser(reload, &slug);
 }
 
 fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
@@ -3675,213 +3209,11 @@ fn apply_github_catalog_about(
     }
 }
 
-fn set_github_catalog_primary(
-    reload: &HistoryReload,
-    pane: &GithubCatalogPane,
-    primary: github::GithubCatalogPrimary,
-) {
-    *reload.github_catalog_primary.borrow_mut() = primary;
-    let checking = primary == github::GithubCatalogPrimary::Checking;
-    pane.check_spin.set_visible(checking);
-    if checking {
-        pane.check_spin.start();
-    } else {
-        pane.check_spin.stop();
-    }
-    if primary != github::GithubCatalogPrimary::Clone {
-        pane.open.set_label(github::GITHUB_CATALOG_OPEN);
-    }
-    let can_click = matches!(
-        primary,
-        github::GithubCatalogPrimary::Open | github::GithubCatalogPrimary::Pull
-    );
-    pane.open.set_sensitive(can_click);
-    pane.open
-        .set_visible(primary != github::GithubCatalogPrimary::Clone);
-    if reload.github_catalog_confirm_slug.borrow().is_some() {
-        pane.open.remove_css_class("suggested-action");
-    }
+pub(crate) fn paint_catalog_pull_push_if_open(reload: &HistoryReload, _path: &Path) {
+    super::center_panel::paint_center_selection(reload);
 }
 
-struct CatalogPullPushClass {
-    remotes: Vec<git::RemoteInfo>,
-    login: String,
-    suggested_name: String,
-    publish: github::PublishNeed,
-    head_born: bool,
-    ahead: usize,
-    behind: usize,
-    need: github::GithubSyncNeed,
-}
-
-fn classify_catalog_pull_push(
-    reload: &HistoryReload,
-    path: &Path,
-) -> Result<CatalogPullPushClass, String> {
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = reload.github_repos.borrow().clone();
-    let opened = reload.opened_repo.borrow().clone();
-    let loaded;
-    let head = if opened.as_deref() == Some(path) {
-        let status = reload.changes.last.borrow();
-        status
-            .as_ref()
-            .map(super::repo_facts::RepoHeadFacts::from_status)
-    } else {
-        loaded = git::load_status(path).ok();
-        loaded
-            .as_ref()
-            .map(super::repo_facts::RepoHeadFacts::from_status)
-    };
-    let catalog = reload.github_catalog_sync_facts.borrow().get(path).copied();
-    let class = super::repo_facts::classify_repo_sync(path, head, &login, &cache, catalog)?;
-    Ok(CatalogPullPushClass {
-        remotes: class.remotes,
-        login,
-        suggested_name: class.suggested_name,
-        publish: class.publish,
-        head_born: class.head_born,
-        ahead: class.ahead,
-        behind: class.behind,
-        need: class.need,
-    })
-}
-
-fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPane, path: &Path) {
-    if reload.push_inflight.get() {
-        pane.pull_push.set_sensitive(false);
-        pane.pull_push.remove_css_class("suggested-action");
-        return;
-    }
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
-    if !signed_in {
-        pane.pull_push.set_label(github::GITHUB_CATALOG_PULL_PUSH);
-        pane.pull_push.set_sensitive(true);
-        pane.pull_push.remove_css_class("suggested-action");
-        return;
-    }
-    let Ok(class) = classify_catalog_pull_push(reload, path) else {
-        pane.pull_push.set_label(github::GITHUB_CATALOG_PULL_PUSH);
-        pane.pull_push.set_sensitive(true);
-        pane.pull_push.remove_css_class("suggested-action");
-        return;
-    };
-    let checking = class.need != github::GithubSyncNeed::CreateAndPush
-        && reload
-            .github_catalog_sync_inflight
-            .borrow()
-            .as_ref()
-            .is_some_and(|inflight| inflight == path);
-    let offer = if checking {
-        None
-    } else {
-        archive_primary_offer(reload, path)
-    };
-    let primary = github::catalog_details_primary(
-        false,
-        checking,
-        class.need,
-        class.ahead,
-        class.behind,
-        offer.as_deref(),
-    );
-    let label = primary.label;
-    pane.pull_push.set_label(&label);
-    pane.pull_push
-        .update_property(&[gtk::accessible::Property::Label(label.as_str())]);
-    if primary.click_archive {
-        pane.pull_push.set_sensitive(true);
-        pane.pull_push.add_css_class("suggested-action");
-        pane.open.add_css_class("suggested-action");
-        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
-            dialog.set_default_widget(None::<&gtk::Widget>);
-        }
-        return;
-    }
-    let suggested = primary.suggested;
-    let can_click = suggested && !checking && !reload.push_inflight.get();
-    pane.pull_push.set_sensitive(can_click);
-    let confirming = catalog_push_confirm_matches(reload, path);
-    if confirming {
-        let label = github::GITHUB_CATALOG_CONFIRM_PUSH;
-        pane.pull_push.set_label(label);
-        pane.pull_push
-            .update_property(&[gtk::accessible::Property::Label(label)]);
-        pane.pull_push.add_css_class("suggested-action");
-        pane.pull_push.set_sensitive(true);
-        pane.open.remove_css_class("suggested-action");
-        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
-            dialog.set_default_widget(Some(&pane.pull_push));
-        }
-    } else if suggested && !checking {
-        pane.pull_push.add_css_class("suggested-action");
-        pane.open.add_css_class("suggested-action");
-        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
-            dialog.set_default_widget(None::<&gtk::Widget>);
-        }
-    } else {
-        pane.pull_push.remove_css_class("suggested-action");
-        pane.open.add_css_class("suggested-action");
-        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
-            dialog.set_default_widget(None::<&gtk::Widget>);
-        }
-    }
-}
-
-fn archive_primary_offer(reload: &HistoryReload, path: &Path) -> Option<String> {
-    let target = repo_action_target(reload)?;
-    if target.as_path() != path {
-        return None;
-    }
-    let pane = reload.github_catalog_pane.borrow().clone()?;
-    let stored = pane.stored_freshness.borrow();
-    super::repo_facts::repo_archive_offer(path, stored.as_ref()).map(str::to_string)
-}
-
-fn catalog_push_confirm_matches(reload: &HistoryReload, path: &Path) -> bool {
-    if reload.repo_confirm_path.borrow().as_deref() == Some(path) {
-        return true;
-    }
-    let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone() else {
-        return false;
-    };
-    reload
-        .github_catalog_locals
-        .borrow()
-        .get(&slug.to_ascii_lowercase())
-        .is_some_and(|local| local == path)
-}
-
-pub(crate) fn paint_catalog_pull_push_if_open(reload: &HistoryReload, path: &Path) {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    let Some(slug) = catalog_selected_slug(reload) else {
-        return;
-    };
-    let key = slug.to_ascii_lowercase();
-    let same = reload
-        .github_catalog_locals
-        .borrow()
-        .get(&key)
-        .is_some_and(|local| local == path);
-    if same {
-        paint_catalog_pull_push_label(reload, &pane, path);
-    }
-}
-
-fn sync_catalog_pull_push_for_view(reload: &HistoryReload, pane: &GithubCatalogPane, path: &Path) {
-    let create = classify_catalog_pull_push(reload, path)
-        .is_ok_and(|class| class.need == github::GithubSyncNeed::CreateAndPush);
-    if !create {
-        request_github_catalog_sync_check(reload, path);
-    }
-    paint_catalog_pull_push_label(reload, pane, path);
-}
-
-fn request_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
+pub(crate) fn request_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     if !github::github_catalog_update_check_is_allowed(github::GithubNetworkReason::FirstEnter) {
         return;
     }
@@ -3910,26 +3242,32 @@ fn request_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
 }
 
 fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
-    let remotes = git::list_remotes(path).unwrap_or_default();
-    let url = git::default_remote_name(&remotes)
-        .and_then(|name| {
-            remotes
-                .iter()
-                .find(|remote| remote.name == name)
-                .map(|remote| remote.url.clone())
-        })
-        .unwrap_or_default();
     let path = path.to_path_buf();
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let repos = reload.github_repos.borrow().clone();
     let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
     reload.github_catalog_sync_gen.set(gen);
     *reload.github_catalog_sync_inflight.borrow_mut() = Some(path.clone());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result =
-            run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
-            })
-            .map_err(|err| github_https_failure_text(&err));
+        let result = (|| {
+            let remotes = git::list_remotes(&path).map_err(|err| err.to_string())?;
+            let url = git::default_remote_name(&remotes)
+                .and_then(|name| {
+                    remotes
+                        .iter()
+                        .find(|remote| remote.name == name)
+                        .map(|remote| remote.url.clone())
+                })
+                .unwrap_or_default();
+            let facts =
+                run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
+                    git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
+                })
+                .map_err(|err| github_https_failure_text(&err))?;
+            let snapshot = super::center_panel::snapshot_from_path(&path, &login, &repos, facts)?;
+            Ok((facts, snapshot))
+        })();
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -4006,7 +3344,13 @@ fn apply_github_catalog_sync_check(
     reload: &HistoryReload,
     gen: u64,
     path: PathBuf,
-    result: Result<git::CatalogSyncFacts, String>,
+    result: Result<
+        (
+            git::CatalogSyncFacts,
+            super::center_panel::CatalogPanelSnapshot,
+        ),
+        String,
+    >,
 ) {
     if gen != reload.github_catalog_sync_gen.get() {
         return;
@@ -4015,7 +3359,7 @@ fn apply_github_catalog_sync_check(
         reload.github_catalog_sync_inflight.borrow_mut().take();
     }
     match result {
-        Ok(facts) => {
+        Ok((facts, snapshot)) => {
             reload
                 .github_catalog_sync_checked
                 .borrow_mut()
@@ -4024,12 +3368,17 @@ fn apply_github_catalog_sync_check(
                 .github_catalog_sync_facts
                 .borrow_mut()
                 .insert(path.clone(), facts);
+            reload
+                .github_catalog_panel_cache
+                .borrow_mut()
+                .insert(path.clone(), snapshot);
         }
         Err(err) => {
             reload
                 .github_catalog_sync_checked
                 .borrow_mut()
                 .remove(&path);
+            reload.github_catalog_panel_cache.borrow_mut().remove(&path);
             let _ = present_if_github_session_error(reload, &err);
         }
     }
@@ -4057,127 +3406,6 @@ fn apply_github_catalog_sync_check(
 
 fn note_catalog_sync_pulled(reload: &HistoryReload, path: &Path) {
     note_github_sync_settled(reload, path);
-}
-
-fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
-    let armed = {
-        let guard = reload.github_catalog_confirm_slug.borrow();
-        guard
-            .as_deref()
-            .is_some_and(|armed| armed.eq_ignore_ascii_case(slug))
-    };
-    if armed {
-        clear_push_confirm(reload);
-    }
-    let key = slug.to_ascii_lowercase();
-    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
-        return;
-    };
-    let class = match classify_catalog_pull_push(reload, &path) {
-        Ok(class) => class,
-        Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
-            return;
-        }
-    };
-    let checking = class.need != github::GithubSyncNeed::CreateAndPush
-        && reload
-            .github_catalog_sync_inflight
-            .borrow()
-            .as_ref()
-            .is_some_and(|inflight| inflight == &path);
-    if !checking && !reload.push_inflight.get() {
-        if let Some(offer) = archive_primary_offer(reload, &path) {
-            let primary = github::catalog_details_primary(
-                false,
-                false,
-                class.need,
-                class.ahead,
-                class.behind,
-                Some(offer.as_str()),
-            );
-            if primary.click_archive {
-                present_archive_repository(reload, false);
-                return;
-            }
-        }
-    }
-    match class.publish {
-        github::PublishNeed::SignInFirst => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "Sign in with GitHub to create a repository and push.",
-            ));
-            return;
-        }
-        github::PublishNeed::RefuseUnborn => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "Commit locally before creating a GitHub repository and pushing.",
-            ));
-            return;
-        }
-        github::PublishNeed::CreateAndPush
-        | github::PublishNeed::RefuseOtherOwner
-        | github::PublishNeed::PushExisting => {}
-    }
-    match class.need {
-        github::GithubSyncNeed::CreateAndPush => {
-            if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
-                present_publish_dialog(reload, &path, &class.suggested_name, false);
-            } else {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "Open this repository, then use Push, to create it on GitHub.",
-                ));
-            }
-        }
-        github::GithubSyncNeed::Conflicts => {
-            present_github_catalog_pull_conflicts(reload, &path, slug);
-        }
-        github::GithubSyncNeed::PullDirty => {
-            let stage_path = path.clone();
-            present_github_catalog_pull_dirty(
-                reload,
-                &path,
-                github::GITHUB_CATALOG_PULL_STAGE,
-                clone!(
-                    #[strong]
-                    reload,
-                    move || stage_dirty_worktree_for_commit(&reload, &stage_path)
-                ),
-            );
-        }
-        github::GithubSyncNeed::Pull => run_github_catalog_pull(reload, slug),
-        github::GithubSyncNeed::Idle => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Already up to date."));
-            refresh_catalog_pull_push_button(reload, &path);
-        }
-        github::GithubSyncNeed::Push { .. } => {
-            if class.publish == github::PublishNeed::RefuseOtherOwner {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "This github.com remote belongs to another account. Push still uses that remote.",
-                ));
-            }
-            if !armed {
-                arm_catalog_push_confirm(reload, slug, &path);
-                if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-                    paint_catalog_pull_push_label(reload, &pane, &path);
-                }
-                return;
-            }
-            confirm_catalog_row_push(
-                reload,
-                &path,
-                slug,
-                &class.remotes,
-                &class.login,
-                class.head_born,
-                &class.suggested_name,
-            );
-        }
-    }
 }
 
 fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
@@ -4242,11 +3470,11 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         .unwrap_or("");
     let url = url.to_string();
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        pane.pull_push.set_sensitive(false);
-        pane.push_progress.set_text(Some("Pulling…"));
-        pane.push_progress.set_fraction(0.0);
-        pane.push_progress.set_visible(true);
-        pane.push_progress.pulse();
+        pane.panel.primary.set_sensitive(false);
+        pane.panel.progress.set_text(Some("Pulling…"));
+        pane.panel.progress.set_fraction(0.0);
+        pane.panel.progress.set_visible(true);
+        pane.panel.progress.pulse();
     }
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
     reload.github_catalog_update_gen.set(gen);
@@ -4273,8 +3501,8 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
                 }
                 Err(mpsc::TryRecvError::Empty) => {
                     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-                        if pane.push_progress.is_visible() && !reload.push_inflight.get() {
-                            pane.push_progress.pulse();
+                        if pane.panel.progress.is_visible() && !reload.push_inflight.get() {
+                            pane.panel.progress.pulse();
                         }
                     }
                     glib::ControlFlow::Continue
@@ -4298,15 +3526,8 @@ fn apply_github_catalog_pull(
     path: &Path,
     result: Result<git::PullResult, String>,
 ) {
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        pane.pull_push.set_sensitive(true);
-        if !reload.push_inflight.get() {
-            pane.push_progress.set_visible(false);
-            pane.push_progress.set_fraction(0.0);
-        }
-        if pane.open.is_visible() {
-            pane.open.set_label(github::GITHUB_CATALOG_OPEN);
-        }
+    if reload.github_catalog_pane.borrow().is_some() && !reload.push_inflight.get() {
+        super::center_panel::paint_center_selection(reload);
     }
     if gen != reload.github_catalog_update_gen.get() {
         return;
@@ -5710,6 +4931,32 @@ fn close_github_catalog(reload: &HistoryReload) {
     let dialog = reload.github_catalog_dialog.borrow_mut().take();
     if let Some(dialog) = dialog {
         dialog.close();
+    }
+}
+
+/// Open the panel repository's own GitHub page.
+pub(crate) fn open_panel_on_github(
+    reload: &HistoryReload,
+    target: &super::repo_panel::RepoPanelTarget,
+) {
+    match target {
+        super::repo_panel::RepoPanelTarget::Slug(slug) => open_github_catalog_browser(reload, slug),
+        super::repo_panel::RepoPanelTarget::Path(path) => {
+            let remotes = git::list_remotes(path).unwrap_or_default();
+            let repo = github::github_repo_from_remotes(
+                remotes
+                    .iter()
+                    .map(|remote| (remote.name.as_str(), remote.url.as_str())),
+                Some("origin"),
+            );
+            if let Some(repo) = repo {
+                open_github_catalog_browser(reload, &repo.slug());
+            } else {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new("This repository has no github.com remote."));
+            }
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 //! Shared repository panel chrome. The view comes from [`crate::github::repo_panel_view`].
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -9,7 +9,14 @@ use gtk::prelude::*;
 use super::session::HistoryReload;
 use crate::github::{self, RepoPanelAction, RepoPanelView};
 
-/// Buttons under the shared card. Repository Management mounts these.
+/// The repository the painted buttons act on. A cloud row has a slug and no path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RepoPanelTarget {
+    Path(PathBuf),
+    Slug(String),
+}
+
+/// Buttons under the shared card. Repository Management and Repository Center mount these.
 #[derive(Clone)]
 pub(crate) struct RepoPanelChrome {
     pub primary: gtk::Button,
@@ -21,7 +28,7 @@ pub(crate) struct RepoPanelChrome {
     pub open: gtk::Button,
     pub clone_repo: gtk::Button,
     pub clone_archive: gtk::Button,
-    pub target: Rc<RefCell<Option<PathBuf>>>,
+    pub target: Rc<RefCell<Option<RepoPanelTarget>>>,
     primary_action: Rc<Cell<RepoPanelAction>>,
     footer_action: Rc<Cell<RepoPanelAction>>,
     open_action: Rc<Cell<RepoPanelAction>>,
@@ -142,12 +149,12 @@ fn paint_button(button: &gtk::Button, face: &crate::github::RepoPanelButton, hol
 pub(crate) fn paint_repo_panel(
     panel: &RepoPanelChrome,
     view: &RepoPanelView,
-    path: Option<&Path>,
+    target: Option<&RepoPanelTarget>,
     pencil: &gtk::Button,
     about_spin: &gtk::Spinner,
     hold_primary_label: bool,
 ) {
-    *panel.target.borrow_mut() = path.map(Path::to_path_buf);
+    *panel.target.borrow_mut() = target.cloned();
     panel.primary_action.set(view.primary.action);
     panel.footer_action.set(view.footer.action);
     panel.open_action.set(view.open.action);
@@ -192,13 +199,13 @@ pub(crate) fn paint_repo_panel(
 /// Clicks report the painted action and the panel path. The path is copied out first.
 pub(crate) fn connect_repo_panel(
     panel: &RepoPanelChrome,
-    on_click: impl Fn(RepoPanelAction, Option<PathBuf>) + 'static,
+    on_click: impl Fn(RepoPanelAction, Option<RepoPanelTarget>) + 'static,
 ) {
-    let on_click: Rc<dyn Fn(RepoPanelAction, Option<PathBuf>)> = Rc::new(on_click);
+    let on_click: Rc<dyn Fn(RepoPanelAction, Option<RepoPanelTarget>)> = Rc::new(on_click);
     let wire = |button: &gtk::Button,
                 action: &Rc<Cell<RepoPanelAction>>,
-                target: &Rc<RefCell<Option<PathBuf>>>,
-                on_click: &Rc<dyn Fn(RepoPanelAction, Option<PathBuf>)>| {
+                target: &Rc<RefCell<Option<RepoPanelTarget>>>,
+                on_click: &Rc<dyn Fn(RepoPanelAction, Option<RepoPanelTarget>)>| {
         let action = Rc::clone(action);
         let target = Rc::clone(target);
         let on_click = Rc::clone(on_click);
@@ -241,46 +248,115 @@ pub(crate) fn connect_repo_panel(
     );
 }
 
-/// Run the action that was painted for `path`. Archive never closes the repository.
+/// Enter runs the visible sensitive button, primary first.
+#[must_use]
+pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, RepoPanelTarget)> {
+    let target = panel.target.borrow().clone()?;
+    let primary = panel.primary_action.get();
+    if panel.primary.is_visible()
+        && panel.primary.is_sensitive()
+        && primary != RepoPanelAction::None
+    {
+        return Some((primary, target));
+    }
+    let open = panel.open_action.get();
+    if panel.open.is_visible() && panel.open.is_sensitive() && open != RepoPanelAction::None {
+        return Some((open, target));
+    }
+    let clone_repo = panel.clone_action.get();
+    if panel.clone_repo.is_visible()
+        && panel.clone_repo.is_sensitive()
+        && clone_repo != RepoPanelAction::None
+    {
+        return Some((clone_repo, target));
+    }
+    None
+}
+
+fn target_path(target: &RepoPanelTarget) -> Option<PathBuf> {
+    match target {
+        RepoPanelTarget::Path(path) => Some(path.clone()),
+        RepoPanelTarget::Slug(_) => None,
+    }
+}
+
+/// Run the action that was painted for `target`. Archive never closes the repository.
 pub(crate) fn dispatch_repo_panel(
     reload: &HistoryReload,
     action: RepoPanelAction,
-    path: Option<PathBuf>,
+    target: Option<RepoPanelTarget>,
 ) {
-    let Some(path) = path else {
+    let Some(target) = target else {
         return;
     };
+    let path = target_path(&target);
     match action {
-        RepoPanelAction::None | RepoPanelAction::Clone | RepoPanelAction::CloneAndArchive => {}
+        RepoPanelAction::None => {}
+        RepoPanelAction::Clone => {
+            if let RepoPanelTarget::Slug(slug) = &target {
+                super::github_home::confirm_github_clone(reload, slug);
+            }
+        }
+        RepoPanelAction::CloneAndArchive => {
+            if let RepoPanelTarget::Slug(slug) = &target {
+                super::github_home::confirm_clone_archive(reload, slug);
+            }
+        }
         RepoPanelAction::SignIn => {
             reload
                 .overlay
                 .activate_action("win.github-sign-in", None)
                 .ok();
         }
-        RepoPanelAction::OpenFolder => super::library_picker::show_path_in_files(reload, &path),
-        RepoPanelAction::OpenOnGitHub => {
-            super::github_home::launch_github_browser_action(
-                reload,
-                super::github_home::GithubBrowserKind::Open,
-            );
+        RepoPanelAction::OpenFolder => {
+            let Some(path) = path else {
+                return;
+            };
+            super::library_picker::show_path_in_files(reload, &path);
         }
-        RepoPanelAction::Open => super::library_picker::open_catalog_worktree(reload, &path),
+        RepoPanelAction::OpenOnGitHub => {
+            super::library_picker::open_panel_on_github(reload, &target);
+        }
+        RepoPanelAction::Open => {
+            let Some(path) = path else {
+                return;
+            };
+            super::library_picker::open_catalog_worktree(reload, &path);
+        }
         RepoPanelAction::Archive | RepoPanelAction::UpdateArchive => {
+            let Some(path) = path else {
+                return;
+            };
             super::library_picker::present_archive_for_path(reload, path, false);
         }
         RepoPanelAction::Push => {
+            let Some(path) = path else {
+                return;
+            };
+            if reload.push_inflight.get() {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new("A push is already in progress."));
+                return;
+            }
             *reload.repo_confirm_path.borrow_mut() = Some(path);
-            super::files_changes::sync_github_publish_bar(
-                reload,
-                reload.changes.last.borrow().as_ref(),
-            );
+            let status = reload.changes.last.borrow();
+            super::files_changes::sync_github_publish_bar(reload, status.as_ref());
+            drop(status);
+            super::center_panel::paint_center_selection(reload);
+            super::center_panel::focus_center_primary(reload);
         }
         RepoPanelAction::ConfirmPush => {
+            let Some(path) = path else {
+                return;
+            };
             reload.repo_confirm_path.borrow_mut().take();
-            super::repo_watch::confirm_push(reload);
+            super::repo_watch::confirm_push_path(reload, &path);
         }
         RepoPanelAction::CreateAndPush => {
+            let Some(path) = path else {
+                return;
+            };
             let login = crate::settings::load_github_login(reload.settings.as_ref());
             let cache = reload.github_repos.borrow().clone();
             let head = {
@@ -301,13 +377,22 @@ pub(crate) fn dispatch_repo_panel(
             ));
         }
         RepoPanelAction::Pull => {
+            let Some(path) = path else {
+                return;
+            };
             let remotes = crate::git::list_remotes(&path).unwrap_or_default();
             super::repo_watch::run_github_sync_pull(reload, &path, &remotes);
         }
         RepoPanelAction::StageDirty => {
+            let Some(path) = path else {
+                return;
+            };
             super::repo_watch::present_github_sync_pull_dirty(reload, &path);
         }
         RepoPanelAction::ResolveConflicts => {
+            let Some(path) = path else {
+                return;
+            };
             super::repo_watch::present_github_sync_conflicts(reload, &path);
         }
     }
@@ -351,15 +436,16 @@ mod tests {
         let pencil = gtk::Button::new();
         let spin = gtk::Spinner::new();
         let path = PathBuf::from("/projects/notes");
-        let seen: Rc<RefCell<Vec<(RepoPanelAction, Option<PathBuf>)>>> =
+        let target = RepoPanelTarget::Path(path.clone());
+        let seen: Rc<RefCell<Vec<(RepoPanelAction, Option<RepoPanelTarget>)>>> =
             Rc::new(RefCell::new(Vec::new()));
         let record = Rc::clone(&seen);
-        connect_repo_panel(&panel, move |action, path| {
-            record.borrow_mut().push((action, path));
+        connect_repo_panel(&panel, move |action, target| {
+            record.borrow_mut().push((action, target));
         });
 
         let pull = github::repo_panel_view(&linked());
-        paint_repo_panel(&panel, &pull, Some(&path), &pencil, &spin, false);
+        paint_repo_panel(&panel, &pull, Some(&target), &pencil, &spin, false);
         assert_eq!(
             panel.primary.label().as_deref(),
             Some(pull.primary.label.as_str())
@@ -376,14 +462,14 @@ mod tests {
         let mut idle = linked();
         idle.sync = Some(GithubSyncNeed::Idle);
         let idle_view = github::repo_panel_view(&idle);
-        paint_repo_panel(&panel, &idle_view, Some(&path), &pencil, &spin, false);
+        paint_repo_panel(&panel, &idle_view, Some(&target), &pencil, &spin, false);
         assert!(!panel.primary.is_sensitive());
         assert_eq!(panel.primary.label().as_deref(), Some("All commits Pushed"));
 
         let mut signed_out = linked();
         signed_out.signed_in = false;
         let signed = github::repo_panel_view(&signed_out);
-        paint_repo_panel(&panel, &signed, Some(&path), &pencil, &spin, false);
+        paint_repo_panel(&panel, &signed, Some(&target), &pencil, &spin, false);
         assert!(panel.sign_in.is_visible());
         assert!(!panel.primary.is_visible());
         panel.sign_in.emit_clicked();
@@ -392,8 +478,11 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                (RepoPanelAction::Pull, Some(path.clone())),
-                (RepoPanelAction::SignIn, Some(path)),
+                (
+                    RepoPanelAction::Pull,
+                    Some(RepoPanelTarget::Path(path.clone()))
+                ),
+                (RepoPanelAction::SignIn, Some(RepoPanelTarget::Path(path))),
             ]
         );
     }

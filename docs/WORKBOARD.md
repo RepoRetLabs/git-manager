@@ -50,14 +50,15 @@ last_updated: "2026-10-07"
 |----|------|--------|--------|-------|
 | P0a | Archive-icon crash fix | `done` | `c33e10d` | Click copies the action and path before the handler runs |
 | P0b | Wrong-repo action fixes | `done` | `4ad54cb` | Actions follow the repository on screen |
-| P1a | Shared repo panel, RM adopts | `active` | — | Repository Management uses the shared panel |
-| P1b | Center adopts shared panel | `open` | — | Repository Center uses that same panel |
+| P1a | Shared repo panel, RM adopts | `done` | `03f270c` | Repository Management uses the shared panel |
+| P1b | Center adopts shared panel | `active` | — | Repository Center uses that same panel |
 | P1c | Shared panel sizes | `open` | — | One size for both panels |
 | P2 | Create & Push opens the publish dialog in both panels, with open-then-continue | `open` | — | Open the dialog, then continue |
 | P3 | Publish-dialog name check mark | `open` | — | Name check mark on the publish dialog |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-07 **P1a shipped.** Repository Management uses the shared panel. `03f270c`. P1b `active` (Repository Center uses that same panel). Commit —.
 - 2026-10-07 **P0b shipped.** Actions follow the repository on screen. `4ad54cb`. P1a `active` (Repository Management uses the shared panel). Commit —.
 - 2026-10-07 **P0a shipped.** Archive-icon click no longer aborts. `c33e10d`. P0b followed.
 - 2026-10-07 Registered **repository-panel-unify-v1**. P0a started (archive-icon crash).
@@ -72,7 +73,6 @@ last_updated: "2026-10-07"
 - 2026-10-07 **U1 shipped.** Repository Center rename/always-on Center; fixed 896×512; shell 588/24/260. `cca0c25`. U1 → `done`. U2 followed.
 - 2026-10-06 Shaine signed off locked contract. Coder prompts reference annex OOO + this board.
 - 2026-10-06 Registered **repository-center-unify-v1**. Locked contract in annex [OOO.md](./plan/archive/repository-center-unify-v1/OOO.md). U1 `blocked` awaiting Shaine sign-off. Base HEAD ~231527d.
-- 2026-10-06 **B13 close-out.** Phase 6 is complete. The annex is [archive/archive-export-v1](./plan/archive/archive-export-v1/).
 
 
 ## Deferred

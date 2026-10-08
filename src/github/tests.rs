@@ -2661,9 +2661,36 @@ fn t1_sync_create_and_push_wins() {
         GithubSyncNeed::CreateAndPush
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::CreateAndPush, 4, 2),
-        "Push 4 Commits"
+        shared_primary_label(GithubSyncNeed::CreateAndPush, 4, 2),
+        "Create & Push"
     );
+}
+
+fn shared_primary_label(need: GithubSyncNeed, ahead: usize, behind: usize) -> String {
+    let create = matches!(need, GithubSyncNeed::CreateAndPush);
+    repo_panel_view(&RepoPanelFacts {
+        has_worktree: true,
+        is_open: true,
+        offer: if create {
+            RepositoryRemoteOffer::CreateAndPush
+        } else {
+            RepositoryRemoteOffer::PullPush
+        },
+        linked: !create,
+        cloud_only: false,
+        head_born: true,
+        sync: Some(need),
+        ahead,
+        behind,
+        signed_in: true,
+        inflight: RepoInflight::Idle,
+        archive: None,
+        archive_offer: None,
+        confirm_armed: false,
+        about_fetching: false,
+    })
+    .primary
+    .label
 }
 
 #[test]
@@ -2677,7 +2704,7 @@ fn t2_sync_conflicts_wins_over_pull_push() {
         GithubSyncNeed::Conflicts
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Conflicts, 0, 1),
+        shared_primary_label(GithubSyncNeed::Conflicts, 0, 1),
         GITHUB_CATALOG_PULL_RESOLVE
     );
 }
@@ -2693,19 +2720,19 @@ fn t3_sync_dirty_behind_is_pull_dirty_clean_is_pull() {
         GithubSyncNeed::Pull
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::PullDirty, 0, 2),
+        shared_primary_label(GithubSyncNeed::PullDirty, 0, 2),
         "Pull 2 Commits"
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Pull, 0, 0),
+        shared_primary_label(GithubSyncNeed::Pull, 0, 0),
         GITHUB_CATALOG_PULL
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Pull, 0, 1),
+        shared_primary_label(GithubSyncNeed::Pull, 0, 1),
         "Pull 1 Commit"
     );
     assert_eq!(
-        github_sync_primary_label(
+        shared_primary_label(
             GithubSyncNeed::Pull,
             0,
             crate::git::UNPUBLISHED_AHEAD_CAP + 1
@@ -2749,64 +2776,90 @@ fn t5_sync_ahead_only_is_push_even_is_idle() {
         GithubSyncNeed::Idle
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Push { ahead: 1 }, 0, 0),
+        shared_primary_label(GithubSyncNeed::Push { ahead: 1 }, 0, 0),
         "Push 1 Commit"
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Idle, 9, 4),
+        shared_primary_label(GithubSyncNeed::Idle, 9, 4),
         "All commits Pushed"
     );
 }
 
 #[test]
-fn catalog_details_primary_prefers_sync_over_a_stale_archive() {
-    let update = Some("Update Archive");
-    let archive = Some("Archive");
-    let idle = GithubSyncNeed::Idle;
-    let out = catalog_details_primary(false, false, idle, 0, 0, update);
+fn shared_panel_prefers_sync_over_a_stale_archive() {
+    let mut facts = RepoPanelFacts {
+        has_worktree: true,
+        is_open: true,
+        offer: RepositoryRemoteOffer::PullPush,
+        linked: true,
+        cloud_only: false,
+        head_born: true,
+        sync: Some(GithubSyncNeed::Idle),
+        ahead: 0,
+        behind: 0,
+        signed_in: true,
+        inflight: RepoInflight::Idle,
+        archive: Some(crate::pack::manifest::ArchiveFreshness::OutOfDate),
+        archive_offer: Some("Update Archive"),
+        confirm_armed: false,
+        about_fetching: false,
+    };
+    let out = repo_panel_view(&facts).primary;
     assert_eq!(out.label, "Update Archive");
-    assert!(out.click_archive);
+    assert_eq!(out.action, RepoPanelAction::UpdateArchive);
     assert!(out.suggested);
-    let missing = catalog_details_primary(false, false, idle, 0, 0, archive);
+    facts.archive_offer = Some("Archive");
+    let missing = repo_panel_view(&facts).primary;
     assert_eq!(missing.label, "Archive");
-    assert!(missing.click_archive);
-    let current = catalog_details_primary(false, false, idle, 0, 0, None);
+    assert_eq!(missing.action, RepoPanelAction::Archive);
+    facts.archive_offer = None;
+    let current = repo_panel_view(&facts).primary;
     assert_eq!(current.label, "All commits Pushed");
-    assert!(!current.click_archive);
     assert!(!current.suggested);
-    let push = catalog_details_primary(
-        false,
-        false,
-        GithubSyncNeed::Push { ahead: 2 },
-        2,
-        0,
-        update,
-    );
+    facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+    facts.ahead = 2;
+    facts.archive_offer = Some("Update Archive");
+    let push = repo_panel_view(&facts).primary;
     assert_eq!(push.label, "Push 2 Commits");
-    assert!(!push.click_archive);
+    assert_eq!(push.action, RepoPanelAction::Push);
     assert!(push.suggested);
-    let local_update = catalog_details_primary(true, false, idle, 0, 0, update);
+    facts.offer = RepositoryRemoteOffer::CreateAndPush;
+    facts.linked = false;
+    facts.sync = Some(GithubSyncNeed::Idle);
+    facts.ahead = 0;
+    facts.archive_offer = Some("Update Archive");
+    let local_update = repo_panel_view(&facts).primary;
     assert_eq!(local_update.label, "Update Archive");
-    assert!(local_update.click_archive);
-    assert!(local_update.suggested);
-    let local_missing = catalog_details_primary(true, false, idle, 0, 0, archive);
+    assert_eq!(local_update.action, RepoPanelAction::UpdateArchive);
+    facts.archive_offer = Some("Archive");
+    let local_missing = repo_panel_view(&facts).primary;
     assert_eq!(local_missing.label, "Create & Push");
-    assert!(!local_missing.click_archive);
-    let local_current = catalog_details_primary(true, false, idle, 0, 0, None);
+    assert_eq!(local_missing.action, RepoPanelAction::CreateAndPush);
+    facts.archive_offer = None;
+    let local_current = repo_panel_view(&facts).primary;
     assert_eq!(local_current.label, "Create & Push");
-    assert!(!local_current.click_archive);
-    let conflicts = catalog_details_primary(false, false, GithubSyncNeed::Conflicts, 0, 0, update);
+    facts.offer = RepositoryRemoteOffer::PullPush;
+    facts.linked = true;
+    facts.sync = Some(GithubSyncNeed::Conflicts);
+    facts.archive_offer = Some("Update Archive");
+    let conflicts = repo_panel_view(&facts).primary;
     assert_eq!(conflicts.label, "Resolve conflicts");
-    assert!(!conflicts.click_archive);
-    let pull = catalog_details_primary(false, false, GithubSyncNeed::Pull, 0, 1, update);
+    assert_eq!(conflicts.action, RepoPanelAction::ResolveConflicts);
+    facts.sync = Some(GithubSyncNeed::Pull);
+    facts.behind = 1;
+    let pull = repo_panel_view(&facts).primary;
     assert_eq!(pull.label, "Pull 1 Commit");
-    assert!(!pull.click_archive);
-    let dirty = catalog_details_primary(false, false, GithubSyncNeed::PullDirty, 0, 0, archive);
+    assert_eq!(pull.action, RepoPanelAction::Pull);
+    facts.sync = Some(GithubSyncNeed::PullDirty);
+    facts.behind = 0;
+    facts.archive_offer = Some("Archive");
+    let dirty = repo_panel_view(&facts).primary;
     assert_eq!(dirty.label, "Pull");
-    assert!(!dirty.click_archive);
-    let checking = catalog_details_primary(false, true, idle, 0, 0, update);
+    assert_eq!(dirty.action, RepoPanelAction::StageDirty);
+    facts.sync = None;
+    facts.inflight = RepoInflight::Checking;
+    let checking = repo_panel_view(&facts).primary;
     assert_eq!(checking.label, "Checking for updates");
-    assert!(!checking.click_archive);
     assert!(!checking.suggested);
 }
 

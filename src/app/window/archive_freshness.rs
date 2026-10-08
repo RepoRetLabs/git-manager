@@ -12,9 +12,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use super::library_picker::{
-    catalog_unlinked_preview_is_opened, catalog_unlinked_preview_path, repo_action_target,
-};
+use super::library_picker::{catalog_unlinked_preview_path, repo_action_target};
 use super::session::HistoryReload;
 use crate::library;
 use crate::pack::manifest::{self, ArchiveFreshness};
@@ -683,13 +681,8 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         paint_passive_archive_mark(&center.freshness, state);
         super::library_picker::refresh_restore_offer(reload);
     }
-    if let Some(path) = action.clone() {
-        super::library_picker::paint_catalog_pull_push_if_open(reload, &path);
-    }
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        if let Some(path) = catalog_unlinked_preview_is_opened(reload) {
-            super::library_picker::paint_local_details_primary(reload, &pane, &path);
-        }
+    if action.is_some() || reload.github_catalog_pane.borrow().is_some() {
+        super::center_panel::paint_center_selection(reload);
     }
     let status = reload.changes.last.borrow();
     super::files_changes::sync_github_publish_bar(reload, status.as_ref());

@@ -222,9 +222,15 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         "Name, Owner, and Private stay off the preview card"
     );
     assert!(!built_body.contains("page.append(&create_fields)"));
-    assert!(picker.contains("\"Open Folder\""));
-    assert!(picker.contains("\"Open on GitHub\""));
-    assert!(picker.contains("paint_catalog_open_footer"));
+    assert!(
+        built_body.contains("mount_repo_panel"),
+        "Repository Center mounts the shared panel"
+    );
+    assert!(built_body.contains("build_repo_panel_chrome"));
+    let panel_src = include_str!("../../github/panel.rs");
+    assert!(panel_src.contains("\"Open Folder\""));
+    assert!(panel_src.contains("\"Open on GitHub\""));
+    assert!(!picker.contains("paint_catalog_open_footer"));
     assert!(!picker.contains("catalog_stat_column"));
     assert!(!picker.contains("change-github-about-stats"));
     assert!(archives.contains("preview.set_hexpand(false)"));
@@ -244,19 +250,18 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         "Preparing GitHub re-applies the locked catalog size"
     );
     let local = picker
-        .find("fn paint_local_details_primary")
-        .expect("local primary");
+        .find("pub(crate) fn paint_github_catalog_local")
+        .expect("local card");
     let local_end = picker[local..]
-        .find("\nfn local_details_archive")
-        .expect("after local primary");
+        .find("\npub(crate) fn paint_github_catalog_preview")
+        .expect("after local card");
     let local_body = &picker[local..local + local_end];
     assert!(
-        local_body.contains("open_row.set_visible(true)"),
-        "Update Archive must not sit in a hidden row: {local_body}"
+        local_body.contains("paint_center_selection"),
+        "the local card paints through the shared panel: {local_body}"
     );
-    assert!(local_body.contains("pull_push.set_visible(true)"));
-    assert!(local_body.contains("open.set_visible(false)"));
-    assert!(local_body.contains("clone.set_visible(false)"));
+    assert!(!local_body.contains("pull_push.set_visible"));
+    assert!(!local_body.contains("create_push.set_visible"));
 }
 
 #[test]
@@ -1987,8 +1992,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
     assert!(WINDOW.contains("fn refresh_github_catalog_about"));
     assert!(!WINDOW.contains("fn refresh_github_catalog_update"));
-    assert!(WINDOW.contains("open_row.set_homogeneous(true)"));
-    assert!(WINDOW.contains("open_row.append(&pull_push)"));
+    assert!(WINDOW.contains("fn mount_repo_panel"));
+    assert!(!WINDOW.contains("open_row.append(&pull_push)"));
     assert!(WINDOW.contains("library-github-push"));
     assert!(WINDOW.contains("GITHUB_CATALOG_OPEN"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CLONE"));
@@ -2007,22 +2012,15 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_row_suffix_icon"));
     assert!(PICKER.contains("GITHUB_CATALOG_ON_DEVICE"));
     assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
-    assert!(PICKER.contains("library-github-pull-push"));
-    assert!(PICKER.contains("GITHUB_CATALOG_PULL_PUSH"));
-    assert!(PICKER.contains("open_row.set_homogeneous(true)"));
-    assert!(PICKER.contains("open_row.append(&pull_push)"));
-    assert!(PICKER.contains("github_catalog_confirm_slug"));
+    assert!(WINDOW.contains("library-github-pull-push"));
+    assert!(PICKER.contains("dispatch_center_enter"));
     assert!(PICKER.contains("Key::Return"));
     assert!(PICKER.contains("fn toggle_github_catalog"));
     assert!(PICKER.contains("fn catalog_dismiss_key"));
     assert!(PICKER.contains("Key::Escape"));
     assert!(WINDOW.contains("toggle_github_catalog(&reload)"));
-    assert!(
-        PICKER.contains("let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone()")
-    );
-    assert!(
-        !PICKER.contains("if let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone()")
-    );
+    assert!(PICKER.contains("dispatch_center_enter"));
+    assert!(!PICKER.contains("github_catalog_confirm_slug"));
     assert!(PICKER.contains("fn restore_catalog_scroll"));
     assert!(PICKER.contains("github_catalog_row_quiet"));
     assert!(WINDOW.contains("github_catalog_rows_same"));
@@ -2079,44 +2077,44 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !catalog_row_body.contains("GITHUB_CATALOG_PULL_PUSH"),
         "Pull / Push stays on the details pane: {catalog_row_body}"
     );
-    let pull_push = PICKER
-        .find("fn activate_github_catalog_pull_push")
-        .expect("catalog pull push");
-    let pull_push_end = PICKER[pull_push..]
-        .find("\nfn activate_github_catalog_primary")
-        .expect("primary after pull push");
-    let pull_push_body = &PICKER[pull_push..pull_push + pull_push_end];
+    let dispatch = WINDOW
+        .find("pub(crate) fn dispatch_repo_panel")
+        .expect("shared dispatcher");
+    let dispatch_end = WINDOW[dispatch..]
+        .find("\n#[cfg(test)]")
+        .expect("tests after dispatcher");
+    let dispatch_body = &WINDOW[dispatch..dispatch + dispatch_end];
     assert!(
-        PICKER.contains("fn classify_catalog_pull_push"),
-        "catalog Pull / Push must classify before it acts"
+        dispatch_body.contains("confirm_push_path"),
+        "Confirm Push uses the panel path: {dispatch_body}"
     );
-    let classify = PICKER
-        .find("fn classify_catalog_pull_push")
-        .expect("classify");
-    let classify_end = PICKER[classify..]
-        .find("\nfn paint_catalog_pull_push_label")
-        .expect("paint after classify");
-    let classify_body = &PICKER[classify..classify + classify_end];
+    assert!(dispatch_body.contains("confirm_github_clone"));
+    assert!(dispatch_body.contains("confirm_clone_archive"));
+    assert!(dispatch_body.contains("open_panel_on_github"));
+    assert!(dispatch_body.contains("open_catalog_worktree"));
+    assert!(dispatch_body.contains("run_github_sync_pull"));
+    assert!(dispatch_body.contains("present_archive_for_path"));
     assert!(
-        classify_body.contains("classify_repo_sync"),
-        "catalog Pull / Push uses the one sync classifier: {classify_body}"
+        !PICKER.contains("fn classify_catalog_pull_push"),
+        "Center paint does not classify with git"
     );
-    assert!(classify_body.contains("RepoHeadFacts::from_status"));
-    assert!(pull_push_body.contains("present_github_catalog_pull_conflicts"));
-    assert!(pull_push_body.contains("present_github_catalog_pull_dirty"));
-    assert!(pull_push_body.contains("run_github_catalog_pull"));
-    assert!(pull_push_body.contains("confirm_catalog_row_push"));
-    assert!(pull_push_body.contains("present_publish_dialog"));
+    assert!(!PICKER.contains("fn paint_catalog_pull_push_label"));
+    assert!(!PICKER.contains("arm_catalog_push_confirm"));
+    assert!(include_str!("../../github/panel.rs").contains("GITHUB_CATALOG_CONFIRM_PUSH"));
+    assert!(!PICKER.contains("pane.open.remove_css_class(\"suggested-action\")"));
+    const FACTS: &str = include_str!("center_panel.rs");
+    let facts = FACTS
+        .find("pub(crate) fn center_repo_facts")
+        .expect("center facts");
+    let facts_end = FACTS[facts..]
+        .find("\npub(crate) fn ")
+        .expect("after facts");
+    let facts_body = &FACTS[facts..facts + facts_end];
     assert!(
-        PICKER.contains("arm_catalog_push_confirm"),
-        "Repository Management Push confirms on the Pull / Push button"
+        !facts_body.contains("git::"),
+        "center facts do not call git: {facts_body}"
     );
-    assert!(PICKER.contains("GITHUB_CATALOG_CONFIRM_PUSH"));
-    assert!(PICKER.contains("pane.open.remove_css_class(\"suggested-action\")"));
-    assert!(
-        !pull_push_body.contains("confirm_push("),
-        "catalog Pull / Push must not use the open-repo Push entry"
-    );
+    assert!(facts_body.contains("github_sync_plan"));
     assert!(PICKER.contains("fn close_github_catalog"));
     assert!(PICKER.contains("github_catalog_initial_slug"));
     assert!(PICKER.contains("github_catalog_show_local_row"));
@@ -2124,7 +2122,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("build_repo_card"));
     assert!(!PICKER.contains("create_fields.set_visible"));
     assert!(!PICKER.contains("page.append(&create_fields)"));
-    assert!(PICKER.contains("present_publish_dialog"));
+    assert!(WINDOW.contains("present_publish_dialog"));
     const PUBLISH: &str = include_str!("publish_dialog.rs");
     assert!(PUBLISH.contains("fn present_publish_dialog"));
     assert!(PUBLISH.contains(".title(\"Name\")"));
@@ -2236,7 +2234,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !present_body.contains("start_github_catalog_sync_check"),
         "opening the catalog must not start the view check: {present_body}"
     );
-    assert!(PICKER.contains("catalog_details_primary"));
+    assert!(!PICKER.contains("catalog_details_primary"));
+    assert!(include_str!("../../github/panel.rs").contains("fn repo_panel_view"));
     assert!(
         !PICKER.contains("git::catalog_update_need_for_path"),
         "the view check uses catalog_sync_facts_for_path"
@@ -2533,7 +2532,7 @@ fn github_sync_account_primary_t11_t14() {
     assert!(panel.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));
     assert!(CHROME.contains("\"Pull\""));
-    assert!(CHROME.contains("All commits Pushed"));
+    assert!(include_str!("../../github/panel.rs").contains("All commits Pushed"));
     assert!(FILES.contains("All commits Pushed"));
     assert!(!CHROME.contains("All commits are Pushed"));
     assert!(!FILES.contains("All commits are Pushed"));

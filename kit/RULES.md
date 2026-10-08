@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.125"
+version: "2.7.126"
 status: current
 audience:
   - developers
@@ -159,7 +159,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
 | Repository panel view | `src/github/panel.rs` — GTK-free facts to the shared button, footer, and progress |
 | Repository sync facts | `src/app/window/repo_facts.rs` — one classify and one archive offer |
-| Repository panel chrome | `src/app/window/repo_panel.rs` — builder, painter, and click dispatcher |
+| Repository panel chrome | `src/app/window/repo_panel.rs` — builder, painter, and click dispatcher. The target is a path or a slug |
+| Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
@@ -353,6 +354,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.126 | Map the Repository Center panel glue (`center_panel.rs`) (2026-10-07) |
 | 2.7.125 | Map the shared repository panel (`panel.rs`, `repo_facts.rs`, `repo_panel.rs`) (2026-10-07) |
 | 2.7.124 | Domain A certify uses `cargo audit --no-fetch` (2026-09-21) |
 | 2.7.123 | Map worktree `.git-mgr` + GitHub About cache (2026-09-19) |

@@ -2955,9 +2955,7 @@ fn create_job_from_error(err: github::GitHubError) -> GithubCreateJob {
 }
 
 fn reenable_catalog_create_push(reload: &HistoryReload) {
-    if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
-        pane.create_push.set_sensitive(true);
-    }
+    super::center_panel::paint_center_selection(reload);
 }
 
 /// Network create for Create & Push. The progress window opens before any request.
@@ -2978,9 +2976,7 @@ fn launch_github_create_and_push(
 ) {
     present_create_push_popup(reload);
     set_create_push_step(reload, "Checking repository name…");
-    if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
-        pane.create_push.set_sensitive(false);
-    }
+    super::center_panel::paint_center_selection(reload);
     let cancel = reload
         .create_push_popup
         .borrow()

@@ -334,8 +334,6 @@ pub(crate) struct HistoryReload {
     pub(crate) github_reveal_catalog_after_warmup: Rc<Cell<bool>>,
     pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
-    /// Slug whose **Pull / Push** button is the confirm control. Set from Repository Management.
-    pub(crate) github_catalog_confirm_slug: Rc<RefCell<Option<String>>>,
     /// Worktree whose primary is waiting on **Confirm Push**. Shared by both panels.
     pub(crate) repo_confirm_path: Rc<RefCell<Option<PathBuf>>>,
     /// While a catalog refresh rebuilds rows, selection signals must not clear the preview.
@@ -364,6 +362,9 @@ pub(crate) struct HistoryReload {
     /// Latest viewed path waiting for the in-flight check to finish.
     pub(crate) github_catalog_sync_pending: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) github_catalog_sync_facts: Rc<RefCell<HashMap<PathBuf, git::CatalogSyncFacts>>>,
+    /// Sync classify filled by the catalog check. Center paint reads this and does not open git.
+    pub(crate) github_catalog_panel_cache:
+        Rc<RefCell<HashMap<PathBuf, super::center_panel::CatalogPanelSnapshot>>>,
     pub(crate) github_catalog_primary: Rc<RefCell<github::GithubCatalogPrimary>>,
     pub(crate) github_catalog_refresh_pulse: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
@@ -462,15 +463,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) stars: gtk::Label,
     pub(crate) watching: gtk::Label,
     pub(crate) forks: gtk::Label,
-    pub(crate) check_spin: gtk::Spinner,
-    pub(crate) open_row: gtk::Box,
-    pub(crate) open: gtk::Button,
-    pub(crate) pull_push: gtk::Button,
-    pub(crate) push_progress: gtk::ProgressBar,
-    pub(crate) clone: gtk::Button,
-    /// **Clone & Archive** for an uncloned row with no local slug or remote match.
-    pub(crate) clone_archive: gtk::Button,
-    pub(crate) create_push: gtk::Button,
+    /// Shared action area. The same chrome as Repository Management.
+    pub(crate) panel: super::repo_panel::RepoPanelChrome,
     /// **Open now**. One row, the active repository, or hidden when nothing is open.
     pub(crate) open_box: gtk::Box,
     pub(crate) open_list: gtk::ListBox,
@@ -479,7 +473,6 @@ pub(crate) struct GithubCatalogPane {
     /// **Local Repositories**. Unlinked projects-folder worktrees, excluding the open one.
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,
-    pub(crate) on_github: gtk::Button,
     pub(crate) refresh: gtk::Button,
     pub(crate) refresh_icon: gtk::Image,
     pub(crate) refresh_spin: gtk::Spinner,

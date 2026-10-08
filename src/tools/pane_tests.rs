@@ -1651,8 +1651,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_tab_push(&reload)"));
     let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
     let tab_push_end = WINDOW[tab_push..]
-        .find("\nfn arm_catalog_push_confirm")
-        .expect("arm follows tab push");
+        .find("\nfn clear_push_confirm")
+        .expect("clear follows tab push");
     let tab_push_body = &WINDOW[tab_push..tab_push + tab_push_end];
     assert!(
         tab_push_body.contains("dispatch_repo_panel"),
@@ -1792,7 +1792,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("GITHUB_CATALOG_PULL"));
     assert!(WINDOW.contains("All commits Pushed"));
     assert!(!WINDOW.contains("All commits are Pushed"));
-    assert!(WINDOW.contains("set_sensitive(can_click)"));
+    assert!(WINDOW.contains("set_sensitive(face.sensitive)"));
     assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));

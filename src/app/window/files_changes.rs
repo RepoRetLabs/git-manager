@@ -1720,6 +1720,16 @@ pub(crate) fn note_github_sync_settled(reload: &HistoryReload, path: &Path) {
             counts_known: true,
         },
     );
+    if let Some(snapshot) = reload.github_catalog_panel_cache.borrow_mut().get_mut(path) {
+        snapshot.ahead = 0;
+        snapshot.behind = 0;
+        snapshot.catalog_need = Some(git::CatalogUpdateNeed::Current);
+        snapshot.publish = github::PublishNeed::PushExisting;
+        if let Some(head) = snapshot.head.as_mut() {
+            head.dirty = false;
+            head.has_conflicts = false;
+        }
+    }
     *reload.github_home.sync_catalog_need.borrow_mut() =
         Some((path.to_path_buf(), git::CatalogUpdateNeed::Current));
     *reload.github_home.sync_checked_path.borrow_mut() = Some(path.to_path_buf());
@@ -1846,10 +1856,11 @@ pub(crate) fn sync_github_publish_bar(
     };
     let view = github::repo_panel_view(&facts);
     let hold = reload.push_inflight.get();
+    let target = super::repo_panel::RepoPanelTarget::Path(path.clone());
     super::repo_panel::paint_repo_panel(
         &reload.github_home.panel,
         &view,
-        Some(&path),
+        Some(&target),
         &reload.github_home.about_edit,
         &reload.github_home.about_spin,
         hold,

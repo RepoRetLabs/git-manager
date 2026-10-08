@@ -4,6 +4,7 @@ mod actions;
 mod archive_auto;
 mod archive_center;
 mod archive_freshness;
+mod center_panel;
 mod changes_menu;
 mod composer;
 mod files_changes;
@@ -40,6 +41,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_card.rs"),
     include_str!("repo_facts.rs"),
     include_str!("repo_panel.rs"),
+    include_str!("center_panel.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),
@@ -807,7 +809,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_reveal_catalog_after_warmup: Rc::new(Cell::new(false)),
         github_catalog_locals: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_selected: Rc::new(RefCell::new(None)),
-        github_catalog_confirm_slug: Rc::new(RefCell::new(None)),
         repo_confirm_path: Rc::new(RefCell::new(None)),
         github_catalog_row_quiet: Rc::new(Cell::new(false)),
         github_catalog_create_name: Rc::new(RefCell::new(None)),
@@ -826,6 +827,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_sync_inflight: Rc::new(RefCell::new(None)),
         github_catalog_sync_pending: Rc::new(RefCell::new(None)),
         github_catalog_sync_facts: Rc::new(RefCell::new(HashMap::new())),
+        github_catalog_panel_cache: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_primary: Rc::new(RefCell::new(crate::github::GithubCatalogPrimary::None)),
         github_catalog_refresh_pulse: Rc::new(RefCell::new(None)),
         github_pulls: Rc::new(RefCell::new(Vec::new())),
