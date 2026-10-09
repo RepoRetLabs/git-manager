@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.344.0"
+version: "1.345.0"
 status: current
 audience:
   - ai-agents
@@ -60,11 +60,11 @@ None.
 | P15a | Repository card has one fixed action slot | `done` | `ed42fa4` | One place for the button or the progress bar |
 | P15b | Center rows open from the row, a double-click, or Ctrl+O | `done` | `496cbaf` | Named open button, double-click, and Ctrl+O from the list |
 | P16 | A closed repository's card shows and runs its real action | `done` | `e2af7b9` | Same button as when that repository is open |
-| P17a | Archive icon opens the card menu's archive section | `done` | `—` | Status, Archive or Update Archive, Archive & Close, and Open Archive |
+| P17a | Archive icon opens the card menu's archive section | `done` | `34f9bd5` | Status, Archive or Update Archive, Archive & Close, and Open Archive |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-08 **P17a.** Archive icon opens the card menu's archive section. Status `done`. Commit `—`.
+- 2026-10-08 **P17a.** Archive icon opens the card menu's archive section. Status `done`. Commit `34f9bd5`.
 - 2026-10-08 **P16.** A closed repository's card shows and runs its real action. Status `done`. Commit `e2af7b9`.
 - 2026-10-08 **P15b.** Center rows open from the row, a double-click, or Ctrl+O. Status `done`. Commit `496cbaf`.
 - 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `ed42fa4`.
