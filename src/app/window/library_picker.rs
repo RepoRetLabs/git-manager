@@ -290,17 +290,28 @@ pub(crate) fn repo_icon_overflow() -> RepoIconMenu {
     );
     export.set_tooltip_text(Some("Choose where to save a zip of this repository"));
     rows.append(&export);
+    let delete = repo_icon_menu_row(
+        &popover,
+        "Delete Repository…",
+        "win.delete-repository",
+        "user-trash-symbolic",
+    );
+    delete.add_css_class("destructive-action");
+    delete.set_tooltip_text(Some(
+        "Move this repository's folder to the trash. Nothing is removed from GitHub.",
+    ));
+    rows.append(&delete);
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .popover(&popover)
         .has_frame(false)
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Center)
-        .tooltip_text("Icon, archive, and export options")
+        .tooltip_text("Icon, archive, export, and delete options")
         .css_classes(["flat", "repo-icon-overflow"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(
-        "Icon, archive, and export options",
+        "Icon, archive, export, and delete options",
     )]);
     RepoIconMenu {
         menu: button,
@@ -4486,7 +4497,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     refresh_restore_offer(reload);
 }
 
-fn refresh_catalog_after_archive(reload: &HistoryReload) {
+pub(crate) fn refresh_catalog_after_archive(reload: &HistoryReload) {
     let list = reload.github_catalog_list.borrow().clone();
     let empty = reload.github_catalog_empty.borrow().clone();
     if let (Some(list), Some(empty)) = (list, empty) {

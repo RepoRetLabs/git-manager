@@ -1465,6 +1465,12 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload
         .archive_close_action
         .set_enabled(can_archive && labels.close.is_some());
+    reload
+        .delete_repository
+        .set_enabled(super::repo_delete::delete_repository_enabled(
+            pack_target,
+            reload.export_busy.get(),
+        ));
     super::archive_freshness::request_archive_freshness(reload);
     reload
         .save_file

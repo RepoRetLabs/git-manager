@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.212"
+version: "1.1.213"
 status: current
 audience:
   - developers
@@ -39,6 +39,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card, the shared About frame, and the Center padding and scroll policy |
 | `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the folder in the file manager |
 | `repo_card.rs` | Shared card and its layout numbers: logo, title, kind row, 114px About, one action slot, Open Link line. Both panels use this width and padding |
+| `repo_delete.rs` | Delete Repository… from the card ⋯ menu. Optional Archive & Close first. Otherwise a confirm, or the typed name for the last copy or uncommitted changes, then the system trash. Never GitHub |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push opens a closed path first |

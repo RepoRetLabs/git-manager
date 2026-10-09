@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.
 - **Repository Center** rows show each repository's status, such as uncommitted changes or conflicts, and commits waiting to pull or push, as the repository list does.
 - When a repository needs both a pull and a push, its button reads **Pull & Push**. One click pulls, then pushes. The tooltip says how many commits go each way.
 - Each repository's menu has **Update archive automatically**. It follows **Preferences** until you change it for that repository.

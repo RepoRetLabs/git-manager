@@ -149,6 +149,56 @@ pub fn archive_delete_facts(
     (copies, name)
 }
 
+/// Facts for deleting the worktree itself. That folder is not another copy.
+///
+/// A current archive counts. An out-of-date or missing zip does not.
+/// Commits that are not on the remote yet do not count as a GitHub copy.
+#[must_use]
+pub fn worktree_delete_facts(
+    workdir: &Path,
+    catalog: &[String],
+    archive: Option<manifest::ArchiveFreshness>,
+) -> (RepoCopies, String) {
+    let name = workdir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("repository")
+        .to_string();
+    let remotes = git::list_remotes(workdir).unwrap_or_default();
+    let remote_url = remotes
+        .iter()
+        .find_map(|remote| {
+            let url = remote.url.trim();
+            (!url.is_empty()).then(|| url.to_string())
+        })
+        .unwrap_or_default();
+    let slug = remotes
+        .iter()
+        .find_map(|remote| {
+            crate::github::parse_github_repo_url(remote.url.trim()).map(|repo| repo.slug())
+        })
+        .filter(|slug| !slug.is_empty())
+        .unwrap_or_else(|| name.clone());
+    let ahead = git::unpublished_ahead_count(workdir).unwrap_or(0);
+    let copies = RepoCopies {
+        github: ahead == 0 && github_copy_present(&remote_url, &slug, catalog),
+        worktree: true,
+        archive: archive == Some(manifest::ArchiveFreshness::Current),
+    };
+    (copies, name)
+}
+
+/// Uncommitted work always asks for the name. Otherwise the other copies decide.
+#[must_use]
+pub fn worktree_delete_step(copies: RepoCopies, uncommitted: bool) -> DeleteStep {
+    if uncommitted {
+        DeleteStep::TypeName
+    } else {
+        delete_step(other_copy_count(copies, DeleteSubject::Worktree))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -269,5 +319,154 @@ mod tests {
         fs::copy(&zip, &zip_only).expect("copy");
         let (copies, _) = archive_delete_facts(bare.path(), &zip_only, &[], Some(&elsewhere));
         assert!(copies.worktree);
+    }
+
+    #[test]
+    fn worktree_copy_counts() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let alone = tmp.path().join("alone");
+        fs::create_dir(&alone).expect("dir");
+        let _repo = init_repo(&alone);
+        let (copies, name) = worktree_delete_facts(&alone, &[], None);
+        assert_eq!(name, "alone");
+        assert!(!copies.github);
+        assert!(copies.worktree);
+        assert!(!copies.archive);
+        assert_eq!(
+            worktree_delete_step(copies, false),
+            DeleteStep::TypeName,
+            "no remote, no catalog, no current archive"
+        );
+
+        let remote = tmp.path().join("with-remote");
+        fs::create_dir(&remote).expect("dir");
+        let repo = init_repo(&remote);
+        let bare = tmp.path().join("origin.git");
+        git2::Repository::init_bare(&bare).expect("bare");
+        repo.remote("origin", &file_url(&bare)).expect("remote");
+        drop(repo);
+        assert_eq!(
+            step_of(&remote, &[], None),
+            DeleteStep::ConfirmTrash,
+            "a file-path remote is a GitHub copy"
+        );
+
+        let listed = tmp.path().join("demo");
+        fs::create_dir(&listed).expect("dir");
+        let _listed_repo = init_repo(&listed);
+        let catalog = vec!["acme/demo".to_string()];
+        assert_eq!(
+            step_of(&listed, &catalog, None),
+            DeleteStep::ConfirmTrash,
+            "a catalog name match is a GitHub copy"
+        );
+
+        assert_eq!(
+            step_of(&alone, &[], Some(manifest::ArchiveFreshness::Current)),
+            DeleteStep::ConfirmTrash,
+            "a current archive is a copy"
+        );
+        assert_eq!(
+            step_of(&alone, &[], Some(manifest::ArchiveFreshness::OutOfDate)),
+            DeleteStep::TypeName,
+            "an out-of-date zip is not a copy"
+        );
+        assert_eq!(
+            step_of(&alone, &[], Some(manifest::ArchiveFreshness::NotArchived)),
+            DeleteStep::TypeName,
+            "a missing archive is not a copy"
+        );
+        assert_eq!(
+            step_of(&remote, &[], Some(manifest::ArchiveFreshness::Current)),
+            DeleteStep::ConfirmTrash,
+            "GitHub and a current archive"
+        );
+    }
+
+    #[test]
+    fn uncommitted_forces_typed_name() {
+        let copies = copies(true, true, true);
+        assert_eq!(worktree_delete_step(copies, true), DeleteStep::TypeName);
+        assert_eq!(
+            worktree_delete_step(copies, false),
+            DeleteStep::ConfirmTrash
+        );
+    }
+
+    #[test]
+    fn unpushed_commits_force_typed_name() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("ahead");
+        fs::create_dir(&work).expect("dir");
+        let repo = init_repo(&work);
+        write_commit(&repo);
+        let bare = tmp.path().join("origin.git");
+        git2::Repository::init_bare(&bare).expect("bare");
+        repo.remote("origin", &file_url(&bare)).expect("remote");
+        drop(repo);
+        assert!(
+            crate::git::unpublished_ahead_count(&work).unwrap_or(0) > 0,
+            "the local commit is not on the remote"
+        );
+        let (copies, _) = worktree_delete_facts(&work, &["ahead".to_string()], None);
+        assert!(!copies.github, "unpushed commits do not count as GitHub");
+        assert_eq!(worktree_delete_step(copies, false), DeleteStep::TypeName);
+        assert_eq!(
+            step_of(&work, &[], Some(manifest::ArchiveFreshness::OutOfDate)),
+            DeleteStep::TypeName,
+            "an out-of-date zip still does not skip the name"
+        );
+
+        let repo = git2::Repository::open(&work).expect("reopen");
+        let oid = repo.head().expect("head").target().expect("oid");
+        repo.reference("refs/remotes/origin/main", oid, true, "upstream")
+            .expect("ref");
+        {
+            let mut branch = repo
+                .find_branch("main", git2::BranchType::Local)
+                .expect("main");
+            branch.set_upstream(Some("origin/main")).expect("upstream");
+        }
+        assert_eq!(crate::git::unpublished_ahead_count(&work), Some(0));
+        assert_eq!(
+            step_of(&work, &[], None),
+            DeleteStep::ConfirmTrash,
+            "a pushed remote counts again"
+        );
+    }
+
+    fn step_of(
+        path: &std::path::Path,
+        catalog: &[String],
+        archive: Option<manifest::ArchiveFreshness>,
+    ) -> DeleteStep {
+        let (copies, _) = worktree_delete_facts(path, catalog, archive);
+        worktree_delete_step(copies, false)
+    }
+
+    fn file_url(path: &std::path::Path) -> String {
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    fn init_repo(path: &std::path::Path) -> git2::Repository {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(path, &opts).expect("init")
+    }
+
+    fn write_commit(repo: &git2::Repository) {
+        let workdir = repo.workdir().expect("workdir");
+        fs::write(workdir.join("note.txt"), "hi\n").expect("note");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("note.txt"))
+            .expect("add");
+        index.write().expect("index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let signature = git2::Signature::now("Test", "test@local").expect("sig");
+        repo.commit(Some("HEAD"), &signature, &signature, "note", &tree, &[])
+            .expect("commit");
     }
 }

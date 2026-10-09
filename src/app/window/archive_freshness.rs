@@ -578,6 +578,12 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
     reload
         .archive_close_action
         .set_enabled(can && labels.close.is_some());
+    reload
+        .delete_repository
+        .set_enabled(super::repo_delete::delete_repository_enabled(
+            action.is_some(),
+            reload.export_busy.get(),
+        ));
 
     let pane = reload.github_catalog_pane.borrow().clone();
     if let Some(pane) = pane {
@@ -1208,6 +1214,7 @@ mod tests {
         group.add_action(&gtk::gio::SimpleAction::new("archive", None));
         group.add_action(&gtk::gio::SimpleAction::new("archive-close", None));
         group.add_action(&gtk::gio::SimpleAction::new("export-repository", None));
+        group.add_action(&gtk::gio::SimpleAction::new("delete-repository", None));
         let window = gtk::Window::new();
         window.insert_action_group("win", Some(&group));
         window.set_child(Some(&card.root));

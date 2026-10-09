@@ -1683,7 +1683,10 @@ fn library_worktree_row_uses_application_icon() {
     let menu = WINDOW
         .find("pub(crate) fn repo_icon_overflow")
         .expect("overflow");
-    let menu_body = &WINDOW[menu..menu + 2800];
+    let menu_end = WINDOW[menu..]
+        .find("pub(crate) const ARCHIVE_CLOSE_ICON")
+        .expect("overflow end");
+    let menu_body = &WINDOW[menu..menu + menu_end];
     let change = menu_body.find("\"Change icon\"").expect("change");
     let prompt = menu_body.find("\"Icon AI Prompt\"").expect("prompt");
     let info = menu_body.find("\"Icon Info\"").expect("info");
@@ -1692,16 +1695,20 @@ fn library_worktree_row_uses_application_icon() {
         .find("build_card_archive_section")
         .expect("archive section");
     let export = menu_body.find("\"Export…\"").expect("export");
+    let delete = menu_body.find("\"Delete Repository…\"").expect("delete");
     assert!(
         change < prompt
             && prompt < info
             && info < separator
             && separator < section
             && section < export
+            && export < delete
     );
     assert!(menu_body.contains("document-send-symbolic"));
     assert!(menu_body.contains("Separator::new"));
-    assert!(!menu_body.contains("user-trash"));
+    let trash = menu_body.find("user-trash-symbolic").expect("trash");
+    assert!(export < trash);
+    assert!(!menu_body[..export].contains("user-trash"));
     let section_src = include_str!("card_archive_menu.rs");
     let build = section_src
         .find("fn build_card_archive_section")

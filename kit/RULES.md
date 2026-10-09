@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.129"
+version: "2.7.130"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-09"
 ---
 
 # Repository Maintenance Rules
@@ -163,6 +163,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Card open links | `src/app/window/card_open_links.rs` — Open Link line: GitHub and Local Folder. A missing link stays dimmed. Local Folder opens the folder |
 | Pull then push | `src/app/window/sync_chain.rs` — one click pulls, then pushes that repository, and stops on conflicts or changes. A plain Pull never pushes |
 | Repository Center row status | `src/app/window/center_row_status.rs` — work state on each Center row, from saved facts or a local read, off the UI thread |
+| Repository delete | `src/app/window/repo_delete.rs` — Delete Repository… from the card ⋯ menu: copies check, typed name, system trash. Never GitHub |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
@@ -357,6 +358,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.130 | Map Delete Repository (`repo_delete.rs`) (2026-10-09) |
 | 2.7.129 | Map the card Open Link line (`card_open_links.rs`) (2026-10-08) |
 | 2.7.128 | Map Repository Center row status (`center_row_status.rs`) (2026-10-08) |
 | 2.7.127 | Map the pull-then-push chain (`sync_chain.rs`) (2026-10-08) |
