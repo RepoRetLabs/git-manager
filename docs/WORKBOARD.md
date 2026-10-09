@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.374.0"
+version: "1.375.0"
 status: current
 audience:
   - ai-agents
@@ -77,9 +77,11 @@ None.
 | P22b | Wait for the narrow panel width before measuring | `done` | `32bd349` | Close cancels a pending Center focus. The width test waits for allocation |
 | P23 | Archive popover rows and Archived page keys | `done` | `5fc00c1` | Auto-update on its own row, arrows and Enter on Archived Repositories, back stays visible |
 | P24 | Archive identity in lists | `done` | `5b2ee7a` | Each archive row shows that repository's icon. A check marks a current archive. An archive with no folder on this computer has Restore |
+| P25a | Tighter header gap and a fixed About box | `done` | `8a607ba` | Less space under the header. About is a fixed size and long text no longer scrolls |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P25a.** Less space under the header. About is a fixed size and long text no longer scrolls. Status `done`. Commit `8a607ba`.
 - 2026-10-09 **P24.** Each archive row shows that repository's icon. A check marks a current archive. An archive with no folder on this computer has Restore. Status `done`. Commit `5b2ee7a`.
 - 2026-10-09 **P23.** Auto-update on its own row. Arrows and Enter on Archived Repositories. Back stays visible. Status `done`. Commit `5fc00c1`.
 - 2026-10-09 **P22b.** Wait for the narrow panel to allocate before measuring widths. Status `done`. Commit `32bd349`.
@@ -94,7 +96,6 @@ None.
 - 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
 - 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
-- 2026-10-08 **P18.** Pull & Push in one step, named progress steps, Ctrl+O overlay. Status `done`. Commit `ea5040a`.
 
 ## Deferred
 
