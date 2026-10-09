@@ -1,6 +1,6 @@
 //! Open a repository, then finish the click that asked for it.
 //!
-//! Resolve, Stage, Open to Commit, and Create & Push on a closed repository open it first.
+//! Resolve, Stage, and Open to Commit on a closed repository open it first.
 //! An unsaved-edits prompt keeps the follow-up and runs it only when that
 //! open takes. Cancelling the prompt runs nothing.
 
@@ -13,10 +13,8 @@ use super::session::HistoryReload;
 pub(crate) enum OpenFollowup {
     /// Stage every unstaged path and focus the commit subject.
     StageDirty,
-    /// Show the GitHub tab and focus the commit subject. Stages nothing.
+    /// Show the GitHub tab and focus the file list. Stages nothing.
     ShowCommit,
-    /// Create & Push dialog, after the remote guard.
-    CreateAndPush,
     /// Conflict view for `path`, or a toast when none remain.
     ResolveConflicts,
 }
@@ -57,11 +55,6 @@ pub(crate) fn resolve_followup_paths(path: &Path) -> Result<Vec<String>, String>
     crate::git::load_conflicts(path)
         .map(|files| files.into_iter().map(|file| file.path).collect())
         .map_err(|err| err.to_string())
-}
-
-/// Create & Push follow-up refuses a target that already has a remote.
-pub(crate) fn create_followup_stop(path: &Path) -> Option<String> {
-    super::repo_panel::create_and_push_stop(path)
 }
 
 /// Open `path` when it is not already open, then run `followup` if that open took.
@@ -122,15 +115,15 @@ fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup
         }
         OpenFollowup::ShowCommit => {
             show_commit_tab(reload);
-            super::library_picker::focus_commit_subject(reload);
-        }
-        OpenFollowup::CreateAndPush => {
-            if let Some(text) = create_followup_stop(path) {
-                reload.overlay.add_toast(adw::Toast::new(&text));
-                return;
-            }
-            let name = super::repo_panel::publish_suggested_name(reload, path);
-            super::publish_dialog::present_publish_dialog(reload, path, &name, false);
+            let selected = reload.changes.current.borrow().clone();
+            let reload = reload.clone();
+            gtk::glib::idle_add_local_once(move || {
+                if let Some((path, side)) = selected {
+                    super::sidebar::activate_changes_file(&reload, &path, side);
+                    return;
+                }
+                super::sidebar::navigate_changes_edge(&reload, true);
+            });
         }
         OpenFollowup::ResolveConflicts => match resolve_followup_paths(path) {
             Ok(paths) if !paths.is_empty() => {
@@ -159,8 +152,8 @@ mod tests {
 
     use super::super::files_tree::PendingLeave;
     use super::{
-        create_followup_stop, followup_runs, no_conflicts_left, pending_open_followup,
-        resolve_followup_paths, OpenFollowup,
+        followup_runs, no_conflicts_left, pending_open_followup, resolve_followup_paths,
+        OpenFollowup,
     };
 
     #[test]
@@ -189,7 +182,7 @@ mod tests {
         assert!(followup_runs(
             Some(&target),
             &target,
-            Some(&OpenFollowup::CreateAndPush)
+            Some(&OpenFollowup::ShowCommit)
         ));
         assert_eq!(
             pending_open_followup(false, Some(&target), &target, carried),
@@ -218,7 +211,8 @@ mod tests {
         let combined = format!("{show}{helper}");
         assert!(combined.contains("show_repo_tab"), "{combined}");
         assert!(combined.contains("RepoTab::Commits"), "{combined}");
-        assert!(combined.contains("focus_commit_subject"), "{combined}");
+        assert!(combined.contains("navigate_changes_edge"), "{combined}");
+        assert!(!combined.contains("focus_commit_subject"), "{combined}");
         assert!(!show.contains("stage_all_unstaged"), "{show}");
         assert!(!helper.contains("stage_all_unstaged"), "{helper}");
         let stage_at = body.find("OpenFollowup::StageDirty =>").expect("stage");
@@ -227,6 +221,64 @@ mod tests {
             .expect("next arm");
         let stage = &body[stage_at..stage_at + stage_end];
         assert!(stage.contains("stage_all_unstaged"), "{stage}");
+    }
+
+    #[gtk::test]
+    fn show_commit_focuses_file_list() {
+        use gtk::prelude::*;
+
+        let src = include_str!("open_followup.rs");
+        let run = src.find("fn run_open_followup").expect("run");
+        let run_end = src[run..].find("\n#[cfg(test)]").expect("tests");
+        let body = &src[run..run + run_end];
+        let show_at = body.find("OpenFollowup::ShowCommit =>").expect("show");
+        let show_end = body[show_at..]
+            .find("\n        OpenFollowup::")
+            .unwrap_or(body[show_at..].len());
+        let show = &body[show_at..show_at + show_end];
+        assert!(show.contains("navigate_changes_edge"), "{show}");
+        assert!(!show.contains("focus_commit_subject"), "{show}");
+        assert!(!show.contains("stage_all_unstaged"), "{show}");
+
+        let reload = super::super::center_open::test_reload();
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .expect("window");
+        window.present();
+        reload.changes.inner.set_visible_child_name("commits");
+        let row = gtk::ListBoxRow::new();
+        row.set_tooltip_text(Some("note.txt"));
+        reload.changes.unstaged.append(&row);
+        reload.changes.unstaged.set_visible(true);
+        let mut parent = Some(reload.changes.unstaged.clone().upcast::<gtk::Widget>());
+        while let Some(node) = parent {
+            node.set_visible(true);
+            parent = node.parent();
+        }
+        super::super::sidebar::navigate_changes_edge(&reload, true);
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(800);
+        let mut focused = false;
+        while std::time::Instant::now() < end {
+            while ctx.pending() {
+                let _ = ctx.iteration(false);
+            }
+            focused = row.has_focus()
+                || gtk::prelude::GtkWindowExt::focus(&window)
+                    .is_some_and(|widget| widget == row.clone().upcast::<gtk::Widget>());
+            if focused {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            focused,
+            "file row focused, saw {:?}",
+            gtk::prelude::GtkWindowExt::focus(&window)
+        );
+        window.set_visible(false);
     }
 
     #[test]
@@ -261,15 +313,6 @@ mod tests {
         let target = Path::new("/projects/notes");
         assert_eq!(
             pending_open_followup(true, Some(target), target, Some(OpenFollowup::StageDirty)),
-            None
-        );
-        assert_eq!(
-            pending_open_followup(
-                true,
-                Some(target),
-                target,
-                Some(OpenFollowup::CreateAndPush)
-            ),
             None
         );
         assert_eq!(
@@ -355,12 +398,12 @@ mod tests {
         init_bare(&bare);
         let url = file_remote(&bare);
         work_repo.remote("origin", &url).expect("origin");
-        let stop = create_followup_stop(&work);
+        let stop = super::super::repo_panel::create_and_push_stop(&work);
         assert_eq!(
             stop.as_deref(),
             Some("notes already has a remote. Create & Push is only for repositories without one.")
         );
-        assert!(create_followup_stop(&clean).is_none());
+        assert!(super::super::repo_panel::create_and_push_stop(&clean).is_none());
     }
 
     fn file_remote(path: &Path) -> String {

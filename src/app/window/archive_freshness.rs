@@ -921,7 +921,10 @@ mod tests {
         let card = super::super::repo_card::build_repo_card(&about);
         card.kind.set_text("On GitHub");
         assert!(card.archive.slot.is_visible());
+        let balance = card.kind.prev_sibling().expect("spacer");
+        assert!(balance.is_visible(), "spacer shows with the slot");
         let (shown, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
+        let (balance_shown, _, _, _) = balance.measure(gtk::Orientation::Horizontal, -1);
         card.archive.button.set_visible(false);
         let (hidden, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
         assert!(
@@ -929,8 +932,10 @@ mod tests {
             "slot keeps 24 when the button hides"
         );
         assert_eq!(shown, hidden);
+        assert!(balance_shown >= 24, "spacer matches the slot");
         card.kind.set_text("");
         assert!(!card.archive.slot.is_visible(), "empty kind hides the slot");
+        assert!(!balance.is_visible(), "empty kind hides the spacer");
     }
 
     #[gtk::test]
@@ -1227,7 +1232,7 @@ mod tests {
         ))));
         super::paint_card_archive_icon(&card.archive, &stored, Some(path.as_path()), None);
         card.archive.button.emit_clicked();
-        drain_main();
+        pump_until(|| card.archive.popover.is_mapped());
         assert!(card.archive.popover.is_mapped());
         assert!(!card.icon_menu.is_active());
         let view = archive_menu_view(ArchiveFreshness::OutOfDate, None);
@@ -1248,7 +1253,7 @@ mod tests {
         );
         assert!(card.archive.button.is_sensitive());
         card.archive.button.emit_clicked();
-        drain_main();
+        pump_until(|| card.archive.popover.is_mapped());
         assert!(card.archive.popover.is_mapped());
         assert_eq!(
             card.archive.menu.status.label().as_str(),
@@ -1329,6 +1334,22 @@ mod tests {
         }
     }
 
+    fn pump_until(mut ready: impl FnMut() -> bool) {
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
+        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
+            gtk::glib::ControlFlow::Continue
+        });
+        while std::time::Instant::now() < end {
+            if ready() {
+                wake.remove();
+                return;
+            }
+            let _ = ctx.iteration(true);
+        }
+        wake.remove();
+    }
+
     fn install_card_css() {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(include_str!("../../../data/theme-selector.css"));
@@ -1370,6 +1391,37 @@ mod tests {
         window.set_child(Some(&host));
         present_card(&window);
         window
+    }
+
+    #[gtk::test]
+    fn kind_text_is_centred() {
+        use gtk::prelude::WidgetExt;
+
+        use super::super::repo_card::{
+            place_repo_card_page, RepoCardSlot, REPO_CARD_CONTENT_WIDTH,
+        };
+
+        install_card_css();
+        for slot in [RepoCardSlot::Management, RepoCardSlot::Center] {
+            let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let card = super::super::repo_card::build_repo_card(&about);
+            card.kind.set_text("Local");
+            card.root.set_width_request(REPO_CARD_CONTENT_WIDTH);
+            place_repo_card_page(&card.root, slot);
+            let window = host_card(&card.root);
+            let origin = card
+                .kind
+                .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+                .expect("kind");
+            let text_mid = origin.x() + (card.kind.width() as f32 / 2.0);
+            let card_mid = card.root.width() as f32 / 2.0;
+            assert!(
+                (text_mid - card_mid).abs() <= 1.0,
+                "{slot:?} text {text_mid} card {card_mid} width {}",
+                card.root.width()
+            );
+            drop(window);
+        }
     }
 
     #[gtk::test]

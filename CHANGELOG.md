@@ -19,11 +19,15 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it.
+- **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.
+- **Create & Push** in **Repository Center** stays there and opens the publish dialog. It does not open the repository first.
+- The repository kind is centered on the card, with the archive icon right after it.
 - Enter on **Archived Repositories** in **Repository Center** opens that page instead of running the previous repository's button.
 - **Delete Repository…** now says why it asks for the name. For a repository on GitHub, it says you can clone it again from **Repository Center**.
 - **Create & Push** is no longer refused while another repository pulls, pushes, or is archived. It is refused only while that repository is busy, and the message names it.
 - While one repository pulls, pushes, is created on GitHub, or is archived, other repositories stay usable and no longer show as busy. A second action on that same repository is refused by name.
-- **Resolve**, **Stage**, and **Create & Push** on a repository that isn't open now open it first and finish, even after you're asked about unsaved edits.
+- **Resolve** and **Stage** on a repository that isn't open now open it first and finish, even after you're asked about unsaved edits.
 - **Pull** and **Push** on a repository that isn't open now use that repository's own status, and its card updates as soon as they finish.
 - **Create & Push** no longer appears for a repository that already has a remote, so code is never pushed somewhere other than the new GitHub repository.
 - **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.

@@ -1,7 +1,7 @@
 //! Shared repository card for Repository Center and Repository Management.
 //!
 //! Field order is the logo, the title, the kind row, About, then the actions.
-//! The kind row is one centred group: the kind text, then a 24px archive-icon slot right after it.
+//! The kind row is one centred group: a matching spacer, the kind text, then the archive-icon slot.
 //! Name, Owner, and Private are not on this card.
 //!
 //! Layout numbers live here. At the default 1120px window both panels show the
@@ -182,15 +182,22 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
         .build();
     kind.update_property(&[gtk::accessible::Property::Label("Repository kind")]);
     let archive = archive_freshness::archive_state_button();
+    let kind_balance = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    kind_balance.set_size_request(
+        archive_freshness::ARCHIVE_ICON_SLOT_PX,
+        archive_freshness::ARCHIVE_ICON_SLOT_PX,
+    );
+    kind_balance.set_can_target(false);
     let kind_group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     kind_group.set_halign(gtk::Align::Center);
-    kind_group.set_hexpand(false);
+    kind_group.set_hexpand(true);
+    kind_group.append(&kind_balance);
     kind_group.append(&kind);
     kind_group.append(&archive.slot);
     let kind_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     kind_row.set_hexpand(true);
     kind_row.append(&kind_group);
-    bind_archive_slot(&kind, &archive.slot);
+    bind_archive_slot(&kind, &archive.slot, &kind_balance);
     let actions = gtk::Box::new(gtk::Orientation::Vertical, REPO_CARD_ROW_GAP_PX);
     actions.add_css_class("repo-card-actions");
     actions.set_halign(gtk::Align::Fill);
@@ -225,20 +232,23 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     }
 }
 
-/// The icon slot hides only when the kind text is empty.
-fn bind_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay) {
+/// The icon slot and its matching spacer hide only when the kind text is empty.
+fn bind_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay, balance: &gtk::Box) {
     let slot_label = slot.clone();
+    let balance_label = balance.clone();
     kind.connect_notify_local(Some("label"), move |kind, _| {
-        sync_archive_slot(kind, &slot_label);
+        sync_archive_slot(kind, &slot_label, &balance_label);
     });
     let slot_visible = slot.clone();
+    let balance_visible = balance.clone();
     kind.connect_notify_local(Some("visible"), move |kind, _| {
-        sync_archive_slot(kind, &slot_visible);
+        sync_archive_slot(kind, &slot_visible, &balance_visible);
     });
-    sync_archive_slot(kind, slot);
+    sync_archive_slot(kind, slot, balance);
 }
 
-fn sync_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay) {
+fn sync_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay, balance: &gtk::Box) {
     let show = kind.is_visible() && !kind.text().is_empty();
     slot.set_visible(show);
+    balance.set_visible(show);
 }

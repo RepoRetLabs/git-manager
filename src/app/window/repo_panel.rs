@@ -546,11 +546,8 @@ pub(crate) fn dispatch_repo_panel(
                 reload.overlay.add_toast(adw::Toast::new(&text));
                 return;
             }
-            super::open_followup::open_then(
-                reload,
-                &path,
-                super::open_followup::OpenFollowup::CreateAndPush,
-            );
+            let name = publish_suggested_name(reload, &path);
+            super::publish_dialog::present_publish_dialog(reload, &path, &name, false);
         }
         RepoPanelAction::RefuseUnborn => {
             reload.overlay.add_toast(adw::Toast::new(
@@ -1268,8 +1265,18 @@ mod tests {
         let block = create
             .find("create_continue_block(reload, &path)")
             .expect("per-target block");
-        let open = create.find("open_then").expect("create opens first");
-        assert!(block < open);
+        let closed = &create[block..];
+        let stop = closed
+            .find("create_and_push_stop(&path)")
+            .expect("remote guard");
+        let present = closed
+            .find("present_publish_dialog")
+            .expect("publish dialog");
+        assert!(stop < present);
+        assert!(
+            !closed.contains("open_then") && !closed.contains("close_github_catalog"),
+            "{closed}"
+        );
 
         let commit = dispatch_arm(body, "RepoPanelAction::OpenToCommit =>");
         assert!(commit.contains("open_then"), "{commit}");
@@ -1299,6 +1306,26 @@ mod tests {
         let open_face = format!("SlotFace::{}", "Open");
         assert!(!tree_has(&root, &open_action));
         assert!(!tree_has(&root, &open_face));
+    }
+
+    #[test]
+    fn create_and_push_keeps_center_open() {
+        let src = include_str!("repo_panel.rs");
+        let start = src
+            .find("pub(crate) fn dispatch_repo_panel")
+            .expect("dispatch");
+        let end = src[start..]
+            .find("\n#[cfg(test)]")
+            .expect("tests follow dispatch");
+        let create = dispatch_arm(
+            &src[start..start + end],
+            "RepoPanelAction::CreateAndPush =>",
+        );
+        assert!(create.contains("create_continue_block(reload, &path)"));
+        assert!(create.contains("create_and_push_stop(&path)"));
+        assert!(create.contains("present_publish_dialog"));
+        assert!(!create.contains("open_then"), "{create}");
+        assert!(!create.contains("close_github_catalog"), "{create}");
     }
 
     #[gtk::test]

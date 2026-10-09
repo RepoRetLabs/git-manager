@@ -353,11 +353,18 @@ mod tests {
             "Ctrl+O in the Center uses the same route"
         );
         assert!(keys_body.contains("Key::o"));
-        let enter = keys_body.find("repo-row-open").expect("row button");
-        let run = keys_body
-            .find("center_keys::run_enter")
-            .expect("center enter");
-        assert!(enter < run);
+        assert!(
+            keys_body.contains("run_enter(&reload, false)"),
+            "plain Enter opens the row"
+        );
+        assert!(
+            keys_body.contains("run_enter(&reload, true)"),
+            "Ctrl+Enter runs the button"
+        );
+        assert!(
+            !keys_body.contains("repo-row-open"),
+            "plain Enter does not defer to the row button"
+        );
         assert!(!keys_body.contains("dispatch_center_enter"));
         assert!(MAIN.contains("\"<Control>o\""));
         assert!(MAIN.contains("\"<Control><Shift>o\""));

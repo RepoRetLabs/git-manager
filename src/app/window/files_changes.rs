@@ -2296,6 +2296,9 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
 /// `focus` moves the focus ring onto **Push** after the page finishes opening.
 /// **Edit** otherwise takes that ring when the cover appears.
 pub(crate) fn arm_account_push_default(reload: &HistoryReload, focus: bool) {
+    if reload.github_catalog_dialog.borrow().is_some() {
+        return;
+    }
     let button = reload.github_home.publish_push.clone();
     if !button.is_visible() {
         return;

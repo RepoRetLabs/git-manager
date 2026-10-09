@@ -1548,18 +1548,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-                let open_dialog = reload.github_catalog_dialog.borrow().clone();
-                let row_button = open_dialog
-                    .as_ref()
-                    .and_then(|dialog| dialog.focus())
-                    .is_some_and(|focus| {
-                        focus.has_css_class("repo-row-open")
-                            || focus.has_css_class("repo-row-clone")
-                    });
-                if !ctrl && row_button {
-                    return glib::Propagation::Proceed;
+                if ctrl {
+                    super::center_keys::run_enter(&reload, true);
+                } else {
+                    super::center_keys::run_enter(&reload, false);
                 }
-                super::center_keys::run_enter(&reload, ctrl);
                 return glib::Propagation::Stop;
             }
             let ctrl_o = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
@@ -1611,7 +1604,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     ));
     dialog.add_controller(keys);
     list.set_can_focus(true);
-    scroll.set_can_focus(false);
+    // can-focus false blocks every descendant, so rows could never take focus.
+    scroll.set_focusable(false);
     *reload.github_catalog_list.borrow_mut() = Some(list.clone());
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
@@ -1707,9 +1701,12 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     if catalog_signed_in(reload) {
         refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     }
+    let parked_default = Rc::new(RefCell::new(None::<gtk::Widget>));
     dialog.connect_closed(clone!(
         #[strong]
         reload,
+        #[strong]
+        parked_default,
         move |_| {
             reload.github_catalog_list.borrow_mut().take();
             reload.github_catalog_empty.borrow_mut().take();
@@ -1735,9 +1732,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .borrow_mut()
                 .take();
             finish_github_catalog_refresh_progress(&reload);
+            restore_catalog_window_default(&reload, &parked_default);
             sync_repo_chrome(&reload);
         }
     ));
+    clear_catalog_window_default(reload, &parked_default);
     if !reuse_host {
         dialog.present(Some(&reload.overlay));
     }
@@ -1750,11 +1749,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         open_list,
         move || {
             if let Some(row) = open_list.selected_row() {
-                row.grab_focus();
+                grab_row_when_mapped(row);
                 return;
             }
             if let Some(row) = local_list.selected_row() {
-                row.grab_focus();
+                grab_row_when_mapped(row);
                 return;
             }
             catalog_focus_selected_row(&list);
@@ -2033,6 +2032,7 @@ pub(crate) fn fill_github_catalog_rows(
     empty: &gtk::Label,
     focus: bool,
 ) {
+    let keep_focus = focus || super::center_open::list_has_focus(reload);
     let place = if focus {
         None
     } else {
@@ -2245,20 +2245,67 @@ pub(crate) fn fill_github_catalog_rows(
     }
     drop(_quiet);
     paint_catalog_current(reload);
-    if focus {
-        if let Some(row) = pane
-            .open_list
-            .selected_row()
-            .or_else(|| list.selected_row())
-            .or_else(|| pane.local_list.selected_row())
-        {
-            row.grab_focus();
-        }
+    if keep_focus {
+        let open_list = pane.open_list.clone();
+        let local_list = pane.local_list.clone();
+        let list = list.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(row) = open_list
+                .selected_row()
+                .or_else(|| list.selected_row())
+                .or_else(|| local_list.selected_row())
+            {
+                grab_row_when_mapped(row);
+            }
+        });
     }
     if let Some((scroll, value)) = place {
         restore_catalog_scroll(scroll, value);
     }
     super::center_row_status::request_pass(reload);
+}
+
+/// Focus `row` now, or when the Center sheet finishes mapping it.
+fn grab_row_when_mapped(row: gtk::ListBoxRow) {
+    if row.is_mapped() {
+        row.grab_focus();
+        return;
+    }
+    let handler = Rc::new(Cell::new(None));
+    let slot = Rc::clone(&handler);
+    handler.set(Some(row.connect_map(move |row| {
+        row.grab_focus();
+        if let Some(id) = slot.take() {
+            row.disconnect(id);
+        }
+    })));
+}
+
+fn catalog_window(reload: &HistoryReload) -> Option<gtk::Window> {
+    reload
+        .overlay
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+}
+
+/// Drop the main window's default widget while Repository Center is up.
+fn clear_catalog_window_default(reload: &HistoryReload, parked: &Rc<RefCell<Option<gtk::Widget>>>) {
+    let Some(window) = catalog_window(reload) else {
+        return;
+    };
+    *parked.borrow_mut() = window.default_widget();
+    window.set_default_widget(None::<&gtk::Widget>);
+}
+
+fn restore_catalog_window_default(
+    reload: &HistoryReload,
+    parked: &Rc<RefCell<Option<gtk::Widget>>>,
+) {
+    let Some(window) = catalog_window(reload) else {
+        return;
+    };
+    let parked = parked.borrow_mut().take();
+    window.set_default_widget(parked.as_ref());
 }
 
 fn catalog_worktree_paths(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -5460,5 +5507,143 @@ mod tests {
         ));
         assert!(footer.selected_row().is_some());
         assert!(local_list.selected_row().is_none());
+    }
+
+    fn pump_until(mut ready: impl FnMut() -> bool) {
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
+        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
+            gtk::glib::ControlFlow::Continue
+        });
+        while std::time::Instant::now() < end {
+            if ready() {
+                wake.remove();
+                return;
+            }
+            let _ = ctx.iteration(true);
+        }
+        wake.remove();
+    }
+
+    /// The floating sheet maps its child after two frame ticks. Open it here so
+    /// a row can take focus without waiting on the frame clock.
+    fn reveal_catalog_sheet(row: &gtk::ListBoxRow) {
+        use gtk::glib::prelude::ObjectExt;
+
+        let mut node = Some(row.clone().upcast::<gtk::Widget>());
+        while let Some(widget) = node {
+            if widget.type_().name() == "AdwFloatingSheet" {
+                widget.set_property("open", true);
+                return;
+            }
+            node = widget.parent();
+        }
+    }
+
+    fn show_test_window(reload: &HistoryReload) -> gtk::Window {
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .expect("window");
+        window.present();
+        window
+    }
+
+    #[gtk::test]
+    fn first_open_refresh_keeps_list_focus() {
+        let reload = super::super::center_open::test_reload();
+        reload.github_repos_network_ok.set(true);
+        let dir = tempfile::tempdir().expect("temp");
+        let repo = dir.path().join("notes");
+        std::fs::create_dir(&repo).expect("repo");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(&repo, &opts).expect("init");
+        *reload.opened_repo.borrow_mut() = Some(repo);
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let row = super::super::center_open::selected_row(&reload).expect("selected row");
+        reveal_catalog_sheet(&row);
+        pump_until(|| row.is_mapped());
+        assert!(row.is_mapped(), "selected row is on screen");
+        assert!(row.grab_focus(), "row takes focus");
+        pump_until(|| super::super::center_open::list_has_focus(&reload));
+        assert!(
+            super::super::center_open::list_has_focus(&reload),
+            "focus starts in a list"
+        );
+        reload
+            .github_repos
+            .borrow_mut()
+            .push(github::GithubRemoteRepo::new(
+                "local",
+                "notes",
+                dir.path().join("notes.git").display().to_string(),
+                false,
+            ));
+        let list = reload.github_catalog_list.borrow().clone().expect("list");
+        let empty = reload.github_catalog_empty.borrow().clone().expect("empty");
+        fill_github_catalog_rows(&reload, &list, &empty, false);
+        pump_until(|| {
+            let Some(focus) = dialog.focus() else {
+                return false;
+            };
+            super::super::center_open::selected_row(&reload).is_some_and(|row| {
+                focus == row.clone().upcast::<gtk::Widget>()
+                    || focus.is_ancestor(&row)
+                    || row.is_ancestor(&focus)
+            })
+        });
+        let focus = dialog.focus().expect("focus after refresh");
+        let selected = super::super::center_open::selected_row(&reload).expect("selected");
+        assert!(
+            focus == selected.clone().upcast::<gtk::Widget>()
+                || focus.is_ancestor(&selected)
+                || selected.is_ancestor(&focus),
+            "focus stays on the selected row"
+        );
+        close_github_catalog(&reload);
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn plain_enter_opens_never_runs_button() {
+        let src = include_str!("library_picker.rs");
+        let keys = src.find("keys.connect_key_pressed").expect("keys");
+        let keys_end = src[keys..]
+            .find("dialog.add_controller(keys)")
+            .expect("attached");
+        let body = &src[keys..keys + keys_end];
+        let enter = body.find("Key::Return").expect("return");
+        let enter_end = body[enter..]
+            .find("Propagation::Stop")
+            .expect("enter stops");
+        let arm = &body[enter..enter + enter_end];
+        assert!(arm.contains("run_enter(&reload, false)"), "{arm}");
+        assert!(arm.contains("run_enter(&reload, true)"), "{arm}");
+        assert!(!arm.contains("repo-row-open"), "{arm}");
+        assert!(!arm.contains("Propagation::Proceed"), "{arm}");
+
+        let reload = super::super::center_open::test_reload();
+        reload.github_repos_network_ok.set(true);
+        let window = show_test_window(&reload);
+        window.set_default_widget(Some(&reload.github_home.publish_push));
+        assert!(window.default_widget().is_some());
+        present_github_catalog(&reload);
+        assert!(
+            reload.github_catalog_dialog.borrow().is_some(),
+            "center is up"
+        );
+        assert!(window.default_widget().is_none());
+        close_github_catalog(&reload);
+        assert!(window.default_widget().is_some());
+        window.set_visible(false);
     }
 }

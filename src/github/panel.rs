@@ -63,7 +63,7 @@ pub enum RepoPanelAction {
     CloneAndArchive,
     OpenOnGitHub,
     OpenFolder,
-    /// Open the repository on the GitHub tab and focus the commit subject.
+    /// Open the repository on the GitHub tab and focus the file list.
     OpenToCommit,
     /// Create would apply, but HEAD is unborn or detached.
     RefuseUnborn,
@@ -227,8 +227,8 @@ fn no_remote(offer: RepositoryRemoteOffer) -> bool {
     super::repository_remote_offer_is_create(offer)
 }
 
-/// Tooltip when **Create & Push** will open the repository first.
-pub const OPEN_THEN_CREATE_TOOLTIP: &str = "Open this repository, then create it on GitHub";
+/// Tooltip when **Create & Push** stays in Repository Center.
+pub const OPEN_THEN_CREATE_TOOLTIP: &str = "Create the GitHub repository and push";
 
 fn open_links(facts: &RepoPanelFacts) -> OpenLinksView {
     OpenLinksView {
@@ -302,7 +302,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     } else {
         hidden(RepoPanelAction::None)
     };
-    // Create & Push on a closed worktree opens that repository first.
+    // Create & Push on a closed worktree stays in Repository Center.
     // Every other closed tooltip matches the open card.
     if worktree && !facts.is_open && primary.action == RepoPanelAction::CreateAndPush {
         primary.tooltip = OPEN_THEN_CREATE_TOOLTIP.to_string();

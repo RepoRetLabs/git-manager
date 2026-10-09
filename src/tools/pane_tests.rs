@@ -1664,17 +1664,17 @@ fn github_tab_stash_is_confirmed() {
         !between.contains("set_visible"),
         "nothing between the kind row and About shows or hides"
     );
-    assert!(
-        !card_src.contains("archive_spacer"),
-        "the kind row has no balancing spacer"
-    );
+    let balance_in = card_src
+        .find("kind_group.append(&kind_balance)")
+        .expect("spacer before the kind text");
     let kind_in = card_src
         .find("kind_group.append(&kind)")
         .expect("kind in the centred group");
     let slot_in = card_src
         .find("kind_group.append(&archive.slot)")
         .expect("archive slot after the kind text");
-    assert!(kind_in < slot_in);
+    assert!(balance_in < kind_in && kind_in < slot_in);
+    assert!(card_src.contains("kind_group.set_hexpand(true)"));
     assert!(!card_src.contains("root.append(&archive)"));
     assert!(!card_src.contains("root.append(&kind)"));
     assert!(!card_src.contains("EntryRow"));
