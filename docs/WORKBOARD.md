@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.364.0"
+version: "1.365.0"
 status: current
 audience:
   - ai-agents
@@ -70,11 +70,11 @@ None.
 | P20b | Open to Commit for a dirty, idle repository | `done` | `dc8ee15` | Opens the GitHub tab and focuses the subject. Nothing is staged |
 | P20c | Delete Repository… in the card menu, to the trash | `done` | `55fae83` | Moves the folder to the trash. Never changes GitHub |
 | P21a | Delete wording names the reason; Files dims ignored paths | `done` | `648bc44` | The dialog names the reason. Ignored files are dimmed |
-| P21b | Archive icon owns archive options; auto-update off by default | `done` | `—` | The icon opens its own menu. Automatic updates stay off until turned on |
+| P21b | Archive icon owns archive options; auto-update off by default | `done` | `e3f747c` | The icon opens its own menu. Automatic updates stay off until turned on |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `—`.
+- 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `e3f747c`.
 - 2026-10-09 **P21a.** Delete wording names the reason; Files dims ignored paths. Status `done`. Commit `648bc44`.
 - 2026-10-09 **P20c.** Delete Repository… in the card menu, to the trash. Status `done`. Commit `55fae83`.
 - 2026-10-09 **P20b.** Open to Commit for a dirty, idle repository. Status `done`. Commit `dc8ee15`.
