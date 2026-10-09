@@ -1517,6 +1517,15 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         }
     ));
     let selected_archive = Rc::new(RefCell::new(None::<PathBuf>));
+    {
+        let reload = reload.clone();
+        let selected = selected_archive.clone();
+        *archives_page.on_row_restore.borrow_mut() = Some(Rc::new(move |_list, row| {
+            let path = PathBuf::from(row.widget_name().as_str());
+            *selected.borrow_mut() = Some(path);
+            restore_selected_archive(&reload, &selected);
+        }));
+    }
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -3997,7 +4006,10 @@ pub(crate) fn catalog_signed_in(reload: &HistoryReload) -> bool {
 }
 
 /// Main menu and the Center footer. Account-off still opens this page.
-fn restore_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {
+pub(crate) fn restore_selected_archive(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+) {
     let Some(zip) = selected.borrow().clone() else {
         return;
     };

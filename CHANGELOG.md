@@ -10,6 +10,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Archived rows show each repository's icon.
+- A check marks a repository whose archive matches its latest commit and has no uncommitted changes.
+- An archived repository with no folder on this computer has a Restore button.
 - **Files** dims files and folders that Git ignores, such as build output, so your own files stand out.
 - Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.
 - **Repository Center** rows show each repository's status, such as uncommitted changes or conflicts, and commits waiting to pull or push, as the repository list does.

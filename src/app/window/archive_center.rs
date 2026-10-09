@@ -3,8 +3,10 @@
 //! The footer row lives in its own list, not the GitHub list. The page shows
 //! a logo, a read-only About snapshot, and file stats. It does not write the zip.
 
+use std::cell::{Cell, RefCell};
 use std::path::Path;
-use std::time::SystemTime;
+use std::rc::Rc;
+use std::time::{Duration, SystemTime};
 
 use adw::prelude::*;
 use gtk::glib;
@@ -23,6 +25,9 @@ use crate::library::{self, archives, identity_cache};
 pub(crate) const ARCHIVE_PAGE: &str = "archives";
 pub(crate) const GITHUB_PAGE: &str = "github";
 pub(crate) const ARCHIVE_ROW_TITLE: &str = github::GITHUB_CATALOG_ARCHIVES_FOOTER;
+
+/// Selects the row, then runs the archive Restore action.
+pub(crate) type ArchiveRestoreHook = Rc<dyn Fn(&gtk::ListBox, &gtk::ListBoxRow)>;
 
 /// Catalog dialog size. Same locked 896×512 budget as Repository Center.
 #[cfg(test)]
@@ -58,6 +63,10 @@ pub(crate) struct ArchiveCenter {
     pub(crate) heading: adw::WindowTitle,
     /// Passive freshness icon beside the date and size. Not a button.
     pub(crate) freshness: super::archive_freshness::PassiveArchiveMark,
+    /// Bumped on each refill so a late icon read is dropped.
+    pub(crate) icon_gen: Rc<Cell<u64>>,
+    /// Row Restore button. Empty until Repository Center installs it.
+    pub(crate) on_row_restore: Rc<RefCell<Option<ArchiveRestoreHook>>>,
 }
 
 pub(crate) fn build_archive_center() -> ArchiveCenter {
@@ -175,6 +184,8 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         delete_zip,
         heading,
         freshness,
+        icon_gen: Rc::new(Cell::new(0)),
+        on_row_restore: Rc::new(RefCell::new(None)),
     }
 }
 
@@ -383,6 +394,8 @@ pub(crate) fn set_archive_about(view: &gtk::TextView, text: &str) {
 }
 
 pub(crate) fn fill_archive_list(center: &ArchiveCenter, projects: Option<&Path>) {
+    let next = center.icon_gen.get().saturating_add(1);
+    center.icon_gen.set(next);
     while let Some(row) = center.list.row_at_index(0) {
         center.list.remove(&row);
     }
@@ -399,28 +412,116 @@ pub(crate) fn fill_archive_list(center: &ArchiveCenter, projects: Option<&Path>)
     }
     center.empty.set_visible(false);
     center.list.set_visible(true);
-    for zip in zips {
+    for zip in &zips {
         let title = zip
             .file_stem()
             .and_then(|name| name.to_str())
             .unwrap_or("archive");
         let row = adw::ActionRow::builder()
             .title(title)
-            .subtitle(zip_subtitle(&zip))
+            .subtitle(zip_subtitle(zip))
             .title_lines(1)
             .activatable(true)
             .build();
         let icon = catalog_list_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
         icon.add_css_class("library-archive-mark");
         row.add_prefix(&icon);
-        if let Some(stem) = zip.file_stem() {
-            if library::is_worktree_dir(&projects.join(stem)) {
-                row.add_suffix(&archive_on_device_suffix());
-            }
+        let on_disk = zip
+            .file_stem()
+            .is_some_and(|stem| library::is_worktree_dir(&projects.join(stem)));
+        if on_disk {
+            row.add_suffix(&archive_on_device_suffix());
+        } else {
+            let button = archive_restore_suffix();
+            let list = center.list.clone();
+            let hook = center.on_row_restore.clone();
+            let row_for_click = row.clone();
+            button.connect_clicked(move |_| {
+                list.select_row(Some(&row_for_click));
+                let hooked = hook.borrow().clone();
+                if let Some(hooked) = hooked {
+                    hooked(&list, row_for_click.upcast_ref::<gtk::ListBoxRow>());
+                }
+            });
+            row.add_suffix(&button);
         }
         row.set_widget_name(&zip.to_string_lossy());
         center.list.append(&row);
     }
+    load_archive_row_icons(center, zips);
+}
+
+fn load_archive_row_icons(center: &ArchiveCenter, zips: Vec<std::path::PathBuf>) {
+    let gen = center.icon_gen.get();
+    let cache = identity_cache::platform_identity_cache_dir();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut out = Vec::with_capacity(zips.len());
+        for zip in zips {
+            let svg = identity_cache::load_identity(&zip, &cache)
+                .ok()
+                .and_then(|identity| identity.icon_svg);
+            out.push((zip, svg));
+        }
+        let _ = tx.send(out);
+    });
+    let list = center.list.clone();
+    let icon_gen = center.icon_gen.clone();
+    glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
+        Ok(rows) => {
+            if gen == icon_gen.get() {
+                paint_archive_row_icons(&list, &rows);
+            }
+            glib::ControlFlow::Break
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+    });
+}
+
+fn paint_archive_row_icons(list: &gtk::ListBox, rows: &[(std::path::PathBuf, Option<String>)]) {
+    for (zip, svg) in rows {
+        let wanted = zip.to_string_lossy();
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if row.widget_name().as_str() == wanted.as_ref() {
+                if let Some(icon) = archive_prefix_icon(&row) {
+                    paint_archive_prefix(&icon, svg.as_deref());
+                }
+                break;
+            }
+            index += 1;
+        }
+    }
+}
+
+fn paint_archive_prefix(icon: &gtk::Image, svg: Option<&str>) {
+    if let Some(texture) = svg
+        .filter(|text| !text.is_empty())
+        .and_then(|text| crate::preview::paint::catalog_svg_texture(text.as_bytes()))
+    {
+        icon.set_paintable(Some(&texture));
+        return;
+    }
+    icon.set_paintable(Option::<&gtk::gdk::Paintable>::None);
+    icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
+}
+
+fn archive_prefix_icon(row: &gtk::ListBoxRow) -> Option<gtk::Image> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Image> {
+        if widget.has_css_class("library-archive-mark") {
+            return widget.clone().downcast().ok();
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(row.upcast_ref())
 }
 
 fn archive_on_device_suffix() -> gtk::Button {
@@ -436,6 +537,20 @@ fn archive_on_device_suffix() -> gtk::Button {
     suffix.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_ON_DEVICE,
     )]);
+    suffix
+}
+
+fn archive_restore_suffix() -> gtk::Button {
+    let suffix = gtk::Button::builder()
+        .icon_name("document-revert-symbolic")
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .can_target(true)
+        .focusable(false)
+        .tooltip_text("Restore")
+        .css_classes(["flat", "circular", "archive-row-restore"])
+        .build();
+    suffix.update_property(&[gtk::accessible::Property::Label("Restore")]);
     suffix
 }
 
@@ -563,5 +678,145 @@ mod tests {
         );
         let just = archive_list_subtitle(Some(now), None, now);
         assert_eq!(just, "Just now");
+    }
+
+    const ROW_ICON_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+
+    fn write_identity_zip(path: &Path, icon: Option<&str>) {
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(path).expect("zip"));
+        let opts = zip::write::SimpleFileOptions::default();
+        use std::io::Write;
+        if let Some(icon) = icon {
+            let name = format!(
+                "{}/{}",
+                crate::worktree::mgr::GIT_MGR_DIR,
+                crate::worktree::data::REPO_ICON_REL
+            );
+            writer.start_file(name, opts).expect("icon");
+            writer.write_all(icon.as_bytes()).expect("svg");
+        } else {
+            writer.start_file("keep.txt", opts).expect("keep");
+            writer.write_all(b"one").expect("body");
+        }
+        writer.finish().expect("finish");
+    }
+
+    fn pump_until(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            let _ = ctx.iteration(false);
+            if ready() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        ready()
+    }
+
+    fn row_mark(row: &gtk::ListBoxRow) -> gtk::Image {
+        archive_prefix_icon(row).expect("archive mark")
+    }
+
+    fn restore_button(row: &gtk::ListBoxRow) -> Option<gtk::Button> {
+        fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+            if widget.has_css_class("archive-row-restore") {
+                return widget.clone().downcast().ok();
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(found) = walk(&node) {
+                    return Some(found);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        walk(row.upcast_ref())
+    }
+
+    #[gtk::test]
+    fn archive_row_icon_from_zip() {
+        let _ = adw::init();
+        let dir = tempfile::tempdir().expect("temp");
+        let archives = dir.path().join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        write_identity_zip(&archives.join("marked.zip"), Some(ROW_ICON_SVG));
+        write_identity_zip(&archives.join("plain.zip"), None);
+        let center = build_archive_center();
+        fill_archive_list(&center, Some(dir.path()));
+        let marked = center.list.row_at_index(0).expect("marked");
+        let plain = center.list.row_at_index(1).expect("plain");
+        assert_eq!(
+            row_mark(&marked).icon_name().as_deref(),
+            Some(APP_ICON_SYMBOLIC)
+        );
+        assert!(pump_until(2_000, || row_mark(&marked)
+            .paintable()
+            .is_some()));
+        assert!(row_mark(&marked).paintable().is_some());
+        assert!(row_mark(&plain).paintable().is_none());
+        assert_eq!(
+            row_mark(&plain).icon_name().as_deref(),
+            Some(APP_ICON_SYMBOLIC)
+        );
+    }
+
+    #[test]
+    fn archive_row_icons_load_off_the_ui_thread() {
+        const SRC: &str = include_str!("archive_center.rs");
+        let prod = &SRC[..SRC.find("mod tests").expect("tests")];
+        let fill = between(
+            prod,
+            "pub(crate) fn fill_archive_list",
+            "fn load_archive_row_icons",
+        );
+        assert!(
+            !fill.contains("load_identity"),
+            "fill_archive_list must not read archive identity"
+        );
+        let loader = between(
+            prod,
+            "fn load_archive_row_icons",
+            "fn paint_archive_row_icons",
+        );
+        let spawn = loader.find("std::thread::spawn").expect("worker");
+        assert!(loader[spawn..].contains("load_identity"));
+        assert!(!loader[..spawn].contains("load_identity"));
+    }
+
+    #[gtk::test]
+    fn archive_only_rows_show_restore() {
+        let _ = adw::init();
+        let dir = tempfile::tempdir().expect("temp");
+        let archives = dir.path().join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        let kept = dir.path().join("kept");
+        std::fs::create_dir_all(kept.join(".git")).expect("git");
+        write_identity_zip(&archives.join("gone.zip"), None);
+        write_identity_zip(&archives.join("kept.zip"), None);
+        let center = build_archive_center();
+        fill_archive_list(&center, Some(dir.path()));
+        let gone = center.list.row_at_index(0).expect("gone");
+        let kept_row = center.list.row_at_index(1).expect("kept");
+        let restore = restore_button(&gone).expect("restore");
+        assert_eq!(restore.label().as_deref(), None);
+        assert!(restore_button(&kept_row).is_none());
+        let picker = include_str!("library_picker.rs");
+        let hook = between(picker, "on_row_restore.borrow_mut()", "let keys =");
+        assert!(hook.contains("restore_selected_archive"));
+        let click = between(
+            include_str!("archive_center.rs"),
+            "button.connect_clicked",
+            "row.add_suffix(&button)",
+        );
+        assert!(click.contains("select_row"));
+    }
+
+    fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let at = src.find(start).unwrap_or_else(|| panic!("missing {start}"));
+        let rest = &src[at..];
+        let stop = rest.find(end).unwrap_or_else(|| panic!("missing {end}"));
+        &rest[..stop]
     }
 }
