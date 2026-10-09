@@ -795,7 +795,8 @@ mod tests {
             head: None,
         });
         let born_view = github::repo_panel_view(&center_repo_facts(&born));
-        assert!(born_view.open.visible);
+        assert!(!born_view.open.visible);
+        assert!(born_view.primary.visible && born_view.primary.suggested);
         assert_eq!(born_view.primary.action, RepoPanelAction::CreateAndPush);
 
         let mut unborn = born.clone();
@@ -985,9 +986,9 @@ mod tests {
             path: local.clone(),
         };
         let local_view = github::repo_panel_view(&center_repo_facts(&local_cache));
-        assert!(local_view.open.visible && local_view.open.suggested);
+        assert!(!local_view.open.visible);
         assert_eq!(local_view.primary.action, RepoPanelAction::CreateAndPush);
-        assert!(!local_view.primary.suggested);
+        assert!(local_view.primary.suggested);
         assert_eq!(local_view.primary.tooltip, github::OPEN_THEN_CREATE_TOOLTIP);
         repo_panel::paint_repo_panel(
             &panel,
@@ -997,7 +998,7 @@ mod tests {
             &spin,
             false,
         );
-        panel.open.emit_clicked();
+        panel.primary.emit_clicked();
 
         let slug = "acme/cloud".to_string();
         let mut cloud = cache_base();
@@ -1036,7 +1037,10 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                (RepoPanelAction::Open, Some(RepoPanelTarget::Path(local))),
+                (
+                    RepoPanelAction::CreateAndPush,
+                    Some(RepoPanelTarget::Path(local))
+                ),
                 (RepoPanelAction::Clone, Some(RepoPanelTarget::Slug(slug))),
                 (
                     RepoPanelAction::ConfirmPush,

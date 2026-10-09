@@ -32,40 +32,46 @@ pub(crate) const REPO_CARD_TITLE_PX: i32 = 18;
 pub(crate) const REPO_CARD_KIND_PX: i32 = 24;
 pub(crate) const REPO_CARD_ABOUT_HEADER_PX: i32 = 24;
 pub(crate) const REPO_CARD_ACTION_PX: i32 = 34;
-pub(crate) const REPO_CARD_ACTION_GAP_PX: i32 = 8;
-/// Action A and action B, including the gap between them.
-pub(crate) const REPO_CARD_ACTIONS_PAIR_PX: i32 =
-    REPO_CARD_ACTION_PX + REPO_CARD_ACTION_GAP_PX + REPO_CARD_ACTION_PX;
 pub(crate) const REPO_CARD_FOOTER_PX: i32 = 34;
-/// Gap between the card rows. The action pair uses the same gap inside its 76px box.
+/// Gap between the card rows, inside About, and between the action and the footer.
 pub(crate) const REPO_CARD_ROW_GAP_PX: i32 = 8;
 
-/// Logo, title, kind, About header, About frame, action pair, footer.
+/// Logo, title, kind, About header, About frame, one action, footer.
 pub(crate) const REPO_CARD_SLOT_HEIGHTS: [i32; 7] = [
     REPO_CARD_LOGO_PX,
     REPO_CARD_TITLE_PX,
     REPO_CARD_KIND_PX,
     REPO_CARD_ABOUT_HEADER_PX,
     REPO_CARD_ABOUT_HEIGHT,
-    REPO_CARD_ACTIONS_PAIR_PX,
+    REPO_CARD_ACTION_PX,
     REPO_CARD_FOOTER_PX,
 ];
 
-const _: () = {
+const fn sum_i32(values: &[i32]) -> i32 {
     let mut sum = 0;
     let mut index = 0;
-    while index < REPO_CARD_SLOT_HEIGHTS.len() {
-        sum += REPO_CARD_SLOT_HEIGHTS[index];
+    while index < values.len() {
+        sum += values[index];
         index += 1;
     }
-    assert!(sum <= 442 - 24 - 16);
-};
+    sum
+}
+
+/// Slots, four root gaps, the About header-to-frame gap, the action-to-footer gap, and padding.
+pub(crate) const REPO_CARD_HEIGHT_PX: i32 = sum_i32(&REPO_CARD_SLOT_HEIGHTS)
+    + REPO_CARD_ROW_GAP_PX * 4
+    + REPO_CARD_ROW_GAP_PX
+    + REPO_CARD_ROW_GAP_PX
+    + REPO_CARD_PADDING * 2;
 
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
-const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 72);
+const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 114);
 const _: () = assert!(REPO_CARD_PANEL_WIDTH - REPO_CARD_BORDER_PX - REPO_CARD_PADDING * 2 == 275);
-const _: () = assert!(REPO_CARD_ACTIONS_PAIR_PX == 76);
+const _: () = assert!(REPO_CARD_ACTION_PX == 34);
 const _: () = assert!(REPO_CARD_LOGO_PX == 96);
+const _: () = assert!(REPO_CARD_HEIGHT_PX == 416);
+/// `GITHUB_CATALOG_SHELL_HEIGHT` is 442. The card fits in that column.
+const _: () = assert!(REPO_CARD_HEIGHT_PX <= 442);
 
 /// Which panel is placing the page. The padding is the same. Only the Center
 /// leaves the pane-rule pixel, because that border is already inside the sidebar.

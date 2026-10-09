@@ -11,6 +11,39 @@ use super::{
 use crate::git::UNPUBLISHED_AHEAD_CAP;
 use crate::pack::manifest::ArchiveFreshness;
 
+/// The one action place on the card. Progress replaces the button in that place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotFace {
+    Empty,
+    SignIn,
+    Clone,
+    Open,
+    Primary,
+    Progress,
+}
+
+/// Which face occupies the one slot.
+///
+/// Progress wins unless a live push count is holding the primary label.
+/// After that the order is sign-in, clone, open, then the primary.
+#[must_use]
+pub fn slot_face(view: &RepoPanelView, hold_primary_label: bool) -> SlotFace {
+    if view.progress.is_some() && !hold_primary_label {
+        return SlotFace::Progress;
+    }
+    if view.sign_in.visible {
+        SlotFace::SignIn
+    } else if view.clone_repo.visible {
+        SlotFace::Clone
+    } else if view.open.visible {
+        SlotFace::Open
+    } else if view.primary.visible {
+        SlotFace::Primary
+    } else {
+        SlotFace::Empty
+    }
+}
+
 /// What the primary, the slots, or the footer will run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepoPanelAction {
@@ -200,7 +233,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
         hidden(RepoPanelAction::None)
     };
     // A closed worktree shows Open. An armed confirm on that clone shows Confirm Push.
-    let open = if worktree && !facts.is_open && !facts.confirm_armed {
+    let mut open = if worktree && !facts.is_open && !facts.confirm_armed {
         shown(
             GITHUB_CATALOG_OPEN,
             "Open this repository",
@@ -211,7 +244,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     } else {
         hidden(RepoPanelAction::Open)
     };
-    let clone_repo = if facts.cloud_only {
+    let mut clone_repo = if facts.cloud_only {
         shown(
             GITHUB_CATALOG_CLONE,
             "Clone this repository",
@@ -251,16 +284,17 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     } else {
         hidden(RepoPanelAction::None)
     };
-    // Open stays suggested. Create & Push is the primary and is not suggested.
-    // Enter follows that suggested button (`enter_action`). An Idle archive offer
-    // keeps today's primary, so it still outranks Create & Push.
+    // A closed repository that can Create & Push shows only that button.
+    // Every other closed worktree keeps Open alone. An archive offer still
+    // outranks Create & Push, so that closed card stays on Open.
     if open.visible {
         let show_create = facts.offer == RepositoryRemoteOffer::CreateAndPush
             && facts.head_born
             && facts.signed_in
             && primary.action == RepoPanelAction::CreateAndPush;
         if show_create {
-            primary.suggested = false;
+            open = hidden(RepoPanelAction::Open);
+            primary.suggested = true;
             primary.tooltip = OPEN_THEN_CREATE_TOOLTIP.to_string();
         } else {
             primary = hidden(RepoPanelAction::None);
@@ -275,6 +309,15 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     if !matches!(facts.inflight, RepoInflight::Idle | RepoInflight::Checking) {
         primary.sensitive = false;
         primary.suggested = false;
+    }
+    // One of sign-in, clone, open, or the primary. Higher priority hides the rest.
+    if sign_in.visible {
+        clone_repo.visible = false;
+        open.visible = false;
+        primary.visible = false;
+    } else if clone_repo.visible {
+        open.visible = false;
+        primary.visible = false;
     }
     let about = worktree || facts.cloud_only;
     RepoPanelView {
@@ -526,11 +569,9 @@ mod tests {
         let view = repo_panel_view(&local);
         let center = repo_panel_view(&local);
         assert_eq!(view, center);
-        assert!(view.open.visible);
-        assert!(view.open.suggested);
-        assert_eq!(view.open.action, RepoPanelAction::Open);
+        assert!(!view.open.visible);
         assert!(view.primary.visible);
-        assert!(!view.primary.suggested);
+        assert!(view.primary.suggested);
         assert_eq!(view.primary.label, "Create & Push");
         assert_eq!(view.primary.tooltip, OPEN_THEN_CREATE_TOOLTIP);
         assert_eq!(view.primary.action, RepoPanelAction::CreateAndPush);
@@ -652,5 +693,125 @@ mod tests {
         update_beats_create.archive_offer = Some("Update Archive");
         let view = repo_panel_view(&update_beats_create);
         assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
+    }
+
+    #[test]
+    fn slot_face_is_one_per_state() {
+        let offers = [
+            RepositoryRemoteOffer::PullPush,
+            RepositoryRemoteOffer::CreateAndPush,
+            RepositoryRemoteOffer::RefuseUnborn,
+        ];
+        let syncs = [
+            None,
+            Some(GithubSyncNeed::Idle),
+            Some(GithubSyncNeed::Pull),
+            Some(GithubSyncNeed::Push { ahead: 1 }),
+            Some(GithubSyncNeed::CreateAndPush),
+            Some(GithubSyncNeed::Conflicts),
+            Some(GithubSyncNeed::PullDirty),
+        ];
+        let inflight = [
+            RepoInflight::Idle,
+            RepoInflight::Checking,
+            RepoInflight::Pulling,
+            RepoInflight::Pushing,
+            RepoInflight::Creating,
+            RepoInflight::Archiving,
+        ];
+        for has_worktree in [false, true] {
+            for is_open in [false, true] {
+                for cloud_only in [false, true] {
+                    for signed_in in [false, true] {
+                        for offer in offers {
+                            for sync in syncs {
+                                for inflight in inflight {
+                                    for confirm_armed in [false, true] {
+                                        let facts = RepoPanelFacts {
+                                            has_worktree,
+                                            is_open,
+                                            offer,
+                                            linked: has_worktree && !cloud_only,
+                                            cloud_only,
+                                            head_born: true,
+                                            sync,
+                                            ahead: 1,
+                                            behind: 1,
+                                            signed_in,
+                                            inflight,
+                                            archive: Some(ArchiveFreshness::Current),
+                                            archive_offer: None,
+                                            confirm_armed,
+                                            about_fetching: false,
+                                        };
+                                        let view = repo_panel_view(&facts);
+                                        let visible = [
+                                            view.primary.visible,
+                                            view.open.visible,
+                                            view.clone_repo.visible,
+                                            view.sign_in.visible,
+                                        ]
+                                        .into_iter()
+                                        .filter(|on| *on)
+                                        .count();
+                                        assert!(
+                                            visible <= 1,
+                                            "more than one action: {facts:?} {view:?}"
+                                        );
+                                        let face = slot_face(&view, false);
+                                        if view.progress.is_some() {
+                                            assert_eq!(face, SlotFace::Progress);
+                                        }
+                                        if facts.cloud_only
+                                            && view.progress.is_none()
+                                            && !view.sign_in.visible
+                                        {
+                                            assert_eq!(face, SlotFace::Clone);
+                                        }
+                                        if !facts.cloud_only {
+                                            assert_ne!(face, SlotFace::Clone);
+                                            assert!(!view.clone_repo.visible);
+                                        }
+                                        let create_closed = facts.has_worktree
+                                            && !facts.is_open
+                                            && !facts.cloud_only
+                                            && facts.signed_in
+                                            && facts.head_born
+                                            && facts.offer == RepositoryRemoteOffer::CreateAndPush
+                                            && matches!(
+                                                facts.inflight,
+                                                RepoInflight::Idle | RepoInflight::Checking
+                                            );
+                                        if create_closed {
+                                            assert!(!view.open.visible);
+                                            assert!(view.primary.visible);
+                                            assert!(view.primary.suggested);
+                                            assert_eq!(
+                                                view.primary.action,
+                                                RepoPanelAction::CreateAndPush
+                                            );
+                                            // An armed confirm never showed Open, so it keeps
+                                            // the publish tooltip. The closed card that did
+                                            // show Open uses the open-then-create tip.
+                                            if !facts.confirm_armed {
+                                                assert_eq!(
+                                                    view.primary.tooltip,
+                                                    OPEN_THEN_CREATE_TOOLTIP
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut cloned = linked_open();
+        cloned.is_open = false;
+        assert_ne!(slot_face(&repo_panel_view(&cloned), false), SlotFace::Clone);
+        cloned.is_open = true;
+        assert_ne!(slot_face(&repo_panel_view(&cloned), false), SlotFace::Clone);
     }
 }

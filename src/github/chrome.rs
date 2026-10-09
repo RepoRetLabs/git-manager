@@ -565,7 +565,7 @@ pub const GITHUB_CATALOG_CONFIRM_PUSH: &str = "Confirm Push";
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 
 /// Shared About frame height on the GitHub tab and in GitHub repositories.
-pub const GITHUB_ABOUT_FRAME_PX: i32 = 72;
+pub const GITHUB_ABOUT_FRAME_PX: i32 = 114;
 
 /// No pending file changes: Repository Management stays open on the GitHub tab.
 #[must_use]

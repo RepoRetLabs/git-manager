@@ -1677,7 +1677,7 @@ fn github_tab_stash_is_confirmed() {
     let mount = WINDOW.find("fn mount_repo_panel").expect("mount");
     let mount_body = &WINDOW[mount..mount + 500];
     let row_at = mount_body
-        .find("actions.append(&panel.action_pair)")
+        .find("actions.append(&panel.slot)")
         .expect("primary row");
     let footer_at = mount_body
         .find("actions.append(&panel.footer_slot)")
@@ -1834,7 +1834,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("row.append(&face)"));
     assert!(WINDOW.contains(".hexpand(true)"));
     assert!(CSS.contains("button.change-github-push"));
-    assert!(WINDOW.contains("actions.append(&panel.action_pair)"));
+    assert!(WINDOW.contains("actions.append(&panel.slot)"));
     assert!(!WINDOW.contains("account_actions.append(&publish_pull)"));
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
     assert!(WINDOW.contains("github_publish_push_visible"));

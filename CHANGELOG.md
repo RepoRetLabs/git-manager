@@ -18,6 +18,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The repository card has one action button that always sits in the same place. While a pull or push runs, its progress shows in that place, so nothing on the card moves.
+- **Repository Center** has a wider list, and the card's **About** box is taller. The card still fits without scrolling.
+- **Clone & Archive** now sits in the menu next to **Clone**. A finished clone stays in **Repository Center** and shows as on this device instead of opening.
+- **Create & Push** on a repository that isn't open is now the only button on its card, and **Enter** runs it.
 - The **Repository Center** and **Repository Management** card fits without scrolling, and its rows keep their place in every state. The logo is smaller, and a scrollbar floats over the card.
 - **Repository Center** shows the card on a sidebar-tone panel, like **Repository Management**, with even margins.
 - A single action button sits right above the footer link, so the gap stays the same and buttons keep their place.

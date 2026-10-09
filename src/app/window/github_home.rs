@@ -2415,6 +2415,7 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
     *pulse.borrow_mut() = Some(pulse_id);
     let tick_rx = RefCell::new(tick_rx);
     let done_rx = RefCell::new(done_rx);
+    let cloned_slug = slug.to_string();
     glib::timeout_add_local(
         Duration::from_millis(50),
         clone!(
@@ -2432,19 +2433,27 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
             pulse,
             #[strong]
             cancelled,
+            #[strong]
+            cloned_slug,
             move || {
-                while let Ok(tick) = tick_rx.borrow_mut().try_recv() {
+                loop {
+                    let tick = tick_rx.borrow_mut().try_recv();
+                    let Ok(tick) = tick else {
+                        break;
+                    };
                     apply_clone_progress(&bar, &started, &determinate, tick);
                 }
-                match done_rx.borrow_mut().try_recv() {
+                let done = done_rx.borrow_mut().try_recv();
+                match done {
                     Ok(result) => {
-                        if let Some(id) = pulse.borrow_mut().take() {
+                        let pulse_id = pulse.borrow_mut().take();
+                        if let Some(id) = pulse_id {
                             id.remove();
                         }
                         reload.github_clone_inflight.set(false);
                         match result {
                             Ok(path) => {
-                                finish_github_clone_ok(&reload, &path);
+                                finish_github_clone_ok(&reload, &cloned_slug, &path);
                             }
                             Err(err)
                                 if cancelled.load(Ordering::SeqCst)
@@ -2464,7 +2473,8 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                     }
                     Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        if let Some(id) = pulse.borrow_mut().take() {
+                        let pulse_id = pulse.borrow_mut().take();
+                        if let Some(id) = pulse_id {
                             id.remove();
                         }
                         progress.close();
@@ -2821,21 +2831,26 @@ fn refresh_archives_after_clone(reload: &HistoryReload) {
     super::archive_freshness::request_archive_freshness(reload);
 }
 
-fn finish_github_clone_ok(reload: &HistoryReload, path: &Path) {
+fn center_preview_is_slug(reload: &HistoryReload, slug: &str) -> bool {
+    let selected = reload.github_catalog_selected.borrow().clone();
+    selected.is_some_and(|current| current.eq_ignore_ascii_case(slug))
+}
+
+fn finish_github_clone_ok(reload: &HistoryReload, slug: &str, path: &Path) {
     with_worktree_git_identity(reload, path, "Could not set Git identity", || {});
     fill_library(reload);
-    let slug = reload.github_catalog_selected.borrow().clone();
-    if let Some(slug) = slug {
-        reload
-            .github_catalog_locals
-            .borrow_mut()
-            .insert(slug.to_ascii_lowercase(), path.to_path_buf());
-        if let Some(list) = reload.github_catalog_list.borrow().clone() {
-            paint_github_catalog_row_cloned(reload, &list, &slug);
-        }
-        paint_github_catalog_preview(reload, Some(&slug));
+    reload
+        .github_catalog_locals
+        .borrow_mut()
+        .insert(slug.to_ascii_lowercase(), path.to_path_buf());
+    let list = reload.github_catalog_list.borrow().clone();
+    if let Some(list) = list {
+        paint_github_catalog_row_cloned(reload, &list, slug);
     }
-    load_history(path, reload);
+    let showing = center_preview_is_slug(reload, slug);
+    if showing {
+        paint_github_catalog_preview(reload, Some(slug));
+    }
     reload.overlay.add_toast(adw::Toast::new(&format!(
         "Cloned {}",
         recents::basename_label(path)

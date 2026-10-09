@@ -62,13 +62,13 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 442);
     assert_eq!(REPO_CARD_PANEL_WIDTH, 300);
     assert_eq!(REPO_CARD_PADDING, 12);
-    assert_eq!(CATALOG_GUTTER, 24);
+    assert_eq!(CATALOG_GUTTER, 12);
     assert_eq!(REPO_CARD_CONTENT_WIDTH, 275);
     assert_eq!(super::repo_card::REPO_CARD_BORDER_PX, 1);
     assert_eq!(super::repo_card::repo_management_content_width(1120), 275);
     assert!(super::repo_card::repo_management_content_width(1111) < REPO_CARD_CONTENT_WIDTH);
     assert!(super::repo_card::repo_management_content_width(1000) <= REPO_CARD_CONTENT_WIDTH);
-    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 548);
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 560);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, REPO_CARD_PANEL_WIDTH);
     assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 872);
     assert_eq!(
@@ -203,7 +203,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     let split_body = &picker[split..split + split_end];
     assert!(
         split_body.contains("gutter.set_width_request(CATALOG_GUTTER)"),
-        "the mid gutter is 24px"
+        "the mid gutter is 12px"
     );
     assert!(split_body.contains("gtk::Orientation::Horizontal, 0"));
     assert!(split_body.contains("gutter.set_hexpand(false)"));
@@ -2034,7 +2034,23 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let finish = WINDOW
         .find("fn finish_github_clone_ok")
         .expect("finish clone");
-    let finish_body = &WINDOW[finish..finish + 720];
+    let finish_rest = &WINDOW[finish..];
+    let finish_end = finish_rest
+        .find("\nfn ")
+        .expect("function after finish clone");
+    let finish_body = &finish_rest[..finish_end];
+    assert!(
+        !finish_body.contains("load_history"),
+        "a finished clone stays closed: {finish_body}"
+    );
+    assert!(
+        !finish_body.contains("github_catalog_selected"),
+        "clone refresh follows the cloned slug: {finish_body}"
+    );
+    assert!(
+        finish_body.contains("github_catalog_locals"),
+        "the cloned slug is recorded locally: {finish_body}"
+    );
     assert!(
         finish_body.contains("paint_github_catalog_row_cloned"),
         "successful clone must keep the selected row: {finish_body}"
@@ -2045,6 +2061,22 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(WINDOW.contains("gtk::gdk::Key::Return"));
     assert!(WINDOW.contains("fn catalog_list_nudge"));
+    let keys = PICKER
+        .find("keys.connect_key_pressed")
+        .expect("center keys");
+    let keys_end = PICKER[keys..]
+        .find("dialog.add_controller(keys)")
+        .expect("controller attached");
+    let keys_body = &PICKER[keys..keys + keys_end];
+    assert!(
+        keys_body.contains("dispatch_center_enter"),
+        "Return runs the card button"
+    );
+    assert!(keys_body.contains("glib::Propagation::Stop"));
+    assert!(
+        !keys_body.contains("activate_github_catalog_primary"),
+        "Enter does not fall through to the row action"
+    );
     assert!(WINDOW.contains("fn catalog_ensure_row_visible"));
     assert!(WINDOW.contains("gtk::gdk::Key::Up"));
     assert!(WINDOW.contains("PropagationPhase::Capture"));
@@ -2567,6 +2599,40 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
 }
 
 #[test]
+fn finished_clone_stays_closed() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let finish = WINDOW
+        .find("fn finish_github_clone_ok")
+        .expect("finish clone");
+    let finish_rest = &WINDOW[finish..];
+    let finish_end = finish_rest
+        .find("\nfn ")
+        .expect("function after finish clone");
+    let body = &finish_rest[..finish_end];
+    assert!(!body.contains("load_history"));
+    assert!(!body.contains("github_catalog_selected"));
+    assert!(body.contains("paint_github_catalog_row_cloned"));
+    assert!(body.contains("github_catalog_locals"));
+}
+
+#[test]
+fn center_enter_has_one_path() {
+    const PICKER: &str = include_str!("library_picker.rs");
+    let keys = PICKER
+        .find("keys.connect_key_pressed")
+        .expect("center keys");
+    let keys_end = PICKER[keys..]
+        .find("dialog.add_controller(keys)")
+        .expect("controller attached");
+    let body = &PICKER[keys..keys + keys_end];
+    let ret = body.find("gtk::gdk::Key::Return").expect("Return");
+    let dispatch = body.find("dispatch_center_enter").expect("dispatch");
+    let stop = body[dispatch..].find("Propagation::Stop").expect("Stop");
+    assert!(ret < dispatch && dispatch < dispatch + stop);
+    assert!(!body.contains("activate_github_catalog_primary"));
+}
+
+#[test]
 fn history_expander_disables_markup_before_subtitle() {
     const SRC: &str = include_str!("history_list.rs");
     let start = SRC.find("fn commit_expander").expect("commit_expander");
@@ -2615,9 +2681,9 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
     assert!(HOME.contains("build_repo_card"));
     let panel = include_str!("repo_panel.rs");
-    let sign_at = panel.find("slot_b.append(&sign_in)").expect("sign-in");
-    let push_at = panel.find("slot_b.append(&row)").expect("primary");
-    assert!(sign_at < push_at, "sign-in sits above the primary");
+    let sign_at = panel.find("slot.append(&sign_in)").expect("sign-in");
+    let push_at = panel.find("slot.append(&row)").expect("primary");
+    assert!(sign_at < push_at, "sign-in is built before the primary");
     assert!(panel.contains("file-versions-text"));
     assert!(panel.contains("library-github-pull-push"));
     assert!(!panel.contains("\"pill\""));
@@ -2941,22 +3007,20 @@ fn repo_card_slot_heights_stay_under_the_center_column() {
             + super::repo_card::REPO_CARD_KIND_PX
             + super::repo_card::REPO_CARD_ABOUT_HEADER_PX
             + super::repo_card::REPO_CARD_ABOUT_HEIGHT
-            + super::repo_card::REPO_CARD_ACTIONS_PAIR_PX
+            + super::repo_card::REPO_CARD_ACTION_PX
             + super::repo_card::REPO_CARD_FOOTER_PX
     );
-    assert!(
-        sum <= 442 - 24 - 16,
-        "slot heights sum to {sum}, above the center budget"
-    );
+    assert_eq!(super::repo_card::REPO_CARD_HEIGHT_PX, 416);
+    const _: () = assert!(super::repo_card::REPO_CARD_HEIGHT_PX <= GITHUB_CATALOG_SHELL_HEIGHT);
     const CARD: &str = include_str!("repo_card.rs");
     const PANEL: &str = include_str!("repo_panel.rs");
+    assert!(!CARD.contains("REPO_CARD_ACTIONS_PAIR"));
+    assert!(!PANEL.contains("action_pair"));
     for name in [
         "logo_slot",
         "title_slot",
         "kind_slot",
-        "slot_a",
-        "slot_b",
-        "action_pair",
+        "slot",
         "footer_slot",
     ] {
         let hidden = format!("{name}.set_visible(false)");
@@ -3018,6 +3082,18 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
             facts.ahead = 2;
         }
+        "pulling" => {
+            facts.inflight = RepoInflight::Pulling;
+            facts.sync = Some(GithubSyncNeed::Pull);
+            facts.behind = 2;
+        }
+        "refuse-unborn" => {
+            facts.is_open = false;
+            facts.linked = false;
+            facts.offer = RepositoryRemoteOffer::RefuseUnborn;
+            facts.head_born = false;
+            facts.sync = None;
+        }
         "checking" => {
             facts.sync = None;
             facts.inflight = RepoInflight::Checking;
@@ -3027,9 +3103,29 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
     facts
 }
 
-/// Every action state keeps the same card height. Slots do not collapse.
+fn widget_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32 {
+    widget
+        .compute_point(root, &gtk::graphene::Point::new(0.0, 0.0))
+        .expect("point in the card")
+        .y()
+}
+
+/// Every action state keeps the same card height and the same slot positions.
 #[gtk::test]
 fn repo_card_height_is_the_same_in_every_state() {
+    // A `#[gtk::test]` waits on the GTK thread. Calling one from another deadlocks.
+    assert_repo_card_slots_keep_their_place();
+}
+
+/// The one slot, the footer, and About stay put, and the card does not scroll.
+#[gtk::test]
+fn repo_card_slots_keep_their_place() {
+    assert_repo_card_slots_keep_their_place();
+}
+
+fn assert_repo_card_slots_keep_their_place() {
+    use gtk::prelude::AdjustmentExt;
+
     let _ = adw::init();
     load_app_css();
     let kinds = [
@@ -3041,8 +3137,11 @@ fn repo_card_height_is_the_same_in_every_state() {
         "signed-out",
         "busy",
         "checking",
+        "pulling",
+        "refuse-unborn",
     ];
     let mut heights = Vec::new();
+    let mut places: Option<(f32, f32, f32)> = None;
     for kind in kinds {
         let about = build_github_about_editor();
         let card = super::repo_card::build_repo_card(&about.root);
@@ -3054,8 +3153,42 @@ fn repo_card_height_is_the_same_in_every_state() {
         let window = present_child(&card.root, 299, 700);
         let (_, height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
         assert!(height > 0, "{kind} did not measure");
+        assert_eq!(
+            height,
+            super::repo_card::REPO_CARD_HEIGHT_PX,
+            "{kind} height"
+        );
+        let slot_y = widget_y(&panel.slot, &card.root);
+        let footer_y = widget_y(&panel.footer_slot, &card.root);
+        let about_y = widget_y(&about.frame, &card.root);
+        match places {
+            None => places = Some((slot_y, footer_y, about_y)),
+            Some((slot_0, footer_0, about_0)) => {
+                assert_eq!(slot_y, slot_0, "{kind} moved the action slot");
+                assert_eq!(footer_y, footer_0, "{kind} moved the footer");
+                assert_eq!(about_y, about_0, "{kind} moved About");
+            }
+        }
         heights.push((kind, height));
         drop(window);
+
+        let about = build_github_about_editor();
+        let card = super::repo_card::build_repo_card(&about.root);
+        let panel = super::repo_panel::build_repo_panel_chrome();
+        super::repo_panel::mount_repo_panel(&card.actions, &panel);
+        let view = crate::github::repo_panel_view(&card_state_facts(kind));
+        super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+        super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
+        let scroll = catalog_preview_port(&card.root);
+        let port = present_child(&scroll, 300, GITHUB_CATALOG_SHELL_HEIGHT);
+        let vertical = scroll.vadjustment();
+        assert!(
+            vertical.upper() <= vertical.page_size(),
+            "{kind} scrolls: upper {} page {}",
+            vertical.upper(),
+            vertical.page_size()
+        );
+        drop(port);
     }
     let first = heights[0].1;
     assert!(

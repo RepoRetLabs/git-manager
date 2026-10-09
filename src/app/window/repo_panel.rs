@@ -28,11 +28,14 @@ pub(crate) struct RepoPanelChrome {
     pub open: gtk::Button,
     pub clone_repo: gtk::Button,
     pub clone_archive: gtk::Button,
-    pub slot_a: gtk::Box,
-    pub slot_b: gtk::Box,
-    pub action_pair: gtk::Box,
+    pub clone_more: gtk::MenuButton,
+    pub clone_split: gtk::Box,
+    /// The one action place. It stays visible. One child shows at a time.
+    pub slot: gtk::Box,
     pub footer_slot: gtk::Box,
     pub target: Rc<RefCell<Option<RepoPanelTarget>>>,
+    /// Face to put back when the progress bar hides.
+    slot_face: Rc<Cell<github::SlotFace>>,
     primary_action: Rc<Cell<RepoPanelAction>>,
     footer_action: Rc<Cell<RepoPanelAction>>,
     open_action: Rc<Cell<RepoPanelAction>>,
@@ -103,23 +106,64 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     super::library_picker::preview_button_may_ellipsize(&footer);
     let open = action_button(github::GITHUB_CATALOG_OPEN);
     let clone_repo = action_button(github::GITHUB_CATALOG_CLONE);
-    let clone_archive = action_button(github::GITHUB_CATALOG_CLONE_ARCHIVE);
-    let slot_a = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
-    let slot_b = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
-    let action_pair = action_slot(super::repo_card::REPO_CARD_ACTIONS_PAIR_PX);
-    action_pair.set_spacing(super::repo_card::REPO_CARD_ACTION_GAP_PX);
+    let clone_archive = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .visible(false)
+        .build();
+    clone_archive.update_property(&[gtk::accessible::Property::Label(
+        github::GITHUB_CATALOG_CLONE_ARCHIVE,
+    )]);
+    let clone_more = gtk::MenuButton::builder()
+        .icon_name("pan-down-symbolic")
+        .tooltip_text("More clone options")
+        .valign(gtk::Align::Center)
+        .build();
+    clone_more.update_property(&[gtk::accessible::Property::Label("More clone options")]);
+    let popover = gtk::Popover::new();
+    popover.set_child(Some(&clone_archive));
+    clone_more.set_popover(Some(&popover));
+    let popdown = popover.clone();
+    clone_archive.connect_clicked(move |_| {
+        popdown.popdown();
+    });
+    let clone_split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    clone_split.add_css_class("linked");
+    clone_split.set_hexpand(true);
+    clone_split.append(&clone_repo);
+    clone_split.append(&clone_more);
+    let slot = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
     let footer_slot = action_slot(super::repo_card::REPO_CARD_FOOTER_PX);
-    // Slot A is the top action. Slot B sits on the footer.
-    slot_a.append(&open);
-    slot_a.append(&clone_repo);
-    slot_a.append(&progress);
-    slot_b.append(&sign_in);
-    slot_b.append(&row);
-    slot_b.append(&clone_archive);
-    action_pair.append(&slot_a);
-    action_pair.append(&slot_b);
+    slot.append(&sign_in);
+    slot.append(&open);
+    slot.append(&clone_split);
+    slot.append(&row);
+    slot.append(&progress);
     footer_slot.append(&footer);
     row.set_visible(false);
+    clone_split.set_visible(false);
+    let slot_face = Rc::new(Cell::new(github::SlotFace::Empty));
+    let face_sign_in = sign_in.clone();
+    let face_open = open.clone();
+    let face_split = clone_split.clone();
+    let face_row = row.clone();
+    let face_cell = Rc::clone(&slot_face);
+    progress.connect_visible_notify(move |bar| {
+        if bar.is_visible() {
+            face_sign_in.set_visible(false);
+            face_open.set_visible(false);
+            face_split.set_visible(false);
+            face_row.set_visible(false);
+            return;
+        }
+        let stored = face_cell.get();
+        face_sign_in.set_visible(stored == github::SlotFace::SignIn);
+        face_open.set_visible(stored == github::SlotFace::Open);
+        face_split.set_visible(stored == github::SlotFace::Clone);
+        face_row.set_visible(stored == github::SlotFace::Primary);
+    });
     RepoPanelChrome {
         primary,
         check_spin,
@@ -130,11 +174,12 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         open,
         clone_repo,
         clone_archive,
-        slot_a,
-        slot_b,
-        action_pair,
+        clone_more,
+        clone_split,
+        slot,
         footer_slot,
         target: Rc::new(RefCell::new(None)),
+        slot_face,
         primary_action: Rc::new(Cell::new(RepoPanelAction::None)),
         footer_action: Rc::new(Cell::new(RepoPanelAction::None)),
         open_action: Rc::new(Cell::new(RepoPanelAction::Open)),
@@ -154,37 +199,23 @@ fn action_slot(height: i32) -> gtk::Box {
     slot
 }
 
-fn move_widget(widget: &impl IsA<gtk::Widget>, dest: &gtk::Box) {
-    let widget = widget.upcast_ref::<gtk::Widget>();
-    let dest_widget = dest.upcast_ref::<gtk::Widget>();
-    if widget.parent().is_some_and(|parent| parent == *dest_widget) {
-        return;
-    }
-    widget.unparent();
-    dest.append(widget);
-}
-
-/// The primary row stays in action B. Open sits in action A when that primary
-/// is showing beside it, and in action B when Open is the only button.
-/// The slot boxes stay put.
-fn place_primary_row(panel: &RepoPanelChrome, primary_visible: bool) {
-    let beside_primary = panel.open.is_visible() && primary_visible;
-    let dest = if beside_primary {
-        &panel.slot_a
-    } else {
-        &panel.slot_b
-    };
-    move_widget(&panel.open, dest);
-    // Hide the button's row, not the 34px slot, so an empty primary leaves no gap.
-    // Use the view flag: the row starts hidden, so the button's effective
-    // visibility would still be false until this row is shown.
-    panel.row.set_visible(primary_visible);
-}
-
-/// Pack the fixed action pair and the footer slot. Buttons already sit in those slots.
+/// Pack the one action slot and the footer slot. Buttons already sit in the slot.
 pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
-    actions.append(&panel.action_pair);
+    actions.append(&panel.slot);
     actions.append(&panel.footer_slot);
+}
+
+fn show_slot_face(panel: &RepoPanelChrome, face: github::SlotFace) {
+    panel.sign_in.set_visible(face == github::SlotFace::SignIn);
+    panel.open.set_visible(face == github::SlotFace::Open);
+    panel
+        .clone_split
+        .set_visible(face == github::SlotFace::Clone);
+    panel.row.set_visible(face == github::SlotFace::Primary);
+    let show_bar = face == github::SlotFace::Progress;
+    if panel.progress.is_visible() != show_bar {
+        panel.progress.set_visible(show_bar);
+    }
 }
 
 fn paint_button(button: &gtk::Button, face: &crate::github::RepoPanelButton, hold_label: bool) {
@@ -224,6 +255,10 @@ pub(crate) fn paint_repo_panel(
     paint_button(&panel.open, &view.open, false);
     paint_button(&panel.clone_repo, &view.clone_repo, false);
     paint_button(&panel.clone_archive, &view.clone_archive, false);
+    // The menu sits beside Clone. It follows that button's sensitivity.
+    panel
+        .clone_more
+        .set_sensitive(view.clone_repo.sensitive && view.clone_repo.visible);
     let checking = view.primary.label == github::GITHUB_CATALOG_CHECKING;
     panel.check_spin.set_visible(checking);
     if checking {
@@ -235,15 +270,17 @@ pub(crate) fn paint_repo_panel(
     if !hold_primary_label {
         if let Some(text) = view.progress {
             panel.progress.set_text(Some(text));
-            panel.progress.set_visible(true);
             panel
                 .progress
                 .update_property(&[gtk::accessible::Property::Label(text)]);
-        } else {
-            panel.progress.set_visible(false);
         }
     }
-    place_primary_row(panel, view.primary.visible);
+    // `slot_face(..., true)` is the button under the bar. Showing progress
+    // does not overwrite it, so hiding the bar puts that button back.
+    let restore = github::slot_face(view, true);
+    panel.slot_face.set(restore);
+    let shown = github::slot_face(view, hold_primary_label);
+    show_slot_face(panel, shown);
     pencil.set_visible(view.pencil_visible);
     about_spin.set_visible(view.about_fetching);
     about_spin.set_opacity(if view.about_fetching { 1.0 } else { 0.0 });
@@ -306,33 +343,27 @@ pub(crate) fn connect_repo_panel(
     );
 }
 
-/// Enter runs the highlighted button.
-///
-/// A visible, sensitive, non-[`RepoPanelAction::None`] button with the suggested
-/// style wins, in primary, open, then clone order. When none is suggested, that
-/// same order is the fallback.
+/// Enter runs the one visible face. Progress and an empty slot do nothing.
 #[must_use]
 pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, RepoPanelTarget)> {
     let target = panel.target.borrow().clone()?;
-    let choices = [
-        (&panel.primary, panel.primary_action.get()),
-        (&panel.open, panel.open_action.get()),
-        (&panel.clone_repo, panel.clone_action.get()),
-    ];
-    let ready = |button: &gtk::Button, action: RepoPanelAction| {
-        button.is_visible() && button.is_sensitive() && action != RepoPanelAction::None
+    if panel.progress.is_visible() {
+        return None;
+    }
+    let face = panel.slot_face.get();
+    let choice = match face {
+        github::SlotFace::SignIn => Some((&panel.sign_in, panel.sign_in_action.get())),
+        github::SlotFace::Clone => Some((&panel.clone_repo, panel.clone_action.get())),
+        github::SlotFace::Open => Some((&panel.open, panel.open_action.get())),
+        github::SlotFace::Primary => Some((&panel.primary, panel.primary_action.get())),
+        github::SlotFace::Progress | github::SlotFace::Empty => None,
     };
-    for (button, action) in choices {
-        if ready(button, action) && button.has_css_class("suggested-action") {
-            return Some((action, target.clone()));
-        }
+    let (button, action) = choice?;
+    if button.is_visible() && button.is_sensitive() && action != RepoPanelAction::None {
+        Some((action, target))
+    } else {
+        None
     }
-    for (button, action) in choices {
-        if ready(button, action) {
-            return Some((action, target.clone()));
-        }
-    }
-    None
 }
 
 /// Why Create & Push must not open another repository.
@@ -580,7 +611,7 @@ mod tests {
     use std::path::PathBuf;
     use std::rc::Rc;
 
-    use gtk::prelude::{ButtonExt, WidgetExt};
+    use gtk::prelude::{ButtonExt, PopoverExt, WidgetExt};
 
     use super::*;
     use crate::github::{GithubSyncNeed, RepoInflight, RepoPanelFacts, RepositoryRemoteOffer};
@@ -679,87 +710,46 @@ mod tests {
         assert_eq!(enter_action(&panel), Some((RepoPanelAction::Push, target)));
     }
 
-    #[gtk::test]
-    fn unopened_local_enter_runs_open() {
-        let panel = build_repo_panel_chrome();
-        let pencil = gtk::Button::new();
-        let spin = gtk::Spinner::new();
-        let path = PathBuf::from("/projects/notes");
-        let target = RepoPanelTarget::Path(path);
-        let mut facts = linked();
-        facts.is_open = false;
-        facts.linked = false;
-        facts.offer = RepositoryRemoteOffer::CreateAndPush;
-        facts.sync = None;
-        let view = github::repo_panel_view(&facts);
-        paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
-        assert!(panel.open.has_css_class("suggested-action"));
-        assert!(!panel.primary.has_css_class("suggested-action"));
-        assert_eq!(enter_action(&panel), Some((RepoPanelAction::Open, target)));
-    }
-
-    #[gtk::test]
-    fn enter_falls_back_when_nothing_is_suggested() {
-        let panel = build_repo_panel_chrome();
-        let pencil = gtk::Button::new();
-        let spin = gtk::Spinner::new();
-        let path = PathBuf::from("/projects/notes");
-        let target = RepoPanelTarget::Path(path);
-        let mut facts = linked();
-        facts.is_open = false;
-        facts.linked = false;
-        facts.offer = RepositoryRemoteOffer::CreateAndPush;
-        facts.sync = None;
-        let view = github::repo_panel_view(&facts);
-        paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
-        panel.open.remove_css_class("suggested-action");
-        panel.primary.remove_css_class("suggested-action");
-        assert!(panel.primary.is_visible() && panel.open.is_visible());
-        assert_eq!(
-            enter_action(&panel),
-            Some((RepoPanelAction::CreateAndPush, target))
-        );
-    }
-
     fn in_slot(widget: &gtk::Widget, slot: &gtk::Box) -> bool {
         widget
             .parent()
             .is_some_and(|parent| parent == *slot.upcast_ref::<gtk::Widget>())
     }
 
-    fn visible_actions(panel: &RepoPanelChrome) -> Vec<gtk::Widget> {
-        let mut actions = Vec::new();
-        for widget in [
-            panel.sign_in.upcast_ref::<gtk::Widget>(),
-            panel.open.upcast_ref::<gtk::Widget>(),
-            panel.clone_repo.upcast_ref::<gtk::Widget>(),
-            panel.clone_archive.upcast_ref::<gtk::Widget>(),
-            panel.row.upcast_ref::<gtk::Widget>(),
-        ] {
+    fn visible_slot_children(slot: &gtk::Box) -> Vec<gtk::Widget> {
+        let mut visible = Vec::new();
+        let mut child = slot.first_child();
+        while let Some(widget) = child {
             if widget.is_visible() {
-                actions.push(widget.clone());
+                visible.push(widget.clone());
             }
+            child = widget.next_sibling();
         }
-        actions
+        visible
     }
 
     fn focus_labels(panel: &RepoPanelChrome) -> Vec<String> {
         let mut labels = Vec::new();
-        for slot in [&panel.slot_a, &panel.slot_b] {
-            let mut child = slot.first_child();
-            while let Some(widget) = child {
-                if widget.is_visible() {
-                    collect_button_labels(&widget, &mut labels);
-                }
-                child = widget.next_sibling();
+        let mut child = panel.slot.first_child();
+        while let Some(widget) = child {
+            if widget.is_visible() {
+                collect_button_labels(&widget, &mut labels);
             }
+            child = widget.next_sibling();
         }
         labels
     }
 
     fn collect_button_labels(widget: &gtk::Widget, labels: &mut Vec<String>) {
+        // The clone menu is a separate popover, not a second slot face.
+        if widget.downcast_ref::<gtk::MenuButton>().is_some() {
+            return;
+        }
         if let Some(button) = widget.downcast_ref::<gtk::Button>() {
-            labels.push(button.label().unwrap_or_default().to_string());
+            let label = button.label().unwrap_or_default().to_string();
+            if !label.is_empty() {
+                labels.push(label);
+            }
             return;
         }
         let mut child = widget.first_child();
@@ -779,10 +769,18 @@ mod tests {
         paint_repo_panel(panel, &view, Some(&target), &pencil, &spin, false);
     }
 
-    /// A lone button lives in slot B, directly above the footer. A second
-    /// button stays in slot A. Enter still follows visibility, not the slot.
+    fn assert_one_slot_child(panel: &RepoPanelChrome) {
+        let visible = visible_slot_children(&panel.slot);
+        assert_eq!(visible.len(), 1, "the slot shows one child");
+        assert!(
+            in_slot(&visible[0], &panel.slot),
+            "the visible child is parented by the slot"
+        );
+    }
+
+    /// Every state uses the one slot. Progress replaces that face in place.
     #[gtk::test]
-    fn lone_visible_action_sits_in_slot_b() {
+    fn every_state_uses_the_one_slot() {
         let panel = build_repo_panel_chrome();
         assert_eq!(panel.progress.valign(), gtk::Align::Center);
         let css = include_str!("../../../data/theme-selector.css");
@@ -791,23 +789,25 @@ mod tests {
             .expect("progress rule");
         let progress_block = &css[progress_css..progress_css + 80];
         assert!(!progress_block.contains("margin-top"));
+        let here = RepoPanelTarget::Path(PathBuf::from("/projects/notes"));
 
         let mut signed_out = linked();
         signed_out.signed_in = false;
         paint_facts(&panel, &signed_out);
-        assert_eq!(visible_actions(&panel).len(), 1);
-        assert!(in_slot(panel.sign_in.upcast_ref(), &panel.slot_b));
+        assert_one_slot_child(&panel);
+        assert!(panel.sign_in.is_visible());
+        assert_eq!(
+            enter_action(&panel),
+            Some((RepoPanelAction::SignIn, here.clone()))
+        );
 
         let mut pull = linked();
         paint_facts(&panel, &pull);
-        assert_eq!(visible_actions(&panel).len(), 1);
-        assert!(in_slot(panel.row.upcast_ref(), &panel.slot_b));
+        assert_one_slot_child(&panel);
+        assert!(in_slot(panel.row.upcast_ref(), &panel.slot));
         assert_eq!(
             enter_action(&panel),
-            Some((
-                RepoPanelAction::Pull,
-                RepoPanelTarget::Path(PathBuf::from("/projects/notes"))
-            ))
+            Some((RepoPanelAction::Pull, here.clone()))
         );
 
         let mut create_closed = linked();
@@ -816,39 +816,32 @@ mod tests {
         create_closed.offer = RepositoryRemoteOffer::CreateAndPush;
         create_closed.sync = None;
         paint_facts(&panel, &create_closed);
-        assert!(in_slot(panel.open.upcast_ref(), &panel.slot_a));
-        assert!(in_slot(panel.row.upcast_ref(), &panel.slot_b));
-        assert_eq!(
-            focus_labels(&panel),
-            vec![
-                github::GITHUB_CATALOG_OPEN.to_string(),
-                github::GITHUB_CATALOG_CREATE_PUSH.to_string(),
-            ]
-        );
-        assert_eq!(
-            enter_action(&panel),
-            Some((
-                RepoPanelAction::Open,
-                RepoPanelTarget::Path(PathBuf::from("/projects/notes"))
-            ))
-        );
-
-        let mut create_open = create_closed.clone();
-        create_open.is_open = true;
-        create_open.sync = Some(GithubSyncNeed::CreateAndPush);
-        paint_facts(&panel, &create_open);
+        assert_one_slot_child(&panel);
         assert!(!panel.open.is_visible());
-        assert!(in_slot(panel.row.upcast_ref(), &panel.slot_b));
+        assert!(panel.primary.has_css_class("suggested-action"));
         assert_eq!(
             focus_labels(&panel),
             vec![github::GITHUB_CATALOG_CREATE_PUSH.to_string()]
         );
         assert_eq!(
             enter_action(&panel),
-            Some((
-                RepoPanelAction::CreateAndPush,
-                RepoPanelTarget::Path(PathBuf::from("/projects/notes"))
-            ))
+            Some((RepoPanelAction::CreateAndPush, here.clone()))
+        );
+
+        let mut create_open = create_closed.clone();
+        create_open.is_open = true;
+        create_open.sync = Some(GithubSyncNeed::CreateAndPush);
+        paint_facts(&panel, &create_open);
+        assert_one_slot_child(&panel);
+        assert!(!panel.open.is_visible());
+        assert!(in_slot(panel.row.upcast_ref(), &panel.slot));
+        assert_eq!(
+            focus_labels(&panel),
+            vec![github::GITHUB_CATALOG_CREATE_PUSH.to_string()]
+        );
+        assert_eq!(
+            enter_action(&panel),
+            Some((RepoPanelAction::CreateAndPush, here.clone()))
         );
 
         let mut cloud = linked();
@@ -857,45 +850,46 @@ mod tests {
         cloud.cloud_only = true;
         cloud.sync = None;
         paint_facts(&panel, &cloud);
-        assert!(in_slot(panel.clone_repo.upcast_ref(), &panel.slot_a));
-        assert!(in_slot(panel.clone_archive.upcast_ref(), &panel.slot_b));
+        assert_one_slot_child(&panel);
+        assert!(in_slot(panel.clone_split.upcast_ref(), &panel.slot));
         assert_eq!(
             focus_labels(&panel),
-            vec![
-                github::GITHUB_CATALOG_CLONE.to_string(),
-                github::GITHUB_CATALOG_CLONE_ARCHIVE.to_string(),
-            ]
+            vec![github::GITHUB_CATALOG_CLONE.to_string()]
+        );
+        let popover = panel.clone_more.popover().expect("clone menu");
+        let menu_child = popover.child().expect("clone menu child");
+        assert_eq!(
+            menu_child,
+            panel.clone_archive.clone().upcast::<gtk::Widget>()
         );
         assert_eq!(
             enter_action(&panel),
-            Some((
-                RepoPanelAction::Clone,
-                RepoPanelTarget::Path(PathBuf::from("/projects/notes"))
-            ))
+            Some((RepoPanelAction::Clone, here.clone()))
         );
 
-        paint_facts(&panel, &create_closed);
+        let mut armed = linked();
+        armed.confirm_armed = true;
+        armed.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        armed.ahead = 2;
+        paint_facts(&panel, &armed);
+        assert_one_slot_child(&panel);
         assert_eq!(
-            focus_labels(&panel),
-            vec![
-                github::GITHUB_CATALOG_OPEN.to_string(),
-                github::GITHUB_CATALOG_CREATE_PUSH.to_string(),
-            ]
+            enter_action(&panel),
+            Some((RepoPanelAction::ConfirmPush, here.clone()))
         );
-        assert!(in_slot(panel.open.upcast_ref(), &panel.slot_a));
-        assert!(in_slot(panel.row.upcast_ref(), &panel.slot_b));
 
-        pull.inflight = RepoInflight::Pushing;
-        pull.sync = Some(GithubSyncNeed::Push { ahead: 2 });
-        pull.ahead = 2;
+        pull.inflight = RepoInflight::Pulling;
         paint_facts(&panel, &pull);
         assert!(panel.progress.is_visible());
-        assert!(in_slot(panel.progress.upcast_ref(), &panel.slot_a));
-        assert!(in_slot(panel.row.upcast_ref(), &panel.slot_b));
-        let actions = visible_actions(&panel);
-        assert_eq!(actions.len(), 1);
-        assert!(in_slot(&actions[0], &panel.slot_b));
-        assert_eq!(focus_labels(&panel).len(), 1);
+        assert!(!panel.row.is_visible());
+        assert_one_slot_child(&panel);
+        assert!(in_slot(panel.progress.upcast_ref(), &panel.slot));
+        assert_eq!(enter_action(&panel), None);
+        panel.progress.set_visible(false);
+        assert!(!panel.progress.is_visible());
+        assert!(panel.row.is_visible());
+        assert_one_slot_child(&panel);
+        assert!(in_slot(panel.row.upcast_ref(), &panel.slot));
     }
 
     fn shared_log() -> Rc<RefCell<Vec<String>>> {

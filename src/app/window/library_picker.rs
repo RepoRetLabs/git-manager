@@ -19,8 +19,8 @@ use gtk::prelude::{
 };
 
 use super::repo_card::{
-    REPO_CARD_ABOUT_HEIGHT, REPO_CARD_BORDER_PX, REPO_CARD_CONTENT_WIDTH, REPO_CARD_PADDING,
-    REPO_CARD_PANEL_WIDTH,
+    REPO_CARD_ABOUT_HEIGHT, REPO_CARD_BORDER_PX, REPO_CARD_CONTENT_WIDTH, REPO_CARD_HEIGHT_PX,
+    REPO_CARD_PADDING, REPO_CARD_PANEL_WIDTH,
 };
 use super::*;
 use crate::git::{self};
@@ -58,7 +58,8 @@ const _: () = assert!(
     (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
         < REPO_CARD_CONTENT_WIDTH
 );
-const _: () = assert!(GITHUB_CATALOG_DIALOG_WIDTH == 548);
+const _: () = assert!(GITHUB_CATALOG_DIALOG_WIDTH == 560);
+const _: () = assert!(REPO_CARD_HEIGHT_PX <= GITHUB_CATALOG_SHELL_HEIGHT);
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(
     (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
@@ -859,7 +860,7 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 }
 
 /// Gap between the catalog list and the preview.
-pub(crate) const CATALOG_GUTTER: i32 = 24;
+pub(crate) const CATALOG_GUTTER: i32 = 12;
 /// List, the gutter, and the preview. Side margins of 12 sit outside this.
 pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 = 872;
 /// Details column. Same outer width as the Repository Management panel.
@@ -1079,9 +1080,9 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     present_github_catalog_in(reload, None);
 }
 
-/// List column, a 24px gutter, then the preview.
+/// List column, a 12px gutter, then the preview.
 ///
-/// The row is 872px (`548 + 24 + 300`) and does not grow.
+/// The row is 872px (`560 + 12 + 300`) and does not grow.
 pub(crate) fn catalog_split_row(
     list: &impl IsA<gtk::Widget>,
     preview: &impl IsA<gtk::Widget>,
@@ -1531,9 +1532,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         footer_list,
         move |_, key, _, mods| {
-            if reload
-                .github_catalog_pane
-                .borrow()
+            let pane = reload.github_catalog_pane.borrow().clone();
+            if pane
                 .as_ref()
                 .is_some_and(|pane| github_about_is_editing(&pane.about))
             {
@@ -1546,9 +1546,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 close_github_catalog(&reload);
                 return glib::Propagation::Stop;
             }
-            if (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter)
-                && super::center_panel::dispatch_center_enter(&reload)
-            {
+            if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+                super::center_panel::dispatch_center_enter(&reload);
                 return glib::Propagation::Stop;
             }
             if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key) {
@@ -1564,17 +1563,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if catalog_list_nudge(&nudge_list, &scroll, key) {
                 return glib::Propagation::Stop;
             }
-            if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
-                return glib::Propagation::Proceed;
-            }
-            let Some(row) = list.selected_row().or_else(|| open_list.selected_row()) else {
-                return glib::Propagation::Proceed;
-            };
-            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
-                return glib::Propagation::Proceed;
-            };
-            activate_github_catalog_primary(&reload, action.title().as_str());
-            glib::Propagation::Stop
+            glib::Propagation::Proceed
         }
     ));
     dialog.add_controller(keys);
