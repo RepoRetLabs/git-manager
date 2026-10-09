@@ -2250,7 +2250,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let dispatch_body = &WINDOW[dispatch..dispatch + dispatch_end];
     assert!(
         dispatch_body.contains("confirm_push_path"),
-        "Confirm Push uses the panel path: {dispatch_body}"
+        "Push uses the panel path: {dispatch_body}"
     );
     assert!(dispatch_body.contains("confirm_github_clone"));
     assert!(dispatch_body.contains("confirm_clone_archive"));
@@ -2267,7 +2267,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(!PICKER.contains("fn paint_catalog_pull_push_label"));
     assert!(!PICKER.contains("arm_catalog_push_confirm"));
-    assert!(include_str!("../../github/panel.rs").contains("GITHUB_CATALOG_CONFIRM_PUSH"));
+    assert!(!include_str!("../../github/panel.rs").contains("CONFIRM_PUSH"));
     assert!(!PICKER.contains("pane.open.remove_css_class(\"suggested-action\")"));
     const FACTS: &str = include_str!("center_panel.rs");
     let facts = FACTS
@@ -3102,7 +3102,6 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
         inflight: RepoInflight::Idle,
         archive: Some(ArchiveFreshness::Current),
         archive_offer: None,
-        confirm_armed: false,
         about_fetching: false,
     };
     match kind {

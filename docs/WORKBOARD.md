@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.349.0"
+version: "1.350.0"
 status: current
 audience:
   - ai-agents
@@ -63,9 +63,11 @@ None.
 | P17a | Archive icon opens the card menu's archive section | `done` | `34f9bd5` | Status, Archive or Update Archive, Archive & Close, and Open Archive |
 | P17b | Per-repository automatic archive updates after commit and push | `done` | `363f4fc` | Each repository follows Preferences until its menu overrides that |
 | P18 | Pull & Push in one step, named progress steps, Ctrl+O overlay | `done` | `ea5040a` | One click pulls, then pushes. The button names each step. Ctrl+O names both uses |
+| P19a | Push on one click, no Confirm Push | `done` | `—` | One click pushes. A repository that needs a pull first still pulls first |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `—`.
 - 2026-10-08 **P18.** Pull & Push in one step, named progress steps, Ctrl+O overlay. Status `done`. Commit `ea5040a`.
 - 2026-10-08 **P17b.** Per-repository automatic archive updates after commit and push. Status `done`. Commit `363f4fc`.
 - 2026-10-08 **P17a.** Archive icon opens the card menu's archive section. Status `done`. Commit `34f9bd5`.
@@ -80,7 +82,6 @@ None.
 - 2026-10-08 **P4 shipped.** Release builds omit the test-only publish name helpers. `4b1b7ae`. P4 → `done`.
 - 2026-10-08 **P3 shipped.** Publish Name check mark and suggested Enter. `2102d5d`. P3 → `done`.
 - 2026-10-07 **P2 shipped.** Create & Push opens the publish dialog in both panels, with open-then-continue. `5960d32`. P2 → `done`.
-- 2026-10-07 **P1c shipped.** One size for both panels. `6356992`. P1c → `done`.
 ## Deferred
 
 | ID | Note |

@@ -1926,7 +1926,6 @@ pub(crate) fn sync_github_publish_bar(
     };
     drop(stored);
     let linked = super::github_home::github_home_repo(reload).is_some();
-    let confirm = reload.repo_confirm_path.borrow().as_deref() == Some(path.as_path());
     let checking = reload.github_home.sync_check_inflight.get() && github_account_view_open(reload);
     let busy_kind = reload.repo_busy.kind(&path);
     let inflight = super::repo_busy::panel_inflight(busy_kind, checking);
@@ -1948,7 +1947,6 @@ pub(crate) fn sync_github_publish_bar(
         inflight,
         archive,
         archive_offer,
-        confirm_armed: confirm,
         about_fetching: reload.github_about_inflight.get(),
     };
     let view = github::repo_panel_view(&facts);
@@ -5545,7 +5543,6 @@ mod discard_copy_tests {
             inflight: github::RepoInflight::Idle,
             archive: Some(crate::pack::manifest::ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
         });
         assert_eq!(idle.primary.label, "All commits Pushed");

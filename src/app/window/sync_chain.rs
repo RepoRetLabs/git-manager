@@ -256,7 +256,7 @@ mod tests {
         let confirm_body = &watch[confirm..confirm + confirm_end];
         assert!(
             !confirm_body.contains("then_push: true"),
-            "confirm push does not chain: {confirm_body}"
+            "Push does not chain: {confirm_body}"
         );
         assert!(confirm_body.contains("run_github_sync_pull("));
         let dispatch = panel

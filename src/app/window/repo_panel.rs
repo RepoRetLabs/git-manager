@@ -506,18 +506,6 @@ pub(crate) fn dispatch_repo_panel(
             if super::repo_busy::refuse_if_busy(reload, &path) {
                 return;
             }
-            *reload.repo_confirm_path.borrow_mut() = Some(path);
-            let status = reload.changes.last.borrow();
-            super::files_changes::sync_github_publish_bar(reload, status.as_ref());
-            drop(status);
-            super::center_panel::paint_center_selection(reload);
-            super::center_panel::focus_center_primary(reload);
-        }
-        RepoPanelAction::ConfirmPush => {
-            let Some(path) = path else {
-                return;
-            };
-            reload.repo_confirm_path.borrow_mut().take();
             super::repo_watch::confirm_push_path(reload, &path);
         }
         RepoPanelAction::CreateAndPush => {
@@ -617,7 +605,6 @@ mod tests {
             inflight: RepoInflight::Idle,
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
         }
     }
@@ -850,15 +837,14 @@ mod tests {
             Some((RepoPanelAction::Clone, here.clone()))
         );
 
-        let mut armed = linked();
-        armed.confirm_armed = true;
-        armed.sync = Some(GithubSyncNeed::Push { ahead: 2 });
-        armed.ahead = 2;
-        paint_facts(&panel, &armed);
+        let mut push = linked();
+        push.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        push.ahead = 2;
+        paint_facts(&panel, &push);
         assert_one_slot_child(&panel);
         assert_eq!(
             enter_action(&panel),
-            Some((RepoPanelAction::ConfirmPush, here.clone()))
+            Some((RepoPanelAction::Push, here.clone()))
         );
 
         pull.inflight = RepoInflight::Pulling;
@@ -1253,7 +1239,6 @@ mod tests {
         for label in [
             "RepoPanelAction::Pull =>",
             "RepoPanelAction::Push =>",
-            "RepoPanelAction::ConfirmPush =>",
             "RepoPanelAction::Archive | RepoPanelAction::UpdateArchive =>",
         ] {
             let arm = dispatch_arm(body, label);
@@ -1290,5 +1275,103 @@ mod tests {
         let open_face = format!("SlotFace::{}", "Open");
         assert!(!tree_has(&root, &open_action));
         assert!(!tree_has(&root, &open_face));
+    }
+
+    #[gtk::test]
+    fn push_runs_without_confirm() {
+        let panel = build_repo_panel_chrome();
+        let here = RepoPanelTarget::Path(PathBuf::from("/projects/notes"));
+        let mut facts = linked();
+        facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        facts.ahead = 2;
+        paint_facts(&panel, &facts);
+        assert_eq!(panel.primary.label().as_deref(), Some("Push 2 Commits"));
+        assert_eq!(enter_action(&panel), Some((RepoPanelAction::Push, here)));
+        let first = github::repo_panel_view(&facts);
+        let second = github::repo_panel_view(&facts);
+        assert_eq!(first, second);
+        assert_eq!(first.primary.action, RepoPanelAction::Push);
+
+        let src = include_str!("repo_panel.rs");
+        let start = src
+            .find("pub(crate) fn dispatch_repo_panel")
+            .expect("dispatch");
+        let end = src[start..]
+            .find("\n#[cfg(test)]")
+            .expect("tests follow dispatch");
+        let body = &src[start..start + end];
+        let arm = dispatch_arm(body, "RepoPanelAction::Push =>");
+        assert!(arm.contains("refuse_if_busy"), "{arm}");
+        assert!(arm.contains("confirm_push_path("), "{arm}");
+        assert!(!arm.contains(concat!("repo_confirm", "_path")), "{arm}");
+        assert!(!arm.contains(concat!("focus_center", "_primary")), "{arm}");
+
+        let watch = include_str!("repo_watch.rs");
+        let existing = watch
+            .find("pub(crate) fn confirm_push_existing(")
+            .expect("existing");
+        let existing_end = watch[existing..]
+            .find("\npub(crate) fn present_github_sync_conflicts")
+            .expect("after existing");
+        let existing_body = &watch[existing..existing + existing_end];
+        let fetch_at = existing_body.find("git::fetch_remote").expect("fetch");
+        let push_at = existing_body.find("execute_push(").expect("push");
+        assert!(fetch_at < push_at, "fetch stays before the push starts");
+        let execute = watch
+            .find("pub(crate) fn execute_push(")
+            .expect("execute_push");
+        let execute_end = watch[execute..]
+            .find("\npub(crate) fn load_history(")
+            .expect("after execute");
+        let execute_body = &watch[execute..execute + execute_end];
+        let begin_at = execute_body.find(".begin(").expect("begin");
+        let kind_at = execute_body.find("BusyKind::Pushing").expect("pushing");
+        assert!(execute_body.contains("repo_busy"));
+        assert!(begin_at < kind_at);
+    }
+
+    #[test]
+    fn confirm_push_is_gone() {
+        fn scan(
+            dir: &std::path::Path,
+            needle: &str,
+            prose_only: bool,
+        ) -> Option<std::path::PathBuf> {
+            for entry in std::fs::read_dir(dir).expect("src") {
+                let entry = entry.expect("entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Some(found) = scan(&path, needle, prose_only) {
+                        return Some(found);
+                    }
+                    continue;
+                }
+                let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+                if prose_only && ext != "rs" && ext != "md" {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                if text.contains(needle) {
+                    return Some(path);
+                }
+            }
+            None
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let phrase = concat!("Confirm", " Push");
+        let field = concat!("repo_confirm", "_path");
+        let armed = concat!("confirm", "_armed");
+        assert!(
+            scan(&root, phrase, true).is_none(),
+            "the confirm face remains under src"
+        );
+        for needle in [field, armed] {
+            assert!(
+                scan(&root, needle, false).is_none(),
+                "{needle} remains under src"
+            );
+        }
     }
 }

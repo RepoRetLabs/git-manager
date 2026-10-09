@@ -1716,8 +1716,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_tab_push(&reload)"));
     let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
     let tab_push_end = WINDOW[tab_push..]
-        .find("\nfn clear_push_confirm")
-        .expect("clear follows tab push");
+        .find("\n/// Ctrl+Shift+O")
+        .expect("catalog toggle follows tab push");
     let tab_push_body = &WINDOW[tab_push..tab_push + tab_push_end];
     assert!(
         tab_push_body.contains("dispatch_repo_panel"),
@@ -1725,7 +1725,7 @@ fn github_tab_stash_is_confirmed() {
     );
     assert!(
         !tab_push_body.contains("present_github_catalog"),
-        "a push confirms in place and does not open Repository Center"
+        "a push runs in place and does not open Repository Center"
     );
     assert!(tab_push_body.contains("repo_panel_view"));
     assert!(WINDOW.contains("min_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)"));

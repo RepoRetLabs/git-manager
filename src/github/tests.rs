@@ -1483,7 +1483,6 @@ fn t10c_catalog_opens_on_listed_worktree() {
         github_open_repo_designation(true, true),
         "Private · On device"
     );
-    assert_eq!(GITHUB_CATALOG_CONFIRM_PUSH, "Confirm Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH, "Create & Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH_TIP, "Create & Push to GitHub");
     assert!(github_clean_account_visible(true));
@@ -2719,7 +2718,6 @@ fn shared_primary_label(need: GithubSyncNeed, ahead: usize, behind: usize) -> St
         inflight: RepoInflight::Idle,
         archive: None,
         archive_offer: None,
-        confirm_armed: false,
         about_fetching: false,
     })
     .primary
@@ -2831,7 +2829,6 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
         inflight: RepoInflight::Idle,
         archive: Some(crate::pack::manifest::ArchiveFreshness::OutOfDate),
         archive_offer: Some("Update Archive"),
-        confirm_armed: false,
         about_fetching: false,
     };
     let out = repo_panel_view(&facts).primary;

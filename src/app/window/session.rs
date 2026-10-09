@@ -334,8 +334,6 @@ pub(crate) struct HistoryReload {
     pub(crate) github_reveal_catalog_after_warmup: Rc<Cell<bool>>,
     pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
-    /// Worktree whose primary is waiting on **Confirm Push**. Shared by both panels.
-    pub(crate) repo_confirm_path: Rc<RefCell<Option<PathBuf>>>,
     /// While a catalog refresh rebuilds rows, selection signals must not clear the preview.
     pub(crate) github_catalog_row_quiet: Rc<Cell<bool>>,
     /// Suggested name for the Repository Center create form. Consumed when the local row is painted.

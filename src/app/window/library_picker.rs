@@ -962,8 +962,7 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
     "GitHub repository".to_string()
 }
 
-/// GitHub tab **Push** (`win.push`, Ctrl+Shift+P).
-/// The click runs the shared panel action for the open repository, including **Confirm Push** on this page.
+/// GitHub tab **Push** (`win.push`, Ctrl+Shift+P). Runs the shared panel action for the open repository on one click.
 pub(crate) fn github_tab_push(reload: &HistoryReload) {
     let opened = reload.opened_repo.borrow().clone();
     let Some(path) = opened else {
@@ -1005,7 +1004,6 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         None
     };
     drop(stored);
-    let confirm = reload.repo_confirm_path.borrow().as_deref() == Some(path.as_path());
     let account_on = settings::github_account_enabled(reload.settings.as_ref());
     let facts = github::RepoPanelFacts {
         has_worktree: true,
@@ -1021,7 +1019,6 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         inflight: github::RepoInflight::Idle,
         archive,
         archive_offer,
-        confirm_armed: confirm,
         about_fetching: reload.github_about_inflight.get(),
     };
     let view = github::repo_panel_view(&facts);
@@ -1030,14 +1027,6 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         view.primary.action,
         Some(super::repo_panel::RepoPanelTarget::Path(path)),
     );
-}
-
-fn clear_push_confirm(reload: &HistoryReload) {
-    if reload.repo_confirm_path.borrow_mut().take().is_none() {
-        return;
-    }
-    let status = reload.changes.last.borrow();
-    super::files_changes::sync_github_publish_bar(reload, status.as_ref());
 }
 
 /// Ctrl+Shift+O. An open Repository Center closes instead of stacking another one.
@@ -1679,7 +1668,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_footer.borrow_mut().take();
             reload.github_archive_center.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
-            clear_push_confirm(&reload);
             reload.github_catalog_about_edit_key.borrow_mut().take();
             let gen = reload.github_catalog_update_gen.get().saturating_add(1);
             reload.github_catalog_update_gen.set(gen);
@@ -2913,7 +2901,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
-        clear_push_confirm(reload);
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
         paint_repo_icon_actions(&pane, false);
         pane.logo

@@ -25,6 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Push** on a repository card, **Enter**, and **Ctrl+Shift+P** now push right away. There is no **Confirm Push** step. A repository that needs a pull first still pulls first.
 - While a sync runs, the button names the step: **Pulling…**, then **Pushing…** with its count, such as **Pushing 3 / 10**.
 - The keyboard shortcuts window says that **Ctrl+O** also opens the selected repository in **Repository Center**.
 - Pull and push messages name the repository.

@@ -5,8 +5,8 @@
 
 use super::{
     AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
-    GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CONFIRM_PUSH,
-    GITHUB_CATALOG_CREATE_PUSH, GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE,
+    GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CREATE_PUSH,
+    GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE,
 };
 use crate::git::UNPUBLISHED_AHEAD_CAP;
 use crate::pack::manifest::ArchiveFreshness;
@@ -46,11 +46,10 @@ pub fn slot_face(view: &RepoPanelView, hold_primary_label: bool) -> SlotFace {
 pub enum RepoPanelAction {
     None,
     Pull,
-    /// First click arms confirm. The button then reads **Confirm Push**.
+    /// One click. Re-plans, then pulls first or pushes. There is no confirm face.
     Push,
     /// One click. Pull, then push. There is no confirm face.
     PullPush,
-    ConfirmPush,
     CreateAndPush,
     /// Cannot pull. Stage, then commit.
     StageDirty,
@@ -99,7 +98,6 @@ pub struct RepoPanelFacts {
     pub archive: Option<ArchiveFreshness>,
     /// Label from the one archive-offer helper. `None` when current or unknown.
     pub archive_offer: Option<&'static str>,
-    pub confirm_armed: bool,
     pub about_fetching: bool,
 }
 
@@ -427,13 +425,6 @@ fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
             RepoPanelAction::None,
         ),
     };
-    if facts.confirm_armed && button.action == RepoPanelAction::Push {
-        button.label = GITHUB_CATALOG_CONFIRM_PUSH.to_string();
-        button.tooltip = "Confirm the push to GitHub".to_string();
-        button.action = RepoPanelAction::ConfirmPush;
-        button.sensitive = true;
-        button.suggested = true;
-    }
     if facts.offer == RepositoryRemoteOffer::RefuseOtherOwner
         && button.action == RepoPanelAction::Push
     {
@@ -466,7 +457,6 @@ mod tests {
             inflight: RepoInflight::Idle,
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
         }
     }
@@ -511,11 +501,7 @@ mod tests {
         let mut push = linked_open();
         push.sync = Some(GithubSyncNeed::Push { ahead: 2 });
         push.ahead = 2;
-        closed_matches_open(push.clone());
-
-        let mut armed = push;
-        armed.confirm_armed = true;
-        closed_matches_open(armed);
+        closed_matches_open(push);
 
         let mut conflicts = linked_open();
         conflicts.sync = Some(GithubSyncNeed::Conflicts);
@@ -579,7 +565,6 @@ mod tests {
         both.sync = Some(GithubSyncNeed::Pull);
         both.behind = 3;
         both.ahead = 2;
-        both.confirm_armed = true;
         let view = repo_panel_view(&both);
         assert_eq!(view.primary.label, GITHUB_CATALOG_PULL_PUSH);
         assert_eq!(view.primary.action, RepoPanelAction::PullPush);
@@ -600,10 +585,9 @@ mod tests {
         let view = repo_panel_view(&push);
         assert_eq!(view.primary.label, "Push 2 Commits");
         assert_eq!(view.primary.action, RepoPanelAction::Push);
-        push.confirm_armed = true;
-        let armed = repo_panel_view(&push);
-        assert_eq!(armed.primary.label, "Confirm Push");
-        assert_eq!(armed.primary.action, RepoPanelAction::ConfirmPush);
+        let again = repo_panel_view(&push);
+        assert_eq!(again.primary.label, "Push 2 Commits");
+        assert_eq!(again.primary.action, RepoPanelAction::Push);
 
         let mut dirty = linked_open();
         dirty.sync = Some(GithubSyncNeed::PullDirty);
@@ -682,13 +666,12 @@ mod tests {
         assert!(!view.clone_repo.visible);
         assert!(!view.sign_in.visible);
 
-        let mut armed_closed = closed.clone();
-        armed_closed.sync = Some(GithubSyncNeed::Push { ahead: 2 });
-        armed_closed.ahead = 2;
-        armed_closed.confirm_armed = true;
-        let view = repo_panel_view(&armed_closed);
-        assert_eq!(view.primary.action, RepoPanelAction::ConfirmPush);
-        assert_eq!(view.primary.label, "Confirm Push");
+        let mut push_closed = closed.clone();
+        push_closed.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        push_closed.ahead = 2;
+        let view = repo_panel_view(&push_closed);
+        assert_eq!(view.primary.action, RepoPanelAction::Push);
+        assert_eq!(view.primary.label, "Push 2 Commits");
 
         let mut cloud = linked_open();
         cloud.has_worktree = false;
@@ -815,14 +798,13 @@ mod tests {
         assert_eq!(current.primary.action, RepoPanelAction::None);
         assert_eq!(current.archive, Some(ArchiveFreshness::Current));
 
-        let mut armed = linked_open();
-        armed.sync = Some(GithubSyncNeed::Push { ahead: 4 });
-        armed.ahead = 4;
-        armed.confirm_armed = true;
-        armed.archive = Some(ArchiveFreshness::Current);
-        let view = repo_panel_view(&armed);
-        assert_eq!(view.primary.label, "Confirm Push");
-        assert_eq!(view.primary.action, RepoPanelAction::ConfirmPush);
+        let mut push_current = linked_open();
+        push_current.sync = Some(GithubSyncNeed::Push { ahead: 4 });
+        push_current.ahead = 4;
+        push_current.archive = Some(ArchiveFreshness::Current);
+        let view = repo_panel_view(&push_current);
+        assert_eq!(view.primary.label, "Push 4 Commits");
+        assert_eq!(view.primary.action, RepoPanelAction::Push);
         assert!(view.primary.suggested && view.primary.sensitive);
 
         let mut update_beats_create = local.clone();
@@ -863,98 +845,91 @@ mod tests {
                         for offer in offers {
                             for sync in syncs {
                                 for inflight in inflight {
-                                    for confirm_armed in [false, true] {
-                                        let facts = RepoPanelFacts {
-                                            has_worktree,
-                                            is_open,
-                                            offer,
-                                            linked: has_worktree && !cloud_only,
-                                            cloud_only,
-                                            head_born: true,
-                                            sync,
-                                            ahead: 1,
-                                            behind: 1,
-                                            signed_in,
-                                            inflight,
-                                            archive: Some(ArchiveFreshness::Current),
-                                            archive_offer: None,
-                                            confirm_armed,
-                                            about_fetching: false,
-                                        };
-                                        let view = repo_panel_view(&facts);
-                                        let visible = [
-                                            view.primary.visible,
-                                            view.clone_repo.visible,
-                                            view.sign_in.visible,
-                                        ]
-                                        .into_iter()
-                                        .filter(|on| *on)
-                                        .count();
-                                        assert!(
-                                            visible <= 1,
-                                            "more than one action: {facts:?} {view:?}"
+                                    let facts = RepoPanelFacts {
+                                        has_worktree,
+                                        is_open,
+                                        offer,
+                                        linked: has_worktree && !cloud_only,
+                                        cloud_only,
+                                        head_born: true,
+                                        sync,
+                                        ahead: 1,
+                                        behind: 1,
+                                        signed_in,
+                                        inflight,
+                                        archive: Some(ArchiveFreshness::Current),
+                                        archive_offer: None,
+                                        about_fetching: false,
+                                    };
+                                    let view = repo_panel_view(&facts);
+                                    let visible = [
+                                        view.primary.visible,
+                                        view.clone_repo.visible,
+                                        view.sign_in.visible,
+                                    ]
+                                    .into_iter()
+                                    .filter(|on| *on)
+                                    .count();
+                                    assert!(
+                                        visible <= 1,
+                                        "more than one action: {facts:?} {view:?}"
+                                    );
+                                    let face = slot_face(&view, false);
+                                    if view.progress.is_some() {
+                                        assert_eq!(face, SlotFace::Progress);
+                                    }
+                                    if facts.cloud_only
+                                        && view.progress.is_none()
+                                        && !view.sign_in.visible
+                                    {
+                                        assert_eq!(face, SlotFace::Clone);
+                                    }
+                                    if !facts.cloud_only {
+                                        assert_ne!(face, SlotFace::Clone);
+                                        assert!(!view.clone_repo.visible);
+                                    }
+                                    let create_closed = facts.has_worktree
+                                        && !facts.is_open
+                                        && !facts.cloud_only
+                                        && facts.signed_in
+                                        && facts.head_born
+                                        && facts.offer == RepositoryRemoteOffer::CreateAndPush
+                                        && matches!(
+                                            facts.inflight,
+                                            RepoInflight::Idle | RepoInflight::Checking
                                         );
-                                        let face = slot_face(&view, false);
-                                        if view.progress.is_some() {
-                                            assert_eq!(face, SlotFace::Progress);
-                                        }
-                                        if facts.cloud_only
-                                            && view.progress.is_none()
-                                            && !view.sign_in.visible
-                                        {
-                                            assert_eq!(face, SlotFace::Clone);
-                                        }
-                                        if !facts.cloud_only {
-                                            assert_ne!(face, SlotFace::Clone);
-                                            assert!(!view.clone_repo.visible);
-                                        }
-                                        let create_closed = facts.has_worktree
-                                            && !facts.is_open
-                                            && !facts.cloud_only
-                                            && facts.signed_in
-                                            && facts.head_born
-                                            && facts.offer == RepositoryRemoteOffer::CreateAndPush
-                                            && matches!(
-                                                facts.inflight,
-                                                RepoInflight::Idle | RepoInflight::Checking
-                                            );
-                                        if facts.has_worktree && !facts.cloud_only {
-                                            assert_ne!(
+                                    if facts.has_worktree && !facts.cloud_only {
+                                        assert_ne!(
+                                            face,
+                                            SlotFace::Empty,
+                                            "a worktree is never an empty slot: {facts:?}"
+                                        );
+                                    }
+                                    if facts.has_worktree && !facts.is_open && !facts.cloud_only {
+                                        assert!(
+                                            matches!(
                                                 face,
-                                                SlotFace::Empty,
-                                                "a worktree is never an empty slot: {facts:?}"
-                                            );
-                                        }
-                                        if facts.has_worktree && !facts.is_open && !facts.cloud_only
-                                        {
-                                            assert!(
-                                                matches!(
-                                                    face,
-                                                    SlotFace::SignIn
-                                                        | SlotFace::Primary
-                                                        | SlotFace::Progress
-                                                ),
-                                                "closed worktree face: {facts:?} {face:?}"
-                                            );
-                                        }
-                                        if facts.has_worktree
-                                            && !facts.signed_in
-                                            && view.progress.is_none()
-                                        {
-                                            assert_eq!(face, SlotFace::SignIn);
-                                        }
-                                        if create_closed {
-                                            assert!(view.primary.visible);
-                                            assert!(view.primary.suggested);
-                                            assert_eq!(
-                                                view.primary.action,
-                                                RepoPanelAction::CreateAndPush
-                                            );
-                                            assert_eq!(
-                                                view.primary.tooltip,
-                                                OPEN_THEN_CREATE_TOOLTIP
-                                            );
-                                        }
+                                                SlotFace::SignIn
+                                                    | SlotFace::Primary
+                                                    | SlotFace::Progress
+                                            ),
+                                            "closed worktree face: {facts:?} {face:?}"
+                                        );
+                                    }
+                                    if facts.has_worktree
+                                        && !facts.signed_in
+                                        && view.progress.is_none()
+                                    {
+                                        assert_eq!(face, SlotFace::SignIn);
+                                    }
+                                    if create_closed {
+                                        assert!(view.primary.visible);
+                                        assert!(view.primary.suggested);
+                                        assert_eq!(
+                                            view.primary.action,
+                                            RepoPanelAction::CreateAndPush
+                                        );
+                                        assert_eq!(view.primary.tooltip, OPEN_THEN_CREATE_TOOLTIP);
                                     }
                                 }
                             }

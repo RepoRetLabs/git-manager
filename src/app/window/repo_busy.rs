@@ -360,7 +360,6 @@ mod tests {
             inflight,
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
         }
     }

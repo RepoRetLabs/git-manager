@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adw::prelude::AdwDialogExt;
 use gtk::glib;
 use gtk::prelude::*;
 
@@ -50,7 +49,6 @@ pub(crate) struct CenterPaintCache {
     pub checking: bool,
     pub archive: Option<ArchiveFreshness>,
     pub archive_offer: Option<&'static str>,
-    pub confirm_armed: bool,
     pub about_fetching: bool,
     /// Head of the open worktree, already in memory. `None` for every other row.
     pub head: Option<RepoHeadFacts>,
@@ -184,7 +182,6 @@ pub(crate) fn center_repo_facts(cache: &CenterPaintCache) -> RepoPanelFacts {
         inflight,
         archive: cache.archive,
         archive_offer,
-        confirm_armed: cache.confirm_armed,
         about_fetching: cache.about_fetching,
     }
 }
@@ -272,11 +269,7 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    let mut cache = center_cache(reload, &pane);
-    if stale_confirm(reload, &cache) {
-        clear_center_confirm(reload);
-        cache = center_cache(reload, &pane);
-    }
+    let cache = center_cache(reload, &pane);
     let facts = center_repo_facts(&cache);
     let target = center_target(&cache);
     let view = github::repo_panel_view(&facts);
@@ -349,30 +342,6 @@ fn path_needing_check(cache: &CenterPaintCache) -> Option<&Path> {
     }
 }
 
-fn stale_confirm(reload: &HistoryReload, cache: &CenterPaintCache) -> bool {
-    let armed = reload.repo_confirm_path.borrow().clone();
-    let Some(armed) = armed else {
-        return false;
-    };
-    match &cache.kind {
-        CenterRowKind::OpenLinked { path }
-        | CenterRowKind::ClonedNotOpen { path }
-        | CenterRowKind::LocalOpen { path, .. }
-        | CenterRowKind::LocalNotOpen { path } => {
-            !super::library_picker::catalog_same_path(&armed, path)
-        }
-        CenterRowKind::Empty | CenterRowKind::Cloud { .. } => true,
-    }
-}
-
-fn clear_center_confirm(reload: &HistoryReload) {
-    if reload.repo_confirm_path.borrow_mut().take().is_none() {
-        return;
-    }
-    let status = reload.changes.last.borrow();
-    super::files_changes::sync_github_publish_bar(reload, status.as_ref());
-}
-
 fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaintCache {
     let login = crate::settings::load_github_login(reload.settings.as_ref());
     let account_on = crate::settings::github_account_enabled(reload.settings.as_ref());
@@ -426,7 +395,6 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
         checking: false,
         archive: None,
         archive_offer: None,
-        confirm_armed: false,
         about_fetching,
         head: None,
         sync: None,
@@ -441,7 +409,6 @@ fn empty_cache(signed_in: bool) -> CenterPaintCache {
         checking: false,
         archive: None,
         archive_offer: None,
-        confirm_armed: false,
         about_fetching: false,
         head: None,
         sync: None,
@@ -581,7 +548,6 @@ fn local_cache(
         checking: check_possible && needs_sync && (inflight_here || !checked),
         archive,
         archive_offer,
-        confirm_armed: confirm_for(reload, path),
         about_fetching: false,
         head,
         sync: snap,
@@ -622,7 +588,6 @@ fn worktree_cache(
         checking: check_possible && (inflight_here || snap.is_none()),
         archive,
         archive_offer,
-        confirm_armed: confirm_for(reload, path),
         about_fetching: about_fetching(reload, slug),
         head: open_head(reload, path, opened),
         sync: snap,
@@ -642,14 +607,6 @@ fn open_head(
     }
     let status = reload.changes.last.borrow();
     status.as_ref().map(RepoHeadFacts::from_status)
-}
-
-fn confirm_for(reload: &HistoryReload, path: &Path) -> bool {
-    reload
-        .repo_confirm_path
-        .borrow()
-        .as_deref()
-        .is_some_and(|armed| super::library_picker::catalog_same_path(armed, path))
 }
 
 fn archive_for(
@@ -681,19 +638,6 @@ fn transfer_inflight(reload: &HistoryReload, path: Option<&Path>) -> RepoInfligh
     super::repo_busy::panel_inflight(kind, false)
 }
 
-/// Focus the confirm button after Push arms it.
-pub(crate) fn focus_center_primary(reload: &HistoryReload) {
-    let pane = reload.github_catalog_pane.borrow().clone();
-    let dialog = reload.github_catalog_dialog.borrow().clone();
-    let Some(pane) = pane else {
-        return;
-    };
-    if let Some(dialog) = dialog {
-        dialog.set_default_widget(Some(&pane.panel.primary));
-    }
-    pane.panel.primary.grab_focus();
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -713,7 +657,6 @@ mod tests {
             checking: false,
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
             head: None,
             sync: None,
@@ -974,7 +917,6 @@ mod tests {
             inflight: RepoInflight::Idle,
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
-            confirm_armed: false,
             about_fetching: false,
         }
     }
@@ -987,10 +929,6 @@ mod tests {
         push.sync = Some(GithubSyncNeed::Push { ahead: 3 });
         push.ahead = 3;
         paint_both(&push);
-
-        let mut armed = push.clone();
-        armed.confirm_armed = true;
-        paint_both(&armed);
 
         let mut pull = linked();
         pull.sync = Some(GithubSyncNeed::Pull);
@@ -1016,7 +954,7 @@ mod tests {
         pushing.inflight = RepoInflight::Pushing;
         paint_both(&pushing);
 
-        let (rm, center) = paint_pair(&armed);
+        let (rm, center) = paint_pair(&push);
         assert_eq!(rm, center);
         assert_eq!(rm.footer.label, center.footer.label);
     }
@@ -1067,18 +1005,17 @@ mod tests {
         panel.clone_repo.emit_clicked();
 
         let clone_path = PathBuf::from("/projects/other-clone");
-        let mut armed = cache_base();
-        armed.kind = CenterRowKind::ClonedNotOpen {
+        let mut push = cache_base();
+        push.kind = CenterRowKind::ClonedNotOpen {
             path: clone_path.clone(),
         };
-        armed.confirm_armed = true;
-        armed.sync = Some(snap_push());
-        let armed_view = github::repo_panel_view(&center_repo_facts(&armed));
-        assert_eq!(armed_view.primary.action, RepoPanelAction::ConfirmPush);
+        push.sync = Some(snap_push());
+        let push_view = github::repo_panel_view(&center_repo_facts(&push));
+        assert_eq!(push_view.primary.action, RepoPanelAction::Push);
         repo_panel::paint_repo_panel(
             &panel,
-            &armed_view,
-            center_target(&armed).as_ref(),
+            &push_view,
+            center_target(&push).as_ref(),
             &pencil,
             &spin,
             false,
@@ -1095,7 +1032,7 @@ mod tests {
                 ),
                 (RepoPanelAction::Clone, Some(RepoPanelTarget::Slug(slug))),
                 (
-                    RepoPanelAction::ConfirmPush,
+                    RepoPanelAction::Push,
                     Some(RepoPanelTarget::Path(clone_path))
                 ),
             ]

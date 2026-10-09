@@ -6,8 +6,8 @@
 //! (a saved token that cannot be renewed `github_saved_session_is_unrecoverable`,
 //! or a presented token GitHub still rejects after one refresh;
 //! `github_git_error_is_bad_credentials` does not treat `4010` as `401`; a
-//! dropped connection is `github_git_error_is_connection_lost`; Confirm Push is
-//! `GITHUB_CATALOG_CONFIRM_PUSH`; idle copy is All commits Pushed; choice labels
+//! dropped connection is `github_git_error_is_connection_lost`; idle copy is
+//! All commits Pushed; choice labels
 //! are Local `CONFLICT_USE_LOCAL` and Pull `CONFLICT_USE_PULL`; Use Both shows
 //! `both_order_icon` (`CONFLICT_ORDER_NEWEST_ICON` / `CONFLICT_ORDER_OLDEST_ICON`)
 //! beside Newest `CONFLICT_BOTH_NEWEST` and Oldest `CONFLICT_BOTH_OLDEST`); Fix
@@ -560,8 +560,6 @@ pub const GITHUB_CATALOG_ARCHIVES_FOOTER: &str = "Archived Repositories";
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
-/// Repository Management arms this label on the catalog **Pull / Push** button.
-pub const GITHUB_CATALOG_CONFIRM_PUSH: &str = "Confirm Push";
 /// One click when the repository is behind and still has commits to push.
 pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull & Push";
 /// Tooltip copy for Create & Push. The card slot owns the action; rows do not.
