@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.354.0"
+version: "1.355.0"
 status: current
 audience:
   - ai-agents
@@ -65,11 +65,11 @@ None.
 | P18 | Pull & Push in one step, named progress steps, Ctrl+O overlay | `done` | `ea5040a` | One click pulls, then pushes. The button names each step. Ctrl+O names both uses |
 | P19a | Push on one click, no Confirm Push | `done` | `49fb92c` | One click pushes. A repository that needs a pull first still pulls first |
 | P19b | Commit status on Repository Center rows | `done` | `cbcaa43` | Work state beside the open button. Uncloned rows keep the space |
-| P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `—` | Both links stay in the footer slot. A missing link is dimmed |
+| P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `0ad6a9a` | Both links stay in the footer slot. A missing link is dimmed |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `—`.
+- 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
 - 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
 - 2026-10-08 **P18.** Pull & Push in one step, named progress steps, Ctrl+O overlay. Status `done`. Commit `ea5040a`.
