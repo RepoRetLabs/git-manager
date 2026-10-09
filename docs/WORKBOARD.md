@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.370.0"
+version: "1.371.0"
 status: current
 audience:
   - ai-agents
@@ -73,11 +73,11 @@ None.
 | P21b | Archive icon owns archive options; auto-update off by default | `done` | `e3f747c` | The icon opens its own menu. Automatic updates stay off until turned on |
 | P21c | Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed | `done` | `bb33ab2` | Enter opens or clones the highlighted row. The footer opens Archived Repositories |
 | P21d | Clone and Open from Repository Center | `done` | `a0b9d83` | The card button clones, then opens that row. The row icon only clones |
-| P22 | Center focus, Enter, Open to Commit, Create & Push, centred kind | `done` | `—` | First open keeps list focus. Create & Push stays in Repository Center |
+| P22 | Center focus, Enter, Open to Commit, Create & Push, centred kind | `done` | `2807909` | First open keeps list focus. Create & Push stays in Repository Center |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-09 **P22.** Center focus, Enter, Open to Commit, Create & Push, and the centred kind row. Status `done`. Commit `—`.
+- 2026-10-09 **P22.** Center focus, Enter, Open to Commit, Create & Push, and the centred kind row. Status `done`. Commit `2807909`.
 - 2026-10-09 **P21d.** Clone and Open from Repository Center. Status `done`. Commit `a0b9d83`.
 - 2026-10-09 **P21c.** Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed. Status `done`. Commit `bb33ab2`.
 - 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `e3f747c`.
