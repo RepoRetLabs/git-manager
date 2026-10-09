@@ -403,9 +403,6 @@ pub(crate) struct HistoryReload {
     pub(crate) archives_action: gio::SimpleAction,
     pub(crate) archive_action: gio::SimpleAction,
     pub(crate) archive_close_action: gio::SimpleAction,
-    /// Primary-menu Archive section. Labels follow freshness.
-    pub(crate) archive_section: gio::Menu,
-    pub(crate) archive_badge: gtk::Label,
     pub(crate) archive_state: Rc<Cell<crate::pack::manifest::ArchiveFreshness>>,
     pub(crate) archive_freshness_gen: Rc<Cell<u64>>,
     pub(crate) archive_freshness_inflight: Rc<Cell<bool>>,
@@ -484,11 +481,8 @@ pub(crate) struct GithubCatalogPane {
     /// Last resolved freshness for one catalog worktree. Offers read this.
     pub(crate) stored_freshness:
         Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
-    pub(crate) menu_badge: gtk::Label,
-    pub(crate) archive_row: gtk::Button,
-    pub(crate) archive_label: gtk::Label,
-    pub(crate) close_row: gtk::Button,
-    pub(crate) close_label: gtk::Label,
+    /// Archive section of this card's ⋯ menu.
+    pub(crate) archive_menu: super::card_archive_menu::CardArchiveMenu,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
@@ -511,18 +505,14 @@ pub(crate) struct GitHubHomePane {
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_logo_button: gtk::Button,
     /// **Change icon** and **Icon info**.
-    #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_icon_menu: gtk::MenuButton,
     /// Archive icon of the open worktree, on the kind row.
     pub(crate) account_freshness: super::archive_freshness::ArchiveStateButton,
     /// Last resolved freshness for the open worktree. Offers read this.
     pub(crate) stored_freshness:
         Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
-    pub(crate) account_menu_badge: gtk::Label,
-    pub(crate) account_archive_row: gtk::Button,
-    pub(crate) account_archive_label: gtk::Label,
-    pub(crate) account_close_row: gtk::Button,
-    pub(crate) account_close_label: gtk::Label,
+    /// Archive section of this card's ⋯ menu.
+    pub(crate) account_archive_menu: super::card_archive_menu::CardArchiveMenu,
     pub(crate) panel: super::repo_panel::RepoPanelChrome,
     pub(crate) about_spin: gtk::Spinner,
     pub(crate) publish_push: gtk::Button,

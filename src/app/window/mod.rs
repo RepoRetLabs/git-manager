@@ -4,6 +4,7 @@ mod actions;
 mod archive_auto;
 mod archive_center;
 mod archive_freshness;
+mod card_archive_menu;
 mod center_open;
 mod center_panel;
 mod changes_menu;
@@ -62,6 +63,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("actions.rs"),
     include_str!("archive_center.rs"),
     include_str!("archive_freshness.rs"),
+    include_str!("card_archive_menu.rs"),
     include_str!("archive_auto.rs"),
     include_str!("publish_dialog.rs"),
 );
@@ -109,6 +111,15 @@ use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
+
+/// Primary-menu archive section. Archived Repositories and Export Repository only.
+#[must_use]
+pub(crate) fn main_menu_archive_section() -> gio::Menu {
+    let section = gio::Menu::new();
+    section.append(Some("_Archived Repositories…"), Some("win.archives"));
+    section.append(Some("_Export Repository…"), Some("win.export-repository"));
+    section
+}
 
 /// Show the application window (reuse the active window when one exists).
 pub fn present(app: &adw::Application, files: &[gio::File]) {
@@ -507,13 +518,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     fill_account_menu(&account_menu, settings.as_ref());
     menu.append_section(None, &account_menu);
 
-    let archive_section = gio::Menu::new();
-    archive_freshness::refill_archive_section(
-        &archive_section,
-        crate::pack::manifest::ArchiveFreshness::NotArchived,
-    );
+    let archive_section = main_menu_archive_section();
     menu.append_section(None, &archive_section);
-    let archive_badge = archive_freshness::menu_badge();
 
     let window_section = gio::Menu::new();
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
@@ -543,7 +549,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     if let Some(popover) = menu_button.popover() {
         if let Ok(popover) = popover.downcast::<gtk::PopoverMenu>() {
             popover.add_child(&theme::selector(), "theme");
-            popover.add_child(&archive_badge, "archive-freshness");
         }
     }
     let restore = gtk::Button::builder()
@@ -870,8 +875,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archives_action: archives_action.clone(),
         archive_action: archive_action.clone(),
         archive_close_action: archive_close_action.clone(),
-        archive_section: archive_section.clone(),
-        archive_badge: archive_badge.clone(),
         archive_state: archive_freshness::archive_state_cell(),
         archive_freshness_gen: Rc::new(Cell::new(0)),
         archive_freshness_inflight: Rc::new(Cell::new(false)),
@@ -904,15 +907,26 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         ),
     );
+    let account_overflow = RepoIconMenu {
+        menu: reload.github_home.account_icon_menu.clone(),
+        archive: reload.github_home.account_archive_menu.clone(),
+    };
     archive_freshness::connect_archive_state_button(
         &reload.github_home.account_freshness,
-        clone!(
-            #[strong]
-            reload,
-            move |action, path| {
-                archive_freshness::activate_archive_state(&reload, action, path);
+        move |action, _path| {
+            if action != archive_freshness::ArchiveIconAction::Options {
+                return;
             }
-        ),
+            let account_overflow = account_overflow.clone();
+            glib::idle_add_local_once(move || {
+                card_archive_menu::popup_archive_section(&account_overflow);
+            });
+        },
+    );
+    card_archive_menu::connect_open_archive(
+        &reload.github_home.account_archive_menu,
+        reload.github_home.account_freshness.worktree.clone(),
+        &reload,
     );
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);

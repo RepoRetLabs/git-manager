@@ -23,6 +23,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The archive icon on a repository card now opens the card's menu at its archive options: the archive status, **Archive** or **Update Archive**, **Archive & Close**, and **Open Archive**.
+- The main menu keeps only **Archived Repositories** and **Export Repository** for archives. Archive status and the other archive actions are in each repository's menu.
+- Archive icons and buttons now say what a click does, for example "Archive status: outdated. Click for archive options".
 - The repository card has one action button that always sits in the same place. While a pull or push runs, its progress shows in that place, so nothing on the card moves.
 - **Repository Center** has a wider list, and the card's **About** box is taller. The card still fits without scrolling.
 - **Clone & Archive** now sits in the menu next to **Clone**. A finished clone stays in **Repository Center** and shows as on this device instead of opening.

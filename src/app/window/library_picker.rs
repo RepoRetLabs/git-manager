@@ -212,13 +212,13 @@ fn repo_icon_menu_row(
     action: &str,
     icon_name: &str,
 ) -> gtk::Button {
-    repo_icon_menu_labeled(popover, label, action, icon_name).0
+    repo_icon_menu_labeled(popover, label, Some(action), icon_name).0
 }
 
-fn repo_icon_menu_labeled(
+pub(crate) fn repo_icon_menu_labeled(
     popover: &gtk::Popover,
     label: &str,
-    action: &str,
+    action: Option<&str>,
     icon_name: &str,
 ) -> (gtk::Button, gtk::Label) {
     let icon = gtk::Image::from_icon_name(icon_name);
@@ -233,11 +233,13 @@ fn repo_icon_menu_labeled(
     row.append(&text);
     let button = gtk::Button::builder()
         .child(&row)
-        .action_name(action)
         .has_frame(false)
         .hexpand(true)
         .css_classes(["flat"])
         .build();
+    if let Some(action) = action {
+        button.set_action_name(Some(action));
+    }
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     let popover = popover.clone();
     button.connect_clicked(move |_| {
@@ -246,15 +248,11 @@ fn repo_icon_menu_labeled(
     (button, text)
 }
 
-/// **⋯** rows. Archive labels and the badge are updated when freshness changes.
+/// **⋯** rows. The archive section is painted with the kind-row icon.
 #[derive(Clone)]
 pub(crate) struct RepoIconMenu {
     pub menu: gtk::MenuButton,
-    pub badge: gtk::Label,
-    pub archive: gtk::Button,
-    pub archive_label: gtk::Label,
-    pub close: gtk::Button,
-    pub close_label: gtk::Label,
+    pub archive: super::card_archive_menu::CardArchiveMenu,
 }
 
 pub(crate) fn repo_icon_overflow() -> RepoIconMenu {
@@ -283,45 +281,30 @@ pub(crate) fn repo_icon_overflow() -> RepoIconMenu {
         "help-about-symbolic",
     ));
     rows.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let badge = super::archive_freshness::row_badge();
-    rows.append(&badge);
-    let (archive, archive_label) = repo_icon_menu_labeled(
-        &popover,
-        "Archive",
-        "win.archive",
-        "package-x-generic-symbolic",
-    );
-    rows.append(&archive);
-    let (close, close_label) = repo_icon_menu_labeled(
-        &popover,
-        "Archive & Close",
-        "win.archive-close",
-        archive_close_icon_name(archive_close_icon_ready()),
-    );
-    rows.append(&close);
-    rows.append(&repo_icon_menu_row(
+    let archive = super::card_archive_menu::build_card_archive_section(&popover, &rows);
+    let export = repo_icon_menu_row(
         &popover,
         "Export…",
         "win.export-repository",
         "document-send-symbolic",
-    ));
+    );
+    export.set_tooltip_text(Some("Choose where to save a zip of this repository"));
+    rows.append(&export);
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .popover(&popover)
         .has_frame(false)
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Center)
-        .tooltip_text("Repository icon")
+        .tooltip_text("Icon, archive, and export options")
         .css_classes(["flat", "repo-icon-overflow"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label("Repository icon")]);
+    button.update_property(&[gtk::accessible::Property::Label(
+        "Icon, archive, and export options",
+    )]);
     RepoIconMenu {
         menu: button,
-        badge,
         archive,
-        archive_label,
-        close,
-        close_label,
     }
 }
 
@@ -338,7 +321,7 @@ pub(crate) fn archive_close_icon_name(has_custom: bool) -> &'static str {
     }
 }
 
-fn archive_close_icon_ready() -> bool {
+pub(crate) fn archive_close_icon_ready() -> bool {
     gtk::gdk::Display::default()
         .is_some_and(|display| gtk::IconTheme::for_display(&display).has_icon(ARCHIVE_CLOSE_ICON))
 }
@@ -1909,15 +1892,20 @@ fn build_github_catalog_preview(
     card.logo_button.set_tooltip_text(None);
     let page = preview.page;
     let freshness = card.archive.clone();
-    super::archive_freshness::connect_archive_state_button(
-        &freshness,
-        clone!(
-            #[strong]
-            reload,
-            move |action, path| {
-                super::archive_freshness::activate_archive_state(&reload, action, path);
-            }
-        ),
+    let overflow = card.overflow.clone();
+    super::archive_freshness::connect_archive_state_button(&freshness, move |action, _path| {
+        if action != super::archive_freshness::ArchiveIconAction::Options {
+            return;
+        }
+        let overflow = overflow.clone();
+        glib::idle_add_local_once(move || {
+            super::card_archive_menu::popup_archive_section(&overflow);
+        });
+    });
+    super::card_archive_menu::connect_open_archive(
+        &card.overflow.archive,
+        freshness.worktree.clone(),
+        reload,
     );
     let pane = GithubCatalogPane {
         title: card.title,
@@ -1945,11 +1933,7 @@ fn build_github_catalog_preview(
         fix_sign_in,
         freshness,
         stored_freshness: Rc::new(RefCell::new(None)),
-        menu_badge: card.overflow.badge,
-        archive_row: card.overflow.archive,
-        archive_label: card.overflow.archive_label,
-        close_row: card.overflow.close,
-        close_label: card.overflow.close_label,
+        archive_menu: card.overflow.archive,
     };
     (page, pane)
 }

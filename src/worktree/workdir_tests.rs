@@ -1738,10 +1738,16 @@ fn primary_menu_open_repository_toggles_list() {
         "menu order is theme, Open Repository, Repository Center, Archive, window"
     );
     assert!(WINDOW.contains("\"_Archived Repositories…\""));
-    assert!(WINDOW.contains("\"_Archive\""));
-    assert!(WINDOW.contains("\"Archive & _Close\""));
     assert!(WINDOW.contains("\"_Export Repository…\""));
+    assert!(!WINDOW.contains("\"_Archive\""));
+    assert!(!WINDOW.contains("\"Archive & _Close\""));
+    assert!(!WINDOW.contains("\"Close _Repository\""));
+    assert!(!WINDOW.contains("archive-freshness"));
+    assert!(!WINDOW.contains("refill_archive_section"));
     assert!(!WINDOW.contains("Archive and _Close"));
+    use gtk::prelude::MenuModelExt;
+    let section = crate::window::main_menu_archive_section();
+    assert_eq!(section.n_items(), 2);
     assert!(WINDOW.contains("\"win.github-catalog\""));
     assert!(WINDOW.contains("\"<Control>o\""));
     const MAIN_ACCEL: &str = include_str!("../main.rs");

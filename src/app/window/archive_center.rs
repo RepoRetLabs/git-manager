@@ -128,9 +128,14 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     preview.set_vexpand(true);
     preview.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     preview.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
-    let restore = archive_action_button("Restore", true);
-    let export_zip = archive_action_button("Export…", false);
-    let show_files = archive_action_button("Show in Files", false);
+    let restore = archive_action_button(
+        "Restore",
+        "Unpack this archive into the projects folder",
+        true,
+    );
+    let export_zip = archive_action_button("Export…", "Save a copy of this zip", false);
+    let show_files =
+        archive_action_button("Show in Files", "Show this zip in your file manager", false);
     let delete_zip = archive_delete_button();
     let actions = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -196,9 +201,10 @@ pub(crate) fn archive_footer_row(count: usize) -> adw::ActionRow {
     row
 }
 
-fn archive_action_button(label: &str, suggested: bool) -> gtk::Button {
+fn archive_action_button(label: &str, tooltip: &str, suggested: bool) -> gtk::Button {
     let button = gtk::Button::builder()
         .label(label)
+        .tooltip_text(tooltip)
         .halign(gtk::Align::Fill)
         .hexpand(true)
         .css_classes(["file-versions-text"])
@@ -261,10 +267,12 @@ fn archive_overflow_menu(delete: &gtk::Button) -> gtk::MenuButton {
         .has_frame(false)
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Center)
-        .tooltip_text("Archive actions")
+        .tooltip_text("More archive actions, such as Delete Archive")
         .css_classes(["flat", "repo-icon-overflow"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label("Archive actions")]);
+    button.update_property(&[gtk::accessible::Property::Label(
+        "More archive actions, such as Delete Archive",
+    )]);
     button
 }
 

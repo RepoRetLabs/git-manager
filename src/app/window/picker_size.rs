@@ -1687,23 +1687,39 @@ fn library_worktree_row_uses_application_icon() {
     let change = menu_body.find("\"Change icon\"").expect("change");
     let prompt = menu_body.find("\"Icon AI Prompt\"").expect("prompt");
     let info = menu_body.find("\"Icon Info\"").expect("info");
-    let archive = menu_body.find("\"Archive\"").expect("archive");
-    let archive_close = menu_body
-        .find("\"Archive & Close\"")
-        .expect("archive close");
+    let separator = menu_body.find("Separator::new").expect("separator");
+    let section = menu_body
+        .find("build_card_archive_section")
+        .expect("archive section");
     let export = menu_body.find("\"Export…\"").expect("export");
     assert!(
         change < prompt
             && prompt < info
-            && info < archive
-            && archive < archive_close
-            && archive_close < export
+            && info < separator
+            && separator < section
+            && section < export
     );
-    assert!(menu_body.contains("package-x-generic-symbolic"));
-    assert!(menu_body.contains("io.github.gitmanager.archive-close-symbolic"));
     assert!(menu_body.contains("document-send-symbolic"));
     assert!(menu_body.contains("Separator::new"));
     assert!(!menu_body.contains("user-trash"));
+    let section_src = include_str!("card_archive_menu.rs");
+    let build = section_src
+        .find("fn build_card_archive_section")
+        .expect("build");
+    let build_body = &section_src[build..];
+    let status = build_body
+        .find("\"Archive status: not archived\"")
+        .expect("status");
+    let archive = build_body.find("\"Archive\"").expect("archive");
+    let archive_close = build_body
+        .find("\"Archive & Close\"")
+        .expect("archive close");
+    let open = build_body.find("\"Open Archive\"").expect("open");
+    assert!(status < archive && archive < archive_close && archive_close < open);
+    assert!(build_body.contains("package-x-generic-symbolic"));
+    assert!(build_body.contains("archive_close_icon_name"));
+    assert!(build_body.contains("folder-open-symbolic"));
+    assert!(WINDOW.contains("io.github.gitmanager.archive-close-symbolic"));
     assert!(WINDOW.contains("fn present_repo_icon_prompt"));
     assert!(WINDOW.contains("clipboard().set_text"));
     assert!(WINDOW.contains("fn schedule_repo_icon_readme"));
