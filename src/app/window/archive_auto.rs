@@ -1,8 +1,9 @@
 //! Background archive updates for a repository that already has a zip.
 //!
-//! A successful push waits 10 seconds. A quiet open repository waits 2 minutes
-//! and runs only when the archive is out of date. The Preferences switch stops
-//! both. Quit writes nothing. Close still updates a stale zip.
+//! A successful commit or push waits 10 seconds on one per-path deadline, so
+//! the two together write once. A quiet open repository waits 2 minutes and
+//! runs only when the archive is out of date. Each repository can override
+//! the Preferences default. Quit writes nothing. Close still updates a stale zip.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,17 +11,36 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use gtk::glib;
+use gtk::glib::clone;
 
 use super::session::HistoryReload;
-use crate::library::archive_write::{self, AutoArchiveKind};
+use crate::library::archive_pref;
+use crate::library::archive_write::{self, AutoArchiveKind, AutoOutcome};
 use crate::settings;
 
-pub(crate) fn schedule_push_archive(reload: &HistoryReload, repo: &Path) {
+/// Queue one rewrite 10 seconds after a commit or a push of `repo`.
+///
+/// Returns without queueing when that repository's effective setting is off.
+/// A commit and a push share `archive_push_due`, so the later one replaces
+/// the deadline.
+pub(crate) fn schedule_archive_after(reload: &HistoryReload, repo: &Path, kind: AutoArchiveKind) {
     if reload.archive_quit.load(Ordering::SeqCst) || archive_write::quit_schedules_archive() {
         return;
     }
+    if !matches!(kind, AutoArchiveKind::Commit | AutoArchiveKind::Push) {
+        return;
+    }
+    let default_on = settings::archive_auto_default_on(reload.settings.as_ref());
+    let enabled =
+        archive_pref::auto_update_effective(archive_pref::load_auto_update(repo), default_on);
+    if !enabled {
+        return;
+    }
     let now = Instant::now();
-    archive_write::note_push_archive(&mut reload.archive_push_due.borrow_mut(), repo, now);
+    {
+        let mut pending = reload.archive_push_due.borrow_mut();
+        archive_write::note_push_archive(&mut pending, repo, now);
+    }
     arm_push_timer(reload);
     note_archive_activity(reload);
 }
@@ -57,11 +77,19 @@ pub(crate) fn note_archive_activity(reload: &HistoryReload) {
     *reload.archive_idle_timer.borrow_mut() = Some(id);
 }
 
-/// The Preferences switch turned on. Drop queued updates. Do not latch quit.
-pub(crate) fn clear_automatic_archive_timers(reload: &HistoryReload) {
-    let stopped = settings::stop_automatic_archive_updates(reload.settings.as_ref());
-    if !archive_write::clear_pending_if_stopped(stopped, &mut reload.archive_push_due.borrow_mut())
-    {
+/// Keep queued paths whose effective setting is still on.
+///
+/// Timers stay while any path remains. An empty map drops both timers.
+/// Does not latch quit. `default_on` is the Preferences value already read.
+pub(crate) fn clear_automatic_archive_timers(reload: &HistoryReload, default_on: bool) {
+    let empty = {
+        let mut pending = reload.archive_push_due.borrow_mut();
+        archive_write::retain_enabled(&mut pending, |path| {
+            archive_pref::auto_update_effective(archive_pref::load_auto_update(path), default_on)
+        });
+        pending.is_empty()
+    };
+    if !empty {
         return;
     }
     reload.archive_push_held.set(false);
@@ -90,9 +118,9 @@ pub(crate) fn note_archive_hold_cleared(reload: &HistoryReload) {
 }
 
 pub(crate) fn cancel_auto_archive(reload: &HistoryReload) {
-    let stopped = settings::stop_automatic_archive_updates(reload.settings.as_ref());
+    let default_on = settings::archive_auto_default_on(reload.settings.as_ref());
     if archive_write::auto_archive_runs(
-        stopped,
+        !default_on,
         AutoArchiveKind::Quit,
         true,
         crate::pack::manifest::ArchiveFreshness::OutOfDate,
@@ -179,8 +207,10 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
     if reload.archive_quit.load(Ordering::SeqCst) || archive_write::quit_schedules_archive() {
         return;
     }
-    let stopped = settings::stop_automatic_archive_updates(reload.settings.as_ref());
-    if !archive_write::automatic_archive_updates_allowed(stopped) {
+    let default_on = settings::archive_auto_default_on(reload.settings.as_ref());
+    let enabled =
+        archive_pref::auto_update_effective(archive_pref::load_auto_update(&workdir), default_on);
+    if !enabled {
         return;
     }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
@@ -204,10 +234,12 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
         }
     };
     super::sidebar::sync_repo_chrome(reload);
+    let name = crate::recents::basename_label(&workdir);
+    let zip = archive_write::archive_zip_for(&workdir, &projects);
     let (tx, rx) = std::sync::mpsc::channel();
     let quit = std::sync::Arc::clone(&reload.archive_quit);
     std::thread::spawn(move || {
-        let wrote = run_automatic_archive(&workdir, &projects, stopped, kind, &quit);
+        let wrote = run_automatic_archive(&workdir, &projects, default_on, kind, &quit);
         let _ = tx.send(wrote);
     });
     let rx = Rc::new(std::cell::RefCell::new(rx));
@@ -223,6 +255,24 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                     super::archive_freshness::request_archive_freshness(&reload);
                 }
                 super::sidebar::sync_repo_chrome(&reload);
+                let outcome = if wrote {
+                    AutoOutcome::Wrote
+                } else {
+                    AutoOutcome::Skipped
+                };
+                if let Some(text) = archive_write::auto_archive_toast(&name, outcome) {
+                    let toast = adw::Toast::new(&text);
+                    toast.set_button_label(Some("Show"));
+                    let zip_for_show = zip.clone();
+                    toast.connect_button_clicked(clone!(
+                        #[strong]
+                        reload,
+                        move |_| {
+                            super::library_picker::show_archived_zip(&reload, &zip_for_show);
+                        }
+                    ));
+                    reload.overlay.add_toast(toast);
+                }
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
             }
@@ -231,9 +281,12 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                 reload.export_busy.set(false);
                 reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
+                let text = crate::pack::export_failure_text(&err);
+                if let Some(text) =
+                    archive_write::auto_archive_toast(&name, AutoOutcome::Failed(text))
+                {
+                    reload.overlay.add_toast(adw::Toast::new(&text));
+                }
                 note_archive_activity(&reload);
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
@@ -244,6 +297,11 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                 reload.export_busy.set(false);
                 reload.archive_writing.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
+                if let Some(text) =
+                    archive_write::auto_archive_toast(&name, AutoOutcome::Disconnected)
+                {
+                    reload.overlay.add_toast(adw::Toast::new(&text));
+                }
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
             }
@@ -254,13 +312,15 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
 fn run_automatic_archive(
     workdir: &Path,
     projects: &Path,
-    stopped: bool,
+    default_on: bool,
     kind: AutoArchiveKind,
     quit: &std::sync::atomic::AtomicBool,
 ) -> Result<bool, crate::pack::PackError> {
     if quit.load(Ordering::SeqCst) || archive_write::quit_schedules_archive() {
         return Ok(false);
     }
+    let enabled =
+        archive_pref::auto_update_effective(archive_pref::load_auto_update(workdir), default_on);
     let zip = archive_write::archive_zip_for(workdir, projects);
     let zip_exists = zip.is_file();
     let state = if zip_exists {
@@ -268,7 +328,7 @@ fn run_automatic_archive(
     } else {
         crate::pack::manifest::ArchiveFreshness::NotArchived
     };
-    if !archive_write::auto_archive_runs(stopped, kind, zip_exists, state) {
+    if !archive_write::auto_archive_runs(!enabled, kind, zip_exists, state) {
         return Ok(false);
     }
     if quit.load(Ordering::SeqCst) || archive_write::quit_schedules_archive() {
@@ -276,4 +336,56 @@ fn run_automatic_archive(
     }
     archive_write::prepare_archive_zip(workdir, projects, false)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    #[test]
+    fn triggers_use_the_per_repo_gate() {
+        let watch = include_str!("repo_watch.rs");
+        let commit_at = watch.find("Created a local commit.").expect("commit toast");
+        let commit_branch = &watch[commit_at..commit_at + 1200];
+        assert!(commit_branch.contains("schedule_archive_after("));
+        assert!(commit_branch.contains("AutoArchiveKind::Commit"));
+        let pushed = watch.find("Pushed to").expect("push toast");
+        let push_branch = &watch[pushed..pushed + 500];
+        assert!(push_branch.contains("schedule_archive_after("));
+        assert!(push_branch.contains("AutoArchiveKind::Push"));
+        assert!(!watch.contains("stop_automatic_archive_updates"));
+        let src = include_str!("archive_auto.rs");
+        let spawn = src.find("fn spawn_automatic_archive").expect("spawn");
+        let run = src.find("fn run_automatic_archive").expect("run");
+        assert!(src[spawn..run].contains("load_auto_update"));
+        assert!(src[run..].contains("load_auto_update"));
+    }
+
+    #[gtk::test]
+    fn commit_while_pushing_rearms_without_a_toast() {
+        let reload = super::super::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("temp");
+        let path = tmp.path().to_path_buf();
+        archive_pref::store_auto_update(&path, Some(true)).expect("opt in");
+        let guard = reload
+            .repo_busy
+            .begin(&path, super::super::repo_busy::BusyKind::Pushing)
+            .expect("pushing");
+        schedule_archive_after(&reload, &path, AutoArchiveKind::Commit);
+        assert!(reload.archive_push_due.borrow().contains_key(&path));
+        {
+            let mut pending = reload.archive_push_due.borrow_mut();
+            pending.insert(path.clone(), Instant::now() - Duration::from_secs(1));
+        }
+        fire_due_pushes(&reload);
+        assert!(
+            reload.archive_push_due.borrow().contains_key(&path),
+            "a busy commit stays queued"
+        );
+        assert!(!reload.archive_writing.get());
+        assert!(!reload.export_busy.get());
+        drop(guard);
+    }
 }

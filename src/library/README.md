@@ -1,7 +1,7 @@
 ---
 title: "src/library/"
 description: Catalog of the projects-folder worktree list, recents, Ctrl+O needs-work status icons, picker keyboard sections, and .git-mgr library row cache. Open when changing library listing; not a sandbox.
-version: "1.0.17"
+version: "1.0.18"
 status: current
 audience:
   - developers
@@ -26,6 +26,7 @@ Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a s
 |------|----------|
 | `mod.rs` | Projects-folder worktree list, Create New, and the Ctrl+O status icons. |
 | `archives.rs` | Visible `{projects}/archives/` create and zip list |
+| `archive_pref.rs` | Per-repository Update archive automatically in `.git-mgr/archive-auto.json`. Absent means follow Preferences. Not packed |
 | `archive_write.rs` | Pack a repository into the projects archives folder and keep a current zip. |
 | `clone_archive.rs` | **Clone & Archive**: hidden temp clone, verified `{name}.zip`, then the temp folder is removed. Hidden when a local slug or remote already matches |
 | `delete_copy.rs` | Other copies before Delete: GitHub remote or catalog match, a worktree matched by folder name or by slug or remote, and an archive zip. The last copy requires the repository name. Removal is the system trash |

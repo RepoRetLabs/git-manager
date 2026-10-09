@@ -1,11 +1,11 @@
 //! The card ⋯ menu's archive section.
 
-use std::cell::RefCell;
-use std::path::PathBuf;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gtk::glib;
-use gtk::prelude::{AccessibleExtManual, BoxExt, ButtonExt, WidgetExt};
+use gtk::prelude::{AccessibleExtManual, BoxExt, ButtonExt, CheckButtonExt, WidgetExt};
 
 use super::archive_freshness::ArchiveIconBusy;
 use super::library_picker::{self, RepoIconMenu};
@@ -22,6 +22,8 @@ pub(crate) struct CardArchiveMenu {
     pub(crate) archive_label: gtk::Label,
     pub(crate) close: gtk::Button,
     pub(crate) open: gtk::Button,
+    pub(crate) auto: gtk::CheckButton,
+    pub(crate) painting: Rc<Cell<bool>>,
 }
 
 /// What [`archive_menu_view`] shows. Tooltips are not the row labels.
@@ -146,12 +148,25 @@ pub(crate) fn build_card_archive_section(
         "folder-open-symbolic",
     );
     rows.append(&open);
+    let auto = gtk::CheckButton::builder()
+        .label("Update archive automatically")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .margin_top(4)
+        .margin_bottom(4)
+        .margin_start(8)
+        .margin_end(8)
+        .visible(false)
+        .build();
+    rows.append(&auto);
     let menu = CardArchiveMenu {
         status,
         archive,
         archive_label,
         close,
         open,
+        auto,
+        painting: Rc::new(Cell::new(false)),
     };
     paint_card_archive_menu(&menu, ArchiveFreshness::NotArchived, None);
     menu
@@ -183,6 +198,101 @@ pub(crate) fn paint_card_archive_menu(
     menu.open.set_tooltip_text(Some(view.open_tooltip));
     menu.open
         .update_property(&[gtk::accessible::Property::Label(view.open_label)]);
+}
+
+/// Tooltip for the per-repository check box. The off text names a missing zip.
+#[must_use]
+pub(crate) fn auto_update_tooltip(active: bool, zip_exists: bool) -> &'static str {
+    if active {
+        "Click to stop updating this archive after each commit and push"
+    } else if zip_exists {
+        "Click to update this archive after each commit and push"
+    } else {
+        "Click to update this archive after each commit and push once it has been archived"
+    }
+}
+
+/// Paint **Update archive automatically** when the ⋯ popover opens.
+///
+/// The path is copied out of the card's archive button before any read.
+/// Toggling stores an override only when it differs from Preferences.
+/// Turning it off drops that path from the pending commit and push map.
+pub(crate) fn connect_auto_update(
+    menu: &CardArchiveMenu,
+    popover: &gtk::Popover,
+    worktree: Rc<RefCell<Option<PathBuf>>>,
+    reload: &HistoryReload,
+) {
+    let auto = menu.auto.clone();
+    let painting = Rc::clone(&menu.painting);
+    let worktree_show = Rc::clone(&worktree);
+    let reload_show = reload.clone();
+    popover.connect_show(move |_| {
+        let path = worktree_show.borrow().clone();
+        paint_auto_check(&auto, &painting, path.as_deref(), &reload_show);
+    });
+
+    let auto = menu.auto.clone();
+    let painting = Rc::clone(&menu.painting);
+    let reload_toggle = reload.clone();
+    menu.auto.connect_toggled(move |button| {
+        if painting.get() {
+            return;
+        }
+        let path = worktree.borrow().clone();
+        let Some(path) = path else {
+            return;
+        };
+        let name = crate::recents::basename_label(&path);
+        let default_on = settings::archive_auto_default_on(reload_toggle.settings.as_ref());
+        let active = button.is_active();
+        let stored = library::archive_pref::override_after_toggle(active, default_on);
+        if library::archive_pref::store_auto_update(&path, stored).is_err() {
+            reload_toggle.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not save the archive setting for {name}"
+            )));
+            paint_auto_check(&auto, &painting, Some(&path), &reload_toggle);
+            return;
+        }
+        if !active {
+            reload_toggle.archive_push_due.borrow_mut().remove(&path);
+            if reload_toggle.archive_push_due.borrow().is_empty() {
+                if let Some(id) = reload_toggle.archive_push_timer.borrow_mut().take() {
+                    id.remove();
+                }
+            }
+        }
+        let zip_exists = auto_zip_exists(&reload_toggle, &path);
+        button.set_tooltip_text(Some(auto_update_tooltip(active, zip_exists)));
+    });
+}
+
+fn paint_auto_check(
+    auto: &gtk::CheckButton,
+    painting: &Cell<bool>,
+    path: Option<&Path>,
+    reload: &HistoryReload,
+) {
+    let Some(path) = path else {
+        auto.set_visible(false);
+        return;
+    };
+    let default_on = settings::archive_auto_default_on(reload.settings.as_ref());
+    let stored = library::archive_pref::load_auto_update(path);
+    let effective = library::archive_pref::auto_update_effective(stored, default_on);
+    let zip_exists = auto_zip_exists(reload, path);
+    painting.set(true);
+    auto.set_active(effective);
+    painting.set(false);
+    auto.set_tooltip_text(Some(auto_update_tooltip(effective, zip_exists)));
+    auto.set_visible(true);
+}
+
+fn auto_zip_exists(reload: &HistoryReload, workdir: &Path) -> bool {
+    let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        return false;
+    };
+    library::archive_write::archive_zip_for(workdir, &projects).is_file()
 }
 
 /// Open Archived Repositories on this card's zip.
@@ -334,5 +444,113 @@ mod tests {
         assert!(body.contains("export_archive_name"));
         assert!(body.contains("show_archived_zip"));
         assert!(body.contains(".join("));
+    }
+
+    struct SettingsRestore {
+        settings: Option<gtk::gio::Settings>,
+        prior: Option<bool>,
+    }
+
+    impl Drop for SettingsRestore {
+        fn drop(&mut self) {
+            if let (Some(settings), Some(prior)) = (self.settings.as_ref(), self.prior) {
+                use gtk::gio::prelude::SettingsExt;
+                let _ = settings
+                    .set_boolean(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, prior);
+            }
+        }
+    }
+
+    #[gtk::test]
+    fn card_toggle_follows_default_and_override() {
+        use std::time::Instant;
+
+        use gtk::gio::prelude::SettingsExt;
+        use gtk::glib::object::ObjectExt;
+        use gtk::prelude::{CheckButtonExt, GtkWindowExt, WidgetExt};
+
+        use crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES;
+
+        crate::settings::prepare_schema();
+        let reload = super::super::center_open::test_reload();
+        let prior = reload
+            .settings
+            .as_ref()
+            .map(|settings| settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
+        if let Some(settings) = reload.settings.as_ref() {
+            let _ = settings.set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, false);
+        }
+        let _restore = SettingsRestore {
+            settings: reload.settings.clone(),
+            prior,
+        };
+
+        let tmp = tempfile::tempdir().expect("temp");
+        let path = tmp.path().join("notes");
+        std::fs::create_dir(&path).expect("dir");
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        card.icon_menu.set_visible(true);
+        let popover = card.overflow.menu.popover().expect("popover");
+        super::connect_auto_update(
+            &card.overflow.archive,
+            &popover,
+            card.archive.worktree.clone(),
+            &reload,
+        );
+        *card.archive.worktree.borrow_mut() = Some(path.clone());
+        reload
+            .archive_push_due
+            .borrow_mut()
+            .insert(path.clone(), Instant::now());
+
+        let window = gtk::Window::new();
+        window.set_child(Some(&card.root));
+        window.present();
+        while gtk::glib::MainContext::default().iteration(false) {}
+        card.icon_menu.popup();
+        popover.emit_by_name::<()>("show", &[]);
+        while gtk::glib::MainContext::default().iteration(false) {}
+
+        let menu = &card.overflow.archive;
+        let projects = crate::settings::load_projects_folder(reload.settings.as_ref());
+        let zip_exists = projects.as_ref().is_some_and(|projects| {
+            crate::library::archive_write::archive_zip_for(&path, projects).is_file()
+        });
+        assert!(menu.auto.is_visible());
+        assert!(menu.auto.is_active());
+        assert!(crate::library::archive_pref::load_auto_update(&path).is_none());
+        assert!(reload.archive_push_due.borrow().contains_key(&path));
+        assert_eq!(
+            menu.auto.tooltip_text().as_deref(),
+            Some(super::auto_update_tooltip(true, zip_exists))
+        );
+
+        menu.painting.set(true);
+        menu.auto.set_active(false);
+        menu.painting.set(false);
+        assert!(crate::library::archive_pref::load_auto_update(&path).is_none());
+        assert!(reload.archive_push_due.borrow().contains_key(&path));
+        menu.painting.set(true);
+        menu.auto.set_active(true);
+        menu.painting.set(false);
+
+        menu.auto.set_active(false);
+        assert_eq!(
+            crate::library::archive_pref::load_auto_update(&path),
+            Some(false)
+        );
+        assert!(!reload.archive_push_due.borrow().contains_key(&path));
+        assert_eq!(
+            menu.auto.tooltip_text().as_deref(),
+            Some(super::auto_update_tooltip(false, zip_exists))
+        );
+        menu.auto.set_active(true);
+        assert!(crate::library::archive_pref::load_auto_update(&path).is_none());
+        assert_eq!(
+            menu.auto.tooltip_text().as_deref(),
+            Some(super::auto_update_tooltip(true, zip_exists))
+        );
+        drop(_restore);
     }
 }

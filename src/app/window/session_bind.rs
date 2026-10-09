@@ -826,9 +826,8 @@ pub(crate) fn wire_window(
                 #[strong]
                 reload,
                 move |settings, _| {
-                    if crate::settings::stop_automatic_archive_updates(Some(settings)) {
-                        super::archive_auto::clear_automatic_archive_timers(&reload);
-                    }
+                    let default_on = crate::settings::archive_auto_default_on(Some(settings));
+                    super::archive_auto::clear_automatic_archive_timers(&reload, default_on);
                 }
             ),
         );

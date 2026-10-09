@@ -1,5 +1,5 @@
 //! `AdwPreferencesDialog`. Display holds line numbers, Index, and line wrap.
-//! Repository holds the projects folder, the root README pin, and automatic archive updates.
+//! Repository holds the projects folder, the root README pin, and **Update archives automatically**.
 //! GitHub Account can block sign-in. The client ID is not shown.
 
 use std::cell::Cell;
@@ -71,11 +71,12 @@ pub fn present(
         .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
         .build();
     let stop_auto = adw::SwitchRow::builder()
-        .title("Stop automatic archive updates")
-        .subtitle("Leave this off to refresh an existing archive after a push and after two quiet minutes. Closing a stale repository still updates it.")
+        .title("Update archives automatically")
+        .subtitle("The default for every repository. A repository's menu can override it. An existing archive updates 10 seconds after a commit or push, and after two quiet minutes when it is out of date.")
         .build();
     settings
         .bind(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, &stop_auto, "active")
+        .invert_boolean()
         .build();
     add_projects_folder(&repository, parent.as_ref(), settings, &dialog);
     repository.add(&pin_readme);

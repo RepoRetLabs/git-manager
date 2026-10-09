@@ -102,6 +102,7 @@ mod tests {
         assert!(allow_files_rel(Path::new(".git-mgr/data/icon.svg")));
         assert!(allow_files_rel(Path::new(".git-mgr/data/nested/a.txt")));
         assert!(!allow_files_rel(Path::new(".git-mgr/library.json")));
+        assert!(!allow_files_rel(Path::new(".git-mgr/archive-auto.json")));
         assert!(!allow_files_rel(Path::new(".git-mgr/github")));
         assert!(!allow_files_rel(Path::new(".git-mgr/github/about.json")));
         assert!(!allow_files_rel(Path::new(".git-mgr/worklist/pins.json")));

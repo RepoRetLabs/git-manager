@@ -1907,6 +1907,14 @@ fn build_github_catalog_preview(
         freshness.worktree.clone(),
         reload,
     );
+    if let Some(popover) = card.overflow.menu.popover() {
+        super::card_archive_menu::connect_auto_update(
+            &card.overflow.archive,
+            &popover,
+            freshness.worktree.clone(),
+            reload,
+        );
+    }
     let pane = GithubCatalogPane {
         title: card.title,
         logo: card.logo,

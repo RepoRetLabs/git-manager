@@ -199,9 +199,10 @@ pub(crate) fn stash_test_reload(reload: &HistoryReload) {
 }
 
 #[cfg(test)]
-fn test_reload() -> HistoryReload {
+pub(crate) fn test_reload() -> HistoryReload {
     use std::sync::atomic::{AtomicU64, Ordering};
     static APP_SEQ: AtomicU64 = AtomicU64::new(0);
+    crate::settings::prepare_schema();
     let _ = adw::init();
     let id = format!(
         "io.github.gitmanager.GitManager.RowOpen{}",

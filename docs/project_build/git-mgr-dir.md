@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
-description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.30"
+description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
+version: "1.0.31"
 status: current
 audience:
   - ai-agents
@@ -14,15 +14,16 @@ related:
   - ../../src/github/cache.rs
   - ../../src/worktree/pins.rs
   - ../../src/worktree/undo.rs
+  - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-10-07"
+last_updated: "2026-10-08"
 ---
 
 # Worktree `.git-mgr` directory
 
-Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). Not `.git`. Open this file before adding a path under it. Trust: [SECURITY.md](../../SECURITY.md). Code: [`src/worktree/mgr.rs`](../../src/worktree/mgr.rs) · [`src/github/cache.rs`](../../src/github/cache.rs) · [`src/worktree/pins.rs`](../../src/worktree/pins.rs) · [`src/worktree/undo.rs`](../../src/worktree/undo.rs).
+Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). Not `.git`. Open this file before adding a path under it. Trust: [SECURITY.md](../../SECURITY.md). Code: [`src/worktree/mgr.rs`](../../src/worktree/mgr.rs) · [`src/github/cache.rs`](../../src/github/cache.rs) · [`src/worktree/pins.rs`](../../src/worktree/pins.rs) · [`src/worktree/undo.rs`](../../src/worktree/undo.rs) · [`src/library/archive_pref.rs`](../../src/library/archive_pref.rs).
 
-**Related:** [continuity.md](./continuity.md) · [SECURITY.md](../../SECURITY.md) · [mgr.rs](../../src/worktree/mgr.rs) · [cache.rs](../../src/github/cache.rs) · [pins.rs](../../src/worktree/pins.rs) · [undo.rs](../../src/worktree/undo.rs) · [WORKBOARD.md](../WORKBOARD.md)
+**Related:** [continuity.md](./continuity.md) · [SECURITY.md](../../SECURITY.md) · [mgr.rs](../../src/worktree/mgr.rs) · [cache.rs](../../src/github/cache.rs) · [pins.rs](../../src/worktree/pins.rs) · [undo.rs](../../src/worktree/undo.rs) · [archive_pref.rs](../../src/library/archive_pref.rs) · [WORKBOARD.md](../WORKBOARD.md)
 
 ---
 
@@ -42,6 +43,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 ```
 {workdir}/.git-mgr/
   library.json
+  archive-auto.json
   data/
     about.json
     about-pending.json
@@ -59,6 +61,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 |------|----------|--------|
 | `.git-mgr/` | Reserved root. Files shows this folder with the Git Manager icon (the expander stays). Listing it emits only `data/`. `load_status` still omits the whole tree. The Files menu hides Rename and Delete for this folder and for `data/`. Files under `data/` can still be renamed or deleted. | App (`create_dir_all` from a leaf below) |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
+| `.git-mgr/archive-auto.json` | Update archive automatically for this repository. Absent means follow Preferences. Not packed, not fingerprinted. | `src/library/archive_pref.rs` |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
 | `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening the file restores Undo/Redo in the same groups as the open editor when the bytes still match the saved baseline. A different baseline drops that path and keeps the file text. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
@@ -84,7 +87,7 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
 | Files lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). git2 status still omits every `.git-mgr` path. The file watch descends into `data/` only | User Files create/rename/delete of the `.git-mgr` or `data` directory nodes, or any path outside `data/` (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
-| Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `worklist/undo.json`, or any token |
+| Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `archive-auto.json`, `worklist/undo.json`, or any token |
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
@@ -103,6 +106,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.31 | Per-repository automatic archive choice in `archive-auto.json`. Absent follows Preferences and is not packed (2026-10-08) |
 | 1.0.30 | The shared-card emblem stays inside the 300px preview (2026-10-07) |
 | 1.0.29 | Repository Center list marks are 32px. The shared-card emblem stays 128px (2026-10-07) |
 | 1.0.28 | Repository Center list marks are 40px. The shared-card emblem is 128px (2026-10-07) |

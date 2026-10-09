@@ -928,6 +928,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload.github_home.account_freshness.worktree.clone(),
         &reload,
     );
+    if let Some(popover) = reload.github_home.account_icon_menu.popover() {
+        card_archive_menu::connect_auto_update(
+            &reload.github_home.account_archive_menu,
+            &popover,
+            reload.github_home.account_freshness.worktree.clone(),
+            &reload,
+        );
+    }
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
     glib::timeout_add_local(

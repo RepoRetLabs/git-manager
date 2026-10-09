@@ -1,7 +1,7 @@
 ---
 title: "src/app/"
 description: Catalog of the GTK application shell (identity, chrome, settings, theme, window/). Open when adding a shell module; not the Git or GitHub protocol.
-version: "1.0.16"
+version: "1.0.17"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ GTK 4 + libadwaita application shell. Window noun leaves: [window/](./window/REA
 | `about.rs` | `AdwAboutDialog` (no markdown credits) |
 | `chrome.rs` | Header tooltips, menu shortcuts, and the shortcuts overlay. |
 | `settings.rs` | GSettings keys + uninstalled schema compile |
-| `preferences.rs` | `AdwPreferencesDialog` (display / wrap / **Stop automatic archive updates**) |
+| `preferences.rs` | `AdwPreferencesDialog` (display / wrap / **Update archives automatically**) |
 | `theme.rs` | `style-variant` and hamburger theme selector |
 | [window/](./window/README.md) | Spawn/present and Files \| GitHub \| History chrome |
 

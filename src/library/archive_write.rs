@@ -156,7 +156,7 @@ pub fn hold_end_requests_freshness(end: ArchiveHoldEnd) -> bool {
     matches!(end, ArchiveHoldEnd::DirtyAbort)
 }
 
-/// How long after a successful push before an existing archive is rewritten.
+/// How long after a successful commit or push before an existing archive is rewritten.
 pub const AUTO_ARCHIVE_PUSH_DELAY: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Quiet time with no edit, save, commit, or push before an out-of-date archive is rewritten.
@@ -165,29 +165,30 @@ pub const AUTO_ARCHIVE_IDLE_DELAY: std::time::Duration = std::time::Duration::fr
 /// Why a background archive update was considered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoArchiveKind {
-    /// Successful push. Debounced per repository.
+    /// Successful push. Debounced per repository, together with a commit.
     Push,
     /// The open repository has been quiet.
     Idle,
-    /// A commit does not schedule an update.
+    /// Successful commit. Same per-repository delay as a push.
     Commit,
     /// Quit and shutdown do not write.
     Quit,
 }
 
-/// Missing settings mean the switch is off, so automatic updates stay allowed.
+/// Missing settings mean the stored stop flag is off, so updates stay allowed.
 #[must_use]
 pub fn automatic_archive_stopped(stored: Option<bool>) -> bool {
     stored.unwrap_or(false)
 }
 
-/// The Preferences switch blocks background rewrites. Close still updates a stale zip.
+/// `stopped` blocks a background rewrite. Close still updates a stale zip.
 #[must_use]
 pub fn automatic_archive_updates_allowed(stopped: bool) -> bool {
     !stopped
 }
 
-/// Background rewrite. Close is not decided here.
+/// Background rewrite. A commit runs when a zip exists, the same as a push.
+/// Close is not decided here. Quit never runs.
 #[must_use]
 pub fn auto_archive_runs(
     stopped: bool,
@@ -199,8 +200,8 @@ pub fn auto_archive_runs(
         return false;
     }
     match kind {
-        AutoArchiveKind::Commit | AutoArchiveKind::Quit => false,
-        AutoArchiveKind::Push => zip_exists,
+        AutoArchiveKind::Quit => false,
+        AutoArchiveKind::Commit | AutoArchiveKind::Push => zip_exists,
         AutoArchiveKind::Idle => {
             zip_exists && state == crate::pack::manifest::ArchiveFreshness::OutOfDate
         }
@@ -242,7 +243,8 @@ pub fn rearm_push_due(
     pending.contains_key(repo)
 }
 
-/// Turning the switch on drops every pending deadline.
+/// When `stopped` is true, drop every pending deadline.
+#[cfg(test)]
 pub fn clear_pending_if_stopped(
     stopped: bool,
     pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
@@ -255,7 +257,7 @@ pub fn clear_pending_if_stopped(
     }
 }
 
-/// Record a push. The same repository replaces its deadline. Another repository keeps its own.
+/// Record a commit or a push. The same repository replaces its deadline. Another keeps its own.
 pub fn note_push_archive(
     pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
     repo: &std::path::Path,
@@ -264,6 +266,41 @@ pub fn note_push_archive(
     let due = now + AUTO_ARCHIVE_PUSH_DELAY;
     pending.insert(repo.to_path_buf(), due);
     due
+}
+
+/// Keep pending paths the predicate still allows.
+pub fn retain_enabled(
+    pending: &mut std::collections::BTreeMap<std::path::PathBuf, std::time::Instant>,
+    enabled: impl Fn(&std::path::Path) -> bool,
+) {
+    pending.retain(|path, _| enabled(path));
+}
+
+/// Toast after a background archive update. `None` when nothing was written.
+#[must_use]
+pub fn auto_archive_toast(name: &str, outcome: AutoOutcome) -> Option<String> {
+    match outcome {
+        AutoOutcome::Wrote => Some(format!("Updated the archive of {name}")),
+        AutoOutcome::Failed(text) => {
+            let text = text.trim().trim_end_matches('.').trim();
+            Some(format!("Could not update the archive of {name}: {text}"))
+        }
+        AutoOutcome::Disconnected => Some(format!("Could not update the archive of {name}")),
+        AutoOutcome::Skipped => None,
+    }
+}
+
+/// Result of one automatic archive attempt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoOutcome {
+    /// The zip was rewritten.
+    Wrote,
+    /// The worker returned an error. The text may end with a period.
+    Failed(String),
+    /// The worker channel closed.
+    Disconnected,
+    /// Nothing to write, or the repository turned updates off.
+    Skipped,
 }
 
 /// Next idle check.
@@ -626,21 +663,111 @@ mod tests {
     }
 
     #[test]
-    fn quit_and_commit_schedule_nothing() {
+    fn commit_and_push_schedule_alike() {
         use crate::pack::manifest::ArchiveFreshness;
         assert!(!quit_schedules_archive());
+        for kind in [AutoArchiveKind::Commit, AutoArchiveKind::Push] {
+            assert!(auto_archive_runs(
+                false,
+                kind,
+                true,
+                ArchiveFreshness::Current
+            ));
+            assert!(!auto_archive_runs(
+                false,
+                kind,
+                false,
+                ArchiveFreshness::OutOfDate
+            ));
+        }
+        assert!(auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::OutOfDate
+        ));
+        assert!(!auto_archive_runs(
+            false,
+            AutoArchiveKind::Idle,
+            true,
+            ArchiveFreshness::Current
+        ));
         assert!(!auto_archive_runs(
             false,
             AutoArchiveKind::Quit,
             true,
             ArchiveFreshness::OutOfDate
         ));
-        assert!(!auto_archive_runs(
-            false,
+        for kind in [
             AutoArchiveKind::Commit,
-            true,
-            ArchiveFreshness::OutOfDate
-        ));
+            AutoArchiveKind::Push,
+            AutoArchiveKind::Idle,
+            AutoArchiveKind::Quit,
+        ] {
+            assert!(!auto_archive_runs(
+                true,
+                kind,
+                true,
+                ArchiveFreshness::OutOfDate
+            ));
+        }
+    }
+
+    #[test]
+    fn global_stop_keeps_opted_in_repos() {
+        use std::collections::BTreeMap;
+        use std::path::PathBuf;
+        use std::time::Instant;
+
+        use crate::library::archive_pref::auto_update_effective;
+        let now = Instant::now();
+        let alpha = PathBuf::from("a");
+        let beta = PathBuf::from("b");
+        let mut pending = BTreeMap::new();
+        pending.insert(alpha.clone(), now);
+        pending.insert(beta.clone(), now);
+        retain_enabled(&mut pending, |path| {
+            let repo = if path == alpha { Some(true) } else { None };
+            auto_update_effective(repo, false)
+        });
+        assert!(pending.contains_key(&alpha));
+        assert!(!pending.contains_key(&beta));
+        assert_eq!(pending.len(), 1);
+
+        let mut pending = BTreeMap::new();
+        pending.insert(alpha.clone(), now);
+        pending.insert(beta.clone(), now);
+        retain_enabled(&mut pending, |path| {
+            let repo = if path == alpha { Some(true) } else { None };
+            auto_update_effective(repo, true)
+        });
+        assert!(pending.contains_key(&alpha));
+        assert!(pending.contains_key(&beta));
+        assert_eq!(pending.len(), 2);
+    }
+
+    #[test]
+    fn auto_archive_toast_names_the_repo() {
+        assert_eq!(
+            auto_archive_toast("notes", AutoOutcome::Wrote).as_deref(),
+            Some("Updated the archive of notes")
+        );
+        assert_eq!(
+            auto_archive_toast("notes", AutoOutcome::Failed("disk full.".to_string())).as_deref(),
+            Some("Could not update the archive of notes: disk full")
+        );
+        assert_eq!(
+            auto_archive_toast("notes", AutoOutcome::Disconnected).as_deref(),
+            Some("Could not update the archive of notes")
+        );
+        assert!(auto_archive_toast("notes", AutoOutcome::Skipped).is_none());
+        let src = include_str!("../app/window/archive_auto.rs");
+        let spawn = src.find("fn spawn_automatic_archive").expect("spawn");
+        let body = &src[spawn..];
+        let label = body.find("basename_label").expect("name");
+        let thread = body.find("std::thread::spawn").expect("worker");
+        assert!(label < thread);
+        assert!(body.contains("set_button_label(Some(\"Show\"))"));
     }
 
     #[test]

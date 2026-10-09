@@ -4,6 +4,7 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
+pub(crate) mod archive_pref;
 pub(crate) mod archive_write;
 pub(crate) mod archives;
 pub(crate) mod cache;
