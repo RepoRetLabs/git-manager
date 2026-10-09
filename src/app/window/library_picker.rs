@@ -3204,10 +3204,10 @@ pub(crate) fn request_github_catalog_sync_check(reload: &HistoryReload, path: &P
     if !github::github_catalog_update_check_is_allowed(github::GithubNetworkReason::FirstEnter) {
         return;
     }
-    if settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty()
-    {
+    let account_on = settings::github_account_enabled(reload.settings.as_ref());
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let has_login = !login.trim().is_empty();
+    if !super::center_panel::sync_check_possible(account_on, has_login) {
         return;
     }
     if reload.github_catalog_sync_checked.borrow().contains(path) {

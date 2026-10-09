@@ -6,6 +6,22 @@ use super::repo_card::{REPO_CARD_CONTENT_WIDTH, REPO_CARD_PADDING, REPO_CARD_PAN
 use super::*;
 use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
+fn source_has_ident(src: &str, name: &str) -> bool {
+    src.match_indices(name).any(|(at, _)| {
+        let bytes = src.as_bytes();
+        let before_ok = at == 0 || {
+            let byte = bytes[at - 1];
+            !byte.is_ascii_alphanumeric() && byte != b'_'
+        };
+        let end = at + name.len();
+        let after_ok = end >= bytes.len() || {
+            let byte = bytes[end];
+            !byte.is_ascii_alphanumeric() && byte != b'_'
+        };
+        before_ok && after_ok
+    })
+}
+
 #[test]
 fn open_repository_button_label_is_name_or_prompt() {
     assert_eq!(open_repository_button_label(None), "Open Repository");
@@ -2126,7 +2142,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("fn mount_repo_panel"));
     assert!(!WINDOW.contains("open_row.append(&pull_push)"));
     assert!(WINDOW.contains("library-github-push"));
-    assert!(WINDOW.contains("GITHUB_CATALOG_OPEN"));
+    assert!(!source_has_ident(WINDOW, "GITHUB_CATALOG_OPEN"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CLONE"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
     assert!(WINDOW.contains("GITHUB_CATALOG_REFRESHING"));
@@ -2223,7 +2239,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(dispatch_body.contains("confirm_github_clone"));
     assert!(dispatch_body.contains("confirm_clone_archive"));
     assert!(dispatch_body.contains("open_panel_on_github"));
-    assert!(dispatch_body.contains("open_catalog_worktree"));
+    assert!(
+        !dispatch_body.contains("open_catalog_worktree"),
+        "opening a repository is not a card action"
+    );
     assert!(dispatch_body.contains("run_github_sync_pull"));
     assert!(dispatch_body.contains("present_archive_for_path"));
     assert!(
@@ -2638,6 +2657,15 @@ fn center_enter_has_one_path() {
     let stop = body[dispatch..].find("Propagation::Stop").expect("Stop");
     assert!(ret < dispatch && dispatch < dispatch + stop);
     assert!(!body.contains("activate_github_catalog_primary"));
+    let center = include_str!("center_panel.rs");
+    let enter = center
+        .find("fn dispatch_center_enter")
+        .expect("center enter");
+    let enter_body = &center[enter..enter + 700];
+    assert!(
+        enter_body.contains("idle_add_local_once"),
+        "Enter defers the card action: {enter_body}"
+    );
 }
 
 #[test]
@@ -3102,6 +3130,11 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.head_born = false;
             facts.sync = None;
         }
+        "idle-unopened" => {
+            facts.is_open = false;
+            facts.sync = Some(GithubSyncNeed::Idle);
+            facts.behind = 0;
+        }
         "checking" => {
             facts.sync = None;
             facts.inflight = RepoInflight::Checking;
@@ -3147,6 +3180,7 @@ fn assert_repo_card_slots_keep_their_place() {
         "checking",
         "pulling",
         "refuse-unborn",
+        "idle-unopened",
     ];
     let mut heights = Vec::new();
     let mut places: Option<(f32, f32, f32)> = None;

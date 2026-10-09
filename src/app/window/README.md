@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.204"
+version: "1.1.205"
 status: current
 audience:
   - developers
@@ -39,9 +39,9 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_card.rs` | Shared card and its layout numbers: logo, title, kind row, 114px About, one action slot, footer. Both panels use this width and padding |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
-| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Create & Push on a closed path opens it, then the publish dialog |
+| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull, Push, and Archive run on a closed path; Create & Push opens it first and waits only on that path |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
-| `center_panel.rs` | Center facts and paint. A closed local row reads local remotes before its offer. Clicks use `dispatch_repo_panel` |
+| `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one, from its own cached facts. A closed local row reads local remotes before its offer. Clicks and Enter use `dispatch_repo_panel` |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |

@@ -25,7 +25,6 @@ pub(crate) struct RepoPanelChrome {
     pub progress: gtk::ProgressBar,
     pub sign_in: gtk::Button,
     pub footer: gtk::Button,
-    pub open: gtk::Button,
     pub clone_repo: gtk::Button,
     pub clone_archive: gtk::Button,
     pub clone_more: gtk::MenuButton,
@@ -38,7 +37,6 @@ pub(crate) struct RepoPanelChrome {
     slot_face: Rc<Cell<github::SlotFace>>,
     primary_action: Rc<Cell<RepoPanelAction>>,
     footer_action: Rc<Cell<RepoPanelAction>>,
-    open_action: Rc<Cell<RepoPanelAction>>,
     clone_action: Rc<Cell<RepoPanelAction>>,
     clone_archive_action: Rc<Cell<RepoPanelAction>>,
     sign_in_action: Rc<Cell<RepoPanelAction>>,
@@ -104,7 +102,6 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         .visible(false)
         .build();
     super::library_picker::preview_button_may_ellipsize(&footer);
-    let open = action_button(github::GITHUB_CATALOG_OPEN);
     let clone_repo = action_button(github::GITHUB_CATALOG_CLONE);
     let clone_archive = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
@@ -137,7 +134,6 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     let slot = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
     let footer_slot = action_slot(super::repo_card::REPO_CARD_FOOTER_PX);
     slot.append(&sign_in);
-    slot.append(&open);
     slot.append(&clone_split);
     slot.append(&row);
     slot.append(&progress);
@@ -146,21 +142,18 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     clone_split.set_visible(false);
     let slot_face = Rc::new(Cell::new(github::SlotFace::Empty));
     let face_sign_in = sign_in.clone();
-    let face_open = open.clone();
     let face_split = clone_split.clone();
     let face_row = row.clone();
     let face_cell = Rc::clone(&slot_face);
     progress.connect_visible_notify(move |bar| {
         if bar.is_visible() {
             face_sign_in.set_visible(false);
-            face_open.set_visible(false);
             face_split.set_visible(false);
             face_row.set_visible(false);
             return;
         }
         let stored = face_cell.get();
         face_sign_in.set_visible(stored == github::SlotFace::SignIn);
-        face_open.set_visible(stored == github::SlotFace::Open);
         face_split.set_visible(stored == github::SlotFace::Clone);
         face_row.set_visible(stored == github::SlotFace::Primary);
     });
@@ -171,7 +164,6 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         progress,
         sign_in,
         footer,
-        open,
         clone_repo,
         clone_archive,
         clone_more,
@@ -182,7 +174,6 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         slot_face,
         primary_action: Rc::new(Cell::new(RepoPanelAction::None)),
         footer_action: Rc::new(Cell::new(RepoPanelAction::None)),
-        open_action: Rc::new(Cell::new(RepoPanelAction::Open)),
         clone_action: Rc::new(Cell::new(RepoPanelAction::Clone)),
         clone_archive_action: Rc::new(Cell::new(RepoPanelAction::CloneAndArchive)),
         sign_in_action: Rc::new(Cell::new(RepoPanelAction::SignIn)),
@@ -207,7 +198,6 @@ pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
 
 fn show_slot_face(panel: &RepoPanelChrome, face: github::SlotFace) {
     panel.sign_in.set_visible(face == github::SlotFace::SignIn);
-    panel.open.set_visible(face == github::SlotFace::Open);
     panel
         .clone_split
         .set_visible(face == github::SlotFace::Clone);
@@ -245,14 +235,12 @@ pub(crate) fn paint_repo_panel(
     *panel.target.borrow_mut() = target.cloned();
     panel.primary_action.set(view.primary.action);
     panel.footer_action.set(view.footer.action);
-    panel.open_action.set(view.open.action);
     panel.clone_action.set(view.clone_repo.action);
     panel.clone_archive_action.set(view.clone_archive.action);
     panel.sign_in_action.set(view.sign_in.action);
     paint_button(&panel.primary, &view.primary, hold_primary_label);
     paint_button(&panel.sign_in, &view.sign_in, false);
     paint_button(&panel.footer, &view.footer, false);
-    paint_button(&panel.open, &view.open, false);
     paint_button(&panel.clone_repo, &view.clone_repo, false);
     paint_button(&panel.clone_archive, &view.clone_archive, false);
     // The menu sits beside Clone. It follows that button's sensitivity.
@@ -322,7 +310,6 @@ pub(crate) fn connect_repo_panel(
         &panel.target,
         &on_click,
     );
-    wire(&panel.open, &panel.open_action, &panel.target, &on_click);
     wire(
         &panel.clone_repo,
         &panel.clone_action,
@@ -354,7 +341,6 @@ pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, 
     let choice = match face {
         github::SlotFace::SignIn => Some((&panel.sign_in, panel.sign_in_action.get())),
         github::SlotFace::Clone => Some((&panel.clone_repo, panel.clone_action.get())),
-        github::SlotFace::Open => Some((&panel.open, panel.open_action.get())),
         github::SlotFace::Primary => Some((&panel.primary, panel.primary_action.get())),
         github::SlotFace::Progress | github::SlotFace::Empty => None,
     };
@@ -366,36 +352,35 @@ pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, 
     }
 }
 
-/// Why Create & Push must not open another repository.
-pub(crate) const CREATE_BLOCK_PUSH: &str = "A push is already in progress.";
-pub(crate) const CREATE_BLOCK_CREATE: &str = "A create is already in progress.";
-pub(crate) const CREATE_BLOCK_ARCHIVE: &str = "An archive is already in progress.";
+/// Why Create & Push must not open another repository while a merge is open.
 pub(crate) const CREATE_BLOCK_MERGE: &str = "Finish the merge before opening another repository.";
 
-fn create_continue_block(reload: &HistoryReload) -> Option<&'static str> {
-    if reload.repo_busy.any(&[
-        super::repo_busy::BusyKind::Pulling,
-        super::repo_busy::BusyKind::Pushing,
-    ]) {
-        return Some(CREATE_BLOCK_PUSH);
+/// Why Create & Push must wait. `busy` is only the target repository.
+///
+/// Another repository's pull, push, create, or pack does not appear here.
+#[must_use]
+pub(crate) fn create_block_reason(
+    name: &str,
+    busy: Option<super::repo_busy::BusyKind>,
+    open_merge: bool,
+) -> Option<String> {
+    if let Some(kind) = busy {
+        return Some(super::repo_busy::busy_refusal(name, kind));
     }
-    if reload
-        .repo_busy
-        .any(&[super::repo_busy::BusyKind::Creating])
-    {
-        return Some(CREATE_BLOCK_CREATE);
-    }
-    if reload.archive_writing.get() {
-        return Some(CREATE_BLOCK_ARCHIVE);
-    }
-    let open = reload.opened_repo.borrow().clone();
-    if open
-        .as_deref()
-        .is_some_and(|path| crate::git::merge_in_progress(path).unwrap_or(false))
-    {
-        return Some(CREATE_BLOCK_MERGE);
+    if open_merge {
+        return Some(CREATE_BLOCK_MERGE.to_string());
     }
     None
+}
+
+fn create_continue_block(reload: &HistoryReload, path: &std::path::Path) -> Option<String> {
+    let name = crate::recents::basename_label(path);
+    let busy = reload.repo_busy.kind(path);
+    let opened = reload.opened_repo.borrow().clone();
+    let open_merge = opened
+        .as_deref()
+        .is_some_and(|open| crate::git::merge_in_progress(open).unwrap_or(false));
+    create_block_reason(&name, busy, open_merge)
 }
 
 /// Suggested publish name from `path`'s own status. Not the previously open repository.
@@ -508,12 +493,6 @@ pub(crate) fn dispatch_repo_panel(
         RepoPanelAction::OpenOnGitHub => {
             super::library_picker::open_panel_on_github(reload, &target);
         }
-        RepoPanelAction::Open => {
-            let Some(path) = path else {
-                return;
-            };
-            super::library_picker::open_catalog_worktree(reload, &path);
-        }
         RepoPanelAction::Archive | RepoPanelAction::UpdateArchive => {
             let Some(path) = path else {
                 return;
@@ -564,8 +543,8 @@ pub(crate) fn dispatch_repo_panel(
                 );
                 return;
             }
-            if let Some(reason) = create_continue_block(reload) {
-                reload.overlay.add_toast(adw::Toast::new(reason));
+            if let Some(reason) = create_continue_block(reload, &path) {
+                reload.overlay.add_toast(adw::Toast::new(&reason));
                 return;
             }
             if let Some(text) = create_and_push_stop(&path) {
@@ -817,7 +796,6 @@ mod tests {
         create_closed.sync = None;
         paint_facts(&panel, &create_closed);
         assert_one_slot_child(&panel);
-        assert!(!panel.open.is_visible());
         assert!(panel.primary.has_css_class("suggested-action"));
         assert_eq!(
             focus_labels(&panel),
@@ -833,7 +811,6 @@ mod tests {
         create_open.sync = Some(GithubSyncNeed::CreateAndPush);
         paint_facts(&panel, &create_open);
         assert_one_slot_child(&panel);
-        assert!(!panel.open.is_visible());
         assert!(in_slot(panel.row.upcast_ref(), &panel.slot));
         assert_eq!(
             focus_labels(&panel),
@@ -890,6 +867,32 @@ mod tests {
         assert!(panel.row.is_visible());
         assert_one_slot_child(&panel);
         assert!(in_slot(panel.row.upcast_ref(), &panel.slot));
+
+        let mut closed_pull = linked();
+        closed_pull.is_open = false;
+        paint_facts(&panel, &closed_pull);
+        assert_one_slot_child(&panel);
+        assert_eq!(
+            enter_action(&panel),
+            Some((RepoPanelAction::Pull, here.clone()))
+        );
+
+        let mut closed_idle = linked();
+        closed_idle.is_open = false;
+        closed_idle.sync = Some(GithubSyncNeed::Idle);
+        paint_facts(&panel, &closed_idle);
+        assert_one_slot_child(&panel);
+        assert!(panel.row.is_visible());
+        assert_eq!(visible_slot_children(&panel.slot).len(), 1);
+        assert_eq!(enter_action(&panel), None);
+
+        let mut closed_signed_out = linked();
+        closed_signed_out.is_open = false;
+        closed_signed_out.signed_in = false;
+        paint_facts(&panel, &closed_signed_out);
+        assert_one_slot_child(&panel);
+        assert!(panel.sign_in.is_visible());
+        assert_eq!(enter_action(&panel), Some((RepoPanelAction::SignIn, here)));
     }
 
     fn shared_log() -> Rc<RefCell<Vec<String>>> {
@@ -980,15 +983,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn create_block_is_per_target() {
+        use super::super::repo_busy::BusyKind;
+        assert_eq!(create_block_reason("B", None, false), None);
+        assert_eq!(
+            create_block_reason("A", Some(BusyKind::Pushing), false).as_deref(),
+            Some("A is already pushing.")
+        );
+        assert_eq!(
+            create_block_reason("B", Some(BusyKind::Creating), false).as_deref(),
+            Some("B is still being created on GitHub.")
+        );
+        let archiving_a = create_block_reason("A", Some(BusyKind::Archiving), false)
+            .expect("the target that is archiving waits");
+        assert!(archiving_a.contains('A'));
+        assert_eq!(
+            create_block_reason("B", None, false),
+            None,
+            "archiving A does not block B"
+        );
+        assert_eq!(
+            create_block_reason("notes", None, true).as_deref(),
+            Some(CREATE_BLOCK_MERGE)
+        );
+    }
+
     #[gtk::test]
     fn open_then_continue_refuses_while_busy() {
+        use super::super::repo_busy::BusyKind;
         let target = PathBuf::from("/projects/notes");
-        for reason in [
-            CREATE_BLOCK_PUSH,
-            CREATE_BLOCK_CREATE,
-            CREATE_BLOCK_ARCHIVE,
-            CREATE_BLOCK_MERGE,
-        ] {
+        let reasons = [
+            create_block_reason("notes", Some(BusyKind::Pushing), false).expect("push"),
+            create_block_reason("notes", Some(BusyKind::Creating), false).expect("create"),
+            create_block_reason("notes", None, true).expect("merge"),
+        ];
+        assert_eq!(reasons[0], "notes is already pushing.");
+        assert_eq!(reasons[1], "notes is still being created on GitHub.");
+        assert_eq!(reasons[2], CREATE_BLOCK_MERGE);
+        for reason in reasons {
             let log = shared_log();
             let close_log = Rc::clone(&log);
             let open_log = Rc::clone(&log);
@@ -998,7 +1031,7 @@ mod tests {
             run_create_and_push(
                 &target,
                 false,
-                Some(reason),
+                Some(reason.as_str()),
                 &mut || close_log.borrow_mut().push("close".to_string()),
                 &mut |_| {
                     open_log.borrow_mut().push("open".to_string());
@@ -1102,5 +1135,84 @@ mod tests {
         let sig = git2::Signature::now("Test", "test@example.com").expect("sig");
         repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
             .expect("commit");
+    }
+
+    fn source_has_ident(src: &str, name: &str) -> bool {
+        src.match_indices(name).any(|(at, _)| {
+            let bytes = src.as_bytes();
+            let before_ok = at == 0 || {
+                let byte = bytes[at - 1];
+                !byte.is_ascii_alphanumeric() && byte != b'_'
+            };
+            let end = at + name.len();
+            let after_ok = end >= bytes.len() || {
+                let byte = bytes[end];
+                !byte.is_ascii_alphanumeric() && byte != b'_'
+            };
+            before_ok && after_ok
+        })
+    }
+
+    fn dispatch_arm<'a>(body: &'a str, label: &str) -> &'a str {
+        let start = body
+            .find(label)
+            .unwrap_or_else(|| panic!("missing {label}"));
+        let rest = &body[start + label.len()..];
+        let next = rest
+            .find("\n        RepoPanelAction::")
+            .unwrap_or(rest.len());
+        &rest[..next]
+    }
+
+    #[test]
+    fn closed_actions_open_only_when_needed() {
+        let src = include_str!("repo_panel.rs");
+        let start = src
+            .find("pub(crate) fn dispatch_repo_panel")
+            .expect("dispatch");
+        let end = src[start..]
+            .find("\n#[cfg(test)]")
+            .expect("tests follow dispatch");
+        let body = &src[start..start + end];
+        for label in [
+            "RepoPanelAction::Pull =>",
+            "RepoPanelAction::Push =>",
+            "RepoPanelAction::ConfirmPush =>",
+            "RepoPanelAction::Archive | RepoPanelAction::UpdateArchive =>",
+        ] {
+            let arm = dispatch_arm(body, label);
+            assert!(!arm.contains("open_then"), "{label}");
+            assert!(!arm.contains("load_history"), "{label}");
+            assert!(!arm.contains("open_catalog_worktree"), "{label}");
+        }
+        let create = dispatch_arm(body, "RepoPanelAction::CreateAndPush =>");
+        let block = create
+            .find("create_continue_block(reload, &path)")
+            .expect("per-target block");
+        let open = create.find("open_then").expect("create opens first");
+        assert!(block < open);
+
+        fn tree_has(dir: &std::path::Path, name: &str) -> bool {
+            for entry in std::fs::read_dir(dir).expect("src") {
+                let entry = entry.expect("entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    if tree_has(&path, name) {
+                        return true;
+                    }
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("read");
+                    if source_has_ident(&text, name) {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let open_action = format!("RepoPanelAction::{}", "Open");
+        let open_face = format!("SlotFace::{}", "Open");
+        assert!(!tree_has(&root, &open_action));
+        assert!(!tree_has(&root, &open_face));
     }
 }

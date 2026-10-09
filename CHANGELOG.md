@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Create & Push** is no longer refused while another repository pulls, pushes, or is archived. It is refused only while that repository is busy, and the message names it.
 - While one repository pulls, pushes, is created on GitHub, or is archived, other repositories stay usable and no longer show as busy. A second action on that same repository is refused by name.
 - **Resolve**, **Stage**, and **Create & Push** on a repository that isn't open now open it first and finish, even after you're asked about unsaved edits.
 - **Pull** and **Push** on a repository that isn't open now use that repository's own status, and its card updates as soon as they finish.
@@ -25,7 +26,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The repository card has one action button that always sits in the same place. While a pull or push runs, its progress shows in that place, so nothing on the card moves.
 - **Repository Center** has a wider list, and the card's **About** box is taller. The card still fits without scrolling.
 - **Clone & Archive** now sits in the menu next to **Clone**. A finished clone stays in **Repository Center** and shows as on this device instead of opening.
-- **Create & Push** on a repository that isn't open is now the only button on its card, and **Enter** runs it.
+- A repository in **Repository Center** that isn't open shows the same button it would show when open, such as **Pull**, **Push**, **Resolve conflicts**, or **Archive**.
+- **Pull**, **Push**, and **Archive** run without opening the repository. **Resolve conflicts**, **Stage**, and **Create & Push** open it first. Open it from its row, a double-click, or **Ctrl+O**.
 - The **Repository Center** and **Repository Management** card fits without scrolling, and its rows keep their place in every state. The logo is smaller, and a scrollbar floats over the card.
 - **Repository Center** shows the card on a sidebar-tone panel, like **Repository Management**, with even margins.
 - A single action button sits right above the footer link, so the gap stays the same and buttons keep their place.

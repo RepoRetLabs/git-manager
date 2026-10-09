@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::AdwDialogExt;
+use gtk::glib;
 use gtk::prelude::*;
 
 use super::repo_facts::RepoHeadFacts;
@@ -305,15 +306,29 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
 }
 
 /// Enter runs the painted button for the selected row.
+///
+/// The run is deferred so a closed **Create & Push** does not close the Center
+/// inside the key handler.
 pub(crate) fn dispatch_center_enter(reload: &HistoryReload) -> bool {
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+    let pane = reload.github_catalog_pane.borrow().clone();
+    let Some(pane) = pane else {
         return false;
     };
-    let Some((action, target)) = repo_panel::enter_action(&pane.panel) else {
+    let entered = repo_panel::enter_action(&pane.panel);
+    let Some((action, target)) = entered else {
         return false;
     };
-    repo_panel::dispatch_repo_panel(reload, action, Some(target));
+    let reload = reload.clone();
+    glib::idle_add_local_once(move || {
+        repo_panel::dispatch_repo_panel(&reload, action, Some(target));
+    });
     true
+}
+
+/// A catalog check can run only when GitHub Account is on and a login is saved.
+#[must_use]
+pub(crate) fn sync_check_possible(account_on: bool, has_login: bool) -> bool {
+    account_on && has_login
 }
 
 fn path_needing_check(cache: &CenterPaintCache) -> Option<&Path> {
@@ -357,10 +372,20 @@ fn clear_center_confirm(reload: &HistoryReload) {
 fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaintCache {
     let login = crate::settings::load_github_login(reload.settings.as_ref());
     let account_on = crate::settings::github_account_enabled(reload.settings.as_ref());
-    let signed_in = !login.trim().is_empty() || !account_on;
+    let has_login = !login.trim().is_empty();
+    let check_possible = sync_check_possible(account_on, has_login);
+    let signed_in = has_login || !account_on;
     let opened = reload.opened_repo.borrow().clone();
     if let Some(path) = super::library_picker::catalog_unlinked_preview_path(reload) {
-        return local_cache(reload, pane, &path, &opened, signed_in, &login);
+        return local_cache(
+            reload,
+            pane,
+            &path,
+            &opened,
+            signed_in,
+            &login,
+            check_possible,
+        );
     }
     let slug = reload.github_catalog_selected.borrow().clone();
     let Some(slug) = slug.filter(|slug| !slug.trim().is_empty()) else {
@@ -377,7 +402,17 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
         } else {
             CenterRowKind::ClonedNotOpen { path: path.clone() }
         };
-        return worktree_cache(reload, pane, kind, &path, &opened, &slug, signed_in);
+        return worktree_cache(
+            reload,
+            pane,
+            kind,
+            &path,
+            &opened,
+            &slug,
+            signed_in,
+            &login,
+            check_possible,
+        );
     }
     let about_fetching = about_fetching(reload, &slug);
     CenterPaintCache {
@@ -472,6 +507,26 @@ fn unopened_local_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
     }
 }
 
+/// Local ahead, behind, conflicts, and dirty when no catalog check can run.
+fn local_settled_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
+    let mut snap = unopened_local_snapshot(path, login);
+    if github::repository_remote_offer_is_create(snap.offer) {
+        return snap;
+    }
+    let (ahead, behind) = crate::git::unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let settled = super::files_changes::settled_sync_facts(ahead, behind);
+    let status = crate::git::load_status(path).ok();
+    let head = status.as_ref().map(RepoHeadFacts::from_status);
+    snap.ahead = settled.ahead;
+    snap.behind = settled.behind;
+    snap.catalog_need = settled.catalog_need.or(Some(settled.facts.need));
+    snap.head = head;
+    if let Some(head) = head {
+        snap.head_born = !head.unborn && !head.detached;
+    }
+    snap
+}
+
 fn local_cache(
     reload: &HistoryReload,
     pane: &GithubCatalogPane,
@@ -479,6 +534,7 @@ fn local_cache(
     opened: &Option<PathBuf>,
     signed_in: bool,
     login: &str,
+    check_possible: bool,
 ) -> CenterPaintCache {
     let open = opened
         .as_deref()
@@ -500,7 +556,11 @@ fn local_cache(
         .borrow()
         .get(path)
         .copied();
-    let snap = stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, login)));
+    let snap = if check_possible {
+        stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, login)))
+    } else {
+        Some(local_settled_snapshot(path, login))
+    };
     let needs_sync =
         snap.is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer));
     let inflight_here = reload
@@ -514,7 +574,7 @@ fn local_cache(
         kind,
         signed_in,
         inflight: transfer_inflight(reload, Some(path)),
-        checking: needs_sync && (inflight_here || !checked),
+        checking: check_possible && needs_sync && (inflight_here || !checked),
         archive,
         archive_offer,
         confirm_armed: confirm_for(reload, path),
@@ -532,12 +592,19 @@ fn worktree_cache(
     opened: &Option<PathBuf>,
     slug: &str,
     signed_in: bool,
+    login: &str,
+    check_possible: bool,
 ) -> CenterPaintCache {
-    let snap = reload
+    let stored = reload
         .github_catalog_panel_cache
         .borrow()
         .get(path)
         .copied();
+    let snap = if check_possible {
+        stored
+    } else {
+        Some(local_settled_snapshot(path, login))
+    };
     let inflight_here = reload
         .github_catalog_sync_inflight
         .borrow()
@@ -548,7 +615,7 @@ fn worktree_cache(
         kind,
         signed_in,
         inflight: transfer_inflight(reload, Some(path)),
-        checking: inflight_here || snap.is_none(),
+        checking: check_possible && (inflight_here || snap.is_none()),
         archive,
         archive_offer,
         confirm_armed: confirm_for(reload, path),
@@ -730,7 +797,6 @@ mod tests {
     fn faces(panel: &repo_panel::RepoPanelChrome) -> Vec<(bool, String, String, bool, bool)> {
         vec![
             button_face(&panel.primary),
-            button_face(&panel.open),
             button_face(&panel.clone_repo),
             button_face(&panel.clone_archive),
             button_face(&panel.sign_in),
@@ -795,7 +861,6 @@ mod tests {
             head: None,
         });
         let born_view = github::repo_panel_view(&center_repo_facts(&born));
-        assert!(!born_view.open.visible);
         assert!(born_view.primary.visible && born_view.primary.suggested);
         assert_eq!(born_view.primary.action, RepoPanelAction::CreateAndPush);
 
@@ -811,14 +876,15 @@ mod tests {
             head: None,
         });
         let unborn_view = github::repo_panel_view(&center_repo_facts(&unborn));
-        assert!(unborn_view.open.visible);
-        assert!(!unborn_view.primary.visible);
+        assert!(unborn_view.primary.visible);
+        assert_eq!(unborn_view.primary.action, RepoPanelAction::RefuseUnborn);
 
         let mut signed_out = born.clone();
         signed_out.signed_in = false;
         let signed_view = github::repo_panel_view(&center_repo_facts(&signed_out));
-        assert!(signed_view.open.visible);
+        assert!(signed_view.sign_in.visible);
         assert!(!signed_view.primary.visible);
+        assert_eq!(signed_view.sign_in.label, "Sign in with GitHub");
     }
 
     fn born_repo(dir: &std::path::Path) {
@@ -986,7 +1052,6 @@ mod tests {
             path: local.clone(),
         };
         let local_view = github::repo_panel_view(&center_repo_facts(&local_cache));
-        assert!(!local_view.open.visible);
         assert_eq!(local_view.primary.action, RepoPanelAction::CreateAndPush);
         assert!(local_view.primary.suggested);
         assert_eq!(local_view.primary.tooltip, github::OPEN_THEN_CREATE_TOOLTIP);
@@ -1048,5 +1113,220 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    fn snap_pull(behind: usize) -> CatalogPanelSnapshot {
+        CatalogPanelSnapshot {
+            offer: RepositoryRemoteOffer::PullPush,
+            linked: true,
+            head_born: true,
+            ahead: 0,
+            behind,
+            publish: PublishNeed::PushExisting,
+            catalog_need: Some(crate::git::CatalogUpdateNeed::Pull),
+            head: Some(RepoHeadFacts {
+                unborn: false,
+                detached: false,
+                has_conflicts: false,
+                dirty: false,
+            }),
+        }
+    }
+
+    #[gtk::test]
+    fn closed_card_runs_on_its_own_path() {
+        let panel = repo_panel::build_repo_panel_chrome();
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let seen: Rc<RefCell<Vec<(RepoPanelAction, Option<RepoPanelTarget>)>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        let record = Rc::clone(&seen);
+        repo_panel::connect_repo_panel(&panel, move |action, target| {
+            record.borrow_mut().push((action, target));
+        });
+
+        let local = PathBuf::from("/projects/closed-local");
+        let mut behind = cache_base();
+        behind.kind = CenterRowKind::LocalNotOpen {
+            path: local.clone(),
+        };
+        behind.sync = Some(snap_pull(2));
+        let behind_view = github::repo_panel_view(&center_repo_facts(&behind));
+        assert_eq!(behind_view.primary.action, RepoPanelAction::Pull);
+        repo_panel::paint_repo_panel(
+            &panel,
+            &behind_view,
+            center_target(&behind).as_ref(),
+            &pencil,
+            &spin,
+            false,
+        );
+        panel.primary.emit_clicked();
+
+        let clone = PathBuf::from("/projects/closed-clone");
+        let mut pushing = cache_base();
+        pushing.kind = CenterRowKind::ClonedNotOpen {
+            path: clone.clone(),
+        };
+        pushing.sync = Some(snap_push());
+        let push_view = github::repo_panel_view(&center_repo_facts(&pushing));
+        assert_eq!(push_view.primary.action, RepoPanelAction::Push);
+        repo_panel::paint_repo_panel(
+            &panel,
+            &push_view,
+            center_target(&pushing).as_ref(),
+            &pencil,
+            &spin,
+            false,
+        );
+        panel.primary.emit_clicked();
+
+        let mut conflicted = pushing.clone();
+        let mut snap = snap_push();
+        snap.head = Some(RepoHeadFacts {
+            unborn: false,
+            detached: false,
+            has_conflicts: true,
+            dirty: false,
+        });
+        conflicted.sync = Some(snap);
+        let conflict_view = github::repo_panel_view(&center_repo_facts(&conflicted));
+        assert_eq!(
+            conflict_view.primary.action,
+            RepoPanelAction::ResolveConflicts
+        );
+        repo_panel::paint_repo_panel(
+            &panel,
+            &conflict_view,
+            center_target(&conflicted).as_ref(),
+            &pencil,
+            &spin,
+            false,
+        );
+        panel.primary.emit_clicked();
+
+        let mut idle = cache_base();
+        idle.kind = CenterRowKind::ClonedNotOpen {
+            path: clone.clone(),
+        };
+        idle.sync = Some(CatalogPanelSnapshot {
+            offer: RepositoryRemoteOffer::PullPush,
+            linked: true,
+            head_born: true,
+            ahead: 0,
+            behind: 0,
+            publish: PublishNeed::PushExisting,
+            catalog_need: Some(crate::git::CatalogUpdateNeed::Current),
+            head: Some(RepoHeadFacts {
+                unborn: false,
+                detached: false,
+                has_conflicts: false,
+                dirty: false,
+            }),
+        });
+        let idle_view = github::repo_panel_view(&center_repo_facts(&idle));
+        assert!(idle_view.primary.visible);
+        assert!(!idle_view.primary.sensitive);
+        assert_eq!(idle_view.primary.action, RepoPanelAction::None);
+        repo_panel::paint_repo_panel(
+            &panel,
+            &idle_view,
+            center_target(&idle).as_ref(),
+            &pencil,
+            &spin,
+            false,
+        );
+        assert_eq!(repo_panel::enter_action(&panel), None);
+
+        let got = seen.borrow().clone();
+        assert_eq!(
+            got,
+            vec![
+                (RepoPanelAction::Pull, Some(RepoPanelTarget::Path(local))),
+                (
+                    RepoPanelAction::Push,
+                    Some(RepoPanelTarget::Path(clone.clone()))
+                ),
+                (
+                    RepoPanelAction::ResolveConflicts,
+                    Some(RepoPanelTarget::Path(clone))
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn no_check_falls_back_to_local_facts() {
+        assert!(!sync_check_possible(false, true));
+        assert!(!sync_check_possible(false, false));
+        assert!(!sync_check_possible(true, false));
+        assert!(sync_check_possible(true, true));
+
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("notes");
+        let bare = root.path().join("notes.git");
+        std::fs::create_dir(&work).expect("work");
+        born_repo(&work);
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.bare(true);
+        opts.external_template(false);
+        git2::Repository::init_opts(&bare, &opts).expect("bare");
+        git2::Repository::open(&work)
+            .expect("open")
+            .remote("origin", &path_remote(&bare))
+            .expect("origin");
+
+        let snap = local_settled_snapshot(&work, "");
+        assert_eq!(snap.ahead, 1);
+        assert_eq!(snap.offer, RepositoryRemoteOffer::PullPush);
+
+        let rows = [
+            (CenterRowKind::LocalNotOpen { path: work.clone() }, false),
+            (
+                CenterRowKind::LocalOpen {
+                    path: work.clone(),
+                    head_born: true,
+                },
+                true,
+            ),
+            (CenterRowKind::ClonedNotOpen { path: work.clone() }, false),
+            (CenterRowKind::OpenLinked { path: work.clone() }, true),
+        ];
+        for (kind, is_open) in rows {
+            let mut cache = cache_base();
+            cache.kind = kind;
+            cache.signed_in = true;
+            cache.checking = false;
+            cache.sync = Some(snap);
+            let facts = center_repo_facts(&cache);
+            assert_eq!(facts.is_open, is_open);
+            let view = github::repo_panel_view(&facts);
+            assert_eq!(view.primary.label, "Push 1 Commit");
+            assert_eq!(view.primary.action, RepoPanelAction::Push);
+            assert_ne!(view.primary.label, github::GITHUB_CATALOG_CHECKING);
+        }
+
+        let mut signed_out = cache_base();
+        signed_out.kind = CenterRowKind::LocalNotOpen { path: work };
+        signed_out.signed_in = false;
+        signed_out.checking = false;
+        signed_out.sync = Some(snap);
+        let view = github::repo_panel_view(&center_repo_facts(&signed_out));
+        assert!(view.sign_in.visible);
+        assert_eq!(view.sign_in.label, "Sign in with GitHub");
+        assert_ne!(view.primary.label, github::GITHUB_CATALOG_CHECKING);
+
+        let src = include_str!("center_panel.rs");
+        for name in ["fn local_cache", "fn worktree_cache"] {
+            let start = src.find(name).expect(name);
+            let rest = &src[start..];
+            let end = rest.find("\nfn ").expect("next fn");
+            let body = &rest[..end];
+            assert!(
+                body.contains("sync_check_possible") || body.contains("check_possible"),
+                "{name}"
+            );
+            assert!(body.contains("local_settled_snapshot"), "{name}");
+        }
     }
 }

@@ -24,7 +24,7 @@
 //! `object-select-symbolic` remains the archive on-device mark);
 //! list rows light up only when unpublished
 //! ahead is greater than zero (`github_catalog_row_push_highlight`); click still
-//! uses `github_sync_plan`; catalog primary labels (Checking for updates / Open /
+//! uses `github_sync_plan`; catalog primary labels (Checking for updates /
 //! Pull; Pull complete; Refresh / Refreshing; view-refresh-symbolic; Pull left
 //! conflicts / Resolve conflicts (body names Local Commit Data and Pull Commit
 //! Data; Hunk selection is `CONFLICT_HUNK_SELECTION`; Use Local, Use Both, and
@@ -728,7 +728,6 @@ pub enum GithubCatalogPrimary {
 }
 
 pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
-pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 /// Uncloned catalog row. Temp clone, verified zip, then the temp folder is removed.
 pub const GITHUB_CATALOG_CLONE_ARCHIVE: &str = "Clone & Archive";
