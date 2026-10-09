@@ -2082,7 +2082,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let finish_body = &finish_rest[..finish_end];
     assert!(
         !finish_body.contains("load_history"),
-        "a finished clone stays closed: {finish_body}"
+        "finish itself does not open history: {finish_body}"
     );
     assert!(
         !finish_body.contains("github_catalog_selected"),
@@ -2096,6 +2096,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         finish_body.contains("paint_github_catalog_row_cloned"),
         "successful clone must keep the selected row: {finish_body}"
     );
+    let toast = finish_body.find("add_toast").expect("clone toast");
+    let follow = finish_body
+        .find("clone_open::finish")
+        .expect("open-after hook");
+    assert!(toast < follow, "open-after follows the toast");
     assert!(
         !finish_body.contains("fill_github_catalog_rows"),
         "successful clone must not rebuild the catalog list: {finish_body}"
@@ -2651,7 +2656,7 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
 }
 
 #[test]
-fn finished_clone_stays_closed() {
+fn finished_clone_opens_only_when_asked() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let finish = WINDOW
         .find("fn finish_github_clone_ok")
@@ -2665,6 +2670,23 @@ fn finished_clone_stays_closed() {
     assert!(!body.contains("github_catalog_selected"));
     assert!(body.contains("paint_github_catalog_row_cloned"));
     assert!(body.contains("github_catalog_locals"));
+    let toast = body.find("add_toast").expect("clone toast");
+    let follow = body.find("clone_open::finish").expect("open-after hook");
+    assert!(toast < follow, "open-after follows the toast");
+    let open = include_str!("clone_open.rs");
+    let tests_at = open.find("\n#[cfg(test)]").expect("tests");
+    let prod = &open[..tests_at];
+    let when = prod
+        .find("fn open_when_selected")
+        .expect("open when selected");
+    let when_end = prod[when..]
+        .find("\nfn ")
+        .expect("after open when selected");
+    let when_body = &prod[when..when + when_end];
+    let gate = when_body.find("open_after_clone(").expect("gate");
+    let go = when_body.find("open_row_path").expect("open");
+    assert!(gate < go);
+    assert_eq!(prod.matches("open_row_path").count(), 1);
 }
 
 #[test]

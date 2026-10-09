@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.367.0"
+version: "1.368.0"
 status: current
 audience:
   - ai-agents
@@ -72,9 +72,11 @@ None.
 | P21a | Delete wording names the reason; Files dims ignored paths | `done` | `648bc44` | The dialog names the reason. Ignored files are dimmed |
 | P21b | Archive icon owns archive options; auto-update off by default | `done` | `e3f747c` | The icon opens its own menu. Automatic updates stay off until turned on |
 | P21c | Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed | `done` | `bb33ab2` | Enter opens or clones the highlighted row. The footer opens Archived Repositories |
+| P21d | Clone and Open from Repository Center | `done` | `—` | The card button clones, then opens that row. The row icon only clones |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P21d.** Clone and Open from Repository Center. Status `done`. Commit `—`.
 - 2026-10-09 **P21c.** Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed. Status `done`. Commit `bb33ab2`.
 - 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `e3f747c`.
 - 2026-10-09 **P21a.** Delete wording names the reason; Files dims ignored paths. Status `done`. Commit `648bc44`.
@@ -89,7 +91,6 @@ None.
 - 2026-10-08 **P17a.** Archive icon opens the card menu's archive section. Status `done`. Commit `34f9bd5`.
 - 2026-10-08 **P16.** A closed repository's card shows and runs its real action. Status `done`. Commit `e2af7b9`.
 - 2026-10-08 **P15b.** Center rows open from the row, a double-click, or Ctrl+O. Status `done`. Commit `496cbaf`.
-- 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `ed42fa4`.
 ## Deferred
 
 | ID | Note |

@@ -536,7 +536,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
                 return;
             };
-            confirm_github_clone(&reload, action.title().as_str());
+            confirm_github_clone(
+                &reload,
+                action.title().as_str(),
+                super::clone_open::CloneThen::Stay,
+            );
         }
     ));
     reload.github_catalog.connect_activate(clone!(

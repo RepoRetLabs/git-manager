@@ -171,6 +171,27 @@ pub(crate) fn claim_ctrl_enter(
     true
 }
 
+/// Title of the selected Open now or GitHub row.
+///
+/// `None` when the footer is selected or nothing is. The catalog selection
+/// cell can be stale, so this reads the live row.
+#[must_use]
+pub(crate) fn selected_slug(reload: &HistoryReload) -> Option<String> {
+    let footer = reload.github_catalog_footer.borrow().clone();
+    if footer.as_ref().is_some_and(|row| row.is_selected()) {
+        return None;
+    }
+    let row = super::center_open::selected_row(reload)?;
+    let title = row
+        .downcast_ref::<adw::ActionRow>()
+        .map(|action| action.title().to_string())?;
+    if title.is_empty() {
+        None
+    } else {
+        Some(title)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;

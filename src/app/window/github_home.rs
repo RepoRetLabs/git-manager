@@ -2264,7 +2264,11 @@ pub(crate) fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
     }
 }
 
-pub(crate) fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
+pub(crate) fn confirm_github_clone(
+    reload: &HistoryReload,
+    slug: &str,
+    then: super::clone_open::CloneThen,
+) {
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
@@ -2306,8 +2310,12 @@ pub(crate) fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
             &dest,
         )))
         .build();
+    let confirm_label = match then {
+        super::clone_open::CloneThen::Open => github::GITHUB_CATALOG_CLONE_OPEN,
+        super::clone_open::CloneThen::Stay => "Clone",
+    };
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("clone", "Clone");
+    dialog.add_response("clone", confirm_label);
     dialog.set_response_appearance("clone", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
@@ -2320,14 +2328,20 @@ pub(crate) fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
                 if response != "clone" {
                     return;
                 }
-                do_github_clone(&reload, &repo.slug(), &url, &dest);
+                do_github_clone(&reload, &repo.slug(), &url, &dest, then);
             }
         ),
     );
     dialog.present(Some(&reload.overlay));
 }
 
-pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, dest: &Path) {
+pub(crate) fn do_github_clone(
+    reload: &HistoryReload,
+    slug: &str,
+    url: &str,
+    dest: &Path,
+    then: super::clone_open::CloneThen,
+) {
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
@@ -2445,7 +2459,7 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                         reload.github_clone_inflight.set(false);
                         match result {
                             Ok(path) => {
-                                finish_github_clone_ok(&reload, &cloned_slug, &path);
+                                finish_github_clone_ok(&reload, &cloned_slug, &path, then);
                             }
                             Err(err)
                                 if cancelled.load(Ordering::SeqCst)
@@ -2828,7 +2842,12 @@ fn center_preview_is_slug(reload: &HistoryReload, slug: &str) -> bool {
     selected.is_some_and(|current| current.eq_ignore_ascii_case(slug))
 }
 
-fn finish_github_clone_ok(reload: &HistoryReload, slug: &str, path: &Path) {
+fn finish_github_clone_ok(
+    reload: &HistoryReload,
+    slug: &str,
+    path: &Path,
+    then: super::clone_open::CloneThen,
+) {
     with_worktree_git_identity(reload, path, "Could not set Git identity", || {});
     fill_library(reload);
     reload
@@ -2847,6 +2866,7 @@ fn finish_github_clone_ok(reload: &HistoryReload, slug: &str, path: &Path) {
         "Cloned {}",
         recents::basename_label(path)
     )));
+    super::clone_open::finish(reload, slug, path, then);
 }
 
 fn apply_clone_progress(

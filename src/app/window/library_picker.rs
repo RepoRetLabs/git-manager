@@ -2594,7 +2594,7 @@ pub(crate) fn library_github_repo_row(
         suffix.connect_clicked(clone!(
             #[strong]
             reload,
-            move |_| confirm_github_clone(&reload, &slug)
+            move |_| confirm_github_clone(&reload, &slug, super::clone_open::CloneThen::Stay)
         ));
         row.add_suffix(&suffix);
     }
@@ -3454,7 +3454,9 @@ fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
     match primary {
         github::GithubCatalogPrimary::None => {}
         github::GithubCatalogPrimary::Open => open_github_catalog_local(reload, slug),
-        github::GithubCatalogPrimary::Clone => confirm_github_clone(reload, slug),
+        github::GithubCatalogPrimary::Clone => {
+            confirm_github_clone(reload, slug, super::clone_open::CloneThen::Stay)
+        }
         github::GithubCatalogPrimary::Pull => run_github_catalog_pull(reload, slug),
     }
 }

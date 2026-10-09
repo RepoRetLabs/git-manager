@@ -739,7 +739,7 @@ pub enum GithubCatalogPrimary {
 }
 
 pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
-pub const GITHUB_CATALOG_CLONE: &str = "Clone";
+pub const GITHUB_CATALOG_CLONE_OPEN: &str = "Clone and Open";
 /// Uncloned catalog row. Temp clone, verified zip, then the temp folder is removed.
 pub const GITHUB_CATALOG_CLONE_ARCHIVE: &str = "Clone & Archive";
 /// Older success sentence. Pull and push toasts now name the repository.

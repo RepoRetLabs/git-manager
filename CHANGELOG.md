@@ -30,6 +30,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.
 - In **Repository Center**, Enter opens the highlighted repository, or clones one that is only on GitHub. **Ctrl+Enter** runs the card's button. Down stops at the bottom of the list.
 - Every archive option now opens from the archive icon beside each repository's kind, with an **auto-update** check box on the status line. The **⋯** menu keeps icon, export, and delete.
 - Archives no longer update automatically unless you turn it on in **Preferences** or for one repository. A choice you already saved is kept.

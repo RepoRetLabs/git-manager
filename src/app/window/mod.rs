@@ -12,6 +12,7 @@ mod center_open;
 mod center_panel;
 mod center_row_status;
 mod changes_menu;
+mod clone_open;
 mod composer;
 mod files_changes;
 mod files_tree;
@@ -64,6 +65,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),
+    include_str!("clone_open.rs"),
     include_str!("github_auth.rs"),
     include_str!("files_tree.rs"),
     include_str!("files_changes.rs"),

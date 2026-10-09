@@ -97,7 +97,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         .build();
     let sign_in = action_button(github::AccountChrome::SIGN_IN_LABEL);
     let links = super::card_open_links::build();
-    let clone_repo = action_button(github::GITHUB_CATALOG_CLONE);
+    let clone_repo = action_button(github::GITHUB_CATALOG_CLONE_OPEN);
     let clone_archive = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
         .halign(gtk::Align::Fill)
@@ -240,7 +240,7 @@ pub(crate) fn paint_repo_panel(
     super::card_open_links::paint(&panel.links, &view.links);
     paint_button(&panel.clone_repo, &view.clone_repo, false);
     paint_button(&panel.clone_archive, &view.clone_archive, false);
-    // The menu sits beside Clone. It follows that button's sensitivity.
+    // The menu sits beside the clone button. It follows that button's sensitivity.
     panel
         .clone_more
         .set_sensitive(view.clone_repo.sensitive && view.clone_repo.visible);
@@ -473,7 +473,11 @@ pub(crate) fn dispatch_repo_panel(
         RepoPanelAction::None => {}
         RepoPanelAction::Clone => {
             if let RepoPanelTarget::Slug(slug) = &target {
-                super::github_home::confirm_github_clone(reload, slug);
+                super::github_home::confirm_github_clone(
+                    reload,
+                    slug,
+                    super::clone_open::CloneThen::Open,
+                );
             }
         }
         RepoPanelAction::CloneAndArchive => {
@@ -838,7 +842,7 @@ mod tests {
         assert!(in_slot(panel.clone_split.upcast_ref(), &panel.slot));
         assert_eq!(
             focus_labels(&panel),
-            vec![github::GITHUB_CATALOG_CLONE.to_string()]
+            vec![github::GITHUB_CATALOG_CLONE_OPEN.to_string()]
         );
         let popover = panel.clone_more.popover().expect("clone menu");
         let menu_child = popover.child().expect("clone menu child");

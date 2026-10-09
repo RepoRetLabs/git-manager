@@ -5,7 +5,7 @@
 
 use super::{
     AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
-    GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CREATE_PUSH,
+    GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CLONE_OPEN, GITHUB_CATALOG_CREATE_PUSH,
     GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE, OPEN_LINK_FOLDER, OPEN_LINK_GITHUB,
     OPEN_TO_COMMIT_LABEL, OPEN_TO_COMMIT_TOOLTIP,
 };
@@ -264,8 +264,8 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     let links = open_links(facts);
     let mut clone_repo = if facts.cloud_only {
         shown(
-            GITHUB_CATALOG_CLONE,
-            "Clone this repository",
+            GITHUB_CATALOG_CLONE_OPEN,
+            "Clone this repository, then open it",
             true,
             true,
             RepoPanelAction::Clone,
