@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.356.0"
+version: "1.357.0"
 status: current
 audience:
   - ai-agents
@@ -66,11 +66,11 @@ None.
 | P19a | Push on one click, no Confirm Push | `done` | `49fb92c` | One click pushes. A repository that needs a pull first still pulls first |
 | P19b | Commit status on Repository Center rows | `done` | `cbcaa43` | Work state beside the open button. Uncloned rows keep the space |
 | P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `0ad6a9a` | Both links stay in the footer slot. A missing link is dimmed |
-| P20a | First archive reads Archive locally | `done` | `—` | Card and menu. Update Archive stays. The action follows archive state |
+| P20a | First archive reads Archive locally | `done` | `6b21d18` | Card and menu. Update Archive stays. The action follows archive state |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `—`.
+- 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `6b21d18`.
 - 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
 - 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
