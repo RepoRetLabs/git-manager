@@ -38,6 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Preferences hides Update archives automatically when saved settings are missing or too old, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.
 - In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.

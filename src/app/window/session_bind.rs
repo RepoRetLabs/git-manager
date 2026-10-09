@@ -976,12 +976,9 @@ pub(crate) fn wire_window(
             #[strong]
             reload,
             move |_, _| {
-                if let Some(settings) = settings.as_ref() {
-                    let reload_out = reload.clone();
-                    let on_sign_out: Rc<dyn Fn()> =
-                        Rc::new(move || do_github_sign_out(&reload_out));
-                    crate::preferences::present(&window, settings, on_sign_out);
-                }
+                let reload_out = reload.clone();
+                let on_sign_out: Rc<dyn Fn()> = Rc::new(move || do_github_sign_out(&reload_out));
+                crate::preferences::present(&window, settings.as_ref(), on_sign_out);
             }
         ));
         window.add_action(&preferences);

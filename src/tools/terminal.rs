@@ -63,8 +63,6 @@ pub fn terminal_copy_format(item: TerminalMenuItem) -> Option<vte4::Format> {
 /// VTE termprop for OSC 0/2 window title (`VTE_TERMPROP_XTERM_TITLE`).
 pub const XTERM_TITLE_TERMPROP: &str = "xterm.title";
 
-const DESKTOP_INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
-const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
 const TERMINAL_CSS: &str = "vte-terminal.tools-terminal { padding: 8px; }";
 
 /// Tab child: VTE when `repo` is Some, else a non-PTY empty page.
@@ -325,20 +323,9 @@ fn bind_terminal_context_menu(term: &vte4::Terminal) {
 }
 
 fn apply_system_monospace_font(term: &vte4::Terminal) {
-    let Some(source) = gio::SettingsSchemaSource::default() else {
+    let Some(name) = crate::settings::system_monospace_font() else {
         return;
     };
-    let Some(schema) = source.lookup(DESKTOP_INTERFACE_SCHEMA, true) else {
-        return;
-    };
-    if !schema.has_key(MONOSPACE_FONT_KEY) {
-        return;
-    }
-    let settings = gio::Settings::new(DESKTOP_INTERFACE_SCHEMA);
-    let name = settings.string(MONOSPACE_FONT_KEY);
-    if name.is_empty() {
-        return;
-    }
     term.set_font(Some(&gtk::pango::FontDescription::from_string(&name)));
 }
 

@@ -23,7 +23,7 @@ use crate::settings::{
 /// `on_sign_out` clears a GitHub session when GitHub Account is turned off.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
-    settings: &gio::Settings,
+    settings: Option<&gio::Settings>,
     on_sign_out: Rc<dyn Fn()>,
 ) {
     let dialog = adw::PreferencesDialog::new();
@@ -45,20 +45,26 @@ pub fn present(
         .title("Display Line Numbers")
         .subtitle("Show line numbers next to each line")
         .build();
-    settings
-        .bind(KEY_SHOW_LINE_NUMBERS, &line_numbers, "active")
-        .build();
+    if let Some(settings) = settings {
+        settings
+            .bind(KEY_SHOW_LINE_NUMBERS, &line_numbers, "active")
+            .build();
+    }
     display.add(&line_numbers);
     let show_index = adw::SwitchRow::builder()
         .title("Show Index")
         .subtitle("Heading list beside markdown Viewer and Split (header button or Ctrl+I)")
         .build();
-    settings.bind(KEY_SHOW_INDEX, &show_index, "active").build();
+    if let Some(settings) = settings {
+        settings.bind(KEY_SHOW_INDEX, &show_index, "active").build();
+    }
     display.add(&show_index);
     let wrap_lines = adw::SwitchRow::builder()
         .title("Wrap Lines Automatically")
         .build();
-    settings.bind(KEY_WRAP_TEXT, &wrap_lines, "active").build();
+    if let Some(settings) = settings {
+        settings.bind(KEY_WRAP_TEXT, &wrap_lines, "active").build();
+    }
     display.add(&wrap_lines);
     page.add(&display);
 
@@ -67,18 +73,26 @@ pub fn present(
         .title("Pin root README.md")
         .subtitle("Pin README.md at the repository root in Worklist when a repository opens")
         .build();
-    settings
-        .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
-        .build();
+    if let Some(settings) = settings {
+        settings
+            .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
+            .build();
+    }
     let stop_auto = adw::SwitchRow::builder()
         .title("Update archives automatically")
         .subtitle("The default for every repository. A repository's menu can override it. An existing archive updates 10 seconds after a commit or push, and after two quiet minutes when it is out of date.")
         .build();
-    settings
-        .bind(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, &stop_auto, "active")
-        .invert_boolean()
-        .build();
-    add_projects_folder(&repository, parent.as_ref(), settings, &dialog);
+    if let Some(settings) = settings {
+        settings
+            .bind(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, &stop_auto, "active")
+            .invert_boolean()
+            .build();
+    } else {
+        stop_auto.set_visible(false);
+    }
+    if let Some(settings) = settings {
+        add_projects_folder(&repository, parent.as_ref(), settings, &dialog);
+    }
     repository.add(&pin_readme);
     repository.add(&stop_auto);
     page.add(&repository);
@@ -87,9 +101,13 @@ pub fn present(
     let account = adw::SwitchRow::builder()
         .title("GitHub Account")
         .subtitle("Turn off to sign out and block sign-in.")
-        .active(settings::github_account_enabled(Some(settings)))
+        .active(settings::github_account_enabled(settings))
         .build();
-    wire_github_account(&account, parent.as_ref(), settings, &on_sign_out);
+    if let Some(settings) = settings {
+        wire_github_account(&account, parent.as_ref(), settings, &on_sign_out);
+    } else {
+        account.set_sensitive(false);
+    }
     github.add(&account);
     page.add(&github);
 

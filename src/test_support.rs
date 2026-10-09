@@ -1,20 +1,16 @@
-//! Test-only window gate and GSettings pin. Release builds omit this module.
+//! Test-only window gate. Release builds omit this module.
 //!
-//! `#[gtk::test]` initializes GTK before the test body, and that first init
-//! freezes the process schema source. The pin below runs at process start so a
-//! plain `cargo test` reads `data/` and never the installed schema.
+//! Settings tests open the schema compiled in the build directory. This module
+//! does not change the process environment.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, Once, OnceLock};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::thread::ThreadId;
 
 use gtk::glib::object::Cast;
 use gtk::prelude::{GtkWindowExt, IsA, WidgetExt};
-
-const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
 struct Slot {
     id: u64,
@@ -59,74 +55,6 @@ fn window_slots() -> usize {
     })
 }
 
-/// Point `GSETTINGS_SCHEMA_DIR` at `data/` once, before any test opens GSettings.
-pub fn ensure_test_schema() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        if std::env::var_os("GSETTINGS_SCHEMA_DIR").is_some() {
-            return;
-        }
-        let dir = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data"));
-        compile_data_schema(&dir);
-        std::env::set_var("GSETTINGS_SCHEMA_DIR", &dir);
-    });
-}
-
-fn compile_data_schema(dir: &Path) {
-    let xml = dir.join(SCHEMA_XML);
-    let compiled = dir.join("gschemas.compiled");
-    if !xml.is_file() {
-        return;
-    }
-    let xml_mtime = xml.metadata().and_then(|meta| meta.modified()).ok();
-    let compiled_mtime = compiled.metadata().and_then(|meta| meta.modified()).ok();
-    let stale = match (xml_mtime, compiled_mtime) {
-        (Some(src), Some(dst)) => src > dst,
-        (_, None) => true,
-        (None, Some(_)) => false,
-    };
-    if !stale {
-        return;
-    }
-    let _status = std::process::Command::new("glib-compile-schemas")
-        .arg(dir)
-        .status();
-}
-
-const SCHEMA_ENV_NAME: &[u8] = b"GSETTINGS_SCHEMA_DIR\0";
-const SCHEMA_DIR_C: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/data\0").as_bytes();
-const COMPILE_SCHEMA_CMD: &[u8] = concat!(
-    "glib-compile-schemas '",
-    env!("CARGO_MANIFEST_DIR"),
-    "/data'\0"
-)
-.as_bytes();
-
-extern "C" {
-    fn getenv(name: *const i8) -> *const i8;
-    fn setenv(name: *const i8, value: *const i8, overwrite: i32) -> i32;
-    fn system(command: *const i8) -> i32;
-}
-
-/// Runs before `main` and before `#[gtk::test]` initializes GTK. Rust is not
-/// up yet, so this uses libc only. A later `ensure_test_schema` sees the
-/// variable and does not point anywhere else.
-#[used]
-#[link_section = ".init_array"]
-static PIN_TEST_SCHEMA: unsafe extern "C" fn() = pin_test_schema;
-
-unsafe extern "C" fn pin_test_schema() {
-    if !getenv(SCHEMA_ENV_NAME.as_ptr().cast()).is_null() {
-        return;
-    }
-    let _compiled = system(COMPILE_SCHEMA_CMD.as_ptr().cast());
-    let _set = setenv(
-        SCHEMA_ENV_NAME.as_ptr().cast(),
-        SCHEMA_DIR_C.as_ptr().cast(),
-        0,
-    );
-}
-
 /// Hold for the whole window-test body. The outermost guard closes any window
 /// still open, then lets the next waiting test present.
 #[must_use = "drop the permit only when the test body ends"]
@@ -135,7 +63,6 @@ pub struct WindowPermit {
 }
 
 pub fn window_permit() -> WindowPermit {
-    ensure_test_schema();
     let id = std::thread::current().id();
     let mut state = gate_lock();
     loop {
@@ -276,26 +203,4 @@ fn close_now(window: &gtk::Window) {
     window.set_visible(false);
     window.set_child(None::<&gtk::Widget>);
     window.destroy();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ensure_test_schema;
-
-    #[test]
-    fn schema_dir_points_at_the_data_directory() {
-        ensure_test_schema();
-        let dir = std::env::var("GSETTINGS_SCHEMA_DIR").expect("schema dir");
-        let data = concat!(env!("CARGO_MANIFEST_DIR"), "/data");
-        assert_eq!(dir, data);
-    }
-
-    #[gtk::test]
-    fn app_schema_has_the_archive_key() {
-        use gtk::gio::prelude::SettingsExt;
-
-        ensure_test_schema();
-        let settings = crate::settings::load().expect("app settings");
-        let _value = settings.boolean(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES);
-    }
 }

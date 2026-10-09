@@ -2,7 +2,8 @@
 //!
 //! Extracted from markdown-editor crates/md-app/src/settings.rs.
 //! Compiles the local schema when it is not installed so uninstalled runs
-//! (`meson compile`, `cargo run`) still work.
+//! (`meson compile`, `cargo run`) still work. Tests open the copy compiled
+//! in the build directory and never the default backend.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -41,11 +42,31 @@ pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
 pub const KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES: &str = "stop-automatic-archive-updates";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
+const DESKTOP_INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
+const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
 
-/// Locate or compile `gschemas.compiled` and set `GSETTINGS_SCHEMA_DIR` if needed.
+/// Every `KEY_*` the app reads. A schema that omits one is stale.
+const REQUIRED_KEYS: &[&str] = &[
+    KEY_STYLE_VARIANT,
+    KEY_SHOW_LINE_NUMBERS,
+    KEY_WRAP_TEXT,
+    KEY_LINE_CHANGE_ONLY,
+    KEY_SCROLL_SYNC,
+    KEY_PIN_ROOT_README,
+    KEY_SHOW_INDEX,
+    crate::recents::KEY_RECENT_REPOSITORIES,
+    KEY_PROJECTS_FOLDER,
+    KEY_GIT_USER_NAME,
+    KEY_GIT_USER_EMAIL,
+    KEY_GITHUB_LOGIN,
+    KEY_GITHUB_CLIENT_ID,
+    KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
+    KEY_GITHUB_ACCOUNT,
+];
+
+/// Compile a local schema when `GSETTINGS_SCHEMA_DIR` is unset so an
+/// uninstalled run can open that directory. Does not change the environment.
 pub fn prepare_schema() {
-    #[cfg(test)]
-    crate::test_support::ensure_test_schema();
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
         if std::env::var_os("GSETTINGS_SCHEMA_DIR").is_some() {
@@ -53,21 +74,97 @@ pub fn prepare_schema() {
         }
         for dir in schema_search_dirs() {
             compile_if_needed(&dir);
-            if dir.join("gschemas.compiled").is_file() {
-                std::env::set_var("GSETTINGS_SCHEMA_DIR", &dir);
-                return;
-            }
         }
     });
 }
 
-/// `None` when the schema is not installed and could not be compiled locally.
+/// `None` when the schema is missing or stale. Callers keep their defaults.
+/// Tests read the schema compiled in the build directory and a memory backend.
 #[must_use]
 pub fn load() -> Option<gio::Settings> {
-    prepare_schema();
+    #[cfg(test)]
+    {
+        let source =
+            gio::SettingsSchemaSource::from_directory(env!("GM_TEST_SCHEMA_DIR"), None, false)
+                .ok()?;
+        load_from(&source)
+    }
+    #[cfg(not(test))]
+    load_installed_or_local()
+}
+
+/// Look up `APP_ID` on `source`. Returns `None` unless every [`REQUIRED_KEYS`]
+/// entry is present, then opens that schema. Does not read the process environment.
+#[must_use]
+pub fn load_from(source: &gio::SettingsSchemaSource) -> Option<gio::Settings> {
+    let schema = source.lookup(APP_ID, true)?;
+    if !REQUIRED_KEYS.iter().all(|key| schema.has_key(key)) {
+        return None;
+    }
+    Some(open_full(&schema))
+}
+
+/// Desktop monospace font, when that schema is installed. Same opener as [`load`].
+#[must_use]
+pub fn system_monospace_font() -> Option<String> {
     let source = gio::SettingsSchemaSource::default()?;
-    source.lookup(APP_ID, true)?;
-    Some(gio::Settings::new(APP_ID))
+    let schema = source.lookup(DESKTOP_INTERFACE_SCHEMA, true)?;
+    if !schema.has_key(MONOSPACE_FONT_KEY) {
+        return None;
+    }
+    let settings = open_full(&schema);
+    let name = settings.string(MONOSPACE_FONT_KEY);
+    if name.is_empty() {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+fn open_full(schema: &gio::SettingsSchema) -> gio::Settings {
+    #[cfg(test)]
+    {
+        // One memory backend per thread. A fresh backend on each call would
+        // not share writes, and the default backend would touch dconf.
+        // SettingsBackend is not Sync, so this cannot be a process static.
+        thread_local! {
+            static BACKEND: std::cell::RefCell<Option<gio::SettingsBackend>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        BACKEND.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            let backend = slot.get_or_insert_with(gio::memory_settings_backend_new);
+            gio::Settings::new_full(schema, Some(&*backend), None)
+        })
+    }
+    #[cfg(not(test))]
+    gio::Settings::new_full(schema, None::<&gio::SettingsBackend>, None)
+}
+
+#[cfg(not(test))]
+fn load_installed_or_local() -> Option<gio::Settings> {
+    if let Some(source) = gio::SettingsSchemaSource::default() {
+        if let Some(settings) = load_from(&source) {
+            return Some(settings);
+        }
+        // The installed schema is stale. Do not substitute another directory.
+        if source.lookup(APP_ID, true).is_some() {
+            return None;
+        }
+    }
+    prepare_schema();
+    for dir in schema_search_dirs() {
+        if !dir.join("gschemas.compiled").is_file() {
+            continue;
+        }
+        let Ok(source) = gio::SettingsSchemaSource::from_directory(&dir, None, false) else {
+            continue;
+        };
+        if let Some(settings) = load_from(&source) {
+            return Some(settings);
+        }
+    }
+    None
 }
 
 /// `follow`, `light`, or `dark`. Default `follow` (Text Editor).
@@ -435,5 +532,108 @@ mod tests {
             Err(GithubLoginError::TokenShaped)
         );
         assert_eq!(load_github_client_id(None), "");
+    }
+
+    #[gtk::test]
+    fn stale_schema_without_archive_key_is_none() {
+        let dir = unique_dir();
+        std::fs::create_dir_all(&dir).expect("schema dir");
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="{APP_ID}" path="/io/github/gitmanager/GitManager/">
+    <key name="style-variant" type="s">
+      <default>'follow'</default>
+    </key>
+  </schema>
+</schemalist>
+"#
+        );
+        std::fs::write(dir.join(SCHEMA_XML), xml).expect("schema xml");
+        let status = std::process::Command::new("glib-compile-schemas")
+            .arg(&dir)
+            .status()
+            .expect("glib-compile-schemas");
+        assert!(status.success());
+        let source = gio::SettingsSchemaSource::from_directory(&dir, None, false).expect("source");
+        assert!(load_from(&source).is_none());
+        assert!(load().is_some(), "compiled test schema");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn required_keys_match_consts_and_schema_xml() {
+        let xml = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+        let mut found = Vec::new();
+        for path in rust_sources() {
+            let text = std::fs::read_to_string(&path).expect("read rust");
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if !trimmed.starts_with("pub const KEY_") {
+                    continue;
+                }
+                let Some(value) = trimmed.split('"').nth(1) else {
+                    continue;
+                };
+                found.push(value.to_string());
+            }
+        }
+        found.sort();
+        found.dedup();
+        let mut required = REQUIRED_KEYS.to_vec();
+        required.sort();
+        assert_eq!(found, required);
+        for key in REQUIRED_KEYS {
+            assert!(
+                xml.contains(&format!("name=\"{key}\"")),
+                "missing {key} in schema xml"
+            );
+        }
+    }
+
+    #[test]
+    fn sources_avoid_env_mutation_and_init_array() {
+        let set_var_call = concat!("std::env::", "set_var");
+        let init_pin = concat!("link", "_section");
+        for path in rust_sources() {
+            let text = std::fs::read_to_string(&path).expect("read rust");
+            assert!(
+                !text.contains(init_pin),
+                "{} contains the init pin",
+                path.display()
+            );
+            assert!(
+                !text.contains(set_var_call),
+                "{} contains env mutation",
+                path.display()
+            );
+        }
+    }
+
+    fn rust_sources() -> Vec<PathBuf> {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut out = Vec::new();
+        collect_rust(&root.join("src"), &mut out);
+        let build_rs = root.join("build.rs");
+        if build_rs.is_file() {
+            out.push(build_rs);
+        }
+        out
+    }
+
+    fn collect_rust(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_rust(&path, out);
+                continue;
+            }
+            if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
     }
 }
