@@ -538,9 +538,6 @@ pub(crate) struct GitHubHomePane {
     pub(crate) about_stars: gtk::Label,
     pub(crate) about_watching: gtk::Label,
     pub(crate) about_forks: gtk::Label,
-    /// Footer button. The painter sets **Open on GitHub** or **Open Folder**.
-    #[allow(dead_code)]
-    pub(crate) open_from_github: gtk::Button,
     pub(crate) sign_in: gtk::Button,
     /// In-card sign-in. The painter shows it when the account is signed out.
     #[allow(dead_code)]

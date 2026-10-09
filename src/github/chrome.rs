@@ -558,6 +558,12 @@ pub const GITHUB_CATALOG_REMOTE_HEADING: &str = "On GitHub";
 pub const GITHUB_CATALOG_ARCHIVES_FOOTER: &str = "Archived Repositories";
 /// Subtitle for a worktree that has no github.com remote.
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
+/// Prefix of the card's last line. It is not a link.
+pub const OPEN_LINKS_LABEL: &str = "Open Link:";
+/// Opens the repository page from its github.com remote.
+pub const OPEN_LINK_GITHUB: &str = "GitHub";
+/// Opens the repository folder in the file manager.
+pub const OPEN_LINK_FOLDER: &str = "Local Folder";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// One click when the repository is behind and still has commits to push.

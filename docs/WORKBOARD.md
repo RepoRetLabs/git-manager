@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.353.0"
+version: "1.354.0"
 status: current
 audience:
   - ai-agents
@@ -65,9 +65,11 @@ None.
 | P18 | Pull & Push in one step, named progress steps, Ctrl+O overlay | `done` | `ea5040a` | One click pulls, then pushes. The button names each step. Ctrl+O names both uses |
 | P19a | Push on one click, no Confirm Push | `done` | `49fb92c` | One click pushes. A repository that needs a pull first still pulls first |
 | P19b | Commit status on Repository Center rows | `done` | `cbcaa43` | Work state beside the open button. Uncloned rows keep the space |
+| P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `—` | Both links stay in the footer slot. A missing link is dimmed |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `—`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
 - 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
 - 2026-10-08 **P18.** Pull & Push in one step, named progress steps, Ctrl+O overlay. Status `done`. Commit `ea5040a`.
@@ -82,7 +84,6 @@ None.
 - 2026-10-08 **P11.** Create & Push stays off a closed local repository that already has a remote. Status `done`. Commit `e2b8d67`.
 - 2026-10-08 **Program complete.** repository-panel-unify-v1 shipped P0a–P4. P3 name check `2102d5d`. P4 test-only publish helpers `4b1b7ae`. No annex. No further slice.
 - 2026-10-08 **P4 shipped.** Release builds omit the test-only publish name helpers. `4b1b7ae`. P4 → `done`.
-- 2026-10-08 **P3 shipped.** Publish Name check mark and suggested Enter. `2102d5d`. P3 → `done`.
 ## Deferred
 
 | ID | Note |

@@ -107,7 +107,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let publish_push = panel.primary.clone();
     let check_spin = panel.check_spin.clone();
     let publish_progress = panel.progress.clone();
-    let open_from_github = panel.footer.clone();
     let cover_sign_in = panel.sign_in.clone();
     let about_editor = build_github_about_editor();
     let about_edit = about_editor.button.clone();
@@ -282,7 +281,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         about_stars,
         about_watching,
         about_forks,
-        open_from_github,
         sign_in,
         cover_sign_in,
         login_label,

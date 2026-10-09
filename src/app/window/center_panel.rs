@@ -640,11 +640,11 @@ fn transfer_inflight(reload: &HistoryReload, path: Option<&Path>) -> RepoInfligh
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
-    use gtk::prelude::{ButtonExt, WidgetExt};
     use std::cell::RefCell;
+    use std::path::PathBuf;
     use std::rc::Rc;
+
+    use gtk::prelude::{ButtonExt, IsA, WidgetExt};
 
     use super::*;
     use crate::github::{RepoPanelAction, RepoPanelView};
@@ -730,7 +730,8 @@ mod tests {
             button_face(&panel.clone_repo),
             button_face(&panel.clone_archive),
             button_face(&panel.sign_in),
-            button_face(&panel.footer),
+            button_face(&panel.links.github),
+            button_face(&panel.links.folder),
         ]
     }
 
@@ -752,7 +753,8 @@ mod tests {
         repo_panel::paint_repo_panel(&rm, &view, Some(&target), &pencil, &spin, false);
         repo_panel::paint_repo_panel(&center, &view, Some(&target), &pencil, &spin, false);
         assert_eq!(faces(&rm), faces(&center), "{view:?}");
-        assert_eq!(rm.footer.label(), center.footer.label());
+        assert_eq!(rm.links.github.label(), center.links.github.label());
+        assert_eq!(rm.links.folder.label(), center.links.folder.label());
         assert_eq!(rm.progress.is_visible(), center.progress.is_visible());
         assert_eq!(rm.progress.text(), center.progress.text());
     }
@@ -956,7 +958,119 @@ mod tests {
 
         let (rm, center) = paint_pair(&push);
         assert_eq!(rm, center);
-        assert_eq!(rm.footer.label, center.footer.label);
+        assert_eq!(rm.links.github.label, center.links.github.label);
+        assert_eq!(rm.links.folder.label, center.links.folder.label);
+    }
+
+    fn pump_layout() {
+        let ctx = gtk::glib::MainContext::default();
+        for _ in 0..40 {
+            let _ = ctx.iteration(false);
+        }
+    }
+
+    fn present_card(child: &impl IsA<gtk::Widget>) -> gtk::Window {
+        let window = gtk::Window::new();
+        window.set_decorated(false);
+        window.set_default_size(299, 700);
+        window.set_child(Some(child));
+        window.present();
+        pump_layout();
+        window
+    }
+
+    fn link_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32 {
+        widget
+            .compute_point(root, &gtk::graphene::Point::new(0.0, 0.0))
+            .expect("point in the card")
+            .y()
+    }
+
+    #[gtk::test]
+    fn open_links_same_in_both_panes() {
+        let _ = adw::init();
+        let facts = linked();
+        let view = github::repo_panel_view(&facts);
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let target = RepoPanelTarget::Path(PathBuf::from("/projects/notes"));
+
+        let rm_about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let rm_card = crate::window::repo_card::build_repo_card(&rm_about);
+        let rm = repo_panel::build_repo_panel_chrome();
+        repo_panel::mount_repo_panel(&rm_card.actions, &rm);
+        crate::window::repo_card::place_repo_card_page(
+            &rm_card.root,
+            crate::window::repo_card::RepoCardSlot::Management,
+        );
+        repo_panel::paint_repo_panel(&rm, &view, Some(&target), &pencil, &spin, false);
+
+        let center_about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let center_card = crate::window::repo_card::build_repo_card(&center_about);
+        let center = repo_panel::build_repo_panel_chrome();
+        repo_panel::mount_repo_panel(&center_card.actions, &center);
+        crate::window::repo_card::place_repo_card_page(
+            &center_card.root,
+            crate::window::repo_card::RepoCardSlot::Center,
+        );
+        repo_panel::paint_repo_panel(&center, &view, Some(&target), &pencil, &spin, false);
+
+        assert_eq!(faces(&rm), faces(&center));
+        assert_eq!(rm.links.github.label(), center.links.github.label());
+        assert_eq!(rm.links.folder.label(), center.links.folder.label());
+        assert_eq!(
+            button_text_pair(&rm),
+            ("GitHub".to_string(), "Local Folder".to_string())
+        );
+        assert!(rm.links.github.is_sensitive() && rm.links.folder.is_sensitive());
+        assert_eq!(
+            rm.links.github.tooltip_text().as_deref(),
+            Some("Open this repository on GitHub")
+        );
+        assert_eq!(
+            rm.links.folder.tooltip_text().as_deref(),
+            Some("Open this folder in the file manager")
+        );
+        assert_eq!(
+            rm.links.github.tooltip_text(),
+            center.links.github.tooltip_text()
+        );
+        assert_eq!(
+            rm.links.folder.tooltip_text(),
+            center.links.folder.tooltip_text()
+        );
+        assert_eq!(
+            rm.links.github.is_sensitive(),
+            center.links.github.is_sensitive()
+        );
+        assert_eq!(
+            rm.links.folder.is_sensitive(),
+            center.links.folder.is_sensitive()
+        );
+
+        let rm_window = present_card(&rm_card.root);
+        let center_window = present_card(&center_card.root);
+        assert_eq!(
+            link_y(&rm.links.github, &rm_card.root),
+            link_y(&center.links.github, &center_card.root)
+        );
+        assert_eq!(
+            link_y(&rm.links.folder, &rm_card.root),
+            link_y(&center.links.folder, &center_card.root)
+        );
+        assert_eq!(
+            link_y(&rm.links.github, &rm_card.root),
+            link_y(&rm.links.folder, &rm_card.root)
+        );
+        drop(rm_window);
+        drop(center_window);
+    }
+
+    fn button_text_pair(panel: &repo_panel::RepoPanelChrome) -> (String, String) {
+        (
+            panel.links.github.label().unwrap_or_default().to_string(),
+            panel.links.folder.label().unwrap_or_default().to_string(),
+        )
     }
 
     #[gtk::test]

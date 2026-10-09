@@ -24,7 +24,8 @@ pub(crate) struct RepoPanelChrome {
     pub row: gtk::Box,
     pub progress: gtk::ProgressBar,
     pub sign_in: gtk::Button,
-    pub footer: gtk::Button,
+    /// Open Link: GitHub and Local Folder. Both stay in the footer slot.
+    pub links: super::card_open_links::CardOpenLinks,
     pub clone_repo: gtk::Button,
     pub clone_archive: gtk::Button,
     pub clone_more: gtk::MenuButton,
@@ -36,7 +37,8 @@ pub(crate) struct RepoPanelChrome {
     /// Face to put back when the progress bar hides.
     slot_face: Rc<Cell<github::SlotFace>>,
     primary_action: Rc<Cell<RepoPanelAction>>,
-    footer_action: Rc<Cell<RepoPanelAction>>,
+    github_action: Rc<Cell<RepoPanelAction>>,
+    folder_action: Rc<Cell<RepoPanelAction>>,
     clone_action: Rc<Cell<RepoPanelAction>>,
     clone_archive_action: Rc<Cell<RepoPanelAction>>,
     sign_in_action: Rc<Cell<RepoPanelAction>>,
@@ -94,14 +96,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         .css_classes(["change-github-push-progress"])
         .build();
     let sign_in = action_button(github::AccountChrome::SIGN_IN_LABEL);
-    let footer = gtk::Button::builder()
-        .label("Open on GitHub")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link", "change-github-open"])
-        .visible(false)
-        .build();
-    super::library_picker::preview_button_may_ellipsize(&footer);
+    let links = super::card_open_links::build();
     let clone_repo = action_button(github::GITHUB_CATALOG_CLONE);
     let clone_archive = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_CLONE_ARCHIVE)
@@ -137,7 +132,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     slot.append(&clone_split);
     slot.append(&row);
     slot.append(&progress);
-    footer_slot.append(&footer);
+    footer_slot.append(&links.root);
     row.set_visible(false);
     clone_split.set_visible(false);
     let slot_face = Rc::new(Cell::new(github::SlotFace::Empty));
@@ -163,7 +158,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         row,
         progress,
         sign_in,
-        footer,
+        links,
         clone_repo,
         clone_archive,
         clone_more,
@@ -173,7 +168,8 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         target: Rc::new(RefCell::new(None)),
         slot_face,
         primary_action: Rc::new(Cell::new(RepoPanelAction::None)),
-        footer_action: Rc::new(Cell::new(RepoPanelAction::None)),
+        github_action: Rc::new(Cell::new(RepoPanelAction::None)),
+        folder_action: Rc::new(Cell::new(RepoPanelAction::None)),
         clone_action: Rc::new(Cell::new(RepoPanelAction::Clone)),
         clone_archive_action: Rc::new(Cell::new(RepoPanelAction::CloneAndArchive)),
         sign_in_action: Rc::new(Cell::new(RepoPanelAction::SignIn)),
@@ -234,13 +230,14 @@ pub(crate) fn paint_repo_panel(
 ) {
     *panel.target.borrow_mut() = target.cloned();
     panel.primary_action.set(view.primary.action);
-    panel.footer_action.set(view.footer.action);
+    panel.github_action.set(view.links.github.action);
+    panel.folder_action.set(view.links.folder.action);
     panel.clone_action.set(view.clone_repo.action);
     panel.clone_archive_action.set(view.clone_archive.action);
     panel.sign_in_action.set(view.sign_in.action);
     paint_button(&panel.primary, &view.primary, hold_primary_label);
     paint_button(&panel.sign_in, &view.sign_in, false);
-    paint_button(&panel.footer, &view.footer, false);
+    super::card_open_links::paint(&panel.links, &view.links);
     paint_button(&panel.clone_repo, &view.clone_repo, false);
     paint_button(&panel.clone_archive, &view.clone_archive, false);
     // The menu sits beside Clone. It follows that button's sensitivity.
@@ -305,8 +302,14 @@ pub(crate) fn connect_repo_panel(
         &on_click,
     );
     wire(
-        &panel.footer,
-        &panel.footer_action,
+        &panel.links.github,
+        &panel.github_action,
+        &panel.target,
+        &on_click,
+    );
+    wire(
+        &panel.links.folder,
+        &panel.folder_action,
         &panel.target,
         &on_click,
     );
@@ -488,7 +491,7 @@ pub(crate) fn dispatch_repo_panel(
             let Some(path) = path else {
                 return;
             };
-            super::library_picker::show_path_in_files(reload, &path);
+            super::card_open_links::open_folder(reload, &path);
         }
         RepoPanelAction::OpenOnGitHub => {
             super::library_picker::open_panel_on_github(reload, &target);

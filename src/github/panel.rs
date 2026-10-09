@@ -6,7 +6,7 @@
 use super::{
     AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
     GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CREATE_PUSH,
-    GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE,
+    GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE, OPEN_LINK_FOLDER, OPEN_LINK_GITHUB,
 };
 use crate::git::UNPUBLISHED_AHEAD_CAP;
 use crate::pack::manifest::ArchiveFreshness;
@@ -41,7 +41,7 @@ pub fn slot_face(view: &RepoPanelView, hold_primary_label: bool) -> SlotFace {
     }
 }
 
-/// What the primary, the slots, or the footer will run.
+/// What the primary, the slots, or an open link will run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepoPanelAction {
     None,
@@ -112,6 +112,13 @@ pub struct RepoPanelButton {
     pub action: RepoPanelAction,
 }
 
+/// GitHub and Local Folder. Both stay on the line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenLinksView {
+    pub github: RepoPanelButton,
+    pub folder: RepoPanelButton,
+}
+
 /// What both panels paint. The archive icon still uses the freshness table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoPanelView {
@@ -119,7 +126,7 @@ pub struct RepoPanelView {
     pub clone_repo: RepoPanelButton,
     pub clone_archive: RepoPanelButton,
     pub sign_in: RepoPanelButton,
-    pub footer: RepoPanelButton,
+    pub links: OpenLinksView,
     pub progress: Option<&'static str>,
     pub about_editable: bool,
     pub pencil_visible: bool,
@@ -216,29 +223,38 @@ fn no_remote(offer: RepositoryRemoteOffer) -> bool {
 /// Tooltip when **Create & Push** will open the repository first.
 pub const OPEN_THEN_CREATE_TOOLTIP: &str = "Open this repository, then create it on GitHub";
 
+fn open_links(facts: &RepoPanelFacts) -> OpenLinksView {
+    OpenLinksView {
+        github: shown(
+            OPEN_LINK_GITHUB,
+            if facts.linked {
+                "Open this repository on GitHub"
+            } else {
+                "This repository has no GitHub remote"
+            },
+            facts.linked,
+            false,
+            RepoPanelAction::OpenOnGitHub,
+        ),
+        folder: shown(
+            OPEN_LINK_FOLDER,
+            if facts.has_worktree {
+                "Open this folder in the file manager"
+            } else {
+                "This repository is not on this computer"
+            },
+            facts.has_worktree,
+            false,
+            RepoPanelAction::OpenFolder,
+        ),
+    }
+}
+
 /// Same facts, same view. Callers do not pass which panel is showing.
 #[must_use]
 pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     let worktree = facts.has_worktree;
-    let footer = if facts.linked {
-        shown(
-            "Open on GitHub",
-            "Open this repository on GitHub",
-            true,
-            false,
-            RepoPanelAction::OpenOnGitHub,
-        )
-    } else if worktree {
-        shown(
-            "Open Folder",
-            "Show this folder in Files",
-            true,
-            false,
-            RepoPanelAction::OpenFolder,
-        )
-    } else {
-        hidden(RepoPanelAction::None)
-    };
+    let links = open_links(facts);
     let mut clone_repo = if facts.cloud_only {
         shown(
             GITHUB_CATALOG_CLONE,
@@ -307,7 +323,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
         clone_repo,
         clone_archive,
         sign_in,
-        footer,
+        links,
         progress,
         about_editable: about,
         pencil_visible: about,
@@ -474,7 +490,25 @@ mod tests {
         assert_eq!(button(&rm).label, "All commits Pushed");
         assert!(!button(&rm).sensitive);
         assert_eq!(button(&rm).tooltip, "All commits are on GitHub");
-        assert_eq!(rm.footer.label, "Open on GitHub");
+        assert_eq!(rm.links.github.label, "GitHub");
+        assert_eq!(rm.links.folder.label, "Local Folder");
+        assert!(rm.links.github.sensitive && rm.links.folder.sensitive);
+    }
+
+    #[test]
+    fn open_links_line_reads_github_and_local_folder() {
+        let view = repo_panel_view(&linked_open());
+        assert!(view.links.github.visible && view.links.folder.visible);
+        assert_eq!(view.links.github.label, "GitHub");
+        assert_eq!(view.links.folder.label, "Local Folder");
+        assert!(view.links.github.sensitive && view.links.folder.sensitive);
+        assert_eq!(view.links.github.action, RepoPanelAction::OpenOnGitHub);
+        assert_eq!(view.links.folder.action, RepoPanelAction::OpenFolder);
+        assert_eq!(view.links.github.tooltip, "Open this repository on GitHub");
+        assert_eq!(
+            view.links.folder.tooltip,
+            "Open this folder in the file manager"
+        );
     }
 
     fn closed_matches_open(mut facts: RepoPanelFacts) {
@@ -681,7 +715,14 @@ mod tests {
         assert!(view.clone_repo.visible && view.clone_archive.visible);
         assert!(!view.overflow_visible);
         assert!(!view.logo_action);
-        assert_eq!(view.footer.action, RepoPanelAction::OpenOnGitHub);
+        assert!(view.links.github.sensitive);
+        assert!(!view.links.folder.sensitive);
+        assert_eq!(view.links.github.action, RepoPanelAction::OpenOnGitHub);
+        assert_eq!(view.links.folder.action, RepoPanelAction::OpenFolder);
+        assert_eq!(
+            view.links.folder.tooltip,
+            "This repository is not on this computer"
+        );
 
         let mut local = linked_open();
         local.linked = false;
@@ -697,8 +738,21 @@ mod tests {
         assert_eq!(view.primary.label, "Create & Push");
         assert_eq!(view.primary.tooltip, OPEN_THEN_CREATE_TOOLTIP);
         assert_eq!(view.primary.action, RepoPanelAction::CreateAndPush);
-        assert_eq!(view.footer.action, RepoPanelAction::OpenFolder);
-        assert_eq!(view.footer.label, "Open Folder");
+        assert!(view.links.github.visible && view.links.folder.visible);
+        assert!(!view.links.github.sensitive);
+        assert!(view.links.folder.sensitive);
+        assert_eq!(view.links.github.label, "GitHub");
+        assert_eq!(view.links.folder.label, "Local Folder");
+        assert_eq!(view.links.github.action, RepoPanelAction::OpenOnGitHub);
+        assert_eq!(view.links.folder.action, RepoPanelAction::OpenFolder);
+        assert_eq!(
+            view.links.github.tooltip,
+            "This repository has no GitHub remote"
+        );
+        assert_eq!(
+            view.links.folder.tooltip,
+            "Open this folder in the file manager"
+        );
 
         let mut unborn_closed = local.clone();
         unborn_closed.offer = RepositoryRemoteOffer::RefuseUnborn;
@@ -749,7 +803,9 @@ mod tests {
         let view = repo_panel_view(&foreign);
         assert_eq!(view.primary.action, RepoPanelAction::Push);
         assert_ne!(view.primary.action, RepoPanelAction::CreateAndPush);
-        assert_eq!(view.footer.action, RepoPanelAction::OpenFolder);
+        assert!(!view.links.github.sensitive);
+        assert!(view.links.folder.sensitive);
+        assert_eq!(view.links.folder.action, RepoPanelAction::OpenFolder);
 
         let mut signed_out = linked_open();
         signed_out.signed_in = false;

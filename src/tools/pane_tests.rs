@@ -1648,8 +1648,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(!CSS.contains("image.change-github-account-logo.unpublished"));
     assert!(!CSS.contains("label.change-github-missing-repo"));
     assert!(WINDOW.contains("set_valign(gtk::Align::Start)"));
-    assert!(WINDOW.contains("Open on GitHub"));
-    assert!(WINDOW.contains("Open Folder"));
+    assert!(WINDOW.contains("Local Folder"));
+    assert!(WINDOW.contains("Open Link:"));
     let card_src = include_str!("../app/window/repo_card.rs");
     let title_at = card_src.find("root.append(&title_slot)").expect("title");
     let kind_at = card_src.find("root.append(&kind_slot)").expect("kind row");

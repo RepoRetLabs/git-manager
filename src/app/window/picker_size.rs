@@ -271,8 +271,8 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(shell_body.contains("build_repo_panel_chrome"));
     assert!(shell_body.contains("lock_preview_row"));
     let panel_src = include_str!("../../github/panel.rs");
-    assert!(panel_src.contains("\"Open Folder\""));
-    assert!(panel_src.contains("\"Open on GitHub\""));
+    assert!(panel_src.contains("\"Local Folder\""));
+    assert!(panel_src.contains("\"GitHub\""));
     assert!(!picker.contains("paint_catalog_open_footer"));
     assert!(!picker.contains("catalog_stat_column"));
     assert!(!picker.contains("change-github-about-stats"));
@@ -2739,8 +2739,8 @@ fn github_sync_account_primary_t11_t14() {
     assert!(panel.contains("file-versions-text"));
     assert!(panel.contains("library-github-pull-push"));
     assert!(!panel.contains("\"pill\""));
-    assert!(include_str!("../../github/panel.rs").contains("Open Folder"));
-    assert!(panel.contains("Open on GitHub"));
+    assert!(include_str!("../../github/panel.rs").contains("Local Folder"));
+    assert!(panel.contains("Open Link:"));
     assert!(HOME.contains("let show = repo_open"));
     assert!(HOME.contains("show && signed_in && repo.is_some()"));
     assert!(!FILES.contains("github_account.set_active"));
@@ -3017,9 +3017,9 @@ fn present_management(scroll: &gtk::ScrolledWindow, window_width: i32) -> gtk::W
     present_child(&view, window_width, 640)
 }
 
-fn show_idle_actions(primary: &gtk::Button, footer: &gtk::Button) {
+fn show_idle_actions(primary: &gtk::Button, links: &gtk::Box) {
     primary.set_visible(true);
-    footer.set_visible(true);
+    links.set_visible(true);
 }
 
 fn assert_no_horizontal_bar(scroll: &gtk::ScrolledWindow) {
@@ -3270,7 +3270,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     load_app_css();
 
     let rm = build_github_home_pane();
-    show_idle_actions(&rm.publish_push, &rm.panel.footer);
+    show_idle_actions(&rm.publish_push, &rm.panel.links.root);
     if let Some(about_root) = find_css(rm.account_page.upcast_ref(), "change-github-about-box") {
         about_root.set_visible(true);
     }
@@ -3281,7 +3281,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     let rm_window = present_management(&rm.account_scroll, 1120);
 
     let center = build_center_preview_page();
-    show_idle_actions(&center.panel.primary, &center.panel.footer);
+    show_idle_actions(&center.panel.primary, &center.panel.links.root);
     let center_about = center.about.frame.clone();
     let center_actions = center.card.actions.clone();
     let center_scroll = catalog_preview_port(&center.page);
@@ -3318,7 +3318,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     );
 
     let narrow = build_github_home_pane();
-    show_idle_actions(&narrow.publish_push, &narrow.panel.footer);
+    show_idle_actions(&narrow.publish_push, &narrow.panel.links.root);
     if let Some(about_root) = find_css(narrow.account_page.upcast_ref(), "change-github-about-box")
     {
         about_root.set_visible(true);
@@ -3338,12 +3338,12 @@ fn repo_panels_share_content_size_at_the_default_window() {
     assert!(narrow_width <= center_about.width());
 
     let short_rm = build_github_home_pane();
-    show_idle_actions(&short_rm.publish_push, &short_rm.panel.footer);
+    show_idle_actions(&short_rm.publish_push, &short_rm.panel.links.root);
     let short_rm_window = present_child(&short_rm.account_scroll, 299, 160);
     assert_no_horizontal_bar(&short_rm.account_scroll);
 
     let short_center = build_center_preview_page();
-    show_idle_actions(&short_center.panel.primary, &short_center.panel.footer);
+    show_idle_actions(&short_center.panel.primary, &short_center.panel.links.root);
     let short_center_scroll = catalog_preview_port(&short_center.page);
     let short_center_window =
         present_child(&short_center_scroll, GITHUB_CATALOG_PREVIEW_WIDTH, 160);
