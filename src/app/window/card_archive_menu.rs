@@ -1,4 +1,4 @@
-//! The card ⋯ menu's archive section.
+//! Archive popover rows for the card's archive icon.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use gtk::glib;
 use gtk::prelude::{AccessibleExtManual, BoxExt, ButtonExt, CheckButtonExt, WidgetExt};
 
 use super::archive_freshness::ArchiveIconBusy;
-use super::library_picker::{self, RepoIconMenu};
+use super::library_picker;
 use super::session::HistoryReload;
 use crate::library;
 use crate::pack::manifest::{
@@ -17,7 +17,7 @@ use crate::pack::manifest::{
 };
 use crate::settings;
 
-/// Archive rows in the card ⋯ menu. The status line is not a button.
+/// Archive rows in the icon popover. The status line is not a button.
 #[derive(Clone)]
 pub(crate) struct CardArchiveMenu {
     pub(crate) status: gtk::Label,
@@ -106,24 +106,33 @@ pub(crate) fn archive_focus_choice(archive: bool, close: bool, open: bool) -> Ar
     }
 }
 
-/// Append the archive section after the icon rows' separator.
+/// Rows for the archive icon popover: status with auto-update, then the actions.
 #[must_use]
-pub(crate) fn build_card_archive_section(
-    popover: &gtk::Popover,
-    rows: &gtk::Box,
-) -> CardArchiveMenu {
+pub(crate) fn build_card_archive_section(popover: &gtk::Popover) -> (gtk::Box, CardArchiveMenu) {
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    rows.set_margin_top(6);
+    rows.set_margin_bottom(6);
+    rows.set_margin_start(6);
+    rows.set_margin_end(6);
     let status = gtk::Label::builder()
         .label("Archive status: not archived")
         .halign(gtk::Align::Start)
         .hexpand(true)
-        .margin_top(4)
-        .margin_bottom(4)
-        .margin_start(8)
         .can_focus(false)
         .focusable(false)
-        .css_classes(["caption", "dim-label"])
         .build();
-    rows.append(&status);
+    let auto = gtk::CheckButton::builder()
+        .label("auto-update")
+        .halign(gtk::Align::End)
+        .hexpand(false)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .css_classes(["archive-auto-check"])
+        .build();
+    let status_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    status_row.append(&status);
+    status_row.append(&auto);
+    rows.append(&status_row);
     let (archive, archive_label) = library_picker::repo_icon_menu_labeled(
         popover,
         ARCHIVE_FIRST_LABEL,
@@ -145,17 +154,6 @@ pub(crate) fn build_card_archive_section(
         "folder-open-symbolic",
     );
     rows.append(&open);
-    let auto = gtk::CheckButton::builder()
-        .label("Update archive automatically")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .margin_top(4)
-        .margin_bottom(4)
-        .margin_start(8)
-        .margin_end(8)
-        .visible(false)
-        .build();
-    rows.append(&auto);
     let menu = CardArchiveMenu {
         status,
         archive,
@@ -166,7 +164,7 @@ pub(crate) fn build_card_archive_section(
         painting: Rc::new(Cell::new(false)),
     };
     paint_card_archive_menu(&menu, ArchiveFreshness::NotArchived, None);
-    menu
+    (rows, menu)
 }
 
 /// Paint the section from the same freshness and busy state as the kind-row icon.
@@ -195,6 +193,10 @@ pub(crate) fn paint_card_archive_menu(
     menu.open.set_tooltip_text(Some(view.open_tooltip));
     menu.open
         .update_property(&[gtk::accessible::Property::Label(view.open_label)]);
+    let live = busy.is_none();
+    menu.archive.set_sensitive(live);
+    menu.close.set_sensitive(live);
+    menu.open.set_sensitive(live);
 }
 
 /// Tooltip for the per-repository check box. The off text names a missing zip.
@@ -209,7 +211,7 @@ pub(crate) fn auto_update_tooltip(active: bool, zip_exists: bool) -> &'static st
     }
 }
 
-/// Paint **Update archive automatically** when the ⋯ popover opens.
+/// Paint **auto-update** when the archive popover opens.
 ///
 /// The path is copied out of the card's archive button before any read.
 /// Toggling stores an override only when it differs from Preferences.
@@ -319,36 +321,6 @@ pub(crate) fn connect_open_archive(
             library_picker::show_archived_zip(&reload, &zip);
         });
     });
-}
-
-/// Pop the card ⋯ menu and focus the first live archive row.
-pub(crate) fn popup_archive_section(overflow: &RepoIconMenu) {
-    if !overflow.menu.is_visible() {
-        return;
-    }
-    overflow.menu.popup();
-    let menu = &overflow.archive;
-    let choice = archive_focus_choice(
-        menu.archive.is_visible() && menu.archive.is_sensitive(),
-        menu.close.is_visible() && menu.close.is_sensitive(),
-        menu.open.is_visible() && menu.open.is_sensitive(),
-    );
-    match choice {
-        ArchiveFocusTarget::Archive => {
-            menu.archive.grab_focus();
-        }
-        ArchiveFocusTarget::Close => {
-            menu.close.grab_focus();
-        }
-        ArchiveFocusTarget::Open => {
-            menu.open.grab_focus();
-        }
-        ArchiveFocusTarget::Popover => {
-            if let Some(popover) = overflow.menu.popover() {
-                popover.grab_focus();
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -488,9 +460,10 @@ mod tests {
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.icon_menu.set_visible(true);
-        let popover = card.overflow.menu.popover().expect("popover");
+        card.kind.set_text("Private · On device");
+        let popover = card.archive.popover.clone();
         super::connect_auto_update(
-            &card.overflow.archive,
+            &card.archive.menu,
             &popover,
             card.archive.worktree.clone(),
             &reload,
@@ -505,11 +478,10 @@ mod tests {
         window.set_child(Some(&card.root));
         window.present();
         while gtk::glib::MainContext::default().iteration(false) {}
-        card.icon_menu.popup();
         popover.emit_by_name::<()>("show", &[]);
         while gtk::glib::MainContext::default().iteration(false) {}
 
-        let menu = &card.overflow.archive;
+        let menu = &card.archive.menu;
         let projects = crate::settings::load_projects_folder(reload.settings.as_ref());
         let zip_exists = projects.as_ref().is_some_and(|projects| {
             crate::library::archive_write::archive_zip_for(&path, projects).is_file()

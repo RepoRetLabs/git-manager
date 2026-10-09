@@ -127,8 +127,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let account_actions = card.actions.clone();
     let account_logo = card.logo.clone();
     let account_logo_button = card.logo_button.clone();
-    let account_overflow = card.overflow.clone();
-    let account_icon_menu = card.icon_menu.clone();
     let account_freshness = card.archive.clone();
     let account_page = card.root.clone();
     account_page.set_valign(gtk::Align::Start);
@@ -252,6 +250,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     sidebar.append(&issues_heading);
     sidebar.append(&issues_empty);
     sidebar.append(&issues_scroll);
+    let account_archive_menu = account_freshness.menu.clone();
     GitHubHomePane {
         content,
         sidebar,
@@ -260,10 +259,9 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_title,
         account_logo,
         account_logo_button,
-        account_icon_menu,
         account_freshness,
         stored_freshness: Rc::new(RefCell::new(None)),
-        account_archive_menu: account_overflow.archive,
+        account_archive_menu,
         panel,
         about_spin: about_editor.spin.clone(),
         publish_push,

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.363.0"
+version: "1.364.0"
 status: current
 audience:
   - ai-agents
@@ -70,9 +70,11 @@ None.
 | P20b | Open to Commit for a dirty, idle repository | `done` | `dc8ee15` | Opens the GitHub tab and focuses the subject. Nothing is staged |
 | P20c | Delete Repository… in the card menu, to the trash | `done` | `55fae83` | Moves the folder to the trash. Never changes GitHub |
 | P21a | Delete wording names the reason; Files dims ignored paths | `done` | `648bc44` | The dialog names the reason. Ignored files are dimmed |
+| P21b | Archive icon owns archive options; auto-update off by default | `done` | `—` | The icon opens its own menu. Automatic updates stay off until turned on |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `—`.
 - 2026-10-09 **P21a.** Delete wording names the reason; Files dims ignored paths. Status `done`. Commit `648bc44`.
 - 2026-10-09 **P20c.** Delete Repository… in the card menu, to the trash. Status `done`. Commit `55fae83`.
 - 2026-10-09 **P20b.** Open to Commit for a dirty, idle repository. Status `done`. Commit `dc8ee15`.
@@ -87,7 +89,6 @@ None.
 - 2026-10-08 **P15b.** Center rows open from the row, a double-click, or Ctrl+O. Status `done`. Commit `496cbaf`.
 - 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `ed42fa4`.
 - 2026-10-08 **P14.** Busy state is tracked per repository. Status `done`. Commit `3e16486`.
-- 2026-10-08 **P13.** Resolve, Stage, and Create & Push on a closed repository open it first and finish. Status `done`. Commit `cfc55ac`.
 ## Deferred
 
 | ID | Note |

@@ -21,7 +21,7 @@ use crate::settings;
 pub(crate) const ARCHIVE_ICON_SLOT_PX: i32 = 24;
 pub(crate) const ARCHIVE_ICON_PX: i32 = 16;
 
-/// Why the icon is dim. A resolved icon still opens the card menu. Absent means idle.
+/// Why the icon is dim. A resolved icon still opens its own popover. Absent means idle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ArchiveIconBusy {
     Checking,
@@ -32,7 +32,7 @@ pub(crate) enum ArchiveIconBusy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ArchiveIconAction {
     None,
-    /// Open the card ⋯ menu at its archive section.
+    /// Open this icon's archive popover.
     Options,
 }
 
@@ -136,6 +136,8 @@ pub(crate) struct ArchiveStateButton {
     pub button: gtk::Button,
     pub image: gtk::Image,
     pub fallback: gtk::Label,
+    pub menu: super::card_archive_menu::CardArchiveMenu,
+    pub popover: gtk::Popover,
     pub action: Rc<Cell<ArchiveIconAction>>,
     pub worktree: Rc<RefCell<Option<PathBuf>>>,
 }
@@ -175,6 +177,16 @@ pub(crate) fn archive_state_button() -> ArchiveStateButton {
     button.set_size_request(ARCHIVE_ICON_SLOT_PX, ARCHIVE_ICON_SLOT_PX);
     button.set_opacity(0.0);
     button.set_sensitive(false);
+    let popover = gtk::Popover::builder().has_arrow(true).build();
+    let (rows, menu) = super::card_archive_menu::build_card_archive_section(&popover);
+    popover.set_child(Some(&rows));
+    popover.set_parent(&button);
+    let popover_drop = popover.clone();
+    button.connect_destroy(move |_| {
+        if popover_drop.parent().is_some() {
+            popover_drop.unparent();
+        }
+    });
     let pad = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     pad.set_size_request(ARCHIVE_ICON_SLOT_PX, ARCHIVE_ICON_SLOT_PX);
     let slot = gtk::Overlay::new();
@@ -189,6 +201,8 @@ pub(crate) fn archive_state_button() -> ArchiveStateButton {
         button,
         image,
         fallback,
+        menu,
+        popover,
         action: Rc::new(Cell::new(ArchiveIconAction::None)),
         worktree: Rc::new(RefCell::new(None)),
     }
@@ -274,7 +288,6 @@ pub(crate) fn repaint_stored_archive_icons(reload: &HistoryReload) {
         let busy = archive_icon_busy(reload, worktree.as_deref());
         paint_card_archive_icon(
             &pane.freshness,
-            &pane.archive_menu,
             &pane.stored_freshness,
             worktree.as_deref(),
             busy,
@@ -284,7 +297,6 @@ pub(crate) fn repaint_stored_archive_icons(reload: &HistoryReload) {
     let busy = archive_icon_busy(reload, opened.as_deref());
     paint_card_archive_icon(
         &reload.github_home.account_freshness,
-        &reload.github_home.account_archive_menu,
         &reload.github_home.stored_freshness,
         opened.as_deref(),
         busy,
@@ -293,7 +305,6 @@ pub(crate) fn repaint_stored_archive_icons(reload: &HistoryReload) {
 
 fn paint_card_archive_icon(
     mark: &ArchiveStateButton,
-    menu: &super::card_archive_menu::CardArchiveMenu,
     stored: &RefCell<Option<(PathBuf, ArchiveFreshness)>>,
     worktree: Option<&Path>,
     busy: Option<ArchiveIconBusy>,
@@ -313,7 +324,7 @@ fn paint_card_archive_icon(
         (None, _) => (ArchiveFreshness::NotArchived, None, None, false),
     };
     paint_archive_state_button(mark, state, painted_busy, path, resolved);
-    super::card_archive_menu::paint_card_archive_menu(menu, state, painted_busy);
+    super::card_archive_menu::paint_card_archive_menu(&mark.menu, state, painted_busy);
 }
 
 /// A later check keeps the face already stored for this path. A write does not.
@@ -595,7 +606,6 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
         let busy = archive_icon_busy(reload, worktree.as_deref());
         paint_card_archive_icon(
             &pane.freshness,
-            &pane.archive_menu,
             &pane.stored_freshness,
             worktree.as_deref(),
             busy,
@@ -612,7 +622,6 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
     let busy = archive_icon_busy(reload, opened.as_deref());
     paint_card_archive_icon(
         &home.account_freshness,
-        &home.account_archive_menu,
         &home.stored_freshness,
         opened.as_deref(),
         busy,
@@ -755,7 +764,7 @@ mod tests {
             let start = host.find("connect_archive_state_button").expect("connect");
             let body = &host[start..start + 700];
             assert!(body.contains("idle_add_local_once"));
-            assert!(body.contains("popup_archive_section"));
+            assert!(body.contains("archive_popover::popup"));
             assert!(!body.contains("activate_archive_state"));
         }
         let picker = include_str!("library_picker.rs");
@@ -911,19 +920,17 @@ mod tests {
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.kind.set_text("On GitHub");
-        assert!(card.kind.hexpands());
-        assert!((card.kind.xalign() - 0.5).abs() < f32::EPSILON);
         assert!(card.archive.slot.is_visible());
-        assert!(card.archive_spacer.is_visible());
         let (shown, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
         card.archive.button.set_visible(false);
         let (hidden, _, _, _) = card.archive.slot.measure(gtk::Orientation::Horizontal, -1);
-        assert!(shown >= 24 && hidden >= 24);
+        assert!(
+            shown >= 24 && hidden >= 24,
+            "slot keeps 24 when the button hides"
+        );
         assert_eq!(shown, hidden);
-        assert!((card.kind.xalign() - 0.5).abs() < f32::EPSILON);
         card.kind.set_text("");
-        assert!(!card.archive.slot.is_visible());
-        assert!(!card.archive_spacer.is_visible());
+        assert!(!card.archive.slot.is_visible(), "empty kind hides the slot");
     }
 
     #[gtk::test]
@@ -1042,22 +1049,18 @@ mod tests {
         use std::path::PathBuf;
         use std::rc::Rc;
 
-        use gtk::prelude::{PopoverExt, WidgetExt};
+        use gtk::prelude::WidgetExt;
 
         use super::{paint_card_archive_icon, ArchiveIconBusy};
         use crate::pack::manifest::ArchiveFreshness;
 
         crate::theme::install_icons();
         let mark = super::archive_state_button();
-        let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let popover = gtk::Popover::new();
-        popover.set_child(Some(&rows));
-        let menu = super::super::card_archive_menu::build_card_archive_section(&popover, &rows);
+        let menu = mark.menu.clone();
         let path = PathBuf::from("/projects/notes");
         let stored = Rc::new(RefCell::new(None));
         paint_card_archive_icon(
             &mark,
-            &menu,
             &stored,
             Some(path.as_path()),
             Some(ArchiveIconBusy::Checking),
@@ -1077,7 +1080,6 @@ mod tests {
         *stored.borrow_mut() = Some((path.clone(), ArchiveFreshness::Current));
         paint_card_archive_icon(
             &mark,
-            &menu,
             &stored,
             Some(path.as_path()),
             Some(ArchiveIconBusy::Checking),
@@ -1093,7 +1095,6 @@ mod tests {
 
         paint_card_archive_icon(
             &mark,
-            &menu,
             &stored,
             Some(path.as_path()),
             Some(ArchiveIconBusy::Archiving),
@@ -1111,7 +1112,6 @@ mod tests {
         *stored.borrow_mut() = Some((other, ArchiveFreshness::NotArchived));
         paint_card_archive_icon(
             &mark,
-            &menu,
             &stored,
             Some(path.as_path()),
             Some(ArchiveIconBusy::Checking),
@@ -1193,7 +1193,7 @@ mod tests {
         use gtk::prelude::{ButtonExt, GtkWindowExt, WidgetExt};
 
         use super::super::card_archive_menu::{
-            archive_focus_target, archive_menu_view, popup_archive_section, ArchiveFocusTarget,
+            archive_focus_target, archive_menu_view, ArchiveFocusTarget,
         };
         use super::{paint_archive_state_button, ArchiveIconAction, ArchiveIconBusy};
         use crate::pack::manifest::ArchiveFreshness;
@@ -1201,14 +1201,15 @@ mod tests {
         crate::theme::install_icons();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
+        card.kind.set_text("Private · On device");
         card.icon_menu.set_visible(true);
-        let overflow = card.overflow.clone();
+        let mark = card.archive.clone();
         super::connect_archive_state_button(&card.archive, move |action, _path| {
             if action != ArchiveIconAction::Options {
                 return;
             }
-            let overflow = overflow.clone();
-            gtk::glib::idle_add_local_once(move || popup_archive_section(&overflow));
+            let mark = mark.clone();
+            gtk::glib::idle_add_local_once(move || super::super::archive_popover::popup(&mark));
         });
         let group = gtk::gio::SimpleActionGroup::new();
         group.add_action(&gtk::gio::SimpleAction::new("archive", None));
@@ -1224,26 +1225,15 @@ mod tests {
             path.clone(),
             ArchiveFreshness::OutOfDate,
         ))));
-        super::paint_card_archive_icon(
-            &card.archive,
-            &card.overflow.archive,
-            &stored,
-            Some(path.as_path()),
-            None,
-        );
+        super::paint_card_archive_icon(&card.archive, &stored, Some(path.as_path()), None);
         card.archive.button.emit_clicked();
         drain_main();
-        assert!(card.icon_menu.is_active());
+        assert!(card.archive.popover.is_mapped());
+        assert!(!card.icon_menu.is_active());
         let view = archive_menu_view(ArchiveFreshness::OutOfDate, None);
         assert_eq!(archive_focus_target(&view), ArchiveFocusTarget::Archive);
-        if card
-            .icon_menu
-            .popover()
-            .is_some_and(|popover| popover.is_mapped())
-        {
-            let focused = window.focus();
-            assert!(focused.is_some_and(|widget| widget == card.overflow.archive.archive));
-        }
+        let focused = window.focus();
+        assert!(focused.is_some_and(|widget| widget == card.archive.menu.archive));
         paint_archive_state_button(
             &card.archive,
             ArchiveFreshness::OutOfDate,
@@ -1252,16 +1242,16 @@ mod tests {
             true,
         );
         super::super::card_archive_menu::paint_card_archive_menu(
-            &card.overflow.archive,
+            &card.archive.menu,
             ArchiveFreshness::OutOfDate,
             Some(ArchiveIconBusy::Archiving),
         );
         assert!(card.archive.button.is_sensitive());
         card.archive.button.emit_clicked();
         drain_main();
-        assert!(card.icon_menu.is_active());
+        assert!(card.archive.popover.is_mapped());
         assert_eq!(
-            card.overflow.archive.status.label().as_str(),
+            card.archive.menu.status.label().as_str(),
             "Archive status: archiving…"
         );
         let _window = window;
@@ -1299,10 +1289,11 @@ mod tests {
         ];
         let mut widths = Vec::new();
         let mut ys = Vec::new();
+        let mut xs = Vec::new();
         for (state, busy) in steps {
             super::paint_archive_state_button(&card.archive, state, busy, Some(path), true);
             super::super::card_archive_menu::paint_card_archive_menu(
-                &card.overflow.archive,
+                &card.archive.menu,
                 state,
                 busy,
             );
@@ -1312,12 +1303,20 @@ mod tests {
                 .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
                 .expect("kind row")
                 .y();
+            let slot_x = card
+                .archive
+                .slot
+                .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+                .expect("slot")
+                .x();
             widths.push(width);
             ys.push(y);
+            xs.push(slot_x);
         }
         assert!(widths[0] >= 24);
         assert!(widths.iter().all(|width| *width == widths[0]));
         assert!(ys.iter().all(|y| (*y - ys[0]).abs() < f32::EPSILON));
+        assert!(xs.iter().all(|x| (*x - xs[0]).abs() < f32::EPSILON));
         let _window = window;
     }
 
@@ -1327,6 +1326,366 @@ mod tests {
             while ctx.pending() {
                 let _ = ctx.iteration(false);
             }
+        }
+    }
+
+    fn install_card_css() {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(include_str!("../../../data/theme-selector.css"));
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    }
+
+    fn present_card(window: &gtk::Window) {
+        use gtk::prelude::GtkWindowExt;
+
+        window.set_decorated(false);
+        window.present();
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(280);
+        while std::time::Instant::now() < end {
+            let _ = ctx.iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn host_card(card: &gtk::Box) -> gtk::Window {
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+
+        let host = gtk::ScrolledWindow::builder()
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .child(card)
+            .build();
+        host.set_size_request(299, 700);
+        let window = gtk::Window::new();
+        window.set_default_size(299, 700);
+        window.set_child(Some(&host));
+        present_card(&window);
+        window
+    }
+
+    #[gtk::test]
+    fn kind_row_stays_24_with_icon_after_text() {
+        use gtk::prelude::WidgetExt;
+
+        install_card_css();
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        card.kind.set_text("Private · On device");
+        let window = host_card(&card.root);
+        let kind_row = card.kind.parent().expect("group").parent().expect("row");
+        assert_eq!(
+            kind_row.height(),
+            super::super::repo_card::REPO_CARD_KIND_PX
+        );
+        let label_at = card
+            .kind
+            .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+            .expect("label");
+        let slot_at = card
+            .archive
+            .slot
+            .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+            .expect("slot");
+        let label_right = label_at.x() + card.kind.width() as f32;
+        let gap = slot_at.x() - label_right;
+        assert!(slot_at.x() + 0.5 >= label_right);
+        assert!(gap.abs() < 1.0, "gap {gap}");
+        let _window = window;
+    }
+
+    #[gtk::test]
+    fn archive_state_does_not_move_the_icon() {
+        use gtk::prelude::WidgetExt;
+
+        use super::ArchiveIconBusy;
+        use crate::pack::manifest::ArchiveFreshness;
+
+        crate::theme::install_icons();
+        install_card_css();
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        card.kind.set_text("Private · On device");
+        let window = host_card(&card.root);
+        let path = std::path::Path::new("/projects/demo");
+        let steps = [
+            (ArchiveFreshness::NotArchived, None, true),
+            (
+                ArchiveFreshness::NotArchived,
+                Some(ArchiveIconBusy::Checking),
+                true,
+            ),
+            (
+                ArchiveFreshness::OutOfDate,
+                Some(ArchiveIconBusy::Archiving),
+                true,
+            ),
+            (ArchiveFreshness::OutOfDate, None, true),
+            (ArchiveFreshness::Current, None, true),
+            (ArchiveFreshness::NotArchived, None, false),
+        ];
+        let mut places = Vec::new();
+        for (state, busy, resolved) in steps {
+            let worktree = resolved.then_some(path);
+            super::paint_archive_state_button(&card.archive, state, busy, worktree, resolved);
+            super::super::card_archive_menu::paint_card_archive_menu(
+                &card.archive.menu,
+                state,
+                busy,
+            );
+            drain_main();
+            let at = card
+                .archive
+                .slot
+                .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+                .expect("slot");
+            places.push((at.x(), at.y()));
+        }
+        assert!(places.iter().all(|place| {
+            (place.0 - places[0].0).abs() < f32::EPSILON
+                && (place.1 - places[0].1).abs() < f32::EPSILON
+        }));
+        let _window = window;
+    }
+
+    #[gtk::test]
+    fn long_kind_ellipsizes_and_icon_stays() {
+        use gtk::prelude::WidgetExt;
+
+        install_card_css();
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        card.kind
+            .set_text(&"Private repository on this computer ".repeat(8));
+        let window = host_card(&card.root);
+        let (_, natural, _, _) = card.kind.measure(gtk::Orientation::Horizontal, -1);
+        assert!(card.kind.width() > 0);
+        assert!(
+            card.kind.width() < natural,
+            "label {} natural {natural}",
+            card.kind.width()
+        );
+        assert!(card.archive.slot.is_mapped());
+        let at = card
+            .archive
+            .slot
+            .compute_point(&card.root, &gtk::graphene::Point::new(0.0, 0.0))
+            .expect("slot");
+        let end_x = at.x() + card.archive.slot.width() as f32;
+        let end_y = at.y() + card.archive.slot.height() as f32;
+        assert!(at.x() >= -0.5 && at.y() >= -0.5);
+        assert!(end_x <= card.root.width() as f32 + 0.5);
+        assert!(end_y <= card.root.height() as f32 + 0.5);
+        let _window = window;
+    }
+
+    #[gtk::test]
+    fn overflow_has_no_archive_items() {
+        use gtk::glib::object::Cast;
+        use gtk::prelude::{ActionableExt, PopoverExt, WidgetExt};
+
+        let menu = super::super::library_picker::repo_icon_overflow();
+        let rows = menu.popover().expect("popover").child().expect("rows");
+        let mut child = rows.first_child();
+        let mut labels = Vec::new();
+        while let Some(widget) = child {
+            assert!(widget.downcast_ref::<gtk::CheckButton>().is_none());
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                assert!(!label.label().contains("Archive status"));
+            }
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                let text = button_row_label(button);
+                assert!(!matches!(
+                    text.as_str(),
+                    "Archive locally" | "Update Archive" | "Archive & Close" | "Open Archive"
+                ));
+                let action = button.action_name().map(|name| name.to_string());
+                assert!(!matches!(
+                    action.as_deref(),
+                    Some("win.archive" | "win.archive-close")
+                ));
+                labels.push(text);
+            } else if widget.downcast_ref::<gtk::Separator>().is_some() {
+                labels.push("separator".to_string());
+            }
+            walk_no_archive(&widget);
+            child = widget.next_sibling();
+        }
+        assert_eq!(
+            labels,
+            vec![
+                "Change icon".to_string(),
+                "Icon AI Prompt".to_string(),
+                "Icon Info".to_string(),
+                "separator".to_string(),
+                "Export…".to_string(),
+                "Delete Repository…".to_string(),
+            ]
+        );
+    }
+
+    fn walk_no_archive(widget: &gtk::Widget) {
+        use gtk::glib::object::Cast;
+        use gtk::prelude::{ActionableExt, WidgetExt};
+
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            assert!(widget.downcast_ref::<gtk::CheckButton>().is_none());
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                assert!(!label.label().contains("Archive status"));
+            }
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                let text = button_row_label(button);
+                assert!(!matches!(
+                    text.as_str(),
+                    "Archive locally" | "Update Archive" | "Archive & Close" | "Open Archive"
+                ));
+                let action = button.action_name().map(|name| name.to_string());
+                assert!(!matches!(
+                    action.as_deref(),
+                    Some("win.archive" | "win.archive-close")
+                ));
+            }
+            walk_no_archive(&widget);
+            child = widget.next_sibling();
+        }
+    }
+
+    fn button_row_label(button: &gtk::Button) -> String {
+        use gtk::glib::object::Cast;
+        use gtk::prelude::{ButtonExt, WidgetExt};
+
+        let Some(row) = button.child() else {
+            return String::new();
+        };
+        let mut child = row.first_child();
+        while let Some(widget) = child {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                return label.label().to_string();
+            }
+            child = widget.next_sibling();
+        }
+        String::new()
+    }
+
+    #[gtk::test]
+    fn archive_popover_contents_in_order() {
+        use gtk::glib::object::Cast;
+        use gtk::prelude::{CheckButtonExt, OrientableExt, PopoverExt, WidgetExt};
+
+        use super::ArchiveIconBusy;
+        use crate::pack::manifest::ArchiveFreshness;
+
+        crate::theme::install_icons();
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        let rows = card.archive.popover.child().expect("rows");
+        let status_row = rows.first_child().expect("status row");
+        let status_box = status_row
+            .downcast_ref::<gtk::Box>()
+            .expect("horizontal status row");
+        assert_eq!(status_box.orientation(), gtk::Orientation::Horizontal);
+        let status = status_box.first_child().expect("status");
+        let status = status.downcast_ref::<gtk::Label>().expect("status label");
+        assert!(!status.has_css_class("caption"));
+        assert!(!status.has_css_class("dim-label"));
+        assert!(status.label().starts_with("Archive status:"));
+        let check = status.next_sibling().expect("check");
+        let check = check.downcast_ref::<gtk::CheckButton>().expect("check");
+        assert_eq!(check.label().as_deref(), Some("auto-update"));
+        assert!(check.has_css_class("archive-auto-check"));
+        assert!(check.next_sibling().is_none());
+        let archive = status_row.next_sibling().expect("archive");
+        let close = archive.next_sibling().expect("close");
+        let open = close.next_sibling().expect("open");
+        assert!(open.next_sibling().is_none());
+        assert_eq!(
+            button_row_label(archive.downcast_ref::<gtk::Button>().expect("archive")),
+            "Archive locally"
+        );
+        assert_eq!(
+            button_row_label(close.downcast_ref::<gtk::Button>().expect("close")),
+            "Archive & Close"
+        );
+        assert_eq!(
+            button_row_label(open.downcast_ref::<gtk::Button>().expect("open")),
+            "Open Archive"
+        );
+        let path = std::path::Path::new("/projects/demo");
+        super::paint_archive_state_button(
+            &card.archive,
+            ArchiveFreshness::OutOfDate,
+            Some(ArchiveIconBusy::Archiving),
+            Some(path),
+            true,
+        );
+        super::super::card_archive_menu::paint_card_archive_menu(
+            &card.archive.menu,
+            ArchiveFreshness::OutOfDate,
+            Some(ArchiveIconBusy::Archiving),
+        );
+        assert!(!card.archive.menu.archive.is_sensitive());
+        assert!(!card.archive.menu.close.is_sensitive());
+        assert!(!card.archive.menu.open.is_sensitive());
+        assert!(card.archive.button.is_sensitive());
+    }
+
+    #[gtk::test]
+    fn auto_update_default_off() {
+        use gtk::gio::prelude::SettingsExt;
+
+        use crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES;
+
+        assert!(crate::settings::stop_automatic_archive_updates(None));
+        assert!(!crate::settings::archive_auto_default_on(None));
+        let schema = include_str!("../../../data/io.github.gitmanager.GitManager.gschema.xml");
+        let key = schema
+            .find("name=\"stop-automatic-archive-updates\"")
+            .expect("key");
+        let body = &schema[key..key + 400];
+        assert!(body.contains("<default>true</default>"));
+
+        crate::settings::prepare_schema();
+        let reload = super::super::center_open::test_reload();
+        let settings = reload.settings.clone().expect("settings");
+        let prior = settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES);
+        let _restore = SettingsFlagRestore {
+            settings: settings.clone(),
+            prior,
+        };
+        settings
+            .set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, false)
+            .expect("save off");
+        assert!(crate::settings::archive_auto_default_on(Some(&settings)));
+        assert!(!settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
+        settings
+            .set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, true)
+            .expect("save on");
+        assert!(!crate::settings::archive_auto_default_on(Some(&settings)));
+        assert!(settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
+    }
+
+    struct SettingsFlagRestore {
+        settings: gtk::gio::Settings,
+        prior: bool,
+    }
+
+    impl Drop for SettingsFlagRestore {
+        fn drop(&mut self) {
+            use gtk::gio::prelude::SettingsExt;
+
+            let _ = self.settings.set_boolean(
+                crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
+                self.prior,
+            );
         }
     }
 }

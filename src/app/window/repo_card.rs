@@ -1,7 +1,7 @@
 //! Shared repository card for Repository Center and Repository Management.
 //!
 //! Field order is the logo, the title, the kind row, About, then the actions.
-//! The kind row is a 24px spacer, the kind label, and a 24px archive-icon slot.
+//! The kind row is one centred group: the kind text, then a 24px archive-icon slot right after it.
 //! Name, Owner, and Private are not on this card.
 //!
 //! Layout numbers live here. At the default 1120px window both panels show the
@@ -129,10 +129,8 @@ pub(crate) fn apply_repo_card_scroll(scroll: &gtk::ScrolledWindow) {
     scroll.set_propagate_natural_width(false);
 }
 
-use super::archive_freshness::{self, ARCHIVE_ICON_SLOT_PX};
-use super::library_picker::{
-    repo_icon_logo_button, repo_icon_logo_row, repo_icon_overflow, RepoIconMenu,
-};
+use super::archive_freshness;
+use super::library_picker::{repo_icon_logo_button, repo_icon_logo_row, repo_icon_overflow};
 use crate::identity::APP_ICON_SYMBOLIC;
 
 /// Widgets both doors share. Each door fills [`Self::actions`].
@@ -141,15 +139,11 @@ pub(crate) struct RepoCard {
     pub root: gtk::Box,
     pub title: gtk::Label,
     pub kind: gtk::Label,
-    /// Flank opposite the icon. Unit tests check that it stays allocated.
-    #[allow(dead_code)]
-    pub archive_spacer: gtk::Box,
     pub archive: archive_freshness::ArchiveStateButton,
     pub actions: gtk::Box,
     pub logo: gtk::Image,
     pub logo_button: gtk::Button,
     pub icon_menu: gtk::MenuButton,
-    pub overflow: RepoIconMenu,
 }
 
 /// A row that keeps its height when its child is hidden.
@@ -171,8 +165,7 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     let logo_button = repo_icon_logo_button(&logo);
-    let overflow = repo_icon_overflow();
-    let icon_menu = overflow.menu.clone();
+    let icon_menu = repo_icon_overflow();
     let title = gtk::Label::builder()
         .halign(gtk::Align::Center)
         .hexpand(true)
@@ -181,23 +174,23 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
         .build();
     title.update_property(&[gtk::accessible::Property::Label("Repository")]);
     let kind = gtk::Label::builder()
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .xalign(0.5)
+        .halign(gtk::Align::Start)
+        .hexpand(false)
+        .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dim-label"])
         .build();
     kind.update_property(&[gtk::accessible::Property::Label("Repository kind")]);
-    let archive_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    archive_spacer.set_size_request(ARCHIVE_ICON_SLOT_PX, ARCHIVE_ICON_SLOT_PX);
-    archive_spacer.set_hexpand(false);
     let archive = archive_freshness::archive_state_button();
+    let kind_group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    kind_group.set_halign(gtk::Align::Center);
+    kind_group.set_hexpand(false);
+    kind_group.append(&kind);
+    kind_group.append(&archive.slot);
     let kind_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     kind_row.set_hexpand(true);
-    kind_row.append(&archive_spacer);
-    kind_row.append(&kind);
-    kind_row.append(&archive.slot);
-    bind_archive_slot(&kind, &archive_spacer, &archive.slot);
+    kind_row.append(&kind_group);
+    bind_archive_slot(&kind, &archive.slot);
     let actions = gtk::Box::new(gtk::Orientation::Vertical, REPO_CARD_ROW_GAP_PX);
     actions.add_css_class("repo-card-actions");
     actions.set_halign(gtk::Align::Fill);
@@ -224,33 +217,28 @@ pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
         root,
         title,
         kind,
-        archive_spacer,
         archive,
         actions,
         logo,
         logo_button,
         icon_menu,
-        overflow,
     }
 }
 
-/// The spacer and the icon slot hide together only when the kind text is empty.
-fn bind_archive_slot(kind: &gtk::Label, spacer: &gtk::Box, slot: &gtk::Overlay) {
-    let spacer_label = spacer.clone();
+/// The icon slot hides only when the kind text is empty.
+fn bind_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay) {
     let slot_label = slot.clone();
     kind.connect_notify_local(Some("label"), move |kind, _| {
-        sync_archive_slot(kind, &spacer_label, &slot_label);
+        sync_archive_slot(kind, &slot_label);
     });
-    let spacer_visible = spacer.clone();
     let slot_visible = slot.clone();
     kind.connect_notify_local(Some("visible"), move |kind, _| {
-        sync_archive_slot(kind, &spacer_visible, &slot_visible);
+        sync_archive_slot(kind, &slot_visible);
     });
-    sync_archive_slot(kind, spacer, slot);
+    sync_archive_slot(kind, slot);
 }
 
-fn sync_archive_slot(kind: &gtk::Label, spacer: &gtk::Box, slot: &gtk::Overlay) {
+fn sync_archive_slot(kind: &gtk::Label, slot: &gtk::Overlay) {
     let show = kind.is_visible() && !kind.text().is_empty();
-    spacer.set_visible(show);
     slot.set_visible(show);
 }

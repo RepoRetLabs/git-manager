@@ -545,7 +545,7 @@ mod tests {
     #[gtk::test]
     fn delete_row_is_last_and_red() {
         let menu = super::super::library_picker::repo_icon_overflow();
-        let popover = menu.menu.popover().expect("popover");
+        let popover = menu.popover().expect("popover");
         let rows = popover.child().expect("rows");
         let last = last_child(&rows);
         let button = last.downcast::<gtk::Button>().expect("delete button");
@@ -566,8 +566,8 @@ mod tests {
             .expect("export button");
         assert_eq!(row_label(&export), "Export…");
         assert_eq!(
-            menu.menu.tooltip_text().as_deref(),
-            Some("Icon, archive, export, and delete options")
+            menu.tooltip_text().as_deref(),
+            Some("Icon, export, and delete options")
         );
     }
 

@@ -4,6 +4,7 @@ mod actions;
 mod archive_auto;
 mod archive_center;
 mod archive_freshness;
+mod archive_popover;
 mod card_archive_menu;
 mod card_open_links;
 mod center_open;
@@ -74,6 +75,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("actions.rs"),
     include_str!("archive_center.rs"),
     include_str!("archive_freshness.rs"),
+    include_str!("archive_popover.rs"),
     include_str!("card_archive_menu.rs"),
     include_str!("archive_auto.rs"),
     include_str!("publish_dialog.rs"),
@@ -923,35 +925,28 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         ),
     );
-    let account_overflow = RepoIconMenu {
-        menu: reload.github_home.account_icon_menu.clone(),
-        archive: reload.github_home.account_archive_menu.clone(),
-    };
-    archive_freshness::connect_archive_state_button(
-        &reload.github_home.account_freshness,
-        move |action, _path| {
-            if action != archive_freshness::ArchiveIconAction::Options {
-                return;
-            }
-            let account_overflow = account_overflow.clone();
-            glib::idle_add_local_once(move || {
-                card_archive_menu::popup_archive_section(&account_overflow);
-            });
-        },
-    );
+    let account_mark = reload.github_home.account_freshness.clone();
+    let account_click = account_mark.clone();
+    archive_freshness::connect_archive_state_button(&account_mark, move |action, _path| {
+        if action != archive_freshness::ArchiveIconAction::Options {
+            return;
+        }
+        let account_click = account_click.clone();
+        glib::idle_add_local_once(move || {
+            archive_popover::popup(&account_click);
+        });
+    });
     card_archive_menu::connect_open_archive(
         &reload.github_home.account_archive_menu,
         reload.github_home.account_freshness.worktree.clone(),
         &reload,
     );
-    if let Some(popover) = reload.github_home.account_icon_menu.popover() {
-        card_archive_menu::connect_auto_update(
-            &reload.github_home.account_archive_menu,
-            &popover,
-            reload.github_home.account_freshness.worktree.clone(),
-            &reload,
-        );
-    }
+    card_archive_menu::connect_auto_update(
+        &reload.github_home.account_archive_menu,
+        &reload.github_home.account_freshness.popover,
+        reload.github_home.account_freshness.worktree.clone(),
+        &reload,
+    );
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
     glib::timeout_add_local(

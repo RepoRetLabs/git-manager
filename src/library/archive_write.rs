@@ -175,10 +175,10 @@ pub enum AutoArchiveKind {
     Quit,
 }
 
-/// Missing settings mean the stored stop flag is off, so updates stay allowed.
+/// Missing settings keep automatic updates off.
 #[must_use]
 pub fn automatic_archive_stopped(stored: Option<bool>) -> bool {
-    stored.unwrap_or(false)
+    stored.unwrap_or(true)
 }
 
 /// `stopped` blocks a background rewrite. Close still updates a stale zip.
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn automatic_archive_toggle_defaults_off_and_stop_blocks_rewrite() {
         use crate::pack::manifest::ArchiveFreshness;
-        assert!(!automatic_archive_stopped(None));
+        assert!(automatic_archive_stopped(None));
         assert!(automatic_archive_updates_allowed(false));
         assert!(!automatic_archive_updates_allowed(true));
         assert!(!auto_archive_runs(

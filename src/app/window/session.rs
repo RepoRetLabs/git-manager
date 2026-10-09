@@ -486,7 +486,7 @@ pub(crate) struct GithubCatalogPane {
     /// Last resolved freshness for one catalog worktree. Offers read this.
     pub(crate) stored_freshness:
         Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
-    /// Archive section of this card's ⋯ menu.
+    /// Archive rows of this card's archive icon.
     pub(crate) archive_menu: super::card_archive_menu::CardArchiveMenu,
 }
 
@@ -509,14 +509,12 @@ pub(crate) struct GitHubHomePane {
     /// Click runs **Change icon** for the open worktree.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_logo_button: gtk::Button,
-    /// **Change icon** and **Icon info**.
-    pub(crate) account_icon_menu: gtk::MenuButton,
     /// Archive icon of the open worktree, on the kind row.
     pub(crate) account_freshness: super::archive_freshness::ArchiveStateButton,
     /// Last resolved freshness for the open worktree. Offers read this.
     pub(crate) stored_freshness:
         Rc<RefCell<Option<(PathBuf, crate::pack::manifest::ArchiveFreshness)>>>,
-    /// Archive section of this card's ⋯ menu.
+    /// Archive rows of this card's archive icon.
     pub(crate) account_archive_menu: super::card_archive_menu::CardArchiveMenu,
     pub(crate) panel: super::repo_panel::RepoPanelChrome,
     pub(crate) about_spin: gtk::Spinner,

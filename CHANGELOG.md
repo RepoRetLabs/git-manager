@@ -14,7 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.
 - **Repository Center** rows show each repository's status, such as uncommitted changes or conflicts, and commits waiting to pull or push, as the repository list does.
 - When a repository needs both a pull and a push, its button reads **Pull & Push**. One click pulls, then pushes. The tooltip says how many commits go each way.
-- Each repository's menu has **Update archive automatically**. It follows **Preferences** until you change it for that repository.
+- Each repository's archive icon has **auto-update**. It follows **Preferences** until you change it for that repository.
 - Each repository on this computer has an open button on its **Repository Center** row that names it. Double-click a row, or press **Ctrl+O** while the list has focus, to open it.
 
 #### Fixed
@@ -29,6 +29,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Every archive option now opens from the archive icon beside each repository's kind, with an **auto-update** check box on the status line. The **⋯** menu keeps icon, export, and delete.
+- Archives no longer update automatically unless you turn it on in **Preferences** or for one repository. A choice you already saved is kept.
 - A repository with uncommitted changes and nothing to pull or push now shows **Open to Commit**. It opens the repository on the **GitHub** tab, ready for a commit message.
 - A repository's first archive now reads **Archive locally**, on its card and in its menu. Once an archive exists, it reads **Update Archive**.
 - The bottom of the repository card reads **Open Link: GitHub  Local Folder** in both **Repository Center** and **Repository Management**. A link that doesn't apply is dimmed.

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.143"
+version: "0.1.144"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**, **stop-automatic-archive-updates**), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
 
 ---
 
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.144 | GSettings `stop-automatic-archive-updates` defaults to true, so background archive rewrites are opt-in. A saved choice is kept (2026-10-09) |
 | 0.1.143 | Writes: **Delete Repository…** trashes the worktree with `gio` only after confirm. The last copy or uncommitted changes require the name. No GitHub request (2026-10-09) |
 | 0.1.142 | Writes: a repository's first archive is **Archive locally** and stays on this computer (2026-10-09) |
 | 0.1.141 | Package version 0.4.0 (2026-10-08) |

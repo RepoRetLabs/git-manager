@@ -1691,17 +1691,17 @@ fn library_worktree_row_uses_application_icon() {
     let prompt = menu_body.find("\"Icon AI Prompt\"").expect("prompt");
     let info = menu_body.find("\"Icon Info\"").expect("info");
     let separator = menu_body.find("Separator::new").expect("separator");
-    let section = menu_body
-        .find("build_card_archive_section")
-        .expect("archive section");
     let export = menu_body.find("\"Export…\"").expect("export");
     let delete = menu_body.find("\"Delete Repository…\"").expect("delete");
+    assert!(
+        !menu_body.contains("build_card_archive_section"),
+        "archive rows live on the archive icon, not the ⋯ menu"
+    );
     assert!(
         change < prompt
             && prompt < info
             && info < separator
-            && separator < section
-            && section < export
+            && separator < export
             && export < delete
     );
     assert!(menu_body.contains("document-send-symbolic"));
@@ -1717,6 +1717,8 @@ fn library_worktree_row_uses_application_icon() {
     let status = build_body
         .find("\"Archive status: not archived\"")
         .expect("status");
+    let auto = build_body.find("\"auto-update\"").expect("auto-update");
+    assert!(status < auto, "status comes before auto-update");
     let archive = build_body.find("ARCHIVE_FIRST_LABEL").expect("archive");
     let archive_close = build_body
         .find("\"Archive & Close\"")
