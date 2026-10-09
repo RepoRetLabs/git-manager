@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.342.0"
+version: "1.343.0"
 status: current
 audience:
   - ai-agents
@@ -59,11 +59,11 @@ None.
 | P14 | Busy state is tracked per repository | `done` | `3e16486` | One repository's pull, push, create, or archive no longer marks or blocks the others |
 | P15a | Repository card has one fixed action slot | `done` | `ed42fa4` | One place for the button or the progress bar |
 | P15b | Center rows open from the row, a double-click, or Ctrl+O | `done` | `496cbaf` | Named open button, double-click, and Ctrl+O from the list |
-| P16 | A closed repository's card shows and runs its real action | `done` | `—` | Same button as when that repository is open |
+| P16 | A closed repository's card shows and runs its real action | `done` | `e2af7b9` | Same button as when that repository is open |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-08 **P16.** A closed repository's card shows and runs its real action. Status `done`. Commit `—`.
+- 2026-10-08 **P16.** A closed repository's card shows and runs its real action. Status `done`. Commit `e2af7b9`.
 - 2026-10-08 **P15b.** Center rows open from the row, a double-click, or Ctrl+O. Status `done`. Commit `496cbaf`.
 - 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `ed42fa4`.
 - 2026-10-08 **P14.** Busy state is tracked per repository. Status `done`. Commit `3e16486`.
