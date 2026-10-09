@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, GithubSyncNeed / github_sync_plan, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.72"
+version: "1.1.73"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-09"
 ---
 
 # src/github/
@@ -36,7 +36,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
 | `chrome.rs` | Account copy, publish-name marks, and Create Name GET allow (`UserConfirm`) |
-| `panel.rs` | GTK-free panel view (`repo_panel_view`). The same facts paint both panels. Pull & Push when a repository is both behind and ahead. The Open Link line (GitHub, Local Folder) with dimmed missing links |
+| `panel.rs` | GTK-free panel view (`repo_panel_view`). The same facts paint both panels. Pull & Push when a repository is both behind and ahead. Open Link (GitHub and Local Folder) dims a missing link. The archive action follows the archive state, not the label |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

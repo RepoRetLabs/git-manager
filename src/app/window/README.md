@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.210"
+version: "1.1.211"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-09"
 ---
 
 # src/app/window/
@@ -29,7 +29,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
 | `archive_center.rs` | Archived Repositories page: list, preview, restore, and delete. |
 | `archive_freshness.rs` | Archive freshness for the open worktree, the selected clone, and the archives preview. The kind-row icon shows the status and opens the card ⋯ menu at its archive section |
-| `card_archive_menu.rs` | The card ⋯ menu's archive section: status line, Archive or Update Archive, Archive & Close, Open Archive, and the Update archive automatically check box. Painted with the kind-row icon from the same freshness and busy state |
+| `card_archive_menu.rs` | The card ⋯ menu's archive section: status line, Archive locally or Update Archive, Archive & Close, Open Archive, and the Update archive automatically check box. Painted with the kind-row icon from the same freshness and busy state |
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |

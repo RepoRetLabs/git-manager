@@ -1710,7 +1710,7 @@ fn library_worktree_row_uses_application_icon() {
     let status = build_body
         .find("\"Archive status: not archived\"")
         .expect("status");
-    let archive = build_body.find("\"Archive\"").expect("archive");
+    let archive = build_body.find("ARCHIVE_FIRST_LABEL").expect("archive");
     let archive_close = build_body
         .find("\"Archive & Close\"")
         .expect("archive close");
@@ -3159,6 +3159,12 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.sync = None;
             facts.inflight = RepoInflight::Checking;
         }
+        "archive-first" => {
+            facts.sync = Some(GithubSyncNeed::Idle);
+            facts.behind = 0;
+            facts.archive = Some(ArchiveFreshness::NotArchived);
+            facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
+        }
         _ => {}
     }
     facts
@@ -3202,6 +3208,7 @@ fn assert_repo_card_slots_keep_their_place() {
         "pull-push",
         "refuse-unborn",
         "idle-unopened",
+        "archive-first",
     ];
     let mut heights = Vec::new();
     let mut places: Option<(f32, f32, f32)> = None;
@@ -3233,6 +3240,25 @@ fn assert_repo_card_slots_keep_their_place() {
             }
         }
         heights.push((kind, height));
+        if kind == "archive-first" {
+            panel.primary.set_width_request(REPO_CARD_CONTENT_WIDTH);
+            pump_layout(40);
+            let label = panel
+                .primary
+                .child()
+                .and_then(|child| child.downcast::<gtk::Label>().ok())
+                .expect("primary label");
+            assert_eq!(label.text().as_str(), "Archive locally");
+            let (_min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+            assert!(
+                natural <= REPO_CARD_CONTENT_WIDTH,
+                "Archive locally is {natural}px wide"
+            );
+            assert!(
+                !label.layout().is_ellipsized(),
+                "Archive locally ellipsized at {REPO_CARD_CONTENT_WIDTH}"
+            );
+        }
         drop(window);
 
         let about = build_github_about_editor();

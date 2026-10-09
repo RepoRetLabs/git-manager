@@ -949,7 +949,7 @@ mod tests {
 
         let mut stale = linked();
         stale.archive = Some(ArchiveFreshness::OutOfDate);
-        stale.archive_offer = Some("Update Archive");
+        stale.archive_offer = Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL);
         paint_both(&stale);
 
         let mut pushing = push.clone();

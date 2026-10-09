@@ -100,13 +100,23 @@ pub fn badge_text(state: ArchiveFreshness) -> &'static str {
     }
 }
 
-/// Not archived keeps Archive and Archive & Close.
-/// Current keeps Close Repository. Out of date keeps Update and Close Repository.
+/// First archive. The zip stays on this computer.
+pub const ARCHIVE_FIRST_LABEL: &str = "Archive locally";
+/// An existing zip is out of date.
+pub const ARCHIVE_UPDATE_LABEL: &str = "Update Archive";
+/// Tooltip for [`ARCHIVE_FIRST_LABEL`]. The card and the menu share it.
+pub const ARCHIVE_FIRST_TOOLTIP: &str = "Write this repository to a zip in the archives folder";
+/// Tooltip for [`ARCHIVE_UPDATE_LABEL`]. The card and the menu share it.
+pub const ARCHIVE_UPDATE_TOOLTIP: &str = "Rewrite this repository's out-of-date zip";
+
+/// Not archived keeps [`ARCHIVE_FIRST_LABEL`] and Archive & Close.
+/// Current keeps Close Repository. Out of date keeps [`ARCHIVE_UPDATE_LABEL`]
+/// and Close Repository.
 #[must_use]
 pub fn action_labels(state: ArchiveFreshness) -> ArchiveActionLabels {
     match state {
         ArchiveFreshness::NotArchived => ArchiveActionLabels {
-            archive: Some("Archive"),
+            archive: Some(ARCHIVE_FIRST_LABEL),
             close: Some("Archive & Close"),
         },
         ArchiveFreshness::Current => ArchiveActionLabels {
@@ -114,7 +124,7 @@ pub fn action_labels(state: ArchiveFreshness) -> ArchiveActionLabels {
             close: Some("Close Repository"),
         },
         ArchiveFreshness::OutOfDate => ArchiveActionLabels {
-            archive: Some("Update Archive"),
+            archive: Some(ARCHIVE_UPDATE_LABEL),
             close: Some("Close Repository"),
         },
     }
@@ -519,7 +529,7 @@ mod tests {
         assert_eq!(
             action_labels(ArchiveFreshness::NotArchived),
             ArchiveActionLabels {
-                archive: Some("Archive"),
+                archive: Some(ARCHIVE_FIRST_LABEL),
                 close: Some("Archive & Close"),
             }
         );

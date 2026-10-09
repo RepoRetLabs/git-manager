@@ -9,7 +9,7 @@ use super::{
     GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE, OPEN_LINK_FOLDER, OPEN_LINK_GITHUB,
 };
 use crate::git::UNPUBLISHED_AHEAD_CAP;
-use crate::pack::manifest::ArchiveFreshness;
+use crate::pack::manifest::{ArchiveFreshness, ARCHIVE_FIRST_TOOLTIP, ARCHIVE_UPDATE_TOOLTIP};
 
 /// The one action place on the card. Progress replaces the button in that place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,16 +334,28 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
     }
 }
 
+/// Archive face for the one action slot.
+///
+/// [`RepoPanelFacts::archive_offer`] is the gate and the label. The action
+/// comes from [`RepoPanelFacts::archive`]. An offer with no matching state
+/// is not an archive face.
+fn archive_face(facts: &RepoPanelFacts) -> Option<RepoPanelButton> {
+    let label = facts.archive_offer?;
+    let (action, tip) = match facts.archive {
+        Some(ArchiveFreshness::OutOfDate) => {
+            (RepoPanelAction::UpdateArchive, ARCHIVE_UPDATE_TOOLTIP)
+        }
+        Some(ArchiveFreshness::NotArchived) => (RepoPanelAction::Archive, ARCHIVE_FIRST_TOOLTIP),
+        None | Some(ArchiveFreshness::Current) => return None,
+    };
+    Some(shown(label, tip, true, true, action))
+}
+
 fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
     if no_remote(facts.offer) {
-        if facts.archive_offer == Some("Update Archive") {
-            return shown(
-                "Update Archive",
-                "Update the archive",
-                true,
-                true,
-                RepoPanelAction::UpdateArchive,
-            );
+        match archive_face(facts) {
+            Some(face) if face.action == RepoPanelAction::UpdateArchive => return face,
+            _ => {}
         }
         if facts.offer == RepositoryRemoteOffer::RefuseUnborn || !facts.head_born {
             return shown(
@@ -376,18 +388,8 @@ fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
     }
     let sync = facts.sync.unwrap_or(GithubSyncNeed::Idle);
     if matches!(sync, GithubSyncNeed::Idle) {
-        if let Some(label) = facts.archive_offer {
-            let action = if label == "Update Archive" {
-                RepoPanelAction::UpdateArchive
-            } else {
-                RepoPanelAction::Archive
-            };
-            let tip = if action == RepoPanelAction::UpdateArchive {
-                "Update the archive"
-            } else {
-                "Archive this repository"
-            };
-            return shown(label, tip, true, true, action);
+        if let Some(face) = archive_face(facts) {
+            return face;
         }
     }
     let mut button = match sync {
@@ -457,6 +459,10 @@ pub const GITHUB_SYNC_IDLE_LABEL: &str = "All commits Pushed";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pack::manifest::{
+        action_labels, ARCHIVE_FIRST_LABEL, ARCHIVE_FIRST_TOOLTIP, ARCHIVE_UPDATE_LABEL,
+        ARCHIVE_UPDATE_TOOLTIP,
+    };
 
     fn linked_open() -> RepoPanelFacts {
         RepoPanelFacts {
@@ -557,12 +563,12 @@ mod tests {
 
         let mut archive = linked_open();
         archive.archive = Some(ArchiveFreshness::NotArchived);
-        archive.archive_offer = Some("Archive");
+        archive.archive_offer = Some(ARCHIVE_FIRST_LABEL);
         closed_matches_open(archive);
 
         let mut update = linked_open();
         update.archive = Some(ArchiveFreshness::OutOfDate);
-        update.archive_offer = Some("Update Archive");
+        update.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
         closed_matches_open(update);
 
         let mut create = linked_open();
@@ -662,7 +668,7 @@ mod tests {
         pull.sync = Some(GithubSyncNeed::Pull);
         pull.behind = 3;
         pull.archive = Some(ArchiveFreshness::NotArchived);
-        pull.archive_offer = Some("Archive");
+        pull.archive_offer = Some(ARCHIVE_FIRST_LABEL);
         let view = repo_panel_view(&pull);
         assert_eq!(view.primary.label, "Pull 3 Commits");
         assert_eq!(view.primary.tooltip, "Pull 3 commits from GitHub");
@@ -729,7 +735,7 @@ mod tests {
         local.is_open = false;
         local.offer = RepositoryRemoteOffer::CreateAndPush;
         local.archive = Some(ArchiveFreshness::NotArchived);
-        local.archive_offer = Some("Archive");
+        local.archive_offer = Some(ARCHIVE_FIRST_LABEL);
         let view = repo_panel_view(&local);
         let center = repo_panel_view(&local);
         assert_eq!(view, center);
@@ -774,11 +780,11 @@ mod tests {
 
         let mut update_closed = local.clone();
         update_closed.archive = Some(ArchiveFreshness::OutOfDate);
-        update_closed.archive_offer = Some("Update Archive");
+        update_closed.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
         let view = repo_panel_view(&update_closed);
         assert!(view.primary.visible);
         assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
-        assert_eq!(view.primary.label, "Update Archive");
+        assert_eq!(view.primary.label, ARCHIVE_UPDATE_LABEL);
 
         local.is_open = true;
         let view = repo_panel_view(&local);
@@ -836,18 +842,18 @@ mod tests {
 
         let mut missing = linked_open();
         missing.archive = Some(ArchiveFreshness::NotArchived);
-        missing.archive_offer = Some("Archive");
+        missing.archive_offer = Some(ARCHIVE_FIRST_LABEL);
         let view = repo_panel_view(&missing);
-        assert_eq!(view.primary.label, "Archive");
-        assert_eq!(view.primary.tooltip, "Archive this repository");
+        assert_eq!(view.primary.label, ARCHIVE_FIRST_LABEL);
+        assert_eq!(view.primary.tooltip, ARCHIVE_FIRST_TOOLTIP);
         assert_eq!(view.primary.action, RepoPanelAction::Archive);
 
         let mut stale = linked_open();
         stale.archive = Some(ArchiveFreshness::OutOfDate);
-        stale.archive_offer = Some("Update Archive");
+        stale.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
         let view = repo_panel_view(&stale);
-        assert_eq!(view.primary.label, "Update Archive");
-        assert_eq!(view.primary.tooltip, "Update the archive");
+        assert_eq!(view.primary.label, ARCHIVE_UPDATE_LABEL);
+        assert_eq!(view.primary.tooltip, ARCHIVE_UPDATE_TOOLTIP);
         assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
 
         let current = repo_panel_view(&linked_open());
@@ -865,9 +871,78 @@ mod tests {
 
         let mut update_beats_create = local.clone();
         update_beats_create.archive = Some(ArchiveFreshness::OutOfDate);
-        update_beats_create.archive_offer = Some("Update Archive");
+        update_beats_create.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
         let view = repo_panel_view(&update_beats_create);
         assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
+    }
+
+    #[test]
+    fn first_archive_reads_archive_locally() {
+        let mut facts = linked_open();
+        facts.archive = Some(ArchiveFreshness::NotArchived);
+        facts.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+        let view = repo_panel_view(&facts);
+        assert_eq!(view.primary.label, "Archive locally");
+        assert_eq!(view.primary.action, RepoPanelAction::Archive);
+        assert!(view.primary.suggested);
+        assert_eq!(
+            view.primary.tooltip,
+            "Write this repository to a zip in the archives folder"
+        );
+
+        facts.archive = Some(ArchiveFreshness::OutOfDate);
+        facts.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
+        let view = repo_panel_view(&facts);
+        assert_eq!(view.primary.label, "Update Archive");
+        assert_eq!(view.primary.action, RepoPanelAction::UpdateArchive);
+        assert_eq!(
+            view.primary.tooltip,
+            "Rewrite this repository's out-of-date zip"
+        );
+
+        assert_eq!(
+            action_labels(ArchiveFreshness::NotArchived).archive,
+            Some("Archive locally")
+        );
+        let menu = crate::window::archive_menu_view(ArchiveFreshness::NotArchived, None);
+        let (label, _) = menu.archive.expect("archive row");
+        assert_eq!(label, "Archive locally");
+    }
+
+    #[test]
+    fn archive_action_not_chosen_by_label_text() {
+        let mut facts = linked_open();
+        facts.archive = Some(ArchiveFreshness::OutOfDate);
+        facts.archive_offer = Some("any other text");
+        let stale = repo_panel_view(&facts).primary;
+        assert_eq!(stale.action, RepoPanelAction::UpdateArchive);
+        assert_eq!(stale.label, "any other text");
+
+        facts.archive = Some(ArchiveFreshness::NotArchived);
+        facts.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
+        let first = repo_panel_view(&facts).primary;
+        assert_eq!(first.action, RepoPanelAction::Archive);
+        assert_eq!(first.label, ARCHIVE_UPDATE_LABEL);
+
+        let mut local = linked_open();
+        local.linked = false;
+        local.offer = RepositoryRemoteOffer::CreateAndPush;
+        local.archive = Some(ArchiveFreshness::OutOfDate);
+        local.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
+        let update = repo_panel_view(&local).primary;
+        assert_eq!(update.action, RepoPanelAction::UpdateArchive);
+        assert_ne!(update.action, RepoPanelAction::CreateAndPush);
+
+        local.archive = Some(ArchiveFreshness::NotArchived);
+        local.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+        let create = repo_panel_view(&local).primary;
+        assert_eq!(create.action, RepoPanelAction::CreateAndPush);
+
+        let src = include_str!("panel.rs");
+        let prod = src.split("#[cfg(test)]").next().expect("production");
+        assert!(!prod.contains("Update Archive"));
+        assert!(!prod.contains("Archive locally"));
+        assert!(!prod.contains("== Some(\""));
     }
 
     #[test]

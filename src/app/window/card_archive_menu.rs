@@ -11,7 +11,10 @@ use super::archive_freshness::ArchiveIconBusy;
 use super::library_picker::{self, RepoIconMenu};
 use super::session::HistoryReload;
 use crate::library;
-use crate::pack::manifest::ArchiveFreshness;
+use crate::pack::manifest::{
+    ArchiveFreshness, ARCHIVE_FIRST_LABEL, ARCHIVE_FIRST_TOOLTIP, ARCHIVE_UPDATE_LABEL,
+    ARCHIVE_UPDATE_TOOLTIP,
+};
 use crate::settings;
 
 /// Archive rows in the card ⋯ menu. The status line is not a button.
@@ -48,7 +51,7 @@ pub(crate) enum ArchiveFocusTarget {
     Popover,
 }
 
-/// Status line, Archive or Update Archive, Archive & Close, and Open Archive.
+/// Status line, [`ARCHIVE_FIRST_LABEL`] or [`ARCHIVE_UPDATE_LABEL`], Archive & Close, and Open Archive.
 #[must_use]
 pub(crate) fn archive_menu_view(
     state: ArchiveFreshness,
@@ -64,14 +67,8 @@ pub(crate) fn archive_menu_view(
         },
     };
     let archive = match state {
-        ArchiveFreshness::NotArchived => Some((
-            "Archive",
-            "Write this repository to a zip in the archives folder",
-        )),
-        ArchiveFreshness::OutOfDate => Some((
-            "Update Archive",
-            "Rewrite this repository's out-of-date zip",
-        )),
+        ArchiveFreshness::NotArchived => Some((ARCHIVE_FIRST_LABEL, ARCHIVE_FIRST_TOOLTIP)),
+        ArchiveFreshness::OutOfDate => Some((ARCHIVE_UPDATE_LABEL, ARCHIVE_UPDATE_TOOLTIP)),
         ArchiveFreshness::Current => None,
     };
     ArchiveMenuView {
@@ -129,7 +126,7 @@ pub(crate) fn build_card_archive_section(
     rows.append(&status);
     let (archive, archive_label) = library_picker::repo_icon_menu_labeled(
         popover,
-        "Archive",
+        ARCHIVE_FIRST_LABEL,
         Some("win.archive"),
         "package-x-generic-symbolic",
     );
@@ -389,7 +386,7 @@ mod tests {
                 match state {
                     ArchiveFreshness::NotArchived => {
                         let (label, tip) = view.archive.expect("archive");
-                        assert_eq!(label, "Archive");
+                        assert_eq!(label, "Archive locally");
                         assert_eq!(tip, "Write this repository to a zip in the archives folder");
                         assert_ne!(label, tip);
                         assert!(!tip.is_empty());

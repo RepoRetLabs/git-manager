@@ -120,8 +120,10 @@ pub(crate) fn freshness_icon(
 /// Primary-button label for a stored freshness value.
 ///
 /// `None` means the worktree has not resolved yet. Visibility of the icon
-/// is not an input: a hidden icon with [`ArchiveFreshness::OutOfDate`] still
-/// returns `Update Archive`.
+/// is not an input: a hidden icon with [`ArchiveFreshness::NotArchived`] still
+/// returns [`crate::pack::manifest::ARCHIVE_FIRST_LABEL`], and
+/// [`ArchiveFreshness::OutOfDate`] still returns
+/// [`crate::pack::manifest::ARCHIVE_UPDATE_LABEL`].
 #[must_use]
 pub(crate) fn archive_offer_label(stored: Option<ArchiveFreshness>) -> Option<&'static str> {
     stored.and_then(|state| manifest::action_labels(state).archive)
@@ -710,7 +712,7 @@ mod tests {
         );
         assert_eq!(
             super::archive_offer_label(Some(ArchiveFreshness::NotArchived)),
-            Some("Archive")
+            Some("Archive locally")
         );
         assert_eq!(
             super::archive_offer_label(Some(ArchiveFreshness::Current)),

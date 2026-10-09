@@ -2828,16 +2828,17 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
         signed_in: true,
         inflight: RepoInflight::Idle,
         archive: Some(crate::pack::manifest::ArchiveFreshness::OutOfDate),
-        archive_offer: Some("Update Archive"),
+        archive_offer: Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL),
         about_fetching: false,
     };
     let out = repo_panel_view(&facts).primary;
-    assert_eq!(out.label, "Update Archive");
+    assert_eq!(out.label, crate::pack::manifest::ARCHIVE_UPDATE_LABEL);
     assert_eq!(out.action, RepoPanelAction::UpdateArchive);
     assert!(out.suggested);
-    facts.archive_offer = Some("Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::NotArchived);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
     let missing = repo_panel_view(&facts).primary;
-    assert_eq!(missing.label, "Archive");
+    assert_eq!(missing.label, crate::pack::manifest::ARCHIVE_FIRST_LABEL);
     assert_eq!(missing.action, RepoPanelAction::Archive);
     facts.archive_offer = None;
     let current = repo_panel_view(&facts).primary;
@@ -2845,7 +2846,8 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
     assert!(!current.suggested);
     facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
     facts.ahead = 2;
-    facts.archive_offer = Some("Update Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::OutOfDate);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL);
     let push = repo_panel_view(&facts).primary;
     assert_eq!(push.label, "Push 2 Commits");
     assert_eq!(push.action, RepoPanelAction::Push);
@@ -2854,11 +2856,16 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
     facts.linked = false;
     facts.sync = Some(GithubSyncNeed::Idle);
     facts.ahead = 0;
-    facts.archive_offer = Some("Update Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::OutOfDate);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL);
     let local_update = repo_panel_view(&facts).primary;
-    assert_eq!(local_update.label, "Update Archive");
+    assert_eq!(
+        local_update.label,
+        crate::pack::manifest::ARCHIVE_UPDATE_LABEL
+    );
     assert_eq!(local_update.action, RepoPanelAction::UpdateArchive);
-    facts.archive_offer = Some("Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::NotArchived);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
     let local_missing = repo_panel_view(&facts).primary;
     assert_eq!(local_missing.label, "Create & Push");
     assert_eq!(local_missing.action, RepoPanelAction::CreateAndPush);
@@ -2868,7 +2875,8 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
     facts.offer = RepositoryRemoteOffer::PullPush;
     facts.linked = true;
     facts.sync = Some(GithubSyncNeed::Conflicts);
-    facts.archive_offer = Some("Update Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::OutOfDate);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL);
     let conflicts = repo_panel_view(&facts).primary;
     assert_eq!(conflicts.label, "Resolve conflicts");
     assert_eq!(conflicts.action, RepoPanelAction::ResolveConflicts);
@@ -2879,7 +2887,8 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
     assert_eq!(pull.action, RepoPanelAction::Pull);
     facts.sync = Some(GithubSyncNeed::PullDirty);
     facts.behind = 0;
-    facts.archive_offer = Some("Archive");
+    facts.archive = Some(crate::pack::manifest::ArchiveFreshness::NotArchived);
+    facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
     let dirty = repo_panel_view(&facts).primary;
     assert_eq!(dirty.label, "Pull");
     assert_eq!(dirty.action, RepoPanelAction::StageDirty);

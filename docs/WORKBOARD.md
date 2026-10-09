@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.355.0"
+version: "1.356.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-09"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-08  
+**Updated:** 2026-10-09  
 **Primary program:** none  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
@@ -66,9 +66,11 @@ None.
 | P19a | Push on one click, no Confirm Push | `done` | `49fb92c` | One click pushes. A repository that needs a pull first still pulls first |
 | P19b | Commit status on Repository Center rows | `done` | `cbcaa43` | Work state beside the open button. Uncloned rows keep the space |
 | P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `0ad6a9a` | Both links stay in the footer slot. A missing link is dimmed |
+| P20a | First archive reads Archive locally | `done` | `—` | Card and menu. Update Archive stays. The action follows archive state |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `—`.
 - 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
 - 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
@@ -83,7 +85,6 @@ None.
 - 2026-10-08 **P12.** Pull and Push on a closed repository use that repository's own status, and the card refreshes. Status `done`. Commit `e8ce432`.
 - 2026-10-08 **P11.** Create & Push stays off a closed local repository that already has a remote. Status `done`. Commit `e2b8d67`.
 - 2026-10-08 **Program complete.** repository-panel-unify-v1 shipped P0a–P4. P3 name check `2102d5d`. P4 test-only publish helpers `4b1b7ae`. No annex. No further slice.
-- 2026-10-08 **P4 shipped.** Release builds omit the test-only publish name helpers. `4b1b7ae`. P4 → `done`.
 ## Deferred
 
 | ID | Note |

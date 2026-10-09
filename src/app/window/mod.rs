@@ -37,6 +37,9 @@ mod tools_host;
 mod version_menu;
 
 #[cfg(test)]
+pub(crate) use card_archive_menu::archive_menu_view;
+
+#[cfg(test)]
 pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("mod.rs"),
     include_str!("session.rs"),
