@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.338.0"
+version: "1.339.0"
 status: current
 audience:
   - ai-agents
@@ -57,11 +57,11 @@ None.
 | P12 | Pull and Push on a closed repository use that repository | `done` | `e8ce432` | The card refreshes from that repository's own status |
 | P13 | Resolve, Stage, and Create & Push open a closed repository first | `done` | `cfc55ac` | The click finishes after an unsaved-edits prompt |
 | P14 | Busy state is tracked per repository | `done` | `3e16486` | One repository's pull, push, create, or archive no longer marks or blocks the others |
-| P15a | Repository card has one fixed action slot | `done` | `—` | One place for the button or the progress bar |
+| P15a | Repository card has one fixed action slot | `done` | `ed42fa4` | One place for the button or the progress bar |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `—`.
+- 2026-10-08 **P15a.** Repository card has one fixed action slot. Status `done`. Commit `ed42fa4`.
 - 2026-10-08 **P14.** Busy state is tracked per repository. Status `done`. Commit `3e16486`.
 - 2026-10-08 **P13.** Resolve, Stage, and Create & Push on a closed repository open it first and finish. Status `done`. Commit `cfc55ac`.
 - 2026-10-08 **P12.** Pull and Push on a closed repository use that repository's own status, and the card refreshes. Status `done`. Commit `e8ce432`.
