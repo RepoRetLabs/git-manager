@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.207"
+version: "1.1.208"
 status: current
 audience:
   - developers
@@ -40,7 +40,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_card.rs` | Shared card and its layout numbers: logo, title, kind row, 114px About, one action slot, footer. Both panels use this width and padding |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
-| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull, Push, and Archive run on a closed path; Create & Push opens it first and waits only on that path |
+| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push opens a closed path first |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one, from its own cached facts. A closed local row reads local remotes before its offer. Clicks and Enter use `dispatch_repo_panel` |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
@@ -54,6 +54,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, conflict compare, Versions, and media pages. |
 | `repo_watch.rs` | Worktree file watch, commit confirm, and Pull / Push progress. |
+| `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and the markdown view. |
 

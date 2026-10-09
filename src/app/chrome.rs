@@ -38,6 +38,11 @@ pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
     item
 }
 
+/// Ctrl+O while the Repository Center list has focus.
+pub const SHORTCUT_CTRL_O_SUBTITLE: &str = "In Repository Center, opens the selected repository";
+/// Ctrl+Shift+O opens the window, and the same chord closes it.
+pub const SHORTCUT_CTRL_SHIFT_O_SUBTITLE: &str = "Opens or closes it";
+
 #[allow(deprecated)]
 #[must_use]
 pub fn shortcuts_window() -> gtk::ShortcutsWindow {
@@ -49,8 +54,18 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Pull / Push", "<Ctrl><Shift>p");
     add_shortcut(&general, "Refresh", "<Ctrl>r F5");
     add_shortcut(&general, "Create New", "<Ctrl><Shift>n");
-    add_shortcut(&general, "Repository list", "<Ctrl>O");
-    add_shortcut(&general, "Repository Center", "<Ctrl><Shift>o");
+    add_shortcut_with_subtitle(
+        &general,
+        "Repository list",
+        "<Ctrl>O",
+        Some(SHORTCUT_CTRL_O_SUBTITLE),
+    );
+    add_shortcut_with_subtitle(
+        &general,
+        "Repository Center",
+        "<Ctrl><Shift>o",
+        Some(SHORTCUT_CTRL_SHIFT_O_SUBTITLE),
+    );
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "Maximize Tools pane", "<Ctrl><Shift>braceright");
@@ -145,10 +160,44 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
 
 #[allow(deprecated)]
 fn add_shortcut(group: &gtk::ShortcutsGroup, title: &str, accel: &str) {
-    group.add_shortcut(
-        &gtk::ShortcutsShortcut::builder()
-            .title(title)
-            .accelerator(accel)
-            .build(),
-    );
+    add_shortcut_with_subtitle(group, title, accel, None);
+}
+
+#[allow(deprecated)]
+fn add_shortcut_with_subtitle(
+    group: &gtk::ShortcutsGroup,
+    title: &str,
+    accel: &str,
+    subtitle: Option<&str>,
+) {
+    let mut shortcut = gtk::ShortcutsShortcut::builder()
+        .title(title)
+        .accelerator(accel);
+    if let Some(subtitle) = subtitle {
+        shortcut = shortcut.subtitle(subtitle);
+    }
+    group.add_shortcut(&shortcut.build());
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shortcuts_overlay_names_both_ctrl_o_uses() {
+        let src = include_str!("chrome.rs");
+        let list = src
+            .find("\"Repository list\"")
+            .expect("repository list shortcut");
+        let center = src[list..]
+            .find("\"Repository Center\"")
+            .expect("repository center shortcut");
+        let list_body = &src[list..list + center];
+        assert!(list_body.contains("SHORTCUT_CTRL_O_SUBTITLE"));
+        assert!(src.contains("In Repository Center, opens the selected repository"));
+        let center_at = list + center;
+        let center_body = &src[center_at..center_at + 220];
+        assert!(center_body.contains("SHORTCUT_CTRL_SHIFT_O_SUBTITLE"));
+        assert!(src.contains("Opens or closes it"));
+        assert!(src.contains("\"Repository list\""));
+        assert!(src.contains("\"Repository Center\""));
+    }
 }

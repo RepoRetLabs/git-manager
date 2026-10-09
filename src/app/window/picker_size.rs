@@ -2414,7 +2414,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !PICKER.contains("git::catalog_update_need_for_path"),
         "the view check uses catalog_sync_facts_for_path"
     );
-    assert!(PICKER.contains("GITHUB_CATALOG_PULL_COMPLETE"));
+    assert!(PICKER.contains("sync_toast"));
     assert!(PICKER.contains("fn present_github_catalog_pull_conflicts"));
     assert!(PICKER.contains("fn present_github_catalog_pull_dirty"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_RESOLVE"));
@@ -2863,8 +2863,8 @@ fn github_sync_account_primary_t11_t14() {
         .unwrap_or(WATCH.len() - apply);
     let apply_body = &WATCH[apply..apply + apply_end];
     assert!(
-        apply_body.contains("GITHUB_CATALOG_PULL_COMPLETE"),
-        "Pull success toasts Pull complete: {apply_body}"
+        apply_body.contains("sync_toast"),
+        "Pull success names the repository: {apply_body}"
     );
     assert!(
         apply_body.contains("present_github_sync_merge_followup"),
@@ -3139,6 +3139,11 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.sync = Some(GithubSyncNeed::Pull);
             facts.behind = 2;
         }
+        "pull-push" => {
+            facts.sync = Some(GithubSyncNeed::Pull);
+            facts.behind = 3;
+            facts.ahead = 2;
+        }
         "refuse-unborn" => {
             facts.is_open = false;
             facts.linked = false;
@@ -3195,6 +3200,7 @@ fn assert_repo_card_slots_keep_their_place() {
         "busy",
         "checking",
         "pulling",
+        "pull-push",
         "refuse-unborn",
         "idle-unopened",
     ];

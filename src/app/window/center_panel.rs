@@ -280,7 +280,11 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
     let facts = center_repo_facts(&cache);
     let target = center_target(&cache);
     let view = github::repo_panel_view(&facts);
-    let hold = transfer_hold(reload, target.as_ref());
+    let busy_kind = match target.as_ref() {
+        Some(repo_panel::RepoPanelTarget::Path(path)) => reload.repo_busy.kind(path),
+        _ => None,
+    };
+    let hold = super::repo_busy::holds_button_label(busy_kind);
     repo_panel::paint_repo_panel(
         &pane.panel,
         &view,
@@ -670,23 +674,6 @@ fn about_fetching(reload: &HistoryReload, slug: &str) -> bool {
         .borrow()
         .as_deref()
         .is_some_and(|inflight| inflight.eq_ignore_ascii_case(slug))
-}
-
-fn transfer_hold(
-    reload: &HistoryReload,
-    target: Option<&super::repo_panel::RepoPanelTarget>,
-) -> bool {
-    let Some(super::repo_panel::RepoPanelTarget::Path(path)) = target else {
-        return false;
-    };
-    matches!(
-        reload.repo_busy.kind(path),
-        Some(
-            super::repo_busy::BusyKind::Pulling
-                | super::repo_busy::BusyKind::Pushing
-                | super::repo_busy::BusyKind::Creating
-        )
-    )
 }
 
 fn transfer_inflight(reload: &HistoryReload, path: Option<&Path>) -> RepoInflight {

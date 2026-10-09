@@ -3470,6 +3470,7 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         }
     };
     let watched = path.clone();
+    let repo_name = recents::basename_label(&path);
     super::repo_watch::begin_push_progress(reload, &path, "Pulling…", false);
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
     reload.github_catalog_update_gen.set(gen);
@@ -3494,7 +3495,7 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
                 Ok((path, result)) => {
                     guard.take();
                     super::repo_watch::finish_push_progress(&reload, &path, false);
-                    apply_github_catalog_pull(&reload, gen, &fetch_slug, &path, result);
+                    apply_github_catalog_pull(&reload, gen, &fetch_slug, &path, &repo_name, result);
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => {
@@ -3527,6 +3528,7 @@ fn apply_github_catalog_pull(
     gen: u64,
     slug: &str,
     path: &Path,
+    repo_name: &str,
     result: Result<git::PullResult, String>,
 ) {
     if center_shows_path(reload, path) {
@@ -3548,7 +3550,10 @@ fn apply_github_catalog_pull(
             note_catalog_sync_pulled(reload, path);
             reload
                 .overlay
-                .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
+                .add_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                    repo_name,
+                    super::sync_chain::SyncToast::Pulled,
+                )));
         }
         Ok(git::PullResult::Conflicts) => {
             present_github_catalog_pull_conflicts(reload, path, slug);

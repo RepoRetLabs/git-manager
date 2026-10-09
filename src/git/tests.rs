@@ -3753,7 +3753,7 @@ fn push_progress_fraction_and_copy() {
             current: 1,
             total: 10
         }),
-        "1 / 10"
+        "Pushing 1 / 10"
     );
 }
 

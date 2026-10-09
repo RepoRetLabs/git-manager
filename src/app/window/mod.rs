@@ -30,6 +30,7 @@ mod repo_watch;
 mod session;
 mod session_bind;
 mod sidebar;
+mod sync_chain;
 mod tools_host;
 mod version_menu;
 
@@ -58,6 +59,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("tools_host.rs"),
     include_str!("history_list.rs"),
     include_str!("repo_watch.rs"),
+    include_str!("sync_chain.rs"),
     include_str!("open_followup.rs"),
     include_str!("session_bind.rs"),
     include_str!("actions.rs"),

@@ -219,6 +219,12 @@ pub(crate) fn refusal_for(busy: &RepoBusy, path: &Path) -> Option<String> {
     Some(busy_refusal(&crate::recents::basename_label(path), kind))
 }
 
+/// Push and Create keep the button label. Pull keeps the bar.
+#[must_use]
+pub(crate) fn holds_button_label(kind: Option<BusyKind>) -> bool {
+    matches!(kind, Some(BusyKind::Pushing | BusyKind::Creating))
+}
+
 /// Creating, Pulling, and Pushing win, then Checking, then Archiving.
 #[must_use]
 pub(crate) fn panel_inflight(kind: Option<BusyKind>, checking: bool) -> RepoInflight {

@@ -569,6 +569,12 @@ pub(crate) fn dispatch_repo_panel(
             let remotes = crate::git::list_remotes(&path).unwrap_or_default();
             super::repo_watch::run_github_sync_pull(reload, &path, &remotes);
         }
+        RepoPanelAction::PullPush => {
+            let Some(path) = path else {
+                return;
+            };
+            super::sync_chain::start_pull_push(reload, &path, true);
+        }
         RepoPanelAction::StageDirty => {
             let Some(path) = path else {
                 return;
@@ -893,6 +899,76 @@ mod tests {
         assert_one_slot_child(&panel);
         assert!(panel.sign_in.is_visible());
         assert_eq!(enter_action(&panel), Some((RepoPanelAction::SignIn, here)));
+    }
+
+    #[gtk::test]
+    fn progress_names_each_step() {
+        let panel = build_repo_panel_chrome();
+        let pencil = gtk::Button::new();
+        let spin = gtk::Spinner::new();
+        let target = RepoPanelTarget::Path(PathBuf::from("/projects/notes"));
+
+        let mut pulling = linked();
+        pulling.inflight = RepoInflight::Pulling;
+        pulling.sync = Some(GithubSyncNeed::Pull);
+        pulling.behind = 2;
+        assert!(!super::super::repo_busy::holds_button_label(Some(
+            super::super::repo_busy::BusyKind::Pulling
+        )));
+        let view = github::repo_panel_view(&pulling);
+        paint_repo_panel(
+            &panel,
+            &view,
+            Some(&target),
+            &pencil,
+            &spin,
+            super::super::repo_busy::holds_button_label(Some(
+                super::super::repo_busy::BusyKind::Pulling,
+            )),
+        );
+        assert!(panel.progress.is_visible());
+        assert_eq!(panel.progress.text().as_deref(), Some("Pulling…"));
+        assert!(!panel.row.is_visible());
+        assert_one_slot_child(&panel);
+
+        let mut pushing = linked();
+        pushing.inflight = RepoInflight::Pushing;
+        pushing.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        pushing.ahead = 2;
+        panel.primary.set_label("Pushing 1 / 10");
+        assert!(super::super::repo_busy::holds_button_label(Some(
+            super::super::repo_busy::BusyKind::Pushing
+        )));
+        let view = github::repo_panel_view(&pushing);
+        paint_repo_panel(
+            &panel,
+            &view,
+            Some(&target),
+            &pencil,
+            &spin,
+            super::super::repo_busy::holds_button_label(Some(
+                super::super::repo_busy::BusyKind::Pushing,
+            )),
+        );
+        assert!(panel.row.is_visible());
+        assert!(!panel.progress.is_visible());
+        assert_eq!(panel.primary.label().as_deref(), Some("Pushing 1 / 10"));
+        assert_one_slot_child(&panel);
+
+        assert_eq!(
+            crate::git::push_progress_button_copy(crate::git::PushProgress {
+                current: 1,
+                total: 10
+            }),
+            "Pushing 1 / 10"
+        );
+        assert_eq!(
+            crate::git::push_progress_button_copy(crate::git::PushProgress {
+                current: 0,
+                total: 0
+            }),
+            "Pushing…"
+        );
     }
 
     fn shared_log() -> Rc<RefCell<Vec<String>>> {

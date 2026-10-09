@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- When a repository needs both a pull and a push, its button reads **Pull & Push**. One click pulls, then pushes. The tooltip says how many commits go each way.
 - Each repository's menu has **Update archive automatically**. It follows **Preferences** until you change it for that repository.
 - Each repository on this computer has an open button on its **Repository Center** row that names it. Double-click a row, or press **Ctrl+O** while the list has focus, to open it.
 
@@ -24,6 +25,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- While a sync runs, the button names the step: **Pulling…**, then **Pushing…** with its count, such as **Pushing 3 / 10**.
+- The keyboard shortcuts window says that **Ctrl+O** also opens the selected repository in **Repository Center**.
+- Pull and push messages name the repository.
 - An existing archive now also updates shortly after a commit, not only after a push. A message names the repository when the update finishes or fails.
 - **Preferences** now reads **Update archives automatically**, the default for every repository. Your earlier choice is kept.
 - The archive icon on a repository card now opens the card's menu at its archive options: the archive status, **Archive** or **Update Archive**, **Archive & Close**, and **Open Archive**.

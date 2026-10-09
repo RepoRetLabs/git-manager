@@ -562,6 +562,8 @@ pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// Repository Management arms this label on the catalog **Pull / Push** button.
 pub const GITHUB_CATALOG_CONFIRM_PUSH: &str = "Confirm Push";
+/// One click when the repository is behind and still has commits to push.
+pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull & Push";
 /// Tooltip copy for Create & Push. The card slot owns the action; rows do not.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
@@ -731,6 +733,8 @@ pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 /// Uncloned catalog row. Temp clone, verified zip, then the temp folder is removed.
 pub const GITHUB_CATALOG_CLONE_ARCHIVE: &str = "Clone & Archive";
+/// Older success sentence. Pull and push toasts now name the repository.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";

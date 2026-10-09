@@ -403,7 +403,7 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     }
 }
 
-fn confirm_push_existing(
+pub(crate) fn confirm_push_existing(
     reload: &HistoryReload,
     path: &Path,
     remotes: &[git::RemoteInfo],
@@ -602,7 +602,39 @@ pub(crate) fn run_github_sync_pull(
     path: &Path,
     remotes: &[git::RemoteInfo],
 ) {
-    start_github_sync_pull(reload, path, remotes, false);
+    start_github_sync_pull(
+        reload,
+        path,
+        remotes,
+        PullFollow {
+            after_merge: false,
+            then_push: false,
+        },
+    );
+}
+
+/// Same pull as [`run_github_sync_pull`]. `then_push` continues into one push.
+pub(crate) fn run_github_sync_pull_chained(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+    then_push: bool,
+) {
+    start_github_sync_pull(
+        reload,
+        path,
+        remotes,
+        PullFollow {
+            after_merge: false,
+            then_push,
+        },
+    );
+}
+
+#[derive(Clone, Copy)]
+struct PullFollow {
+    after_merge: bool,
+    then_push: bool,
 }
 
 /// After the conflict-resolution commit, pull whatever is still upstream.
@@ -614,14 +646,22 @@ pub(crate) fn resume_pull_after_merge_commit(reload: &HistoryReload, path: &Path
         return;
     }
     let remotes = git::list_remotes(path).unwrap_or_default();
-    start_github_sync_pull(reload, path, &remotes, true);
+    start_github_sync_pull(
+        reload,
+        path,
+        &remotes,
+        PullFollow {
+            after_merge: true,
+            then_push: false,
+        },
+    );
 }
 
 fn start_github_sync_pull(
     reload: &HistoryReload,
     path: &Path,
     remotes: &[git::RemoteInfo],
-    after_merge: bool,
+    follow: PullFollow,
 ) {
     if super::repo_busy::refuse_if_busy(reload, path) {
         return;
@@ -639,7 +679,7 @@ fn start_github_sync_pull(
             #[strong]
             reload,
             move || {
-                run_github_sync_pull_ready(&reload, &path_buf, &remotes, after_merge);
+                run_github_sync_pull_ready(&reload, &path_buf, &remotes, follow);
             }
         ),
     );
@@ -649,7 +689,7 @@ fn run_github_sync_pull_ready(
     reload: &HistoryReload,
     path: &Path,
     remotes: &[git::RemoteInfo],
-    after_merge: bool,
+    follow: PullFollow,
 ) {
     if super::repo_busy::refuse_if_busy(reload, path) {
         return;
@@ -657,7 +697,7 @@ fn run_github_sync_pull_ready(
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    if !after_merge
+    if !follow.after_merge
         && git::merge_in_progress(path).unwrap_or(false)
         && present_github_sync_merge_followup(reload, path)
     {
@@ -692,6 +732,9 @@ fn run_github_sync_pull_ready(
         }
     };
     let watched = path.clone();
+    let repo_name = recents::basename_label(&path);
+    let after_merge = follow.after_merge;
+    let then_push = follow.then_push;
     begin_push_progress(reload, &path, "Pulling…", false);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -718,7 +761,7 @@ fn run_github_sync_pull_ready(
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
                     guard.take();
-                    apply_github_sync_continue(&reload, &path, result);
+                    apply_github_sync_continue(&reload, &path, result, then_push, &repo_name);
                     glib::ControlFlow::Break
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
@@ -736,14 +779,25 @@ fn apply_github_sync_continue(
     reload: &HistoryReload,
     path: &Path,
     result: Result<git::ContinuePull, String>,
+    then_push: bool,
+    repo_name: &str,
 ) {
     finish_push_progress(reload, path, false);
+    let landed = matches!(
+        result,
+        Ok(git::ContinuePull::Pulled(
+            git::PullResult::FastForward | git::PullResult::Merged
+        ))
+    );
     let settled = match result {
         Ok(git::ContinuePull::Current) => true,
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
             reload
                 .overlay
-                .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
+                .add_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                    repo_name,
+                    super::sync_chain::SyncToast::Pulled,
+                )));
             true
         }
         Ok(
@@ -772,7 +826,11 @@ fn apply_github_sync_continue(
     if settled {
         note_github_sync_settled(reload, path);
     }
-    let open_here = reload.opened_repo.borrow().as_deref() == Some(path);
+    if then_push && landed {
+        super::sync_chain::push_after_pull(reload, path);
+    }
+    let opened = reload.opened_repo.borrow().clone();
+    let open_here = opened.as_deref() == Some(path);
     if pull_finish_reloads_history(open_here) {
         reload_history_scope(path, reload);
         if settled {
@@ -1257,6 +1315,7 @@ pub(crate) fn execute_push(
     let worker_url = url_for_auth.clone();
     let path = path.to_path_buf();
     let watched = path.clone();
+    let repo_name = recents::basename_label(&path);
     let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     begin_push_progress(reload, &path, "Pushing…", true);
@@ -1304,9 +1363,15 @@ pub(crate) fn execute_push(
                         finish_push_progress(&reload, &path, popup);
                         match result {
                             Ok((remote, dst)) if !user_cancelled => {
-                                reload.overlay.add_toast(adw::Toast::new(&format!(
-                                    "Pushed to {remote} ({dst})."
-                                )));
+                                reload.overlay.add_toast(adw::Toast::new(
+                                    &super::sync_chain::sync_toast(
+                                        &repo_name,
+                                        super::sync_chain::SyncToast::Pushed {
+                                            remote: &remote,
+                                            dst: &dst,
+                                        },
+                                    ),
+                                ));
                                 super::archive_auto::schedule_archive_after(
                                     &reload,
                                     &path,

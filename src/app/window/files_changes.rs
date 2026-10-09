@@ -1928,7 +1928,8 @@ pub(crate) fn sync_github_publish_bar(
     let linked = super::github_home::github_home_repo(reload).is_some();
     let confirm = reload.repo_confirm_path.borrow().as_deref() == Some(path.as_path());
     let checking = reload.github_home.sync_check_inflight.get() && github_account_view_open(reload);
-    let inflight = super::repo_busy::panel_inflight(reload.repo_busy.kind(&path), checking);
+    let busy_kind = reload.repo_busy.kind(&path);
+    let inflight = super::repo_busy::panel_inflight(busy_kind, checking);
     let facts = github::RepoPanelFacts {
         has_worktree: true,
         is_open: true,
@@ -1951,14 +1952,7 @@ pub(crate) fn sync_github_publish_bar(
         about_fetching: reload.github_about_inflight.get(),
     };
     let view = github::repo_panel_view(&facts);
-    let hold = matches!(
-        reload.repo_busy.kind(&path),
-        Some(
-            super::repo_busy::BusyKind::Pulling
-                | super::repo_busy::BusyKind::Pushing
-                | super::repo_busy::BusyKind::Creating
-        )
-    );
+    let hold = super::repo_busy::holds_button_label(busy_kind);
     let target = super::repo_panel::RepoPanelTarget::Path(path.clone());
     super::repo_panel::paint_repo_panel(
         &reload.github_home.panel,

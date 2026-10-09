@@ -423,13 +423,13 @@ pub fn push_progress_copy(progress: PushProgress) -> String {
     }
 }
 
-/// Short count for the inactive Push button. Unknown size stays **Pushing…**.
+/// Step name and count for the inactive Push button. Unknown size stays **Pushing…**.
 #[must_use]
 pub fn push_progress_button_copy(progress: PushProgress) -> String {
     if progress.total == 0 {
         "Pushing…".to_string()
     } else {
-        format!("{} / {}", progress.current, progress.total)
+        format!("Pushing {} / {}", progress.current, progress.total)
     }
 }
 

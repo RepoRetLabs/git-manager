@@ -6,7 +6,7 @@
 use super::{
     AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
     GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CONFIRM_PUSH,
-    GITHUB_CATALOG_CREATE_PUSH, GITHUB_CATALOG_PULL_RESOLVE,
+    GITHUB_CATALOG_CREATE_PUSH, GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE,
 };
 use crate::git::UNPUBLISHED_AHEAD_CAP;
 use crate::pack::manifest::ArchiveFreshness;
@@ -48,6 +48,8 @@ pub enum RepoPanelAction {
     Pull,
     /// First click arms confirm. The button then reads **Confirm Push**.
     Push,
+    /// One click. Pull, then push. There is no confirm face.
+    PullPush,
     ConfirmPush,
     CreateAndPush,
     /// Cannot pull. Stage, then commit.
@@ -195,6 +197,18 @@ fn pull_tip(behind: usize) -> String {
 
 fn push_tip(ahead: usize) -> String {
     format!("Push {} to GitHub", count_word(ahead, "commit", "commits"))
+}
+
+fn pull_push_tip(behind: usize, ahead: usize) -> String {
+    let incoming = if behind == 0 {
+        "new commits".to_string()
+    } else {
+        count_word(behind, "commit", "commits")
+    };
+    format!(
+        "Pull {incoming} from GitHub, then push {}",
+        count_word(ahead, "commit", "commits")
+    )
 }
 
 fn no_remote(offer: RepositoryRemoteOffer) -> bool {
@@ -384,6 +398,13 @@ fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
             true,
             RepoPanelAction::StageDirty,
         ),
+        GithubSyncNeed::Pull if facts.ahead > 0 => shown(
+            GITHUB_CATALOG_PULL_PUSH,
+            pull_push_tip(facts.behind, facts.ahead),
+            true,
+            true,
+            RepoPanelAction::PullPush,
+        ),
         GithubSyncNeed::Pull => shown(
             pull_label(facts.behind),
             pull_tip(facts.behind),
@@ -550,6 +571,71 @@ mod tests {
         pushing.ahead = 1;
         pushing.inflight = RepoInflight::Pushing;
         closed_matches_open(pushing);
+    }
+
+    #[test]
+    fn pull_push_label_when_both_needed() {
+        let mut both = linked_open();
+        both.sync = Some(GithubSyncNeed::Pull);
+        both.behind = 3;
+        both.ahead = 2;
+        both.confirm_armed = true;
+        let view = repo_panel_view(&both);
+        assert_eq!(view.primary.label, GITHUB_CATALOG_PULL_PUSH);
+        assert_eq!(view.primary.action, RepoPanelAction::PullPush);
+        assert!(view.primary.suggested);
+        assert!(view.primary.sensitive);
+        closed_matches_open(both);
+
+        let mut behind = linked_open();
+        behind.sync = Some(GithubSyncNeed::Pull);
+        behind.behind = 3;
+        let view = repo_panel_view(&behind);
+        assert_eq!(view.primary.label, "Pull 3 Commits");
+        assert_eq!(view.primary.action, RepoPanelAction::Pull);
+
+        let mut push = linked_open();
+        push.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        push.ahead = 2;
+        let view = repo_panel_view(&push);
+        assert_eq!(view.primary.label, "Push 2 Commits");
+        assert_eq!(view.primary.action, RepoPanelAction::Push);
+        push.confirm_armed = true;
+        let armed = repo_panel_view(&push);
+        assert_eq!(armed.primary.label, "Confirm Push");
+        assert_eq!(armed.primary.action, RepoPanelAction::ConfirmPush);
+
+        let mut dirty = linked_open();
+        dirty.sync = Some(GithubSyncNeed::PullDirty);
+        dirty.ahead = 2;
+        dirty.behind = 2;
+        let view = repo_panel_view(&dirty);
+        assert_eq!(view.primary.action, RepoPanelAction::StageDirty);
+        assert_eq!(view.primary.label, "Pull 2 Commits");
+    }
+
+    #[test]
+    fn pull_push_tooltip_states_the_counts() {
+        let tip = |behind: usize, ahead: usize| {
+            let mut facts = linked_open();
+            facts.sync = Some(GithubSyncNeed::Pull);
+            facts.behind = behind;
+            facts.ahead = ahead;
+            repo_panel_view(&facts).primary.tooltip
+        };
+        assert_eq!(tip(3, 2), "Pull 3 commits from GitHub, then push 2 commits");
+        assert_eq!(tip(1, 1), "Pull 1 commit from GitHub, then push 1 commit");
+        assert_eq!(
+            tip(0, 2),
+            "Pull new commits from GitHub, then push 2 commits"
+        );
+        let capped = UNPUBLISHED_AHEAD_CAP + 51;
+        assert_eq!(
+            tip(capped, capped),
+            format!(
+                "Pull {UNPUBLISHED_AHEAD_CAP}+ commits from GitHub, then push {UNPUBLISHED_AHEAD_CAP}+ commits"
+            )
+        );
     }
 
     #[test]
