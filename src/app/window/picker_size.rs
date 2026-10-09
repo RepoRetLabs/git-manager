@@ -2110,8 +2110,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("controller attached");
     let keys_body = &PICKER[keys..keys + keys_end];
     assert!(
-        keys_body.contains("dispatch_center_enter"),
-        "Return runs the card button"
+        keys_body.contains("center_keys::run_enter"),
+        "Return goes through center_keys::run_enter"
     );
     assert!(keys_body.contains("glib::Propagation::Stop"));
     assert!(
@@ -2186,13 +2186,13 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("GITHUB_CATALOG_OPEN_ICON"));
     assert!(PICKER.contains("css_classes([\"flat\", \"circular\", \"repo-row-clone\"])"));
     assert!(WINDOW.contains("library-github-pull-push"));
-    assert!(PICKER.contains("dispatch_center_enter"));
+    assert!(PICKER.contains("center_keys::run_enter"));
     assert!(PICKER.contains("Key::Return"));
     assert!(PICKER.contains("fn toggle_github_catalog"));
     assert!(PICKER.contains("fn catalog_dismiss_key"));
     assert!(PICKER.contains("Key::Escape"));
     assert!(WINDOW.contains("toggle_github_catalog(&reload)"));
-    assert!(PICKER.contains("dispatch_center_enter"));
+    assert!(PICKER.contains("center_keys::run_enter"));
     assert!(!PICKER.contains("github_catalog_confirm_slug"));
     assert!(PICKER.contains("fn restore_catalog_scroll"));
     assert!(PICKER.contains("github_catalog_row_quiet"));
@@ -2678,10 +2678,21 @@ fn center_enter_has_one_path() {
         .expect("controller attached");
     let body = &PICKER[keys..keys + keys_end];
     let ret = body.find("gtk::gdk::Key::Return").expect("Return");
-    let dispatch = body.find("dispatch_center_enter").expect("dispatch");
-    let stop = body[dispatch..].find("Propagation::Stop").expect("Stop");
-    assert!(ret < dispatch && dispatch < dispatch + stop);
+    let run = body.find("center_keys::run_enter").expect("run_enter");
+    let stop = body[run..].find("Propagation::Stop").expect("Stop");
+    assert!(ret < run && run < run + stop);
     assert!(!body.contains("activate_github_catalog_primary"));
+    assert!(!body.contains("dispatch_center_enter"));
+    let keys_mod = include_str!("center_keys.rs");
+    let run_at = keys_mod.find("fn run_enter").expect("run_enter");
+    let run_end = keys_mod[run_at..]
+        .find("\npub(crate) fn footer_key")
+        .expect("after run_enter");
+    let run_body = &keys_mod[run_at..run_at + run_end];
+    let card = run_body.find("CenterEnter::CardButton").expect("card");
+    let dispatch = run_body.find("dispatch_center_enter").expect("dispatch");
+    assert_eq!(run_body.matches("dispatch_center_enter").count(), 1);
+    assert!(card < dispatch);
     let center = include_str!("center_panel.rs");
     let enter = center
         .find("fn dispatch_center_enter")

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.131"
+version: "2.7.132"
 status: current
 audience:
   - developers
@@ -165,6 +165,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository Center row status | `src/app/window/center_row_status.rs` — work state on each Center row, from saved facts or a local read, off the UI thread |
 | Repository delete | `src/app/window/repo_delete.rs` — Delete Repository… from the card ⋯ menu: copies check, typed name, system trash. Never GitHub |
 | Repository archive popover | `src/app/window/archive_popover.rs` — the card archive icon's own popover: status with auto-update, archive, close, open. Not in the ⋯ menu |
+| Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
@@ -359,6 +360,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.132 | Map Repository Center keys (`center_keys.rs`) (2026-10-09) |
 | 2.7.131 | Map the archive popover (`archive_popover.rs`) (2026-10-09) |
 | 2.7.130 | Map Delete Repository (`repo_delete.rs`) (2026-10-09) |
 | 2.7.129 | Map the card Open Link line (`card_open_links.rs`) (2026-10-08) |

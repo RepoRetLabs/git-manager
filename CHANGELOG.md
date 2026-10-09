@@ -19,6 +19,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Enter on **Archived Repositories** in **Repository Center** opens that page instead of running the previous repository's button.
 - **Delete Repository…** now says why it asks for the name. For a repository on GitHub, it says you can clone it again from **Repository Center**.
 - **Create & Push** is no longer refused while another repository pulls, pushes, or is archived. It is refused only while that repository is busy, and the message names it.
 - While one repository pulls, pushes, is created on GitHub, or is archived, other repositories stay usable and no longer show as busy. A second action on that same repository is refused by name.
@@ -29,6 +30,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- In **Repository Center**, Enter opens the highlighted repository, or clones one that is only on GitHub. **Ctrl+Enter** runs the card's button. Down stops at the bottom of the list.
 - Every archive option now opens from the archive icon beside each repository's kind, with an **auto-update** check box on the status line. The **⋯** menu keeps icon, export, and delete.
 - Archives no longer update automatically unless you turn it on in **Preferences** or for one repository. A choice you already saved is kept.
 - A repository with uncommitted changes and nothing to pull or push now shows **Open to Commit**. It opens the repository on the **GitHub** tab, ready for a commit message.

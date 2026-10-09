@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.215"
+version: "1.1.216"
 status: current
 audience:
   - developers
@@ -45,8 +45,9 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push opens a closed path first |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
-| `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the checked snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Enter use `dispatch_repo_panel` |
-| `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
+| `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Ctrl+Enter use `dispatch_repo_panel` |
+| `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. Ctrl+Enter runs the card button. Down and Up stop at the ends |
+| `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, Enter on the highlighted row, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, with pull and push counts in the tooltip. Saved row facts, or a local read when those are missing, loaded in the background. Fixed width, so nothing moves after a clone |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |

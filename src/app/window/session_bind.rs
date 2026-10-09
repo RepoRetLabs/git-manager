@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    ButtonExt, Cast, EventControllerExt, GestureExt, ObjectExt, SettingsExt, TextBufferExt,
-    TextViewExt, ToggleButtonExt, WidgetExt,
+    ButtonExt, Cast, EventControllerExt, EventControllerExtManual, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -927,6 +927,23 @@ pub(crate) fn wire_window(
         }
     ));
     window.add_controller(picker_keys);
+    // Added before the window is shown. The commit accelerator's capture
+    // controller is created on first show, so this one runs first.
+    let center_keys = gtk::EventControllerKey::new();
+    center_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    center_keys.set_static_name(Some(gtk::glib::gstr!("center-ctrl-enter")));
+    center_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, mods| {
+            if super::center_keys::claim_ctrl_enter(&reload, key, mods) {
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    window.add_controller(center_keys);
     #[allow(deprecated)]
     window.set_help_overlay(Some(&chrome::shortcuts_window()));
     if let Some(settings) = reload.settings.as_ref() {

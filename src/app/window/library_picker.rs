@@ -1471,6 +1471,28 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             sync_repo_chrome(&reload);
         }
     ));
+    footer_list.connect_row_selected(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        list,
+        #[strong]
+        open_list,
+        #[strong]
+        local_list,
+        move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
+            let selected = row.cloned();
+            if selected.is_none() {
+                return;
+            }
+            list.unselect_all();
+            open_list.unselect_all();
+            local_list.unselect_all();
+        }
+    ));
     list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -1525,6 +1547,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return glib::Propagation::Stop;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+                let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
                 let open_dialog = reload.github_catalog_dialog.borrow().clone();
                 let row_button = open_dialog
                     .as_ref()
@@ -1533,10 +1556,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                         focus.has_css_class("repo-row-open")
                             || focus.has_css_class("repo-row-clone")
                     });
-                if row_button {
+                if !ctrl && row_button {
                     return glib::Propagation::Proceed;
                 }
-                super::center_panel::dispatch_center_enter(&reload);
+                super::center_keys::run_enter(&reload, ctrl);
                 return glib::Propagation::Stop;
             }
             let ctrl_o = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
@@ -1547,8 +1570,31 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if ctrl_o && super::center_open::ctrl_o(&reload) {
                 return glib::Propagation::Stop;
             }
-            if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key) {
+            let footer_selected = footer_list.selected_row().is_some();
+            if footer_selected {
+                match super::center_keys::footer_key(key) {
+                    super::center_keys::FooterKey::Stay => {
+                        return glib::Propagation::Stop;
+                    }
+                    super::center_keys::FooterKey::Previous => {
+                        catalog_local_key(
+                            &open_list,
+                            &list,
+                            &local_list,
+                            &footer_list,
+                            &scroll,
+                            key,
+                        );
+                        return glib::Propagation::Stop;
+                    }
+                    super::center_keys::FooterKey::Pass => {}
+                }
+            } else if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key)
+            {
                 return glib::Propagation::Stop;
+            }
+            if footer_selected {
+                return glib::Propagation::Proceed;
             }
             let nudge_list = if open_list.selected_row().is_some() {
                 open_list.clone()
@@ -2449,23 +2495,30 @@ fn catalog_local_key(
     let list = &sections[current];
     let count = list_row_count(list);
     let index = list.selected_row().map(|row| row.index()).unwrap_or(0);
-    let neighbor = if down && index + 1 >= count {
+    let step_down = down && index + 1 >= count;
+    let step_up = up && index == 0;
+    if !step_down && !step_up {
+        return false;
+    }
+    let neighbor = if step_down {
         current.checked_add(1).filter(|next| *next < sections.len())
-    } else if up && index == 0 {
-        current.checked_sub(1)
     } else {
-        None
+        current.checked_sub(1)
     };
     let Some(neighbor) = neighbor else {
-        return false;
+        return true;
     };
     let next = &sections[neighbor];
-    let row_index = if down { 0 } else { list_row_count(next) - 1 };
-    let Some(row) = next.row_at_index(row_index) else {
-        return false;
+    let row_index = if step_down {
+        0
+    } else {
+        list_row_count(next) - 1
     };
-    list.unselect_all();
+    let Some(row) = next.row_at_index(row_index) else {
+        return true;
+    };
     next.select_row(Some(&row));
+    list.unselect_all();
     row.grab_focus();
     catalog_ensure_row_visible(scroll, row.upcast_ref());
     true
@@ -3792,7 +3845,7 @@ pub(crate) fn present_github_catalog_pull_assist(
     dialog.present(Some(&reload.overlay));
 }
 
-fn catalog_signed_in(reload: &HistoryReload) -> bool {
+pub(crate) fn catalog_signed_in(reload: &HistoryReload) -> bool {
     !settings::load_github_login(reload.settings.as_ref())
         .trim()
         .is_empty()
@@ -5314,4 +5367,96 @@ pub(crate) fn pick_projects_folder_home(reload: &HistoryReload) {
             }
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn center_key_controller_checks_the_footer_before_nudge() {
+        let src = include_str!("library_picker.rs");
+        let keys = src.find("keys.connect_key_pressed").expect("center keys");
+        let keys_end = src[keys..]
+            .find("dialog.add_controller(keys)")
+            .expect("controller attached");
+        let body = &src[keys..keys + keys_end];
+        let footer = body.find("footer_key(").expect("footer_key");
+        let local = body.find("catalog_local_key(").expect("catalog_local_key");
+        let nudge = body.find("nudge_list").expect("nudge");
+        assert!(footer < local && local < nudge);
+    }
+
+    #[gtk::test]
+    fn catalog_local_key_stops_at_the_ends() {
+        let _ = adw::init();
+        let open_list = gtk::ListBox::new();
+        let github_list = gtk::ListBox::new();
+        let local_list = gtk::ListBox::new();
+        let footer = gtk::ListBox::new();
+        open_list.append(&adw::ActionRow::builder().title("open").build());
+        github_list.append(&adw::ActionRow::builder().title("cloud").build());
+        local_list.append(&adw::ActionRow::builder().title("local-a").build());
+        local_list.append(&adw::ActionRow::builder().title("local-b").build());
+        footer.append(
+            &adw::ActionRow::builder()
+                .title("Archived Repositories")
+                .build(),
+        );
+        let sections = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        sections.append(&open_list);
+        sections.append(&github_list);
+        sections.append(&local_list);
+        sections.append(&footer);
+        let scroll = gtk::ScrolledWindow::new();
+        scroll.set_child(Some(&sections));
+        let window = gtk::Window::new();
+        window.set_child(Some(&scroll));
+        window.present();
+        while gtk::glib::MainContext::default().iteration(false) {}
+        open_list.unselect_all();
+        github_list.unselect_all();
+        local_list.unselect_all();
+        footer.unselect_all();
+
+        let footer_row = footer.row_at_index(0).expect("footer row");
+        footer.select_row(Some(&footer_row));
+        assert!(catalog_local_key(
+            &open_list,
+            &github_list,
+            &local_list,
+            &footer,
+            &scroll,
+            gtk::gdk::Key::Down
+        ));
+        assert!(footer.selected_row().is_some());
+        assert!(github_list.selected_row().is_none());
+
+        footer.unselect_all();
+        let first = open_list.row_at_index(0).expect("first row");
+        open_list.select_row(Some(&first));
+        assert!(catalog_local_key(
+            &open_list,
+            &github_list,
+            &local_list,
+            &footer,
+            &scroll,
+            gtk::gdk::Key::Up
+        ));
+        assert_eq!(open_list.selected_row().expect("stays").index(), 0);
+
+        open_list.unselect_all();
+        let last = local_list.row_at_index(1).expect("last local");
+        local_list.select_row(Some(&last));
+        assert!(catalog_local_key(
+            &open_list,
+            &github_list,
+            &local_list,
+            &footer,
+            &scroll,
+            gtk::gdk::Key::Down
+        ));
+        assert!(footer.selected_row().is_some());
+        assert!(local_list.selected_row().is_none());
+    }
 }

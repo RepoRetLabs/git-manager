@@ -333,7 +333,7 @@ pub(crate) fn connect_repo_panel(
     );
 }
 
-/// Enter runs the one visible face. Progress and an empty slot do nothing.
+/// Ctrl+Enter in Repository Center, and Enter in Repository Management, run the one visible face. Progress and an empty slot do nothing.
 #[must_use]
 pub(crate) fn enter_action(panel: &RepoPanelChrome) -> Option<(RepoPanelAction, RepoPanelTarget)> {
     let target = panel.target.borrow().clone()?;

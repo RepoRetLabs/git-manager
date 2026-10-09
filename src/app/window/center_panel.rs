@@ -305,7 +305,7 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
     }
 }
 
-/// Enter runs the painted button for the selected row.
+/// Ctrl+Enter runs the painted button for the selected row.
 ///
 /// The run is deferred so a closed **Create & Push** does not close the Center
 /// inside the key handler.

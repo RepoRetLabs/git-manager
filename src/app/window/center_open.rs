@@ -1,7 +1,8 @@
 //! Opening a repository from a Repository Center row.
 //!
-//! The named button, a double-click, and Ctrl+O while the list has focus all
-//! use the same open. Elsewhere Ctrl+O still opens the repository list.
+//! The named button, a double-click, Enter on the highlighted row, and Ctrl+O
+//! while the list has focus all use the same open. Elsewhere Ctrl+O still
+//! opens the repository list.
 
 #[cfg(test)]
 use std::cell::RefCell;
@@ -158,7 +159,7 @@ fn widget_in_list(focus: &gtk::Widget, list: &gtk::ListBox) -> bool {
     focus == list.upcast_ref::<gtk::Widget>() || focus.is_ancestor(list)
 }
 
-fn selected_row(reload: &HistoryReload) -> Option<gtk::ListBoxRow> {
+pub(crate) fn selected_row(reload: &HistoryReload) -> Option<gtk::ListBoxRow> {
     let pane = reload.github_catalog_pane.borrow().clone()?;
     let github_list = reload.github_catalog_list.borrow().clone();
     pane.open_list
@@ -167,7 +168,7 @@ fn selected_row(reload: &HistoryReload) -> Option<gtk::ListBoxRow> {
         .or_else(|| pane.local_list.selected_row())
 }
 
-fn path_for_row(reload: &HistoryReload, row: &gtk::ListBoxRow) -> Option<PathBuf> {
+pub(crate) fn path_for_row(reload: &HistoryReload, row: &gtk::ListBoxRow) -> Option<PathBuf> {
     if row.has_css_class("library-github-local") {
         return super::library_picker::catalog_row_path(row);
     }
@@ -353,8 +354,11 @@ mod tests {
         );
         assert!(keys_body.contains("Key::o"));
         let enter = keys_body.find("repo-row-open").expect("row button");
-        let dispatch = keys_body.find("dispatch_center_enter").expect("card enter");
-        assert!(enter < dispatch);
+        let run = keys_body
+            .find("center_keys::run_enter")
+            .expect("center enter");
+        assert!(enter < run);
+        assert!(!keys_body.contains("dispatch_center_enter"));
         assert!(MAIN.contains("\"<Control>o\""));
         assert!(MAIN.contains("\"<Control><Shift>o\""));
     }

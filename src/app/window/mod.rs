@@ -7,6 +7,7 @@ mod archive_freshness;
 mod archive_popover;
 mod card_archive_menu;
 mod card_open_links;
+mod center_keys;
 mod center_open;
 mod center_panel;
 mod center_row_status;
@@ -57,6 +58,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_busy.rs"),
     include_str!("repo_panel.rs"),
     include_str!("center_panel.rs"),
+    include_str!("center_keys.rs"),
     include_str!("center_open.rs"),
     include_str!("center_row_status.rs"),
     include_str!("composer.rs"),

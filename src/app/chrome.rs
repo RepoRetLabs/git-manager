@@ -42,6 +42,8 @@ pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
 pub const SHORTCUT_CTRL_O_SUBTITLE: &str = "In Repository Center, opens the selected repository";
 /// Ctrl+Shift+O opens the window, and the same chord closes it.
 pub const SHORTCUT_CTRL_SHIFT_O_SUBTITLE: &str = "Opens or closes it";
+/// Ctrl+Enter while Repository Center is open.
+pub const SHORTCUT_CTRL_ENTER_SUBTITLE: &str = "In Repository Center, runs the card's button";
 
 #[allow(deprecated)]
 #[must_use]
@@ -65,6 +67,12 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
         "Repository Center",
         "<Ctrl><Shift>o",
         Some(SHORTCUT_CTRL_SHIFT_O_SUBTITLE),
+    );
+    add_shortcut_with_subtitle(
+        &general,
+        "Run the card's button",
+        "<Ctrl>Return",
+        Some(SHORTCUT_CTRL_ENTER_SUBTITLE),
     );
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
@@ -199,5 +207,20 @@ mod tests {
         assert!(src.contains("Opens or closes it"));
         assert!(src.contains("\"Repository list\""));
         assert!(src.contains("\"Repository Center\""));
+    }
+
+    #[test]
+    fn shortcuts_overlay_lists_ctrl_enter() {
+        let src = include_str!("chrome.rs");
+        let title = src
+            .find("\"Run the card's button\"")
+            .expect("card button shortcut");
+        let accel = src[title..].find("\"<Ctrl>Return\"").expect("ctrl return");
+        assert!(accel < 80);
+        assert!(src.contains("SHORTCUT_CTRL_ENTER_SUBTITLE"));
+        assert_eq!(
+            super::SHORTCUT_CTRL_ENTER_SUBTITLE,
+            "In Repository Center, runs the card's button"
+        );
     }
 }
