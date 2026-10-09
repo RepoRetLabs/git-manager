@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.350.0"
+version: "1.351.0"
 status: current
 audience:
   - ai-agents
@@ -63,11 +63,11 @@ None.
 | P17a | Archive icon opens the card menu's archive section | `done` | `34f9bd5` | Status, Archive or Update Archive, Archive & Close, and Open Archive |
 | P17b | Per-repository automatic archive updates after commit and push | `done` | `363f4fc` | Each repository follows Preferences until its menu overrides that |
 | P18 | Pull & Push in one step, named progress steps, Ctrl+O overlay | `done` | `ea5040a` | One click pulls, then pushes. The button names each step. Ctrl+O names both uses |
-| P19a | Push on one click, no Confirm Push | `done` | `—` | One click pushes. A repository that needs a pull first still pulls first |
+| P19a | Push on one click, no Confirm Push | `done` | `49fb92c` | One click pushes. A repository that needs a pull first still pulls first |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `—`.
+- 2026-10-08 **P19a.** Push on one click, no Confirm Push. Status `done`. Commit `49fb92c`.
 - 2026-10-08 **P18.** Pull & Push in one step, named progress steps, Ctrl+O overlay. Status `done`. Commit `ea5040a`.
 - 2026-10-08 **P17b.** Per-repository automatic archive updates after commit and push. Status `done`. Commit `363f4fc`.
 - 2026-10-08 **P17a.** Archive icon opens the card menu's archive section. Status `done`. Commit `34f9bd5`.
