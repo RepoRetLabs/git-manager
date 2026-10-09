@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.203"
+version: "1.1.204"
 status: current
 audience:
   - developers
@@ -42,6 +42,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Create & Push on a closed path opens it, then the publish dialog |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint. A closed local row reads local remotes before its offer. Clicks use `dispatch_repo_panel` |
+| `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |

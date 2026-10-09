@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Added
+
+- Each repository on this computer has an open button on its **Repository Center** row that names it. Double-click a row, or press **Ctrl+O** while the list has focus, to open it.
+
 #### Fixed
 
 - While one repository pulls, pushes, is created on GitHub, or is archived, other repositories stay usable and no longer show as busy. A second action on that same repository is refused by name.

@@ -1502,7 +1502,7 @@ fn t10_catalog_row_copy_open_vs_clone() {
     );
     assert_eq!(
         github_catalog_row_suffix_icon(true),
-        GITHUB_CATALOG_ON_DEVICE_ICON
+        GITHUB_CATALOG_OPEN_ICON
     );
     assert_eq!(
         github_catalog_row_suffix_icon(false),

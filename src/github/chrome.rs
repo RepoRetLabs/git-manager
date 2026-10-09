@@ -20,7 +20,8 @@
 //! On this computer / Local Repository / Create & Push); clean GitHub tab keeps
 //! Repository Management open (`github_clean_account_visible`); shared About
 //! frame height (`GITHUB_ABOUT_FRAME_PX`), On device / Cloud stored row copy,
-//! suffix icon names (`object-select-symbolic` / `folder-download-symbolic`);
+//! suffix icon names (`document-open-symbolic` / `folder-download-symbolic`;
+//! `object-select-symbolic` remains the archive on-device mark);
 //! list rows light up only when unpublished
 //! ahead is greater than zero (`github_catalog_row_push_highlight`); click still
 //! uses `github_sync_plan`; catalog primary labels (Checking for updates / Open /
@@ -561,7 +562,8 @@ pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// Repository Management arms this label on the catalog **Pull / Push** button.
 pub const GITHUB_CATALOG_CONFIRM_PUSH: &str = "Confirm Push";
-/// Tooltip on that action.
+/// Tooltip copy for Create & Push. The card slot owns the action; rows do not.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 
 /// Shared About frame height on the GitHub tab and in GitHub repositories.
@@ -691,14 +693,16 @@ pub fn github_catalog_row_subtitle(private: bool, cloned: bool) -> String {
     format!("{visibility} · {place}")
 }
 
-/// Far-right catalog suffix: on device vs download to clone (T10).
+/// Far-right catalog suffix: open a clone, or download to clone (T10).
+pub const GITHUB_CATALOG_OPEN_ICON: &str = "document-open-symbolic";
+/// Archive page mark for a repository that is already on this computer.
 pub const GITHUB_CATALOG_ON_DEVICE_ICON: &str = "object-select-symbolic";
 pub const GITHUB_CATALOG_CLOUD_ICON: &str = "folder-download-symbolic";
 
 #[must_use]
 pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
     if cloned {
-        GITHUB_CATALOG_ON_DEVICE_ICON
+        GITHUB_CATALOG_OPEN_ICON
     } else {
         GITHUB_CATALOG_CLOUD_ICON
     }

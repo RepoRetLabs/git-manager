@@ -2141,8 +2141,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("gtk::Spinner"));
     assert!(PICKER.contains("github_catalog_row_subtitle"));
     assert!(PICKER.contains("github_catalog_row_suffix_icon"));
-    assert!(PICKER.contains("GITHUB_CATALOG_ON_DEVICE"));
-    assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
+    assert!(PICKER.contains("row_open_button"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_OPEN_ICON"));
+    assert!(PICKER.contains("css_classes([\"flat\", \"circular\", \"repo-row-clone\"])"));
     assert!(WINDOW.contains("library-github-pull-push"));
     assert!(PICKER.contains("dispatch_center_enter"));
     assert!(PICKER.contains("Key::Return"));
@@ -2286,7 +2287,14 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CREATE_HOME.contains("fn present_github_create"));
     assert!(CREATE_HOME.contains("present_github_catalog(reload)"));
     assert!(!CREATE_HOME.contains("heading(\"Create GitHub repository\")"));
-    assert!(PICKER.contains("GITHUB_CATALOG_CREATE_PUSH"));
+    assert!(
+        WINDOW.contains("GITHUB_CATALOG_CREATE_PUSH"),
+        "Create & Push stays on the card slot"
+    );
+    assert!(
+        !PICKER.contains("GITHUB_CATALOG_CREATE_PUSH"),
+        "a Center row does not carry Create & Push"
+    );
     assert!(PICKER.contains("library-github-local"));
     assert!(PICKER.contains("fn catalog_local_key"));
     assert!(PICKER.contains("github_catalog_opened_slug"));

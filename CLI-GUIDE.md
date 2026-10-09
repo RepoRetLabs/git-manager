@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.450"
+version: "0.1.451"
 status: current
 audience:
   - developers
@@ -125,7 +125,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Files / GitHub / History tab |
 | Ctrl+Shift+G | **Repository Management** (account page), signed in or not. Closes that page when it is open and there are files to commit |
 | Ctrl+R / F5 | Refresh. While **Repository Management** is open, re-check Pull / Push. While **Repository Center** is open, refresh that list and the same check. The Tools terminal keeps both keys |
-| Ctrl+O | Toggle repository list |
+| Ctrl+O | Toggle the repository list. With a **Repository Center** list focused, open the selected repository on this computer |
 | Ctrl+Shift+O | **Repository Center**, including signed out and when GitHub Account is off. With **GitHub Account** on and signed out, the chord opens **Repository Center** with **On GitHub** hidden. **Open now** and **Local Repositories** still list. **Sign in** on **Archived Repositories** starts the normal sign-in dialog. After sign-in from that chord, **Preparing GitHub** crossfades into **Repository Center** in the same window. Other sign-ins still close **Preparing GitHub** when the cache write finishes. The window matches **Repository Center**, with the GitHub mark at the top, a progress bar, and a time estimate while it writes the `.git-mgr` GitHub cache. Opening **Repository Center** refreshes the list in the background and leaves the scroll position and the selected row where they are. **Enter** confirms **Confirm Push**. **Escape** and a second **Ctrl+Shift+O** close **Repository Center**, including after **Push** from **Repository Management** |
 | F9 / Ctrl+[ | Toggle left sidebar |
 | F4 / Ctrl+] | Toggle Tools pane. While the terminal has the keyboard, F4 goes to the terminal and Ctrl+] still closes the pane. Clicking outside the terminal gives the keyboard back |
@@ -165,6 +165,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.451 | Each repository on this computer has a named open button on its **Repository Center** row. Double-click, or **Ctrl+O** with the list focused, opens it. Elsewhere **Ctrl+O** still toggles the repository list (2026-10-08) |
 | 0.1.450 | The repository card has one action. **Clone & Archive** is in the menu beside **Clone**. A finished clone stays closed. **Create & Push** on a closed repository is the only button, and **Enter** runs it. The list is 560px and the gap is 12px (2026-10-08) |
 | 0.1.449 | **Ctrl+O** toggles the repository list. **Ctrl+Shift+O** opens **Repository Center**. Opening the Center closes that list (2026-10-08) |
 | 0.1.448 | Package version 0.4.0 (2026-10-08) |

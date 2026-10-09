@@ -4,6 +4,7 @@ mod actions;
 mod archive_auto;
 mod archive_center;
 mod archive_freshness;
+mod center_open;
 mod center_panel;
 mod changes_menu;
 mod composer;
@@ -45,6 +46,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_busy.rs"),
     include_str!("repo_panel.rs"),
     include_str!("center_panel.rs"),
+    include_str!("center_open.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),
@@ -890,6 +892,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
+    #[cfg(test)]
+    center_open::stash_test_reload(&reload);
     repo_panel::connect_repo_panel(
         &reload.github_home.panel,
         clone!(

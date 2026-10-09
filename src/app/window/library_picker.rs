@@ -1219,6 +1219,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
         .build();
+    super::center_open::connect_row_double_click(reload, &list);
     let empty = gtk::Label::builder()
         .label("Refresh to list repositories on GitHub.")
         .wrap(true)
@@ -1547,7 +1548,26 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return glib::Propagation::Stop;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+                let open_dialog = reload.github_catalog_dialog.borrow().clone();
+                let row_button = open_dialog
+                    .as_ref()
+                    .and_then(|dialog| dialog.focus())
+                    .is_some_and(|focus| {
+                        focus.has_css_class("repo-row-open")
+                            || focus.has_css_class("repo-row-clone")
+                    });
+                if row_button {
+                    return glib::Propagation::Proceed;
+                }
                 super::center_panel::dispatch_center_enter(&reload);
+                return glib::Propagation::Stop;
+            }
+            let ctrl_o = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::SHIFT_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
+                && matches!(key, gtk::gdk::Key::o | gtk::gdk::Key::O);
+            if ctrl_o && super::center_open::ctrl_o(&reload) {
                 return glib::Propagation::Stop;
             }
             if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key) {
@@ -1850,6 +1870,7 @@ fn build_github_catalog_preview(
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
         .build();
+    super::center_open::connect_row_double_click(reload, &open_list);
     let open_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     open_box.set_visible(false);
     let github_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -1858,6 +1879,7 @@ fn build_github_catalog_preview(
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
         .build();
+    super::center_open::connect_row_double_click(reload, &local_list);
     let local_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let panel = preview.panel;
     super::repo_panel::connect_repo_panel(
@@ -2075,9 +2097,6 @@ pub(crate) fn fill_github_catalog_rows(
                 .as_ref()
                 .map(super::repo_facts::RepoHeadFacts::from_status);
             let class = super::repo_facts::classify_repo_sync(path, head, &login, &[], None).ok();
-            let create = class
-                .as_ref()
-                .is_some_and(|class| github::repository_remote_offer_is_create(class.offer));
             if let Some(class) = class.as_ref() {
                 let checked = reload.github_catalog_sync_checked.borrow().contains(path);
                 if !checked {
@@ -2096,8 +2115,7 @@ pub(crate) fn fill_github_catalog_rows(
                     );
                 }
             }
-            pane.open_list
-                .append(&catalog_unlinked_row(reload, path, create));
+            pane.open_list.append(&catalog_unlinked_row(reload, path));
         }
     } else {
         pane.open_box.set_visible(false);
@@ -2115,8 +2133,7 @@ pub(crate) fn fill_github_catalog_rows(
         if github::catalog_membership(false, linked) != github::CatalogMembership::Local {
             continue;
         }
-        pane.local_list
-            .append(&catalog_unlinked_row(reload, path, false));
+        pane.local_list.append(&catalog_unlinked_row(reload, path));
     }
     pane.local_list
         .set_visible(list_row_count(&pane.local_list) > 0);
@@ -2288,7 +2305,7 @@ pub(crate) fn missing_repo_publish_for_open(opened: Option<&Path>, pushed: &Path
     open_took(opened, pushed)
 }
 
-fn catalog_row_path(row: &gtk::ListBoxRow) -> Option<PathBuf> {
+pub(crate) fn catalog_row_path(row: &gtk::ListBoxRow) -> Option<PathBuf> {
     let name = row.widget_name();
     let name = name.as_str();
     if !name.starts_with('/') {
@@ -2338,7 +2355,7 @@ pub(crate) fn catalog_has_unlinked_open(reload: &HistoryReload) -> bool {
     catalog_github_link(&path).is_none()
 }
 
-fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) -> adw::ActionRow {
+fn catalog_unlinked_row(reload: &HistoryReload, path: &Path) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(recents::basename_label(path))
         .subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
@@ -2351,49 +2368,11 @@ fn catalog_unlinked_row(reload: &HistoryReload, path: &Path, create_push: bool) 
     icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     paint_bound_list_icon(&icon, path, APP_ICON_SYMBOLIC);
     row.add_prefix(&icon);
-    if create_push {
-        let suffix = gtk::Button::builder()
-            .icon_name("folder-upload-symbolic")
-            .has_frame(false)
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular"])
-            .tooltip_text(github::GITHUB_CATALOG_CREATE_PUSH_TIP)
-            .build();
-        suffix.update_property(&[gtk::accessible::Property::Label(
-            github::GITHUB_CATALOG_CREATE_PUSH,
-        )]);
-        let row_path = path.to_path_buf();
-        suffix.connect_clicked(clone!(
-            #[strong]
-            reload,
-            move |_| {
-                super::repo_panel::dispatch_repo_panel(
-                    &reload,
-                    crate::github::RepoPanelAction::CreateAndPush,
-                    Some(super::repo_panel::RepoPanelTarget::Path(row_path.clone())),
-                );
-            }
-        ));
-        row.add_suffix(&suffix);
-    } else {
-        let suffix = gtk::Button::builder()
-            .icon_name("document-open-symbolic")
-            .has_frame(false)
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular"])
-            .tooltip_text(github::GITHUB_CATALOG_OPEN)
-            .build();
-        suffix.update_property(&[gtk::accessible::Property::Label(
-            github::GITHUB_CATALOG_OPEN,
-        )]);
-        let path = path.to_path_buf();
-        suffix.connect_clicked(clone!(
-            #[strong]
-            reload,
-            move |_| open_catalog_worktree(&reload, &path)
-        ));
-        row.add_suffix(&suffix);
-    }
+    let opened = reload.opened_repo.borrow().clone();
+    let is_open = opened
+        .as_ref()
+        .is_some_and(|open| catalog_same_path(open, path));
+    row.add_suffix(&super::center_open::row_open_button(reload, path, is_open));
     row
 }
 
@@ -2542,31 +2521,30 @@ pub(crate) fn library_github_repo_row(
         &icon,
         github::github_catalog_row_push_highlight(ahead),
     );
-    let suffix_name = github::github_catalog_row_suffix_icon(cloned);
-    let suffix = gtk::Button::builder()
-        .icon_name(suffix_name)
-        .has_frame(false)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
-        .build();
-    if cloned {
-        suffix.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
-        suffix.update_property(&[gtk::accessible::Property::Label(
-            github::GITHUB_CATALOG_ON_DEVICE,
-        )]);
-        suffix.set_can_target(false);
-        suffix.set_focusable(false);
+    if let Some(path) = local_path.as_ref() {
+        let opened = reload.opened_repo.borrow().clone();
+        let is_open = opened
+            .as_ref()
+            .is_some_and(|open| catalog_same_path(open, path));
+        row.add_suffix(&super::center_open::row_open_button(reload, path, is_open));
     } else {
-        suffix.set_tooltip_text(Some("Clone"));
-        suffix.update_property(&[gtk::accessible::Property::Label("Clone")]);
+        let label = format!("Clone {}", repo.slug());
+        let suffix = gtk::Button::builder()
+            .icon_name(github::github_catalog_row_suffix_icon(false))
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular", "repo-row-clone"])
+            .tooltip_text(&label)
+            .build();
+        suffix.update_property(&[gtk::accessible::Property::Label(&label)]);
         let slug = repo.slug();
         suffix.connect_clicked(clone!(
             #[strong]
             reload,
             move |_| confirm_github_clone(&reload, &slug)
         ));
+        row.add_suffix(&suffix);
     }
-    row.add_suffix(&suffix);
     row
 }
 
@@ -2581,6 +2559,9 @@ pub(crate) fn paint_github_catalog_row_cloned(
         .iter()
         .find(|repo| repo.slug().eq_ignore_ascii_case(slug))
         .is_some_and(|repo| repo.private);
+    let key = slug.to_ascii_lowercase();
+    let path = reload.github_catalog_locals.borrow().get(&key).cloned();
+    let opened = reload.opened_repo.borrow().clone();
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
@@ -2592,14 +2573,17 @@ pub(crate) fn paint_github_catalog_row_cloned(
             continue;
         }
         action.set_subtitle(&github::github_catalog_row_subtitle(private, true));
-        if let Some(suffix) = catalog_row_suffix_button(action) {
-            suffix.set_icon_name(github::GITHUB_CATALOG_ON_DEVICE_ICON);
-            suffix.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
-            suffix.update_property(&[gtk::accessible::Property::Label(
-                github::GITHUB_CATALOG_ON_DEVICE,
-            )]);
-            suffix.set_can_target(false);
-            suffix.set_focusable(false);
+        if let Some(old) = button_with_class(action, "repo-row-clone") {
+            action.remove(&old);
+        }
+        if let Some(old) = button_with_class(action, "repo-row-open") {
+            action.remove(&old);
+        }
+        if let Some(path) = path.as_ref() {
+            let is_open = opened
+                .as_ref()
+                .is_some_and(|open| catalog_same_path(open, path));
+            action.add_suffix(&super::center_open::row_open_button(reload, path, is_open));
         }
         return;
     }
@@ -2681,23 +2665,23 @@ pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Pa
     }
 }
 
-fn catalog_row_suffix_button(row: &adw::ActionRow) -> Option<gtk::Button> {
-    fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+fn button_with_class(row: &adw::ActionRow, class: &str) -> Option<gtk::Button> {
+    fn walk(widget: &gtk::Widget, class: &str) -> Option<gtk::Button> {
         if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
-            if button.has_css_class("circular") {
+            if button.has_css_class(class) {
                 return Some(button);
             }
         }
         let mut child = widget.first_child();
         while let Some(node) = child {
-            if let Some(found) = walk(&node) {
+            if let Some(found) = walk(&node, class) {
                 return Some(found);
             }
             child = node.next_sibling();
         }
         None
     }
-    walk(row.upcast_ref())
+    walk(row.upcast_ref(), class)
 }
 
 fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str, focus: bool) {

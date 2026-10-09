@@ -1012,7 +1012,11 @@ pub(crate) fn wire_window(
         open_list.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| toggle_repository_list(&reload)
+            move |_, _| {
+                if !super::center_open::ctrl_o(&reload) {
+                    toggle_repository_list(&reload);
+                }
+            }
         ));
         window.add_action(&open_list);
     }
