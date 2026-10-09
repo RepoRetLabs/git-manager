@@ -12,6 +12,9 @@ mod preview;
 mod tools;
 mod worktree;
 
+#[cfg(test)]
+mod test_support;
+
 pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};
 pub(crate) use library::recents;
 pub(crate) use preview::{line_gutter, markdown, preview_view};

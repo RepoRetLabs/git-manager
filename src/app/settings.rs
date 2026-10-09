@@ -44,6 +44,8 @@ const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
 /// Locate or compile `gschemas.compiled` and set `GSETTINGS_SCHEMA_DIR` if needed.
 pub fn prepare_schema() {
+    #[cfg(test)]
+    crate::test_support::ensure_test_schema();
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
         if std::env::var_os("GSETTINGS_SCHEMA_DIR").is_some() {

@@ -469,6 +469,7 @@ mod tests {
 
     #[gtk::test]
     fn card_toggle_follows_default_and_override() {
+        let _windows = crate::test_support::window_permit();
         use std::time::Instant;
 
         use gtk::gio::prelude::SettingsExt;
@@ -514,6 +515,7 @@ mod tests {
         let window = gtk::Window::new();
         window.set_child(Some(&card.root));
         window.present();
+        let _window = crate::test_support::TestWindow::adopt(window);
         while gtk::glib::MainContext::default().iteration(false) {}
         popover.emit_by_name::<()>("show", &[]);
         while gtk::glib::MainContext::default().iteration(false) {}

@@ -161,12 +161,13 @@ mod tests {
         child: &impl gtk::prelude::IsA<gtk::Widget>,
         width: i32,
         height: i32,
-    ) -> gtk::Window {
+    ) -> crate::test_support::TestWindow {
         let window = gtk::Window::new();
         window.set_decorated(false);
         window.set_default_size(width, height);
         window.set_child(Some(child));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         pump();
         window
     }
@@ -205,6 +206,7 @@ mod tests {
 
     #[gtk::test]
     fn open_links_line_reads_github_and_local_folder() {
+        let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
@@ -272,6 +274,7 @@ mod tests {
 
     #[gtk::test]
     fn open_links_keep_slot_when_missing() {
+        let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);

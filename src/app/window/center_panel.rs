@@ -1017,12 +1017,13 @@ mod tests {
         }
     }
 
-    fn present_card(child: &impl IsA<gtk::Widget>) -> gtk::Window {
+    fn present_card(child: &impl IsA<gtk::Widget>) -> crate::test_support::TestWindow {
         let window = gtk::Window::new();
         window.set_decorated(false);
         window.set_default_size(299, 700);
         window.set_child(Some(child));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         pump_layout();
         window
     }
@@ -1036,6 +1037,7 @@ mod tests {
 
     #[gtk::test]
     fn open_links_same_in_both_panes() {
+        let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         let facts = linked();
         let view = github::repo_panel_view(&facts);

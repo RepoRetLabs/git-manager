@@ -1190,6 +1190,7 @@ mod tests {
 
     #[gtk::test]
     fn archive_icon_click_opens_the_archive_section() {
+        let _windows = crate::test_support::window_permit();
         use std::cell::RefCell;
         use std::path::PathBuf;
         use std::rc::Rc;
@@ -1225,6 +1226,7 @@ mod tests {
         window.insert_action_group("win", Some(&group));
         window.set_child(Some(&card.root));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         let path = PathBuf::from("/projects/demo");
         let stored = Rc::new(RefCell::new(Some((
             path.clone(),
@@ -1264,6 +1266,7 @@ mod tests {
 
     #[gtk::test]
     fn archive_icon_states_do_not_move_the_kind_row() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::{GtkWindowExt, WidgetExt};
 
         use super::ArchiveIconBusy;
@@ -1277,6 +1280,7 @@ mod tests {
         window.set_default_size(299, 700);
         window.set_child(Some(&card.root));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         drain_main();
         let path = std::path::Path::new("/projects/demo");
         let kind_row = card.kind.parent().expect("kind row");
@@ -1375,7 +1379,7 @@ mod tests {
         }
     }
 
-    fn host_card(card: &gtk::Box) -> gtk::Window {
+    fn host_card(card: &gtk::Box) -> crate::test_support::TestWindow {
         use gtk::prelude::{GtkWindowExt, WidgetExt};
 
         let host = gtk::ScrolledWindow::builder()
@@ -1390,11 +1394,12 @@ mod tests {
         window.set_default_size(299, 700);
         window.set_child(Some(&host));
         present_card(&window);
-        window
+        crate::test_support::TestWindow::adopt(window)
     }
 
     #[gtk::test]
     fn kind_text_is_centred() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
         use super::super::repo_card::{
@@ -1426,6 +1431,7 @@ mod tests {
 
     #[gtk::test]
     fn kind_row_stays_24_with_icon_after_text() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
         install_card_css();
@@ -1456,6 +1462,7 @@ mod tests {
 
     #[gtk::test]
     fn archive_state_does_not_move_the_icon() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
         use super::ArchiveIconBusy;
@@ -1510,6 +1517,7 @@ mod tests {
 
     #[gtk::test]
     fn long_kind_ellipsizes_and_icon_stays() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
         install_card_css();
@@ -1757,6 +1765,7 @@ mod tests {
 
     #[gtk::test]
     fn auto_update_default_off() {
+        let _windows = crate::test_support::window_permit();
         use gtk::gio::prelude::SettingsExt;
 
         use crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES;

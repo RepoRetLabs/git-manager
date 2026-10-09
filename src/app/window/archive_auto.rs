@@ -367,6 +367,7 @@ mod tests {
 
     #[gtk::test]
     fn commit_while_pushing_rearms_without_a_toast() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let tmp = tempfile::tempdir().expect("temp");
         let path = tmp.path().to_path_buf();

@@ -303,6 +303,7 @@ mod tests {
 
     #[gtk::test]
     fn clone_and_open_fits_the_slot() {
+        let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         let provider = gtk::CssProvider::new();
         provider.load_from_string(include_str!("../../../data/theme-selector.css"));
@@ -352,6 +353,7 @@ mod tests {
         window.set_default_size(299, 700);
         window.set_child(Some(&card.root));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         pump();
         let label = panel
             .clone_repo

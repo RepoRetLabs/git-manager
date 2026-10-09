@@ -225,6 +225,7 @@ mod tests {
 
     #[gtk::test]
     fn show_commit_focuses_file_list() {
+        let _windows = crate::test_support::window_permit();
         use gtk::prelude::*;
 
         let src = include_str!("open_followup.rs");

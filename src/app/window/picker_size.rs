@@ -3034,18 +3034,26 @@ fn load_app_css() {
     }
 }
 
-fn present_child(child: &impl IsA<gtk::Widget>, width: i32, height: i32) -> gtk::Window {
+fn present_child(
+    child: &impl IsA<gtk::Widget>,
+    width: i32,
+    height: i32,
+) -> crate::test_support::TestWindow {
     let window = gtk::Window::new();
     window.set_decorated(false);
     window.set_default_size(width, height);
     window.set_child(Some(child));
     window.present();
+    let window = crate::test_support::TestWindow::adopt(window);
     pump_layout(280);
     window
 }
 
 /// Repository Management column at `window_width`, with the header, tabs, title, and undo bar.
-fn present_management(scroll: &gtk::ScrolledWindow, window_width: i32) -> gtk::Window {
+fn present_management(
+    scroll: &gtk::ScrolledWindow,
+    window_width: i32,
+) -> crate::test_support::TestWindow {
     let tab = gtk::ToggleButton::with_label("GitHub");
     let tab_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tab_bar.add_css_class("repo-tab-bar");
@@ -3259,6 +3267,7 @@ fn widget_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32
 /// Every action state keeps the same card height and the same slot positions.
 #[gtk::test]
 fn repo_card_height_is_the_same_in_every_state() {
+    let _windows = crate::test_support::window_permit();
     // A `#[gtk::test]` waits on the GTK thread. Calling one from another deadlocks.
     assert_repo_card_slots_keep_their_place();
 }
@@ -3266,6 +3275,7 @@ fn repo_card_height_is_the_same_in_every_state() {
 /// The one slot, the footer, and About stay put, and the card does not scroll.
 #[gtk::test]
 fn repo_card_slots_keep_their_place() {
+    let _windows = crate::test_support::window_permit();
     assert_repo_card_slots_keep_their_place();
 }
 
@@ -3384,6 +3394,7 @@ fn card_height_is_shell_height() {
 /// Repository Management at the default window shows the whole card.
 #[gtk::test]
 fn card_fits_rm_at_1120x640() {
+    let _windows = crate::test_support::window_permit();
     use gtk::prelude::AdjustmentExt;
 
     let _ = adw::init();
@@ -3414,6 +3425,7 @@ fn card_fits_rm_at_1120x640() {
 /// About has no scrollbar, in Repository Management or the Center.
 #[gtk::test]
 fn about_has_no_visible_scrollbar() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     load_app_css();
     let about = build_github_about_editor();
@@ -3439,6 +3451,7 @@ fn about_has_no_visible_scrollbar() {
 /// A very long description stays inside the fixed About box.
 #[gtk::test]
 fn long_about_stays_in_bounds() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     load_app_css();
     let about = build_github_about_editor();
@@ -3462,6 +3475,7 @@ fn long_about_stays_in_bounds() {
 /// Open to Commit uses the same slot and is not ellipsized.
 #[gtk::test]
 fn open_to_commit_fits_the_slot() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     load_app_css();
 
@@ -3503,6 +3517,7 @@ fn open_to_commit_fits_the_slot() {
 /// About and the action area match at 1120×640. A narrower window shrinks Management only.
 #[gtk::test]
 fn repo_panels_share_content_size_at_the_default_window() {
+    let _windows = crate::test_support::window_permit();
     use gtk::prelude::{AdjustmentExt, WidgetExt};
 
     let _ = adw::init();

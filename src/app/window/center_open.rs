@@ -203,6 +203,7 @@ pub(crate) fn stash_test_reload(reload: &HistoryReload) {
 pub(crate) fn test_reload() -> HistoryReload {
     use std::sync::atomic::{AtomicU64, Ordering};
     static APP_SEQ: AtomicU64 = AtomicU64::new(0);
+    crate::test_support::ensure_test_schema();
     crate::settings::prepare_schema();
     let _ = adw::init();
     let id = format!(
@@ -219,6 +220,10 @@ pub(crate) fn test_reload() -> HistoryReload {
     let reload = TEST_RELOAD
         .with(|slot| slot.borrow_mut().take())
         .expect("spawn stashed a reload");
+    for window in app.windows() {
+        window.set_visible(false);
+        crate::test_support::track_window(&window);
+    }
     for window in app.windows() {
         window.set_visible(false);
     }
@@ -268,6 +273,7 @@ mod tests {
 
     #[gtk::test]
     fn row_open_button_is_reachable() {
+        let _windows = crate::test_support::window_permit();
         let reload = test_reload();
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path().join("notes");
@@ -285,6 +291,7 @@ mod tests {
 
     #[gtk::test]
     fn cloned_row_swaps_clone_for_open() {
+        let _windows = crate::test_support::window_permit();
         let reload = test_reload();
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path().join("notes");

@@ -2086,12 +2086,14 @@ fn scrolled_markdown_then_short_source_opens_at_line_one() {
     if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return;
     }
+    let _windows = crate::test_support::window_permit();
     adw::init().expect("adw");
     let pane = EditorPane::new(None);
     let win = gtk::Window::new();
     win.set_default_size(1100, 760);
     win.set_child(Some(&pane.stack));
     win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
     pump_ms(200);
 
     let long: String = (1..=180)

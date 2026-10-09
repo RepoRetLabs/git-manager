@@ -5580,6 +5580,7 @@ mod tests {
 
     #[gtk::test]
     fn archive_back_button_is_always_visible() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
@@ -5601,6 +5602,7 @@ mod tests {
 
     #[gtk::test]
     fn archive_page_arrows_move_the_archive_list() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
         let archives = dir.path().join("archives");
@@ -5677,6 +5679,7 @@ mod tests {
 
     #[gtk::test]
     fn catalog_local_key_stops_at_the_ends() {
+        let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         let open_list = gtk::ListBox::new();
         let github_list = gtk::ListBox::new();
@@ -5701,6 +5704,7 @@ mod tests {
         let window = gtk::Window::new();
         window.set_child(Some(&scroll));
         window.present();
+        let _window = crate::test_support::TestWindow::adopt(window);
         while gtk::glib::MainContext::default().iteration(false) {}
         open_list.unselect_all();
         github_list.unselect_all();
@@ -5791,6 +5795,7 @@ mod tests {
 
     #[gtk::test]
     fn first_open_refresh_keeps_list_focus() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         reload.github_repos_network_ok.set(true);
         let dir = tempfile::tempdir().expect("temp");
@@ -5854,6 +5859,7 @@ mod tests {
 
     #[gtk::test]
     fn plain_enter_opens_never_runs_button() {
+        let _windows = crate::test_support::window_permit();
         let src = include_str!("library_picker.rs");
         let keys = src.find("keys.connect_key_pressed").expect("keys");
         let keys_end = src[keys..]

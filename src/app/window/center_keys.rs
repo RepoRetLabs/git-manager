@@ -282,6 +282,7 @@ mod tests {
 
     #[gtk::test]
     fn ctrl_enter_controller_runs_before_commit_accel() {
+        let _windows = crate::test_support::window_permit();
         let _reload = super::super::center_open::test_reload();
         let mut found = false;
         for widget in gtk::Window::list_toplevels() {
@@ -306,6 +307,7 @@ mod tests {
 
     #[gtk::test]
     fn ctrl_enter_in_center_does_not_commit() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let hits = Rc::new(Cell::new(0u32));
         let seen = hits.clone();

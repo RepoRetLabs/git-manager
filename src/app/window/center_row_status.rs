@@ -416,7 +416,7 @@ mod tests {
         }
     }
 
-    fn present_list(list: &gtk::ListBox) -> gtk::Window {
+    fn present_list(list: &gtk::ListBox) -> crate::test_support::TestWindow {
         list.set_width_request(super::super::library_picker::GITHUB_CATALOG_DIALOG_WIDTH);
         let window = gtk::Window::new();
         window.set_decorated(false);
@@ -426,6 +426,7 @@ mod tests {
         );
         window.set_child(Some(list));
         window.present();
+        let window = crate::test_support::TestWindow::adopt(window);
         pump(280);
         window
     }
@@ -451,6 +452,7 @@ mod tests {
 
     #[gtk::test]
     fn uncloned_row_reserves_status_width() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path().join("notes");
@@ -486,6 +488,7 @@ mod tests {
 
     #[gtk::test]
     fn status_sits_left_of_open_button() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path().join("notes");
@@ -524,6 +527,7 @@ mod tests {
 
     #[gtk::test]
     fn center_row_height_unchanged() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path().join("notes");
@@ -621,6 +625,7 @@ mod tests {
 
     #[gtk::test]
     fn center_row_check_matches_fast_freshness() {
+        let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
         let projects = dir.path().join("projects");
