@@ -37,24 +37,11 @@ pub fn archive_count_subtitle(count: usize) -> String {
     format!("{count} archives")
 }
 
-/// True when Down on the last GitHub row should move to the archives footer.
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn footer_takes_down(selected_index: i32, row_count: i32, footer_selected: bool) -> bool {
-    !footer_selected && row_count > 0 && selected_index + 1 == row_count
-}
-
-/// True when Up on the footer should return to the GitHub list.
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn footer_takes_up(footer_selected: bool) -> bool {
-    footer_selected
-}
-
 #[derive(Clone)]
 pub(crate) struct ArchiveCenter {
     pub(crate) page: gtk::Box,
     pub(crate) list: gtk::ListBox,
+    pub(crate) scroll: gtk::ScrolledWindow,
     pub(crate) empty: gtk::Label,
     pub(crate) logo: gtk::Image,
     pub(crate) title: gtk::Label,
@@ -173,6 +160,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     ArchiveCenter {
         page,
         list,
+        scroll,
         empty,
         logo,
         title,
@@ -575,14 +563,5 @@ mod tests {
         );
         let just = archive_list_subtitle(Some(now), None, now);
         assert_eq!(just, "Just now");
-    }
-
-    #[test]
-    fn down_from_the_last_row_reaches_the_footer() {
-        assert!(footer_takes_down(2, 3, false));
-        assert!(!footer_takes_down(0, 3, false));
-        assert!(!footer_takes_down(2, 3, true));
-        assert!(footer_takes_up(true));
-        assert!(!footer_takes_up(false));
     }
 }

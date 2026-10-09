@@ -3539,7 +3539,7 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
                                 stack.visible_child_name().as_deref()
                                     == Some(super::archive_center::ARCHIVE_PAGE)
                             });
-                    center.back.set_visible(on_archives);
+                    center.back.set_sensitive(on_archives);
                     center.sign_in.set_visible(on_archives);
                 }
                 repaint_github_catalog_if_open(reload);

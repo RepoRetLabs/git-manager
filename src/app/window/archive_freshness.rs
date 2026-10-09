@@ -1650,12 +1650,20 @@ mod tests {
         assert!(!status.has_css_class("caption"));
         assert!(!status.has_css_class("dim-label"));
         assert!(status.label().starts_with("Archive status:"));
-        let check = status.next_sibling().expect("check");
+        assert!(status.next_sibling().is_none());
+        let auto_row = status_row.next_sibling().expect("auto row");
+        let auto_box = auto_row.downcast_ref::<gtk::Box>().expect("auto row box");
+        let auto_label = auto_box.first_child().expect("auto label");
+        let auto_label = auto_label.downcast_ref::<gtk::Label>().expect("label");
+        assert_eq!(auto_label.label().as_str(), "Auto-update:");
+        assert_eq!(status.css_classes(), auto_label.css_classes());
+        let check = auto_label.next_sibling().expect("check");
         let check = check.downcast_ref::<gtk::CheckButton>().expect("check");
-        assert_eq!(check.label().as_deref(), Some("auto-update"));
-        assert!(check.has_css_class("archive-auto-check"));
+        assert!(check.label().as_deref().unwrap_or("").is_empty());
+        assert!(!check.has_css_class("archive-auto-check"));
+        assert!(accessible_label_is(check, "Auto-update"));
         assert!(check.next_sibling().is_none());
-        let archive = status_row.next_sibling().expect("archive");
+        let archive = auto_row.next_sibling().expect("archive");
         let close = archive.next_sibling().expect("close");
         let open = close.next_sibling().expect("open");
         assert!(open.next_sibling().is_none());
@@ -1688,6 +1696,63 @@ mod tests {
         assert!(!card.archive.menu.close.is_sensitive());
         assert!(!card.archive.menu.open.is_sensitive());
         assert!(card.archive.button.is_sensitive());
+    }
+
+    #[gtk::test]
+    fn auto_row_follows_status_row() {
+        use gtk::glib::object::Cast;
+        use gtk::prelude::{CheckButtonExt, PopoverExt, WidgetExt};
+
+        let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = super::super::repo_card::build_repo_card(&about);
+        let rows = card.archive.popover.child().expect("rows");
+        let status_row = rows.first_child().expect("status row");
+        let status = status_row
+            .first_child()
+            .expect("status")
+            .downcast::<gtk::Label>()
+            .expect("status label");
+        let auto_row = status_row.next_sibling().expect("auto row");
+        let auto_label = auto_row
+            .first_child()
+            .expect("auto label")
+            .downcast::<gtk::Label>()
+            .expect("auto label");
+        assert_eq!(auto_label.label().as_str(), "Auto-update:");
+        assert_eq!(status.css_classes(), auto_label.css_classes());
+        let check = auto_label
+            .next_sibling()
+            .expect("check")
+            .downcast::<gtk::CheckButton>()
+            .expect("check");
+        assert!(check.label().as_deref().unwrap_or("").is_empty());
+        assert!(accessible_label_is(&check, "Auto-update"));
+        let css = include_str!("../../../data/theme-selector.css");
+        assert!(!css.contains("checkbutton.archive-auto-check"));
+        assert!(!css.contains("archive-auto-check check"));
+    }
+
+    fn accessible_label_is(
+        widget: &impl gtk::glib::object::IsA<gtk::Widget>,
+        expected: &str,
+    ) -> bool {
+        use gtk::glib::object::Cast;
+        use gtk::glib::translate::ToGlibPtr;
+        let expected = std::ffi::CString::new(expected).expect("label");
+        let widget_ref: &gtk::Widget = widget.upcast_ref();
+        let stash = ToGlibPtr::<*mut gtk::ffi::GtkWidget>::to_glib_none(widget_ref);
+        unsafe {
+            let msg = gtk::ffi::gtk_test_accessible_check_property(
+                stash.0.cast(),
+                gtk::ffi::GTK_ACCESSIBLE_PROPERTY_LABEL,
+                expected.as_ptr(),
+            );
+            let matched = msg.is_null();
+            if !matched {
+                gtk::glib::ffi::g_free(msg.cast());
+            }
+            matched
+        }
     }
 
     #[gtk::test]

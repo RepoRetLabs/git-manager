@@ -1717,8 +1717,8 @@ fn library_worktree_row_uses_application_icon() {
     let status = build_body
         .find("\"Archive status: not archived\"")
         .expect("status");
-    let auto = build_body.find("\"auto-update\"").expect("auto-update");
-    assert!(status < auto, "status comes before auto-update");
+    let auto = build_body.find("\"Auto-update:\"").expect("Auto-update");
+    assert!(status < auto, "status comes before Auto-update");
     let archive = build_body.find("ARCHIVE_FIRST_LABEL").expect("archive");
     let archive_close = build_body
         .find("\"Archive & Close\"")

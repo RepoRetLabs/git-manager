@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.219"
+version: "1.1.220"
 status: current
 audience:
   - developers
@@ -27,10 +27,10 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. |
 | `session.rs` | Window session state: History reload, panes, and the Files list scroll hold. |
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
-| `archive_center.rs` | Archived Repositories page: list, preview, restore, and delete. |
+| `archive_center.rs` | Archived Repositories page: list, preview, restore, and delete. Back stays in the header. Arrows move this list, and Enter restores the selected archive. |
 | `archive_freshness.rs` | Archive freshness for the open worktree, the selected clone, and the archives preview. The kind-row icon shows the status and opens its own archive popover |
-| `archive_popover.rs` | The card's archive icon popover: status with auto-update, Archive locally or Update Archive, Archive & Close, Open Archive. Opens at the icon with the first live row focused |
-| `card_archive_menu.rs` | Archive popover rows: status with auto-update, Archive locally or Update Archive, Archive & Close, and Open Archive. Painted with the kind-row icon from the same freshness and busy state |
+| `archive_popover.rs` | The card's archive icon popover: a status line, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Opens at the icon with the first live row focused |
+| `card_archive_menu.rs` | Archive popover rows: status, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Painted with the kind-row icon from the same freshness and busy state |
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |
@@ -46,14 +46,14 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push from Repository Center stays there |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Ctrl+Enter use `dispatch_repo_panel` |
-| `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. Ctrl+Enter runs the card button. Down and Up stop at the ends |
+| `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter restores. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, Enter on the highlighted row, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, with pull and push counts in the tooltip. Saved row facts, or a local read when those are missing, loaded in the background. Fixed width, so nothing moves after a clone |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
-| `library_picker.rs` | Repository Center overlay: catalog list, shared preview card, and row icons. A refresh keeps focus on the selected row, and Enter cannot run a button on the main window. Closing the Center cancels a pending row focus and restores that button |
+| `library_picker.rs` | Repository Center overlay. A refresh keeps the selected row focused. On Archived Repositories, arrows move that list and Enter restores. Back stays visible |
 | `open_followup.rs` | Opens a closed repository, then finishes Resolve, Stage, or Open to Commit on the file list. Nothing is staged. An unsaved-edits prompt keeps that next step and runs it only when the open takes. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |

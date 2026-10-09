@@ -185,15 +185,6 @@ image.archive-state-icon.success {
   color: @success_color;
 }
 
-checkbutton.archive-auto-check {
-  font-size: smaller;
-}
-
-checkbutton.archive-auto-check check {
-  min-width: 12px;
-  min-height: 12px;
-}
-
 box.github-account-page {
   min-width: 0;
 }

@@ -19,6 +19,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Arrows move the list on **Archived Repositories**. Enter restores the selected archive. The back button stays visible on both pages.
 - Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
 - **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.
 - **Create & Push** in **Repository Center** stays there and opens the publish dialog. It does not open the repository first.
@@ -34,9 +35,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Auto-update** sits on its own row and uses the standard checkbox.
 - In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.
 - In **Repository Center**, Enter opens the highlighted repository, or clones one that is only on GitHub. **Ctrl+Enter** runs the card's button. Down stops at the bottom of the list.
-- Every archive option now opens from the archive icon beside each repository's kind, with an **auto-update** check box on the status line. The **⋯** menu keeps icon, export, and delete.
+- Every archive option now opens from the archive icon beside each repository's kind, with **Auto-update** on its own row. The **⋯** menu keeps icon, export, and delete.
 - Archives no longer update automatically unless you turn it on in **Preferences** or for one repository. A choice you already saved is kept.
 - A repository with uncommitted changes and nothing to pull or push now shows **Open to Commit**. It opens the repository on the **GitHub** tab, ready for a commit message.
 - A repository's first archive now reads **Archive locally**, on its card and in its menu. Once an archive exists, it reads **Update Archive**.

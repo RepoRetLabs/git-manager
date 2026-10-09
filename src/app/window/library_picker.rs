@@ -1328,7 +1328,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
     header.set_title_widget(Some(&archives_page.heading));
-    archives_page.back.set_visible(false);
+    archives_page.back.set_sensitive(false);
     archives_page.sign_in.set_visible(false);
     header.pack_start(&archives_page.back);
     header.pack_start(&archives_page.sign_in);
@@ -1516,6 +1516,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             activate_github_catalog_primary(&reload, action.title().as_str());
         }
     ));
+    let selected_archive = Rc::new(RefCell::new(None::<PathBuf>));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -1531,6 +1532,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         scroll,
         #[strong]
         footer_list,
+        #[strong]
+        archives_page,
+        #[strong]
+        selected_archive,
         move |_, key, _, mods| {
             let pane = reload.github_catalog_pane.borrow().clone();
             if pane
@@ -1545,6 +1550,22 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if catalog_dismiss_key(key, mods) {
                 close_github_catalog(&reload);
                 return glib::Propagation::Stop;
+            }
+            let on_archive = reload
+                .github_catalog_stack
+                .borrow()
+                .as_ref()
+                .is_some_and(|stack| {
+                    stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
+                });
+            if on_archive {
+                return archive_page_key(
+                    &archives_page.list,
+                    &archives_page.scroll,
+                    &reload,
+                    &selected_archive,
+                    key,
+                );
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
@@ -1624,7 +1645,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         let dialog_back = dialog.clone();
         archives_page.back.connect_clicked(move |_| {
             stack.set_visible_child_name(archive_center::GITHUB_PAGE);
-            page.back.set_visible(false);
+            page.back.set_sensitive(false);
             page.sign_in.set_visible(false);
             page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
             dialog_back.set_title(github::AccountChrome::GITHUB_CENTER);
@@ -1636,7 +1657,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         move |_| start_github_sign_in(&reload)
     ));
-    let selected_archive = Rc::new(RefCell::new(None::<PathBuf>));
     {
         let page = archives_page.clone();
         let selected_archive = selected_archive.clone();
@@ -1793,6 +1813,37 @@ pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
             github::GITHUB_CATALOG_REFRESH,
         )]);
     pane.refresh.set_sensitive(true);
+}
+
+/// Keys while Archived Repositories is the visible page.
+///
+/// Arrows move that list and stop at the ends. Enter and Ctrl+Enter restore
+/// the selected archive. Every other key is left alone.
+fn archive_page_key(
+    list: &gtk::ListBox,
+    scroll: &gtk::ScrolledWindow,
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    key: gtk::gdk::Key,
+) -> glib::Propagation {
+    match key {
+        gtk::gdk::Key::Up
+        | gtk::gdk::Key::KP_Up
+        | gtk::gdk::Key::Down
+        | gtk::gdk::Key::KP_Down
+        | gtk::gdk::Key::Home
+        | gtk::gdk::Key::End
+        | gtk::gdk::Key::Page_Up
+        | gtk::gdk::Key::Page_Down => {
+            catalog_list_nudge(list, scroll, key);
+            glib::Propagation::Stop
+        }
+        gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
+            restore_selected_archive(reload, selected);
+            glib::Propagation::Stop
+        }
+        _ => glib::Propagation::Proceed,
+    }
 }
 
 fn catalog_list_nudge(
@@ -4615,7 +4666,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
         dialog.set_title(archive_center::ARCHIVE_ROW_TITLE);
     }
-    center.back.set_visible(true);
+    center.back.set_sensitive(true);
     center.sign_in.set_visible(!signed_in);
     if !signed_in {
         archive_center::set_archive_about(&center.about, github::GITHUB_CATALOG_SIGNED_OUT);
@@ -5479,6 +5530,125 @@ mod tests {
         let local = body.find("catalog_local_key(").expect("catalog_local_key");
         let nudge = body.find("nudge_list").expect("nudge");
         assert!(footer < local && local < nudge);
+    }
+
+    #[test]
+    fn archive_page_enter_routes_to_restore() {
+        let src = include_str!("library_picker.rs");
+        let start = src.find("fn archive_page_key").expect("archive page keys");
+        let body = &src[start..];
+        let end = body.find("\nfn catalog_list_nudge").expect("nudge follows");
+        let body = &body[..end];
+        assert!(body.contains("restore_selected_archive"));
+        assert!(
+            !body.contains("run_enter"),
+            "Enter on Archived Repositories must not run the card button"
+        );
+        let keys = src.find("keys.connect_key_pressed").expect("center keys");
+        let keys_end = src[keys..]
+            .find("dialog.add_controller(keys)")
+            .expect("controller attached");
+        let handler = &src[keys..keys + keys_end];
+        let call = handler.find("archive_page_key(").expect("archive branch");
+        let enter = handler.find("run_enter(").expect("main enter");
+        assert!(call < enter, "the archive page handles Enter first");
+    }
+
+    #[gtk::test]
+    fn archive_back_button_is_always_visible() {
+        let reload = super::super::center_open::test_reload();
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let center = reload
+            .github_archive_center
+            .borrow()
+            .clone()
+            .expect("archive page");
+        assert!(center.back.is_visible());
+        assert!(!center.back.is_sensitive());
+        show_archived_repositories(&reload, true);
+        assert!(center.back.is_visible());
+        assert!(center.back.is_sensitive());
+        center.back.emit_clicked();
+        assert!(center.back.is_visible());
+        assert!(!center.back.is_sensitive());
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn archive_page_arrows_move_the_archive_list() {
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let archives = dir.path().join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        for name in ["a.zip", "b.zip", "c.zip"] {
+            std::fs::write(archives.join(name), b"zip").expect("zip");
+        }
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let footer = reload
+            .github_catalog_footer
+            .borrow()
+            .clone()
+            .expect("footer");
+        let footer_list = footer
+            .parent()
+            .and_then(|widget| widget.downcast::<gtk::ListBox>().ok())
+            .expect("footer list");
+        footer_list.select_row(Some(footer.upcast_ref::<gtk::ListBoxRow>()));
+        assert!(footer_list.selected_row().is_some());
+        let center = reload
+            .github_archive_center
+            .borrow()
+            .clone()
+            .expect("archive page");
+        let stack = reload.github_catalog_stack.borrow().clone().expect("stack");
+        stack.set_visible_child_name(super::super::archive_center::ARCHIVE_PAGE);
+        super::super::archive_center::fill_archive_list(&center, Some(dir.path()));
+        let first = center.list.row_at_index(0).expect("first zip");
+        center.list.select_row(Some(&first));
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("dialog");
+        press_center_key(&dialog, gtk::gdk::Key::Down);
+        assert_eq!(
+            center.list.selected_row().expect("moved").index(),
+            1,
+            "Down moves the archive selection"
+        );
+        assert!(footer_list.selected_row().is_some());
+        press_center_key(&dialog, gtk::gdk::Key::End);
+        assert_eq!(center.list.selected_row().expect("end").index(), 2);
+        press_center_key(&dialog, gtk::gdk::Key::Down);
+        assert_eq!(
+            center.list.selected_row().expect("stays").index(),
+            2,
+            "Down on the last archive does not wrap"
+        );
+        window.set_visible(false);
+    }
+
+    fn press_center_key(dialog: &impl IsA<gtk::Widget>, key: gtk::gdk::Key) {
+        let model = dialog.observe_controllers();
+        use gtk::glib::translate::IntoGlib;
+        let keyval = key.into_glib();
+        let state = gtk::gdk::ModifierType::empty();
+        for index in 0..model.n_items() {
+            let Some(item) = model.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            if controller.propagation_phase() != gtk::PropagationPhase::Capture {
+                continue;
+            }
+            let _ = controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &state]);
+            return;
+        }
+        panic!("center key controller is missing");
     }
 
     #[gtk::test]

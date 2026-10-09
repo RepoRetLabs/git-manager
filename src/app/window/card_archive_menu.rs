@@ -106,7 +106,7 @@ pub(crate) fn archive_focus_choice(archive: bool, close: bool, open: bool) -> Ar
     }
 }
 
-/// Rows for the archive icon popover: status with auto-update, then the actions.
+/// Rows for the archive icon popover: status, then Auto-update, then the actions.
 #[must_use]
 pub(crate) fn build_card_archive_section(popover: &gtk::Popover) -> (gtk::Box, CardArchiveMenu) {
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -121,18 +121,28 @@ pub(crate) fn build_card_archive_section(popover: &gtk::Popover) -> (gtk::Box, C
         .can_focus(false)
         .focusable(false)
         .build();
+    let status_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    status_row.append(&status);
+    rows.append(&status_row);
+    let auto_label = gtk::Label::builder()
+        .label("Auto-update:")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .can_focus(false)
+        .focusable(false)
+        .build();
     let auto = gtk::CheckButton::builder()
-        .label("auto-update")
         .halign(gtk::Align::End)
         .hexpand(false)
         .valign(gtk::Align::Center)
         .visible(false)
-        .css_classes(["archive-auto-check"])
         .build();
-    let status_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    status_row.append(&status);
-    status_row.append(&auto);
-    rows.append(&status_row);
+    auto.update_property(&[gtk::accessible::Property::Label("Auto-update")]);
+    let auto_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    auto_row.append(&auto_label);
+    auto_row.append(&auto);
+    rows.append(&auto_row);
+    sync_auto_row(&auto, false);
     let (archive, archive_label) = library_picker::repo_icon_menu_labeled(
         popover,
         ARCHIVE_FIRST_LABEL,
@@ -273,7 +283,7 @@ fn paint_auto_check(
     reload: &HistoryReload,
 ) {
     let Some(path) = path else {
-        auto.set_visible(false);
+        sync_auto_row(auto, false);
         return;
     };
     let default_on = settings::archive_auto_default_on(reload.settings.as_ref());
@@ -284,7 +294,25 @@ fn paint_auto_check(
     auto.set_active(effective);
     painting.set(false);
     auto.set_tooltip_text(Some(auto_update_tooltip(effective, zip_exists)));
+    sync_auto_row(auto, true);
+}
+
+/// Show or hide the check the way the override always has, and keep the row's
+/// height so the archive actions under it stay put.
+fn sync_auto_row(auto: &gtk::CheckButton, show: bool) {
+    let Some(row) = auto.parent() else {
+        auto.set_visible(show);
+        return;
+    };
     auto.set_visible(true);
+    let (_, natural, _, _) = row.measure(gtk::Orientation::Vertical, -1);
+    let kept = natural.max(row.height_request());
+    if kept > 0 {
+        row.set_height_request(kept);
+    }
+    auto.set_visible(show);
+    row.set_opacity(if show { 1.0 } else { 0.0 });
+    row.set_visible(true);
 }
 
 fn auto_zip_exists(reload: &HistoryReload, workdir: &Path) -> bool {
@@ -328,6 +356,15 @@ mod tests {
     use super::super::archive_freshness::ArchiveIconBusy;
     use super::{archive_focus_target, archive_menu_view, ArchiveFocusTarget};
     use crate::pack::manifest::ArchiveFreshness;
+
+    #[test]
+    fn archive_auto_check_uses_the_system_theme() {
+        let css = include_str!("../../../data/theme-selector.css");
+        assert!(
+            !css.contains("archive-auto-check"),
+            "the Auto-update check uses the system theme"
+        );
+    }
 
     #[test]
     fn archive_menu_view_table() {
