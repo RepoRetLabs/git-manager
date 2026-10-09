@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.357.0"
+version: "1.358.0"
 status: current
 audience:
   - ai-agents
@@ -67,9 +67,11 @@ None.
 | P19b | Commit status on Repository Center rows | `done` | `cbcaa43` | Work state beside the open button. Uncloned rows keep the space |
 | P19c | Open Link: GitHub and Local Folder line on the shared card | `done` | `0ad6a9a` | Both links stay in the footer slot. A missing link is dimmed |
 | P20a | First archive reads Archive locally | `done` | `6b21d18` | Card and menu. Update Archive stays. The action follows archive state |
+| P20b | Open to Commit for a dirty, idle repository | `done` | `—` | Opens the GitHub tab and focuses the subject. Nothing is staged |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P20b.** Open to Commit for a dirty, idle repository. Status `done`. Commit `—`.
 - 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `6b21d18`.
 - 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 - 2026-10-08 **P19b.** Commit status on Repository Center rows. Status `done`. Commit `cbcaa43`.
@@ -84,7 +86,6 @@ None.
 - 2026-10-08 **P13.** Resolve, Stage, and Create & Push on a closed repository open it first and finish. Status `done`. Commit `cfc55ac`.
 - 2026-10-08 **P12.** Pull and Push on a closed repository use that repository's own status, and the card refreshes. Status `done`. Commit `e8ce432`.
 - 2026-10-08 **P11.** Create & Push stays off a closed local repository that already has a remote. Status `done`. Commit `e2b8d67`.
-- 2026-10-08 **Program complete.** repository-panel-unify-v1 shipped P0a–P4. P3 name check `2102d5d`. P4 test-only publish helpers `4b1b7ae`. No annex. No further slice.
 ## Deferred
 
 | ID | Note |

@@ -1907,6 +1907,7 @@ pub(crate) fn sync_github_publish_bar(
         .get(&path)
         .copied();
     let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
+    let work = status.map(crate::library::NeedsWorkHint::from_status);
     let class = super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog).ok();
     let target = super::library_picker::repo_action_target(reload);
     let stored = reload.github_home.stored_freshness.borrow();
@@ -1948,6 +1949,7 @@ pub(crate) fn sync_github_publish_bar(
         archive,
         archive_offer,
         about_fetching: reload.github_about_inflight.get(),
+        work,
     };
     let view = github::repo_panel_view(&facts);
     let hold = super::repo_busy::holds_button_label(busy_kind);
@@ -5544,6 +5546,7 @@ mod discard_copy_tests {
             archive: Some(crate::pack::manifest::ArchiveFreshness::Current),
             archive_offer: None,
             about_fetching: false,
+            work: None,
         });
         assert_eq!(idle.primary.label, "All commits Pushed");
         assert!(!idle.primary.sensitive);

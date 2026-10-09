@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- A repository with uncommitted changes and nothing to pull or push now shows **Open to Commit**. It opens the repository on the **GitHub** tab, ready for a commit message.
 - A repository's first archive now reads **Archive locally**, on its card and in its menu. Once an archive exists, it reads **Update Archive**.
 - The bottom of the repository card reads **Open Link: GitHub  Local Folder** in both **Repository Center** and **Repository Management**. A link that doesn't apply is dimmed.
 - **Local Folder** opens the repository's folder in your file manager.

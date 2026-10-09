@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.211"
+version: "1.1.212"
 status: current
 audience:
   - developers
@@ -43,14 +43,14 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push opens a closed path first |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
-| `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one, from its own cached facts. A closed local row reads local remotes before its offer. Clicks and Enter use `dispatch_repo_panel` |
+| `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the checked snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Enter use `dispatch_repo_panel` |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, with pull and push counts in the tooltip. Saved row facts, or a local read when those are missing, loaded in the background. Fixed width, so nothing moves after a clone |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Repository Center overlay: catalog list, shared preview card, and row icons. |
-| `open_followup.rs` | Opens a closed repository, then finishes Resolve, Stage, or Create & Push. An unsaved-edits prompt keeps that next step and runs it only when the open takes. |
+| `open_followup.rs` | Opens a closed repository, then finishes Resolve, Stage, Open to Commit (no staging), or Create & Push. An unsaved-edits prompt keeps that next step and runs it only when the open takes. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |

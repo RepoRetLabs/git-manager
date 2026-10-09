@@ -3103,6 +3103,7 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
         archive: Some(ArchiveFreshness::Current),
         archive_offer: None,
         about_fetching: false,
+        work: None,
     };
     match kind {
         "cloud" => {
@@ -3165,6 +3166,11 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.archive = Some(ArchiveFreshness::NotArchived);
             facts.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
         }
+        "dirty" => {
+            facts.sync = Some(GithubSyncNeed::Idle);
+            facts.behind = 0;
+            facts.work = Some(crate::library::NeedsWorkHint::Dirty);
+        }
         _ => {}
     }
     facts
@@ -3209,6 +3215,7 @@ fn assert_repo_card_slots_keep_their_place() {
         "refuse-unborn",
         "idle-unopened",
         "archive-first",
+        "dirty",
     ];
     let mut heights = Vec::new();
     let mut places: Option<(f32, f32, f32)> = None;
@@ -3285,6 +3292,47 @@ fn assert_repo_card_slots_keep_their_place() {
         "card height changed between states: {heights:?}"
     );
     assert_eq!(first, 416, "measured card height {heights:?}");
+}
+
+/// Open to Commit uses the same slot and is not ellipsized.
+#[gtk::test]
+fn open_to_commit_fits_the_slot() {
+    let _ = adw::init();
+    load_app_css();
+
+    let place = |kind: &str| {
+        let about = build_github_about_editor();
+        let card = super::repo_card::build_repo_card(&about.root);
+        let panel = super::repo_panel::build_repo_panel_chrome();
+        super::repo_panel::mount_repo_panel(&card.actions, &panel);
+        let view = crate::github::repo_panel_view(&card_state_facts(kind));
+        super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+        super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
+        let window = present_child(&card.root, 299, 700);
+        panel.primary.set_width_request(REPO_CARD_CONTENT_WIDTH);
+        pump_layout(40);
+        let slot_y = widget_y(&panel.slot, &card.root);
+        let slot_h = panel.slot.height();
+        if kind == "dirty" {
+            let label = panel
+                .primary
+                .child()
+                .and_then(|child| child.downcast::<gtk::Label>().ok())
+                .expect("primary label");
+            assert_eq!(label.text().as_str(), "Open to Commit");
+            assert!(
+                !label.layout().is_ellipsized(),
+                "Open to Commit ellipsized at {REPO_CARD_CONTENT_WIDTH}"
+            );
+        }
+        drop(window);
+        (slot_y, slot_h)
+    };
+
+    let remote = place("remote-open");
+    let dirty = place("dirty");
+    assert_eq!(dirty.0, remote.0, "Open to Commit moved the slot");
+    assert_eq!(dirty.1, remote.1, "Open to Commit resized the slot");
 }
 
 /// About and the action area match at 1120×640. A narrower window shrinks Management only.

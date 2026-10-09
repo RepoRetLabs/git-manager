@@ -53,6 +53,8 @@ pub(crate) struct CenterPaintCache {
     /// Head of the open worktree, already in memory. `None` for every other row.
     pub head: Option<RepoHeadFacts>,
     pub sync: Option<CatalogPanelSnapshot>,
+    /// Work state for the card. Cloud and Empty stay `None`.
+    pub work: Option<crate::library::NeedsWorkHint>,
 }
 
 /// Facts for one cache. No git status, remotes, or network.
@@ -183,6 +185,7 @@ pub(crate) fn center_repo_facts(cache: &CenterPaintCache) -> RepoPanelFacts {
         archive: cache.archive,
         archive_offer,
         about_fetching: cache.about_fetching,
+        work: cache.work,
     }
 }
 
@@ -398,6 +401,7 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
         about_fetching,
         head: None,
         sync: None,
+        work: None,
     }
 }
 
@@ -412,6 +416,7 @@ fn empty_cache(signed_in: bool) -> CenterPaintCache {
         about_fetching: false,
         head: None,
         sync: None,
+        work: None,
     }
 }
 
@@ -441,8 +446,30 @@ pub(crate) fn unopened_local_offer(
 /// Offer for a closed local row before a catalog check.
 ///
 /// Reads local remotes only. A read error is not Create & Push.
-fn unopened_local_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
-    let hint = crate::library::cache::load_library_row_cache(path).and_then(|snap| snap.status);
+fn saved_row_hint(path: &Path) -> Option<crate::library::NeedsWorkHint> {
+    crate::library::cache::load_library_row_cache(path).and_then(|snap| snap.status)
+}
+
+/// Open status wins, then the checked or settled head, then the saved row.
+fn row_work(
+    open_work: Option<crate::library::NeedsWorkHint>,
+    snap_head: Option<RepoHeadFacts>,
+    saved: Option<crate::library::NeedsWorkHint>,
+) -> Option<crate::library::NeedsWorkHint> {
+    if let Some(work) = open_work {
+        return Some(work);
+    }
+    if let Some(head) = snap_head {
+        return Some(head.work_hint());
+    }
+    saved
+}
+
+fn unopened_local_snapshot(
+    path: &Path,
+    login: &str,
+    hint: Option<crate::library::NeedsWorkHint>,
+) -> CatalogPanelSnapshot {
     let head_born = unopened_head_born(hint);
     let (offer, linked) = match crate::git::list_remotes(path) {
         Ok(remotes) => {
@@ -479,8 +506,12 @@ fn unopened_local_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
 }
 
 /// Local ahead, behind, conflicts, and dirty when no catalog check can run.
-fn local_settled_snapshot(path: &Path, login: &str) -> CatalogPanelSnapshot {
-    let mut snap = unopened_local_snapshot(path, login);
+fn local_settled_snapshot(
+    path: &Path,
+    login: &str,
+    hint: Option<crate::library::NeedsWorkHint>,
+) -> CatalogPanelSnapshot {
+    let mut snap = unopened_local_snapshot(path, login, hint);
     if github::repository_remote_offer_is_create(snap.offer) {
         return snap;
     }
@@ -510,7 +541,7 @@ fn local_cache(
     let open = opened
         .as_deref()
         .is_some_and(|open| super::library_picker::catalog_same_path(open, path));
-    let head = open_head(reload, path, opened);
+    let (head, open_work) = open_row_facts(reload, path, opened);
     let head_born = head.is_some_and(|head| !head.unborn && !head.detached);
     let kind = if open {
         CenterRowKind::LocalOpen {
@@ -527,11 +558,13 @@ fn local_cache(
         .borrow()
         .get(path)
         .copied();
+    let saved = saved_row_hint(path);
     let snap = if check_possible {
-        stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, login)))
+        stored.or_else(|| (!open).then(|| unopened_local_snapshot(path, login, saved)))
     } else {
-        Some(local_settled_snapshot(path, login))
+        Some(local_settled_snapshot(path, login, saved))
     };
+    let work = row_work(open_work, snap.and_then(|snap| snap.head), saved);
     let needs_sync =
         snap.is_some_and(|snap| !github::repository_remote_offer_is_create(snap.offer));
     let inflight_here = reload
@@ -551,6 +584,7 @@ fn local_cache(
         about_fetching: false,
         head,
         sync: snap,
+        work,
     }
 }
 
@@ -565,16 +599,19 @@ fn worktree_cache(
     login: &str,
     check_possible: bool,
 ) -> CenterPaintCache {
+    let (head, open_work) = open_row_facts(reload, path, opened);
     let stored = reload
         .github_catalog_panel_cache
         .borrow()
         .get(path)
         .copied();
+    let saved = saved_row_hint(path);
     let snap = if check_possible {
         stored
     } else {
-        Some(local_settled_snapshot(path, login))
+        Some(local_settled_snapshot(path, login, saved))
     };
+    let work = row_work(open_work, snap.and_then(|snap| snap.head), saved);
     let inflight_here = reload
         .github_catalog_sync_inflight
         .borrow()
@@ -589,24 +626,31 @@ fn worktree_cache(
         archive,
         archive_offer,
         about_fetching: about_fetching(reload, slug),
-        head: open_head(reload, path, opened),
+        head,
         sync: snap,
+        work,
     }
 }
 
-fn open_head(
+/// Head and work for the open row. Both are copied out of `changes.last`.
+fn open_row_facts(
     reload: &HistoryReload,
     path: &Path,
     opened: &Option<PathBuf>,
-) -> Option<RepoHeadFacts> {
+) -> (Option<RepoHeadFacts>, Option<crate::library::NeedsWorkHint>) {
     if opened
         .as_deref()
         .is_none_or(|open| !super::library_picker::catalog_same_path(open, path))
     {
-        return None;
+        return (None, None);
     }
     let status = reload.changes.last.borrow();
-    status.as_ref().map(RepoHeadFacts::from_status)
+    (
+        status.as_ref().map(RepoHeadFacts::from_status),
+        status
+            .as_ref()
+            .map(crate::library::NeedsWorkHint::from_status),
+    )
 }
 
 fn archive_for(
@@ -660,6 +704,7 @@ mod tests {
             about_fetching: false,
             head: None,
             sync: None,
+            work: None,
         }
     }
 
@@ -844,13 +889,15 @@ mod tests {
     }
 
     fn closed_view(path: &std::path::Path, login: &str) -> (CatalogPanelSnapshot, RepoPanelView) {
-        let snap = unopened_local_snapshot(path, login);
+        let hint = saved_row_hint(path);
+        let snap = unopened_local_snapshot(path, login, hint);
         let mut cache = cache_base();
         cache.kind = CenterRowKind::LocalNotOpen {
             path: path.to_path_buf(),
         };
         cache.signed_in = !login.trim().is_empty();
         cache.sync = Some(snap);
+        cache.work = row_work(None, snap.head, hint);
         cache.checking = !github::repository_remote_offer_is_create(snap.offer);
         let view = github::repo_panel_view(&center_repo_facts(&cache));
         (snap, view)
@@ -920,6 +967,7 @@ mod tests {
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
             about_fetching: false,
+            work: None,
         }
     }
 
@@ -1314,7 +1362,7 @@ mod tests {
             .remote("origin", &path_remote(&bare))
             .expect("origin");
 
-        let snap = local_settled_snapshot(&work, "");
+        let snap = local_settled_snapshot(&work, "", None);
         assert_eq!(snap.ahead, 1);
         assert_eq!(snap.offer, RepositoryRemoteOffer::PullPush);
 
@@ -1366,5 +1414,78 @@ mod tests {
             );
             assert!(body.contains("local_settled_snapshot"), "{name}");
         }
+    }
+
+    #[test]
+    fn unchecked_local_dirty_paints_open_to_commit() {
+        use crate::library::cache::{store_library_row_cache, LibraryRowSnapshot};
+        use crate::library::NeedsWorkHint;
+
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("notes");
+        let bare = root.path().join("notes.git");
+        std::fs::create_dir(&work).expect("work");
+        born_repo(&work);
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.bare(true);
+        opts.external_template(false);
+        git2::Repository::init_opts(&bare, &opts).expect("bare");
+        git2::Repository::open(&work)
+            .expect("open")
+            .remote("origin", &path_remote(&bare))
+            .expect("origin");
+        store_library_row_cache(
+            &work,
+            &LibraryRowSnapshot {
+                status: Some(NeedsWorkHint::Dirty),
+                github_owner: None,
+                github_name: None,
+                head_unix: None,
+                unpublished_ahead: Some(0),
+                upstream_behind: Some(0),
+                github_pushed_unix: None,
+            },
+        )
+        .expect("store");
+
+        let saved = saved_row_hint(&work);
+        assert_eq!(saved, Some(NeedsWorkHint::Dirty));
+        let snap = unopened_local_snapshot(&work, "octocat", saved);
+        assert!(snap.head.is_none());
+        let mut cache = cache_base();
+        cache.kind = CenterRowKind::LocalNotOpen { path: work.clone() };
+        cache.checking = false;
+        cache.sync = Some(snap);
+        cache.archive = Some(ArchiveFreshness::NotArchived);
+        cache.archive_offer = Some(crate::pack::manifest::ARCHIVE_FIRST_LABEL);
+        cache.work = row_work(None, snap.head, saved);
+        let facts = center_repo_facts(&cache);
+        assert_eq!(facts.work, cache.work);
+        assert_eq!(facts.work, Some(NeedsWorkHint::Dirty));
+        let view = github::repo_panel_view(&facts);
+        assert_eq!(view.primary.label, "Open to Commit");
+        assert_eq!(view.primary.action, RepoPanelAction::OpenToCommit);
+        assert!(view.primary.suggested && view.primary.sensitive);
+
+        let mut clean = cache.clone();
+        clean.work = Some(NeedsWorkHint::Clean);
+        let clean_view = github::repo_panel_view(&center_repo_facts(&clean));
+        assert_eq!(clean_view.primary.action, RepoPanelAction::Archive);
+
+        let empty = center_repo_facts(&cache_base());
+        assert_eq!(empty.work, None);
+        let mut cloud = cache_base();
+        cloud.kind = CenterRowKind::Cloud {
+            slug: "acme/notes".into(),
+        };
+        assert_eq!(center_repo_facts(&cloud).work, None);
+
+        let src = include_str!("center_panel.rs");
+        let unopened = src.find("fn unopened_local_snapshot").expect("unopened");
+        let unopened_body = &src[unopened..src[unopened..].find("\nfn ").expect("next") + unopened];
+        assert!(!unopened_body.contains("load_library_row_cache"));
+        let local = src.find("fn local_cache").expect("local");
+        let local_body = &src[local..src[local..].find("\nfn ").expect("next") + local];
+        assert_eq!(local_body.matches("saved_row_hint").count(), 1);
     }
 }

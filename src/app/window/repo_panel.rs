@@ -578,6 +578,16 @@ pub(crate) fn dispatch_repo_panel(
             };
             super::repo_watch::present_github_sync_conflicts(reload, &path);
         }
+        RepoPanelAction::OpenToCommit => {
+            let Some(path) = path else {
+                return;
+            };
+            super::open_followup::open_then(
+                reload,
+                &path,
+                super::open_followup::OpenFollowup::ShowCommit,
+            );
+        }
     }
 }
 
@@ -609,6 +619,7 @@ mod tests {
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
             about_fetching: false,
+            work: None,
         }
     }
 
@@ -1255,6 +1266,12 @@ mod tests {
             .expect("per-target block");
         let open = create.find("open_then").expect("create opens first");
         assert!(block < open);
+
+        let commit = dispatch_arm(body, "RepoPanelAction::OpenToCommit =>");
+        assert!(commit.contains("open_then"), "{commit}");
+        assert!(commit.contains("OpenFollowup::ShowCommit"), "{commit}");
+        assert!(!commit.contains("load_history"), "{commit}");
+        assert!(!commit.contains("stage_all_unstaged"), "{commit}");
 
         fn tree_has(dir: &std::path::Path, name: &str) -> bool {
             for entry in std::fs::read_dir(dir).expect("src") {

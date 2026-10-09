@@ -975,6 +975,9 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
     let head = status
         .as_ref()
         .map(super::repo_facts::RepoHeadFacts::from_status);
+    let work = status
+        .as_ref()
+        .map(crate::library::NeedsWorkHint::from_status);
     drop(status);
     let login = settings::load_github_login(reload.settings.as_ref());
     let cache = reload.github_repos.borrow().clone();
@@ -1020,6 +1023,7 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         archive,
         archive_offer,
         about_fetching: reload.github_about_inflight.get(),
+        work,
     };
     let view = github::repo_panel_view(&facts);
     super::repo_panel::dispatch_repo_panel(

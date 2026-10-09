@@ -564,6 +564,11 @@ pub const OPEN_LINKS_LABEL: &str = "Open Link:";
 pub const OPEN_LINK_GITHUB: &str = "GitHub";
 /// Opens the repository folder in the file manager.
 pub const OPEN_LINK_FOLDER: &str = "Local Folder";
+/// Card action when uncommitted changes are waiting and nothing is to sync.
+pub const OPEN_TO_COMMIT_LABEL: &str = "Open to Commit";
+/// Tooltip for [`OPEN_TO_COMMIT_LABEL`].
+pub const OPEN_TO_COMMIT_TOOLTIP: &str =
+    "Open this repository on the GitHub tab to commit its changes";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// One click when the repository is behind and still has commits to push.

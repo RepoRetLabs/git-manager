@@ -2719,6 +2719,7 @@ fn shared_primary_label(need: GithubSyncNeed, ahead: usize, behind: usize) -> St
         archive: None,
         archive_offer: None,
         about_fetching: false,
+        work: None,
     })
     .primary
     .label
@@ -2830,6 +2831,7 @@ fn shared_panel_prefers_sync_over_a_stale_archive() {
         archive: Some(crate::pack::manifest::ArchiveFreshness::OutOfDate),
         archive_offer: Some(crate::pack::manifest::ARCHIVE_UPDATE_LABEL),
         about_fetching: false,
+        work: None,
     };
     let out = repo_panel_view(&facts).primary;
     assert_eq!(out.label, crate::pack::manifest::ARCHIVE_UPDATE_LABEL);

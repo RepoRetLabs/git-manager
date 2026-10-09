@@ -7,8 +7,10 @@ use super::{
     AccountChrome, GithubSyncNeed, RepositoryRemoteOffer, GITHUB_CATALOG_CHECKING,
     GITHUB_CATALOG_CLONE, GITHUB_CATALOG_CLONE_ARCHIVE, GITHUB_CATALOG_CREATE_PUSH,
     GITHUB_CATALOG_PULL_PUSH, GITHUB_CATALOG_PULL_RESOLVE, OPEN_LINK_FOLDER, OPEN_LINK_GITHUB,
+    OPEN_TO_COMMIT_LABEL, OPEN_TO_COMMIT_TOOLTIP,
 };
 use crate::git::UNPUBLISHED_AHEAD_CAP;
+use crate::library::NeedsWorkHint;
 use crate::pack::manifest::{ArchiveFreshness, ARCHIVE_FIRST_TOOLTIP, ARCHIVE_UPDATE_TOOLTIP};
 
 /// The one action place on the card. Progress replaces the button in that place.
@@ -61,6 +63,8 @@ pub enum RepoPanelAction {
     CloneAndArchive,
     OpenOnGitHub,
     OpenFolder,
+    /// Open the repository on the GitHub tab and focus the commit subject.
+    OpenToCommit,
     /// Create would apply, but HEAD is unborn or detached.
     RefuseUnborn,
 }
@@ -99,6 +103,9 @@ pub struct RepoPanelFacts {
     /// Label from the one archive-offer helper. `None` when current or unknown.
     pub archive_offer: Option<&'static str>,
     pub about_fetching: bool,
+    /// Repository-list work state. `None` is unknown and never shows Open to Commit.
+    /// Only [`NeedsWorkHint::Dirty`] counts as dirty here.
+    pub work: Option<NeedsWorkHint>,
 }
 
 /// One button the painter can show.
@@ -351,11 +358,29 @@ fn archive_face(facts: &RepoPanelFacts) -> Option<RepoPanelButton> {
     Some(shown(label, tip, true, true, action))
 }
 
+fn open_to_commit() -> RepoPanelButton {
+    shown(
+        OPEN_TO_COMMIT_LABEL,
+        OPEN_TO_COMMIT_TOOLTIP,
+        true,
+        true,
+        RepoPanelAction::OpenToCommit,
+    )
+}
+
+fn tree_is_dirty(facts: &RepoPanelFacts) -> bool {
+    facts.work == Some(NeedsWorkHint::Dirty)
+}
+
 fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
     if no_remote(facts.offer) {
-        match archive_face(facts) {
-            Some(face) if face.action == RepoPanelAction::UpdateArchive => return face,
-            _ => {}
+        if let Some(face) = archive_face(facts) {
+            if face.action == RepoPanelAction::UpdateArchive {
+                if tree_is_dirty(facts) {
+                    return open_to_commit();
+                }
+                return face;
+            }
         }
         if facts.offer == RepositoryRemoteOffer::RefuseUnborn || !facts.head_born {
             return shown(
@@ -387,6 +412,9 @@ fn primary_for_open(facts: &RepoPanelFacts) -> RepoPanelButton {
         );
     }
     let sync = facts.sync.unwrap_or(GithubSyncNeed::Idle);
+    if matches!(sync, GithubSyncNeed::Idle) && tree_is_dirty(facts) {
+        return open_to_commit();
+    }
     if matches!(sync, GithubSyncNeed::Idle) {
         if let Some(face) = archive_face(facts) {
             return face;
@@ -459,6 +487,8 @@ pub const GITHUB_SYNC_IDLE_LABEL: &str = "All commits Pushed";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::github::{OPEN_TO_COMMIT_LABEL, OPEN_TO_COMMIT_TOOLTIP};
+    use crate::library::NeedsWorkHint;
     use crate::pack::manifest::{
         action_labels, ARCHIVE_FIRST_LABEL, ARCHIVE_FIRST_TOOLTIP, ARCHIVE_UPDATE_LABEL,
         ARCHIVE_UPDATE_TOOLTIP,
@@ -480,6 +510,7 @@ mod tests {
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
             about_fetching: false,
+            work: None,
         }
     }
 
@@ -945,6 +976,123 @@ mod tests {
         assert!(!prod.contains("== Some(\""));
     }
 
+    fn assert_open_to_commit(facts: &RepoPanelFacts) {
+        let button = repo_panel_view(facts).primary;
+        assert_eq!(button.label, OPEN_TO_COMMIT_LABEL);
+        assert_eq!(button.action, RepoPanelAction::OpenToCommit);
+        assert_eq!(button.tooltip, OPEN_TO_COMMIT_TOOLTIP);
+        assert!(button.suggested);
+        assert!(button.sensitive);
+    }
+
+    #[test]
+    fn dirty_idle_opens_to_commit() {
+        let mut linked = linked_open();
+        linked.work = Some(NeedsWorkHint::Dirty);
+        linked.archive = Some(ArchiveFreshness::NotArchived);
+        linked.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+        assert_open_to_commit(&linked);
+
+        linked.archive = Some(ArchiveFreshness::OutOfDate);
+        linked.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
+        assert_open_to_commit(&linked);
+
+        linked.archive = Some(ArchiveFreshness::Current);
+        linked.archive_offer = None;
+        assert_open_to_commit(&linked);
+
+        let mut local = linked_open();
+        local.offer = RepositoryRemoteOffer::CreateAndPush;
+        local.linked = false;
+        local.sync = None;
+        local.work = Some(NeedsWorkHint::Dirty);
+        local.archive = Some(ArchiveFreshness::OutOfDate);
+        local.archive_offer = Some(ARCHIVE_UPDATE_LABEL);
+        assert_open_to_commit(&local);
+
+        local.archive = Some(ArchiveFreshness::NotArchived);
+        local.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+        let create = repo_panel_view(&local).primary;
+        assert_eq!(create.action, RepoPanelAction::CreateAndPush);
+        assert_eq!(create.label, GITHUB_CATALOG_CREATE_PUSH);
+
+        for work in [Some(NeedsWorkHint::Clean), None] {
+            let mut idle = linked_open();
+            idle.work = work;
+            idle.archive = Some(ArchiveFreshness::NotArchived);
+            idle.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+            let archived = repo_panel_view(&idle).primary;
+            assert_eq!(archived.action, RepoPanelAction::Archive);
+            assert_eq!(archived.label, ARCHIVE_FIRST_LABEL);
+
+            idle.archive = Some(ArchiveFreshness::Current);
+            idle.archive_offer = None;
+            let pushed = repo_panel_view(&idle).primary;
+            assert_eq!(pushed.label, GITHUB_SYNC_IDLE_LABEL);
+            assert_eq!(pushed.action, RepoPanelAction::None);
+            assert!(!pushed.sensitive);
+
+            let mut plain = linked_open();
+            plain.work = work;
+            plain.offer = RepositoryRemoteOffer::CreateAndPush;
+            plain.linked = false;
+            plain.sync = None;
+            plain.archive = Some(ArchiveFreshness::NotArchived);
+            plain.archive_offer = Some(ARCHIVE_FIRST_LABEL);
+            let created = repo_panel_view(&plain).primary;
+            assert_eq!(created.action, RepoPanelAction::CreateAndPush);
+            assert_eq!(created.label, GITHUB_CATALOG_CREATE_PUSH);
+        }
+    }
+
+    #[test]
+    fn dirty_keeps_sync_priority() {
+        let mut facts = linked_open();
+        facts.work = Some(NeedsWorkHint::Dirty);
+
+        facts.sync = Some(GithubSyncNeed::Push { ahead: 2 });
+        facts.ahead = 2;
+        let push = repo_panel_view(&facts).primary;
+        assert_eq!(push.label, "Push 2 Commits");
+        assert_eq!(push.action, RepoPanelAction::Push);
+
+        facts.sync = Some(GithubSyncNeed::Pull);
+        facts.ahead = 0;
+        facts.behind = 1;
+        let pull = repo_panel_view(&facts).primary;
+        assert_eq!(pull.label, "Pull 1 Commit");
+        assert_eq!(pull.action, RepoPanelAction::Pull);
+
+        facts.ahead = 2;
+        facts.behind = 1;
+        let both = repo_panel_view(&facts).primary;
+        assert_eq!(both.label, GITHUB_CATALOG_PULL_PUSH);
+        assert_eq!(both.action, RepoPanelAction::PullPush);
+
+        facts.sync = Some(GithubSyncNeed::PullDirty);
+        facts.behind = 1;
+        let stage = repo_panel_view(&facts).primary;
+        assert_eq!(stage.label, "Pull 1 Commit");
+        assert_eq!(stage.action, RepoPanelAction::StageDirty);
+
+        facts.sync = Some(GithubSyncNeed::Conflicts);
+        let conflicts = repo_panel_view(&facts).primary;
+        assert_eq!(conflicts.label, GITHUB_CATALOG_PULL_RESOLVE);
+        assert_eq!(conflicts.action, RepoPanelAction::ResolveConflicts);
+
+        facts.sync = Some(GithubSyncNeed::CreateAndPush);
+        let create = repo_panel_view(&facts).primary;
+        assert_eq!(create.label, GITHUB_CATALOG_CREATE_PUSH);
+        assert_eq!(create.action, RepoPanelAction::CreateAndPush);
+
+        facts.sync = None;
+        facts.inflight = RepoInflight::Checking;
+        let checking = repo_panel_view(&facts).primary;
+        assert_eq!(checking.label, GITHUB_CATALOG_CHECKING);
+        assert_eq!(checking.action, RepoPanelAction::None);
+        assert!(!checking.sensitive);
+    }
+
     #[test]
     fn slot_face_is_one_per_state() {
         let offers = [
@@ -991,6 +1139,7 @@ mod tests {
                                         archive: Some(ArchiveFreshness::Current),
                                         archive_offer: None,
                                         about_fetching: false,
+                                        work: None,
                                     };
                                     let view = repo_panel_view(&facts);
                                     let visible = [

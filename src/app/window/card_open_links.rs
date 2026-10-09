@@ -135,6 +135,7 @@ mod tests {
             archive: Some(ArchiveFreshness::Current),
             archive_offer: None,
             about_fetching: false,
+            work: None,
         }
     }
 

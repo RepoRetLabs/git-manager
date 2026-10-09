@@ -1,6 +1,6 @@
 //! Open a repository, then finish the click that asked for it.
 //!
-//! Resolve, Stage, and Create & Push on a closed repository open it first.
+//! Resolve, Stage, Open to Commit, and Create & Push on a closed repository open it first.
 //! An unsaved-edits prompt keeps the follow-up and runs it only when that
 //! open takes. Cancelling the prompt runs nothing.
 
@@ -13,6 +13,8 @@ use super::session::HistoryReload;
 pub(crate) enum OpenFollowup {
     /// Stage every unstaged path and focus the commit subject.
     StageDirty,
+    /// Show the GitHub tab and focus the commit subject. Stages nothing.
+    ShowCommit,
     /// Create & Push dialog, after the remote guard.
     CreateAndPush,
     /// Conflict view for `path`, or a toast when none remain.
@@ -103,14 +105,23 @@ pub(crate) fn after_pending_open(reload: &HistoryReload, path: &Path, then: Opti
     }
 }
 
+/// Close the Center, leave the account page, and show the GitHub tab.
+fn show_commit_tab(reload: &HistoryReload) {
+    super::library_picker::close_github_catalog(reload);
+    super::files_changes::set_github_account_open(reload, false);
+    // The subject field is on the GitHub tab.
+    super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
+}
+
 fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup) {
     match followup {
         OpenFollowup::StageDirty => {
-            super::library_picker::close_github_catalog(reload);
-            super::files_changes::set_github_account_open(reload, false);
-            // The subject field is on the GitHub tab.
-            super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
+            show_commit_tab(reload);
             super::files_changes::stage_all_unstaged(reload);
+            super::library_picker::focus_commit_subject(reload);
+        }
+        OpenFollowup::ShowCommit => {
+            show_commit_tab(reload);
             super::library_picker::focus_commit_subject(reload);
         }
         OpenFollowup::CreateAndPush => {
@@ -188,6 +199,61 @@ mod tests {
             pending_open_followup(false, Some(&other), &target, Some(OpenFollowup::StageDirty)),
             None
         );
+    }
+
+    #[test]
+    fn show_commit_does_not_stage() {
+        let src = include_str!("open_followup.rs");
+        let run = src.find("fn run_open_followup").expect("run");
+        let run_end = src[run..].find("\n#[cfg(test)]").expect("tests");
+        let body = &src[run..run + run_end];
+        let show_at = body.find("OpenFollowup::ShowCommit =>").expect("show");
+        let show_end = body[show_at..]
+            .find("\n        OpenFollowup::")
+            .unwrap_or(body[show_at..].len());
+        let show = &body[show_at..show_at + show_end];
+        let helper_at = src.find("fn show_commit_tab").expect("helper");
+        let helper_end = src[helper_at..].find("\nfn ").expect("next");
+        let helper = &src[helper_at..helper_at + helper_end];
+        let combined = format!("{show}{helper}");
+        assert!(combined.contains("show_repo_tab"), "{combined}");
+        assert!(combined.contains("RepoTab::Commits"), "{combined}");
+        assert!(combined.contains("focus_commit_subject"), "{combined}");
+        assert!(!show.contains("stage_all_unstaged"), "{show}");
+        assert!(!helper.contains("stage_all_unstaged"), "{helper}");
+        let stage_at = body.find("OpenFollowup::StageDirty =>").expect("stage");
+        let stage_end = body[stage_at..]
+            .find("\n        OpenFollowup::")
+            .expect("next arm");
+        let stage = &body[stage_at..stage_at + stage_end];
+        assert!(stage.contains("stage_all_unstaged"), "{stage}");
+    }
+
+    #[test]
+    fn show_commit_survives_leave_and_cancel_drops_it() {
+        let root = tempfile::tempdir().expect("temp");
+        let target = root.path().join("notes");
+        let other = root.path().join("other");
+        std::fs::create_dir(&target).expect("target");
+        std::fs::create_dir(&other).expect("other");
+        assert_eq!(
+            pending_open_followup(
+                false,
+                Some(&target),
+                &target,
+                Some(OpenFollowup::ShowCommit)
+            ),
+            Some(OpenFollowup::ShowCommit)
+        );
+        assert_eq!(
+            pending_open_followup(true, Some(&target), &target, Some(OpenFollowup::ShowCommit)),
+            None
+        );
+        assert!(!followup_runs(
+            Some(&other),
+            &target,
+            Some(&OpenFollowup::ShowCommit)
+        ));
     }
 
     #[test]
