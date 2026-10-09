@@ -80,6 +80,24 @@ pub fn delete_blocked_while_archiving(busy: bool) -> bool {
     busy
 }
 
+/// Whether the repository is on GitHub, and whether commits are still local.
+///
+/// `on_github` is a remote or a catalog match. It does not require the
+/// commits to be pushed. Nothing here calls GitHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GithubFacts {
+    pub on_github: bool,
+    pub unpushed: bool,
+}
+
+/// Why Delete asks for the repository name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeNameReason {
+    OnlyCopy,
+    Uncommitted,
+    Unpushed,
+}
+
 /// A remote URL or a catalog row counts as a GitHub copy. No network.
 #[must_use]
 pub fn github_copy_present(remote_url: &str, slug: &str, catalog: &[String]) -> bool {
@@ -149,16 +167,8 @@ pub fn archive_delete_facts(
     (copies, name)
 }
 
-/// Facts for deleting the worktree itself. That folder is not another copy.
-///
-/// A current archive counts. An out-of-date or missing zip does not.
-/// Commits that are not on the remote yet do not count as a GitHub copy.
-#[must_use]
-pub fn worktree_delete_facts(
-    workdir: &Path,
-    catalog: &[String],
-    archive: Option<manifest::ArchiveFreshness>,
-) -> (RepoCopies, String) {
+/// Folder name, remote URL, and slug. No network.
+fn worktree_remote_identity(workdir: &Path) -> (String, String, String) {
     let name = workdir
         .file_name()
         .and_then(|name| name.to_str())
@@ -180,6 +190,20 @@ pub fn worktree_delete_facts(
         })
         .filter(|slug| !slug.is_empty())
         .unwrap_or_else(|| name.clone());
+    (name, remote_url, slug)
+}
+
+/// Facts for deleting the worktree itself. That folder is not another copy.
+///
+/// A current archive counts. An out-of-date or missing zip does not.
+/// Commits that are not on the remote yet do not count as a GitHub copy.
+#[must_use]
+pub fn worktree_delete_facts(
+    workdir: &Path,
+    catalog: &[String],
+    archive: Option<manifest::ArchiveFreshness>,
+) -> (RepoCopies, String) {
+    let (name, remote_url, slug) = worktree_remote_identity(workdir);
     let ahead = git::unpublished_ahead_count(workdir).unwrap_or(0);
     let copies = RepoCopies {
         github: ahead == 0 && github_copy_present(&remote_url, &slug, catalog),
@@ -187,6 +211,29 @@ pub fn worktree_delete_facts(
         archive: archive == Some(manifest::ArchiveFreshness::Current),
     };
     (copies, name)
+}
+
+/// On GitHub at all, and whether commits are still only local. No network.
+#[must_use]
+pub fn worktree_github_facts(workdir: &Path, catalog: &[String]) -> GithubFacts {
+    let (_name, remote_url, slug) = worktree_remote_identity(workdir);
+    GithubFacts {
+        on_github: github_copy_present(&remote_url, &slug, catalog),
+        unpushed: git::unpublished_ahead_count(workdir).unwrap_or(0) > 0,
+    }
+}
+
+/// `OnlyCopy` only when nothing else remains. Otherwise the name is for
+/// uncommitted changes, or for commits that are not on GitHub yet.
+#[must_use]
+pub fn type_name_reason(copies: RepoCopies, on_github: bool, uncommitted: bool) -> TypeNameReason {
+    if !on_github && !copies.archive {
+        TypeNameReason::OnlyCopy
+    } else if uncommitted {
+        TypeNameReason::Uncommitted
+    } else {
+        TypeNameReason::Unpushed
+    }
 }
 
 /// Uncommitted work always asks for the name. Otherwise the other copies decide.
@@ -390,6 +437,56 @@ mod tests {
         assert_eq!(
             worktree_delete_step(copies, false),
             DeleteStep::ConfirmTrash
+        );
+    }
+
+    #[test]
+    fn type_name_reason_matrix() {
+        assert_eq!(
+            type_name_reason(copies(false, true, false), false, false),
+            TypeNameReason::OnlyCopy,
+            "no GitHub and no archive"
+        );
+        assert_eq!(
+            type_name_reason(copies(false, true, false), false, true),
+            TypeNameReason::OnlyCopy,
+            "uncommitted work is still the only copy when nothing else exists"
+        );
+        assert_eq!(
+            type_name_reason(copies(true, true, false), true, true),
+            TypeNameReason::Uncommitted
+        );
+        assert_eq!(
+            type_name_reason(copies(false, true, true), false, true),
+            TypeNameReason::Uncommitted,
+            "a current archive plus uncommitted changes"
+        );
+        assert_eq!(
+            type_name_reason(copies(false, true, false), true, false),
+            TypeNameReason::Unpushed,
+            "GitHub plus clean plus unpushed, while copies.github stays false"
+        );
+    }
+
+    #[test]
+    fn github_facts_ignore_ahead() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("ahead");
+        fs::create_dir(&work).expect("dir");
+        let repo = init_repo(&work);
+        write_commit(&repo);
+        let bare = tmp.path().join("origin.git");
+        git2::Repository::init_bare(&bare).expect("bare");
+        repo.remote("origin", &file_url(&bare)).expect("remote");
+        drop(repo);
+        let catalog = vec!["ahead".to_string()];
+        let facts = worktree_github_facts(&work, &catalog);
+        assert!(facts.on_github, "a catalog name match");
+        assert!(facts.unpushed);
+        let (copies, _) = worktree_delete_facts(&work, &catalog, None);
+        assert!(
+            !copies.github,
+            "unpushed commits do not count as a full GitHub copy"
         );
     }
 

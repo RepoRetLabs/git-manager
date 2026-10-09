@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.213"
+version: "1.1.214"
 status: current
 audience:
   - developers
@@ -33,7 +33,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |
-| `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. |
+| `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims ignored rows. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card, the shared About frame, and the Center padding and scroll policy |

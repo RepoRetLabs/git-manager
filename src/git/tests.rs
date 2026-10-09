@@ -1566,6 +1566,51 @@ fn load_status_clean_fixture() {
 }
 
 #[test]
+fn load_status_lists_ignored_folder_once() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    std::fs::write(tmp.path().join(".gitignore"), "target/\n").expect("gitignore");
+    let mut index = repo.index().expect("index");
+    index
+        .add_path(Path::new(".gitignore"))
+        .expect("stage gitignore");
+    index.write().expect("write index");
+    let tree_id = index.write_tree().expect("tree");
+    let tree = repo.find_tree(tree_id).expect("find tree");
+    let signature = git2::Signature::now("Test", "test@local").expect("sig");
+    repo.commit(
+        Some("HEAD"),
+        &signature,
+        &signature,
+        "ignore build output",
+        &tree,
+        &[],
+    )
+    .expect("commit");
+    drop(tree);
+    drop(index);
+    drop(repo);
+    std::fs::create_dir_all(tmp.path().join("target/a")).expect("ignored dir");
+    std::fs::write(tmp.path().join("target/a/b.txt"), "b\n").expect("nested");
+    std::fs::write(tmp.path().join("target/c.txt"), "c\n").expect("sibling");
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.ignored, vec!["target/".to_string()]);
+    assert!(
+        status
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("target")),
+        "{:?}",
+        status.entries
+    );
+    assert!(status.is_clean());
+    assert_eq!(
+        crate::library::NeedsWorkHint::from_status(&status),
+        crate::library::NeedsWorkHint::Clean
+    );
+}
+
+#[test]
 fn load_status_omits_git_mgr_cache() {
     let tmp = tempfile::tempdir().expect("temp dir");
     drop(build_fixture(tmp.path()));
@@ -2295,6 +2340,7 @@ fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) 
         } else {
             Vec::new()
         },
+        ignored: Vec::new(),
         branch: branch.map(str::to_owned),
         detached,
         unborn,

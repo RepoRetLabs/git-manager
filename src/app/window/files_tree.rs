@@ -1473,7 +1473,10 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
         .build();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
+    let ignored_paths = loaded_ignored_paths(reload);
+    let ignored_refs: Vec<&str> = ignored_paths.iter().map(String::as_str).collect();
     sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel);
+    sync_name_ignored(&name, &ignored_refs, &rel);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(indent);
     box_.set_margin_end(TREE_CHROME_END_PAD);
@@ -1554,6 +1557,8 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     let cursor = reload.changes.tree_cursor.borrow().clone();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
+    let ignored_paths = loaded_ignored_paths(reload);
+    let ignored_refs: Vec<&str> = ignored_paths.iter().map(String::as_str).collect();
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
         row.remove_css_class("selected");
@@ -1572,18 +1577,15 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
             }
             let is_dir = tree_path_is_dir(reload, Path::new(&path));
             let pinned = reload.editor.worklist_has_pin(Path::new(&path));
-            sync_tree_row_chrome(&row, is_dir, &status_refs, &path, pinned);
+            sync_tree_row_chrome(&row, is_dir, &status_refs, &ignored_refs, &path, pinned);
         }
         i += 1;
     }
 }
 
 fn loaded_status_paths(reload: &HistoryReload) -> Vec<String> {
-    reload
-        .changes
-        .last
-        .borrow()
-        .as_ref()
+    let last = reload.changes.last.borrow();
+    last.as_ref()
         .map(|status| {
             status
                 .entries
@@ -1591,6 +1593,13 @@ fn loaded_status_paths(reload: &HistoryReload) -> Vec<String> {
                 .map(|entry| entry.path.clone())
                 .collect()
         })
+        .unwrap_or_default()
+}
+
+fn loaded_ignored_paths(reload: &HistoryReload) -> Vec<String> {
+    let last = reload.changes.last.borrow();
+    last.as_ref()
+        .map(|status| status.ignored.clone())
         .unwrap_or_default()
 }
 
@@ -1630,15 +1639,27 @@ fn sync_name_uncommitted(
     }
 }
 
+/// Dim a name Git ignores. The class comes from the status already loaded.
+fn sync_name_ignored(name: &impl IsA<gtk::Widget>, ignored: &[&str], rel: &str) {
+    let class = editor::files_ignored_class();
+    if editor::row_is_ignored(ignored, rel) {
+        name.add_css_class(class);
+    } else {
+        name.remove_css_class(class);
+    }
+}
+
 fn sync_tree_row_chrome(
     row: &gtk::ListBoxRow,
     is_dir: bool,
     status_paths: &[&str],
+    ignored: &[&str],
     rel: &str,
     pinned: bool,
 ) {
     if let Some(name) = tree_name_label(row) {
         sync_name_uncommitted(&name, is_dir, status_paths, rel);
+        sync_name_ignored(&name, ignored, rel);
     }
     if let Some(pin) = tree_css_child(row, "files-row-pin") {
         show_row_glyph(&pin, editor::files_row_pin_visible(is_dir, pinned));
@@ -3362,5 +3383,47 @@ mod open_in_files_tests {
             "The selected version will be copied into the existing file. Go to the GitHub tab to commit changes."
         );
         assert_eq!(restore_file_version_body(Some("")), generic);
+    }
+
+    #[gtk::test]
+    fn ignored_row_gets_the_class() {
+        use gtk::prelude::WidgetExt;
+
+        let name = gtk::Label::new(Some("debug"));
+        let ignored = ["target/"];
+        sync_name_ignored(&name, &ignored, "target/debug");
+        assert!(name.has_css_class("files-ignored"));
+        let kept = gtk::Label::new(Some("main"));
+        sync_name_ignored(&kept, &ignored, "src/main.rs");
+        assert!(!kept.has_css_class("files-ignored"));
+        let none: [&str; 0] = [];
+        sync_name_ignored(&name, &none, "target/debug");
+        assert!(!name.has_css_class("files-ignored"));
+
+        let src = include_str!("files_tree.rs");
+        for fn_name in ["fn append_tree_row", "fn sync_tree_row_chrome"] {
+            let start = src.find(fn_name).expect(fn_name);
+            let rest = &src[start..];
+            let end = rest[fn_name.len()..]
+                .find("\nfn ")
+                .or_else(|| rest[fn_name.len()..].find("\npub("))
+                .map(|at| fn_name.len() + at)
+                .unwrap_or(rest.len());
+            let body = &rest[..end];
+            assert!(
+                body.contains("sync_name_ignored"),
+                "{fn_name} must dim ignored names"
+            );
+            assert!(!body.contains("load_status("), "{fn_name}");
+            assert!(!body.contains("git2::"), "{fn_name}");
+        }
+        let css = include_str!("../../../data/theme-selector.css");
+        let start = css
+            .find("list.repo-tree .commit-file-name.files-ignored")
+            .expect("ignored rule");
+        let end = css[start..].find('}').expect("rule end") + start;
+        let rule = &css[start..=end];
+        assert!(rule.contains("opacity"));
+        assert!(!rule.contains("color"));
     }
 }

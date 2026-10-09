@@ -9,7 +9,7 @@ use adw::prelude::*;
 
 use super::session::HistoryReload;
 use crate::git::{self};
-use crate::library::delete_copy::{self, DeleteStep};
+use crate::library::delete_copy::{self, DeleteStep, RepoCopies, TypeNameReason};
 use crate::library::{self, NeedsWorkHint};
 use crate::pack::manifest::ArchiveFreshness;
 
@@ -88,7 +88,18 @@ pub(crate) fn present_delete_repository(reload: &HistoryReload) {
     let (copies, name) = delete_copy::worktree_delete_facts(&path, &catalog, archive);
     let uncommitted = worktree_uncommitted(&path);
     let step = delete_copy::worktree_delete_step(copies, uncommitted);
-    present_delete_dialog(reload, path, name, step, uncommitted);
+    let github = delete_copy::worktree_github_facts(&path, &catalog);
+    let on_github = github.on_github;
+    let reason = delete_copy::type_name_reason(copies, on_github, uncommitted);
+    let view = DeleteBodyFacts {
+        step,
+        name,
+        uncommitted,
+        reason,
+        copies,
+        on_github,
+    };
+    present_delete_dialog(reload, path, view);
 }
 
 fn catalog_slugs(reload: &HistoryReload) -> Vec<String> {
@@ -122,35 +133,66 @@ fn worktree_uncommitted(path: &Path) -> bool {
     }
 }
 
-fn delete_body(step: DeleteStep, name: &str, uncommitted: bool) -> String {
-    let main = match step {
-        DeleteStep::ConfirmTrash => {
-            "Another copy remains on GitHub or in a current archive. This moves the folder to the trash. Nothing is removed from GitHub.".to_string()
-        }
-        DeleteStep::TypeName => format!(
-            "This is the only copy. Type {name} to move the folder to the trash. Nothing is removed from GitHub."
-        ),
-    };
-    with_uncommitted(uncommitted, main)
-}
-
-fn with_uncommitted(uncommitted: bool, main: String) -> String {
-    if uncommitted {
-        format!(
-            "This repository has uncommitted changes. They go to the trash with the folder. {main}"
-        )
-    } else {
-        main
-    }
-}
-
-fn present_delete_dialog(
-    reload: &HistoryReload,
-    path: PathBuf,
-    name: String,
+/// Facts the Delete body is allowed to mention. Pure text; no GitHub call.
+struct DeleteBodyFacts {
     step: DeleteStep,
+    name: String,
     uncommitted: bool,
-) {
+    reason: TypeNameReason,
+    copies: RepoCopies,
+    on_github: bool,
+}
+
+fn delete_body(view: &DeleteBodyFacts) -> String {
+    let mut parts = Vec::new();
+    if view.uncommitted {
+        parts.push(
+            "This repository has uncommitted changes. They go to the trash with the folder."
+                .to_string(),
+        );
+    }
+    match view.step {
+        DeleteStep::ConfirmTrash => {
+            let remain = match (view.copies.github, view.copies.archive) {
+                (true, true) => "Copies remain on GitHub and in a current archive.",
+                (true, false) => "A copy remains on GitHub.",
+                (false, true) => "A current archive remains.",
+                (false, false) => "",
+            };
+            if !remain.is_empty() {
+                parts.push(remain.to_string());
+            }
+            parts.push("This moves the folder to the trash.".to_string());
+        }
+        DeleteStep::TypeName => {
+            let name = &view.name;
+            let line = match view.reason {
+                TypeNameReason::OnlyCopy => {
+                    format!("This is the only copy. Type {name} to move the folder to the trash.")
+                }
+                TypeNameReason::Uncommitted => format!(
+                    "Those changes exist nowhere else. Type {name} to move the folder to the trash."
+                ),
+                TypeNameReason::Unpushed => format!(
+                    "Some commits are not on GitHub yet. Type {name} to move the folder to the trash."
+                ),
+            };
+            parts.push(line);
+        }
+    }
+    if view.on_github {
+        parts.push(
+            "Nothing is removed from GitHub. You can clone it again from Repository Center, or delete it on GitHub yourself."
+                .to_string(),
+        );
+    }
+    parts.join(" ")
+}
+
+fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBodyFacts) {
+    let step = view.step;
+    let name = view.name.clone();
+    let body = delete_body(&view);
     let extra = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let check = gtk::CheckButton::builder()
         .label("Archive & Close before deleting")
@@ -173,7 +215,7 @@ fn present_delete_dialog(
     };
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Delete {name}?"))
-        .body(delete_body(step, &name, uncommitted))
+        .body(body)
         .extra_child(&extra)
         .build();
     dialog.add_response("cancel", "Cancel");
@@ -264,6 +306,106 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn body_of(view: DeleteBodyFacts) -> String {
+        delete_body(&view)
+    }
+
+    fn view(
+        step: DeleteStep,
+        reason: TypeNameReason,
+        github_copy: bool,
+        archive: bool,
+        on_github: bool,
+        uncommitted: bool,
+    ) -> DeleteBodyFacts {
+        DeleteBodyFacts {
+            step,
+            name: "demo".to_string(),
+            uncommitted,
+            reason,
+            copies: RepoCopies {
+                github: github_copy,
+                worktree: true,
+                archive,
+            },
+            on_github,
+        }
+    }
+
+    #[test]
+    fn delete_body_names_the_reason() {
+        let dirty = body_of(view(
+            DeleteStep::TypeName,
+            TypeNameReason::Uncommitted,
+            false,
+            false,
+            true,
+            true,
+        ));
+        assert!(dirty.contains(
+            "This repository has uncommitted changes. They go to the trash with the folder."
+        ));
+        assert!(dirty.contains("Those changes exist nowhere else."));
+        assert!(dirty.contains(
+            "Nothing is removed from GitHub. You can clone it again from Repository Center, or delete it on GitHub yourself."
+        ));
+        assert!(!dirty.contains("only copy"));
+
+        let github_clean = body_of(view(
+            DeleteStep::ConfirmTrash,
+            TypeNameReason::Unpushed,
+            true,
+            false,
+            true,
+            false,
+        ));
+        assert!(github_clean.contains("A copy remains on GitHub."));
+        assert!(github_clean.contains(
+            "You can clone it again from Repository Center, or delete it on GitHub yourself."
+        ));
+
+        let archive_only = body_of(view(
+            DeleteStep::ConfirmTrash,
+            TypeNameReason::Unpushed,
+            false,
+            true,
+            false,
+            false,
+        ));
+        assert!(archive_only.contains("A current archive remains."));
+        assert!(!archive_only.to_ascii_lowercase().contains("github"));
+
+        let only = body_of(view(
+            DeleteStep::TypeName,
+            TypeNameReason::OnlyCopy,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(only.contains("This is the only copy."));
+        assert!(!only.to_ascii_lowercase().contains("github"));
+
+        let unpushed = body_of(view(
+            DeleteStep::TypeName,
+            TypeNameReason::Unpushed,
+            false,
+            false,
+            true,
+            false,
+        ));
+        assert!(unpushed.contains("Some commits are not on GitHub yet."));
+        assert!(!unpushed.contains("only copy"));
+
+        for body in [dirty, github_clean, archive_only, only, unpushed] {
+            let lower = body.to_ascii_lowercase();
+            assert!(!lower.contains("http"), "{body}");
+            assert!(!lower.contains("www."), "{body}");
+            assert!(!lower.contains("github.com"), "{body}");
+            assert!(!body.contains("://"), "{body}");
+        }
+    }
 
     #[test]
     fn typed_name_mismatch_does_not_trash() {

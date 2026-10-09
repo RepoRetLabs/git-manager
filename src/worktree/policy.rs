@@ -494,6 +494,25 @@ pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> boo
     status_paths.contains(&rel)
 }
 
+/// Files-tree class for a path Git ignores. Opacity, not a color, so a
+/// selected row still shows it.
+#[must_use]
+pub fn files_ignored_class() -> &'static str {
+    "files-ignored"
+}
+
+/// True when `rel` is an ignored path, or sits under an ignored folder.
+///
+/// Component compare, so `target/` does not match `target2`.
+#[must_use]
+pub fn row_is_ignored(ignored: &[&str], rel: &str) -> bool {
+    let rel_path = Path::new(rel);
+    ignored.iter().any(|entry| {
+        let trimmed = entry.trim_end_matches('/');
+        !trimmed.is_empty() && rel_path.starts_with(Path::new(trimmed))
+    })
+}
+
 /// Files-tree pin glyph. Directories are not pinned on the row.
 #[must_use]
 pub fn files_row_pin_visible(is_dir: bool, pinned: bool) -> bool {
@@ -1102,4 +1121,24 @@ fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod ignored_row_tests {
+    use super::row_is_ignored;
+
+    #[test]
+    fn row_is_ignored_matches_exact_and_children() {
+        let folder = ["target/"];
+        assert!(row_is_ignored(&folder, "target"));
+        assert!(row_is_ignored(&folder, "target/debug/x"));
+        assert!(!row_is_ignored(&folder, "target2"));
+        assert!(!row_is_ignored(&folder, "src/target"));
+        let file = ["notes.log"];
+        assert!(row_is_ignored(&file, "notes.log"));
+        assert!(!row_is_ignored(&file, "notes.log2"));
+        let empty: [&str; 0] = [];
+        assert!(!row_is_ignored(&empty, "target"));
+        assert!(!row_is_ignored(&empty, "notes.log"));
+    }
 }

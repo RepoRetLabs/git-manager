@@ -52,6 +52,8 @@ pub struct StatusEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeStatus {
     pub entries: Vec<StatusEntry>,
+    /// Paths Git ignores, as libgit2 reports them. Not changes.
+    pub ignored: Vec<String>,
     pub branch: Option<String>,
     pub detached: bool,
     pub unborn: bool,
@@ -85,9 +87,10 @@ impl WorktreeStatus {
     }
 }
 
-/// Open `path` and list staged / unstaged / untracked paths. Ignored files
-/// and `.git-mgr/` (app cache; lockstep with `src/worktree/mgr.rs`) are
-/// omitted. Does not fetch.
+/// Open `path` and list staged / unstaged / untracked paths. Ignored paths
+/// are listed on [`WorktreeStatus::ignored`] (an ignored folder is one
+/// entry) and are not changes. `.git-mgr/` (app cache; lockstep with
+/// `src/worktree/mgr.rs`) is omitted. Does not fetch.
 pub fn load_status(path: &Path) -> Result<WorktreeStatus, git2::Error> {
     worktree_status(&open_repository(path)?)
 }
@@ -116,7 +119,8 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
-        .include_ignored(false)
+        .include_ignored(true)
+        .recurse_ignored_dirs(false)
         .include_unmodified(false)
         .exclude_submodules(true)
         // A staged rename is one row. Worktree renames stay a delete plus an
@@ -124,11 +128,16 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         .renames_head_to_index(true);
     let statuses = repo.statuses(Some(&mut opts))?;
     let mut entries = Vec::new();
+    let mut ignored = Vec::new();
     for entry in statuses.iter() {
         let Some(path) = entry.path() else {
             continue;
         };
         if skip_app_metadata_path(path) {
+            continue;
+        }
+        if entry.status().contains(git2::Status::IGNORED) {
+            ignored.push(path.to_string());
             continue;
         }
         let (staged, unstaged) = status_kinds(entry.status());
@@ -152,8 +161,10 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         });
     }
     entries.sort_by(|a, b| a.path.cmp(&b.path));
+    ignored.sort();
     Ok(WorktreeStatus {
         entries,
+        ignored,
         branch,
         detached,
         unborn,

@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.57"
+version: "1.2.58"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-09"
 ---
 
 # src/git/
@@ -28,7 +28,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `align.rs` | Before/after line align and hunk marks; conflict compare (`align_commit_record`) highlights one commit against the merge base and records each display line's base anchor |
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone with object/checkout progress |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
-| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD commit Unix time; omits `.git-mgr/`; a staged rename (`INDEX_RENAMED`) is one `Renamed` row with `renamed_from`, and unstaging that row restores both paths |
+| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time; omits `.git-mgr/`; staged rename is one `Renamed` row with `renamed_from` (unstaging restores both); ignored paths in their own list (an ignored folder is one entry), never as changes |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
 | `conflict.rs` | Merge-conflict regions, side choices, and the Use both result. |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |

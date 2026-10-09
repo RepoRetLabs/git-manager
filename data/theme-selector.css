@@ -943,6 +943,9 @@ list.repo-tree > row.commit-file .commit-file-name {
 list.repo-tree .commit-file-name.files-uncommitted {
   color: @warning_color;
 }
+list.repo-tree .commit-file-name.files-ignored {
+  opacity: 0.55;
+}
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
 list.repo-tree > row.commit-file image.files-row-pin {
   -gtk-icon-size: 12px;
