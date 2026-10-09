@@ -75,7 +75,14 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y,
         GITHUB_CATALOG_SHELL_HEIGHT
     );
-    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 442);
+    assert_eq!(GITHUB_CATALOG_BODY_MARGIN_TOP, 4);
+    assert_eq!(GITHUB_CATALOG_BODY_MARGIN_BOTTOM, 12);
+    assert_eq!(
+        GITHUB_CATALOG_BODY_MARGIN_TOP + GITHUB_CATALOG_BODY_MARGIN_BOTTOM,
+        GITHUB_CATALOG_BODY_MARGIN_Y
+    );
+    assert_eq!(GITHUB_CATALOG_BODY_MARGIN_Y, 16);
+    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
     assert_eq!(REPO_CARD_PANEL_WIDTH, 300);
     assert_eq!(REPO_CARD_PADDING, 12);
     assert_eq!(CATALOG_GUTTER, 12);
@@ -112,8 +119,8 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(present_body.contains("shell.set_halign(gtk::Align::Center)"));
     assert!(present_body.contains("body.set_margin_start(12)"));
     assert!(present_body.contains("body.set_margin_end(12)"));
-    assert!(present_body.contains("body.set_margin_top(12)"));
-    assert!(present_body.contains("body.set_margin_bottom(12)"));
+    assert!(present_body.contains("body.set_margin_top(GITHUB_CATALOG_BODY_MARGIN_TOP)"));
+    assert!(present_body.contains("body.set_margin_bottom(GITHUB_CATALOG_BODY_MARGIN_BOTTOM)"));
     assert!(present_body.contains("GITHUB_CATALOG_REMOTE_HEADING"));
     assert!(present_body.contains("github_split.set_hexpand(false)"));
     assert!(present_body.contains("catalog_split_row"));
@@ -3124,8 +3131,12 @@ fn repo_card_slot_heights_stay_under_the_center_column() {
             + super::repo_card::REPO_CARD_ACTION_PX
             + super::repo_card::REPO_CARD_FOOTER_PX
     );
-    assert_eq!(super::repo_card::REPO_CARD_HEIGHT_PX, 416);
-    const _: () = assert!(super::repo_card::REPO_CARD_HEIGHT_PX <= GITHUB_CATALOG_SHELL_HEIGHT);
+    assert_eq!(
+        super::repo_card::REPO_CARD_HEIGHT_PX,
+        GITHUB_CATALOG_SHELL_HEIGHT
+    );
+    assert_eq!(super::repo_card::REPO_CARD_ABOUT_HEIGHT, 148);
+    const _: () = assert!(super::repo_card::REPO_CARD_HEIGHT_PX == GITHUB_CATALOG_SHELL_HEIGHT);
     const CARD: &str = include_str!("repo_card.rs");
     const PANEL: &str = include_str!("repo_panel.rs");
     assert!(!CARD.contains("REPO_CARD_ACTIONS_PAIR"));
@@ -3353,7 +3364,99 @@ fn assert_repo_card_slots_keep_their_place() {
         heights.iter().all(|(_, height)| *height == first),
         "card height changed between states: {heights:?}"
     );
-    assert_eq!(first, 416, "measured card height {heights:?}");
+    assert_eq!(
+        first,
+        super::repo_card::REPO_CARD_HEIGHT_PX,
+        "measured card height {heights:?}"
+    );
+}
+
+#[test]
+fn card_height_is_shell_height() {
+    assert_eq!(super::repo_card::REPO_CARD_ABOUT_HEIGHT, 148);
+    assert_eq!(
+        super::repo_card::REPO_CARD_HEIGHT_PX,
+        GITHUB_CATALOG_SHELL_HEIGHT
+    );
+    assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
+}
+
+/// Repository Management at the default window shows the whole card.
+#[gtk::test]
+fn card_fits_rm_at_1120x640() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _ = adw::init();
+    load_app_css();
+    let rm = build_github_home_pane();
+    show_idle_actions(&rm.publish_push, &rm.panel.links.root);
+    if let Some(about_root) = find_css(rm.account_page.upcast_ref(), "change-github-about-box") {
+        about_root.set_visible(true);
+    }
+    let window = present_management(&rm.account_scroll, 1120);
+    pump_until(|| rm.account_scroll.height() > 0 && rm.account_page.height() > 0);
+    let page = rm.account_scroll.vadjustment();
+    assert!(
+        page.upper() <= page.page_size() + 1.0,
+        "the card scrolls in Repository Management at 1120×640: content {} viewport {}",
+        page.upper(),
+        page.page_size()
+    );
+    assert!(
+        rm.account_page.height() <= rm.account_scroll.height(),
+        "card {} is taller than the panel {}",
+        rm.account_page.height(),
+        rm.account_scroll.height()
+    );
+    drop(window);
+}
+
+/// About has no scrollbar, in Repository Management or the Center.
+#[gtk::test]
+fn about_has_no_visible_scrollbar() {
+    let _ = adw::init();
+    load_app_css();
+    let about = build_github_about_editor();
+    assert_eq!(about.frame.hscrollbar_policy(), gtk::PolicyType::Never);
+    about
+        .view
+        .buffer()
+        .set_text(&"A long repository description. ".repeat(80));
+    let card = super::repo_card::build_repo_card(&about.root);
+    super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
+    let window = present_child(&card.root, 299, 700);
+    pump_until(|| about.frame.height() > 0);
+    assert!(
+        !about.frame.vscrollbar().is_visible(),
+        "About shows a vertical scrollbar"
+    );
+    assert!(!about.frame.hscrollbar().is_visible());
+    assert!(!about.root.vexpands());
+    assert!(!about.frame.vexpands());
+    drop(window);
+}
+
+/// A very long description stays inside the fixed About box.
+#[gtk::test]
+fn long_about_stays_in_bounds() {
+    let _ = adw::init();
+    load_app_css();
+    let about = build_github_about_editor();
+    about.view.buffer().set_text(&"word ".repeat(2000));
+    let card = super::repo_card::build_repo_card(&about.root);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Management);
+    let window = present_child(&card.root, 299, 700);
+    pump_until(|| about.frame.height() > 0);
+    assert_eq!(about.frame.height(), 148);
+    assert_eq!(
+        about.frame.height(),
+        super::repo_card::REPO_CARD_ABOUT_HEIGHT
+    );
+    let (_, height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
+    assert_eq!(height, super::repo_card::REPO_CARD_HEIGHT_PX);
+    drop(window);
 }
 
 /// Open to Commit uses the same slot and is not ellipsized.

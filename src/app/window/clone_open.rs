@@ -371,7 +371,7 @@ mod tests {
             super::super::repo_card::REPO_CARD_ACTION_PX
         );
         let (_, height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
-        assert_eq!(height, 416);
+        assert_eq!(height, super::super::repo_card::REPO_CARD_HEIGHT_PX);
         drop(window);
     }
 }

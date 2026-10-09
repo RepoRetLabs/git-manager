@@ -13,8 +13,8 @@ use gtk::glib;
 
 use super::library_picker::{
     catalog_list_icon, catalog_list_port, catalog_preview_port, catalog_split_row,
-    repo_icon_logo_button, repo_icon_logo_row, GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
-    GITHUB_CATALOG_DIALOG_WIDTH, GITHUB_CATALOG_PREVIEW_WIDTH,
+    repo_icon_logo_button, repo_icon_logo_row, GITHUB_CATALOG_DIALOG_WIDTH,
+    GITHUB_CATALOG_PREVIEW_WIDTH,
 };
 #[cfg(test)]
 use super::library_picker::{GITHUB_CATALOG_DIALOG_HEIGHT, GITHUB_CATALOG_SPLIT_WIDTH};
@@ -275,7 +275,7 @@ fn archive_overflow_menu(delete: &gtk::Button) -> gtk::MenuButton {
     button
 }
 
-/// Read-only About at the GitHub catalog frame height. No edit control.
+/// Read-only About at the archive frame height. Long text wraps and is clipped.
 fn archive_about_snapshot() -> gtk::TextView {
     gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -284,7 +284,7 @@ fn archive_about_snapshot() -> gtk::TextView {
         .cursor_visible(false)
         .hexpand(true)
         .vexpand(false)
-        .height_request(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
+        .height_request(github::GITHUB_ABOUT_FRAME_PX)
         .top_margin(6)
         .bottom_margin(6)
         .left_margin(6)
@@ -312,8 +312,9 @@ fn about_frame_box(view: &gtk::TextView) -> gtk::Box {
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
         .vexpand(false)
-        .min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
-        .max_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
+        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .overflow(gtk::Overflow::Hidden)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .can_focus(false)
@@ -324,6 +325,7 @@ fn about_frame_box(view: &gtk::TextView) -> gtk::Box {
         ])
         .child(view)
         .build();
+    super::repo_card::lock_about_frame(&frame);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
     root.set_halign(gtk::Align::Fill);
     root.set_hexpand(true);
@@ -628,7 +630,7 @@ mod tests {
         let body = &SRC[..SRC.find("mod tests").expect("tests")];
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
-        assert!(body.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
+        assert!(body.contains("GITHUB_ABOUT_FRAME_PX"));
         assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 300);
         assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 560);
         assert!(body.contains("catalog_preview_port"));

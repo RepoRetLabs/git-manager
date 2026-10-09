@@ -38,6 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.
 - In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.
 - In **Repository Center**, Enter opens the highlighted repository, or clones one that is only on GitHub. **Ctrl+Enter** runs the card's button. Down stops at the bottom of the list.

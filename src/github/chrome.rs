@@ -18,7 +18,7 @@
 //! button visibility, catalog initial slug (keep / opened worktree / first);
 //! local row when the open worktree is not listed (`github_catalog_show_local_row`,
 //! On this computer / Local Repository / Create & Push); clean GitHub tab keeps
-//! Repository Management open (`github_clean_account_visible`); shared About
+//! Repository Management open (`github_clean_account_visible`); archive About
 //! frame height (`GITHUB_ABOUT_FRAME_PX`), On device / Cloud stored row copy,
 //! suffix icon names (`document-open-symbolic` / `folder-download-symbolic`;
 //! `object-select-symbolic` remains the archive on-device mark);
@@ -577,7 +577,7 @@ pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull & Push";
 #[cfg_attr(not(test), allow(dead_code))]
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 
-/// Shared About frame height on the GitHub tab and in GitHub repositories.
+/// Archive-preview About frame. The shared card uses its own height.
 pub const GITHUB_ABOUT_FRAME_PX: i32 = 114;
 
 /// No pending file changes: Repository Management stays open on the GitHub tab.

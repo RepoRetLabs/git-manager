@@ -970,11 +970,12 @@ pub(crate) struct GithubAboutEditor {
 
 /// About block shared by the GitHub tab and GitHub repositories.
 ///
-/// The text view is the scrolled frame's only child so it wraps, scrolls,
-/// and takes keystrokes. The frame starts non-focusable so it does not take
-/// the catalog list's keys. A non-focusable scrolled window also refuses
-/// focus for its child, so Edit marks the frame focusable before the text
-/// view grabs focus. Save clears both.
+/// The text view is the frame's only child so it wraps inside a fixed box
+/// and takes keystrokes. Long text is clipped. The frame does not scroll.
+/// The frame starts non-focusable so it does not take the catalog list's
+/// keys. A non-focusable scrolled window also refuses focus for its child,
+/// so Edit marks the frame focusable before the text view grabs focus.
+/// Save clears both.
 pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let heading = gtk::Label::builder()
         .label("About")
@@ -1041,6 +1042,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .cursor_visible(false)
         .hexpand(true)
         .vexpand(false)
+        .overflow(gtk::Overflow::Hidden)
         .height_request(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .top_margin(6)
         .bottom_margin(6)
@@ -1059,6 +1061,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
         .vexpand(false)
+        .overflow(gtk::Overflow::Hidden)
         .min_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .max_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .propagate_natural_width(false)
@@ -1071,9 +1074,12 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         ])
         .child(&view)
         .build();
+    super::repo_card::lock_about_frame(&frame);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
     root.set_halign(gtk::Align::Fill);
     root.set_hexpand(true);
+    root.set_vexpand(false);
+    root.set_valign(gtk::Align::Start);
     root.append(&header);
     root.append(&frame);
     GithubAboutEditor {

@@ -59,7 +59,7 @@ const _: () = assert!(
         < REPO_CARD_CONTENT_WIDTH
 );
 const _: () = assert!(GITHUB_CATALOG_DIALOG_WIDTH == 560);
-const _: () = assert!(REPO_CARD_HEIGHT_PX <= GITHUB_CATALOG_SHELL_HEIGHT);
+const _: () = assert!(REPO_CARD_HEIGHT_PX == GITHUB_CATALOG_SHELL_HEIGHT);
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(
     (crate::worktree::data::REPO_ICON_CATALOG_PX as i32) + REPO_EMBLEM_FLANK_PX * 2
@@ -858,12 +858,17 @@ pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 896;
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 512;
 /// Adwaita dialog header bar min-height. The shell sits under this bar.
 pub(crate) const GITHUB_CATALOG_HEADER_PX: i32 = 46;
-/// Body top and bottom margins (12 + 12) inside the dialog content box.
-pub(crate) const GITHUB_CATALOG_BODY_MARGIN_Y: i32 = 24;
-/// Fixed shell height. `512 − 46 − 24`. Natural content cannot exceed this.
+/// Gap under the catalog header. The bottom margin stays 12.
+pub(crate) const GITHUB_CATALOG_BODY_MARGIN_TOP: i32 = 4;
+/// Bottom margin of the catalog body. Active and Archived pages share this body.
+pub(crate) const GITHUB_CATALOG_BODY_MARGIN_BOTTOM: i32 = 12;
+/// Body top and bottom margins inside the dialog content box.
+pub(crate) const GITHUB_CATALOG_BODY_MARGIN_Y: i32 =
+    GITHUB_CATALOG_BODY_MARGIN_TOP + GITHUB_CATALOG_BODY_MARGIN_BOTTOM;
+/// Fixed shell height. `512 − 46 − 16`. Natural content cannot exceed this.
 pub(crate) const GITHUB_CATALOG_SHELL_HEIGHT: i32 =
     GITHUB_CATALOG_DIALOG_HEIGHT - GITHUB_CATALOG_HEADER_PX - GITHUB_CATALOG_BODY_MARGIN_Y;
-/// About pane min height so long descriptions scroll instead of growing the dialog.
+/// About pane height on the shared card. Long text stays inside this box.
 pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = REPO_CARD_ABOUT_HEIGHT;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
@@ -1119,7 +1124,7 @@ pub(crate) fn catalog_preview_port(page: &impl IsA<gtk::Widget>) -> gtk::Scrolle
     scroll
 }
 
-/// Shell locked to 872×442. Wider or taller children scroll inside this port.
+/// Shell locked to 872×450. Wider or taller children scroll inside this port.
 fn catalog_shell_port(shell: &gtk::Box) -> gtk::ScrolledWindow {
     shell.set_height_request(GITHUB_CATALOG_SHELL_HEIGHT);
     gtk::ScrolledWindow::builder()
@@ -1322,8 +1327,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(12);
     body.set_margin_end(12);
-    body.set_margin_top(12);
-    body.set_margin_bottom(12);
+    body.set_margin_top(GITHUB_CATALOG_BODY_MARGIN_TOP);
+    body.set_margin_bottom(GITHUB_CATALOG_BODY_MARGIN_BOTTOM);
     body.append(&shell_port);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
@@ -1940,8 +1945,15 @@ fn build_github_catalog_preview(
     fix_sign_in: gtk::Button,
 ) -> (gtk::Box, GithubCatalogPane) {
     debug_assert_eq!(GITHUB_CATALOG_ABOUT_MIN_HEIGHT, REPO_CARD_ABOUT_HEIGHT);
-    debug_assert_eq!(REPO_CARD_ABOUT_HEIGHT, github::GITHUB_ABOUT_FRAME_PX);
     let preview = build_center_preview_page();
+    preview
+        .about
+        .frame
+        .set_min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT);
+    preview
+        .about
+        .frame
+        .set_max_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT);
     let about_editor = preview.about;
     let about = about_editor.view.clone();
     let about_edit = about_editor.button.clone();

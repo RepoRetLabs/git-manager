@@ -10,9 +10,7 @@
 
 use adw::prelude::*;
 use gtk::glib::prelude::ObjectExt;
-use gtk::prelude::{IsA, WidgetExt};
-
-use crate::github::GITHUB_ABOUT_FRAME_PX;
+use gtk::prelude::{AdjustmentExt, IsA, WidgetExt};
 
 /// Outer width of the Center preview and of Repository Management at the default window.
 pub(crate) const REPO_CARD_PANEL_WIDTH: i32 = 300;
@@ -23,8 +21,6 @@ pub(crate) const REPO_CARD_BORDER_PX: i32 = 1;
 /// Card content at the default size. `300 − 12 − 12 − 1`.
 pub(crate) const REPO_CARD_CONTENT_WIDTH: i32 =
     REPO_CARD_PANEL_WIDTH - REPO_CARD_PADDING * 2 - REPO_CARD_BORDER_PX;
-/// About frame. Both panels use the catalog height.
-pub(crate) const REPO_CARD_ABOUT_HEIGHT: i32 = GITHUB_ABOUT_FRAME_PX;
 /// Card emblem. Smaller than the 128px account mark so the card fits the column.
 pub(crate) const REPO_CARD_LOGO_PX: i32 = 96;
 /// Fixed row heights. The same slots stay in every state.
@@ -35,6 +31,18 @@ pub(crate) const REPO_CARD_ACTION_PX: i32 = 34;
 pub(crate) const REPO_CARD_FOOTER_PX: i32 = 34;
 /// Gap between the card rows, inside About, and between the action and the footer.
 pub(crate) const REPO_CARD_ROW_GAP_PX: i32 = 8;
+/// Card height apart from the About frame: the other slots, six gaps, and the padding.
+const REPO_CARD_NON_ABOUT_PX: i32 = REPO_CARD_LOGO_PX
+    + REPO_CARD_TITLE_PX
+    + REPO_CARD_KIND_PX
+    + REPO_CARD_ABOUT_HEADER_PX
+    + REPO_CARD_ACTION_PX
+    + REPO_CARD_FOOTER_PX
+    + REPO_CARD_ROW_GAP_PX * 6
+    + REPO_CARD_PADDING * 2;
+/// About frame. It fills the shell that remains after the rest of the card.
+pub(crate) const REPO_CARD_ABOUT_HEIGHT: i32 =
+    super::library_picker::GITHUB_CATALOG_SHELL_HEIGHT - REPO_CARD_NON_ABOUT_PX;
 
 /// Logo, title, kind, About header, About frame, one action, footer.
 pub(crate) const REPO_CARD_SLOT_HEIGHTS: [i32; 7] = [
@@ -65,13 +73,12 @@ pub(crate) const REPO_CARD_HEIGHT_PX: i32 = sum_i32(&REPO_CARD_SLOT_HEIGHTS)
     + REPO_CARD_PADDING * 2;
 
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
-const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 114);
+const _: () = assert!(REPO_CARD_NON_ABOUT_PX == 302);
+const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 148);
 const _: () = assert!(REPO_CARD_PANEL_WIDTH - REPO_CARD_BORDER_PX - REPO_CARD_PADDING * 2 == 275);
 const _: () = assert!(REPO_CARD_ACTION_PX == 34);
 const _: () = assert!(REPO_CARD_LOGO_PX == 96);
-const _: () = assert!(REPO_CARD_HEIGHT_PX == 416);
-/// `GITHUB_CATALOG_SHELL_HEIGHT` is 442. The card fits in that column.
-const _: () = assert!(REPO_CARD_HEIGHT_PX <= 442);
+const _: () = assert!(REPO_CARD_HEIGHT_PX == super::library_picker::GITHUB_CATALOG_SHELL_HEIGHT);
 
 /// Which panel is placing the page. The padding is the same. Only the Center
 /// leaves the pane-rule pixel, because that border is already inside the sidebar.
@@ -119,6 +126,39 @@ pub(crate) fn place_repo_card_page(page: &impl IsA<gtk::Widget>, slot: RepoCardS
     page.set_margin_end(end);
     page.set_hexpand(true);
     page.set_halign(gtk::Align::Fill);
+}
+
+/// About stays at its content height. Long text is clipped. The bar stays hidden.
+pub(crate) fn lock_about_frame(frame: &gtk::ScrolledWindow) {
+    // `Never` makes the frame grow to the text. `Automatic` keeps the max height.
+    frame.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    frame.set_overlay_scrolling(true);
+    frame.set_propagate_natural_height(false);
+    frame.set_vexpand(false);
+    let vbar = frame.vscrollbar();
+    let hbar = frame.hscrollbar();
+    vbar.set_visible(false);
+    hbar.set_visible(false);
+    let vbar_value = vbar.clone();
+    frame.vadjustment().connect_value_changed(move |adj| {
+        vbar_value.set_visible(false);
+        let value = adj.value();
+        if value != 0.0 {
+            adj.set_value(0.0);
+        }
+    });
+    let hbar_value = hbar.clone();
+    frame.hadjustment().connect_value_changed(move |adj| {
+        hbar_value.set_visible(false);
+        let value = adj.value();
+        if value != 0.0 {
+            adj.set_value(0.0);
+        }
+    });
+    let vbar_range = vbar.clone();
+    frame.vadjustment().connect_changed(move |_adj| {
+        vbar_range.set_visible(false);
+    });
 }
 
 /// Card scroll: no horizontal bar, a vertical bar when needed, and that bar takes layout space.
