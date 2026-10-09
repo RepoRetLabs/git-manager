@@ -359,6 +359,12 @@ pub(crate) struct HistoryReload {
     /// Latest viewed path waiting for the in-flight check to finish.
     pub(crate) github_catalog_sync_pending: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) github_catalog_sync_facts: Rc<RefCell<HashMap<PathBuf, git::CatalogSyncFacts>>>,
+    /// Repository Center row status slots, keyed by worktree path.
+    pub(crate) center_row_status: Rc<RefCell<Vec<super::center_row_status::CenterRowRecord>>>,
+    /// Bumped when the Center list is rebuilt or closed, so a late pass is dropped.
+    pub(crate) center_row_status_gen: Rc<Cell<u64>>,
+    /// Poll that applies one background status pass.
+    pub(crate) center_row_status_poll: Rc<RefCell<Option<glib::SourceId>>>,
     /// Sync classify filled by the catalog check. Center paint reads this and does not open git.
     pub(crate) github_catalog_panel_cache:
         Rc<RefCell<HashMap<PathBuf, super::center_panel::CatalogPanelSnapshot>>>,

@@ -1668,6 +1668,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_footer.borrow_mut().take();
             reload.github_archive_center.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
+            reload.center_row_status.borrow_mut().clear();
+            let status_gen = reload.center_row_status_gen.get().saturating_add(1);
+            reload.center_row_status_gen.set(status_gen);
+            let status_poll = reload.center_row_status_poll.borrow_mut().take();
+            if let Some(id) = status_poll {
+                id.remove();
+            }
             reload.github_catalog_about_edit_key.borrow_mut().take();
             let gen = reload.github_catalog_update_gen.get().saturating_add(1);
             reload.github_catalog_update_gen.set(gen);
@@ -1989,6 +1996,13 @@ pub(crate) fn fill_github_catalog_rows(
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
+    reload.center_row_status.borrow_mut().clear();
+    let status_gen = reload.center_row_status_gen.get().saturating_add(1);
+    reload.center_row_status_gen.set(status_gen);
+    let status_poll = reload.center_row_status_poll.borrow_mut().take();
+    if let Some(id) = status_poll {
+        id.remove();
+    }
     clear_catalog_list(list);
     clear_catalog_list(&pane.open_list);
     clear_catalog_list(&pane.local_list);
@@ -2195,6 +2209,7 @@ pub(crate) fn fill_github_catalog_rows(
     if let Some((scroll, value)) = place {
         restore_catalog_scroll(scroll, value);
     }
+    super::center_row_status::request_pass(reload);
 }
 
 fn catalog_worktree_paths(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -2335,7 +2350,7 @@ pub(crate) fn catalog_has_unlinked_open(reload: &HistoryReload) -> bool {
     catalog_github_link(&path).is_none()
 }
 
-fn catalog_unlinked_row(reload: &HistoryReload, path: &Path) -> adw::ActionRow {
+pub(crate) fn catalog_unlinked_row(reload: &HistoryReload, path: &Path) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(recents::basename_label(path))
         .subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
@@ -2352,6 +2367,7 @@ fn catalog_unlinked_row(reload: &HistoryReload, path: &Path) -> adw::ActionRow {
     let is_open = opened
         .as_ref()
         .is_some_and(|open| catalog_same_path(open, path));
+    super::center_row_status::attach(reload, &row, Some(path));
     row.add_suffix(&super::center_open::row_open_button(reload, path, is_open));
     row
 }
@@ -2501,6 +2517,7 @@ pub(crate) fn library_github_repo_row(
         &icon,
         github::github_catalog_row_push_highlight(ahead),
     );
+    super::center_row_status::attach(reload, &row, local_path.as_deref());
     if let Some(path) = local_path.as_ref() {
         let opened = reload.opened_repo.borrow().clone();
         let is_open = opened
@@ -2564,6 +2581,7 @@ pub(crate) fn paint_github_catalog_row_cloned(
                 .as_ref()
                 .is_some_and(|open| catalog_same_path(open, path));
             action.add_suffix(&super::center_open::row_open_button(reload, path, is_open));
+            super::center_row_status::note_cloned(reload, action, path);
         }
         return;
     }
@@ -3338,6 +3356,7 @@ fn apply_github_catalog_sync_check(
                 .github_catalog_panel_cache
                 .borrow_mut()
                 .insert(path.clone(), snapshot);
+            super::center_row_status::paint_facts_for(reload, &path);
         }
         Err(err) => {
             reload

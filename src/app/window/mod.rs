@@ -7,6 +7,7 @@ mod archive_freshness;
 mod card_archive_menu;
 mod center_open;
 mod center_panel;
+mod center_row_status;
 mod changes_menu;
 mod composer;
 mod files_changes;
@@ -49,6 +50,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_panel.rs"),
     include_str!("center_panel.rs"),
     include_str!("center_open.rs"),
+    include_str!("center_row_status.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),
@@ -842,6 +844,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_sync_inflight: Rc::new(RefCell::new(None)),
         github_catalog_sync_pending: Rc::new(RefCell::new(None)),
         github_catalog_sync_facts: Rc::new(RefCell::new(HashMap::new())),
+        center_row_status: Rc::new(RefCell::new(Vec::new())),
+        center_row_status_gen: Rc::new(Cell::new(0)),
+        center_row_status_poll: Rc::new(RefCell::new(None)),
         github_catalog_panel_cache: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_primary: Rc::new(RefCell::new(crate::github::GithubCatalogPrimary::None)),
         github_catalog_refresh_pulse: Rc::new(RefCell::new(None)),
