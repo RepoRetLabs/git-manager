@@ -19,7 +19,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it.
+- Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
 - **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.
 - **Create & Push** in **Repository Center** stays there and opens the publish dialog. It does not open the repository first.
 - The repository kind is centered on the card, with the archive icon right after it.

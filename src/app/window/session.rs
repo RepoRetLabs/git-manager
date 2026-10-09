@@ -365,6 +365,8 @@ pub(crate) struct HistoryReload {
     pub(crate) center_row_status_gen: Rc<Cell<u64>>,
     /// Poll that applies one background status pass.
     pub(crate) center_row_status_poll: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Pending Center row focus. Removed when the Center closes.
+    pub(crate) github_catalog_focus_idle: Rc<RefCell<Option<glib::SourceId>>>,
     /// Sync classify filled by the catalog check. Center paint reads this and does not open git.
     pub(crate) github_catalog_panel_cache:
         Rc<RefCell<HashMap<PathBuf, super::center_panel::CatalogPanelSnapshot>>>,

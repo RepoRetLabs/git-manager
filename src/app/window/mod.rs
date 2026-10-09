@@ -862,6 +862,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         center_row_status: Rc::new(RefCell::new(Vec::new())),
         center_row_status_gen: Rc::new(Cell::new(0)),
         center_row_status_poll: Rc::new(RefCell::new(None)),
+        github_catalog_focus_idle: Rc::new(RefCell::new(None)),
         github_catalog_panel_cache: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_primary: Rc::new(RefCell::new(crate::github::GithubCatalogPrimary::None)),
         github_catalog_refresh_pulse: Rc::new(RefCell::new(None)),

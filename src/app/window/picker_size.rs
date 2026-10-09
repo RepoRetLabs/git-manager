@@ -2981,6 +2981,26 @@ fn pump_layout(ms: u64) {
     }
 }
 
+/// Block until `ready`, or until about two seconds pass.
+///
+/// A fixed sleep can return before the sidebar allocates when earlier GTK
+/// tests left the main context busy. The wake keeps `iteration(true)` moving.
+fn pump_until(mut ready: impl FnMut() -> bool) {
+    let ctx = gtk::glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
+    let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
+        gtk::glib::ControlFlow::Continue
+    });
+    while std::time::Instant::now() < end {
+        if ready() {
+            wake.remove();
+            return;
+        }
+        let _ = ctx.iteration(true);
+    }
+    wake.remove();
+}
+
 fn find_css(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
     if widget.has_css_class(class) {
         return Some(widget.clone());
@@ -3445,6 +3465,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     )
     .expect("narrow about");
     let narrow_window = present_management(&narrow.account_scroll, 1000);
+    pump_until(|| narrow_about.width() > 0);
     let narrow_width = narrow_about.width();
     assert_eq!(
         narrow_width,

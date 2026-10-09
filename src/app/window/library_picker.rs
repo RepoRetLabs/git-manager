@@ -1732,6 +1732,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .borrow_mut()
                 .take();
             finish_github_catalog_refresh_progress(&reload);
+            cancel_catalog_focus_idle(&reload);
             restore_catalog_window_default(&reload, &parked_default);
             sync_repo_chrome(&reload);
         }
@@ -1740,28 +1741,24 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     if !reuse_host {
         dialog.present(Some(&reload.overlay));
     }
-    glib::idle_add_local_once(clone!(
-        #[strong]
-        list,
-        #[strong]
-        local_list,
-        #[strong]
-        open_list,
-        move || {
-            if let Some(row) = open_list.selected_row() {
-                grab_row_when_mapped(row);
-                return;
-            }
-            if let Some(row) = local_list.selected_row() {
-                grab_row_when_mapped(row);
-                return;
-            }
-            catalog_focus_selected_row(&list);
-            if list.selected_row().is_none() {
-                list.grab_focus();
-            }
+    let focus_reload = reload.clone();
+    schedule_catalog_focus_idle(reload, move || {
+        if !catalog_dialog_is_open(&focus_reload) {
+            return;
         }
-    ));
+        if let Some(row) = open_list.selected_row() {
+            grab_row_when_mapped(&focus_reload, row);
+            return;
+        }
+        if let Some(row) = local_list.selected_row() {
+            grab_row_when_mapped(&focus_reload, row);
+            return;
+        }
+        catalog_focus_selected_row(&list);
+        if list.selected_row().is_none() {
+            list.grab_focus();
+        }
+    });
 }
 
 pub(crate) fn begin_github_catalog_refresh_progress(reload: &HistoryReload) {
@@ -2249,13 +2246,17 @@ pub(crate) fn fill_github_catalog_rows(
         let open_list = pane.open_list.clone();
         let local_list = pane.local_list.clone();
         let list = list.clone();
-        glib::idle_add_local_once(move || {
+        let focus_reload = reload.clone();
+        schedule_catalog_focus_idle(reload, move || {
+            if !catalog_dialog_is_open(&focus_reload) {
+                return;
+            }
             if let Some(row) = open_list
                 .selected_row()
                 .or_else(|| list.selected_row())
                 .or_else(|| local_list.selected_row())
             {
-                grab_row_when_mapped(row);
+                grab_row_when_mapped(&focus_reload, row);
             }
         });
     }
@@ -2265,20 +2266,64 @@ pub(crate) fn fill_github_catalog_rows(
     super::center_row_status::request_pass(reload);
 }
 
+/// Queue one Center focus grab. A later queue, or close, drops the previous one.
+fn schedule_catalog_focus_idle(reload: &HistoryReload, grab: impl FnOnce() + 'static) {
+    let owner = reload.clone();
+    let id = glib::idle_add_local_once(move || {
+        // Clear the slot before the grab. `SourceId` has no `Drop` remove,
+        // and removing a source that is already running is an error.
+        let _parked = owner.github_catalog_focus_idle.borrow_mut().take();
+        grab();
+    });
+    let previous = reload.github_catalog_focus_idle.borrow_mut().replace(id);
+    if let Some(previous) = previous {
+        previous.remove();
+    }
+}
+
+/// Drop a focus grab that has not run yet. Close owns this, so a later test
+/// does not grab a row on the shared main context.
+fn cancel_catalog_focus_idle(reload: &HistoryReload) {
+    let pending = reload.github_catalog_focus_idle.borrow_mut().take();
+    if let Some(pending) = pending {
+        pending.remove();
+    }
+}
+
+fn catalog_dialog_is_open(reload: &HistoryReload) -> bool {
+    let dialog = reload.github_catalog_dialog.borrow();
+    dialog.is_some()
+}
+
 /// Focus `row` now, or when the Center sheet finishes mapping it.
-fn grab_row_when_mapped(row: gtk::ListBoxRow) {
+///
+/// The map handler grabs only while this Center is still open, then disconnects.
+fn grab_row_when_mapped(reload: &HistoryReload, row: gtk::ListBoxRow) {
+    let gen = reload.github_catalog_update_gen.get();
+    let reload = reload.clone();
     if row.is_mapped() {
-        row.grab_focus();
+        if catalog_focus_still_open(&reload, gen) {
+            row.grab_focus();
+        }
         return;
     }
     let handler = Rc::new(Cell::new(None));
     let slot = Rc::clone(&handler);
     handler.set(Some(row.connect_map(move |row| {
-        row.grab_focus();
-        if let Some(id) = slot.take() {
+        if catalog_focus_still_open(&reload, gen) {
+            row.grab_focus();
+        }
+        let id = slot.take();
+        if let Some(id) = id {
             row.disconnect(id);
         }
     })));
+}
+
+fn catalog_focus_still_open(reload: &HistoryReload, gen: u64) -> bool {
+    let generation = reload.github_catalog_update_gen.get();
+    let open = catalog_dialog_is_open(reload);
+    generation == gen && open
 }
 
 fn catalog_window(reload: &HistoryReload) -> Option<gtk::Window> {
