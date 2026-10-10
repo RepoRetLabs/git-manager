@@ -8,9 +8,10 @@
 //! FONTCONFIG_FILE=$PWD/tests/fonts/card.conf GM_VISUAL=1 xvfb-run -a cargo test -- --ignored card_shots
 //! ```
 //!
-//! Windows and macOS run the same ignored test by hand. Those shots are
-//! unpinned. [`compare_manifests`] allows a 2px shift. Images are for review.
-//! They are not exact goldens.
+//! The Linux baseline is xvfb plus `tests/fonts/card.conf` only. The manifest
+//! records that display. A different display skips the number compare.
+//! [`compare_manifests`] allows a 2px shift. Images are for review. They are
+//! not exact goldens.
 #![cfg(test)]
 
 use std::collections::BTreeMap;
@@ -558,6 +559,36 @@ fn bounds_json(bounds: &Bounds) -> serde_json::Value {
     })
 }
 
+fn shot_env() -> serde_json::Value {
+    let display = gtk::gdk::Display::default();
+    let backend = display.as_ref().map(|display| match display.backend() {
+        gtk::gdk::Backend::Wayland => "wayland",
+        gtk::gdk::Backend::X11 => "x11",
+        gtk::gdk::Backend::Win32 => "win32",
+        gtk::gdk::Backend::MacOS => "macos",
+        gtk::gdk::Backend::Broadway => "broadway",
+    });
+    let name = display.as_ref().map(|display| display.name().to_string());
+    let scale = display.as_ref().and_then(|display| {
+        let monitors = display.monitors();
+        let first = monitors.item(0)?;
+        let monitor = first.downcast::<gtk::gdk::Monitor>().ok()?;
+        Some(monitor.scale_factor())
+    });
+    serde_json::json!({
+        "display_backend": backend,
+        "display_name": name,
+        "scale_factor": scale,
+        "gtk_version": format!(
+            "{}.{}.{}",
+            gtk::major_version(),
+            gtk::minor_version(),
+            gtk::micro_version()
+        ),
+        "fontconfig_file": std::env::var("FONTCONFIG_FILE").unwrap_or_default(),
+    })
+}
+
 fn write_manifest(dir: &Path, shots: &[Shot]) {
     let mut rows = Vec::new();
     for shot in shots {
@@ -580,6 +611,7 @@ fn write_manifest(dir: &Path, shots: &[Shot]) {
     }
     let body = serde_json::to_vec_pretty(&serde_json::json!({
         "tolerance_px": TOLERANCE_PX,
+        "env": shot_env(),
         "shots": rows,
     }))
     .expect("manifest json");
@@ -615,7 +647,12 @@ fn compare_box(
 }
 
 /// Compare manifest numbers to the previous run. Images are not compared.
+/// A different `env` (display, scale, GTK, or fontconfig) skips the compare.
 fn compare_manifests(previous: &serde_json::Value, current: &serde_json::Value) {
+    if previous.get("env") != current.get("env") {
+        eprintln!("card_shots: env differs from previous.json; skipping the number compare");
+        return;
+    }
     let before = previous
         .get("shots")
         .and_then(serde_json::Value::as_array)
@@ -692,6 +729,41 @@ fn manifest_numbers_allow_two_pixels() {
         compare_manifests(&previous, &current);
     }));
     assert!(failed.is_err(), "3px is outside the tolerance");
+}
+
+#[test]
+fn mismatched_env_skips_compare() {
+    let previous = serde_json::json!({
+        "env": {
+            "display_backend": "x11",
+            "display_name": ":99",
+            "scale_factor": 1,
+            "gtk_version": "4.18.6",
+            "fontconfig_file": "tests/fonts/card.conf"
+        },
+        "shots": [{
+            "state": "center-remote-open-light",
+            "image": {"width": 300, "height": 460},
+            "bounds": null
+        }]
+    });
+    let current = serde_json::json!({
+        "env": {
+            "display_backend": "wayland",
+            "display_name": "wayland-0",
+            "scale_factor": 2,
+            "gtk_version": "4.20.0",
+            "fontconfig_file": ""
+        },
+        "shots": [{
+            "state": "other",
+            "image": {"width": 9, "height": 9},
+            "bounds": {
+                "logo": {"x": 40, "y": 40, "width": 10, "height": 10}
+            }
+        }]
+    });
+    compare_manifests(&previous, &current);
 }
 
 #[gtk::test]

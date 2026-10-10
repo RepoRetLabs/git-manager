@@ -2923,14 +2923,9 @@ fn t90_file_toolbar_buttons_share_hover() {
     assert!(quiet.contains("color: alpha(@theme_fg_color, 0.72)"));
     let media_rest = css_rule(CSS, ".media-chrome-bar button.flat {");
     assert!(media_rest.contains("background-color: alpha(@window_fg_color, 0.08)"));
-    assert!(media_rest.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.60)"));
+    assert!(media_rest.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.50)"));
     assert!(!media_rest.contains("outline"));
-    let media_dark = css_rule(
-        CSS,
-        "@media (prefers-color-scheme: dark) {\n  .media-chrome-bar button.flat {",
-    );
-    assert!(media_dark.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.40)"));
-    assert!(!media_dark.contains("outline"));
+    assert!(!CSS.contains("@media"));
     let media_off = css_rule(CSS, ".media-chrome-bar button.flat:disabled,");
     assert!(media_off.contains(":disabled:hover"));
     assert!(media_off.contains("background-color: transparent"));
@@ -2940,6 +2935,22 @@ fn t90_file_toolbar_buttons_share_hover() {
     assert!(mode_off.contains(":disabled:not(:checked):hover"));
     assert!(mode_off.contains("background-color: transparent"));
     assert!(!CSS.contains(":has("));
+}
+
+#[gtk::test]
+fn theme_css_has_no_parsing_error() {
+    let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let sink = std::rc::Rc::clone(&errors);
+    let provider = gtk::CssProvider::new();
+    provider.connect_parsing_error(move |_provider, section, error| {
+        let line = section.start_location().lines() + 1;
+        let message = error.to_string();
+        let mut found = sink.borrow_mut();
+        found.push(format!("{line}: {message}"));
+    });
+    provider.load_from_string(crate::theme::THEME_CSS);
+    let found = errors.borrow().clone();
+    assert!(found.is_empty(), "THEME_CSS parsing-error: {found:?}");
 }
 
 fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {

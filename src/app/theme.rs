@@ -8,7 +8,7 @@ use gtk::glib;
 
 use crate::settings::{self, KEY_STYLE_VARIANT};
 
-const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
+pub(crate) const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
 
 /// Icon directories implied by an executable path.
 /// Linux prefix, a `share/icons` folder beside the executable, and a macOS bundle.
