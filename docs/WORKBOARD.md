@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.411.0"
+version: "1.412.0"
 status: current
 audience:
   - ai-agents
@@ -112,9 +112,11 @@ None.
 | P37b | PDF text turns sharp after zoom settles | `done` | `7f2e585` | After you stop zooming or pinching, text redraws sharp and the page stays put |
 | P37b-fix | PDF pages you scroll to after zooming sharpen too | `done` | `557dec8` | A page scrolled into view after a zoom turns sharp |
 | P37b-fix2 | Scroll test waits out the zoom's sharp pass | `done` | `85c32bd` | Page 4 stays coarse until the scroll sharpens it |
+| P37c | Zoom steps and a touch double-tap | `done` | `2e3e3d7` | Zoom in and out use fixed steps from 25% to 800%. Double-tap zooms in a step and returns to fit at 800% |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37c.** Zoom in and out use fixed steps from 25% to 800%. A touchscreen double-tap zooms in a step and returns to fit at 800%. Status `done`. Commit `2e3e3d7`.
 - 2026-10-10 **P37b-fix2.** The scroll test waits until the zoom's sharp pass finishes. Page 4 stays coarse until that scroll. Status `done`. Commit `85c32bd`.
 - 2026-10-10 **P37b-fix.** PDF pages you scroll to after zooming sharpen too. Status `done`. Commit `557dec8`.
 - 2026-10-10 **P37b.** PDF text turns sharp a moment after you stop zooming. The page stays put. Status `done`. Commit `7f2e585`.
@@ -128,8 +130,6 @@ None.
 - 2026-10-10 **P34c.** Archive card shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center. Status `done`. Commit `9589f7c`.
 - 2026-10-10 **P33c.** Card shots still compare when only the display number or the checkout path differs. The archive shot includes the colour app logo, and Delete Archive says the zip moves to the trash. Status `done`. Commit `de5e8cd`.
 - 2026-10-10 **P34b.** Restore shows progress and then becomes Open. Restoring no longer opens the repository on its own. Status `done`. Commit `20e4980`.
-- 2026-10-10 **P34a.** Archived Repositories uses the Repository Center card, with the colour app logo. Export and Delete sit under the more menu. Status `done`. Commit `ac1cb46`.
-- 2026-10-10 **P33b.** Viewer buttons use one inset border. Card shots skip the number compare when the display differs. Status `done`. Commit `e0190fd`.
 
 ## Deferred
 
