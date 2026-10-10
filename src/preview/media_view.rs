@@ -462,6 +462,22 @@ impl MediaView {
             move |g, _| view.end_pinch(pinch_focus(g))
         ));
         self.pages_box.add_controller(pdf_pinch);
+        // Stacked pages have no drag. A double-click uses the same fit-width
+        // path as the single-page canvas. It does not claim, so scroll
+        // panning and pinch stay free.
+        let pages_click = gtk::GestureClick::new();
+        pages_click.set_button(gdk::BUTTON_PRIMARY);
+        pages_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        pages_click.connect_pressed(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, n_press, _, _| {
+                if n_press == 2 {
+                    view.on_canvas_double_click();
+                }
+            }
+        ));
+        self.pages_box.add_controller(pages_click);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(clone!(
             #[strong(rename_to = view)]
@@ -1953,6 +1969,37 @@ mod tests {
         click.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
     }
 
+    fn pages_gestures(view: &MediaView) -> (gtk::GestureClick, gtk::GestureZoom) {
+        let model = view.pages_box.observe_controllers();
+        let mut click = None;
+        let mut pinch = None;
+        for i in 0..model.n_items() {
+            let Some(item) = model.item(i) else {
+                continue;
+            };
+            if let Ok(gesture) = item.clone().downcast::<gtk::GestureClick>() {
+                click = Some(gesture);
+            } else if let Ok(gesture) = item.downcast::<gtk::GestureZoom>() {
+                pinch = Some(gesture);
+            }
+        }
+        (
+            click.expect("pages double-click"),
+            pinch.expect("pages pinch"),
+        )
+    }
+
+    fn double_click_pages(view: &MediaView) {
+        let (click, pinch) = pages_gestures(view);
+        assert_eq!(click.button(), gdk::BUTTON_PRIMARY);
+        assert_eq!(click.propagation_phase(), gtk::PropagationPhase::Capture);
+        assert!(
+            !click.is_grouped_with(&pinch),
+            "pages double-click stays off the pinch"
+        );
+        click.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
+    }
+
     fn press_viewer_key(view: &MediaView, key: gdk::Key, mods: gdk::ModifierType) -> bool {
         use gtk::glib::translate::IntoGlib;
 
@@ -2270,6 +2317,77 @@ mod tests {
         double_click_canvas(&view);
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
         assert!((view.zoom.get() - again).abs() < 0.02);
+    }
+
+    #[gtk::test]
+    fn pdf_stack_double_click_fits_the_page_width() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
+        pump_ms(120);
+        assert!(view.is_pdf_stack(), "two-page pdf uses the stack");
+        assert!(view.scroll.width() > 200, "scroll {}", view.scroll.width());
+        assert!(view.scroll.is_kinetic_scrolling());
+        assert_eq!(zoom_state(&view), "fit-width");
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        let narrow = view.zoom_label.label().to_string();
+        assert_ne!(narrow, "100%");
+        let (tw, th) = view.first_tex_size().expect("page");
+        let (vw, _) = view.viewport();
+        let fitted = stack_fit_scale(tw, vw);
+        assert!((view.displayed_scale() - fitted).abs() < 0.03);
+        assert!(
+            fitted + 0.05 < vw / tw,
+            "fit width {fitted} stays below a full page width"
+        );
+
+        let (click, pinch) = pages_gestures(&view);
+        assert_eq!(pinch.propagation_phase(), gtk::PropagationPhase::Capture);
+        click.emit_by_name::<()>("pressed", &[&1i32, &1.0f64, &1.0f64]);
+        assert_eq!(view.zoom_label.label().as_str(), narrow);
+        assert_eq!(zoom_state(&view), "fit-width");
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+
+        double_click_pages(&view);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert_eq!(zoom_state(&view), "1");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        let (vw, _) = view.viewport();
+        let shown = tw * view.zoom.get() / vw;
+        assert!(
+            (shown - 1.0).abs() < 0.02,
+            "page width {shown} of the view (zoom {} view {vw} page {tw})",
+            view.zoom.get()
+        );
+        let (expect_w, expect_h) = zoom_request(tw, th, view.zoom.get());
+        let pictures = view.pictures.borrow();
+        let picture = pictures.first().expect("page picture");
+        assert_eq!(picture.size_request(), (expect_w, expect_h));
+        assert!(expect_w as f64 + 1.0 > vw * 0.98);
+        drop(pictures);
+        assert!(view.scroll.is_kinetic_scrolling());
+        assert!(accessible_matches(&view.zoom_label, "Zoom 100%"));
+
+        let again = view.zoom.get();
+        double_click_pages(&view);
+        assert_eq!(zoom_state(&view), "1");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!((view.zoom.get() - again).abs() < 0.02);
+
+        let seq: Option<&gdk::EventSequence> = None;
+        pinch.emit_by_name::<()>("begin", &[&seq]);
+        assert!(!view.scroll.is_kinetic_scrolling());
+        pinch.emit_by_name::<()>("scale-changed", &[&1.35f64]);
+        assert!(
+            view.zoom.get() > again + 0.05,
+            "pinch zoom {} from {again}",
+            view.zoom.get()
+        );
+        assert_ne!(view.zoom_label.label().as_str(), "100%");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        pinch.emit_by_name::<()>("end", &[&seq]);
+        assert!(view.scroll.is_kinetic_scrolling());
     }
 
     #[gtk::test]
