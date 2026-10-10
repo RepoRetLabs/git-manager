@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.401.0"
+version: "1.402.0"
 status: current
 audience:
   - ai-agents
@@ -101,9 +101,11 @@ None.
 | P34a | Shared card on Archived Repositories | `done` | `ac1cb46` | Colour app logo. Export and Delete sit under the more menu |
 | P34b | Restore shows progress, then Open | `done` | `20e4980` | Restoring does not open the repository on its own |
 | P33c | Card shots compare across display numbers | `done` | `de5e8cd` | Xvfb is yes or no. The font path is relative to this checkout |
+| P34c | Archive card shots wait for layout; Escape closes the menu first | `done` | `9589f7c` | Restoring shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P34c.** Archive card shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center. Status `done`. Commit `9589f7c`.
 - 2026-10-10 **P33c.** Card shots still compare when only the display number or the checkout path differs. The archive shot includes the colour app logo, and Delete Archive says the zip moves to the trash. Status `done`. Commit `de5e8cd`.
 - 2026-10-10 **P34b.** Restore shows progress and then becomes Open. Restoring no longer opens the repository on its own. Status `done`. Commit `20e4980`.
 - 2026-10-10 **P34a.** Archived Repositories uses the Repository Center card, with the colour app logo. Export and Delete sit under the more menu. Status `done`. Commit `ac1cb46`.
@@ -118,7 +120,6 @@ None.
 - 2026-10-09 **P30.** Ignored card shots write review PNGs and a manifest. The Center key test clears notices before the key. Status `done`. Commit `c775599`.
 - 2026-10-09 **P29.** Post certify reads the release binary and fails when a test-only name is present. Status `done`. Commit `a0f7290`.
 - 2026-10-09 **P28.** Card text rows stay at their slot height when the font is larger. Status `done`. Commit `b3b9f67`.
-- 2026-10-09 **P26d.** Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button. Status `done`. Commit `92cb572`.
 
 ## Deferred
 
