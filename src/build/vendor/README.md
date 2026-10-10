@@ -1,7 +1,7 @@
 ---
 title: "Vendored hayro"
-description: Hayro 0.7.1 under src/build/vendor, patched with render_region so a PDF tile can stay inside the 8192 edge cap. Records the re-vendor steps, the licences, the three upstream URL credits that stay, and the rule that cargo audit does not cover this copy.
-version: "1.0.0"
+description: Hayro 0.7.1 under src/build/vendor, patched with render_region so a PDF tile can stay inside the 8192 edge cap. Records the re-vendor steps, the licences, the upstream URL credits that stay, including hayro/Cargo.lock index URLs, and the rule that cargo audit does not cover this copy. A re-vendor reads hayro's advisories and changelog by hand, and nothing changes until Shaine approves when a security concern turns up.
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -44,20 +44,22 @@ Hayro is Apache-2.0 OR MIT. Copyright is The Hayro Authors. Both licence texts s
 
 ## Upstream URL credits
 
-Three upstream URLs stay as published. Do not delete them when cleaning this copy.
+These upstream URLs stay as published. Do not delete them when cleaning this copy.
 
 | Where | Why it stays |
 |-------|----------------|
 | `hayro/Cargo.toml` `repository` line | Credit for the upstream project |
 | `hayro/src/lib.rs` line 25 | Doc link to the upstream example |
 | `hayro/src/lib.rs` line 30 | Doc link for the `embed-fonts` feature |
+| `hayro/Cargo.lock` | Upstream lock data (index URLs) |
 
 ## Security
 
-`cargo audit` does not cover this copy. On every update, check hayro advisories by hand. Nothing changes over a possible security concern without Shaine's approval.
+`cargo audit` does not cover this copy. On every re-vendor, read hayro's advisories and its changelog by hand. If a possible security concern turns up, nothing changes until Shaine approves.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | A re-vendor reads hayro's advisories and changelog, and the lock file stays as an upstream URL credit (2026-10-10) |
 | 1.0.0 | Vendored hayro 0.7.1 and the `render_region` patch (2026-10-10) |

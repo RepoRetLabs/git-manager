@@ -167,7 +167,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 | Version | Notes |
 |---------|--------|
 | 0.1.490 | A touchscreen double-tap returns to fit at the largest step (2026-10-10) |
-| 0.1.489 | Zoom in and out move through fixed steps from 25% to 800%. On a touchscreen, double-tap zooms in one step and returns to fit at the largest step (2026-10-10) |
+| 0.1.489 | Zoom in and out move through fixed steps from 25% to 800%. On a touchscreen, double-tap zooms in one step and returns to fit at 800% (2026-10-10) |
 | 0.1.488 | A PDF page you scroll to after zooming turns sharp too (2026-10-10) |
 | 0.1.487 | PDF text turns sharp a moment after you stop zooming (2026-10-10) |
 | 0.1.486 | Double-click a PDF chooses Fit Width, the same size as that menu item (2026-10-10) |

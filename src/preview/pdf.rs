@@ -183,6 +183,14 @@ mod tests {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/build/vendor");
         let orig = std::fs::read_to_string(root.join("lib.rs.orig")).expect("orig");
         let vendored = std::fs::read_to_string(root.join("hayro/src/lib.rs")).expect("vendored");
+        match std::process::Command::new("git").arg("--version").status() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                eprintln!("vendored_hayro_patch_rebuilds_lib_rs: git is not on PATH; skipping");
+                return;
+            }
+            Err(err) => panic!("git --version: {err}"),
+            Ok(status) => assert!(status.success(), "git --version failed"),
+        }
         let tmp = tempfile::tempdir().expect("tmp");
         std::process::Command::new("git")
             .args(["init", "-q"])
