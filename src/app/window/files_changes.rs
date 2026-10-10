@@ -1184,7 +1184,7 @@ impl Drop for RefreshTiming {
 }
 
 pub(crate) fn refresh_changes(reload: &HistoryReload) {
-    rebuild_ignore_set(reload);
+    sync_ignore_index(reload);
     let opened = reload.opened_repo.borrow().clone();
     let _timing = RefreshTiming::start(opened.clone());
     let Some(path) = opened else {

@@ -108,6 +108,27 @@ pub(crate) fn rebuild_ignore_set(reload: &HistoryReload) {
     *reload.ignore_set.borrow_mut() = next;
 }
 
+/// Reload tracked paths on the snapshot already in use.
+///
+/// A missing snapshot is built from the repository. Index rules stay cached
+/// until a gitignore, exclude, or config watch drops them.
+pub(crate) fn sync_ignore_index(reload: &HistoryReload) {
+    let path = reload.opened_repo.borrow().clone();
+    let set = {
+        let guard = reload.ignore_set.borrow();
+        guard.clone()
+    };
+    if let Some(path) = path.as_ref() {
+        if let Some(set) = set {
+            if let Ok(repo) = git::open_repository(path) {
+                set.note_source(&repo, crate::worktree::ignore::IgnoreSource::Index);
+                return;
+            }
+        }
+    }
+    rebuild_ignore_set(reload);
+}
+
 pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     let Some(view) = reload.repo_views.borrow().get(repo).cloned() else {
         return;
@@ -3468,6 +3489,18 @@ mod open_in_files_tests {
             files_disk_delay(Path::new("docs/info/other")),
             Duration::from_millis(300)
         );
+        assert_eq!(
+            files_disk_delay(Path::new(".git/config")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new(".git/index")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("config")),
+            Duration::from_millis(300)
+        );
         let watch = include_str!("repo_watch.rs");
         assert!(watch.contains("commondir()"));
         assert!(watch.contains("IGNORE_RULE_REFRESH_MS: u64 = 100"));
@@ -3633,6 +3666,83 @@ mod open_in_files_tests {
         });
         assert_eq!(files_disk_refresh_count(), 1);
 
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join(".gitignore"), "# none\n");
+        pump_until("noise.txt is shown before the global file", || {
+            listed_dim(&reload, "noise.txt") == Some(false)
+        });
+        let excludes = main.with_extension("excludes");
+        reset_files_disk_refresh_count();
+        atomic_write(&excludes, "noise.txt\n");
+        pump_until("the global excludes file dims noise.txt", || {
+            listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
+        reset_files_disk_refresh_count();
+        atomic_write(&excludes, "# none\n");
+        pump_until("the global excludes file shows noise.txt", || {
+            listed_dim(&reload, "noise.txt") == Some(false)
+        });
+
+        std::fs::write(work.join("Case.txt"), "case\n").expect("case file");
+        pump_until("Case.txt is listed", || {
+            listed_dim(&reload, "Case.txt").is_some()
+        });
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join(".gitignore"), "case.txt\n");
+        pump_until("Case.txt stays shown while ignorecase is off", || {
+            listed_dim(&reload, "Case.txt") == Some(false) && files_disk_refresh_count() >= 1
+        });
+        reset_files_disk_refresh_count();
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            repo.config()
+                .expect("config")
+                .set_bool("core.ignorecase", true)
+                .expect("ignorecase");
+        }
+        pump_until("git config dims Case.txt", || {
+            listed_dim(&reload, "Case.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            repo.config()
+                .expect("config")
+                .set_bool("core.ignorecase", false)
+                .expect("ignorecase");
+        }
+        pump_until("git config shows Case.txt again", || {
+            listed_dim(&reload, "Case.txt") == Some(false)
+        });
+
+        std::fs::create_dir(work.join("logs")).expect("logs");
+        std::fs::write(work.join("logs").join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join("logs").join("out.txt"), "out\n").expect("out");
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join(".gitignore"), "logs/\n");
+        pump_until("logs is dimmed", || {
+            listed_dim(&reload, "logs") == Some(true)
+        });
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("logs"));
+        refresh_tree(&reload);
+        assert!(row_dimmed(&reload, "logs/keep.txt"));
+        assert!(row_dimmed(&reload, "logs/out.txt"));
+        reset_files_disk_refresh_count();
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            let mut index = repo.index().expect("index");
+            index.add_path(Path::new("logs/keep.txt")).expect("stage");
+            index.write().expect("index write");
+        }
+        pump_until("staging undims logs", || {
+            listed_dim(&reload, "logs") == Some(false)
+                && listed_dim(&reload, "logs/keep.txt") == Some(false)
+                && listed_dim(&reload, "logs/out.txt") == Some(true)
+        });
+
         let linked = tmp.path().join("linked");
         {
             let repo = git::open_repository(&work).expect("reopen");
@@ -3784,5 +3894,43 @@ mod open_in_files_tests {
         assert!(!row_dimmed(&reload, "other.log"));
         assert!(!row_dimmed(&reload, ".git-mgr/data/icon.svg"));
         assert!(reload.changes.last.borrow().is_none());
+    }
+
+    #[gtk::test]
+    fn deleting_repo_icon_restores_the_colour_logo() {
+        use crate::identity::APP_ICON;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let icon = work.join(".git-mgr").join("data").join("icon.svg");
+        std::fs::create_dir_all(icon.parent().expect("data")).expect("data");
+        std::fs::write(
+            &icon,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#,
+        )
+        .expect("icon");
+        std::fs::write(work.join(".git-mgr").join("data").join("other.txt"), "x\n").expect("other");
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_cloned_repo_icon(&reload, &work);
+        assert!(
+            reload.github_home.account_logo.paintable().is_some(),
+            "a valid icon.svg paints onto the logo"
+        );
+        workdir::delete_path(&work, Path::new(".git-mgr/data/icon.svg")).expect("delete icon");
+        pump_until("the colour app logo returns", || {
+            reload.github_home.account_logo.paintable().is_none()
+                && reload.github_home.account_logo.icon_name().as_deref() == Some(APP_ICON)
+        });
+        assert!(!APP_ICON.ends_with("-symbolic"));
+        assert!(!icon.exists());
+        assert!(work.join(".git-mgr").join("data").is_dir());
     }
 }

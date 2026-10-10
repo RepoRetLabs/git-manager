@@ -381,6 +381,36 @@ fn t7_create_refuses_git_dotdot_empty_and_overwrite() {
     delete_path(tmp.path(), &note).expect("delete note");
     assert!(!tmp.path().join(".git-mgr/data/note.txt").exists());
     assert!(tmp.path().join(".git-mgr/data").is_dir());
+    fs::write(tmp.path().join(".git-mgr/data/icon.svg"), "<svg/>").expect("icon");
+    fs::write(tmp.path().join(".git-mgr/data/other.txt"), "x\n").expect("other");
+    let marked = rename_path(tmp.path(), Path::new(".git-mgr/data/icon.svg"), "mark.svg")
+        .expect("rename icon");
+    assert_eq!(marked, PathBuf::from(".git-mgr/data/mark.svg"));
+    let moved = rename_path(tmp.path(), Path::new(".git-mgr/data/other.txt"), "else.txt")
+        .expect("rename other");
+    assert_eq!(moved, PathBuf::from(".git-mgr/data/else.txt"));
+    delete_path(tmp.path(), &marked).expect("delete icon");
+    delete_path(tmp.path(), &moved).expect("delete other");
+    assert!(!tmp.path().join(".git-mgr/data/mark.svg").exists());
+    assert!(!tmp.path().join(".git-mgr/data/else.txt").exists());
+    assert!(tmp.path().join(".git-mgr").is_dir());
+    assert!(tmp.path().join(".git-mgr/data").is_dir());
+    assert!(matches!(
+        delete_path(tmp.path(), Path::new(".git-mgr")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        delete_path(tmp.path(), Path::new(".git-mgr/data")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        rename_path(tmp.path(), Path::new(".git-mgr"), "hidden"),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        rename_path(tmp.path(), Path::new(".git-mgr/data"), "cache"),
+        Err(WorkdirError::AppDir)
+    ));
 }
 
 #[test]

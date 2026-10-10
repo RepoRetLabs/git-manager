@@ -20,7 +20,7 @@
 //! tracked paths and this matcher for rules. libgit2 is not asked which
 //! paths are ignored.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
@@ -90,9 +90,9 @@ impl Pat {
 pub(crate) struct IgnoreRules {
     usable: bool,
     workdir: PathBuf,
-    ignore_case: bool,
-    global: Vec<Pat>,
-    info: Vec<Pat>,
+    ignore_case: Cell<bool>,
+    global: RefCell<Vec<Pat>>,
+    info: RefCell<Vec<Pat>>,
     cache: RefCell<HashMap<String, Vec<Pat>>>,
 }
 
@@ -116,9 +116,9 @@ impl IgnoreRules {
         Self {
             usable: true,
             workdir,
-            ignore_case,
-            global,
-            info,
+            ignore_case: Cell::new(ignore_case),
+            global: RefCell::new(global),
+            info: RefCell::new(info),
             cache: RefCell::new(HashMap::new()),
         }
     }
@@ -127,9 +127,9 @@ impl IgnoreRules {
         Self {
             usable: false,
             workdir: PathBuf::new(),
-            ignore_case: false,
-            global: Vec::new(),
-            info: Vec::new(),
+            ignore_case: Cell::new(false),
+            global: RefCell::new(Vec::new()),
+            info: RefCell::new(Vec::new()),
             cache: RefCell::new(HashMap::new()),
         }
     }
@@ -168,18 +168,45 @@ impl IgnoreRules {
         for dir in &dirs {
             self.ensure(dir);
         }
+        let ignore_case = self.ignore_case.get();
         let cache = self.cache.borrow();
         for dir in &dirs {
             if let Some(pats) = cache.get(dir) {
-                if let Some(ignored) = last_hit(pats, path, is_dir, self.ignore_case) {
+                if let Some(ignored) = last_hit(pats, path, is_dir, ignore_case) {
                     return ignored;
                 }
             }
         }
-        if let Some(ignored) = last_hit(&self.info, path, is_dir, self.ignore_case) {
+        drop(cache);
+        let info = self.info.borrow();
+        if let Some(ignored) = last_hit(&info, path, is_dir, ignore_case) {
             return ignored;
         }
-        last_hit(&self.global, path, is_dir, self.ignore_case).unwrap_or(false)
+        drop(info);
+        let global = self.global.borrow();
+        last_hit(&global, path, is_dir, ignore_case).unwrap_or(false)
+    }
+
+    /// Drop every shared rule and every directory cache.
+    fn drop_all_rules(&self) {
+        self.global.borrow_mut().clear();
+        self.info.borrow_mut().clear();
+        self.cache.borrow_mut().clear();
+    }
+
+    /// Read `core.ignorecase`, the global excludes file, and `info/exclude` again.
+    fn reload_shared(&self, repo: &git2::Repository) {
+        let ignore_case = repo
+            .config()
+            .and_then(|config| config.get_bool("core.ignorecase"))
+            .unwrap_or(false);
+        self.ignore_case.set(ignore_case);
+        let global = global_excludes_path(repo)
+            .map(|path| read_patterns(&path, ""))
+            .unwrap_or_default();
+        let info = read_patterns(&repo.commondir().join("info").join("exclude"), "");
+        *self.global.borrow_mut() = global;
+        *self.info.borrow_mut() = info;
     }
 
     fn ensure(&self, dir: &str) {
@@ -208,12 +235,23 @@ fn next_gen() -> u64 {
 /// those paths, plus a gitlink. Rules for each directory load on use.
 /// Globals are `core.excludesFile` (or the XDG file) and `info/exclude`.
 /// `memo` stores dimming decisions for this snapshot only.
+/// What a watch saw. Global excludes, `info/exclude`, and git config drop every rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IgnoreSource {
+    /// One directory's `.gitignore`. Empty is the worktree root.
+    Gitignore(String),
+    /// Global excludes, `info/exclude`, or git config.
+    AllRules,
+    /// The index. Tracked paths change. Loaded rules stay.
+    Index,
+}
+
 pub(crate) struct IgnoreSet {
     /// Bumps on every build. A paint does not read it.
     #[cfg(test)]
     pub(crate) gen: u64,
-    tracked: HashSet<String>,
-    tracked_dirs: HashSet<String>,
+    tracked: RefCell<HashSet<String>>,
+    tracked_dirs: RefCell<HashSet<String>>,
     rules: IgnoreRules,
     memo: RefCell<HashMap<(String, bool), bool>>,
 }
@@ -226,10 +264,34 @@ impl IgnoreSet {
         Self {
             #[cfg(test)]
             gen: next_gen(),
-            tracked,
-            tracked_dirs,
+            tracked: RefCell::new(tracked),
+            tracked_dirs: RefCell::new(tracked_dirs),
             rules: IgnoreRules::from_repo(repo),
             memo: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// Drop the rules `source` can change, clear dimming decisions, and read those rules again.
+    ///
+    /// A `.gitignore` drops that directory only. Global excludes, `info/exclude`, and git
+    /// config drop every loaded rule. The index reloads tracked paths and leaves rules in place.
+    pub(crate) fn note_source(&self, repo: &git2::Repository, source: IgnoreSource) {
+        match &source {
+            IgnoreSource::Gitignore(dir) => {
+                self.rules.cache.borrow_mut().remove(dir);
+            }
+            IgnoreSource::AllRules => self.rules.drop_all_rules(),
+            IgnoreSource::Index => {}
+        }
+        self.memo.borrow_mut().clear();
+        match source {
+            IgnoreSource::Gitignore(dir) => self.rules.ensure(&dir),
+            IgnoreSource::AllRules => self.rules.reload_shared(repo),
+            IgnoreSource::Index => {
+                let (tracked, tracked_dirs) = index_paths(repo);
+                *self.tracked.borrow_mut() = tracked;
+                *self.tracked_dirs.borrow_mut() = tracked_dirs;
+            }
         }
     }
 
@@ -252,18 +314,19 @@ impl IgnoreSet {
         if let Some(hit) = self.memo.borrow().get(&key).copied() {
             return hit;
         }
-        let decision =
-            if self.tracked.contains(path) || (is_dir && self.tracked_dirs.contains(path)) {
-                false
-            } else if let Some(parent) = path.rfind('/').map(|at| &path[..at]) {
-                if self.dimmed_cleaned(parent, true) {
-                    true
-                } else {
-                    self.rules.is_ignored(path, is_dir)
-                }
+        let tracked = self.tracked.borrow().contains(path);
+        let tracked_dir = is_dir && self.tracked_dirs.borrow().contains(path);
+        let decision = if tracked || tracked_dir {
+            false
+        } else if let Some(parent) = path.rfind('/').map(|at| &path[..at]) {
+            if self.dimmed_cleaned(parent, true) {
+                true
             } else {
                 self.rules.is_ignored(path, is_dir)
-            };
+            }
+        } else {
+            self.rules.is_ignored(path, is_dir)
+        };
         self.memo.borrow_mut().insert(key, decision);
         decision
     }
@@ -331,7 +394,78 @@ fn parent_of(path: &str) -> Option<String> {
     }
 }
 
-fn global_excludes_path(repo: &git2::Repository) -> Option<PathBuf> {
+/// Which ignore source `changed` belongs to, if it is one this snapshot watches.
+#[must_use]
+pub(crate) fn classify_ignore_source(
+    workdir: &Path,
+    git_dir: &Path,
+    common_dir: &Path,
+    excludes: Option<&Path>,
+    changed: &Path,
+) -> Option<IgnoreSource> {
+    if changed.file_name().and_then(|name| name.to_str()) == Some(".gitignore") {
+        if let Ok(rel) = changed.strip_prefix(workdir) {
+            let parent = rel.parent().unwrap_or(Path::new(""));
+            let key = parent.to_string_lossy().replace('\\', "/");
+            return Some(IgnoreSource::Gitignore(key));
+        }
+    }
+    if meta_file(changed, git_dir, "index") {
+        return Some(IgnoreSource::Index);
+    }
+    if meta_file(changed, git_dir, "config") || meta_file(changed, common_dir, "config") {
+        return Some(IgnoreSource::AllRules);
+    }
+    if info_exclude(changed, common_dir) || info_exclude(changed, git_dir) {
+        return Some(IgnoreSource::AllRules);
+    }
+    if let Some(excludes) = excludes {
+        if same_path(changed, excludes) {
+            return Some(IgnoreSource::AllRules);
+        }
+    }
+    None
+}
+
+/// True when `path` is this repository's global excludes file.
+#[must_use]
+pub(crate) fn is_global_excludes_file(repo: &git2::Repository, path: &Path) -> bool {
+    global_excludes_path(repo).is_some_and(|excludes| same_path(path, &excludes))
+}
+
+fn meta_file(path: &Path, git_dir: &Path, name: &str) -> bool {
+    if path.file_name().and_then(|file| file.to_str()) != Some(name) {
+        return false;
+    }
+    path.parent()
+        .is_some_and(|parent| same_path(parent, git_dir))
+}
+
+fn info_exclude(path: &Path, git_dir: &Path) -> bool {
+    if path.file_name().and_then(|name| name.to_str()) != Some("exclude") {
+        return false;
+    }
+    let Some(info) = path.parent() else {
+        return false;
+    };
+    if info.file_name().and_then(|name| name.to_str()) != Some("info") {
+        return false;
+    }
+    info.parent()
+        .is_some_and(|parent| same_path(parent, git_dir))
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+pub(crate) fn global_excludes_path(repo: &git2::Repository) -> Option<PathBuf> {
     let configured = match repo.config() {
         Ok(config) => match config.get_path("core.excludesFile") {
             Ok(path) => Some(path),
@@ -1853,5 +1987,61 @@ mod tests {
         assert!(!second.is_dimmed("other.log", false));
         assert!(!second.is_dimmed("pic.svg", false));
         assert!(!second.is_dimmed(".git-mgr/data/icon.svg", false));
+    }
+
+    #[test]
+    fn note_source_drops_one_gitignore_or_every_shared_rule() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let excludes = tmp.path().join("global-ignore");
+        std::fs::write(&excludes, "from-global\n").expect("global");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", excludes.to_str().expect("path"))
+            .expect("excludes");
+        std::fs::create_dir_all(repo.path().join("info")).expect("info");
+        std::fs::write(repo.path().join("info").join("exclude"), "from-info\n").expect("info");
+        std::fs::write(work.join(".gitignore"), "from-root\n").expect("root");
+        std::fs::create_dir(work.join("nested")).expect("nested");
+        std::fs::write(work.join("nested").join(".gitignore"), "from-nest\n").expect("nest");
+        let set = IgnoreSet::from_repo(&repo);
+        assert!(set.is_dimmed("from-global", false));
+        assert!(set.is_dimmed("from-info", false));
+        assert!(set.is_dimmed("from-root", false));
+        assert!(set.is_dimmed("nested/from-nest", false));
+
+        std::fs::write(work.join("nested").join(".gitignore"), "# none\n").expect("clear nest");
+        set.note_source(&repo, IgnoreSource::Gitignore("nested".to_string()));
+        assert!(!set.is_dimmed("nested/from-nest", false));
+        assert!(set.is_dimmed("from-root", false));
+        assert!(set.is_dimmed("from-global", false));
+
+        std::fs::write(&excludes, "# none\n").expect("clear global");
+        std::fs::write(repo.path().join("info").join("exclude"), "# none\n").expect("clear info");
+        repo.config()
+            .expect("config")
+            .set_bool("core.ignorecase", true)
+            .expect("case");
+        set.note_source(&repo, IgnoreSource::AllRules);
+        assert!(!set.is_dimmed("from-global", false));
+        assert!(!set.is_dimmed("from-info", false));
+        assert!(set.is_dimmed("from-root", false));
+        std::fs::write(work.join(".gitignore"), "From-Root\n").expect("case pattern");
+        set.note_source(&repo, IgnoreSource::Gitignore(String::new()));
+        assert!(set.is_dimmed("from-root", false));
+
+        std::fs::create_dir(work.join("logs")).expect("logs");
+        std::fs::write(work.join("logs").join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join(".gitignore"), "logs/\n").expect("logs rule");
+        set.note_source(&repo, IgnoreSource::Gitignore(String::new()));
+        assert!(set.is_dimmed("logs", true));
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("logs/keep.txt")).expect("stage");
+        index.write().expect("index");
+        set.note_source(&repo, IgnoreSource::Index);
+        assert!(!set.is_dimmed("logs", true));
+        assert!(!set.is_dimmed("logs/keep.txt", false));
     }
 }

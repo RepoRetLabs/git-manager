@@ -53,7 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Escape on Archived Repositories returns to Repository Center.
 - Archived Repositories uses the same card as Repository Center, with the app logo in colour and Export and Delete under the ⋯ menu.
 - In Repository Center, Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button.
-- Ignored files dim sooner after you edit .gitignore or the repository's exclude file.
+- Ignored files dim soon after a gitignore, the global ignore file, exclude, or git config changes, and staging a file undims its folder.
 - A Preferences row stays hidden when that setting is missing from an older settings file, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.

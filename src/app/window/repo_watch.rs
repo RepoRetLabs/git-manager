@@ -33,13 +33,20 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     for rel in git::GIT_WATCH_RELATIVE {
         let path = git_dir.join(rel);
         let directory = *rel == "refs";
-        attach_watch(&path, directory, reload, &mut holders);
+        let kind = if *rel == "index" {
+            WatchKind::Index
+        } else {
+            WatchKind::Local
+        };
+        attach_watch_kind(&path, directory, reload, &mut holders, kind);
         if directory {
             attach_watch(&path.join("heads"), true, reload, &mut holders);
             attach_watch(&path.join("remotes"), true, reload, &mut holders);
         }
     }
     attach_info_exclude_watch(repo_path, reload, &mut holders);
+    attach_git_config_watch(repo_path, reload, &mut holders);
+    attach_global_excludes_watch(repo_path, reload, &mut holders);
     attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
 }
@@ -63,6 +70,48 @@ fn attach_info_exclude_watch(
         return;
     }
     attach_watch_kind(&info, true, reload, holders, WatchKind::InfoExclude);
+}
+
+/// `.git/config` in the common git directory. A change drops every ignore rule.
+fn attach_git_config_watch(
+    repo_path: &Path,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if worktree_watch_full(reload, holders.len()) {
+        return;
+    }
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let config = repo.commondir().join("config");
+    drop(repo);
+    attach_watch_kind(&config, false, reload, holders, WatchKind::GitConfig);
+}
+
+/// Parent of the global excludes file. Only that file refreshes ignore rules.
+fn attach_global_excludes_watch(
+    repo_path: &Path,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if worktree_watch_full(reload, holders.len()) {
+        return;
+    }
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let Some(path) = crate::worktree::ignore::global_excludes_path(&repo) else {
+        return;
+    };
+    drop(repo);
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if !parent.is_dir() {
+        return;
+    }
+    attach_watch_kind(parent, true, reload, holders, WatchKind::GlobalExcludes);
 }
 
 fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
@@ -169,7 +218,7 @@ const WORKTREE_WATCH_CAP: usize = 2048;
 const FILES_DISK_REFRESH_MS: u64 = 300;
 const IGNORE_RULE_REFRESH_MS: u64 = 100;
 
-/// A `.gitignore` at any depth, or `info/exclude`. Other paths keep the slower refresh.
+/// A `.gitignore`, `info/exclude`, git config, or the index. Other paths keep the slower refresh.
 #[must_use]
 pub(crate) fn files_disk_delay(path: &Path) -> Duration {
     if ignore_rule_path(path) {
@@ -186,12 +235,17 @@ fn ignore_rule_path(path: &Path) -> bool {
     if name == ".gitignore" {
         return true;
     }
-    name == "exclude"
+    if name == "exclude"
         && path
             .parent()
             .and_then(|parent| parent.file_name())
             .and_then(|parent| parent.to_str())
             == Some("info")
+    {
+        return true;
+    }
+    (name == "config" || name == "index")
+        && path.components().any(|part| part.as_os_str() == ".git")
 }
 
 /// Prefer the ignore-rule side of a temp-file rename. Otherwise the changed path.
@@ -219,9 +273,16 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
         id.remove();
     }
     let queued = reload.clone();
+    let changed_path = changed.map(Path::to_path_buf);
     let id = glib::timeout_add_local_once(delay, move || {
         queued.files_debounce.borrow_mut().take();
         note_files_disk_refresh();
+        let applied = changed_path
+            .as_deref()
+            .is_some_and(|path| apply_ignore_source_change(&queued, path));
+        if !applied {
+            rebuild_ignore_set(&queued);
+        }
         refresh_open_file_from_disk(&queued);
         refresh_changes(&queued);
         let tab = queued.changes.tab.get();
@@ -258,6 +319,83 @@ enum WatchKind {
     Local,
     /// `info/` directory. Only the file `exclude` refreshes the Files list.
     InfoExclude,
+    /// The index. Staging reloads tracked paths and refreshes the Files list.
+    Index,
+    /// Common git config. Drops every ignore rule.
+    GitConfig,
+    /// Folder that holds the global excludes file.
+    GlobalExcludes,
+}
+
+/// Drop the rules this path affects, clear the dimming cache, and rebuild those rules.
+///
+/// A normal save returns false so the caller rebuilds the whole snapshot from disk.
+fn apply_ignore_source_change(reload: &HistoryReload, changed: &Path) -> bool {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Ok(repo) = git::open_repository(&repo_path) else {
+        return false;
+    };
+    let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
+        return false;
+    };
+    let git_dir = repo.path().to_path_buf();
+    let common_dir = repo.commondir();
+    let excludes = crate::worktree::ignore::global_excludes_path(&repo);
+    let Some(source) = crate::worktree::ignore::classify_ignore_source(
+        &workdir,
+        &git_dir,
+        common_dir,
+        excludes.as_deref(),
+        changed,
+    ) else {
+        return false;
+    };
+    let set = {
+        let guard = reload.ignore_set.borrow();
+        guard.clone()
+    };
+    let Some(set) = set else {
+        return false;
+    };
+    set.note_source(&repo, source);
+    true
+}
+
+fn schedule_ignore_event(reload: &HistoryReload, file: &gio::File, other: Option<&gio::File>) {
+    let Some(changed) = file.path() else {
+        return;
+    };
+    let path = files_refresh_path(&changed, other);
+    if ignore_rule_path(&path) {
+        schedule_files_disk_refresh(reload, Some(&path));
+    }
+}
+
+fn schedule_global_excludes(reload: &HistoryReload, file: &gio::File, other: Option<&gio::File>) {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Ok(repo) = git::open_repository(&repo_path) else {
+        return;
+    };
+    let mut hit = None;
+    if let Some(changed) = file.path() {
+        if crate::worktree::ignore::is_global_excludes_file(&repo, &changed) {
+            hit = Some(changed);
+        }
+    }
+    if hit.is_none() {
+        if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
+            if crate::worktree::ignore::is_global_excludes_file(&repo, &other_path) {
+                hit = Some(other_path);
+            }
+        }
+    }
+    if let Some(path) = hit {
+        schedule_files_disk_refresh(reload, Some(&path));
+    }
 }
 
 pub(crate) fn attach_watch(
@@ -295,16 +433,18 @@ fn attach_watch_kind(
         #[strong]
         reload,
         move |_, file, other, _| match kind {
-            WatchKind::Local => schedule_local_refresh(&reload),
-            WatchKind::InfoExclude => {
-                let Some(changed) = file.path() else {
-                    return;
-                };
-                let path = files_refresh_path(&changed, other);
-                if ignore_rule_path(&path) {
-                    schedule_files_disk_refresh(&reload, Some(&path));
-                }
+            WatchKind::Local => {
+                schedule_ignore_event(&reload, file, other);
+                schedule_local_refresh(&reload);
             }
+            WatchKind::Index => {
+                schedule_ignore_event(&reload, file, other);
+                schedule_local_refresh(&reload);
+            }
+            WatchKind::InfoExclude | WatchKind::GitConfig => {
+                schedule_ignore_event(&reload, file, other);
+            }
+            WatchKind::GlobalExcludes => schedule_global_excludes(&reload, file, other),
         }
     ));
     holders.push(monitor);
