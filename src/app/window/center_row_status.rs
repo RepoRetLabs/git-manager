@@ -1,12 +1,11 @@
 //! Status on Repository Center rows.
 //!
-//! One work-state icon sits to the left of the open or Clone button. A check
-//! beside it marks a repository whose archive matches HEAD and is clean. Pull
-//! and push counts are in the work-state tooltip. The box keeps a fixed width,
-//! including on an uncloned row, so a clone or a check does not move the
-//! button. Saved row facts are read on a background thread. A missing cache
-//! falls back to a local git status read on that same thread. The worker does
-//! not contact the network. The check is not stored in the on-disk snapshot.
+//! One work-state icon sits to the left of the open or Clone button. Pull and
+//! push counts are in the work-state tooltip. The box keeps a fixed width,
+//! including on an uncloned row, so a clone does not move the button. Saved
+//! row facts are read on a background thread. A missing cache falls back to a
+//! local git status read on that same thread. The worker does not contact the
+//! network.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,15 +21,11 @@ use crate::library::{self, cache::LibraryRowSnapshot};
 /// Width of the one status icon. Same 16px symbolic size as the repository list.
 pub(crate) const CENTER_ROW_STATUS_PX: i32 = LIBRARY_PREFIX_ICON_PX;
 
-/// Width of the work-state icon plus the archive check. Both stay allocated.
-pub(crate) const CENTER_ROW_STATUS_SLOT_PX: i32 = CENTER_ROW_STATUS_PX * 2;
-
-/// The fixed slot, its work-state icon, and the archive check.
+/// The fixed slot and its work-state icon.
 #[derive(Clone)]
 pub(crate) struct CenterRowStatus {
     pub(crate) root: gtk::Box,
     pub(crate) hint: gtk::Image,
-    pub(crate) current: gtk::Image,
 }
 
 /// One Center row registered for the background pass, plus the last snapshot.
@@ -39,24 +34,11 @@ pub(crate) struct CenterRowRecord {
     pub(crate) path: PathBuf,
     pub(crate) status: CenterRowStatus,
     pub(crate) snap: Option<LibraryRowSnapshot>,
-    /// Fast archive check for this row. Not written into the on-disk snapshot.
-    pub(crate) archive_current: bool,
 }
 
-/// Horizontal slot. The icons start hidden. The box keeps both widths.
+/// Horizontal slot. The icon starts hidden. The box keeps its width.
 #[must_use]
 pub(crate) fn build() -> CenterRowStatus {
-    let current_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    current_slot.set_width_request(CENTER_ROW_STATUS_PX);
-    current_slot.set_halign(gtk::Align::Center);
-    current_slot.set_valign(gtk::Align::Center);
-    let current = gtk::Image::from_icon_name("emblem-ok-symbolic");
-    current.add_css_class("archive-current");
-    current.add_css_class("success");
-    current.set_valign(gtk::Align::Center);
-    current.set_pixel_size(CENTER_ROW_STATUS_PX);
-    current.set_visible(false);
-    current_slot.append(&current);
     let hint = gtk::Image::from_icon_name("selection-mode-symbolic");
     hint.add_css_class("library-status");
     hint.set_valign(gtk::Align::Center);
@@ -67,21 +49,14 @@ pub(crate) fn build() -> CenterRowStatus {
     root.set_valign(gtk::Align::Center);
     root.set_halign(gtk::Align::End);
     root.set_hexpand(false);
-    root.set_width_request(CENTER_ROW_STATUS_SLOT_PX);
-    root.append(&current_slot);
+    root.set_width_request(CENTER_ROW_STATUS_PX);
     root.append(&hint);
-    CenterRowStatus {
-        root,
-        hint,
-        current,
-    }
+    CenterRowStatus { root, hint }
 }
 
-/// Hide the icons and keep the slot width.
+/// Hide the icon and keep the slot width.
 pub(crate) fn clear(status: &CenterRowStatus) {
     super::library_picker::paint_library_status(&status.hint, None);
-    status.current.set_visible(false);
-    status.current.set_tooltip_text(None);
 }
 
 /// Center sync counts replace the snapshot's ahead/behind when they are known.
@@ -98,13 +73,11 @@ pub(crate) fn merge_counts(
     merged
 }
 
-/// Paint the work-state icon and the archive check. A missing snapshot hides
-/// both and keeps the width.
+/// Paint the work-state icon. A missing snapshot hides it and keeps the width.
 pub(crate) fn paint(
     status: &CenterRowStatus,
     snap: Option<&LibraryRowSnapshot>,
     facts: Option<git::CatalogSyncFacts>,
-    archive_current: bool,
 ) {
     let Some(snap) = snap else {
         clear(status);
@@ -118,18 +91,6 @@ pub(crate) fn paint(
         status
             .hint
             .update_property(&[gtk::accessible::Property::Label(&copy)]);
-    }
-    status.current.set_visible(archive_current);
-    if archive_current {
-        status.current.set_tooltip_text(Some("Archive is current"));
-        status
-            .current
-            .update_property(&[gtk::accessible::Property::Label("Archive is current")]);
-    } else {
-        status.current.set_tooltip_text(None);
-        status
-            .current
-            .update_property(&[gtk::accessible::Property::Label("")]);
     }
 }
 
@@ -147,7 +108,6 @@ pub(crate) fn attach(reload: &HistoryReload, row: &adw::ActionRow, path: Option<
         path: path.to_path_buf(),
         status,
         snap: None,
-        archive_current: false,
     });
 }
 
@@ -165,7 +125,6 @@ pub(crate) fn note_cloned(reload: &HistoryReload, row: &adw::ActionRow, path: &P
                 path: path.to_path_buf(),
                 status,
                 snap: None,
-                archive_current: false,
             });
         }
     }
@@ -177,12 +136,7 @@ pub(crate) fn paint_facts_for(reload: &HistoryReload, path: &Path) {
     let facts = reload.github_catalog_sync_facts.borrow().get(path).copied();
     let records = reload.center_row_status.borrow().clone();
     for record in records.iter().filter(|record| record.path == path) {
-        paint(
-            &record.status,
-            record.snap.as_ref(),
-            facts,
-            record.archive_current,
-        );
+        paint(&record.status, record.snap.as_ref(), facts);
     }
 }
 
@@ -204,19 +158,13 @@ pub(crate) fn request_pass(reload: &HistoryReload) {
     let gen = reload.center_row_status_gen.get().saturating_add(1);
     reload.center_row_status_gen.set(gen);
     let remotes = reload.github_repos.borrow().clone();
-    let projects = crate::settings::load_projects_folder(reload.settings.as_ref());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut out = Vec::new();
         for path in paths {
             let snap = library::cache::load_library_row_cache(&path)
                 .or_else(|| library::cache::snapshot_library_row(&path, &remotes));
-            let work = snap.as_ref().and_then(|row| row.status);
-            let current = match (projects.as_ref(), work) {
-                (Some(root), Some(work)) => crate::pack::manifest::fast_current(&path, root, work),
-                _ => false,
-            };
-            out.push((path, snap, current));
+            out.push((path, snap));
         }
         let _ = tx.send(out);
     });
@@ -238,18 +186,14 @@ pub(crate) fn request_pass(reload: &HistoryReload) {
     *reload.center_row_status_poll.borrow_mut() = Some(id);
 }
 
-fn apply_snapshots(
-    reload: &HistoryReload,
-    snaps: Vec<(PathBuf, Option<LibraryRowSnapshot>, bool)>,
-) {
+fn apply_snapshots(reload: &HistoryReload, snaps: Vec<(PathBuf, Option<LibraryRowSnapshot>)>) {
     let facts = reload.github_catalog_sync_facts.borrow().clone();
     let mut records = reload.center_row_status.borrow().clone();
-    for (path, snap, current) in snaps {
+    for (path, snap) in snaps {
         for record in records.iter_mut().filter(|record| record.path == path) {
             let known = facts.get(&path).copied();
             record.snap.clone_from(&snap);
-            record.archive_current = current;
-            paint(&record.status, snap.as_ref(), known, current);
+            paint(&record.status, snap.as_ref(), known);
         }
     }
     *reload.center_row_status.borrow_mut() = records;
@@ -260,13 +204,7 @@ fn row_status(row: &adw::ActionRow) -> Option<CenterRowStatus> {
     let root = root.downcast::<gtk::Box>().ok()?;
     let hint = find_class(root.upcast_ref(), "library-status")?;
     let hint = hint.downcast::<gtk::Image>().ok()?;
-    let current = find_class(root.upcast_ref(), "archive-current")?;
-    let current = current.downcast::<gtk::Image>().ok()?;
-    Some(CenterRowStatus {
-        root,
-        hint,
-        current,
-    })
+    Some(CenterRowStatus { root, hint })
 }
 
 fn find_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
@@ -358,7 +296,7 @@ mod tests {
     fn center_row_status_paints_work_state() {
         let status = build();
         let dirty = linked_snap(NeedsWorkHint::Dirty, None, None);
-        paint(&status, Some(&dirty), None, false);
+        paint(&status, Some(&dirty), None);
         assert_eq!(
             status.hint.icon_name().as_deref(),
             Some("help-about-symbolic")
@@ -371,11 +309,11 @@ mod tests {
             Some("Uncommitted changes")
         );
         let clean = linked_snap(NeedsWorkHint::Clean, None, None);
-        paint(&status, Some(&clean), None, false);
+        paint(&status, Some(&clean), None);
         assert!(status.hint.has_css_class("success"));
         assert!(!status.hint.has_css_class("warning"));
         let behind = linked_snap(NeedsWorkHint::Dirty, None, Some(2));
-        paint(&status, Some(&behind), None, false);
+        paint(&status, Some(&behind), None);
         assert_eq!(
             status.hint.tooltip_text().as_deref(),
             Some("Uncommitted changes · 2 commits to pull")
@@ -386,7 +324,7 @@ mod tests {
             behind: 0,
             counts_known: true,
         };
-        paint(&status, Some(&behind), Some(facts), false);
+        paint(&status, Some(&behind), Some(facts));
         assert_eq!(
             status.hint.tooltip_text().as_deref(),
             Some("Uncommitted changes · 3 unpublished commits")
@@ -395,10 +333,9 @@ mod tests {
             .hint
             .tooltip_text()
             .is_some_and(|text| text.contains("to pull")));
-        paint(&status, None, Some(facts), true);
+        paint(&status, None, Some(facts));
         assert!(!status.hint.is_visible());
-        assert!(!status.current.is_visible());
-        assert_eq!(status.root.width_request(), CENTER_ROW_STATUS_SLOT_PX);
+        assert_status_box(&status);
     }
 
     fn remote_for(path: &Path) -> github::GithubRemoteRepo {
@@ -461,10 +398,16 @@ mod tests {
         let window = present_list(&list);
         let cloud_status = row_status(&cloud).expect("cloud slot");
         let cloned_status = row_status(&cloned).expect("cloned slot");
-        assert_eq!(cloud_status.root.width(), CENTER_ROW_STATUS_SLOT_PX);
-        assert_eq!(cloned_status.root.width(), CENTER_ROW_STATUS_SLOT_PX);
+        assert_status_box(&cloud_status);
+        assert_status_box(&cloned_status);
+        assert_eq!(cloud_status.root.width(), CENTER_ROW_STATUS_PX);
+        assert_eq!(cloned_status.root.width(), CENTER_ROW_STATUS_PX);
         let before = cloud_status.root.clone();
         let x = before.compute_bounds(&cloud).expect("x").x();
+        let clone_x = button_with(&cloud, "repo-row-clone")
+            .compute_bounds(&cloud)
+            .expect("clone")
+            .x();
         reload
             .github_catalog_locals
             .borrow_mut()
@@ -474,6 +417,14 @@ mod tests {
         let after = row_status(&cloud).expect("slot kept");
         assert_eq!(before, after.root);
         assert_eq!(after.root.compute_bounds(&cloud).expect("x").x(), x);
+        assert_eq!(
+            button_with(&cloud, "repo-row-open")
+                .compute_bounds(&cloud)
+                .expect("open")
+                .x(),
+            clone_x,
+            "open button stays where Clone was"
+        );
         window.close();
     }
 
@@ -502,6 +453,8 @@ mod tests {
 
     fn assert_left_of(row: &adw::ActionRow, class: &str) {
         let status = row_status(row).expect("slot");
+        assert_status_box(&status);
+        assert_eq!(status.root.width(), CENTER_ROW_STATUS_PX);
         let button = button_with(row, class);
         let slot = status.root.compute_bounds(row).expect("slot bounds");
         let mark = button.compute_bounds(row).expect("button bounds");
@@ -536,7 +489,7 @@ mod tests {
         let snap = linked_snap(NeedsWorkHint::Dirty, None, Some(2));
         for row in &painted {
             let status = row_status(row).expect("slot");
-            paint(&status, Some(&snap), None, false);
+            paint(&status, Some(&snap), None);
         }
         let bare = vec![
             super::super::library_picker::catalog_unlinked_row(&reload, &repo),
@@ -563,131 +516,12 @@ mod tests {
         );
     }
 
-    fn quiet_repo(dir: &Path) -> git2::Repository {
-        let mut opts = git2::RepositoryInitOptions::new();
-        opts.external_template(false);
-        opts.initial_head("main");
-        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
-        let hooks = dir.join(".git").join("hooks-disabled");
-        std::fs::create_dir_all(&hooks).expect("hooks");
-        let mut config = repo.config().expect("config");
-        if let Some(path) = hooks.to_str() {
-            let _ = config.set_str("core.hooksPath", path);
-        }
-        let _ = config.set_str("user.name", "Tester");
-        let _ = config.set_str("user.email", "tester@invalid");
-        repo
-    }
-
-    fn commit_note(repo: &git2::Repository) -> String {
-        let work = repo.workdir().expect("work");
-        std::fs::write(work.join("note.txt"), b"one\n").expect("note");
-        let mut index = repo.index().expect("index");
-        index.add_path(Path::new("note.txt")).expect("stage");
-        index.write().expect("index");
-        let tree_id = index.write_tree().expect("tree");
-        let tree = repo.find_tree(tree_id).expect("find");
-        let sig = git2::Signature::now("Tester", "tester@invalid").expect("sig");
-        repo.commit(Some("HEAD"), &sig, &sig, "note", &tree, &[])
-            .expect("commit")
-            .to_string()
-    }
-
-    fn write_head_zip(path: &Path, head: &str) {
-        let json = serde_json::json!({
-            "head": head,
-            "fingerprint": "not-used",
-            "slug": "acme/app",
-            "remote_url": "",
-            "date": "2026-10-09T00:00:00Z",
-            "app_version": "0.4.0",
-        });
-        let mut writer = zip::ZipWriter::new(std::fs::File::create(path).expect("create"));
-        let opts = zip::write::SimpleFileOptions::default();
-        writer
-            .start_file(crate::pack::manifest::MANIFEST_ZIP_PATH, opts)
-            .expect("start");
-        use std::io::Write;
-        writer
-            .write_all(json.to_string().as_bytes())
-            .expect("write");
-        writer.finish().expect("finish");
-    }
-
-    #[gtk::test]
-    fn center_row_check_matches_fast_freshness() {
-        let _windows = crate::test_support::window_permit();
-        let reload = super::super::center_open::test_reload();
-        let dir = tempfile::tempdir().expect("temp");
-        let projects = dir.path().join("projects");
-        std::fs::create_dir(&projects).expect("projects");
-        let repo_path = projects.join("notes");
-        std::fs::create_dir(&repo_path).expect("notes");
-        let repo = quiet_repo(&repo_path);
-        let head = commit_note(&repo);
-        drop(repo);
-        let zip_dir = crate::library::archives::ensure_archives_dir(&projects).expect("archives");
-        let zip = zip_dir.join(crate::pack::export_archive_name(&repo_path));
-        write_head_zip(&zip, &head);
-        crate::settings::store_projects_folder(reload.settings.as_ref(), Some(&projects))
-            .expect("projects folder");
-        let local = super::super::library_picker::catalog_unlinked_row(&reload, &repo_path);
-        let remote = remote_for(&repo_path);
-        let linked = super::super::library_picker::library_github_repo_row(
-            &reload,
-            &remote,
-            Some(repo_path.clone()),
+    fn assert_status_box(status: &CenterRowStatus) {
+        assert!(
+            find_class(status.root.upcast_ref(), "archive-current").is_none(),
+            "row status has no archive-current child"
         );
-        let list = gtk::ListBox::new();
-        list.append(&local);
-        list.append(&linked);
-        let window = present_list(&list);
-        let before = row_status(&local).expect("slot").root.width();
-        assert_eq!(before, CENTER_ROW_STATUS_SLOT_PX);
-        request_pass(&reload);
-        crate::test_support::pump_until("worker marks the clean archive current", || {
-            reload
-                .center_row_status
-                .borrow()
-                .iter()
-                .any(|record| record.path == repo_path && record.archive_current)
-        });
-        let expected =
-            crate::pack::manifest::fast_current(&repo_path, &projects, NeedsWorkHint::Clean);
-        for row in [&local, &linked] {
-            let status = row_status(row).expect("slot");
-            let shown = status.current.is_visible();
-            let stored = reload
-                .center_row_status
-                .borrow()
-                .iter()
-                .find(|record| record.path == repo_path)
-                .expect("record")
-                .archive_current;
-            assert_eq!(shown, stored);
-            assert_eq!(shown, expected);
-            assert!(shown);
-            assert_eq!(status.root.width(), before);
-        }
-        std::fs::write(repo_path.join("dirty.txt"), b"x").expect("dirty");
-        request_pass(&reload);
-        crate::test_support::pump_until("a dirty tree clears the check", || {
-            reload
-                .center_row_status
-                .borrow()
-                .iter()
-                .filter(|record| record.path == repo_path)
-                .all(|record| !record.archive_current)
-        });
-        let dirty =
-            crate::pack::manifest::fast_current(&repo_path, &projects, NeedsWorkHint::Dirty);
-        assert!(!dirty);
-        for row in [&local, &linked] {
-            let status = row_status(row).expect("slot");
-            assert!(!status.current.is_visible());
-            assert_eq!(status.root.width(), before);
-        }
-        window.close();
+        assert_eq!(status.root.width_request(), CENTER_ROW_STATUS_PX);
     }
 
     #[test]
@@ -709,8 +543,8 @@ mod tests {
         assert!(!prod.contains("needs_work_hint("));
         assert!(!prod.contains("store_library_row_cache"));
         assert!(!prod.contains("git::fetch"));
-        assert!(worker.contains("fast_current"));
-        assert!(!rest.contains("fast_current"));
+        assert!(!prod.contains("fast_current"));
+        assert!(!prod.contains("archive-current"));
         let picker = include_str!("library_picker.rs");
         for name in ["fn library_github_repo_row", "fn catalog_unlinked_row"] {
             let body = fn_body(picker, name);

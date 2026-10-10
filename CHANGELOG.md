@@ -14,7 +14,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Type to search repositories in Repository Center, including archived ones.
 - A repository on this computer that is not already open has an Open button and a menu with View README and Archive & Close. The repository menu adds Show in Files.
 - Archived rows show each repository's icon.
-- A check marks a repository whose archive matches its latest commit and has no uncommitted changes.
 - An archived repository with no folder on this computer has a Restore button.
 - **Files** dims files and folders that Git ignores, such as build output, so your own files stand out.
 - Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.

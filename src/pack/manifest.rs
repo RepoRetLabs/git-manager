@@ -170,26 +170,6 @@ pub fn classify(workdir: &Path, projects: &Path) -> ArchiveFreshness {
     freshness(true, Some(&manifest), &head_sha(&repo), &fingerprint)
 }
 
-/// List-row check. The zip's recorded HEAD matches this repository, and the
-/// work state is clean. No content fingerprint.
-#[must_use]
-pub fn fast_current(workdir: &Path, projects: &Path, work: crate::library::NeedsWorkHint) -> bool {
-    if work != crate::library::NeedsWorkHint::Clean {
-        return false;
-    }
-    let zip = archives::archives_dir(projects).join(super::export_archive_name(workdir));
-    if !zip.is_file() {
-        return false;
-    }
-    let Ok(manifest) = read_manifest(&zip) else {
-        return false;
-    };
-    let Ok(repo) = git::open_repository(workdir) else {
-        return false;
-    };
-    manifest.head == head_sha(&repo)
-}
-
 /// Read `.git-mgr/archive.json`. An oversize entry is refused before its bytes are read.
 pub fn read_manifest(zip_path: &Path) -> Result<ArchiveManifest, ManifestError> {
     let file = File::open(zip_path)?;
@@ -403,8 +383,6 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     fn sample(head: &str, fingerprint: &str) -> ArchiveManifest {
@@ -434,87 +412,6 @@ mod tests {
         }
         let read = read_manifest(file.path()).expect("read");
         assert_eq!(read, manifest);
-    }
-
-    fn quiet_repo(dir: &Path) -> git2::Repository {
-        let mut opts = git2::RepositoryInitOptions::new();
-        opts.external_template(false);
-        opts.initial_head("main");
-        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
-        let hooks = dir.join(".git").join("hooks-disabled");
-        std::fs::create_dir_all(&hooks).expect("hooks");
-        let mut config = repo.config().expect("config");
-        if let Some(path) = hooks.to_str() {
-            let _ = config.set_str("core.hooksPath", path);
-        }
-        let _ = config.set_str("user.name", "Tester");
-        let _ = config.set_str("user.email", "tester@invalid");
-        repo
-    }
-
-    fn commit_note(repo: &git2::Repository) -> String {
-        let work = repo.workdir().expect("work");
-        std::fs::write(work.join("note.txt"), b"one\n").expect("note");
-        let mut index = repo.index().expect("index");
-        index.add_path(Path::new("note.txt")).expect("stage");
-        index.write().expect("index");
-        let tree_id = index.write_tree().expect("tree");
-        let tree = repo.find_tree(tree_id).expect("find");
-        let sig = git2::Signature::now("Tester", "tester@invalid").expect("sig");
-        repo.commit(Some("HEAD"), &sig, &sig, "note", &tree, &[])
-            .expect("commit")
-            .to_string()
-    }
-
-    fn write_head_zip(path: &Path, head: &str) {
-        let json = serde_json::json!({
-            "head": head,
-            "fingerprint": "not-used",
-            "slug": "acme/app",
-            "remote_url": "",
-            "date": "2026-10-09T00:00:00Z",
-            "app_version": APP_VERSION,
-        });
-        let mut writer = zip::ZipWriter::new(File::create(path).expect("create"));
-        let opts = zip::write::SimpleFileOptions::default();
-        writer.start_file(MANIFEST_ZIP_PATH, opts).expect("start");
-        use std::io::Write;
-        writer
-            .write_all(json.to_string().as_bytes())
-            .expect("write");
-        writer.finish().expect("finish");
-    }
-
-    #[test]
-    fn fast_current() {
-        use crate::library::NeedsWorkHint;
-        let tmp = tempfile::tempdir().expect("temp");
-        let projects = tmp.path().join("projects");
-        let repo_dir = tmp.path().join("demo");
-        std::fs::create_dir(&repo_dir).expect("repo");
-        let repo = quiet_repo(&repo_dir);
-        let head = commit_note(&repo);
-        assert!(
-            !super::fast_current(&repo_dir, &projects, NeedsWorkHint::Clean),
-            "a missing zip is not current"
-        );
-        let zip_dir = archives::ensure_archives_dir(&projects).expect("archives");
-        let zip = zip_dir.join(super::super::export_archive_name(&repo_dir));
-        write_head_zip(&zip, "0123456789abcdef0123456789abcdef01234567");
-        assert!(
-            !super::fast_current(&repo_dir, &projects, NeedsWorkHint::Clean),
-            "a different HEAD is not current"
-        );
-        write_head_zip(&zip, &head);
-        assert!(
-            super::fast_current(&repo_dir, &projects, NeedsWorkHint::Clean),
-            "matching HEAD and a clean tree is current"
-        );
-        std::fs::write(repo_dir.join("dirty.txt"), b"x").expect("dirty");
-        assert!(
-            !super::fast_current(&repo_dir, &projects, NeedsWorkHint::Dirty),
-            "uncommitted changes are not current"
-        );
     }
 
     #[test]

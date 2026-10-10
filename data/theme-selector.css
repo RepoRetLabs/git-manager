@@ -861,10 +861,6 @@ image.library-status.error {
   color: @error_color;
 }
 
-image.archive-current.success {
-  color: @success_color;
-}
-
 image.library-session-active {
   color: @accent_color;
   animation: none;

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.137"
+version: "2.7.138"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-10"
 ---
 
 # Repository Maintenance Rules
@@ -164,7 +164,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Card menu gate | `src/app/window/card_menu_gate.rs` — when Open and the menu show, and when Archive & Close may run |
 | Show in Files | `src/app/window/files_reveal.rs` — reveal a repository or an archive in its parent folder |
 | Pull then push | `src/app/window/sync_chain.rs` — one click pulls, then pushes that repository, and stops on conflicts or changes. A plain Pull never pushes |
-| Repository Center row status | `src/app/window/center_row_status.rs` — work state and a current-archive check on each Center row, from saved facts or a local read, off the UI thread |
+| Repository Center row status | `src/app/window/center_row_status.rs` — work state on each Center row, from saved facts or a local read, off the UI thread |
 | Repository delete | `src/app/window/repo_delete.rs` — Delete Repository… from the card ⋯ menu: copies check, typed name, system trash. Never GitHub |
 | Repository archive popover | `src/app/window/archive_popover.rs` — the card archive icon's own popover: status line, then Auto-update on its own row, archive, close, open. Not in the ⋯ menu |
 | Repository name search | `src/library/name_search.rs` — case-insensitive ranking. Every word must match. Contiguous matches rank first |
@@ -365,6 +365,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.138 | Map Center row status as work state on each Center row (2026-10-10) |
 | 2.7.137 | Map repository name search (`name_search.rs`) and Repository Center search (`center_search.rs`) (2026-10-09) |
 | 2.7.136 | Map the card menu gate (`card_menu_gate.rs`) and Show in Files (`files_reveal.rs`) (2026-10-09) |
 | 2.7.135 | Center rows record a current-archive check beside the work state (2026-10-09) |
