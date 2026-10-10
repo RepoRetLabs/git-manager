@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.421.0"
+version: "1.422.0"
 status: current
 audience:
   - ai-agents
@@ -120,9 +120,11 @@ None.
 | P35b | Files dimming uses the ignore snapshot | `done` | `2ca0174` | The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal |
 | P35a-fix | Gitignore space class and Windows home | `done` | `fa7d611` | The space class matches git. USERPROFILE is the home fallback. A missing git prints a skip line |
 | P35c | Ignore watches and the .git-mgr lock | `done` | `65c4f32` | The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked |
+| P35b-fix | Drop the unused ignore prefix check | `done` | `0368525` | The git-less check sets PATH to an empty temp directory on the Command. There is no set_var |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P35b-fix.** The unused ignore prefix check is gone. The git-less check sets PATH to an empty temp directory on the Command. There is no set_var. Status `done`. Commit `0368525`.
 - 2026-10-10 **P35c.** The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked. Status `done`. Commit `65c4f32`.
 - 2026-10-10 **P35a-fix.** The space class matches git. A missing HOME uses USERPROFILE. The oracle and fuzz tests print a skip line when git is absent. Status `done`. Commit `fa7d611`.
 - 2026-10-10 **P35b.** The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal. Status `done`. Commit `2ca0174`.
@@ -137,7 +139,6 @@ None.
 - 2026-10-10 **P37a2.** Double-click a PDF chooses Fit Width, the same size as that menu item. Status `done`. Commit `79c2fad`.
 - 2026-10-10 **P37a.** PDFs open at an automatic size. 100% is actual size. Status `done`. Commit `9a58c25`.
 - 2026-10-10 **P36a2.** A double-click on a multi-page PDF fits the page width. Status `done`. Commit `491ff34`.
-- 2026-10-10 **P36b.** The zoom percent is a menu with Fit Width, Fit Page, and preset sizes. Status `done`. Commit `ad4ef19`.
 
 ## Decisions 2026-10-10
 
