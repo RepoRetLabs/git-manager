@@ -1,6 +1,6 @@
 //! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
 //! A PDF opens in Automatic. 100% is actual size. A PDF double-click chooses Fit Width.
-//! After zooming stops, PDF text is redrawn sharp and the page stays where it was.
+//! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -91,7 +91,8 @@ pub struct MediaView {
     page_next: gtk::Button,
     page_label: gtk::Label,
     page_box: gtk::Box,
-    bytes: Rc<RefCell<Option<Vec<u8>>>>,
+    /// One `Arc` of the open file. Sharp jobs clone it instead of copying.
+    bytes: Rc<RefCell<Option<Arc<[u8]>>>>,
     kind: Rc<Cell<Option<PreviewKind>>>,
     page: Rc<Cell<u32>>,
     pages: Rc<Cell<u32>>,
@@ -685,7 +686,7 @@ impl MediaView {
         };
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
-        self.bytes.replace(Some(bytes.to_vec()));
+        self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
         self.kind.set(Some(kind));
         self.page.set(0);
         self.pages.set(pages);
@@ -1425,6 +1426,7 @@ impl MediaView {
             self.queue_neighbors();
             self.sync_chrome();
         }
+        self.schedule_pdf_sharp();
     }
 
     fn apply_pdf_layout(&self, reset_scroll: bool, focus: Option<(f64, f64)>, old_scale: f64) {
@@ -2039,10 +2041,10 @@ impl MediaView {
     fn enqueue_sharp(&self, pages: &[u32], step: i32, px: f64, zoom_gen: u64) {
         let owned = {
             let borrowed = self.bytes.borrow();
-            let Some(bytes) = borrowed.as_deref() else {
+            let Some(bytes) = borrowed.as_ref() else {
                 return;
             };
-            Arc::<[u8]>::from(bytes)
+            Arc::clone(bytes)
         };
         self.ensure_pdf_bridge();
         let tx = {
@@ -2504,6 +2506,41 @@ mod tests {
         }
         body.extend_from_slice(
             format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
+    /// Four tall pages so a 200% zoom leaves page 4 outside the first view.
+    fn four_page_pdf() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(
+            &mut body,
+            2,
+            b"<< /Type /Pages /Kids [3 0 R 5 0 R 6 0 R 7 0 R] /Count 4 >>",
+        );
+        let page =
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 90 360] /Contents 4 0 R /Resources << >> >>";
+        let o3 = push_pdf_obj(&mut body, 3, page);
+        let stream = b"1 0 0 rg 0 0 90 90 re f\n";
+        let o4 = u32::try_from(body.len()).expect("stream offset");
+        body.extend_from_slice(b"4 0 obj\n");
+        body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+        body.extend_from_slice(stream);
+        body.extend_from_slice(b"endstream\nendobj\n");
+        let o5 = push_pdf_obj(&mut body, 5, page);
+        let o6 = push_pdf_obj(&mut body, 6, page);
+        let o7 = push_pdf_obj(&mut body, 7, page);
+        let xref_start = body.len();
+        body.extend_from_slice(b"xref\n0 8\n");
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in [o1, o2, o3, o4, o5, o6, o7] {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
                 .as_bytes(),
         );
         body
@@ -3394,6 +3431,38 @@ mod tests {
         let pictures = view.pictures.borrow();
         assert_eq!(pictures.first().expect("page").size_request(), request);
         drop(pictures);
+    }
+
+    #[gtk::test]
+    fn pdf_scrolled_page_sharpens_after_zoom() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        pump_ms(80);
+        assert!(view.is_pdf_stack());
+        assert_eq!(view.pages.get(), 4);
+        choose_zoom(&view, "2");
+        assert_eq!(view.zoom_label.label().as_str(), "200%");
+        let vadj = view.scroll.vadjustment();
+        assert!(
+            vadj.upper() > vadj.page_size() * 3.0,
+            "upper {} page {}",
+            vadj.upper(),
+            vadj.page_size()
+        );
+        view.scroll_to_page(3);
+        assert_eq!(view.page.get(), 3);
+        assert_eq!(view.page_label.label().as_str(), "4 / 4");
+        let step = pdf_render_step(view.displayed_scale(), view.display_scale());
+        assert!(
+            step != 0 && !view.shown_step_is(3, step),
+            "page 4 starts coarse (step {step})"
+        );
+        crate::test_support::pump_until("page 4 sharpens after the sharp wait", || {
+            view.shown_step_is(3, step)
+        });
+        assert!(view.shown_step_is(3, step));
     }
 
     #[gtk::test]

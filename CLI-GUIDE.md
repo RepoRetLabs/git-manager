@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.487"
+version: "0.1.488"
 status: current
 audience:
   - developers
@@ -156,7 +156,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
 | PageUp / PageDown | PDF previous / next page |
-| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. The zoom percent opens a menu: Automatic, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 150%, 200%, and 400%. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. A PDF opens at an automatic size: page width up to 125%, or the whole page when the page is wide. Resizing the window keeps that size until you zoom. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was |
+| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. The zoom percent opens a menu: Automatic, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 150%, 200%, and 400%. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. A PDF opens at an automatic size: page width up to 125%, or the whole page when the page is wide. Resizing the window keeps that size until you zoom. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was. A page you scroll to after that turns sharp too |
 | F11 | Fullscreen |
 | Esc | Close picker, hide Tools, or deselect in the active tab. In Repository Center, Esc clears a search first. On **Archived Repositories**, Esc returns to **Repository Center** |
 
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.488 | A PDF page you scroll to after zooming turns sharp too (2026-10-10) |
 | 0.1.487 | PDF text turns sharp a moment after you stop zooming (2026-10-10) |
 | 0.1.486 | Double-click a PDF chooses Fit Width, the same size as that menu item (2026-10-10) |
 | 0.1.485 | PDFs open at an automatic size, page width up to 125% or the whole page if it's wide, and 100% means actual size (2026-10-10) |

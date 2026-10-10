@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.29"
+version: "1.0.30"
 status: current
 audience:
   - developers
@@ -34,7 +34,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
 | `canvas.rs` | Single-image snapshot from the live allocation. A resize refreshes Fit. Contain stays centered and does not upscale |
-| `media_view.rs` | GTK media page: Fit, Fill, Zoom, a zoom menu (Automatic, Fit Width, Fit Page, and preset sizes), pinch, and stacked PDF scroll. A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width |
+| `media_view.rs` | GTK media page: Fit, Fill, Zoom, a zoom menu (Automatic, Fit Width, Fit Page, and preset sizes), pinch, and stacked PDF scroll. A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. After zoom or scroll settles, a pdf-sharp worker redraws visible pages into a sharp-texture cache |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed) |
