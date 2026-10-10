@@ -23,6 +23,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::mgr;
@@ -195,6 +196,7 @@ impl IgnoreRules {
     }
 }
 
+#[cfg(test)]
 fn next_gen() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
@@ -208,7 +210,7 @@ fn next_gen() -> u64 {
 /// `memo` stores dimming decisions for this snapshot only.
 pub(crate) struct IgnoreSet {
     /// Bumps on every build. A paint does not read it.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) gen: u64,
     tracked: HashSet<String>,
     tracked_dirs: HashSet<String>,
@@ -222,6 +224,7 @@ impl IgnoreSet {
     pub(crate) fn from_repo(repo: &git2::Repository) -> Self {
         let (tracked, tracked_dirs) = index_paths(repo);
         Self {
+            #[cfg(test)]
             gen: next_gen(),
             tracked,
             tracked_dirs,
@@ -343,18 +346,21 @@ fn global_excludes_path(repo: &git2::Repository) -> Option<PathBuf> {
     xdg_git_ignore(
         std::env::var_os("XDG_CONFIG_HOME").as_deref(),
         std::env::var_os("HOME").as_deref(),
+        std::env::var_os("USERPROFILE").as_deref(),
     )
 }
 
 fn xdg_git_ignore(
     xdg: Option<&std::ffi::OsStr>,
     home: Option<&std::ffi::OsStr>,
+    userprofile: Option<&std::ffi::OsStr>,
 ) -> Option<PathBuf> {
-    if let Some(xdg) = xdg {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("git").join("ignore"));
-        }
+    if let Some(xdg) = xdg.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(xdg).join("git").join("ignore"));
     }
+    let home = home
+        .filter(|value| !value.is_empty())
+        .or_else(|| userprofile.filter(|value| !value.is_empty()));
     home.map(|home| {
         PathBuf::from(home)
             .join(".config")
@@ -879,7 +885,8 @@ fn posix_hit(name: &[u8], byte: u8, casefold: bool) -> Option<bool> {
         b"lower" => byte.is_ascii_lowercase(),
         b"print" => (0x20..=0x7E).contains(&byte),
         b"punct" => (0x21..=0x7E).contains(&byte) && !byte.is_ascii_alphanumeric(),
-        b"space" => matches!(byte, b' ' | b'\t' | b'\n' | 0x0B | 0x0C | b'\r'),
+        // ctype.c marks GIT_SPACE on tab, LF, CR, and space. VT and FF are control only.
+        b"space" => matches!(byte, b' ' | b'\t' | b'\n' | b'\r'),
         b"upper" => byte.is_ascii_uppercase() || (casefold && byte.is_ascii_lowercase()),
         b"xdigit" => byte.is_ascii_hexdigit(),
         _ => return None,
@@ -1385,14 +1392,72 @@ mod tests {
 
     #[test]
     fn xdg_ignore_uses_config_home_then_home() {
-        let xdg = xdg_git_ignore(Some(std::ffi::OsStr::new("/tmp/xdg")), None);
+        let xdg = xdg_git_ignore(Some(std::ffi::OsStr::new("/tmp/xdg")), None, None);
         assert_eq!(xdg, Some(PathBuf::from("/tmp/xdg/git/ignore")));
         let home = xdg_git_ignore(
             Some(std::ffi::OsStr::new("")),
             Some(std::ffi::OsStr::new("/home/me")),
+            Some(std::ffi::OsStr::new("/Users/other")),
         );
         assert_eq!(home, Some(PathBuf::from("/home/me/.config/git/ignore")));
-        assert_eq!(xdg_git_ignore(None, None), None);
+        let profile = xdg_git_ignore(
+            None,
+            Some(std::ffi::OsStr::new("")),
+            Some(std::ffi::OsStr::new("/Users/me")),
+        );
+        assert_eq!(profile, Some(PathBuf::from("/Users/me/.config/git/ignore")));
+        assert_eq!(xdg_git_ignore(None, None, None), None);
+    }
+
+    #[test]
+    fn space_class_matches_git_ctype() {
+        let samples: &[(u8, bool)] = &[
+            (b' ', true),
+            (b'\t', true),
+            (b'\n', true),
+            (b'\r', true),
+            (0x0B, false),
+            (0x0C, false),
+            (b'a', false),
+        ];
+        for (byte, hit) in samples {
+            assert_eq!(wildmatch(b"[[:space:]]", &[*byte], 0), *hit, "byte {byte}");
+        }
+        if !git_on_path() {
+            eprintln!(
+                "space_class_matches_git_ctype: git is not on PATH; skipping the git compare"
+            );
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = {
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.external_template(false);
+            opts.initial_head("main");
+            git2::Repository::init_opts(tmp.path(), &opts).expect("init")
+        };
+        let excludes = tmp.path().join("excludes-file");
+        std::fs::write(&excludes, b"").expect("excludes");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", excludes.to_str().expect("path"))
+            .expect("set excludes");
+        drop(repo);
+        std::fs::write(tmp.path().join(".gitignore"), b"[[:space:]]\n").expect("rules");
+        for (byte, hit) in samples {
+            if matches!(*byte, b'\n' | b'\r') {
+                continue;
+            }
+            let path = String::from_utf8(vec![*byte]).expect("ascii");
+            let status = std::process::Command::new("git")
+                .arg("-C")
+                .arg(tmp.path())
+                .args(["check-ignore", "--no-index", "-q", "--"])
+                .arg(&path)
+                .status()
+                .expect("git check-ignore");
+            assert_eq!(status.success(), *hit, "git byte {byte}");
+        }
     }
 
     fn git_on_path() -> bool {
@@ -1502,6 +1567,7 @@ mod tests {
     #[test]
     fn git_check_ignore_agrees_when_git_is_present() {
         if !git_on_path() {
+            eprintln!("git_check_ignore_agrees_when_git_is_present: git is not on PATH; skipping");
             return;
         }
         for case in &cases() {
@@ -1538,6 +1604,7 @@ mod tests {
     #[test]
     fn fixed_seed_fuzz_matches_git_check_ignore() {
         if !git_on_path() {
+            eprintln!("fixed_seed_fuzz_matches_git_check_ignore: git is not on PATH; skipping");
             return;
         }
         let mut rng = Rng(0x5035_0A10_2026);
