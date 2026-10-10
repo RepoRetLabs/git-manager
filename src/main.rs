@@ -13,6 +13,9 @@ mod tools;
 mod worktree;
 
 #[cfg(test)]
+#[path = "build/schema_tool.rs"]
+mod schema_tool;
+#[cfg(test)]
 mod test_support;
 
 pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};

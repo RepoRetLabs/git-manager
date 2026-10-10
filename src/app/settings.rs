@@ -80,13 +80,13 @@ pub fn prepare_schema() {
 
 /// `None` when the schema is missing or stale. Callers keep their defaults.
 /// Tests read the schema compiled in the build directory and a memory backend.
+/// When that directory was not compiled, tests return `None`.
 #[must_use]
 pub fn load() -> Option<gio::Settings> {
     #[cfg(test)]
     {
-        let source =
-            gio::SettingsSchemaSource::from_directory(env!("GM_TEST_SCHEMA_DIR"), None, false)
-                .ok()?;
+        let dir = option_env!("GM_TEST_SCHEMA_DIR")?;
+        let source = gio::SettingsSchemaSource::from_directory(dir, None, false).ok()?;
         load_from(&source)
     }
     #[cfg(not(test))]
@@ -536,6 +536,12 @@ mod tests {
 
     #[gtk::test]
     fn stale_schema_without_archive_key_is_none() {
+        if option_env!("GM_TEST_SCHEMA_DIR").is_none() {
+            eprintln!(
+                "skipping stale_schema_without_archive_key_is_none: GM_TEST_SCHEMA_DIR is unset because glib-compile-schemas did not compile the schema"
+            );
+            return;
+        }
         let dir = unique_dir();
         std::fs::create_dir_all(&dir).expect("schema dir");
         let xml = format!(
@@ -593,7 +599,6 @@ mod tests {
 
     #[test]
     fn sources_avoid_env_mutation_and_init_array() {
-        let set_var_call = concat!("std::env::", "set_var");
         let init_pin = concat!("link", "_section");
         for path in rust_sources() {
             let text = std::fs::read_to_string(&path).expect("read rust");
@@ -603,11 +608,44 @@ mod tests {
                 path.display()
             );
             assert!(
-                !text.contains(set_var_call),
-                "{} contains env mutation",
+                !contains_set_var_call(&text),
+                "{} contains a set_var call",
                 path.display()
             );
         }
+        let settings = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/app/settings.rs");
+        let settings_text = std::fs::read_to_string(&settings).expect("read settings");
+        let option_env_schema = concat!("option_env!(\"", "GM_TEST_SCHEMA_DIR", "\")");
+        assert!(
+            settings_text.contains(option_env_schema),
+            "settings.rs must read GM_TEST_SCHEMA_DIR through option_env!"
+        );
+        let bare_env = concat!("env!(\"", "GM_TEST_SCHEMA_DIR", "\")");
+        let stripped = settings_text.replace(option_env_schema, "");
+        assert!(
+            !stripped.contains(bare_env),
+            "settings.rs must not read GM_TEST_SCHEMA_DIR with env!"
+        );
+        let call = concat!("set_", "var(");
+        let spaced = concat!("set_", "var\n(");
+        let name_only = concat!("set_", "var");
+        assert!(contains_set_var_call(call));
+        assert!(contains_set_var_call(spaced));
+        assert!(!contains_set_var_call(name_only));
+    }
+
+    /// True when `text` matches `set_var` with optional whitespace and `(`.
+    fn contains_set_var_call(text: &str) -> bool {
+        let marker = concat!("set_", "var");
+        let mut rest = text;
+        while let Some(index) = rest.find(marker) {
+            let after = &rest[index + marker.len()..];
+            if after.trim_start().starts_with('(') {
+                return true;
+            }
+            rest = &rest[index + marker.len()..];
+        }
+        false
     }
 
     fn rust_sources() -> Vec<PathBuf> {
