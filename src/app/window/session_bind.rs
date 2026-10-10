@@ -370,17 +370,19 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     ));
     if let Some(settings) = reload.settings.as_ref() {
-        settings.connect_changed(
-            Some(KEY_PROJECTS_FOLDER),
-            clone!(
-                #[strong]
-                reload,
-                move |_, _| {
-                    fill_library(&reload);
-                    update_path_button(&reload);
-                }
-            ),
-        );
+        if crate::settings::key_ready(settings, KEY_PROJECTS_FOLDER) {
+            settings.connect_changed(
+                Some(KEY_PROJECTS_FOLDER),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |_, _| {
+                        fill_library(&reload);
+                        update_path_button(&reload);
+                    }
+                ),
+            );
+        }
     }
     wire_repo_tree(reload);
     reload.show_changes.connect_activate(clone!(
@@ -829,17 +831,22 @@ pub(crate) fn wire_window(
     files: &[gio::File],
 ) {
     if let Some(settings) = reload.settings.clone() {
-        settings.connect_changed(
-            Some(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES),
-            clone!(
-                #[strong]
-                reload,
-                move |settings, _| {
-                    let default_on = crate::settings::archive_auto_default_on(Some(settings));
-                    super::archive_auto::clear_automatic_archive_timers(&reload, default_on);
-                }
-            ),
-        );
+        if crate::settings::key_ready(
+            &settings,
+            crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
+        ) {
+            settings.connect_changed(
+                Some(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |settings, _| {
+                        let default_on = crate::settings::archive_auto_default_on(Some(settings));
+                        super::archive_auto::clear_automatic_archive_timers(&reload, default_on);
+                    }
+                ),
+            );
+        }
     }
     window.connect_close_request(clone!(
         #[strong]
@@ -952,7 +959,7 @@ pub(crate) fn wire_window(
     window.set_help_overlay(Some(&chrome::shortcuts_window()));
     if let Some(settings) = reload.settings.as_ref() {
         let group = gio::SimpleActionGroup::new();
-        group.add_action(&settings.create_action(crate::settings::KEY_STYLE_VARIANT));
+        crate::settings::add_style_variant_action(&group, settings);
         window.insert_action_group("settings", Some(&group));
     }
 
@@ -983,39 +990,45 @@ pub(crate) fn wire_window(
         ));
         window.add_action(&preferences);
         if let Some(settings) = reload.settings.clone() {
-            settings.connect_changed(
-                Some(crate::settings::KEY_GITHUB_ACCOUNT),
-                clone!(
-                    #[strong]
-                    reload,
-                    move |settings, _| {
-                        let signed_in = !crate::settings::load_github_login(Some(settings))
-                            .trim()
-                            .is_empty();
-                        sync_github_catalog_chrome(&reload, signed_in);
-                        fill_account_menu(&reload.account_menu, Some(settings));
-                        sync_github_home(&reload);
-                    }
-                ),
-            );
-            settings.connect_changed(
-                Some(crate::settings::KEY_PIN_ROOT_README),
-                clone!(
-                    #[strong]
-                    reload,
-                    move |settings, _| {
-                        if !settings.boolean(crate::settings::KEY_PIN_ROOT_README) {
-                            return;
+            if crate::settings::key_ready(&settings, crate::settings::KEY_GITHUB_ACCOUNT) {
+                settings.connect_changed(
+                    Some(crate::settings::KEY_GITHUB_ACCOUNT),
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |settings, _| {
+                            let signed_in = super::library_picker::catalog_signed_in(&reload);
+                            sync_github_catalog_chrome(&reload, signed_in);
+                            fill_account_menu(
+                                &reload.account_menu,
+                                Some(settings),
+                                reload.github_token_saved.get(),
+                            );
+                            sync_github_home(&reload);
                         }
-                        let Some(root) = reload.opened_repo.borrow().clone() else {
-                            return;
-                        };
-                        if editor::ensure_root_readme_pin(&root) {
-                            refresh_changes(&reload);
+                    ),
+                );
+            }
+            if crate::settings::key_ready(&settings, crate::settings::KEY_PIN_ROOT_README) {
+                settings.connect_changed(
+                    Some(crate::settings::KEY_PIN_ROOT_README),
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |settings, _| {
+                            if !crate::settings::pin_root_readme(Some(settings)) {
+                                return;
+                            }
+                            let Some(root) = reload.opened_repo.borrow().clone() else {
+                                return;
+                            };
+                            if editor::ensure_root_readme_pin(&root) {
+                                refresh_changes(&reload);
+                            }
                         }
-                    }
-                ),
-            );
+                    ),
+                );
+            }
         }
     }
     {

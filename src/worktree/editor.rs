@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use adw::prelude::*;
 use gtk::gio;
-use gtk::gio::prelude::SettingsExtManual;
+
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
@@ -1307,11 +1307,10 @@ impl EditorPane {
             let pane = pane.clone();
             move |line| pane.reveal_heading(line)
         });
-        if let Some(settings) = settings {
-            settings
-                .bind(KEY_SHOW_INDEX, &pane.index_btn, "active")
-                .build();
-        } else {
+        let index_bound = settings.is_some_and(|settings| {
+            settings::bind_active(settings, KEY_SHOW_INDEX, &pane.index_btn, "active", false)
+        });
+        if !index_bound {
             pane.index_btn.connect_toggled(clone!(
                 #[strong]
                 pane,
@@ -1395,10 +1394,13 @@ impl EditorPane {
         let Some(settings) = settings.cloned() else {
             return;
         };
+        if !settings::key_ready(&settings, KEY_SHOW_INDEX) {
+            return;
+        }
         settings.connect_changed(Some(KEY_SHOW_INDEX), {
             let pane = self.clone();
             move |settings, _| {
-                pane.show_index.set(settings.boolean(KEY_SHOW_INDEX));
+                pane.show_index.set(settings::show_index(Some(settings)));
                 pane.play_index_slide(if pane.show_index.get() { 0.0 } else { 1.0 });
             }
         });
@@ -1903,8 +1905,9 @@ impl EditorPane {
         self.cancel_index_overlay_hide();
         self.show_index.set(false);
         if let Some(settings) = settings::load() {
-            let _ = settings.set_boolean(KEY_SHOW_INDEX, false);
-            return;
+            if settings::set_show_index(&settings, false).is_ok() {
+                return;
+            }
         }
         self.play_index_slide(1.0);
     }
@@ -1969,8 +1972,9 @@ impl EditorPane {
         let next = !self.show_index.get();
         self.show_index.set(next);
         if let Some(settings) = settings::load() {
-            let _ = settings.set_boolean(KEY_SHOW_INDEX, next);
-            return;
+            if settings::set_show_index(&settings, next).is_ok() {
+                return;
+            }
         }
         self.play_index_slide(if next { 0.0 } else { 1.0 });
     }
@@ -5125,12 +5129,8 @@ fn bind_display(
     wrap_text: Rc<Cell<bool>>,
     slide_wrap_frozen: Rc<Cell<bool>>,
 ) {
-    let show_numbers = settings
-        .map(|settings| settings.boolean(KEY_SHOW_LINE_NUMBERS))
-        .unwrap_or(true);
-    let wrap = settings
-        .map(|settings| settings.boolean(KEY_WRAP_TEXT))
-        .unwrap_or(true);
+    let show_numbers = settings::show_line_numbers(settings);
+    let wrap = settings::wrap_text(settings);
     wrap_text.set(wrap);
     // Same gutter as Versions. The built-in line renderer is a different
     // width, so the source reflowed when Versions opened.
@@ -5141,34 +5141,38 @@ fn bind_display(
     let Some(settings) = settings.cloned() else {
         return;
     };
-    settings.connect_changed(
-        Some(KEY_SHOW_LINE_NUMBERS),
-        clone!(
-            #[strong]
-            numbers,
-            move |settings, _| {
-                numbers.set_visible(settings.boolean(KEY_SHOW_LINE_NUMBERS));
-            }
-        ),
-    );
-    settings.connect_changed(
-        Some(KEY_WRAP_TEXT),
-        clone!(
-            #[weak]
-            view,
-            #[strong]
-            wrap_text,
-            #[strong]
-            slide_wrap_frozen,
-            move |settings, _| {
-                let wrap = settings.boolean(KEY_WRAP_TEXT);
-                wrap_text.set(wrap);
-                if !slide_wrap_frozen.get() {
-                    apply_wrap(&view, wrap);
+    if settings::key_ready(&settings, KEY_SHOW_LINE_NUMBERS) {
+        settings.connect_changed(
+            Some(KEY_SHOW_LINE_NUMBERS),
+            clone!(
+                #[strong]
+                numbers,
+                move |settings, _| {
+                    numbers.set_visible(settings::show_line_numbers(Some(settings)));
                 }
-            }
-        ),
-    );
+            ),
+        );
+    }
+    if settings::key_ready(&settings, KEY_WRAP_TEXT) {
+        settings.connect_changed(
+            Some(KEY_WRAP_TEXT),
+            clone!(
+                #[weak]
+                view,
+                #[strong]
+                wrap_text,
+                #[strong]
+                slide_wrap_frozen,
+                move |settings, _| {
+                    let wrap = settings::wrap_text(Some(settings));
+                    wrap_text.set(wrap);
+                    if !slide_wrap_frozen.get() {
+                        apply_wrap(&view, wrap);
+                    }
+                }
+            ),
+        );
+    }
 }
 
 /// 46rem at the document 11pt size (506pt). At the usual 96 DPI text scale

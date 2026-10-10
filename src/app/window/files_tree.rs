@@ -24,7 +24,6 @@ use crate::git::{self};
 use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview::media;
-use crate::settings;
 use crate::workdir;
 
 use super::session::{HistoryReload, TreeScrollHold};
@@ -1090,9 +1089,7 @@ fn apply_github_account(reload: &HistoryReload) {
     if open {
         return;
     }
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
+    let signed_in = super::library_picker::catalog_signed_in(reload);
     set_github_account_open(reload, workdir::github_account_shortcut_opens(signed_in));
     if github_account_view_open(reload) {
         arm_account_push_default(reload, true);

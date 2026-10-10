@@ -88,7 +88,11 @@ pub(crate) fn is_dialog_dismissed(err: &glib::Error) -> bool {
     err.matches(gtk::DialogError::Dismissed) || err.matches(gtk::DialogError::Cancelled)
 }
 
-pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
+pub(crate) fn fill_account_menu(
+    menu: &gio::Menu,
+    settings: Option<&gio::Settings>,
+    has_token: bool,
+) {
     menu.remove_all();
     menu.append_item(&chrome::accel_item(
         &format!("_{}", github::AccountChrome::CATALOG_LABEL),
@@ -98,7 +102,13 @@ pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Setting
     if !crate::settings::github_account_enabled(settings) {
         return;
     }
-    match github::account_chrome(&settings::load_github_login(settings)) {
+    let login = settings::load_github_login(settings);
+    let chrome = if github::github_signed_in(has_token, &login) {
+        github::account_chrome(&login)
+    } else {
+        github::AccountChrome::SignedOut
+    };
+    match chrome {
         github::AccountChrome::SignedOut => {
             menu.append(
                 Some(&format!("_{}", github::AccountChrome::SIGN_IN_LABEL)),

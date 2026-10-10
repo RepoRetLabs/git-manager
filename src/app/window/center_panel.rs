@@ -350,7 +350,7 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
     let account_on = crate::settings::github_account_enabled(reload.settings.as_ref());
     let has_login = !login.trim().is_empty();
     let check_possible = sync_check_possible(account_on, has_login);
-    let signed_in = has_login || !account_on;
+    let signed_in = super::library_picker::catalog_signed_in(reload) || !account_on;
     let opened = reload.opened_repo.borrow().clone();
     if let Some(path) = super::library_picker::catalog_unlinked_preview_path(reload) {
         return local_cache(
@@ -895,7 +895,7 @@ mod tests {
         cache.kind = CenterRowKind::LocalNotOpen {
             path: path.to_path_buf(),
         };
-        cache.signed_in = !login.trim().is_empty();
+        cache.signed_in = github::github_signed_in(true, login);
         cache.sync = Some(snap);
         cache.work = row_work(None, snap.head, hint);
         cache.checking = !github::repository_remote_offer_is_create(snap.offer);

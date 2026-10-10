@@ -610,10 +610,15 @@ pub(crate) fn finish_github_sign_in_success(
     match client.get_user(&transport, &tokens.access_token) {
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {
+                reload.github_token_saved.set(true);
                 reload.github_sign_in_repair.set(false);
                 sync_github_fix_sign_in_button(reload);
-                fill_account_menu(&reload.account_menu, reload.settings.as_ref());
-                let signed_in = !user.login.trim().is_empty();
+                fill_account_menu(
+                    &reload.account_menu,
+                    reload.settings.as_ref(),
+                    reload.github_token_saved.get(),
+                );
+                let signed_in = github::github_signed_in(true, &user.login);
                 sync_github_catalog_chrome(reload, signed_in);
                 if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
                     sync_github_home(reload);
@@ -622,11 +627,13 @@ pub(crate) fn finish_github_sign_in_success(
             }
             Err(err) => {
                 let _ = store.delete();
+                reload.github_token_saved.set(false);
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }
         },
         Err(err) => {
             let _ = store.delete();
+            reload.github_token_saved.set(false);
             reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
         }
     }

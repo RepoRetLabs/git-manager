@@ -1918,7 +1918,7 @@ pub(crate) fn sync_github_publish_bar(
     status: Option<&git::WorktreeStatus>,
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
-    let signed_in = !login.trim().is_empty();
+    let signed_in = super::library_picker::catalog_signed_in(reload);
     let opened = reload.opened_repo.borrow().clone();
     let repo_open = opened.is_some();
     let show_bar = github_account_bar_visible(repo_open);
@@ -3207,7 +3207,11 @@ pub(crate) fn with_worktree_git_identity(
                     #[strong]
                     reload,
                     move |name, email| {
-                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
+                        if let Err(err) =
+                            settings::store_git_identity(reload.settings.as_ref(), &name, &email)
+                        {
+                            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                        }
                         if let Err(err) = git::ensure_local_git_identity(&path, &name, &email) {
                             reload
                                 .overlay

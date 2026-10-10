@@ -400,7 +400,12 @@ pub(crate) fn launch_github_browser_action(reload: &HistoryReload, kind: GithubB
 }
 
 pub(crate) fn sync_github_home(reload: &HistoryReload) {
-    let login = settings::load_github_login(reload.settings.as_ref());
+    let stored_login = settings::load_github_login(reload.settings.as_ref());
+    let login = if super::library_picker::catalog_signed_in(reload) {
+        stored_login
+    } else {
+        String::new()
+    };
     let repo = github_home_repo(reload);
     let (base, head) = github_home_base_head(reload);
     let chrome = github::github_browser_chrome(repo.as_ref(), base.as_deref(), head.as_deref());
@@ -3536,7 +3541,14 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
         Ok(()) => {
             reload.github_sign_in_repair.set(false);
             sync_github_fix_sign_in_button(reload);
-            fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            reload
+                .github_token_saved
+                .set(matches!(store.load(), Ok(Some(_))));
+            fill_account_menu(
+                &reload.account_menu,
+                reload.settings.as_ref(),
+                reload.github_token_saved.get(),
+            );
             set_github_account_open(reload, false);
             sync_github_home(reload);
             if reload.github_catalog_dialog.borrow().is_some() {
@@ -3561,7 +3573,14 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
             true
         }
         Err(err) => {
-            fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            reload
+                .github_token_saved
+                .set(matches!(store.load(), Ok(Some(_))));
+            fill_account_menu(
+                &reload.account_menu,
+                reload.settings.as_ref(),
+                reload.github_token_saved.get(),
+            );
             set_github_account_open(reload, false);
             sync_github_home(reload);
             if !login.is_empty() {

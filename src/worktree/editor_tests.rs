@@ -2174,7 +2174,9 @@ fn t52_show_index_schema_and_ctrl_i() {
     assert!(EDITOR.contains("fn header_index_toggle"));
     assert!(include_str!("../app/window/session_bind.rs").contains("toggle-index"));
     assert!(include_str!("../main.rs").contains("win.toggle-index"));
-    assert!(include_str!("../app/settings.rs").contains("unwrap_or(false)"));
+    assert!(
+        include_str!("../app/settings.rs").contains("read_bool(settings, KEY_SHOW_INDEX, false)")
+    );
 }
 
 #[test]

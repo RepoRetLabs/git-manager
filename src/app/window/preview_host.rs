@@ -1556,11 +1556,7 @@ pub(crate) fn build_preview_pane(
         current_path,
         last_sides: Rc::new(RefCell::new(None)),
         media_blob: Rc::new(RefCell::new(None)),
-        line_change_only: Rc::new(Cell::new(
-            settings
-                .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
-                .unwrap_or(false),
-        )),
+        line_change_only: Rc::new(Cell::new(settings::line_change_only(settings))),
         before_col,
         after_col,
         preview_slide,
@@ -1579,29 +1575,31 @@ pub(crate) fn build_preview_pane(
         _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {
-        settings.connect_changed(
-            Some(KEY_LINE_CHANGE_ONLY),
-            clone!(
-                #[strong]
-                pane,
-                move |settings, _| {
-                    pane.line_change_only
-                        .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
-                    pane.sync_change_only_check();
-                    let sides = pane.last_sides.borrow().clone();
-                    let mode = pane.hunk.mode.get();
-                    let index = pane.hunk.index.get();
-                    if let Some(sides) = sides {
-                        pane.show_sides(&sides);
-                        pane.restore_hunk_header_after_repaint(sides.binary);
+        if settings::key_ready(&settings, KEY_LINE_CHANGE_ONLY) {
+            settings.connect_changed(
+                Some(KEY_LINE_CHANGE_ONLY),
+                clone!(
+                    #[strong]
+                    pane,
+                    move |settings, _| {
+                        pane.line_change_only
+                            .set(settings::line_change_only(Some(settings)));
+                        pane.sync_change_only_check();
+                        let sides = pane.last_sides.borrow().clone();
+                        let mode = pane.hunk.mode.get();
+                        let index = pane.hunk.index.get();
+                        if let Some(sides) = sides {
+                            pane.show_sides(&sides);
+                            pane.restore_hunk_header_after_repaint(sides.binary);
+                        }
+                        if mode && !pane.hunk.hunks.borrow().is_empty() {
+                            pane.hunk.bar.set_visible(true);
+                            pane.select_hunk(index);
+                        }
                     }
-                    if mode && !pane.hunk.hunks.borrow().is_empty() {
-                        pane.hunk.bar.set_visible(true);
-                        pane.select_hunk(index);
-                    }
-                }
-            ),
-        );
+                ),
+            );
+        }
     }
     pane.sync_change_only_check();
     pane.use_local.connect_notify_local(
@@ -1629,8 +1627,8 @@ pub(crate) fn build_preview_pane(
             }
             let on = check.is_active();
             if let Some(settings) = crate::settings::load() {
-                if settings.boolean(KEY_LINE_CHANGE_ONLY) != on
-                    && settings.set_boolean(KEY_LINE_CHANGE_ONLY, on).is_ok()
+                if crate::settings::line_change_only(Some(&settings)) != on
+                    && crate::settings::set_line_change_only(&settings, on).is_ok()
                 {
                     return;
                 }
@@ -1882,37 +1880,37 @@ pub(crate) fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn bind_preview_display(view: &PreviewDiffView, settings: Option<&gio::Settings>) {
-    let show_numbers = settings
-        .map(|settings| settings.boolean(KEY_SHOW_LINE_NUMBERS))
-        .unwrap_or(true);
-    let wrap = settings
-        .map(|settings| settings.boolean(KEY_WRAP_TEXT))
-        .unwrap_or(true);
+    let show_numbers = settings::show_line_numbers(settings);
+    let wrap = settings::wrap_text(settings);
     view.set_show_line_numbers_visible(show_numbers);
     apply_preview_wrap(view.upcast_ref(), wrap);
     let Some(settings) = settings.cloned() else {
         return;
     };
-    settings.connect_changed(
-        Some(KEY_SHOW_LINE_NUMBERS),
-        clone!(
-            #[weak]
-            view,
-            move |settings, _| {
-                view.set_show_line_numbers_visible(settings.boolean(KEY_SHOW_LINE_NUMBERS));
-            }
-        ),
-    );
-    settings.connect_changed(
-        Some(KEY_WRAP_TEXT),
-        clone!(
-            #[weak]
-            view,
-            move |settings, _| {
-                apply_preview_wrap(view.upcast_ref(), settings.boolean(KEY_WRAP_TEXT));
-            }
-        ),
-    );
+    if settings::key_ready(&settings, KEY_SHOW_LINE_NUMBERS) {
+        settings.connect_changed(
+            Some(KEY_SHOW_LINE_NUMBERS),
+            clone!(
+                #[weak]
+                view,
+                move |settings, _| {
+                    view.set_show_line_numbers_visible(settings::show_line_numbers(Some(settings)));
+                }
+            ),
+        );
+    }
+    if settings::key_ready(&settings, KEY_WRAP_TEXT) {
+        settings.connect_changed(
+            Some(KEY_WRAP_TEXT),
+            clone!(
+                #[weak]
+                view,
+                move |settings, _| {
+                    apply_preview_wrap(view.upcast_ref(), settings::wrap_text(Some(settings)));
+                }
+            ),
+        );
+    }
 }
 
 pub(crate) fn apply_preview_wrap(view: &sourceview5::View, wrap: bool) {

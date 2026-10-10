@@ -460,9 +460,7 @@ mod tests {
     impl Drop for SettingsRestore {
         fn drop(&mut self) {
             if let (Some(settings), Some(prior)) = (self.settings.as_ref(), self.prior) {
-                use gtk::gio::prelude::SettingsExt;
-                let _ = settings
-                    .set_boolean(crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, prior);
+                let _ = crate::settings::set_stop_automatic_archive_updates(settings, prior);
             }
         }
     }
@@ -472,20 +470,18 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         use std::time::Instant;
 
-        use gtk::gio::prelude::SettingsExt;
         use gtk::glib::object::ObjectExt;
         use gtk::prelude::{CheckButtonExt, GtkWindowExt, WidgetExt};
-
-        use crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES;
 
         crate::settings::prepare_schema();
         let reload = super::super::center_open::test_reload();
         let prior = reload
             .settings
             .as_ref()
-            .map(|settings| settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
+            .map(|settings| crate::settings::stop_automatic_archive_updates(Some(settings)));
         if let Some(settings) = reload.settings.as_ref() {
-            let _ = settings.set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, false);
+            crate::settings::set_stop_automatic_archive_updates(settings, false)
+                .expect("stop flag");
         }
         let _restore = SettingsRestore {
             settings: reload.settings.clone(),

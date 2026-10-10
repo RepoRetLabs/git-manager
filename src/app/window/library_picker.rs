@@ -505,9 +505,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
         id.remove();
     }
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
+    let signed_in = catalog_signed_in(reload);
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload.library_choose.set_visible(true);
         reload.library_empty.set_visible(false);
@@ -673,7 +671,11 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
             move |name, email| {
                 match library::init_from_library(&grant, &path, &name, &email) {
                     Ok(opened) => {
-                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
+                        if let Err(err) =
+                            settings::store_git_identity(reload.settings.as_ref(), &name, &email)
+                        {
+                            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                        }
                         fill_library(&reload);
                         load_history(&opened, &reload);
                     }
@@ -1032,7 +1034,7 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         sync: Some(class.need),
         ahead: class.ahead,
         behind: class.behind,
-        signed_in: !login.trim().is_empty() || !account_on,
+        signed_in: catalog_signed_in(reload) || !account_on,
         inflight: github::RepoInflight::Idle,
         archive,
         archive_offer,
@@ -4365,9 +4367,10 @@ pub(crate) fn present_github_catalog_pull_assist(
 }
 
 pub(crate) fn catalog_signed_in(reload: &HistoryReload) -> bool {
-    !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty()
+    github::github_signed_in(
+        reload.github_token_saved.get(),
+        &settings::load_github_login(reload.settings.as_ref()),
+    )
 }
 
 /// Main menu and the Center footer. Account-off still opens this page.
@@ -5852,7 +5855,13 @@ pub(crate) fn pick_projects_folder_home(reload: &HistoryReload) {
                                     .add_toast(adw::Toast::new("Choose an existing local folder."));
                                 return;
                             }
-                            settings::store_projects_folder(reload.settings.as_ref(), Some(&path));
+                            if let Err(err) = settings::store_projects_folder(
+                                reload.settings.as_ref(),
+                                Some(&path),
+                            ) {
+                                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                                return;
+                            }
                             fill_library(&reload);
                         }
                         None => reload
@@ -6360,7 +6369,8 @@ mod tests {
         for name in ["alpha", "mid", "alpine"] {
             init_worktree(&dir.path().join(name));
         }
-        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
         let dialog = reload
@@ -6498,7 +6508,8 @@ mod tests {
         std::fs::create_dir(&archives).expect("archives");
         std::fs::write(archives.join("kept.zip"), b"zip").expect("zip");
         std::fs::write(archives.join("other.zip"), b"zip").expect("zip");
-        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
         let dialog = reload
@@ -6572,7 +6583,8 @@ mod tests {
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
         init_worktree(&dir.path().join("alpha"));
-        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
         let dialog = reload
@@ -6604,7 +6616,8 @@ mod tests {
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
         init_worktree(&dir.path().join("alpha"));
-        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
         let dialog = reload
@@ -6639,7 +6652,8 @@ mod tests {
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
         init_worktree(&dir.path().join("alpha"));
-        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
         let window = show_test_window(&reload);
         present_github_catalog(&reload);
         let dialog = reload

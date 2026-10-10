@@ -1751,10 +1751,6 @@ mod tests {
     #[gtk::test]
     fn auto_update_default_off() {
         let _windows = crate::test_support::window_permit();
-        use gtk::gio::prelude::SettingsExt;
-
-        use crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES;
-
         assert!(crate::settings::stop_automatic_archive_updates(None));
         assert!(!crate::settings::archive_auto_default_on(None));
         let schema = include_str!("../../../data/io.github.gitmanager.GitManager.gschema.xml");
@@ -1767,21 +1763,21 @@ mod tests {
         crate::settings::prepare_schema();
         let reload = super::super::center_open::test_reload();
         let settings = reload.settings.clone().expect("settings");
-        let prior = settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES);
+        let prior = crate::settings::stop_automatic_archive_updates(Some(&settings));
         let _restore = SettingsFlagRestore {
             settings: settings.clone(),
             prior,
         };
-        settings
-            .set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, false)
-            .expect("save off");
+        crate::settings::set_stop_automatic_archive_updates(&settings, false).expect("save off");
         assert!(crate::settings::archive_auto_default_on(Some(&settings)));
-        assert!(!settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
-        settings
-            .set_boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, true)
-            .expect("save on");
+        assert!(!crate::settings::stop_automatic_archive_updates(Some(
+            &settings
+        )));
+        crate::settings::set_stop_automatic_archive_updates(&settings, true).expect("save on");
         assert!(!crate::settings::archive_auto_default_on(Some(&settings)));
-        assert!(settings.boolean(KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES));
+        assert!(crate::settings::stop_automatic_archive_updates(Some(
+            &settings
+        )));
     }
 
     struct SettingsFlagRestore {
@@ -1791,12 +1787,7 @@ mod tests {
 
     impl Drop for SettingsFlagRestore {
         fn drop(&mut self) {
-            use gtk::gio::prelude::SettingsExt;
-
-            let _ = self.settings.set_boolean(
-                crate::settings::KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
-                self.prior,
-            );
+            let _ = crate::settings::set_stop_automatic_archive_updates(&self.settings, self.prior);
         }
     }
 }

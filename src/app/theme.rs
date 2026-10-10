@@ -77,9 +77,11 @@ pub fn install(settings: Option<&gio::Settings>) {
     }
     apply_variant(&settings::style_variant(settings));
     if let Some(settings) = settings.cloned() {
-        settings.connect_changed(Some(KEY_STYLE_VARIANT), move |settings, _| {
-            apply_variant(&settings.string(KEY_STYLE_VARIANT));
-        });
+        if settings::key_ready(&settings, KEY_STYLE_VARIANT) {
+            settings.connect_changed(Some(KEY_STYLE_VARIANT), move |settings, _| {
+                apply_variant(&settings::style_variant(Some(settings)));
+            });
+        }
     }
 }
 

@@ -195,6 +195,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
     /// GitHub rejected the saved session. Repository Center shows **Fix sign-in error**.
     pub(crate) github_sign_in_repair: Rc<Cell<bool>>,
+    /// A token is stored. Signed-in chrome also needs the public login.
+    pub(crate) github_token_saved: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,
     pub(crate) library_create_button: gtk::Button,
     pub(crate) library_github_button: gtk::Button,

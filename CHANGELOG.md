@@ -25,6 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- GitHub sign-in and the projects folder are kept when an older settings file is installed.
 - Repository Center search accepts accented letters from the keyboard, such as é.
 - Arrows move the list on **Archived Repositories**. Enter restores the selected archive. The back button stays visible on both pages.
 - Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
@@ -44,7 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - In Repository Center, Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button.
 - Ignored files dim sooner after you edit .gitignore or the repository's exclude file.
-- Preferences hides Update archives automatically when saved settings are missing or too old, and the app keeps its built-in defaults.
+- A Preferences row stays hidden when that setting is missing from an older settings file, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.
 - In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.

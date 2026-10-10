@@ -629,7 +629,8 @@ mod tests {
         let zip_dir = crate::library::archives::ensure_archives_dir(&projects).expect("archives");
         let zip = zip_dir.join(crate::pack::export_archive_name(&repo_path));
         write_head_zip(&zip, &head);
-        crate::settings::store_projects_folder(reload.settings.as_ref(), Some(&projects));
+        crate::settings::store_projects_folder(reload.settings.as_ref(), Some(&projects))
+            .expect("projects folder");
         let local = super::super::library_picker::catalog_unlinked_row(&reload, &repo_path);
         let remote = remote_for(&repo_path);
         let linked = super::super::library_picker::library_github_repo_row(

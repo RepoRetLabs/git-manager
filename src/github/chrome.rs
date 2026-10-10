@@ -160,6 +160,12 @@ pub fn github_noreply_identity(login: &str) -> Option<(String, String)> {
     crate::git::normalize_git_identity(login, &email)
 }
 
+/// Signed in only when a token is stored and the public login is set.
+#[must_use]
+pub fn github_signed_in(has_token: bool, login: &str) -> bool {
+    has_token && !login.trim().is_empty()
+}
+
 /// Empty / whitespace → [`AccountChrome::SignedOut`]. Non-empty trimmed → signed in.
 #[must_use]
 pub fn account_chrome(login: &str) -> AccountChrome {
@@ -1902,7 +1908,10 @@ pub fn sign_out_session(
     settings: Option<&gio::Settings>,
 ) -> Result<(), GitHubError> {
     let deleted = store.delete();
-    crate::settings::store_github_login(settings, "")
-        .map_err(|err| GitHubError::Store(err.to_string()))?;
+    let cleared = crate::settings::store_github_login(settings, "");
+    if settings.is_none() {
+        return deleted;
+    }
+    cleared.map_err(|err| GitHubError::Store(err.to_string()))?;
     deleted
 }

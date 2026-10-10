@@ -1604,7 +1604,9 @@ pub(crate) fn load_history_then(
         reset_repo_view(reload);
     }
     reload.preview.show_none();
-    recents::remember(reload.settings.as_ref(), &path);
+    if let Err(err) = recents::remember(reload.settings.as_ref(), &path) {
+        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+    }
     reload.path_button.set_active(false);
     update_path_button(reload);
     if workdir::session_switch_rebuilds_library(isolate, reload.picker_open.get()) {

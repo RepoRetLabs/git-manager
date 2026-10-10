@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.477"
+version: "0.1.478"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-10"
 ---
 
 # Git Manager — CLI and in-app verbs
@@ -117,7 +117,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | **Delete Repository…** | No | The card **⋯** menu only, last row, red, under **Show in Files**. Only for a repository on this computer. **Archive & Close before deleting** (off by default) runs **Archive & Close** instead. Otherwise the folder goes to the system trash after a confirm. Type the name when no other copy remains (GitHub or a current archive) or the tree has uncommitted changes. Commits that are not on the remote yet do not count as that GitHub copy. The dialog says why the name is needed: the only copy, uncommitted changes, or commits not on GitHub yet. For a repository on GitHub it says nothing is removed there and you can clone it again from **Repository Center**. Refused while that repository is busy or an archive is written. Never changes GitHub |
 | **Archive & Close** | No | Same zip when the archive is missing or out of date. A **Current** archive is verified again and rewritten only when that check fails. Saves the open file first. Uncommitted changes open **Commit your changes first** (**Cancel** or **Commit**). **Commit** opens the commit composer. The close does not continue. Commits that are not on GitHub yet show a toast and do not stop the close. After the zip verifies, unloads the open worktree when that is the target, then moves the folder to the trash. The archive icon's menu always reads **Archive & Close** |
 | **Export Repository…** | No | That same section, and **Export…** on **⋯**. Uses the selected clone or the open worktree. Save dialog proposes `{name}.zip`. Packs off the UI thread: sanitized `.git/` (no hooks, reflogs, or credential helpers), worktree files that are not ignored, and `.git-mgr/data/**` stored first (icon, About, README), even when that folder is untracked or excluded. Does not pack `github/`, `library.json`, `worklist/undo.json`, or tokens. A zip larger than 24.9 MB asks you to cancel, save anyway, or export without Git history. Cancel and a failed pack leave no partial zip. A closed archive can be copied as-is, or streamed without `.git/**` and without recompressing. A symlink inside the worktree is stored as the target's bytes under the link path. A directory link copies that tree. A link is skipped when its target is outside the worktree, under `.git/`, under `.git-mgr/` (including `data/`), ignored or excluded, broken, or part of a cycle. The toast says how many. The zip has no symlink entries |
-| **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**, **Update archives automatically**). That switch is off by default. It stays hidden when saved settings are missing or too old to use. A choice you already saved is kept and is the default for every repository. A repository's **Auto-update** checkbox on the next row overrides it. An existing archive is rewritten 10 seconds after a successful commit or push, and after two quiet minutes when it is out of date. The repository stays open. Closing a stale repository still updates the zip. Quit does not write one. **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
+| **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**, **Update archives automatically**). That switch is off by default. A row stays hidden only when that setting is missing from an older settings file. A failed save shows an error. A choice you already saved is kept and is the default for every repository. A repository's **Auto-update** checkbox on the next row overrides it. An existing archive is rewritten 10 seconds after a successful commit or push, and after two quiet minutes when it is out of date. The repository stays open. Closing a stale repository still updates the zip. Quit does not write one. **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
 
 ## Shortcuts
 
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.478 | A Preferences row stays hidden only when that setting is missing from an older settings file. GitHub sign-in and the projects folder are kept. A failed save shows an error (2026-10-10) |
 | 0.1.477 | In Repository Center, plain Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs that button (2026-10-09) |
 | 0.1.476 | The zoom-percent note no longer says small images stay at actual size. Fit already left them at that size (2026-10-09) |
 | 0.1.475 | Ignored files dim sooner after .gitignore or the repository exclude file changes. The image and PDF viewer shows the zoom percent. Double-click it for actual size (2026-10-09) |

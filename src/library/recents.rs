@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use gtk::gio;
-use gtk::gio::prelude::*;
 
 pub const KEY_RECENT_REPOSITORIES: &str = "recent-repositories";
 pub const RECENT_CAP: usize = 10;
@@ -33,31 +32,29 @@ pub fn merge_recent(existing: &[String], opened: &str, cap: usize) -> Vec<String
 
 #[must_use]
 pub fn load(settings: Option<&gio::Settings>) -> Vec<String> {
-    let Some(settings) = settings else {
-        return Vec::new();
-    };
-    settings
-        .strv(KEY_RECENT_REPOSITORIES)
-        .iter()
+    crate::settings::string_list(settings, KEY_RECENT_REPOSITORIES)
+        .into_iter()
         .filter(|path| !path.is_empty())
-        .map(|path| path.to_string())
         .collect()
 }
 
 /// Remember a successfully opened repo. No-op if settings is None.
 /// Store the path as UTF-8 (`to_string_lossy`). Prefer canonicalize when it
 /// succeeds, else the absolute path as given. Skip if not absolute after that.
-pub fn remember(settings: Option<&gio::Settings>, path: &Path) {
+pub fn remember(
+    settings: Option<&gio::Settings>,
+    path: &Path,
+) -> Result<(), crate::settings::SettingsWriteError> {
     let Some(settings) = settings else {
-        return;
+        return Err(crate::settings::SettingsWriteError::NotStored);
     };
     let stored = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !stored.is_absolute() {
-        return;
+        return Ok(());
     }
     let opened = stored.to_string_lossy();
     let merged = merge_recent(&load(Some(settings)), opened.as_ref(), RECENT_CAP);
-    let _ = settings.set_strv(KEY_RECENT_REPOSITORIES, merged);
+    crate::settings::set_string_list(settings, KEY_RECENT_REPOSITORIES, &merged)
 }
 
 /// Last path component for a home/list title. Falls back to [`display_path`].

@@ -165,9 +165,20 @@ pub fn open_new_window(app: &adw::Application) {
     spawn_window(app, &[]);
 }
 
+fn github_token_saved_at_launch() -> bool {
+    if cfg!(test) {
+        return false;
+    }
+    matches!(
+        crate::github::TokenStore::load(&crate::github::LibsecretTokenStore::new()),
+        Ok(Some(_))
+    )
+}
+
 pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     install_picker_css();
     let settings = settings::load();
+    let github_token_saved = github_token_saved_at_launch();
 
     let library_heading = gtk::Label::builder()
         .label("Repositories")
@@ -195,10 +206,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .icon_name("github-symbolic")
         .label(crate::github::AccountChrome::CENTER_LABEL)
         .build();
-    if settings::load_github_login(settings.as_ref())
-        .trim()
-        .is_empty()
-    {
+    if !crate::github::github_signed_in(
+        github_token_saved,
+        &settings::load_github_login(settings.as_ref()),
+    ) {
         library_github_content.set_icon_name("");
     }
     let library_github_button = gtk::Button::builder()
@@ -540,7 +551,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();
-    fill_account_menu(&account_menu, settings.as_ref());
+    fill_account_menu(&account_menu, settings.as_ref(), github_token_saved);
     menu.append_section(None, &account_menu);
 
     let archive_section = main_menu_archive_section();
@@ -732,6 +743,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         account_menu: account_menu.clone(),
         github_sign_in_busy: Rc::new(Cell::new(false)),
         github_sign_in_repair: Rc::new(Cell::new(false)),
+        github_token_saved: Rc::new(Cell::new(github_token_saved)),
         library_list: library_list.clone(),
         library_create_button: library_create_button.clone(),
         library_github_button: library_github_button.clone(),

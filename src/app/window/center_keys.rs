@@ -525,10 +525,9 @@ mod tests {
         git2::Repository::init_opts(&repo, &opts).expect("init");
         *reload.opened_repo.borrow_mut() = Some(repo);
         if let Some(settings) = reload.settings.as_ref() {
-            settings
-                .set_string(crate::settings::KEY_GITHUB_LOGIN, "octocat")
-                .expect("login");
+            crate::settings::store_github_login(Some(settings), "octocat").expect("login");
         }
+        reload.github_token_saved.set(true);
         let window = reload
             .overlay
             .root()
