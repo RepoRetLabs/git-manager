@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.382.0"
+version: "1.383.0"
 status: current
 audience:
   - ai-agents
@@ -85,9 +85,11 @@ None.
 | P25c | Enter on a focused card menu opens it | `done` | `dbbbea4` | Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button |
 | P26 | Type to search in Repository Center | `done` | `6b8d9fe` | Type to search repositories, including archived ones. Esc clears the search first |
 | P26b | Accented search typing and stable card layout tests | `done` | `5e44a0a` | Accented letters can be typed in Repository Center search |
+| P27 | Faster ignore dimming and a zoom percentage | `done` | `fd339e9` | Ignored files dim sooner. The image and PDF viewer shows the zoom percent |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P27.** Ignored files dim sooner after ignore rules change. The image and PDF viewer shows the zoom percent. Status `done`. Commit `fd339e9`.
 - 2026-10-09 **P26b.** Accented letters can be typed in Repository Center search. Status `done`. Commit `5e44a0a`.
 - 2026-10-09 **P26.** Type to search repositories in Repository Center, including archived ones. Status `done`. Commit `6b8d9fe`.
 - 2026-10-09 **P25c.** Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button. Status `done`. Commit `dbbbea4`.
@@ -102,7 +104,6 @@ None.
 - 2026-10-09 **P22.** Center focus, Enter, Open to Commit, Create & Push, and the centred kind row. Status `done`. Commit `2807909`.
 - 2026-10-09 **P21d.** Clone and Open from Repository Center. Status `done`. Commit `a0b9d83`.
 - 2026-10-09 **P21c.** Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed. Status `done`. Commit `bb33ab2`.
-- 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `e3f747c`.
 
 ## Deferred
 
