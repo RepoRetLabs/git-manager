@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.413.0"
+version: "1.414.0"
 status: current
 audience:
   - ai-agents
@@ -113,9 +113,11 @@ None.
 | P37b-fix | PDF pages you scroll to after zooming sharpen too | `done` | `557dec8` | A page scrolled into view after a zoom turns sharp |
 | P37b-fix2 | Scroll test waits out the zoom's sharp pass | `done` | `85c32bd` | Page 4 stays coarse until the scroll sharpens it |
 | P37c | Zoom steps and a touch double-tap | `done` | `2e3e3d7` | Zoom in and out use fixed steps from 25% to 800%. Double-tap zooms in a step and returns to fit at 800% |
+| P37b2a | Vendored hayro can render a page region | `done` | `85d02fc` | hayro 0.7.1 with render_region. Pages still paint through render |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2a.** Vendored hayro 0.7.1 can render one region of a page. Pages still paint through render. Status `done`. Commit `85d02fc`.
 - 2026-10-10 **P37c.** Zoom in and out use fixed steps from 25% to 800%. A touchscreen double-tap zooms in a step and returns to fit at 800%. Status `done`. Commit `2e3e3d7`.
 - 2026-10-10 **P37b-fix2.** The scroll test waits until the zoom's sharp pass finishes. Page 4 stays coarse until that scroll. Status `done`. Commit `85c32bd`.
 - 2026-10-10 **P37b-fix.** PDF pages you scroll to after zooming sharpen too. Status `done`. Commit `557dec8`.
@@ -129,7 +131,6 @@ None.
 - 2026-10-10 **P34d.** Archived Repositories and the Repository Center preview no longer dim the logo. Status `done`. Commit `b9f5524`.
 - 2026-10-10 **P34c.** Archive card shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center. Status `done`. Commit `9589f7c`.
 - 2026-10-10 **P33c.** Card shots still compare when only the display number or the checkout path differs. The archive shot includes the colour app logo, and Delete Archive says the zip moves to the trash. Status `done`. Commit `de5e8cd`.
-- 2026-10-10 **P34b.** Restore shows progress and then becomes Open. Restoring no longer opens the repository on its own. Status `done`. Commit `20e4980`.
 
 ## Deferred
 
@@ -148,9 +149,15 @@ None.
 
 | ID | Note |
 |----|------|
+| preview-registry | Phase, before video support. Today each preview file type has its own wiring. One contract: a type registers a handler that draws in the preview pane, so CSV grids, Office previews, notebooks, zip and 7z, and video become modules. Open, close, resize, and refresh stay consistent, tests get easier, and new types land faster. It is also where preview-wide rules live, including never executing embedded content (PDFs, Office, notebooks). Not yet scoped. Coding Bot evaluates it before any build. |
 | image-video-security | After video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | delimited-grid | Explore only, not a phase. After video support, the security hardening, and the bug-fix phase. A spreadsheet-style grid for CSV, TSV, TXT, and other delimited files, with editable cells, added data, and resizable columns. No formulas. |
 | markdown-csv-preview | Explore only, not a phase. A csv code block in a markdown file renders as an interactive grid. Fence-line or nearby parameters limit what shows (columns, rows, and row ranges). Pure Rust, with no other language runtimes: the csv crate (RFC 4180, tabs, and custom delimiters) for parsing, and GTK 4 ColumnView for the grid (resizable, sortable, filterable, editable cells, only visible rows drawn). No new grid library. Column, row, and range selection is small custom code. Prior art: Obsidian's CSV Table plugin (columns, filters, sort, and row caps) and CSV Modern Codeblock (an inline interactive grid, with no column or range limits). |
+| archive-browsing | Explore only, not a phase. After video support, the security hardening, and the bug-fix phase. Browse zip and 7z, not RAR. Selecting a zip or 7z shows its contents in the preview pane, not a separate directory view. Still to work out: drag and drop, copy and paste into folders in the Files list, whether contents are read-only or editable in place, and whether 7z needs a pure-Rust crate. |
+| office-preview | Explore only, low priority, may be dropped. After video support, the security hardening, and the bug-fix phase. Read-only Office previews. Excel and Word are lower priority or possibly dropped. RTF is plausible but conditional. Excel (.xlsx, .xls) via calamine into the GTK ColumnView grid, small to medium, shares the grid with delimited-grid. Word .docx via a pure-Rust reader such as docx-rs, as a flowing reader view in a GTK text view: medium for basic fidelity, very large for Word-exact layout. RTF via a small parser such as rtf-parser, small to medium. Embedded images and complex tables are harder. Full-fidelity rendering through LibreOffice is ruled out. No outside runtimes. |
+| jupyter-notebooks | Explore only, not a phase. After video support, the security hardening, and the bug-fix phase. The Rust UI renders .ipynb. The execution engine is an external Jupyter server. No Python is bundled. Nothing starts unless an .ipynb is opened and the user opts in to run it. Probe for an already-running server before showing a read-only, cross-platform helper README for installing Python, the Jupyter server, and dependencies. Treat kernel responses as untrusted. Bound message sizes. Use timeouts. Never shell out with unsanitized paths. Localhost-only binding. Pin the connection. Reject unexpected message types. The server keeps running across repository switches, like the terminal and notifications. Switching repos and coming back does not interrupt the notebook. |
+| multi-user | Explore only, not a phase. After video support, the security hardening, and the bug-fix phase. Git Manager assumes a single user at one keyboard. Explore shared workspaces, or at least not locking the UI while someone is mid-edit in another repository. |
+| branch-management | Phase, after video support. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 
 ---
 
