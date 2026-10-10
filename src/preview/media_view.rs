@@ -189,9 +189,7 @@ impl MediaView {
                 if view.syncing.get() {
                     return;
                 }
-                view.layout.set(MediaLayout::Fit);
-                view.zoom.set(view.fit_scale());
-                view.refresh_view(true, None, 1.0);
+                view.apply_fit();
             }
         ));
         self.fill.connect_clicked(clone!(
@@ -215,19 +213,6 @@ impl MediaView {
             self,
             move |_| view.nudge_zoom(false, None)
         ));
-        let zoom_click = gtk::GestureClick::new();
-        zoom_click.set_button(gdk::BUTTON_PRIMARY);
-        zoom_click.connect_pressed(clone!(
-            #[strong(rename_to = view)]
-            self,
-            move |gesture, n_press, _, _| {
-                if n_press == 2 {
-                    let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
-                    view.zoom_to_actual();
-                }
-            }
-        ));
-        self.zoom_label.add_controller(zoom_click);
         self.page_prev.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
@@ -358,7 +343,25 @@ impl MediaView {
                 }
             }
         ));
-        self.canvas.add_controller(drag);
+        self.canvas.add_controller(drag.clone());
+        // Capture, and only claim on the second press, so a drag that can
+        // pan at 100% does not cancel the double-click. Grouped with the
+        // drag, a claim on one keeps the other from being denied.
+        let canvas_click = gtk::GestureClick::new();
+        canvas_click.set_button(gdk::BUTTON_PRIMARY);
+        canvas_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        canvas_click.connect_pressed(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |gesture, n_press, _, _| {
+                if n_press == 2 {
+                    let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
+                    view.on_canvas_double_click();
+                }
+            }
+        ));
+        self.canvas.add_controller(canvas_click.clone());
+        canvas_click.group_with(&drag);
         let pdf_wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         pdf_wheel.connect_scroll(clone!(
             #[strong(rename_to = view)]
@@ -424,31 +427,40 @@ impl MediaView {
         keys.connect_key_pressed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, key, _, _| {
-                match key {
-                    gdk::Key::Page_Up | gdk::Key::KP_Page_Up => {
-                        view.turn_page(false);
-                        glib::Propagation::Stop
-                    }
-                    gdk::Key::Page_Down | gdk::Key::KP_Page_Down => {
-                        view.turn_page(true);
-                        glib::Propagation::Stop
-                    }
-                    gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => {
-                        view.nudge_zoom(true, None);
-                        glib::Propagation::Stop
-                    }
-                    gdk::Key::minus | gdk::Key::KP_Subtract => {
-                        view.nudge_zoom(false, None);
-                        glib::Propagation::Stop
-                    }
-                    gdk::Key::_0 | gdk::Key::KP_0 => {
-                        view.layout.set(MediaLayout::Fit);
-                        view.refresh_view(true, None, 1.0);
-                        glib::Propagation::Stop
-                    }
-                    _ => glib::Propagation::Proceed,
+            move |_, key, _, mods| match (shortcut_mods(mods), key) {
+                (_, gdk::Key::Page_Up | gdk::Key::KP_Page_Up) => {
+                    view.turn_page(false);
+                    glib::Propagation::Stop
                 }
+                (_, gdk::Key::Page_Down | gdk::Key::KP_Page_Down) => {
+                    view.turn_page(true);
+                    glib::Propagation::Stop
+                }
+                (mods, gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add) if zoom_chord(mods) => {
+                    view.nudge_zoom(true, None);
+                    glib::Propagation::Stop
+                }
+                (mods, gdk::Key::minus | gdk::Key::KP_Subtract) if zoom_chord(mods) => {
+                    view.nudge_zoom(false, None);
+                    glib::Propagation::Stop
+                }
+                (mods, gdk::Key::_0 | gdk::Key::KP_0)
+                    if mods == gdk::ModifierType::CONTROL_MASK =>
+                {
+                    view.zoom_to_actual();
+                    glib::Propagation::Stop
+                }
+                (mods, gdk::Key::_9 | gdk::Key::KP_9)
+                    if mods == gdk::ModifierType::CONTROL_MASK =>
+                {
+                    view.apply_fit();
+                    glib::Propagation::Stop
+                }
+                (mods, gdk::Key::_0 | gdk::Key::KP_0) if mods.is_empty() => {
+                    view.apply_fit();
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
             }
         ));
         self.root.add_controller(keys);
@@ -1297,7 +1309,35 @@ impl MediaView {
         zoom_percent(page_w / vw.max(1.0), 1.0)
     }
 
-    /// Double-click: image actual size, or a PDF page filling the view width.
+    fn apply_fit(&self) {
+        self.layout.set(MediaLayout::Fit);
+        self.zoom.set(self.fit_scale());
+        self.refresh_view(true, None, 1.0);
+    }
+
+    /// Images at 100% (the raster factor, Zoom layout) toggle back to Fit.
+    /// Anything else, including Fit, goes to 100%. A PDF always fits the page width.
+    fn on_canvas_double_click(&self) {
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            self.zoom_to_actual();
+            return;
+        }
+        if self.at_raster_actual() {
+            self.apply_fit();
+            return;
+        }
+        self.zoom_to_actual();
+    }
+
+    fn at_raster_actual(&self) -> bool {
+        if self.layout.get() != MediaLayout::Zoom {
+            return false;
+        }
+        let factor = self.raster_factor.get();
+        factor.is_finite() && factor > 0.0 && (self.zoom.get() - factor).abs() < 0.02
+    }
+
+    /// Ctrl+0 and image 100%: raster factor. A PDF fills the view width.
     fn zoom_to_actual(&self) {
         let Some((tw, _)) = self.first_tex_size() else {
             return;
@@ -1365,10 +1405,22 @@ fn zoom_percent_label() -> gtk::Label {
         .can_focus(false)
         .focusable(false)
         .can_target(true)
-        .tooltip_text("Zoom level. Double-click for 100%.")
         .build();
     label.update_property(&[gtk::accessible::Property::Label("Zoom –%".into())]);
     label
+}
+
+/// Drop Lock and Num Lock so Ctrl+0 still matches while those are on.
+fn shortcut_mods(mods: gdk::ModifierType) -> gdk::ModifierType {
+    mods & (gdk::ModifierType::CONTROL_MASK
+        | gdk::ModifierType::SHIFT_MASK
+        | gdk::ModifierType::ALT_MASK
+        | gdk::ModifierType::SUPER_MASK)
+}
+
+/// Plain, Shift, or Ctrl. Alt and Super stay with the rest of the window.
+fn zoom_chord(mods: gdk::ModifierType) -> bool {
+    !mods.contains(gdk::ModifierType::ALT_MASK) && !mods.contains(gdk::ModifierType::SUPER_MASK)
 }
 
 fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
@@ -1458,20 +1510,65 @@ mod tests {
         view.refresh_view(false, None, old);
     }
 
-    fn double_click_label(view: &MediaView) {
+    fn assert_zoom_label_has_no_gesture(view: &MediaView) {
         let model = view.zoom_label.observe_controllers();
-        let mut clicked = false;
         for i in 0..model.n_items() {
             let Some(item) = model.item(i) else {
                 continue;
             };
-            let Ok(gesture) = item.downcast::<gtk::GestureClick>() else {
+            assert!(
+                item.downcast::<gtk::Gesture>().is_err(),
+                "zoom label has a gesture"
+            );
+        }
+    }
+
+    fn canvas_gestures(view: &MediaView) -> (gtk::GestureClick, gtk::GestureDrag) {
+        let model = view.canvas.observe_controllers();
+        let mut click = None;
+        let mut drag = None;
+        for i in 0..model.n_items() {
+            let Some(item) = model.item(i) else {
                 continue;
             };
-            gesture.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
-            clicked = true;
+            if let Ok(gesture) = item.clone().downcast::<gtk::GestureClick>() {
+                click = Some(gesture);
+            } else if let Ok(gesture) = item.downcast::<gtk::GestureDrag>() {
+                drag = Some(gesture);
+            }
         }
-        assert!(clicked, "zoom label has a click gesture");
+        (
+            click.expect("canvas double-click"),
+            drag.expect("canvas drag"),
+        )
+    }
+
+    fn double_click_canvas(view: &MediaView) {
+        let (click, drag) = canvas_gestures(view);
+        assert_eq!(click.button(), gdk::BUTTON_PRIMARY);
+        assert_eq!(click.propagation_phase(), gtk::PropagationPhase::Capture);
+        assert!(
+            click.is_grouped_with(&drag),
+            "double-click must stay grouped with the drag"
+        );
+        click.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
+    }
+
+    fn press_viewer_key(view: &MediaView, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+        use gtk::glib::translate::IntoGlib;
+
+        let model = view.root.observe_controllers();
+        let keyval = key.into_glib();
+        for index in 0..model.n_items() {
+            let Some(item) = model.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            return controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &mods]);
+        }
+        panic!("viewer key controller is missing");
     }
 
     #[gtk::test]
@@ -1486,10 +1583,8 @@ mod tests {
         assert_eq!(view.zoom_label.width_chars(), 4);
         assert_eq!(view.zoom_label.max_width_chars(), 4);
         assert_eq!(view.zoom_label.xalign(), 0.5);
-        assert_eq!(
-            view.zoom_label.tooltip_text().as_deref(),
-            Some("Zoom level. Double-click for 100%.")
-        );
+        assert_eq!(view.zoom_label.tooltip_text(), None);
+        assert_zoom_label_has_no_gesture(&view);
         assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
 
         let win = present(&view, 420, 320);
@@ -1544,12 +1639,6 @@ mod tests {
         assert_eq!(bar.width(), bar_w);
         assert_eq!(place_x(&view.zoom_out, &bar), out_x);
         assert_eq!(place_x(&view.zoom_in, &bar), in_x);
-
-        set_zoom(&view, 0.25);
-        double_click_label(&view);
-        assert_eq!(view.zoom_label.label().as_str(), "100%");
-        assert_eq!(view.layout.get(), MediaLayout::Zoom);
-        assert!(accessible_matches(&view.zoom_label, "Zoom 100%"));
 
         assert!(view.zoom_out.grab_focus());
         assert!(!view.zoom_label.grab_focus());
@@ -1621,7 +1710,7 @@ mod tests {
         pump_ms(80);
         assert!(view.canvas.width() > 200, "canvas {}", view.canvas.width());
         let (tw, _) = view.first_tex_size().expect("page");
-        double_click_label(&view);
+        double_click_canvas(&view);
         let (vw, _) = view.viewport();
         assert!(vw > 200.0);
         assert_eq!(view.zoom_label.label().as_str(), "100%");
@@ -1633,5 +1722,100 @@ mod tests {
             view.zoom.get()
         );
         assert!(accessible_matches(&view.zoom_label, "Zoom 100%"));
+        assert_zoom_label_has_no_gesture(&view);
+        let again = view.zoom.get();
+        double_click_canvas(&view);
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!((view.zoom.get() - again).abs() < 0.02);
+    }
+
+    #[gtk::test]
+    fn canvas_double_click_toggles_fit_and_actual() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 200, 160);
+        assert!(view.show(PreviewKind::Raster, &png(400, 200)));
+        pump_ms(80);
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        let fitted = view.zoom_label.label().to_string();
+        assert_ne!(fitted, "100%");
+        assert_zoom_label_has_no_gesture(&view);
+
+        double_click_canvas(&view);
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!((view.zoom.get() - view.raster_factor.get()).abs() < 0.02);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert!(view.can_pan(), "100% of a large image can drag");
+
+        let (click, _drag) = canvas_gestures(&view);
+        click.emit_by_name::<()>("pressed", &[&1i32, &1.0f64, &1.0f64]);
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+
+        double_click_canvas(&view);
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_eq!(view.zoom_label.label().as_str(), fitted);
+    }
+
+    #[gtk::test]
+    fn viewer_keys_actual_size_fit_and_zoom() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 200, 160);
+        assert!(view.show(PreviewKind::Raster, &png(400, 200)));
+        pump_ms(80);
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        let fitted = view.displayed_scale();
+
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::_0,
+            gdk::ModifierType::CONTROL_MASK
+        ));
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!((view.zoom.get() - 1.0).abs() < 0.02);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::_9,
+            gdk::ModifierType::CONTROL_MASK
+        ));
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert!((view.displayed_scale() - fitted).abs() < 0.02);
+
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::plus,
+            gdk::ModifierType::CONTROL_MASK
+        ));
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        let zoomed = view.zoom.get();
+        assert!(zoomed > fitted);
+
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::minus,
+            gdk::ModifierType::CONTROL_MASK
+        ));
+        assert!(view.zoom.get() < zoomed || view.layout.get() == MediaLayout::Fit);
+
+        set_zoom(&view, 2.0);
+        assert_eq!(view.zoom_label.label().as_str(), "200%");
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::_0,
+            gdk::ModifierType::empty()
+        ));
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert!((view.displayed_scale() - fitted).abs() < 0.02);
+
+        let before = view.layout.get();
+        assert!(!press_viewer_key(
+            &view,
+            gdk::Key::_9,
+            gdk::ModifierType::empty()
+        ));
+        assert_eq!(view.layout.get(), before);
     }
 }

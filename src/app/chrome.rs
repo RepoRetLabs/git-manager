@@ -90,6 +90,8 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Main menu", "F10");
     add_shortcut(&general, "About", "F1");
     add_shortcut(&general, "Quit", "<Ctrl>Q");
+    add_shortcut(&general, "Actual size", "<Ctrl>0");
+    add_shortcut(&general, "Fit", "<Ctrl>9");
 
     let changes = gtk::ShortcutsGroup::builder().title("GitHub").build();
     add_shortcut(&changes, "Previous file", "Up");
