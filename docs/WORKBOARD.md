@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.378.0"
+version: "1.379.0"
 status: current
 audience:
   - ai-agents
@@ -81,9 +81,11 @@ None.
 | PT | Open GTK test windows one at a time | `done` | `2cab4cc` | Window tests share one permit and close their windows. A plain test reads data/ for GSettings |
 | PTb | Cross-platform settings schema for tests | `done` | `25190b2` | Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored |
 | PTc | Build works without glib-compile-schemas | `done` | `8e6c222` | A missing or failed schema tool warns and the build still finishes |
+| P25b | Card Open, View README, Archive & Close, and Show in Files | `done` | `dba4ccb` | A repository on this computer that is not already open has Open and a menu. The repository menu adds Show in Files |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P25b.** A repository on this computer that is not already open has Open and a menu with View README and Archive & Close. The repository menu adds Show in Files. Status `done`. Commit `dba4ccb`.
 - 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
 - 2026-10-09 **PTb.** Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored. Status `done`. Commit `25190b2`.
 - 2026-10-09 **PT.** Window tests share one permit and close their windows. A plain test reads data/ for GSettings. Status `done`. Commit `2cab4cc`.
@@ -98,7 +100,6 @@ None.
 - 2026-10-09 **P21a.** Delete wording names the reason; Files dims ignored paths. Status `done`. Commit `648bc44`.
 - 2026-10-09 **P20c.** Delete Repository… in the card menu, to the trash. Status `done`. Commit `55fae83`.
 - 2026-10-09 **P20b.** Open to Commit for a dirty, idle repository. Status `done`. Commit `dc8ee15`.
-- 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `6b21d18`.
 
 ## Deferred
 
