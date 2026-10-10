@@ -1,0 +1,37 @@
+diff --git a/lib.rs b/lib.rs
+--- a/lib.rs
++++ b/lib.rs
+@@ -118,10 +118,32 @@
+     interpreter_settings: &InterpreterSettings,
+     render_settings: &RenderSettings,
+ ) -> Pixmap {
++    render_region(
++        page,
++        cache,
++        interpreter_settings,
++        render_settings,
++        (0.0, 0.0),
++    )
++}
++
++/// Render one region of the page into a pixmap.
++///
++/// `origin` is that region's top-left in scaled device pixels. The page clip
++/// follows the same transform. Pixmap edges stay `u16`, and each tile edge
++/// in this tree stays at or below 8192.
++pub fn render_region<'a>(
++    page: &'a Page<'a>,
++    cache: &RenderCache<'a>,
++    interpreter_settings: &InterpreterSettings,
++    render_settings: &RenderSettings,
++    origin: (f64, f64),
++) -> Pixmap {
+     let (x_scale, y_scale) = (render_settings.x_scale, render_settings.y_scale);
+     let (width, height) = page.render_dimensions();
+     let (scaled_width, scaled_height) = ((width * x_scale) as f64, (height * y_scale) as f64);
+-    let initial_transform = Affine::scale_non_uniform(x_scale as f64, y_scale as f64)
++    let initial_transform = Affine::translate((-origin.0, -origin.1))
++        * Affine::scale_non_uniform(x_scale as f64, y_scale as f64)
+         * page.initial_transform(true).to_kurbo();
+ 
+     let (pix_width, pix_height) = (

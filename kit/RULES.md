@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.144"
+version: "2.7.145"
 status: current
 audience:
   - developers
@@ -188,6 +188,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Stash leaf | `src/git/stash.rs` — git2 stash save (staged paths only), list, pop, drop, one-path unstash, and many-path save as one stash |
 | Reset leaf | `src/git/reset.rs` — soft undo last unpublished commit (preview includes subject and comment; overlapping uncommitted paths are stashed) |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
+| Vendored hayro | `src/build/vendor/` — hayro 0.7.1 plus `render_region` (`hayro.patch`). Registry `hayro-interpret` and `hayro-syntax` stay. `cargo audit` does not cover this copy ([vendor README](../src/build/vendor/README.md)) |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
 | Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish; optional `git-manager-nautilus` |
@@ -366,6 +367,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.145 | Map the vendored hayro 0.7.1 copy and its `render_region` patch (2026-10-10) |
 | 2.7.144 | Map fixed zoom steps and a touchscreen double-tap on the media page (2026-10-10) |
 | 2.7.143 | Map the pdf-sharp worker and sharp-texture cache on the media page (2026-10-10) |
 | 2.7.142 | Map a PDF double-click to Fit Width on the media page (2026-10-10) |

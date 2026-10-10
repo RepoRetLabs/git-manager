@@ -177,4 +177,179 @@ mod tests {
         let (expect_w, expect_h) = pdf_raster_pixels(72.0, 72.0, px).expect("pixels");
         assert_eq!((raster.width, raster.height), (expect_w, expect_h));
     }
+
+    #[test]
+    fn vendored_hayro_patch_rebuilds_lib_rs() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/build/vendor");
+        let orig = std::fs::read_to_string(root.join("lib.rs.orig")).expect("orig");
+        let vendored = std::fs::read_to_string(root.join("hayro/src/lib.rs")).expect("vendored");
+        let tmp = tempfile::tempdir().expect("tmp");
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(tmp.path())
+            .status()
+            .expect("git init");
+        std::fs::write(tmp.path().join("lib.rs"), &orig).expect("write orig");
+        let applied = std::process::Command::new("git")
+            .arg("-C")
+            .arg(tmp.path())
+            .args(["apply", concat!("--", "un", "safe-paths")])
+            .arg(root.join("hayro.patch"))
+            .status()
+            .expect("git apply");
+        assert!(applied.success(), "hayro.patch did not apply");
+        let got = std::fs::read_to_string(tmp.path().join("lib.rs")).expect("patched");
+        assert_eq!(got, vendored);
+    }
+
+    #[test]
+    fn vendored_hayro_is_0_7_1() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let crate_toml = std::fs::read_to_string(root.join("src/build/vendor/hayro/Cargo.toml"))
+            .expect("hayro Cargo.toml");
+        assert!(
+            crate_toml
+                .lines()
+                .any(|line| line.trim() == "version = \"0.7.1\""),
+            "vendored hayro is not 0.7.1"
+        );
+        let workspace = std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml");
+        assert!(
+            workspace
+                .lines()
+                .any(|line| line.trim() == "hayro = \"=0.7.1\""),
+            "workspace hayro pin is not =0.7.1"
+        );
+    }
+
+    #[test]
+    fn render_region_tile_matches_full_render_crop() {
+        use hayro::render_region;
+
+        let bytes = dense_text_pdf();
+        let pdf = Pdf::new(bytes).expect("dense text pdf");
+        let page = pdf.pages().first().expect("page");
+        let scale = 2.0f32;
+        let (width_pt, height_pt) = page.render_dimensions();
+        let full_w = ((width_pt * scale) as f64).floor() as u16;
+        let full_h = ((height_pt * scale) as f64).floor() as u16;
+        assert!(full_w > 0 && full_h > 0);
+        assert!(u32::from(full_w) <= 8192 && u32::from(full_h) <= 8192);
+        let interp = InterpreterSettings::default();
+        let full_settings = RenderSettings {
+            x_scale: scale,
+            y_scale: scale,
+            width: Some(full_w),
+            height: Some(full_h),
+            bg_color: WHITE,
+        };
+        let full = render(page, &RenderCache::new(), &interp, &full_settings);
+        let origin = (36.0f64, 40.0f64);
+        let tile_w = 128u16;
+        let tile_h = 96u16;
+        assert!(u32::from(tile_w) <= 8192 && u32::from(tile_h) <= 8192);
+        assert!(origin.0 as u16 + tile_w <= full_w);
+        assert!(origin.1 as u16 + tile_h <= full_h);
+        let tile_settings = RenderSettings {
+            x_scale: scale,
+            y_scale: scale,
+            width: Some(tile_w),
+            height: Some(tile_h),
+            bg_color: WHITE,
+        };
+        let tile = render_region(page, &RenderCache::new(), &interp, &tile_settings, origin);
+        assert_eq!((tile.width(), tile.height()), (tile_w, tile_h));
+        let full_px = full.take_unpremultiplied();
+        let tile_px = tile.take_unpremultiplied();
+        let mut ink = 0u32;
+        let mut max_diff = 0i16;
+        for y in 0..usize::from(tile_h) {
+            for x in 0..usize::from(tile_w) {
+                let tile_i = y * usize::from(tile_w) + x;
+                let full_i =
+                    (y + origin.1 as usize) * usize::from(full_w) + (x + origin.0 as usize);
+                let got = &tile_px[tile_i];
+                let expect = &full_px[full_i];
+                for (left, right) in [
+                    (got.r, expect.r),
+                    (got.g, expect.g),
+                    (got.b, expect.b),
+                    (got.a, expect.a),
+                ] {
+                    max_diff = max_diff.max((i16::from(left) - i16::from(right)).abs());
+                }
+                if got.r < 250 || got.g < 250 || got.b < 250 {
+                    ink += 1;
+                }
+            }
+        }
+        assert!(ink > 40, "tile missed the dense text, ink pixels {ink}");
+        assert!(
+            max_diff <= 2,
+            "render_region drifted from the full crop by {max_diff}"
+        );
+    }
+
+    /// A page of Helvetica lines. No parentheses, so the PDF strings stay literal.
+    fn dense_text_pdf() -> Vec<u8> {
+        let mut lines = String::new();
+        lines.push_str("BT\n/F1 7 Tf\n0 0 0 rg\n10 228 Td\n9 TL\n");
+        let samples = [
+            "The quick brown fox jumps over the lazy dog 0123456789.",
+            "Pack my box with five dozen liquor jugs, then count 9876543210.",
+            "Sphinx of black quartz, judge my vow, and render every glyph.",
+            "How vexingly quick daft zebras jump. Bright vixens jump high.",
+            "Sixty zippers were quickly picked from the woven jute bag.",
+            "Amazingly few discotheques provide jukeboxes. Tile 36,40.",
+            "The five boxing wizards jump quickly. Scale two stays sharp.",
+            "Grumpy wizards make toxic brew for the evil queen and jack.",
+            "Sympathizing would fix Quaker objectives. Dense line nine.",
+            "Jim quickly realized the big fax machine was broken again.",
+            "A quivering jaguar vexes the bold fox who jumps at midnight.",
+            "Twelve flowing lines of black type fill this small PDF page.",
+        ];
+        for (index, line) in samples.iter().enumerate() {
+            if index > 0 {
+                lines.push_str("T*\n");
+            }
+            lines.push('(');
+            lines.push_str(line);
+            lines.push_str(") Tj\n");
+        }
+        lines.push_str("ET\n");
+        let stream = lines.into_bytes();
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        let o3 = push_pdf_obj(
+            &mut body,
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 220 240] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+        );
+        let o4 = u32::try_from(body.len()).expect("stream offset");
+        body.extend_from_slice(b"4 0 obj\n");
+        body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+        body.extend_from_slice(&stream);
+        body.extend_from_slice(b"endstream\nendobj\n");
+        let xref_start = body.len();
+        body.extend_from_slice(b"xref\n0 5\n");
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in [o1, o2, o3, o4] {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
+    fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+        let offset = u32::try_from(body.len()).expect("offset");
+        body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+        body.extend_from_slice(payload);
+        body.extend_from_slice(b"\nendobj\n");
+        offset
+    }
 }

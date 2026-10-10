@@ -1113,6 +1113,9 @@ mod tests {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
+                if path.ends_with("src/build/vendor") {
+                    continue;
+                }
                 collect_rust(&path, out);
                 continue;
             }

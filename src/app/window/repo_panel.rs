@@ -1514,6 +1514,9 @@ mod tests {
                 let entry = entry.expect("entry");
                 let path = entry.path();
                 if path.is_dir() {
+                    if path.ends_with("src/build/vendor") {
+                        continue;
+                    }
                     if tree_has(&path, name) {
                         return true;
                     }
@@ -1767,6 +1770,9 @@ mod tests {
                 let entry = entry.expect("entry");
                 let path = entry.path();
                 if path.is_dir() {
+                    if path.ends_with("src/build/vendor") {
+                        continue;
+                    }
                     if let Some(found) = scan(&path, needle, prose_only) {
                         return Some(found);
                     }

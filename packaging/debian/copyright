@@ -46,6 +46,15 @@ Copyright: GitHub, Inc.
 License: MIT
 Comment: Official GitHub Mark (Invertocat). Recolorable. GitHub is a trademark of GitHub, Inc.
 
+Files: src/build/vendor/hayro/*
+ src/build/vendor/hayro/examples/*
+ src/build/vendor/hayro/src/*
+Copyright: The Hayro Authors
+License: MIT or Apache-2.0
+Comment: Vendored hayro 0.7.1 with a local render_region patch
+ (src/build/vendor/hayro.patch). hayro-interpret and hayro-syntax
+ stay registry crates and are not copied here.
+
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by
@@ -95,3 +104,11 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  DEALINGS IN THE SOFTWARE.
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0.
+ .
+ On Debian systems, the complete text of the Apache License 2.0 can be
+ found in `/usr/share/common-licenses/Apache-2.0'.
+ .
+ A copy is kept at `src/build/vendor/hayro/LICENSE-APACHE`.

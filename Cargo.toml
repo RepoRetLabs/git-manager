@@ -4,6 +4,7 @@
 
 [workspace]
 resolver = "2"
+exclude = ["src/build/vendor/hayro"]
 
 [workspace.package]
 version = "0.4.0"
@@ -38,7 +39,7 @@ libc = "0.2"
 # Preview decode: image (jpeg/png/bmp), resvg, hayro. Display is GTK MemoryTexture.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp"] }
 resvg = "0.48"
-hayro = "0.7"
+hayro = "=0.7.1"
 # Archive/Export zip read, write, and STORE. No shell tar/zip.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
@@ -76,3 +77,6 @@ zip.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+
+[patch.crates-io]
+hayro = { path = "src/build/vendor/hayro" }
