@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.407.0"
+version: "1.408.0"
 status: current
 audience:
   - ai-agents
@@ -107,9 +107,11 @@ None.
 | P36a | Double-click an image between 100% and Fit | `done` | `eebfded` | Ctrl+0 shows actual size and Ctrl+9 fits. A PDF double-click fits the page width |
 | P36b | Zoom percent opens a preset menu | `done` | `ad4ef19` | Fit Width, Fit Page, and preset sizes. A free zoom shows its percent |
 | P36a2 | Double-click a multi-page PDF to fit its width | `done` | `491ff34` | The stacked pages take the same double-click as a single page |
+| P37a | PDFs open in Automatic; 100% is actual size | `done` | `9a58c25` | Page width up to 125%, or the whole page when the page is wide |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37a.** PDFs open at an automatic size. 100% is actual size. Status `done`. Commit `9a58c25`.
 - 2026-10-10 **P36a2.** A double-click on a multi-page PDF fits the page width. Status `done`. Commit `491ff34`.
 - 2026-10-10 **P36b.** The zoom percent is a menu with Fit Width, Fit Page, and preset sizes. Status `done`. Commit `ad4ef19`.
 - 2026-10-10 **P36a.** Double-click an image to switch between 100% and Fit. Ctrl+0 shows actual size and Ctrl+9 fits. Status `done`. Commit `eebfded`.
@@ -124,7 +126,6 @@ None.
 - 2026-10-10 **P31b.** Opening a repository stays quiet when settings are missing. A bad schema folder no longer stops the search. Status `done`. Commit `12c1728`.
 - 2026-10-10 **P32.** Repository Center rows no longer show an archive check. The card still shows archive status. Status `done`. Commit `07258fd`.
 - 2026-10-10 **P31.** An older settings file keeps GitHub sign-in and the projects folder. A failed save shows an error. Status `done`. Commit `ec9a3c4`.
-- 2026-10-09 **P29c.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
 
 ## Deferred
 
