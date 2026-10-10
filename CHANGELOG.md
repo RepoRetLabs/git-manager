@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository logos on Archived Repositories and the Repository Center preview are no longer dimmed.
 - Repository Center shows Fix sign-in beside Refresh, and the card's Open buttons match the main button. Viewer buttons are easier to see.
 - GitHub sign-in and the projects folder are kept when an older settings file is installed.
 - Repository Center search accepts accented letters from the keyboard, such as é.

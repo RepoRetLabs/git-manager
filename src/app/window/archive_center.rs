@@ -99,7 +99,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     list_col.append(&scroll);
     let (about_root, about, _about_frame) = archive_about_block();
     let card = super::repo_card::build_repo_card(&about_root);
-    card.logo_button.set_action_name(None::<&str>);
+    super::library_picker::clear_logo_action(&card.logo_button);
     card.logo_button.set_tooltip_text(None);
     card.logo_button
         .update_property(&[gtk::accessible::Property::Label("Archive icon")]);

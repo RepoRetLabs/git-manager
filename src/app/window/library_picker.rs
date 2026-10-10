@@ -183,13 +183,26 @@ fn paint_repo_icon_actions(pane: &GithubCatalogPane, show: bool) {
     if show {
         pane.logo_button
             .set_action_name(Some("win.choose-repo-icon"));
+        pane.logo_button.set_can_target(true);
+        pane.logo_button.set_focusable(true);
         pane.logo_button.set_tooltip_text(Some("Change icon"));
         pane.logo_button
             .update_property(&[gtk::accessible::Property::Label("Change icon")]);
     } else {
-        pane.logo_button.set_action_name(None);
+        clear_logo_action(&pane.logo_button);
         pane.logo_button.set_tooltip_text(None);
     }
+}
+
+/// Drop the icon action and keep the emblem fully drawn.
+///
+/// GTK 4.18 leaves the button insensitive after the action name is cleared,
+/// and an insensitive button fades its child. Clicks and focus stay off.
+pub(crate) fn clear_logo_action(button: &gtk::Button) {
+    button.set_action_name(None);
+    button.set_sensitive(true);
+    button.set_can_target(false);
+    button.set_focusable(false);
 }
 
 pub(crate) fn repo_icon_logo_button(logo: &gtk::Image) -> gtk::Button {
@@ -2286,7 +2299,7 @@ fn build_github_catalog_preview(
     let card = preview.card;
     card.title.set_text("Select a repository");
     card.icon_menu.set_visible(false);
-    card.logo_button.set_action_name(None);
+    clear_logo_action(&card.logo_button);
     card.logo_button.set_tooltip_text(None);
     let page = preview.page;
     let freshness = card.archive.clone();
@@ -6095,6 +6108,65 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    fn assert_logo_not_insensitive(button: &gtk::Button, image: &gtk::Image) {
+        assert!(button.is_sensitive(), "logo button stays sensitive");
+        assert!(
+            !button.state_flags().contains(gtk::StateFlags::INSENSITIVE),
+            "logo button has no insensitive state"
+        );
+        assert!(image.is_sensitive(), "logo image stays sensitive");
+        assert!(
+            !image.state_flags().contains(gtk::StateFlags::INSENSITIVE),
+            "logo image has no insensitive state"
+        );
+    }
+
+    #[gtk::test]
+    fn clear_logo_action_leaves_the_button_sensitive() {
+        let _ = adw::init();
+        let image = gtk::Image::from_icon_name(APP_ICON);
+        let button = repo_icon_logo_button(&image);
+        button.set_sensitive(false);
+        clear_logo_action(&button);
+        assert!(button.action_name().is_none());
+        assert_logo_not_insensitive(&button, &image);
+        assert!(!button.can_target());
+        assert!(!button.is_focusable());
+    }
+
+    #[gtk::test]
+    fn archive_and_center_logos_are_not_insensitive() {
+        let _windows = crate::test_support::window_permit();
+        let center = super::super::archive_center::build_archive_center();
+        let archive_logo = center
+            .logo
+            .parent()
+            .and_then(|widget| widget.downcast::<gtk::Button>().ok())
+            .expect("archive logo button");
+        assert_logo_not_insensitive(&archive_logo, &center.logo);
+        assert!(!archive_logo.can_target());
+
+        let reload = super::super::center_open::test_reload();
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let pane = reload
+            .github_catalog_pane
+            .borrow()
+            .clone()
+            .expect("center pane");
+        assert_logo_not_insensitive(&pane.logo_button, &pane.logo);
+        assert!(!pane.logo_button.can_target());
+        assert!(!pane.logo_button.is_focusable());
+        paint_repo_icon_actions(&pane, true);
+        assert!(pane.logo_button.can_target());
+        assert!(pane.logo_button.is_focusable());
+        assert!(pane.logo_button.is_sensitive());
+        paint_repo_icon_actions(&pane, false);
+        assert_logo_not_insensitive(&pane.logo_button, &pane.logo);
+        assert!(!pane.logo_button.can_target());
+        window.set_visible(false);
+    }
 
     #[test]
     fn center_key_controller_checks_the_footer_before_nudge() {

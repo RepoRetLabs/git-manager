@@ -461,7 +461,8 @@ pub(crate) struct GithubCatalogPane {
     /// GitHub mark for a listed repository. Git Manager icon for a local one.
     /// Custom `icon.svg` when that file is valid. Click runs **Change icon**.
     pub(crate) logo: gtk::Image,
-    /// Click target around [`Self::logo`]. Disabled as an action until the row is cloned.
+    /// Click target around [`Self::logo`]. The action is set only for a cloned row.
+    /// Clearing it keeps the emblem fully drawn and not clickable.
     pub(crate) logo_button: gtk::Button,
     /// **Change icon** and **Icon info**. Cloned rows only.
     pub(crate) icon_menu: gtk::MenuButton,

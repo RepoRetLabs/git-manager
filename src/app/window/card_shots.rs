@@ -259,6 +259,49 @@ fn capture_widget(widget: &impl IsA<gtk::Widget>, name: &str, dir: &Path) -> (i3
     try_capture(&widget, name, dir).unwrap_or_else(|| panic!("{name} snapshot is empty"))
 }
 
+const LOGO_BLUE: [u8; 3] = [0x35, 0x84, 0xe4];
+
+fn near_logo_blue(pixel: image::Rgba<u8>) -> bool {
+    pixel.0[0].abs_diff(LOGO_BLUE[0]) <= 3
+        && pixel.0[1].abs_diff(LOGO_BLUE[1]) <= 3
+        && pixel.0[2].abs_diff(LOGO_BLUE[2]) <= 3
+}
+
+/// Sample the emblem's blue. A solid logo uses its centre. The app icon is a
+/// ring, so its centre is the hole; the middle of the top band is the blue.
+fn assert_saved_logo_blue(
+    dir: &Path,
+    state: &str,
+    root: &impl IsA<gtk::Widget>,
+    logo: &impl IsA<gtk::Widget>,
+) {
+    let bounds = bounds_of(logo, root);
+    let path = dir.join(format!("{state}.png"));
+    let image = image::open(&path)
+        .unwrap_or_else(|err| panic!("read {}: {err}", path.display()))
+        .into_rgba8();
+    let logical_w = root.upcast_ref::<gtk::Widget>().width().max(1);
+    let scale = (i32::try_from(image.width()).unwrap_or(1) / logical_w).max(1);
+    let x = bounds.x + bounds.width / 2;
+    let y = if state.starts_with("archive-app-logo") {
+        bounds.y + (bounds.height * 24) / 128
+    } else {
+        bounds.y + bounds.height / 2
+    };
+    let px = u32::try_from(x * scale).unwrap_or(0).min(image.width() - 1);
+    let py = u32::try_from(y * scale)
+        .unwrap_or(0)
+        .min(image.height() - 1);
+    let pixel = *image.get_pixel(px, py);
+    assert!(
+        near_logo_blue(pixel),
+        "{state} logo pixel at {px},{py} is #{:02x}{:02x}{:02x}, want #3584e4 ±3",
+        pixel[0],
+        pixel[1],
+        pixel[2]
+    );
+}
+
 fn ancestor_named(widget: &gtk::Widget, name: &str) -> gtk::Widget {
     let mut node = Some(widget.clone());
     while let Some(current) = node {
@@ -301,6 +344,9 @@ fn host_card(card: &gtk::Widget, content_width: i32) -> crate::test_support::Tes
     let width = for_width + card.margin_start() + card.margin_end();
     let height = natural + card.margin_top() + card.margin_bottom();
     let window = gtk::Window::new();
+    let actions = gtk::gio::SimpleActionGroup::new();
+    actions.add_action(&gtk::gio::SimpleAction::new("choose-repo-icon", None));
+    window.insert_action_group("win", Some(&actions));
     window.set_decorated(false);
     window.set_resizable(false);
     window.set_child(Some(card));
@@ -356,6 +402,9 @@ fn shot_from_card(
     dir: &Path,
 ) -> Shot {
     let (image_width, image_height) = capture_widget(root, state, dir);
+    if state.starts_with("center-") {
+        assert_saved_logo_blue(dir, state, root, &card.logo);
+    }
     Shot {
         state: state.to_string(),
         group: Some(group.to_string()),
@@ -516,6 +565,7 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
     let mut shots = Vec::new();
     let logo_state = format!("archive-app-logo-{theme}");
     let (logo_width, logo_height) = capture_widget(&root, &logo_state, dir);
+    assert_saved_logo_blue(dir, &logo_state, &root, &center.logo);
     shots.push(Shot {
         state: logo_state,
         group: Some(format!("archive-{theme}")),
