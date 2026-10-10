@@ -531,6 +531,7 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
         }),
     });
     center.logo.set_paintable(Some(logo));
+    wait_laid_out(root.upcast_ref(), &format!("archive-sample-logo-{theme}"));
     let faces = [
         (
             "archive-restore",
