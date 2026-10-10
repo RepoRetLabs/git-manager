@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.404.0"
+version: "1.405.0"
 status: current
 audience:
   - ai-agents
@@ -102,10 +102,14 @@ None.
 | P34b | Restore shows progress, then Open | `done` | `20e4980` | Restoring does not open the repository on its own |
 | P33c | Card shots compare across display numbers | `done` | `de5e8cd` | Xvfb is yes or no. The font path is relative to this checkout |
 | P34c | Archive card shots wait for layout; Escape closes the menu first | `done` | `9589f7c` | Restoring shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center |
+| P34c2 | Archive shots wait after the logo and each action | `done` | `f68f92b` | The Restore shot stays filled. An unused About height is gone |
 | P34d | Repository logos stay full colour | `done` | `b9f5524` | Archived Repositories and the Repository Center preview no longer dim the logo |
+| P36a | Double-click an image between 100% and Fit | `done` | `eebfded` | Ctrl+0 shows actual size and Ctrl+9 fits. A PDF double-click fits the page width |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P36a.** Double-click an image to switch between 100% and Fit. Ctrl+0 shows actual size and Ctrl+9 fits. Status `done`. Commit `eebfded`.
+- 2026-10-10 **P34c2.** Archive shots wait after the logo is set and after each action. The Restore shot stays filled. An unused About height is gone. Status `done`. Commit `f68f92b`.
 - 2026-10-10 **P34d.** Archived Repositories and the Repository Center preview no longer dim the logo. Status `done`. Commit `b9f5524`.
 - 2026-10-10 **P34c.** Archive card shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center. Status `done`. Commit `9589f7c`.
 - 2026-10-10 **P33c.** Card shots still compare when only the display number or the checkout path differs. The archive shot includes the colour app logo, and Delete Archive says the zip moves to the trash. Status `done`. Commit `de5e8cd`.
@@ -119,8 +123,6 @@ None.
 - 2026-10-09 **P29c.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
 - 2026-10-09 **P29c.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
 - 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
-- 2026-10-09 **P30.** Ignored card shots write review PNGs and a manifest. The Center key test clears notices before the key. Status `done`. Commit `c775599`.
-- 2026-10-09 **P29.** Post certify reads the release binary and fails when a test-only name is present. Status `done`. Commit `a0f7290`.
 
 ## Deferred
 
