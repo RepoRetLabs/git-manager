@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.405.0"
+version: "1.406.0"
 status: current
 audience:
   - ai-agents
@@ -105,9 +105,11 @@ None.
 | P34c2 | Archive shots wait after the logo and each action | `done` | `f68f92b` | The Restore shot stays filled. An unused About height is gone |
 | P34d | Repository logos stay full colour | `done` | `b9f5524` | Archived Repositories and the Repository Center preview no longer dim the logo |
 | P36a | Double-click an image between 100% and Fit | `done` | `eebfded` | Ctrl+0 shows actual size and Ctrl+9 fits. A PDF double-click fits the page width |
+| P36b | Zoom percent opens a preset menu | `done` | `ad4ef19` | Fit Width, Fit Page, and preset sizes. A free zoom shows its percent |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P36b.** The zoom percent is a menu with Fit Width, Fit Page, and preset sizes. Status `done`. Commit `ad4ef19`.
 - 2026-10-10 **P36a.** Double-click an image to switch between 100% and Fit. Ctrl+0 shows actual size and Ctrl+9 fits. Status `done`. Commit `eebfded`.
 - 2026-10-10 **P34c2.** Archive shots wait after the logo is set and after each action. The Restore shot stays filled. An unused About height is gone. Status `done`. Commit `f68f92b`.
 - 2026-10-10 **P34d.** Archived Repositories and the Repository Center preview no longer dim the logo. Status `done`. Commit `b9f5524`.
@@ -122,7 +124,6 @@ None.
 - 2026-10-10 **P31.** An older settings file keeps GitHub sign-in and the projects folder. A failed save shows an error. Status `done`. Commit `ec9a3c4`.
 - 2026-10-09 **P29c.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
 - 2026-10-09 **P29c.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
-- 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
 
 ## Deferred
 
