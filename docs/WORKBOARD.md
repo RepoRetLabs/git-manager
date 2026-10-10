@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.383.0"
+version: "1.384.0"
 status: current
 audience:
   - ai-agents
@@ -86,9 +86,11 @@ None.
 | P26 | Type to search in Repository Center | `done` | `6b8d9fe` | Type to search repositories, including archived ones. Esc clears the search first |
 | P26b | Accented search typing and stable card layout tests | `done` | `5e44a0a` | Accented letters can be typed in Repository Center search |
 | P27 | Faster ignore dimming and a zoom percentage | `done` | `fd339e9` | Ignored files dim sooner. The image and PDF viewer shows the zoom percent |
+| P26c | Shared test waits and the first search key | `done` | `d18ee74` | Test waits share one deadline. The first search key goes to the inner text widget |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P26c.** Test waits share one deadline. The first search key goes to the inner text widget. Status `done`. Commit `d18ee74`.
 - 2026-10-09 **P27.** Ignored files dim sooner after ignore rules change. The image and PDF viewer shows the zoom percent. Status `done`. Commit `fd339e9`.
 - 2026-10-09 **P26b.** Accented letters can be typed in Repository Center search. Status `done`. Commit `5e44a0a`.
 - 2026-10-09 **P26.** Type to search repositories in Repository Center, including archived ones. Status `done`. Commit `6b8d9fe`.
@@ -103,7 +105,6 @@ None.
 - 2026-10-09 **P22b.** Wait for the narrow panel to allocate before measuring widths. Status `done`. Commit `32bd349`.
 - 2026-10-09 **P22.** Center focus, Enter, Open to Commit, Create & Push, and the centred kind row. Status `done`. Commit `2807909`.
 - 2026-10-09 **P21d.** Clone and Open from Repository Center. Status `done`. Commit `a0b9d83`.
-- 2026-10-09 **P21c.** Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed. Status `done`. Commit `bb33ab2`.
 
 ## Deferred
 
