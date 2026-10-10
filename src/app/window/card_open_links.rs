@@ -150,25 +150,22 @@ mod tests {
             .expect("button label")
     }
 
-    fn pump() {
-        let ctx = gtk::glib::MainContext::default();
-        for _ in 0..40 {
-            let _ = ctx.iteration(false);
-        }
-    }
-
     fn present(
         child: &impl gtk::prelude::IsA<gtk::Widget>,
         width: i32,
         height: i32,
     ) -> crate::test_support::TestWindow {
+        use gtk::prelude::WidgetExt;
+
         let window = gtk::Window::new();
         window.set_decorated(false);
         window.set_default_size(width, height);
         window.set_child(Some(child));
         window.present();
         let window = crate::test_support::TestWindow::adopt(window);
-        pump();
+        crate::test_support::pump_until("the card is mapped", || {
+            child.is_mapped() && child.width() > 0 && child.height() > 0
+        });
         window
     }
 
@@ -330,7 +327,7 @@ mod tests {
                 _ => unreachable!(),
             }
             repo_panel::paint_repo_panel(&panel, &view, None, &pencil, &spin, false);
-            pump();
+            crate::test_support::drain_pending();
             assert!(panel.links.root.is_visible());
             assert!(panel.links.label.is_visible());
             assert!(panel.links.github.is_visible());

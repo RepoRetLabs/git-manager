@@ -2986,34 +2986,12 @@ use gtk::glib::prelude::ObjectExt;
 use gtk::prelude::{Cast, GtkWindowExt, IsA, WidgetExt};
 
 fn pump_layout(ms: u64) {
-    let ctx = gtk::glib::MainContext::default();
-    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
-    while std::time::Instant::now() < end {
-        let _ = ctx.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    crate::test_support::pump_for(ms);
 }
 
 /// Block until `ready`, or until about two seconds pass.
-///
-/// A fixed sleep can return before the sidebar allocates when earlier GTK
-/// tests left the main context busy. The wake keeps `iteration(true)` moving.
-fn pump_until(why: &str, mut ready: impl FnMut() -> bool) {
-    let ctx = gtk::glib::MainContext::default();
-    let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
-    let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
-        gtk::glib::ControlFlow::Continue
-    });
-    while std::time::Instant::now() < end {
-        if ready() {
-            wake.remove();
-            return;
-        }
-        let _ = ctx.iteration(true);
-    }
-    let done = ready();
-    wake.remove();
-    assert!(done, "timed out after 2000ms: {why}");
+fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+    crate::test_support::pump_until(why, ready);
 }
 
 /// Two after-paint ticks with the same non-zero size.

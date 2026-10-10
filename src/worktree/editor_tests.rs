@@ -2060,12 +2060,7 @@ fn t49_index_list_scroll_does_not_move_document() {
 }
 
 fn pump_ms(ms: u64) {
-    let ctx = gtk::glib::MainContext::default();
-    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
-    while std::time::Instant::now() < end {
-        let _ = ctx.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(4));
-    }
+    crate::test_support::pump_for(ms);
 }
 
 fn source_top_line(pane: &EditorPane) -> i32 {
@@ -2121,13 +2116,9 @@ fn scrolled_markdown_then_short_source_opens_at_line_one() {
         Path::new("meson_options.txt"),
         None,
     );
-    let fling_until = std::time::Instant::now() + std::time::Duration::from_millis(400);
-    let ctx = gtk::glib::MainContext::default();
-    while std::time::Instant::now() < fling_until {
+    crate::test_support::pump_for_each(400, || {
         pane.file_scroll.vadjustment().set_value(5000.0);
-        let _ = ctx.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(8));
-    }
+    });
     pump_ms(600);
     let line = source_top_line(&pane);
     let value = pane.file_scroll.vadjustment().value();

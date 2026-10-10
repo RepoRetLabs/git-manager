@@ -3472,12 +3472,7 @@ mod open_in_files_tests {
     }
 
     fn pump_ms(ms: u64) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
-        while std::time::Instant::now() < end {
-            let _ = ctx.iteration(false);
-            std::thread::sleep(std::time::Duration::from_millis(4));
-        }
+        crate::test_support::pump_for(ms);
     }
 
     fn atomic_write(path: &std::path::Path, body: &str) {

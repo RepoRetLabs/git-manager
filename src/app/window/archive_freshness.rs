@@ -1234,7 +1234,9 @@ mod tests {
         ))));
         super::paint_card_archive_icon(&card.archive, &stored, Some(path.as_path()), None);
         card.archive.button.emit_clicked();
-        pump_until(|| card.archive.popover.is_mapped());
+        pump_until("archive menu is mapped", || {
+            card.archive.popover.is_mapped()
+        });
         assert!(card.archive.popover.is_mapped());
         assert!(!card.icon_menu.is_active());
         let view = archive_menu_view(ArchiveFreshness::OutOfDate, None);
@@ -1255,7 +1257,9 @@ mod tests {
         );
         assert!(card.archive.button.is_sensitive());
         card.archive.button.emit_clicked();
-        pump_until(|| card.archive.popover.is_mapped());
+        pump_until("archive menu is mapped again", || {
+            card.archive.popover.is_mapped()
+        });
         assert!(card.archive.popover.is_mapped());
         assert_eq!(
             card.archive.menu.status.label().as_str(),
@@ -1330,28 +1334,11 @@ mod tests {
     }
 
     fn drain_main() {
-        let ctx = gtk::glib::MainContext::default();
-        for _ in 0..40 {
-            while ctx.pending() {
-                let _ = ctx.iteration(false);
-            }
-        }
+        crate::test_support::drain_pending();
     }
 
-    fn pump_until(mut ready: impl FnMut() -> bool) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
-        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
-            gtk::glib::ControlFlow::Continue
-        });
-        while std::time::Instant::now() < end {
-            if ready() {
-                wake.remove();
-                return;
-            }
-            let _ = ctx.iteration(true);
-        }
-        wake.remove();
+    fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+        crate::test_support::pump_until(why, ready);
     }
 
     fn install_card_css() {
@@ -1367,16 +1354,13 @@ mod tests {
     }
 
     fn present_card(window: &gtk::Window) {
-        use gtk::prelude::GtkWindowExt;
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
 
         window.set_decorated(false);
         window.present();
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(280);
-        while std::time::Instant::now() < end {
-            let _ = ctx.iteration(false);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::pump_until("archive card is mapped", || {
+            window.is_mapped() && window.width() > 0 && window.height() > 0
+        });
     }
 
     fn host_card(card: &gtk::Box) -> crate::test_support::TestWindow {

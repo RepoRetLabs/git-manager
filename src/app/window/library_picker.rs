@@ -1721,11 +1721,15 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     if entry_focus {
                         return glib::Propagation::Proceed;
                     }
-                    // Focus is elsewhere. A real key is forwarded once so it is
-                    // not dropped. A synthetic key has no event to forward.
+                    // Focus is elsewhere. Forward a real key to the inner text
+                    // widget so GTK inserts that one character. A synthetic key
+                    // has no event to forward, so insert it here instead.
                     entry.grab_focus();
-                    let forwarded =
-                        controller.current_event().is_some() && controller.forward(entry);
+                    let inner = entry.delegate();
+                    let forwarded = controller.current_event().is_some()
+                        && inner
+                            .as_ref()
+                            .is_some_and(|widget| controller.forward(widget));
                     if !forwarded {
                         super::center_search::insert_char(entry, ch);
                     }
@@ -5901,6 +5905,23 @@ mod tests {
         assert!(call < enter, "the archive page handles Enter first");
     }
 
+    #[test]
+    fn first_search_key_forwards_to_the_inner_text() {
+        let src = include_str!("library_picker.rs");
+        let keys = src.find("keys.connect_key_pressed").expect("center keys");
+        let keys_end = src[keys..]
+            .find("dialog.add_controller(keys)")
+            .expect("controller attached");
+        let body = &src[keys..keys + keys_end];
+        let forward = body.find("controller.forward(").expect("forward");
+        let insert = body.find("insert_char").expect("insert");
+        assert!(body.contains("entry.delegate()"), "{body}");
+        assert!(
+            forward < insert,
+            "the manual insert stays the fallback after forward"
+        );
+    }
+
     #[gtk::test]
     fn archive_back_button_is_always_visible() {
         let _windows = crate::test_support::window_permit();
@@ -6054,7 +6075,9 @@ mod tests {
         window.set_child(Some(&scroll));
         window.present();
         let _window = crate::test_support::TestWindow::adopt(window);
-        while gtk::glib::MainContext::default().iteration(false) {}
+        crate::test_support::pump_until("catalog lists are mapped", || {
+            open_list.is_mapped() && footer.is_mapped()
+        });
         open_list.unselect_all();
         github_list.unselect_all();
         local_list.unselect_all();
@@ -6104,20 +6127,8 @@ mod tests {
         assert!(local_list.selected_row().is_none());
     }
 
-    fn pump_until(mut ready: impl FnMut() -> bool) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
-        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
-            gtk::glib::ControlFlow::Continue
-        });
-        while std::time::Instant::now() < end {
-            if ready() {
-                wake.remove();
-                return;
-            }
-            let _ = ctx.iteration(true);
-        }
-        wake.remove();
+    fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+        crate::test_support::pump_until(why, ready);
     }
 
     /// The floating sheet maps its child after two frame ticks. Open it here so
@@ -6167,10 +6178,12 @@ mod tests {
             .expect("center");
         let row = super::super::center_open::selected_row(&reload).expect("selected row");
         reveal_catalog_sheet(&row);
-        pump_until(|| row.is_mapped());
+        pump_until("selected row is mapped", || row.is_mapped());
         assert!(row.is_mapped(), "selected row is on screen");
         assert!(row.grab_focus(), "row takes focus");
-        pump_until(|| super::super::center_open::list_has_focus(&reload));
+        pump_until("focus starts in the list", || {
+            super::super::center_open::list_has_focus(&reload)
+        });
         assert!(
             super::super::center_open::list_has_focus(&reload),
             "focus starts in a list"
@@ -6187,7 +6200,7 @@ mod tests {
         let list = reload.github_catalog_list.borrow().clone().expect("list");
         let empty = reload.github_catalog_empty.borrow().clone().expect("empty");
         fill_github_catalog_rows(&reload, &list, &empty, false);
-        pump_until(|| {
+        pump_until("focus stays on the selected row", || {
             let Some(focus) = dialog.focus() else {
                 return false;
             };
@@ -6352,7 +6365,7 @@ mod tests {
         let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
         let alpha = row_named(&pane.local_list, "alpha");
         reveal_catalog_sheet(&alpha);
-        pump_until(|| alpha.is_mapped());
+        pump_until("alpha row is mapped", || alpha.is_mapped());
         pane.local_list.select_row(Some(&alpha));
         assert!(alpha.grab_focus());
         assert!(!pane.archive_box.is_visible());
@@ -6361,12 +6374,23 @@ mod tests {
             super::super::center_search::CATALOG_SEARCH_WIDTH
         );
         let preview = preview_width(pane.title.upcast_ref());
-        pump_until(|| header_width(pane.search.upcast_ref()) > 0);
+        pump_until("search header has a width", || {
+            header_width(pane.search.upcast_ref()) > 0
+        });
         let header = header_width(pane.search.upcast_ref());
 
         press_center_key(&dialog, gtk::gdk::Key::a);
-        pump_until(|| pane.search.text().as_str() == "a");
-        pump_until(|| !row_named(&pane.local_list, "mid").is_child_visible());
+        pump_until("search shows the first letter", || {
+            pane.search.text().as_str() == "a"
+        });
+        assert_eq!(pane.search.text().chars().count(), 1);
+        assert!(
+            pane.search.delegate().is_some(),
+            "the search box has an inner text widget"
+        );
+        pump_until("a non-matching row is hidden", || {
+            !row_named(&pane.local_list, "mid").is_child_visible()
+        });
         assert_eq!(pane.search.text().as_str(), "a");
         assert_eq!(
             row_title(&pane.local_list.selected_row().expect("alpha stays")),
@@ -6401,7 +6425,7 @@ mod tests {
         pane.local_list.select_row(Some(&mid));
         assert!(mid.grab_focus());
         press_center_key(&dialog, gtk::gdk::Key::a);
-        pump_until(|| {
+        pump_until("search selects the first match", || {
             pane.search.text().as_str() == "a" && row_named(&pane.local_list, "alpha").is_selected()
         });
         assert_eq!(pane.search.text().as_str(), "a");
@@ -6431,7 +6455,9 @@ mod tests {
         for key in [gtk::gdk::Key::z, gtk::gdk::Key::z, gtk::gdk::Key::z] {
             press_center_key(&dialog, key);
         }
-        pump_until(|| pane.search.text().as_str() == "zzz" && pane.search_empty.is_visible());
+        pump_until("an empty search result is shown", || {
+            pane.search.text().as_str() == "zzz" && pane.search_empty.is_visible()
+        });
         assert_eq!(pane.search.text().as_str(), "zzz");
         assert!(pane.search_empty.is_visible());
         assert!(pane.search_empty.text().contains("zzz"));
@@ -6478,7 +6504,7 @@ mod tests {
         assert!(!pane.archive_box.is_visible());
         let notes = row_named(&pane.local_list, "notes");
         reveal_catalog_sheet(&notes);
-        pump_until(|| notes.is_mapped());
+        pump_until("notes row is mapped", || notes.is_mapped());
         assert!(notes.grab_focus());
         for key in [
             gtk::gdk::Key::k,
@@ -6488,7 +6514,9 @@ mod tests {
         ] {
             press_center_key(&dialog, key);
         }
-        pump_until(|| pane.archive_box.is_visible());
+        pump_until("archive matches are shown", || {
+            pane.archive_box.is_visible()
+        });
         assert!(pane.archive_box.is_visible());
         assert_eq!(
             super::super::center_search::shown_count(&pane.archive_list),
@@ -6501,7 +6529,7 @@ mod tests {
         assert!(!row_named(&pane.archive_list, "other").is_child_visible());
         press_center_key(&dialog, gtk::gdk::Key::Return);
         let stack = reload.github_catalog_stack.borrow().clone().expect("stack");
-        pump_until(|| {
+        pump_until("the archived page is shown", || {
             stack.visible_child_name().as_deref()
                 == Some(super::super::archive_center::ARCHIVE_PAGE)
         });
@@ -6549,7 +6577,7 @@ mod tests {
         let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
         let row = row_named(&pane.local_list, "alpha");
         reveal_catalog_sheet(&row);
-        pump_until(|| row.is_mapped());
+        pump_until("open row is mapped", || row.is_mapped());
         let open = widget_with_class(row.upcast_ref(), "repo-row-open").expect("open");
         let hits = Rc::new(Cell::new(0u32));
         let seen = hits.clone();
@@ -6581,10 +6609,10 @@ mod tests {
         let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
         let row = row_named(&pane.local_list, "alpha");
         reveal_catalog_sheet(&row);
-        pump_until(|| row.is_mapped());
+        pump_until("search row is mapped", || row.is_mapped());
         assert!(row.grab_focus());
         press_center_key(&dialog, gtk::gdk::Key::a);
-        pump_until(|| pane.search.text().as_str() == "a");
+        pump_until("search shows a", || pane.search.text().as_str() == "a");
         dialog.set_focus(Some(&pane.search));
         press_center_key(&dialog, gtk::gdk::Key::Right);
         assert_eq!(pane.search.text().as_str(), "a");
@@ -6616,10 +6644,10 @@ mod tests {
         let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
         let row = row_named(&pane.local_list, "alpha");
         reveal_catalog_sheet(&row);
-        pump_until(|| row.is_mapped());
+        pump_until("printable row is mapped", || row.is_mapped());
         assert!(row.grab_focus());
         press_center_key(&dialog, gtk::gdk::Key::a);
-        pump_until(|| {
+        pump_until("the first letter is in the search box", || {
             pane.search.text().as_str() == "a"
                 && super::super::center_search::focus_is_entry(
                     dialog.focus().as_ref(),

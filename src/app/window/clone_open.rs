@@ -292,15 +292,6 @@ mod tests {
         );
     }
 
-    fn pump() {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(280);
-        while std::time::Instant::now() < end {
-            let _ = ctx.iteration(false);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    }
-
     #[gtk::test]
     fn clone_and_open_fits_the_slot() {
         let _windows = crate::test_support::window_permit();
@@ -354,12 +345,14 @@ mod tests {
         window.set_child(Some(&card.root));
         window.present();
         let window = crate::test_support::TestWindow::adopt(window);
-        pump();
         let label = panel
             .clone_repo
             .child()
             .and_then(|child| child.downcast::<gtk::Label>().ok())
             .expect("clone label");
+        crate::test_support::pump_until("the clone label is allocated", || {
+            label.is_mapped() && label.width() > 0
+        });
         assert_eq!(label.text().as_str(), "Clone and Open");
         let (_min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
         assert!(

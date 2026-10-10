@@ -703,19 +703,6 @@ mod tests {
         writer.finish().expect("finish");
     }
 
-    fn pump_until(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + Duration::from_millis(ms);
-        while std::time::Instant::now() < end {
-            let _ = ctx.iteration(false);
-            if ready() {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        ready()
-    }
-
     fn row_mark(row: &gtk::ListBoxRow) -> gtk::Image {
         archive_prefix_icon(row).expect("archive mark")
     }
@@ -753,9 +740,9 @@ mod tests {
             row_mark(&marked).icon_name().as_deref(),
             Some(APP_ICON_SYMBOLIC)
         );
-        assert!(pump_until(2_000, || row_mark(&marked)
-            .paintable()
-            .is_some()));
+        crate::test_support::pump_until("the archive row icon is loaded", || {
+            row_mark(&marked).paintable().is_some()
+        });
         assert!(row_mark(&marked).paintable().is_some());
         assert!(row_mark(&plain).paintable().is_none());
         assert_eq!(

@@ -401,7 +401,7 @@ mod tests {
             .expect("center");
         let row = super::super::center_open::selected_row(&reload).expect("selected row");
         reveal_catalog_sheet(&row);
-        pump_until(|| row.is_mapped());
+        pump_until("center row is mapped", || row.is_mapped());
         let pane = reload
             .github_catalog_pane
             .borrow()
@@ -413,14 +413,18 @@ mod tests {
         panel.card_open.set_sensitive(true);
         panel.card_more.set_visible(true);
         panel.card_more.set_sensitive(true);
-        pump_until(|| panel.card_more.is_mapped() && panel.card_open.is_mapped());
+        pump_until("card menu and open are mapped", || {
+            panel.card_more.is_mapped() && panel.card_open.is_mapped()
+        });
         let inner = inner_toggle(panel.card_more.upcast_ref()).expect("menu toggle");
         assert!(
             !inner.has_css_class("card-more"),
             "the inner toggle must not carry card-more"
         );
         dialog.set_focus(Some(&inner));
-        pump_until(|| dialog.focus().as_ref() == Some(&inner));
+        pump_until("the menu toggle has focus", || {
+            dialog.focus().as_ref() == Some(&inner)
+        });
         let focus = dialog.focus().expect("menu focus");
         assert!(
             !focus.has_css_class("card-more") && !focus.has_css_class("card-open"),
@@ -437,7 +441,7 @@ mod tests {
         );
         assert!(stopped, "Enter on ▾ is handled");
         assert_eq!(super::run_enter_hits(), 0);
-        pump_until(|| panel.card_more.is_active());
+        pump_until("the card menu is open", || panel.card_more.is_active());
         assert!(panel.card_more.is_active(), "Enter opens the menu");
         assert!(
             reload.github_catalog_dialog.borrow().is_some(),
@@ -566,36 +570,12 @@ mod tests {
     }
 
     fn drain_main_context() {
-        let ctx = gtk::glib::MainContext::default();
-        let start = std::time::Instant::now();
-        let min_end = start + std::time::Duration::from_millis(150);
-        let end = start + std::time::Duration::from_millis(500);
-        while std::time::Instant::now() < end {
-            let _ = ctx.iteration(false);
-            let now = std::time::Instant::now();
-            if now >= min_end && !ctx.pending() {
-                break;
-            }
-            if !ctx.pending() {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        }
+        crate::test_support::pump_for(150);
+        crate::test_support::drain_pending();
     }
 
-    fn pump_until(mut ready: impl FnMut() -> bool) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
-        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
-            gtk::glib::ControlFlow::Continue
-        });
-        while std::time::Instant::now() < end {
-            if ready() {
-                wake.remove();
-                return;
-            }
-            let _ = ctx.iteration(true);
-        }
-        wake.remove();
+    fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+        crate::test_support::pump_until(why, ready);
     }
 
     /// The floating sheet maps its child after two frame ticks. Open it here so

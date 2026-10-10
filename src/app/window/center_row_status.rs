@@ -310,8 +310,6 @@ fn count_phrase(n: usize, one: &str, many: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use super::*;
     use crate::github;
     use crate::library::NeedsWorkHint;
@@ -407,15 +405,6 @@ mod tests {
         github::GithubRemoteRepo::new("acme", "notes", path.to_string_lossy().into_owned(), false)
     }
 
-    fn pump(ms: u64) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = Instant::now() + Duration::from_millis(ms);
-        while Instant::now() < end {
-            let _ = ctx.iteration(false);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
     fn present_list(list: &gtk::ListBox) -> crate::test_support::TestWindow {
         list.set_width_request(super::super::library_picker::GITHUB_CATALOG_DIALOG_WIDTH);
         let window = gtk::Window::new();
@@ -427,7 +416,9 @@ mod tests {
         window.set_child(Some(list));
         window.present();
         let window = crate::test_support::TestWindow::adopt(window);
-        pump(280);
+        crate::test_support::pump_until("the row list is mapped", || {
+            list.is_mapped() && list.width() > 0
+        });
         window
     }
 
@@ -479,7 +470,7 @@ mod tests {
             .borrow_mut()
             .insert("acme/notes".to_string(), repo);
         super::super::library_picker::paint_github_catalog_row_cloned(&reload, &list, "acme/notes");
-        pump(50);
+        crate::test_support::pump_for(50);
         let after = row_status(&cloud).expect("slot kept");
         assert_eq!(before, after.root);
         assert_eq!(after.root.compute_bounds(&cloud).expect("x").x(), x);
@@ -653,14 +644,13 @@ mod tests {
         let before = row_status(&local).expect("slot").root.width();
         assert_eq!(before, CENTER_ROW_STATUS_SLOT_PX);
         request_pass(&reload);
-        let ready = pump_until(2_000, || {
+        crate::test_support::pump_until("worker marks the clean archive current", || {
             reload
                 .center_row_status
                 .borrow()
                 .iter()
                 .any(|record| record.path == repo_path && record.archive_current)
         });
-        assert!(ready, "worker marks the clean archive current");
         let expected =
             crate::pack::manifest::fast_current(&repo_path, &projects, NeedsWorkHint::Clean);
         for row in [&local, &linked] {
@@ -680,7 +670,7 @@ mod tests {
         }
         std::fs::write(repo_path.join("dirty.txt"), b"x").expect("dirty");
         request_pass(&reload);
-        let cleared = pump_until(2_000, || {
+        crate::test_support::pump_until("a dirty tree clears the check", || {
             reload
                 .center_row_status
                 .borrow()
@@ -688,7 +678,6 @@ mod tests {
                 .filter(|record| record.path == repo_path)
                 .all(|record| !record.archive_current)
         });
-        assert!(cleared, "a dirty tree clears the check");
         let dirty =
             crate::pack::manifest::fast_current(&repo_path, &projects, NeedsWorkHint::Dirty);
         assert!(!dirty);
@@ -698,19 +687,6 @@ mod tests {
             assert_eq!(status.root.width(), before);
         }
         window.close();
-    }
-
-    fn pump_until(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
-        let ctx = gtk::glib::MainContext::default();
-        let end = Instant::now() + Duration::from_millis(ms);
-        while Instant::now() < end {
-            let _ = ctx.iteration(false);
-            if ready() {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        ready()
     }
 
     #[test]

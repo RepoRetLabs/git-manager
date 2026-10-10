@@ -730,10 +730,8 @@ fn load_publish_orgs(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{mpsc, Arc, Mutex};
-    use std::time::{Duration, Instant};
-
     use super::*;
+    use std::sync::{mpsc, Arc, Mutex};
 
     struct Gate {
         calls: Mutex<Vec<(String, String)>>,
@@ -838,21 +836,8 @@ mod tests {
         }
     }
 
-    fn pump_until(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
-        let ctx = gtk::glib::MainContext::default();
-        let end = Instant::now() + Duration::from_millis(ms);
-        while Instant::now() < end {
-            if ready() {
-                return true;
-            }
-            let _ = ctx.iteration(false);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        ready()
-    }
-
     fn pump_for(ms: u64) {
-        let _ = pump_until(ms, || false);
+        crate::test_support::pump_for(ms);
     }
 
     #[test]
@@ -907,16 +892,16 @@ mod tests {
         let ui = harness(Vec::new());
         let _release = Release(&ui.gate);
         ui.name_row.set_text("notes");
-        assert!(pump_until(1000, || ui.gate.calls().len() == 1));
+        crate::test_support::pump_until("the name lookup starts", || ui.gate.calls().len() == 1);
         assert!(ui.suffix.spin.is_spinning());
         assert!(ui
             .suffix
             .spin
             .has_css_class("change-github-create-name-spin"));
         ui.gate.release_next(Ok(false));
-        assert!(pump_until(1000, || {
+        crate::test_support::pump_until("a free name shows the ok mark", || {
             ui.suffix.mark.icon_name().as_deref() == Some(github::github_publish_name_ok_icon())
-        }));
+        });
         assert!(ui.suffix.mark.has_css_class("change-github-create-name-ok"));
         assert!(ui
             .suffix
@@ -931,11 +916,13 @@ mod tests {
         let ui = harness(Vec::new());
         let _release = Release(&ui.gate);
         ui.name_row.set_text("notes");
-        assert!(pump_until(1000, || ui.gate.calls().len() == 1));
+        crate::test_support::pump_until("the taken-name lookup starts", || {
+            ui.gate.calls().len() == 1
+        });
         ui.gate.release_next(Ok(true));
-        assert!(pump_until(1000, || {
+        crate::test_support::pump_until("a taken name shows the bad mark", || {
             ui.suffix.mark.icon_name().as_deref() == Some(github::github_publish_name_bad_icon())
-        }));
+        });
         assert!(ui
             .suffix
             .mark
@@ -982,7 +969,9 @@ mod tests {
         let ui = harness(Vec::new());
         let _release = Release(&ui.gate);
         ui.name_row.set_text("alpha");
-        assert!(pump_until(1000, || ui.gate.calls().len() == 1));
+        crate::test_support::pump_until("the first name lookup starts", || {
+            ui.gate.calls().len() == 1
+        });
         ui.name_row.set_text("beta");
         ui.gate.release_next(Ok(false));
         pump_for(200);
@@ -991,13 +980,13 @@ mod tests {
             Some(github::github_publish_name_ok_icon())
         );
         assert!(!ui.dialog.is_response_enabled("publish"));
-        assert!(pump_until(1000, || ui.gate.calls().len() == 2));
+        crate::test_support::pump_until("the renamed lookup starts", || ui.gate.calls().len() == 2);
         assert!(!ui.dialog.is_response_enabled("publish"));
         assert_eq!(ui.gate.calls()[1].1, "beta");
         ui.gate.release_next(Ok(true));
-        assert!(pump_until(1000, || {
+        crate::test_support::pump_until("the later name shows the bad mark", || {
             ui.suffix.mark.icon_name().as_deref() == Some(github::github_publish_name_bad_icon())
-        }));
+        });
         assert!(ui.name_row.has_css_class("error"));
         assert!(!ui.dialog.is_response_enabled("publish"));
     }
@@ -1007,19 +996,23 @@ mod tests {
         let ui = harness(Vec::new());
         let _release = Release(&ui.gate);
         ui.name_row.set_text("app");
-        assert!(pump_until(1000, || ui.gate.calls().len() == 1));
+        crate::test_support::pump_until("the lookup for the first owner starts", || {
+            ui.gate.calls().len() == 1
+        });
         assert_eq!(
             ui.gate.calls()[0],
             ("octocat".to_string(), "app".to_string())
         );
         ui.owner_row.set_selected(1);
-        assert!(pump_until(1000, || ui.gate.calls().len() == 2));
+        crate::test_support::pump_until("changing owner runs the lookup again", || {
+            ui.gate.calls().len() == 2
+        });
         assert_eq!(ui.gate.calls()[1], ("acme".to_string(), "app".to_string()));
         ui.gate.release_next(Ok(false));
         ui.gate.release_next(Ok(false));
-        assert!(pump_until(1000, || {
+        crate::test_support::pump_until("the name is free for the new owner", || {
             ui.suffix.mark.icon_name().as_deref() == Some(github::github_publish_name_ok_icon())
-        }));
+        });
         assert!(ui.dialog.is_response_enabled("publish"));
     }
 }

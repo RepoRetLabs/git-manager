@@ -285,26 +285,11 @@ mod tests {
             parent = node.parent();
         }
         super::super::sidebar::navigate_changes_edge(&reload, true);
-        let ctx = gtk::glib::MainContext::default();
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(800);
-        let mut focused = false;
-        while std::time::Instant::now() < end {
-            while ctx.pending() {
-                let _ = ctx.iteration(false);
-            }
-            focused = row.has_focus()
+        crate::test_support::pump_until("the file row takes focus", || {
+            row.has_focus()
                 || gtk::prelude::GtkWindowExt::focus(&window)
-                    .is_some_and(|widget| widget == row.clone().upcast::<gtk::Widget>());
-            if focused {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(
-            focused,
-            "file row focused, saw {:?}",
-            gtk::prelude::GtkWindowExt::focus(&window)
-        );
+                    .is_some_and(|widget| widget == row.clone().upcast::<gtk::Widget>())
+        });
         window.set_visible(false);
     }
 

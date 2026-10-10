@@ -1010,13 +1010,6 @@ mod tests {
         assert_eq!(rm.links.folder.label, center.links.folder.label);
     }
 
-    fn pump_layout() {
-        let ctx = gtk::glib::MainContext::default();
-        for _ in 0..40 {
-            let _ = ctx.iteration(false);
-        }
-    }
-
     fn present_card(child: &impl IsA<gtk::Widget>) -> crate::test_support::TestWindow {
         let window = gtk::Window::new();
         window.set_decorated(false);
@@ -1024,7 +1017,9 @@ mod tests {
         window.set_child(Some(child));
         window.present();
         let window = crate::test_support::TestWindow::adopt(window);
-        pump_layout();
+        crate::test_support::pump_until("the card is mapped", || {
+            child.is_mapped() && child.width() > 0 && child.height() > 0
+        });
         window
     }
 

@@ -1,4 +1,4 @@
-//! Test-only window gate. Release builds omit this module.
+//! Test-only window gate and main-loop waits. Release builds omit this module.
 //!
 //! Settings tests open the schema compiled in the build directory. This module
 //! does not change the process environment.
@@ -203,4 +203,127 @@ fn close_now(window: &gtk::Window) {
     window.set_visible(false);
     window.set_child(None::<&gtk::Widget>);
     window.destroy();
+}
+
+const PUMP_DEADLINE_MS: u64 = 2_000;
+
+struct PumpOwner {
+    id: Option<ThreadId>,
+    depth: usize,
+}
+
+static PUMP: LazyLock<Mutex<PumpOwner>> =
+    LazyLock::new(|| Mutex::new(PumpOwner { id: None, depth: 0 }));
+static PUMP_WAIT: Condvar = Condvar::new();
+
+/// One thread iterates the process-wide main context at a time.
+///
+/// The guard is re-entrant on that thread. The mutex is not held while GTK runs.
+struct PumpGuard {
+    active: bool,
+}
+
+fn enter_pump() -> PumpGuard {
+    let id = std::thread::current().id();
+    let mut state = PUMP.lock().unwrap_or_else(|err| err.into_inner());
+    loop {
+        if state.id == Some(id) {
+            state.depth = state.depth.saturating_add(1);
+            return PumpGuard { active: true };
+        }
+        if state.id.is_none() {
+            state.id = Some(id);
+            state.depth = 1;
+            return PumpGuard { active: true };
+        }
+        state = PUMP_WAIT.wait(state).unwrap_or_else(|err| err.into_inner());
+    }
+}
+
+impl Drop for PumpGuard {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        let mut state = PUMP.lock().unwrap_or_else(|err| err.into_inner());
+        state.depth = state.depth.saturating_sub(1);
+        if state.depth == 0 {
+            state.id = None;
+            PUMP_WAIT.notify_all();
+        }
+    }
+}
+
+struct Wake(Option<gtk::glib::SourceId>);
+
+impl Wake {
+    fn arm() -> Self {
+        Self(Some(gtk::glib::timeout_add_local(
+            std::time::Duration::from_millis(16),
+            || gtk::glib::ControlFlow::Continue,
+        )))
+    }
+}
+
+impl Drop for Wake {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() {
+            id.remove();
+        }
+    }
+}
+
+/// Block until `ready`, or until about two seconds pass.
+///
+/// A fixed sleep can return before GTK allocates when earlier tests left the
+/// main context busy. The wake keeps `iteration(true)` moving. `ready` runs
+/// before that iteration, so a `RefCell` guard inside `ready` ends first.
+pub fn pump_until(why: &str, mut ready: impl FnMut() -> bool) {
+    let _pump = enter_pump();
+    let ctx = gtk::glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(PUMP_DEADLINE_MS);
+    let _wake = Wake::arm();
+    while std::time::Instant::now() < end {
+        if ready() {
+            return;
+        }
+        let _ = ctx.iteration(true);
+    }
+    let done = ready();
+    assert!(done, "timed out after {PUMP_DEADLINE_MS}ms: {why}");
+}
+
+/// Run the main loop for about `ms` milliseconds.
+///
+/// Use this when the wait itself is the assertion, such as a lookup that must
+/// not have started yet. The wake keeps `iteration(true)` moving.
+pub fn pump_for(ms: u64) {
+    pump_for_each(ms, || {});
+}
+
+/// Like [`pump_for`], calling `step` before each iteration.
+pub fn pump_for_each(ms: u64, mut step: impl FnMut()) {
+    let _pump = enter_pump();
+    let ctx = gtk::glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    let _wake = Wake::arm();
+    while std::time::Instant::now() < end {
+        step();
+        let _ = ctx.iteration(true);
+    }
+}
+
+/// Dispatch events that are already queued. This does not wait for new timers.
+///
+/// A wake would keep the context pending, so an idle drain cannot use one.
+pub fn drain_pending() {
+    let _pump = enter_pump();
+    let ctx = gtk::glib::MainContext::default();
+    for _ in 0..80 {
+        if !ctx.pending() {
+            return;
+        }
+        let _ = ctx.iteration(false);
+    }
 }

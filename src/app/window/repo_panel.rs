@@ -1685,45 +1685,20 @@ mod tests {
         let _window = crate::test_support::TestWindow::adopt(window);
         panel.card_more.grab_focus();
         panel.card_more.popup();
-        let ctx = gtk::glib::MainContext::default();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
-        let mut tips = Vec::new();
-        while std::time::Instant::now() < deadline {
-            let _ = ctx.iteration(false);
-            tips = model_button_tips(&panel.card_more);
-            if tips.len() >= 2
-                && tips
-                    .iter()
-                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty()))
-            {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(
+        crate::test_support::pump_until("disabled menu items show their tooltips", || {
+            let tips = model_button_tips(&panel.card_more);
             tips.len() >= 2
                 && tips
                     .iter()
-                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty())),
-            "{tips:?}"
-        );
+                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty()))
+        });
         panel.card_more.popdown();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
-        while std::time::Instant::now() < deadline {
-            let _ = ctx.iteration(false);
-            if vte4::RootExt::focus(&host).as_ref() == Some(panel.card_more.upcast_ref()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let focus = vte4::RootExt::focus(&host);
         let menu = panel.card_more.upcast_ref::<gtk::Widget>();
-        assert!(
-            focus
+        crate::test_support::pump_until("focus returns to the card menu", || {
+            vte4::RootExt::focus(&host)
                 .as_ref()
-                .is_some_and(|widget| { widget == menu || widget.is_ancestor(menu) }),
-            "focus should return to the menu, got {focus:?}"
-        );
+                .is_some_and(|widget| widget == menu || widget.is_ancestor(menu))
+        });
     }
 
     #[gtk::test]

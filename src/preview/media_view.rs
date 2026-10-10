@@ -1401,18 +1401,11 @@ fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
-
     use super::*;
     use crate::preview::view::image_dest_rect;
 
     fn pump_ms(ms: u64) {
-        let ctx = gtk::glib::MainContext::default();
-        let end = Instant::now() + Duration::from_millis(ms);
-        while Instant::now() < end {
-            let _ = ctx.iteration(false);
-            std::thread::sleep(Duration::from_millis(4));
-        }
+        crate::test_support::pump_for(ms);
     }
 
     fn png(width: u32, height: u32) -> Vec<u8> {

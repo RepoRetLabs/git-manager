@@ -209,6 +209,23 @@ mod tests {
     }
 
     #[test]
+    fn length_changing_lowercase_still_matches() {
+        // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE lowercases to
+        // i + combining dot above, which is longer than one scalar.
+        let lower = "İ".to_lowercase();
+        assert!(lower.chars().count() > 1);
+        assert!(lower.len() > "İ".len());
+        let fuzzy = score("İstanbul", &terms("ist")).expect("ist still matches");
+        assert!(!fuzzy.contiguous);
+        assert_eq!(fuzzy.first, 0);
+        let dotted = score("İstanbul", &terms("İst")).expect("İst matches");
+        assert!(dotted.contiguous);
+        assert_eq!(dotted.first, 0);
+        let ranked = rank(&["notes", "İstanbul"], "İst");
+        assert_eq!(ranked, vec!["İstanbul".to_string()]);
+    }
+
+    #[test]
     fn accented_names_match_case_insensitively() {
         let scored = score("Ärger", &terms("ärger")).expect("Ärger");
         assert!(scored.contiguous);

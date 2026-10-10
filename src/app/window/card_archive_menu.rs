@@ -516,9 +516,9 @@ mod tests {
         window.set_child(Some(&card.root));
         window.present();
         let _window = crate::test_support::TestWindow::adopt(window);
-        while gtk::glib::MainContext::default().iteration(false) {}
+        crate::test_support::pump_until("the archive card is mapped", || card.root.is_mapped());
         popover.emit_by_name::<()>("show", &[]);
-        while gtk::glib::MainContext::default().iteration(false) {}
+        crate::test_support::pump_until("the archive popover is mapped", || popover.is_mapped());
 
         let menu = &card.archive.menu;
         let projects = crate::settings::load_projects_folder(reload.settings.as_ref());
