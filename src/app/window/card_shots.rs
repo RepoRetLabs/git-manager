@@ -16,8 +16,10 @@
 //! for review. They are not exact goldens.
 #![cfg(test)]
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gtk::gdk::prelude::{PaintableExt, TextureExt};
 use gtk::prelude::*;
@@ -81,6 +83,28 @@ fn visual_dir() -> PathBuf {
 
 fn pump_until(why: &str, ready: impl FnMut() -> bool) {
     crate::test_support::pump_until(why, ready);
+}
+
+/// One frame after a paint, so the snapshot is not taken mid-layout.
+///
+/// `should_layout` stays true while the card is visible. A frame-clock tick
+/// is what lets the restoring spinner allocate before the capture.
+fn wait_laid_out(root: &gtk::Widget, state: &str) {
+    let Some(clock) = root.frame_clock() else {
+        pump_until(&format!("{state} laid out"), || !root.should_layout());
+        return;
+    };
+    let painted = Rc::new(Cell::new(false));
+    let flag = Rc::clone(&painted);
+    let handler = clock.connect_after_paint(move |_| {
+        flag.set(true);
+    });
+    let tick = clock.clone();
+    pump_until(&format!("{state} laid out"), || {
+        tick.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
+        painted.get()
+    });
+    clock.disconnect(handler);
 }
 
 fn load_app_css() {
@@ -527,6 +551,7 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
     for (name, label, spinning) in faces {
         super::archive_center::paint_archive_action(&center, label, !spinning, spinning);
         let state = format!("{name}-{theme}");
+        wait_laid_out(root.upcast_ref(), &state);
         let (image_width, image_height) = capture_widget(&root, &state, dir);
         shots.push(Shot {
             state,

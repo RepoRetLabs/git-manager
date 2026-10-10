@@ -1647,11 +1647,24 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             {
                 return glib::Propagation::Proceed;
             }
-            let focus = dialog.focus();
-            if focus
+            let on_archive = reload
+                .github_catalog_stack
+                .borrow()
                 .as_ref()
-                .is_some_and(super::center_keys::widget_in_popover)
+                .is_some_and(|stack| {
+                    stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
+                });
+            // The ⋯ menu is open. Close it and stay on this page. A later
+            // Escape returns to Repository Center.
+            if on_archive
+                && key == gtk::gdk::Key::Escape
+                && dismiss_archive_overflow(archives_page.page.upcast_ref())
             {
+                let _ = archives_page.list.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            let focus = dialog.focus();
+            if focus.as_ref().is_some_and(focus_in_open_popover) {
                 return glib::Propagation::Proceed;
             }
             let search = pane.as_ref().map(|pane| pane.search.clone());
@@ -1675,13 +1688,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             // The confirm button is the default widget, and a running push
             // leaves it insensitive. AdwDialog then misses Escape, and the
             // window chord does not reach Ctrl+Shift+O.
-            let on_archive = reload
-                .github_catalog_stack
-                .borrow()
-                .as_ref()
-                .is_some_and(|stack| {
-                    stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
-                });
             if on_archive && key == gtk::gdk::Key::Escape {
                 return archive_page_key(
                     &archives_page.list,
@@ -2032,6 +2038,48 @@ pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
             github::GITHUB_CATALOG_REFRESH,
         )]);
     pane.refresh.set_sensitive(true);
+}
+
+fn archive_overflow_button(root: &gtk::Widget) -> Option<gtk::MenuButton> {
+    if root.has_css_class("repo-icon-overflow") {
+        return root.clone().downcast().ok();
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if let Some(found) = archive_overflow_button(&node) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+/// Close the archive card ⋯ menu when it is open. The page stays where it is.
+fn dismiss_archive_overflow(page: &gtk::Widget) -> bool {
+    let Some(menu) = archive_overflow_button(page) else {
+        return false;
+    };
+    let open = menu.is_active() || menu.popover().is_some_and(|popover| popover.is_visible());
+    if !open {
+        return false;
+    }
+    menu.popdown();
+    true
+}
+
+/// Focus sits in a popover that is still open. A closed popover must not eat Escape.
+fn focus_in_open_popover(widget: &gtk::Widget) -> bool {
+    if !super::center_keys::widget_in_popover(widget) {
+        return false;
+    }
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        if let Some(popover) = node.downcast_ref::<gtk::Popover>() {
+            return popover.is_visible();
+        }
+        current = node.parent();
+    }
+    false
 }
 
 /// Keys while Archived Repositories is the visible page.
@@ -6176,6 +6224,69 @@ mod tests {
             center.list.selected_row().expect("stays").index(),
             2,
             "Down on the last archive does not wrap"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn archive_menu_escape_closes_the_menu_then_returns() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let archives = dir.path().join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        std::fs::write(archives.join("notes.zip"), b"zip").expect("zip");
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        show_archived_repositories(&reload, true);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("dialog");
+        let stack = reload.github_catalog_stack.borrow().clone().expect("stack");
+        let center = reload
+            .github_archive_center
+            .borrow()
+            .clone()
+            .expect("archive page");
+        pump_until("the archive card is mapped", || {
+            super::super::archive_center::archive_card_page(&center).is_mapped()
+        });
+        let menu = super::super::archive_center::archive_overflow(&center);
+        menu.popup();
+        let popover = menu.popover().expect("archive menu");
+        pump_until("the archive menu is open", || popover.is_visible());
+        press_center_key(&dialog, gtk::gdk::Key::Escape);
+        pump_until("Escape closes only the archive menu", || {
+            !popover.is_visible()
+        });
+        assert!(!menu.is_active(), "the first Escape closes the ⋯ menu");
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(super::super::archive_center::ARCHIVE_PAGE),
+            "the first Escape stays on Archived Repositories"
+        );
+        assert!(reload.github_catalog_dialog.borrow().is_some());
+        assert!(
+            window.is_visible(),
+            "the first Escape leaves the window open"
+        );
+        press_center_key(&dialog, gtk::gdk::Key::Escape);
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(super::super::archive_center::GITHUB_PAGE),
+            "the second Escape returns to Repository Center"
+        );
+        assert!(
+            reload.github_catalog_dialog.borrow().is_some(),
+            "the second Escape does not close Repository Center"
+        );
+        assert!(
+            window.is_visible(),
+            "the second Escape leaves the window open"
         );
         window.set_visible(false);
     }
