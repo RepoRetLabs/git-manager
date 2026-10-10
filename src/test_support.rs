@@ -326,4 +326,9 @@ pub fn drain_pending() {
         }
         let _ = ctx.iteration(false);
     }
+    // A source that queues itself again would otherwise look finished.
+    debug_assert!(
+        !ctx.pending(),
+        "drain_pending left queued main-context work after 80 iterations"
+    );
 }

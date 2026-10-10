@@ -42,6 +42,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- In Repository Center, Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button.
 - Ignored files dim sooner after you edit .gitignore or the repository's exclude file.
 - Preferences hides Update archives automatically when saved settings are missing or too old, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.

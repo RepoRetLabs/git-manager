@@ -3475,6 +3475,23 @@ mod open_in_files_tests {
         crate::test_support::pump_for(ms);
     }
 
+    fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+        crate::test_support::pump_until(why, ready);
+    }
+
+    fn listed_dim(reload: &HistoryReload, rel: &str) -> Option<bool> {
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return Some(
+                    tree_name_label(&row).is_some_and(|name| name.has_css_class("files-ignored")),
+                );
+            }
+            i += 1;
+        }
+        None
+    }
+
     fn atomic_write(path: &std::path::Path, body: &str) {
         let name = path
             .file_name()
@@ -3486,15 +3503,7 @@ mod open_in_files_tests {
     }
 
     fn row_dimmed(reload: &HistoryReload, rel: &str) -> bool {
-        let mut i = 0;
-        while let Some(row) = reload.changes.files.row_at_index(i) {
-            if change_row_path(&row).as_deref() == Some(rel) {
-                return tree_name_label(&row)
-                    .is_some_and(|name| name.has_css_class("files-ignored"));
-            }
-            i += 1;
-        }
-        panic!("no Files row for {rel}");
+        listed_dim(reload, rel).unwrap_or_else(|| panic!("no Files row for {rel}"))
     }
 
     fn init_repo(dir: &std::path::Path) -> git2::Repository {
@@ -3540,13 +3549,17 @@ mod open_in_files_tests {
             schedule_files_disk_refresh(&reload, Some(ignore));
         }
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_ms(400);
+        pump_until("the coalesced files refresh runs", || {
+            files_disk_refresh_count() >= 1
+        });
         assert_eq!(files_disk_refresh_count(), 1);
         reset_files_disk_refresh_count();
         schedule_files_disk_refresh(&reload, Some(Path::new("note.txt")));
-        pump_ms(150);
+        pump_ms(100);
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_ms(250);
+        pump_until("the note.txt refresh runs", || {
+            files_disk_refresh_count() >= 1
+        });
         assert_eq!(files_disk_refresh_count(), 1);
 
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -3563,19 +3576,22 @@ mod open_in_files_tests {
         load_history(&work, &reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
-        pump_ms(500);
+        pump_until("noise.txt is listed", || {
+            listed_dim(&reload, "noise.txt").is_some()
+        });
         reset_files_disk_refresh_count();
         assert!(!row_dimmed(&reload, "noise.txt"));
 
         atomic_write(&work.join(".gitignore"), "noise.txt\n");
-        pump_ms(400);
-        assert!(row_dimmed(&reload, "noise.txt"));
-        assert!(files_disk_refresh_count() >= 1);
+        pump_until("noise.txt is dimmed after .gitignore", || {
+            listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
 
         reset_files_disk_refresh_count();
         atomic_write(&work.join(".gitignore"), "# none\n");
-        pump_ms(400);
-        assert!(!row_dimmed(&reload, "noise.txt"));
+        pump_until("noise.txt is shown again", || {
+            listed_dim(&reload, "noise.txt") == Some(false)
+        });
 
         reload
             .changes
@@ -3586,8 +3602,9 @@ mod open_in_files_tests {
         assert!(!row_dimmed(&reload, "nested/secret.txt"));
         reset_files_disk_refresh_count();
         atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
-        pump_ms(400);
-        assert!(row_dimmed(&reload, "nested/secret.txt"));
+        pump_until("nested/secret.txt is dimmed", || {
+            listed_dim(&reload, "nested/secret.txt") == Some(true)
+        });
 
         reset_files_disk_refresh_count();
         for i in 0..20 {
@@ -3595,9 +3612,10 @@ mod open_in_files_tests {
         }
         pump_ms(80);
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_ms(400);
+        pump_until("one refresh dims noise.txt", || {
+            files_disk_refresh_count() >= 1 && listed_dim(&reload, "noise.txt") == Some(true)
+        });
         assert_eq!(files_disk_refresh_count(), 1);
-        assert!(row_dimmed(&reload, "noise.txt"));
 
         let linked = tmp.path().join("linked");
         {
@@ -3613,7 +3631,9 @@ mod open_in_files_tests {
         load_history(&linked, &reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
-        pump_ms(400);
+        pump_until("the linked secret.txt is listed", || {
+            listed_dim(&reload, "secret.txt").is_some()
+        });
         reset_files_disk_refresh_count();
         assert!(!row_dimmed(&reload, "secret.txt"));
         let info = git::open_repository(&linked)
@@ -3622,13 +3642,14 @@ mod open_in_files_tests {
             .join("info");
         assert!(info.is_dir());
         atomic_write(&info.join("exclude"), "secret.txt\n");
-        pump_ms(400);
-        assert!(row_dimmed(&reload, "secret.txt"));
-        assert!(files_disk_refresh_count() >= 1);
+        pump_until("the linked secret.txt is dimmed", || {
+            listed_dim(&reload, "secret.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
 
         reset_files_disk_refresh_count();
         atomic_write(&info.join("exclude"), "# none\n");
-        pump_ms(400);
-        assert!(!row_dimmed(&reload, "secret.txt"));
+        pump_until("the linked secret.txt is shown again", || {
+            listed_dim(&reload, "secret.txt") == Some(false)
+        });
     }
 }

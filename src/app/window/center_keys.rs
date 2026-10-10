@@ -224,6 +224,25 @@ fn card_activation_key(key: gtk::gdk::Key) -> bool {
     )
 }
 
+/// True when `focus` is the card's main button, or a child of that button.
+///
+/// Plain Enter still opens the highlighted row. The button keeps Space.
+/// Open and ▾ are [`widget_in_card_control`], not this.
+#[must_use]
+pub(crate) fn focus_is_card_primary(focus: Option<&gtk::Widget>) -> bool {
+    let Some(focus) = focus else {
+        return false;
+    };
+    let mut current = Some(focus.clone());
+    while let Some(widget) = current {
+        if widget.has_css_class("card-primary") {
+            return true;
+        }
+        current = widget.parent();
+    }
+    false
+}
+
 /// `card-open` or `card-more`, including when `focus` is a child of that control.
 fn widget_in_card_control(focus: &gtk::Widget) -> Option<gtk::Widget> {
     let mut current = Some(focus.clone());
@@ -491,6 +510,173 @@ mod tests {
             pane.search.text().is_empty(),
             "Enter on the card button does not type into search"
         );
+    }
+
+    #[gtk::test]
+    fn enter_on_focused_primary_opens_the_row() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let repo = dir.path().join("notes");
+        std::fs::create_dir(&repo).expect("repo");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(&repo, &opts).expect("init");
+        *reload.opened_repo.borrow_mut() = Some(repo);
+        if let Some(settings) = reload.settings.as_ref() {
+            settings
+                .set_string(crate::settings::KEY_GITHUB_LOGIN, "octocat")
+                .expect("login");
+        }
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .expect("window");
+        let _finish = FinishCenter {
+            reload: &reload,
+            window: &window,
+        };
+        window.present();
+        let clicks = Rc::new(Cell::new(0u32));
+
+        let press_plain = |key: gtk::gdk::Key| {
+            focus_create_primary(&reload, &clicks);
+            super::reset_run_enter_hits();
+            clicks.set(0);
+            let stopped = press_center_key(
+                &center_dialog(&reload),
+                key,
+                gtk::gdk::ModifierType::empty(),
+            );
+            assert!(stopped, "plain Enter on the card button is handled");
+            assert_eq!(clicks.get(), 0, "plain Enter does not activate the button");
+            assert_eq!(
+                super::run_enter_hits(),
+                1,
+                "plain Enter takes the open path"
+            );
+            assert!(!reload.publish_dialog_open.get());
+            pump_until("Enter closes the Center for the open repository", || {
+                reload.github_catalog_dialog.borrow().is_none()
+            });
+            assert_eq!(clicks.get(), 0);
+            assert!(!reload.publish_dialog_open.get());
+        };
+        press_plain(gtk::gdk::Key::Return);
+        press_plain(gtk::gdk::Key::KP_Enter);
+
+        let press_ctrl = |key: gtk::gdk::Key| {
+            reload.overlay.dismiss_all();
+            focus_create_primary(&reload, &clicks);
+            super::reset_run_enter_hits();
+            clicks.set(0);
+            let stopped = press_center_key(
+                &center_dialog(&reload),
+                key,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+            );
+            assert!(stopped, "Ctrl+Enter on the card button is handled");
+            assert_eq!(super::run_enter_hits(), 1, "Ctrl+Enter runs the card once");
+            assert_eq!(clicks.get(), 0, "Ctrl+Enter does not also click the button");
+            pump_until("Ctrl+Enter runs Create & Push once", || {
+                window_has_label(&window, "Commit locally before creating")
+            });
+            assert_eq!(clicks.get(), 0);
+            assert_eq!(super::run_enter_hits(), 1);
+            assert!(reload.github_catalog_dialog.borrow().is_some());
+            stop_catalog_sources(&reload);
+            super::super::library_picker::close_github_catalog(&reload);
+            pump_until("the Center closes after Ctrl+Enter", || {
+                reload.github_catalog_dialog.borrow().is_none()
+            });
+        };
+        press_ctrl(gtk::gdk::Key::Return);
+        press_ctrl(gtk::gdk::Key::KP_Enter);
+
+        reload.overlay.dismiss_all();
+        focus_create_primary(&reload, &clicks);
+        super::reset_run_enter_hits();
+        clicks.set(0);
+        let spaced = press_center_key(
+            &center_dialog(&reload),
+            gtk::gdk::Key::space,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert!(spaced, "Space on the card button is handled");
+        assert_eq!(clicks.get(), 1, "Space still activates the button");
+        assert_eq!(
+            super::run_enter_hits(),
+            0,
+            "Space does not take the open path"
+        );
+    }
+
+    fn center_dialog(reload: &super::super::session::HistoryReload) -> adw::Dialog {
+        reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center")
+    }
+
+    /// Show the Center and focus Create & Push. Each present builds a new button.
+    fn focus_create_primary(
+        reload: &super::super::session::HistoryReload,
+        clicks: &Rc<Cell<u32>>,
+    ) -> gtk::Button {
+        use adw::prelude::AdwDialogExt;
+
+        pump_until("the previous Center is gone", || {
+            reload.github_catalog_dialog.borrow().is_none()
+        });
+        super::super::library_picker::present_github_catalog(reload);
+        let dialog = center_dialog(reload);
+        let row = super::super::center_open::selected_row(reload).expect("selected row");
+        reveal_catalog_sheet(&row);
+        pump_until("center row is mapped", || row.is_mapped());
+        let pane = reload
+            .github_catalog_pane
+            .borrow()
+            .clone()
+            .expect("center pane");
+        let primary = pane.panel.primary.clone();
+        pump_until("Create & Push is mapped", || {
+            primary.is_mapped()
+                && primary.is_visible()
+                && primary.is_sensitive()
+                && primary.has_css_class("card-primary")
+                && primary.label().as_deref() == Some("Create & Push")
+        });
+        let seen = Rc::clone(clicks);
+        primary.connect_clicked(move |_| {
+            seen.set(seen.get() + 1);
+        });
+        dialog.set_focus(Some(&primary));
+        let focused = primary.clone().upcast::<gtk::Widget>();
+        pump_until("the card button has focus", || {
+            dialog.focus().as_ref() == Some(&focused)
+        });
+        primary
+    }
+
+    fn window_has_label(widget: &impl IsA<gtk::Widget>, needle: &str) -> bool {
+        let widget = widget.as_ref();
+        if widget
+            .downcast_ref::<gtk::Label>()
+            .is_some_and(|label| label.text().contains(needle))
+        {
+            return true;
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if window_has_label(&next, needle) {
+                return true;
+            }
+            child = next.next_sibling();
+        }
+        false
     }
 
     /// Close the Center even when an assertion fails, then empty the main

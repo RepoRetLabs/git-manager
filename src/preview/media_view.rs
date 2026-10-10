@@ -1587,7 +1587,11 @@ mod tests {
         );
         let narrow = view.canvas.width();
         win.set_default_size(520, 400);
-        pump_ms(180);
+        crate::test_support::pump_until("the canvas is allocated wider", || {
+            view.canvas.width() > narrow
+        });
+        // The zoom label follows the idle that queue_chrome_sync posts.
+        pump_ms(40);
         let second = view.displayed_scale();
         assert!(
             view.canvas.width() > narrow,

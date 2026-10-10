@@ -1753,7 +1753,12 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     || archive_rows.as_ref().is_some_and(|rows| {
                         super::center_search::focus_in_list(focus.as_ref(), rows)
                     });
-                if ctrl || entry_focus || in_list || focus.is_none() {
+                if ctrl
+                    || entry_focus
+                    || in_list
+                    || focus.is_none()
+                    || super::center_keys::focus_is_card_primary(focus.as_ref())
+                {
                     if ctrl {
                         super::center_keys::run_enter(&reload, true);
                     } else {
@@ -6238,6 +6243,7 @@ mod tests {
         let arm = &body[enter..enter + enter_end];
         assert!(arm.contains("run_enter(&reload, false)"), "{arm}");
         assert!(arm.contains("run_enter(&reload, true)"), "{arm}");
+        assert!(arm.contains("focus_is_card_primary"), "{arm}");
         assert!(!arm.contains("repo-row-open"), "{arm}");
         assert!(!arm.contains("Propagation::Proceed"), "{arm}");
 

@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.476"
+version: "0.1.477"
 status: current
 audience:
   - developers
@@ -151,7 +151,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+F / Ctrl+H | Find / Replace (the buffer auto-saves; this does not stage) |
 | Ctrl+Shift+F | Filter files. Switches to the Files tab and focuses that field from any tab |
 | Letters | On the Files list, type the start of a visible file or folder name. The same letter again moves to the next match. After one second the next letter starts a new name. The editor, Find, Filter files, and Repository Center search keep what you type, including accented letters in the search |
-| Ctrl+Enter | Confirm commit (GitHub tab composer). In **Repository Center**, run the card's button. On **Archived Repositories**, restore the selected archive |
+| Ctrl+Enter | Confirm commit (GitHub tab composer). In **Repository Center**, run the card's button. Plain Enter opens the selected repository even when the card's button has focus. On **Archived Repositories**, restore the selected archive |
 | Ctrl+N / Ctrl+Shift+N | New file / New folder on the Files tab. The button tooltips include those shortcuts. The name field is focused, so you can type and press Enter to create. While **Open Repository** is open, **Ctrl+Shift+N** runs **Create New** instead of New folder |
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.477 | In Repository Center, plain Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs that button (2026-10-09) |
 | 0.1.476 | The zoom-percent note no longer says small images stay at actual size. Fit already left them at that size (2026-10-09) |
 | 0.1.475 | Ignored files dim sooner after .gitignore or the repository exclude file changes. The image and PDF viewer shows the zoom percent. Double-click it for actual size (2026-10-09) |
 | 0.1.474 | Repository Center search accepts accented letters from the keyboard (2026-10-09) |

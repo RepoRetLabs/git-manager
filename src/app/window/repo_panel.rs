@@ -77,6 +77,8 @@ fn action_button(label: &str) -> gtk::Button {
 #[must_use]
 pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     let primary = action_button("All commits Pushed");
+    // Plain Enter identifies this button by class, including when focus is a child.
+    primary.add_css_class("card-primary");
     primary.set_tooltip_text(Some("All commits are on GitHub"));
     let check_spin = gtk::Spinner::builder()
         .halign(gtk::Align::Start)
