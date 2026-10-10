@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.392.0"
+version: "1.393.0"
 status: current
 audience:
   - ai-agents
@@ -92,11 +92,12 @@ None.
 | P29 | Keep test tools out of the release binary | `done` | `a0f7290` | Post certify reads the release binary and fails on a test-only name |
 | P30 | Card screenshots for review | `done` | `c775599` | Ignored shots write PNGs and a manifest under `target/visual/`. Numbers compare within 2px. The Center key test clears notices before the key. The line-height rule stays inside the card |
 | P29b | Picker debug trace stays out of release | `done` | `634818f` | `GIT_MGR_PICKER_DEBUG` is debug builds only. On Windows, post certify looks at `build/git-mgr.exe` |
+| P29c | Card shots pin DejaVu Sans; changelog drops the picker debug line | `done` | `e16cb0e` | Screenshot command is Linux-only. Changelog fix at `17bbb82` |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-09 **P29b.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
-- 2026-10-09 **P29b.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
+- 2026-10-09 **P29c.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
+- 2026-10-09 **P29c.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
 - 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
 - 2026-10-09 **P30.** Ignored card shots write review PNGs and a manifest. The Center key test clears notices before the key. Status `done`. Commit `c775599`.
 - 2026-10-09 **P29.** Post certify reads the release binary and fails when a test-only name is present. Status `done`. Commit `a0f7290`.
