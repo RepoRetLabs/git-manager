@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.377.0"
+version: "1.378.0"
 status: current
 audience:
   - ai-agents
@@ -80,9 +80,11 @@ None.
 | P25a | Tighter header gap and a fixed About box | `done` | `8a607ba` | Less space under the header. About is a fixed size and long text no longer scrolls |
 | PT | Open GTK test windows one at a time | `done` | `2cab4cc` | Window tests share one permit and close their windows. A plain test reads data/ for GSettings |
 | PTb | Cross-platform settings schema for tests | `done` | `25190b2` | Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored |
+| PTc | Build works without glib-compile-schemas | `done` | `8e6c222` | A missing or failed schema tool warns and the build still finishes |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
 - 2026-10-09 **PTb.** Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored. Status `done`. Commit `25190b2`.
 - 2026-10-09 **PT.** Window tests share one permit and close their windows. A plain test reads data/ for GSettings. Status `done`. Commit `2cab4cc`.
 - 2026-10-09 **P25a.** Less space under the header. About is a fixed size and long text no longer scrolls. Status `done`. Commit `8a607ba`.
@@ -97,7 +99,6 @@ None.
 - 2026-10-09 **P20c.** Delete Repository… in the card menu, to the trash. Status `done`. Commit `55fae83`.
 - 2026-10-09 **P20b.** Open to Commit for a dirty, idle repository. Status `done`. Commit `dc8ee15`.
 - 2026-10-09 **P20a.** First archive reads Archive locally. Status `done`. Commit `6b21d18`.
-- 2026-10-08 **P19c.** Open Link: GitHub and Local Folder line on the shared card. Status `done`. Commit `0ad6a9a`.
 
 ## Deferred
 
