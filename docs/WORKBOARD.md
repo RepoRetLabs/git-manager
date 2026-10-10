@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.396.0"
+version: "1.397.0"
 status: current
 audience:
   - ai-agents
@@ -96,9 +96,11 @@ None.
 | P31 | Older settings keep GitHub sign-in and the projects folder | `done` | `ec9a3c4` | A missing setting uses its built-in default. A failed save shows an error. Preferences hides only that row |
 | P32 | Remove the archive check from Center rows | `done` | `07258fd` | Center rows show work state only. The card archive icon still shows whether the archive is current |
 | P31b | Quiet open when settings are missing | `done` | `12c1728` | A bad schema folder no longer stops the search. Opening a repository stays quiet when settings are missing |
+| P33 | Fix sign-in beside Refresh; matching Open buttons; visible viewer buttons | `done` | `2ec50e8` | Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P33.** Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see. Status `done`. Commit `2ec50e8`.
 - 2026-10-10 **P31b.** Opening a repository stays quiet when settings are missing. A bad schema folder no longer stops the search. Status `done`. Commit `12c1728`.
 - 2026-10-10 **P32.** Repository Center rows no longer show an archive check. The card still shows archive status. Status `done`. Commit `07258fd`.
 - 2026-10-10 **P31.** An older settings file keeps GitHub sign-in and the projects folder. A failed save shows an error. Status `done`. Commit `ec9a3c4`.
@@ -113,7 +115,6 @@ None.
 - 2026-10-09 **P26c.** Test waits share one deadline. The first search key goes to the inner text widget. Status `done`. Commit `d18ee74`.
 - 2026-10-09 **P27.** Ignored files dim sooner after ignore rules change. The image and PDF viewer shows the zoom percent. Status `done`. Commit `fd339e9`.
 - 2026-10-09 **P26b.** Accented letters can be typed in Repository Center search. Status `done`. Commit `5e44a0a`.
-- 2026-10-09 **P26.** Type to search repositories in Repository Center, including archived ones. Status `done`. Commit `6b8d9fe`.
 
 ## Deferred
 
