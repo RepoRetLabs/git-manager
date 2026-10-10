@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.412.0"
+version: "1.413.0"
 status: current
 audience:
   - ai-agents
@@ -141,6 +141,16 @@ None.
 | files-git-open | Absorbed by modes-v2 **F1** (`166751b`). Do not default-handle `inode/directory` |
 | official-NEW | Debian NEW / mentors — after a honest `.deb` |
 | publish-kit-2.14.0 | In-tree kit payload is 2.14.0 (`files.md` 1.1.0); GitHub `shainemeister/repo-kit` main is 2.13.0. Publish 2.14.0 there as a **kit** release, not in this program |
+
+---
+
+## Future / planned
+
+| ID | Note |
+|----|------|
+| image-video-security | After video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
+| delimited-grid | Explore only, not a phase. After video support, the security hardening, and the bug-fix phase. A spreadsheet-style grid for CSV, TSV, TXT, and other delimited files, with editable cells, added data, and resizable columns. No formulas. |
+| markdown-csv-preview | Explore only, not a phase. A csv code block in a markdown file renders as an interactive grid. Fence-line or nearby parameters limit what shows (columns, rows, and row ranges). Pure Rust, with no other language runtimes: the csv crate (RFC 4180, tabs, and custom delimiters) for parsing, and GTK 4 ColumnView for the grid (resizable, sortable, filterable, editable cells, only visible rows drawn). No new grid library. Column, row, and range selection is small custom code. Prior art: Obsidian's CSV Table plugin (columns, filters, sort, and row caps) and CSV Modern Codeblock (an inline interactive grid, with no column or range limits). |
 
 ---
 
