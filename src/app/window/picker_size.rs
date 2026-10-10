@@ -3225,7 +3225,7 @@ fn repo_card_slot_heights_stay_under_the_center_column() {
     assert!(!PANEL.contains("set_opacity(0"));
 }
 
-fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
+pub(super) fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
     use crate::github::{GithubSyncNeed, RepoInflight, RepoPanelFacts, RepositoryRemoteOffer};
     use crate::pack::manifest::ArchiveFreshness;
     let mut facts = RepoPanelFacts {

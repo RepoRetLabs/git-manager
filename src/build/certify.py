@@ -97,6 +97,7 @@ STRIP_MARKERS = (
     "test_support",
     "schema_tool",
     "picker_size",
+    "card_shots",
     "pane_tests",
     "GM_TEST_SCHEMA_DIR",
     "GM_VISUAL",

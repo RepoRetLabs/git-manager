@@ -1,7 +1,7 @@
 ---
 title: "src/build/"
 description: Catalog of cargo wrapper, certify, uninstalled run, and schema tool. Post certify byte-scans the release binary and fails when a test-only marker is present.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - developers
@@ -38,6 +38,7 @@ Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Un
 test_support
 schema_tool
 picker_size
+card_shots
 pane_tests
 GM_TEST_SCHEMA_DIR
 GM_VISUAL
@@ -49,9 +50,10 @@ run_enter_hits
 | `test_support` | `src/test_support.rs`, module from `src/main.rs` | `#[cfg(test)]` |
 | `schema_tool` | `src/build/schema_tool.rs`, module from `src/main.rs`. `build.rs` uses the same file only for the build script | `#[cfg(test)]` in the product binary |
 | `picker_size` | `src/app/window/picker_size.rs` from `window/mod.rs` | `#[cfg(test)]` |
+| `card_shots` | `src/app/window/card_shots.rs` from `window/mod.rs` | `#[cfg(test)]` |
 | `pane_tests` | `src/tools/pane_tests.rs` from `pane.rs` | `#[cfg(test)]` |
 | `GM_TEST_SCHEMA_DIR` | `option_env!` in `src/app/settings.rs`. `build.rs` may set it for the compiler | Lookup is `#[cfg(test)]` |
-| `GM_VISUAL` | No visual or screenshot hook in this tree | Must stay absent |
+| `GM_VISUAL` | Read by the ignored `card_shots` test. The test never sets it | `#[cfg(test)]` |
 | `run_enter_hits` | Hit counter on Enter in `src/app/window/center_keys.rs` | `#[cfg(test)]` |
 
 The memory settings backend in `settings.rs` is `#[cfg(test)]`. There is no debug slow-refresh log. `GIT_MGR_TEST_WINDOWS` is read only inside `test_support`. `GIT_MGR_PICKER_DEBUG` is an operator trace in `picker.rs` and remains in release builds.
@@ -64,6 +66,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | `card_shots` joins the release strip list. `GM_VISUAL` is the ignored review-shot gate (2026-10-09) |
 | 1.0.4 | Post certify `strip-check` fails when the release binary contains a test-only marker (2026-10-09) |
 | 1.0.3 | Schema compiler helper used by the build script (2026-10-09) |
 | 1.0.2 | Offline certify (`cargo audit --no-fetch`) and `CARGO_NET_OFFLINE` on compile/launch (2026-09-21) |

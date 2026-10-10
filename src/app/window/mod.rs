@@ -8,6 +8,8 @@ mod archive_popover;
 mod card_archive_menu;
 mod card_menu_gate;
 mod card_open_links;
+#[cfg(test)]
+mod card_shots;
 mod center_keys;
 mod center_open;
 mod center_panel;

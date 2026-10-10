@@ -1,0 +1,725 @@
+//! Review shots of the repository card.
+//!
+//! Ignored unless `GM_VISUAL` is `1`. This module only reads that variable.
+//! Point `FONTCONFIG_FILE` at `tests/fonts/card.conf` on the command line.
+//! Do not set either variable from Rust.
+//!
+//! ```text
+//! FONTCONFIG_FILE=$PWD/tests/fonts/card.conf GM_VISUAL=1 xvfb-run -a cargo test -- --ignored card_shots
+//! ```
+//!
+//! Windows and macOS run the same ignored test by hand. Those shots are
+//! unpinned. [`compare_manifests`] allows a 2px shift. Images are for review.
+//! They are not exact goldens.
+#![cfg(test)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use gtk::gdk::prelude::{PaintableExt, TextureExt};
+use gtk::prelude::*;
+
+use super::repo_card::RepoCardSlot;
+
+const TOLERANCE_PX: i64 = 2;
+
+const CARD_KINDS: &[&str] = &[
+    "remote-open",
+    "cloud",
+    "remote-unopened",
+    "create-unopened",
+    "create-open",
+    "signed-out",
+    "busy",
+    "checking",
+    "pulling",
+    "pull-push",
+    "refuse-unborn",
+    "idle-unopened",
+    "archive-first",
+    "dirty",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Bounds {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CardBounds {
+    logo: Bounds,
+    title: Bounds,
+    kind: Bounds,
+    about: Bounds,
+    action: Bounds,
+    footer: Bounds,
+}
+
+struct Shot {
+    state: String,
+    group: Option<String>,
+    image_width: i32,
+    image_height: i32,
+    card: Option<CardBounds>,
+}
+
+fn visual_requested() -> bool {
+    std::env::var("GM_VISUAL").ok().as_deref() == Some("1")
+}
+
+fn visual_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join("visual")
+}
+
+fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+    crate::test_support::pump_until(why, ready);
+}
+
+fn load_app_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("../../../data/theme-selector.css"));
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn set_scheme(dark: bool) {
+    let scheme = if dark {
+        adw::ColorScheme::ForceDark
+    } else {
+        adw::ColorScheme::ForceLight
+    };
+    adw::StyleManager::default().set_color_scheme(scheme);
+    crate::test_support::pump_for(40);
+}
+
+/// A filled square built in memory so the logo is not a missing-icon mark.
+fn sample_logo() -> gtk::gdk::Texture {
+    let mut pixels = vec![0u8; 96 * 96 * 4];
+    for y in 0..96 {
+        for x in 0..96 {
+            let index = (y * 96 + x) * 4;
+            let edge = x < 8 || y < 8 || x >= 88 || y >= 88;
+            let (red, green, blue) = if edge {
+                (255, 255, 255)
+            } else {
+                (53, 132, 228)
+            };
+            pixels[index] = red;
+            pixels[index + 1] = green;
+            pixels[index + 2] = blue;
+            pixels[index + 3] = 255;
+        }
+    }
+    let image = image::RgbaImage::from_raw(96, 96, pixels).expect("logo pixels");
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("logo png");
+    gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(png)).expect("logo texture")
+}
+
+fn write_real_file(path: &Path, bytes: &[u8]) {
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            std::fs::remove_file(path).expect("remove symlink");
+        }
+    }
+    std::fs::write(path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
+}
+
+fn prepare_visual_dir(dir: &Path) {
+    if let Ok(meta) = std::fs::symlink_metadata(dir) {
+        assert!(
+            !meta.file_type().is_symlink(),
+            "target/visual must be a directory"
+        );
+    }
+    std::fs::create_dir_all(dir).expect("visual dir");
+    let manifest = dir.join("manifest.json");
+    if manifest.is_file() {
+        let previous = dir.join("previous.json");
+        if let Ok(meta) = std::fs::symlink_metadata(&previous) {
+            if meta.file_type().is_symlink() {
+                std::fs::remove_file(&previous).expect("remove previous symlink");
+            }
+        }
+        assert!(
+            !std::fs::symlink_metadata(&manifest)
+                .map(|meta| meta.file_type().is_symlink())
+                .unwrap_or(false),
+            "manifest.json must be a file"
+        );
+        std::fs::copy(&manifest, &previous).expect("copy manifest to previous.json");
+    }
+    let entries = std::fs::read_dir(dir).expect("read visual dir");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_png = path.extension().and_then(|ext| ext.to_str()) == Some("png");
+        if is_png {
+            std::fs::remove_file(&path).expect("remove old png");
+        }
+    }
+}
+
+fn bounds_of(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> Bounds {
+    let rect = widget
+        .compute_bounds(root.upcast_ref())
+        .expect("widget bounds");
+    Bounds {
+        x: rect.x().round() as i32,
+        y: rect.y().round() as i32,
+        width: rect.width().round() as i32,
+        height: rect.height().round() as i32,
+    }
+}
+
+#[allow(deprecated)]
+fn backdrop_color(widget: &gtk::Widget) -> Option<gtk::gdk::RGBA> {
+    let context = widget.style_context();
+    context
+        .lookup_color("window_bg_color")
+        .or_else(|| context.lookup_color("view_bg_color"))
+}
+
+fn render_node(widget: &gtk::Widget, content: &gtk::gsk::RenderNode) -> Option<gtk::gdk::Texture> {
+    let renderer = widget.native().and_then(|native| native.renderer())?;
+    let width = widget.width();
+    let height = widget.height();
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let viewport = gtk::graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
+    let snapshot = gtk::Snapshot::new();
+    if let Some(color) = backdrop_color(widget) {
+        snapshot.append_color(&color, &viewport);
+    }
+    snapshot.append_node(content);
+    let node = snapshot.to_node()?;
+    Some(renderer.render_texture(&node, Some(&viewport)))
+}
+
+fn try_capture(widget: &gtk::Widget, name: &str, dir: &Path) -> Option<(i32, i32)> {
+    if !widget.is_mapped() || widget.width() <= 0 || widget.height() <= 0 {
+        return None;
+    }
+    let width = widget.width();
+    let height = widget.height();
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+    let node = snapshot.to_node()?;
+    let texture = render_node(widget, &node)?;
+    let bytes = texture.save_to_png_bytes();
+    write_real_file(&dir.join(format!("{name}.png")), bytes.as_ref());
+    Some((texture.width(), texture.height()))
+}
+
+fn capture_widget(widget: &impl IsA<gtk::Widget>, name: &str, dir: &Path) -> (i32, i32) {
+    let widget = widget.clone().upcast::<gtk::Widget>();
+    pump_until(&format!("{name} is mapped"), || {
+        widget.is_mapped() && widget.width() > 0 && widget.height() > 0
+    });
+    try_capture(&widget, name, dir).unwrap_or_else(|| panic!("{name} snapshot is empty"))
+}
+
+fn ancestor_named(widget: &gtk::Widget, name: &str) -> gtk::Widget {
+    let mut node = Some(widget.clone());
+    while let Some(current) = node {
+        if current.type_().name() == name {
+            return current;
+        }
+        node = current.parent();
+    }
+    panic!("{name} is not in the widget tree");
+}
+
+/// The dialog host keeps a painted frame. A toolbar snapshot misses the search box.
+///
+/// One snapshot consumes that frame. Two draws leave a frame that still has
+/// the Center, including the header search, and not a stale sheet composite.
+fn capture_native(widget: &gtk::Widget, name: &str, dir: &Path) -> (i32, i32) {
+    let native = widget
+        .native()
+        .unwrap_or_else(|| panic!("{name} has no native"))
+        .upcast::<gtk::Widget>();
+    native.queue_draw();
+    crate::test_support::pump_for(80);
+    native.queue_draw();
+    crate::test_support::pump_for(80);
+    capture_widget(&native, name, dir)
+}
+
+fn host_card(card: &gtk::Widget, content_width: i32) -> crate::test_support::TestWindow {
+    let (min_width, _, _, _) = card.measure(gtk::Orientation::Horizontal, -1);
+    let for_width = content_width.max(min_width);
+    card.set_width_request(content_width);
+    card.set_halign(gtk::Align::Start);
+    card.set_valign(gtk::Align::Start);
+    card.set_hexpand(false);
+    card.set_vexpand(false);
+    let (_, natural, _, _) = card.measure(gtk::Orientation::Vertical, for_width);
+    assert!(natural > 0, "card did not measure");
+    // The request is the measured border box. The window adds the card margins.
+    card.set_height_request(natural);
+    let width = for_width + card.margin_start() + card.margin_end();
+    let height = natural + card.margin_top() + card.margin_bottom();
+    let window = gtk::Window::new();
+    window.set_decorated(false);
+    window.set_resizable(false);
+    window.set_child(Some(card));
+    window.set_default_size(width, height);
+    window.present();
+    let window = crate::test_support::TestWindow::adopt(window);
+    pump_until("card is mapped at its measured height", || {
+        card.is_mapped() && card.width() > 0 && card.height() > 0
+    });
+    let allocated = card.height();
+    assert!(
+        (i64::from(allocated) - i64::from(natural)).abs() <= TOLERANCE_PX,
+        "host gave the card {allocated}px; measure() is {natural}px (min width {min_width}, content {content_width})"
+    );
+    window
+}
+
+fn paint_card(
+    kind: &str,
+    slot: RepoCardSlot,
+    content_width: i32,
+    logo: &gtk::gdk::Texture,
+) -> (
+    crate::test_support::TestWindow,
+    gtk::Box,
+    super::repo_card::RepoCard,
+    super::repo_panel::RepoPanelChrome,
+    super::github_home::GithubAboutEditor,
+) {
+    let about = super::github_home::build_github_about_editor();
+    about.view.buffer().set_text("Notes for this repository.");
+    let card = super::repo_card::build_repo_card(&about.root);
+    card.logo.set_paintable(Some(logo));
+    card.title.set_text("notes");
+    card.kind.set_text("On this computer");
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    let facts = super::picker_size::card_state_facts(kind);
+    let view = crate::github::repo_panel_view(&facts);
+    super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+    super::repo_card::place_repo_card_page(&card.root, slot);
+    let window = host_card(card.root.upcast_ref(), content_width);
+    (window, card.root.clone(), card, panel, about)
+}
+
+fn shot_from_card(
+    state: &str,
+    group: &str,
+    root: &gtk::Box,
+    card: &super::repo_card::RepoCard,
+    panel: &super::repo_panel::RepoPanelChrome,
+    about: &super::github_home::GithubAboutEditor,
+    dir: &Path,
+) -> Shot {
+    let (image_width, image_height) = capture_widget(root, state, dir);
+    Shot {
+        state: state.to_string(),
+        group: Some(group.to_string()),
+        image_width,
+        image_height,
+        card: Some(CardBounds {
+            logo: bounds_of(&card.logo, root),
+            title: bounds_of(&card.title, root),
+            kind: bounds_of(&card.kind, root),
+            about: bounds_of(&about.frame, root),
+            action: bounds_of(&panel.slot, root),
+            footer: bounds_of(&panel.footer_slot, root),
+        }),
+    }
+}
+
+fn capture_card_states(dir: &Path, logo: &gtk::gdk::Texture) -> Vec<Shot> {
+    let surfaces = [
+        (
+            "center",
+            RepoCardSlot::Center,
+            super::repo_card::REPO_CARD_CONTENT_WIDTH,
+        ),
+        (
+            "management",
+            RepoCardSlot::Management,
+            super::repo_card::REPO_CARD_CONTENT_WIDTH,
+        ),
+        (
+            "management-narrow",
+            RepoCardSlot::Management,
+            super::repo_card::REPO_CARD_NARROW_CONTENT_PX,
+        ),
+    ];
+    let mut shots = Vec::new();
+    for dark in [false, true] {
+        set_scheme(dark);
+        let theme = if dark { "dark" } else { "light" };
+        for (surface, slot, width) in surfaces {
+            for kind in CARD_KINDS {
+                let state = format!("{surface}-{kind}-{theme}");
+                let group = format!("{surface}-{theme}");
+                let (window, root, card, panel, about) = paint_card(kind, slot, width, logo);
+                shots.push(shot_from_card(
+                    &state, &group, &root, &card, &panel, &about, dir,
+                ));
+                drop(window);
+            }
+        }
+        shots.push(capture_menu(dir, logo, theme));
+        shots.push(capture_archive_popover(dir, theme));
+        shots.extend(capture_center_lists(dir, theme));
+    }
+    shots
+}
+
+fn capture_menu(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Shot {
+    let (window, _root, _card, panel, _about) = paint_card(
+        "remote-unopened",
+        RepoCardSlot::Center,
+        super::repo_card::REPO_CARD_CONTENT_WIDTH,
+        logo,
+    );
+    assert!(
+        panel.card_more.is_visible(),
+        "the menu shot needs the ▾ button"
+    );
+    panel.card_more.popup();
+    let popover = panel.card_more.popover().expect("card menu popover");
+    let state = format!("menu-{theme}");
+    let (image_width, image_height) = capture_widget(&popover, &state, dir);
+    drop(window);
+    Shot {
+        state,
+        group: None,
+        image_width,
+        image_height,
+        card: None,
+    }
+}
+
+fn capture_archive_popover(dir: &Path, theme: &str) -> Shot {
+    use super::archive_freshness::{
+        connect_archive_state_button, paint_archive_state_button, ArchiveIconAction,
+    };
+    use crate::pack::manifest::ArchiveFreshness;
+
+    let about = super::github_home::build_github_about_editor();
+    let card = super::repo_card::build_repo_card(&about.root);
+    card.kind.set_text("On this computer");
+    let mark = card.archive.clone();
+    connect_archive_state_button(&card.archive, move |action, _path| {
+        if action != ArchiveIconAction::Options {
+            return;
+        }
+        let mark = mark.clone();
+        gtk::glib::idle_add_local_once(move || super::archive_popover::popup(&mark));
+    });
+    let path = PathBuf::from("/projects/notes");
+    paint_archive_state_button(
+        &card.archive,
+        ArchiveFreshness::Current,
+        None,
+        Some(path.as_path()),
+        true,
+    );
+    super::card_archive_menu::paint_card_archive_menu(
+        &card.archive.menu,
+        ArchiveFreshness::Current,
+        None,
+    );
+    super::repo_card::place_repo_card_page(&card.root, RepoCardSlot::Center);
+    let window = host_card(
+        card.root.upcast_ref(),
+        super::repo_card::REPO_CARD_CONTENT_WIDTH,
+    );
+    card.archive.button.emit_clicked();
+    let popover = card.archive.popover.clone();
+    let state = format!("archive-popover-{theme}");
+    let (image_width, image_height) = capture_widget(&popover, &state, dir);
+    drop(window);
+    Shot {
+        state,
+        group: None,
+        image_width,
+        image_height,
+        card: None,
+    }
+}
+
+fn capture_center_lists(dir: &Path, theme: &str) -> Vec<Shot> {
+    let reload = super::center_open::test_reload();
+    let temp = tempfile::tempdir().expect("temp");
+    let repo = temp.path().join("notes");
+    std::fs::create_dir(&repo).expect("repo");
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false);
+    opts.initial_head("main");
+    git2::Repository::init_opts(&repo, &opts).expect("init");
+    *reload.opened_repo.borrow_mut() = Some(repo);
+    let window = reload
+        .overlay
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+        .expect("window");
+    window.present();
+    super::library_picker::present_github_catalog(&reload);
+    let pane = reload
+        .github_catalog_pane
+        .borrow()
+        .clone()
+        .expect("center pane");
+    let open_list = pane.open_list.clone();
+    pump_until("the Center lists the open repository", || {
+        open_list.is_mapped() && open_list.row_at_index(0).is_some()
+    });
+    let row = open_list.row_at_index(0).expect("open row");
+    let name = super::center_search::row_name(&row);
+    assert!(!name.is_empty(), "open row has a search name");
+    pane.search.set_text(&name);
+    let listed = open_list.clone();
+    let empty = pane.search_empty.clone();
+    pump_until("search keeps the matching row", || {
+        super::center_search::shown_count(&listed) > 0 && !empty.is_visible()
+    });
+    let surface = ancestor_named(open_list.upcast_ref(), "AdwDialogHost");
+    let search_state = format!("center-list-search-{theme}");
+    let search_shot = capture_native(&surface, &search_state, dir);
+    pane.search.set_text("zzzz-no-match");
+    let empty = pane.search_empty.clone();
+    pump_until("search shows the empty line", || {
+        empty.is_visible() && empty.height() > 0 && empty.is_mapped()
+    });
+    let empty_state = format!("center-list-empty-{theme}");
+    let empty_shot = capture_native(&surface, &empty_state, dir);
+    super::library_picker::close_github_catalog(&reload);
+    window.set_visible(false);
+    vec![
+        Shot {
+            state: search_state,
+            group: None,
+            image_width: search_shot.0,
+            image_height: search_shot.1,
+            card: None,
+        },
+        Shot {
+            state: empty_state,
+            group: None,
+            image_width: empty_shot.0,
+            image_height: empty_shot.1,
+            card: None,
+        },
+    ]
+}
+
+fn assert_card_bounds_match(shots: &[Shot]) {
+    let mut first: BTreeMap<String, CardBounds> = BTreeMap::new();
+    for shot in shots {
+        let Some(bounds) = shot.card.clone() else {
+            continue;
+        };
+        let Some(group) = shot.group.clone() else {
+            continue;
+        };
+        if let Some(baseline) = first.get(&group) {
+            assert_eq!(bounds.logo, baseline.logo, "{} logo", shot.state);
+            assert_eq!(bounds.title, baseline.title, "{} title", shot.state);
+            assert_eq!(bounds.about, baseline.about, "{} About", shot.state);
+            assert_eq!(bounds.action, baseline.action, "{} action slot", shot.state);
+            assert_eq!(bounds.footer, baseline.footer, "{} footer", shot.state);
+        } else {
+            first.insert(group, bounds);
+        }
+    }
+    assert!(
+        first.len() >= 6,
+        "expected light and dark for three card surfaces"
+    );
+}
+
+fn bounds_json(bounds: &Bounds) -> serde_json::Value {
+    serde_json::json!({
+        "x": bounds.x,
+        "y": bounds.y,
+        "width": bounds.width,
+        "height": bounds.height,
+    })
+}
+
+fn write_manifest(dir: &Path, shots: &[Shot]) {
+    let mut rows = Vec::new();
+    for shot in shots {
+        let bounds = shot.card.as_ref().map(|card| {
+            serde_json::json!({
+                "logo": bounds_json(&card.logo),
+                "title": bounds_json(&card.title),
+                "kind": bounds_json(&card.kind),
+                "about": bounds_json(&card.about),
+                "action": bounds_json(&card.action),
+                "footer": bounds_json(&card.footer),
+            })
+        });
+        rows.push(serde_json::json!({
+            "state": shot.state,
+            "file": format!("{}.png", shot.state),
+            "image": {"width": shot.image_width, "height": shot.image_height},
+            "bounds": bounds,
+        }));
+    }
+    let body = serde_json::to_vec_pretty(&serde_json::json!({
+        "tolerance_px": TOLERANCE_PX,
+        "shots": rows,
+    }))
+    .expect("manifest json");
+    write_real_file(&dir.join("manifest.json"), &body);
+}
+
+fn number_at(value: &serde_json::Value, key: &str) -> i64 {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or_else(|| panic!("{key} is not a number"))
+}
+
+fn near(left: i64, right: i64) -> bool {
+    (left - right).abs() <= TOLERANCE_PX
+}
+
+fn compare_box(
+    state: &str,
+    label: &str,
+    keys: &[&str],
+    left: &serde_json::Value,
+    right: &serde_json::Value,
+) {
+    for key in keys {
+        let before = number_at(left, key);
+        let after = number_at(right, key);
+        assert!(
+            near(before, after),
+            "{state} {label}.{key} moved from {before} to {after}"
+        );
+    }
+}
+
+/// Compare manifest numbers to the previous run. Images are not compared.
+fn compare_manifests(previous: &serde_json::Value, current: &serde_json::Value) {
+    let before = previous
+        .get("shots")
+        .and_then(serde_json::Value::as_array)
+        .expect("previous shots");
+    let after = current
+        .get("shots")
+        .and_then(serde_json::Value::as_array)
+        .expect("current shots");
+    let mut prior = BTreeMap::new();
+    for shot in before {
+        let state = shot
+            .get("state")
+            .and_then(serde_json::Value::as_str)
+            .expect("state")
+            .to_string();
+        prior.insert(state, shot);
+    }
+    assert_eq!(prior.len(), after.len(), "shot count changed");
+    for shot in after {
+        let state = shot
+            .get("state")
+            .and_then(serde_json::Value::as_str)
+            .expect("state");
+        let old = prior
+            .get(state)
+            .unwrap_or_else(|| panic!("missing {state}"));
+        compare_box(
+            state,
+            "image",
+            &["width", "height"],
+            old.get("image").expect("image"),
+            shot.get("image").expect("image"),
+        );
+        match (old.get("bounds"), shot.get("bounds")) {
+            (Some(serde_json::Value::Null), Some(serde_json::Value::Null)) => {}
+            (Some(left), Some(right)) if !left.is_null() && !right.is_null() => {
+                for key in ["logo", "title", "kind", "about", "action", "footer"] {
+                    compare_box(
+                        state,
+                        key,
+                        &["x", "y", "width", "height"],
+                        left.get(key).unwrap_or_else(|| panic!("{state} {key}")),
+                        right.get(key).unwrap_or_else(|| panic!("{state} {key}")),
+                    );
+                }
+            }
+            _ => panic!("{state} bounds appeared or disappeared"),
+        }
+    }
+}
+
+#[test]
+fn manifest_numbers_allow_two_pixels() {
+    let previous = serde_json::json!({
+        "shots": [{
+            "state": "center-remote-open-light",
+            "image": {"width": 300, "height": 460},
+            "bounds": {
+                "logo": {"x": 1, "y": 2, "width": 96, "height": 96},
+                "title": {"x": 0, "y": 100, "width": 275, "height": 18},
+                "kind": {"x": 0, "y": 120, "width": 80, "height": 18},
+                "about": {"x": 0, "y": 160, "width": 275, "height": 148},
+                "action": {"x": 0, "y": 320, "width": 275, "height": 34},
+                "footer": {"x": 0, "y": 360, "width": 275, "height": 34}
+            }
+        }]
+    });
+    let mut current = previous.clone();
+    current["shots"][0]["image"]["height"] = serde_json::json!(462);
+    current["shots"][0]["bounds"]["title"]["y"] = serde_json::json!(102);
+    compare_manifests(&previous, &current);
+    current["shots"][0]["image"]["height"] = serde_json::json!(463);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compare_manifests(&previous, &current);
+    }));
+    assert!(failed.is_err(), "3px is outside the tolerance");
+}
+
+#[gtk::test]
+#[ignore = "review PNGs; set GM_VISUAL=1 and use a display"]
+fn card_shots() {
+    if !visual_requested() {
+        eprintln!("card_shots skipped: GM_VISUAL is not 1");
+        return;
+    }
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    load_app_css();
+    crate::theme::install_icons();
+    let dir = visual_dir();
+    prepare_visual_dir(&dir);
+    let logo = sample_logo();
+    let shots = capture_card_states(&dir, &logo);
+    assert_card_bounds_match(&shots);
+    write_manifest(&dir, &shots);
+    let previous = dir.join("previous.json");
+    if previous.is_file() {
+        let old: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&previous).expect("read previous"))
+                .expect("previous json");
+        let new: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(dir.join("manifest.json")).expect("read manifest"),
+        )
+        .expect("manifest json");
+        compare_manifests(&old, &new);
+    }
+}

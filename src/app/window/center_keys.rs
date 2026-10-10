@@ -568,8 +568,10 @@ mod tests {
         press_plain(gtk::gdk::Key::KP_Enter);
 
         let press_ctrl = |key: gtk::gdk::Key| {
-            reload.overlay.dismiss_all();
             focus_create_primary(&reload, &clicks);
+            // The catalog can toast a token-store failure while it opens.
+            // Notices show one at a time, so clear that one before the key.
+            reload.overlay.dismiss_all();
             super::reset_run_enter_hits();
             clicks.set(0);
             let stopped = press_center_key(

@@ -195,7 +195,7 @@ box.repo-card label {
 }
 
 /* A text row stays at its slot height. `height_request` alone does not cap a label. */
-.repo-card-slot label {
+box.repo-card .repo-card-slot label {
   line-height: 18px;
 }
 
