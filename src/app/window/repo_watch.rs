@@ -89,7 +89,7 @@ fn attach_git_config_watch(
     attach_watch_kind(&config, false, reload, holders, WatchKind::GitConfig);
 }
 
-/// Parent of the global excludes file. Only that file refreshes ignore rules.
+/// Parent of each global excludes file. Only that file refreshes ignore rules.
 fn attach_global_excludes_watch(
     repo_path: &Path,
     reload: &HistoryReload,
@@ -101,17 +101,21 @@ fn attach_global_excludes_watch(
     let Ok(repo) = git::open_repository(repo_path) else {
         return;
     };
-    let Some(path) = crate::worktree::ignore::global_excludes_path(&repo) else {
-        return;
-    };
+    let paths = crate::worktree::ignore::global_excludes_files(&repo);
     drop(repo);
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if !parent.is_dir() {
-        return;
+    let mut seen = std::collections::HashSet::new();
+    for path in paths {
+        let Some(parent) = path.parent() else {
+            continue;
+        };
+        if !parent.is_dir() || !seen.insert(parent.to_path_buf()) {
+            continue;
+        }
+        if worktree_watch_full(reload, holders.len()) {
+            return;
+        }
+        attach_watch_kind(parent, true, reload, holders, WatchKind::GlobalExcludes);
     }
-    attach_watch_kind(parent, true, reload, holders, WatchKind::GlobalExcludes);
 }
 
 fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {

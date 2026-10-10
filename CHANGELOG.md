@@ -16,7 +16,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A repository on this computer that is not already open has an Open button and a menu with View README and Archive & Close. The repository menu adds Show in Files.
 - Archived rows show each repository's icon.
 - An archived repository with no folder on this computer has a Restore button.
-- The Files tab now dims exactly what git ignores, including your global ignore file; folders with tracked files stay normal.
+- The Files tab dims exactly what git ignores, including your global ignore file and one from another git config. Folders with tracked files stay normal.
 - Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.
 - **Repository Center** rows show each repository's status, such as uncommitted changes or conflicts, and commits waiting to pull or push, as the repository list does.
 - When a repository needs both a pull and a push, its button reads **Pull & Push**. One click pulls, then pushes. The tooltip says how many commits go each way.

@@ -7,8 +7,10 @@
 //! `/`. `**` follows Git's forms. Bracket expressions match one byte.
 //!
 //! The last match wins. Sources, from lowest precedence to highest, are
-//! `core.excludesFile` (or the XDG `git/ignore` file), `info/exclude`,
-//! then `.gitignore` from the worktree root down to the deepest directory.
+//! `core.excludesFile` (or the XDG `git/ignore` file), then a different
+//! excludes file from `git config` when git is on PATH, then
+//! `info/exclude`, then `.gitignore` from the worktree root down to the
+//! deepest directory.
 //! An excluded directory excludes everything under it. That check walks
 //! from the top down, and it does not read a `.gitignore` inside an
 //! excluded directory.
@@ -22,9 +24,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use super::mgr;
 
@@ -101,6 +105,15 @@ impl IgnoreRules {
     /// A bare repository ignores nothing.
     #[must_use]
     pub(crate) fn from_repo(repo: &git2::Repository) -> Self {
+        Self::from_repo_env(repo, &[])
+    }
+
+    /// Same as [`Self::from_repo`], with extra environment for the git command.
+    ///
+    /// Tests pass `PATH` or `GIT_CONFIG_GLOBAL` here. Production passes none,
+    /// so the command inherits the process environment. There is no `set_var`.
+    #[must_use]
+    pub(crate) fn from_repo_env(repo: &git2::Repository, env: &[(&str, &OsStr)]) -> Self {
         let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
             return Self::empty();
         };
@@ -108,9 +121,7 @@ impl IgnoreRules {
             .config()
             .and_then(|config| config.get_bool("core.ignorecase"))
             .unwrap_or(false);
-        let global = global_excludes_path(repo)
-            .map(|path| read_patterns(&path, ""))
-            .unwrap_or_default();
+        let global = global_patterns(repo, &workdir, env);
         // Linked worktrees keep this file in the common git directory.
         let info = read_patterns(&repo.commondir().join("info").join("exclude"), "");
         Self {
@@ -201,8 +212,9 @@ impl IgnoreRules {
             .and_then(|config| config.get_bool("core.ignorecase"))
             .unwrap_or(false);
         self.ignore_case.set(ignore_case);
-        let global = global_excludes_path(repo)
-            .map(|path| read_patterns(&path, ""))
+        let global = repo
+            .workdir()
+            .map(|workdir| global_patterns(repo, workdir, &[]))
             .unwrap_or_default();
         let info = read_patterns(&repo.commondir().join("info").join("exclude"), "");
         *self.global.borrow_mut() = global;
@@ -233,7 +245,8 @@ fn next_gen() -> u64 {
 ///
 /// `tracked` is every index path. `tracked_dirs` is each parent folder of
 /// those paths, plus a gitlink. Rules for each directory load on use.
-/// Globals are `core.excludesFile` (or the XDG file) and `info/exclude`.
+/// Globals are `core.excludesFile` (or the XDG file), a different file from
+/// `git config` when git is on PATH, and `info/exclude`.
 /// `memo` stores dimming decisions for this snapshot only.
 /// What a watch saw. Global excludes, `info/exclude`, and git config drop every rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -430,7 +443,28 @@ pub(crate) fn classify_ignore_source(
 /// True when `path` is this repository's global excludes file.
 #[must_use]
 pub(crate) fn is_global_excludes_file(repo: &git2::Repository, path: &Path) -> bool {
-    global_excludes_path(repo).is_some_and(|excludes| same_path(path, &excludes))
+    global_excludes_files(repo)
+        .iter()
+        .any(|excludes| same_path(path, excludes))
+}
+
+/// libgit2's excludes file, plus git's when that path is different.
+pub(crate) fn global_excludes_files(repo: &git2::Repository) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(path) = global_excludes_path(repo) {
+        paths.push(path);
+    }
+    let Some(workdir) = repo.workdir() else {
+        return paths;
+    };
+    let Some(git_path) = git_config_excludes_file(workdir, &[]) else {
+        return paths;
+    };
+    if paths.iter().any(|path| same_path(path, &git_path)) {
+        return paths;
+    }
+    paths.push(git_path);
+    paths
 }
 
 fn meta_file(path: &Path, git_dir: &Path, name: &str) -> bool {
@@ -482,6 +516,114 @@ pub(crate) fn global_excludes_path(repo: &git2::Repository) -> Option<PathBuf> {
         std::env::var_os("HOME").as_deref(),
         std::env::var_os("USERPROFILE").as_deref(),
     )
+}
+
+/// libgit2's excludes patterns, then git's file when that path differs.
+fn global_patterns(repo: &git2::Repository, workdir: &Path, env: &[(&str, &OsStr)]) -> Vec<Pat> {
+    let configured = global_excludes_path(repo);
+    let mut patterns = configured
+        .as_ref()
+        .map(|path| read_patterns(path, ""))
+        .unwrap_or_default();
+    let Some(git_path) = git_config_excludes_file(workdir, env) else {
+        return patterns;
+    };
+    let same = configured
+        .as_ref()
+        .is_some_and(|path| same_path(path, &git_path));
+    if !same {
+        patterns.extend(read_patterns(&git_path, ""));
+    }
+    patterns
+}
+
+const GIT_CONFIG_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// `git -C <repo> config --path --get core.excludesFile`.
+///
+/// A worker runs the command and stops it after about two seconds.
+/// A missing git, a bad exit, or a timeout returns nothing.
+fn git_config_excludes_file(repo_dir: &Path, env: &[(&str, &OsStr)]) -> Option<PathBuf> {
+    let repo_dir = repo_dir.to_path_buf();
+    let owned: Vec<(String, std::ffi::OsString)> = env
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), (*value).to_os_string()))
+        .collect();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(read_git_excludes(&repo_dir, &owned));
+    });
+    rx.recv_timeout(GIT_CONFIG_TIMEOUT).ok().flatten()
+}
+
+fn read_git_excludes(repo_dir: &Path, env: &[(String, std::ffi::OsString)]) -> Option<PathBuf> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(repo_dir)
+        .args(["config", "--path", "--get", "core.excludesFile"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut stdout, &mut buf);
+        buf
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() >= GIT_CONFIG_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return None;
+            }
+        }
+    };
+    let buf = reader.join().ok()?;
+    if status.success() {
+        path_from_git_stdout(&buf)
+    } else {
+        None
+    }
+}
+
+fn path_from_git_stdout(buf: &[u8]) -> Option<PathBuf> {
+    let mut bytes = buf;
+    if let Some(stripped) = bytes.strip_suffix(b"\n") {
+        bytes = stripped;
+    }
+    if let Some(stripped) = bytes.strip_suffix(b"\r") {
+        bytes = stripped;
+    }
+    if bytes.is_empty() || bytes.contains(&b'\n') || bytes.contains(&0) {
+        return None;
+    }
+    Some(os_path(bytes))
+}
+
+#[cfg(unix)]
+fn os_path(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()))
+}
+
+#[cfg(not(unix))]
+fn os_path(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(bytes).as_ref())
 }
 
 fn xdg_git_ignore(
@@ -2048,5 +2190,165 @@ mod tests {
         set.note_source(&repo, IgnoreSource::Index);
         assert!(!set.is_dimmed("logs", true));
         assert!(!set.is_dimmed("logs/keep.txt", false));
+    }
+
+    fn write_excludes_config(path: &Path, excludes: &Path) {
+        let text = format!("[core]\n\texcludesFile = {}\n", excludes.display());
+        std::fs::write(path, text).expect("gitconfig");
+    }
+
+    /// Runs git-less. PATH is an empty temp directory on the Command.
+    /// The process environment is left alone: there is no set_var.
+    #[test]
+    fn missing_git_keeps_only_the_libgit2_excludes_file() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let empty = tempfile::tempdir().expect("empty PATH");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let local = tmp.path().join("local-excludes");
+        std::fs::write(&local, "from-libgit2\n").expect("local");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", local.to_str().expect("path"))
+            .expect("excludes");
+        let rules = IgnoreRules::from_repo_env(&repo, &[("PATH", empty.path().as_os_str())]);
+        assert!(rules.is_ignored("from-libgit2", false));
+        assert!(!rules.is_ignored("from-git-only", false));
+    }
+
+    #[test]
+    fn git_global_config_adds_a_different_excludes_file() {
+        if !git_on_path() {
+            eprintln!(
+                "git_global_config_adds_a_different_excludes_file: git is not on PATH; skipping"
+            );
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let extra = tmp.path().join("git-excludes");
+        std::fs::write(&extra, "from-git-global\n").expect("extra");
+        let cfg = tmp.path().join("global.gitconfig");
+        write_excludes_config(&cfg, &extra);
+        let devnull = std::ffi::OsStr::new("/dev/null");
+        let rules = IgnoreRules::from_repo_env(
+            &repo,
+            &[
+                ("GIT_CONFIG_GLOBAL", cfg.as_os_str()),
+                ("GIT_CONFIG_SYSTEM", devnull),
+            ],
+        );
+        assert!(rules.is_ignored("from-git-global", false));
+        assert!(!rules.is_ignored("not-listed", false));
+    }
+
+    #[test]
+    fn git_system_config_adds_a_different_excludes_file() {
+        if !git_on_path() {
+            eprintln!(
+                "git_system_config_adds_a_different_excludes_file: git is not on PATH; skipping"
+            );
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let extra = tmp.path().join("system-excludes");
+        std::fs::write(&extra, "from-git-system\n").expect("extra");
+        let cfg = tmp.path().join("system.gitconfig");
+        write_excludes_config(&cfg, &extra);
+        let devnull = std::ffi::OsStr::new("/dev/null");
+        let rules = IgnoreRules::from_repo_env(
+            &repo,
+            &[
+                ("GIT_CONFIG_SYSTEM", cfg.as_os_str()),
+                ("GIT_CONFIG_GLOBAL", devnull),
+            ],
+        );
+        assert!(rules.is_ignored("from-git-system", false));
+        assert!(!rules.is_ignored("not-listed", false));
+    }
+
+    #[test]
+    fn git_excludes_file_stays_extra_when_it_differs() {
+        if !git_on_path() {
+            eprintln!(
+                "git_excludes_file_stays_extra_when_it_differs: git is not on PATH; skipping"
+            );
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let local = tmp.path().join("local-excludes");
+        std::fs::write(&local, "only-lib\nshared\n").expect("local");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", local.to_str().expect("path"))
+            .expect("excludes");
+        let extra = tmp.path().join("git-excludes");
+        std::fs::write(&extra, "!shared\nonly-git\n").expect("extra");
+        let rules = IgnoreRules::from_repo_env(
+            &repo,
+            &[
+                ("GIT_CONFIG_COUNT", std::ffi::OsStr::new("1")),
+                (
+                    "GIT_CONFIG_KEY_0",
+                    std::ffi::OsStr::new("core.excludesFile"),
+                ),
+                ("GIT_CONFIG_VALUE_0", extra.as_os_str()),
+            ],
+        );
+        assert!(rules.is_ignored("only-lib", false));
+        assert!(rules.is_ignored("only-git", false));
+        assert!(!rules.is_ignored("shared", false));
+    }
+
+    #[test]
+    fn slow_git_is_ignored_and_libgit2_rules_stay() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        let git_bin = bin.join("git");
+        std::fs::write(&git_bin, "#!/bin/sh\nexec /bin/sleep 30\n").expect("fake git");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&git_bin).expect("meta").permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&git_bin, perms).expect("chmod");
+        }
+        #[cfg(not(unix))]
+        {
+            eprintln!("slow_git_is_ignored_and_libgit2_rules_stay: needs a unix mode; skipping");
+            return;
+        }
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let local = tmp.path().join("local-excludes");
+        std::fs::write(&local, "from-libgit2\n").expect("local");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", local.to_str().expect("path"))
+            .expect("excludes");
+        let started = std::time::Instant::now();
+        let rules = IgnoreRules::from_repo_env(&repo, &[("PATH", bin.as_os_str())]);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "git lookup waited {elapsed:?}"
+        );
+        assert!(
+            elapsed >= std::time::Duration::from_millis(1500),
+            "git lookup returned too soon: {elapsed:?}"
+        );
+        assert!(rules.is_ignored("from-libgit2", false));
+        assert!(!rules.is_ignored("from-git-only", false));
     }
 }
