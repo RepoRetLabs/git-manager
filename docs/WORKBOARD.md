@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.391.0"
+version: "1.392.0"
 status: current
 audience:
   - ai-agents
@@ -95,6 +95,7 @@ None.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P29b.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
 - 2026-10-09 **P29b.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
 - 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
 - 2026-10-09 **P30.** Ignored card shots write review PNGs and a manifest. The Center key test clears notices before the key. Status `done`. Commit `c775599`.
@@ -109,7 +110,6 @@ None.
 - 2026-10-09 **P25c.** Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button. Status `done`. Commit `dbbbea4`.
 - 2026-10-09 **P25b.** A repository on this computer that is not already open has Open and a menu with View README and Archive & Close. The repository menu adds Show in Files. Status `done`. Commit `dba4ccb`.
 - 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
-- 2026-10-09 **PTb.** Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored. Status `done`. Commit `25190b2`.
 
 ## Deferred
 
