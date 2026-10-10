@@ -19,6 +19,14 @@ pub enum MediaLayout {
 pub const ZOOM_MIN: f64 = 0.25;
 pub const ZOOM_MAX: f64 = 8.0;
 pub const ZOOM_STEP: f64 = 1.25;
+/// Fixed percents for Zoom in, Zoom out, and a touchscreen double-tap.
+pub const ZOOM_LADDER: [u32; 14] = [
+    25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 500, 600, 800,
+];
+/// Percents listed in the zoom menu. Each one is on [`ZOOM_LADDER`].
+pub const ZOOM_MENU_PRESETS: [u32; 10] = [25, 50, 75, 100, 125, 150, 200, 300, 400, 800];
+/// A shown percent within this distance of a step already sits on that step.
+const LADDER_TOLERANCE: f64 = 0.5;
 /// Gap between stacked PDF pages (px).
 pub const PAGE_GAP: f64 = 12.0;
 /// Raster this many pages on each side of the current page.
@@ -40,6 +48,62 @@ pub fn zoom_in(current: f64) -> f64 {
 #[must_use]
 pub fn zoom_out(current: f64) -> f64 {
     clamp_zoom(clamp_zoom(current) / ZOOM_STEP)
+}
+
+/// Next ladder step strictly above (`dir > 0`) or below (`dir < 0`).
+///
+/// A step within [`LADDER_TOLERANCE`] of `shown_pct` counts as the current
+/// step. `None` when `dir` is 0 or nothing remains on that side.
+#[must_use]
+pub fn ladder_step(shown_pct: f64, dir: i32) -> Option<u32> {
+    if dir == 0 || !shown_pct.is_finite() {
+        return None;
+    }
+    if dir > 0 {
+        return ZOOM_LADDER
+            .into_iter()
+            .find(|&step| f64::from(step) > shown_pct + LADDER_TOLERANCE);
+    }
+    ZOOM_LADDER
+        .into_iter()
+        .rev()
+        .find(|&step| f64::from(step) < shown_pct - LADDER_TOLERANCE)
+}
+
+/// True when `dir` has no further step, or that step's zoom would leave
+/// `[ZOOM_MIN, ZOOM_MAX]`.
+///
+/// `raster_factor` is the zoom that shows 100%. An image passes its raster
+/// factor. A PDF passes the zoom of actual size. The unclamped zoom of a
+/// step is `step * raster_factor / 100`.
+#[must_use]
+pub fn at_ladder_limit(shown_pct: f64, dir: i32, raster_factor: f64) -> bool {
+    let Some(step) = ladder_step(shown_pct, dir) else {
+        return true;
+    };
+    let zoom = raw_percent_zoom(f64::from(step), raster_factor);
+    zoom > ZOOM_MAX + 1e-6 || zoom < ZOOM_MIN - 1e-6
+}
+
+/// Image zoom for `percent` of `raster_factor` (1.0 is one texture pixel).
+/// Clamped to `[ZOOM_MIN, ZOOM_MAX]`. A PDF uses [`pdf_zoom_for_percent`].
+#[must_use]
+pub fn image_zoom_for_percent(percent: f64, raster_factor: f64) -> f64 {
+    clamp_zoom(raw_percent_zoom(percent, raster_factor))
+}
+
+fn raw_percent_zoom(percent: f64, raster_factor: f64) -> f64 {
+    let factor = if raster_factor.is_finite() && raster_factor > 0.0 {
+        raster_factor
+    } else {
+        1.0
+    };
+    let pct = if percent.is_finite() && percent > 0.0 {
+        percent
+    } else {
+        0.0
+    };
+    factor * pct / 100.0
 }
 
 /// Page index in `0..count`. Empty documents stay at 0.

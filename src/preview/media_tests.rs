@@ -261,7 +261,7 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("MediaLayout::Fit"));
     assert!(VIEW.contains("MediaLayout::Fill"));
     assert!(VIEW.contains("turn_page"));
-    assert!(VIEW.contains("nudge_zoom"));
+    assert!(VIEW.contains("step_zoom"));
     assert!(VIEW.contains("GestureZoom"));
     assert!(VIEW.contains("GestureDrag"));
     assert!(VIEW.contains("start_kinetic"));

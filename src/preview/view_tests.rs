@@ -14,6 +14,46 @@ fn t1_zoom_clamps_and_steps() {
 }
 
 #[test]
+fn zoom_ladder_steps_within_half_a_percent() {
+    assert_eq!(ladder_step(57.0, 1), Some(75));
+    assert_eq!(ladder_step(57.0, -1), Some(50));
+    assert_eq!(ladder_step(100.2, 1), Some(125));
+    assert_eq!(ladder_step(200.0, 1), Some(250));
+    assert_eq!(ladder_step(600.0, 1), Some(800));
+    assert_eq!(ladder_step(800.0, 1), None);
+    assert_eq!(ladder_step(25.0, -1), None);
+    assert_eq!(ladder_step(812.0, -1), Some(800));
+    assert_eq!(ladder_step(812.0, 1), None);
+    assert_eq!(ladder_step(100.0, 0), None);
+    assert!(at_ladder_limit(25.0, -1, 1.0));
+    assert!(at_ladder_limit(800.0, 1, 1.0));
+    assert!(!at_ladder_limit(800.0, -1, 1.0));
+    assert!(!at_ladder_limit(25.0, 1, 1.0));
+    assert!(!at_ladder_limit(100.0, 1, 1.0));
+    assert!(!at_ladder_limit(100.0, -1, 1.0));
+    assert!(
+        at_ladder_limit(400.0, 1, 2.0),
+        "500% of a 2× raster is past 800%"
+    );
+    assert!(!at_ladder_limit(300.0, 1, 2.0));
+    assert!(
+        at_ladder_limit(50.0, -1, 0.4),
+        "25% of a 0.4 factor falls under the minimum zoom"
+    );
+    for preset in ZOOM_MENU_PRESETS {
+        assert!(
+            ZOOM_LADDER.contains(&preset),
+            "{preset} is not on the ladder"
+        );
+    }
+    assert!((image_zoom_for_percent(500.0, 2.0) - ZOOM_MAX).abs() < 1e-9);
+    assert!((image_zoom_for_percent(25.0, 1.0) - ZOOM_MIN).abs() < 1e-9);
+    let actual = pdf_zoom_for_percent(96.0, 72.0, 1.0, 100.0);
+    let from_pdf = pdf_zoom_for_percent(96.0, 72.0, 1.0, 150.0);
+    assert!((image_zoom_for_percent(150.0, actual) - from_pdf).abs() < 1e-9);
+}
+
+#[test]
 fn t2_page_index_and_chrome() {
     assert_eq!(clamp_page(0, 0), 0);
     assert_eq!(clamp_page(9, 3), 2);

@@ -1,5 +1,7 @@
 //! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
-//! A PDF opens in Automatic. 100% is actual size. A PDF double-click chooses Fit Width.
+//! A PDF opens in Automatic. 100% is actual size. Zoom in and out use fixed steps.
+//! A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image.
+//! A touchscreen double-tap zooms in one step and returns to fit at the top step.
 //! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
 
 use std::cell::{Cell, RefCell};
@@ -10,7 +12,7 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use gtk::gdk;
-use gtk::gdk::prelude::PaintableExt;
+use gtk::gdk::prelude::{DeviceExt, PaintableExt};
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
@@ -21,14 +23,20 @@ use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
 use super::view::{
-    clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale, fit_displayed_scale,
-    image_center_pan, image_drag_pan, image_zoom_pan, kinetic_clamp_vel, kinetic_step, lazy_range,
-    next_page, offset_for_page, page_at_center, page_can_next, page_can_prev, page_label,
-    pdf_automatic_zoom, pdf_chrome_visible, pdf_px_per_pt, pdf_render_step, pdf_sharp_pages,
-    pdf_zoom_for_percent, pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale,
-    wheel_zoom_multiplier, zoom_about, zoom_in_from, zoom_out_from, zoom_percent, zoom_request,
-    MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP, ZOOM_MIN,
+    at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
+    fit_displayed_scale, image_center_pan, image_drag_pan, image_zoom_for_percent, image_zoom_pan,
+    kinetic_clamp_vel, kinetic_step, ladder_step, lazy_range, next_page, offset_for_page,
+    page_at_center, page_can_next, page_can_prev, page_label, pdf_automatic_zoom,
+    pdf_chrome_visible, pdf_px_per_pt, pdf_render_step, pdf_sharp_pages, pdf_zoom_for_percent,
+    pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale, wheel_zoom_multiplier,
+    zoom_about, zoom_percent, zoom_request, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
+    ZOOM_MENU_PRESETS, ZOOM_MIN,
 };
+
+/// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
+const ZOOM_IN_TIP: &str = "Zoom in (Ctrl++)";
+/// Tooltip on Zoom out. The minus is U+2212, matching the shortcut label.
+const ZOOM_OUT_TIP: &str = "Zoom out (Ctrl+−)";
 
 /// Quiet time after a zoom before a sharp PDF raster starts.
 const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
@@ -160,8 +168,8 @@ impl MediaView {
         stack.add_named(&scroll, Some("pdf"));
         let fit = chrome_toggle("zoom-fit-best-symbolic", "Fit to window", "Fit");
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
-        let zoom_out = chrome_button("zoom-out-symbolic", "Zoom out", "Zoom out");
-        let zoom_in = chrome_button("zoom-in-symbolic", "Zoom in", "Zoom in");
+        let zoom_out = chrome_button("zoom-out-symbolic", ZOOM_OUT_TIP, "Zoom out");
+        let zoom_in = chrome_button("zoom-in-symbolic", ZOOM_IN_TIP, "Zoom in");
         let zoom_label = zoom_percent_label();
         let zoom_menu = zoom_percent_menu(&zoom_label);
         let zoom_action = gio::SimpleAction::new_stateful(
@@ -330,12 +338,12 @@ impl MediaView {
         self.zoom_in.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_| view.nudge_zoom(true, None)
+            move |_| view.step_zoom(1, None)
         ));
         self.zoom_out.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_| view.nudge_zoom(false, None)
+            move |_| view.step_zoom(-1, None)
         ));
         self.page_prev.connect_clicked(clone!(
             #[strong(rename_to = view)]
@@ -477,10 +485,9 @@ impl MediaView {
         canvas_click.connect_pressed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |gesture, n_press, _, _| {
+            move |gesture, n_press, x, y| {
                 if n_press == 2 {
-                    let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
-                    view.on_canvas_double_click();
+                    view.on_canvas_double(gesture, x, y);
                 }
             }
         ));
@@ -547,18 +554,17 @@ impl MediaView {
             move |g, _| view.end_pinch(pinch_focus(g))
         ));
         self.pages_box.add_controller(pdf_pinch);
-        // Stacked pages have no drag. A double-click uses the same Fit Width
-        // path as the single-page canvas. It does not claim, so scroll
-        // panning and pinch stay free.
+        // Stacked pages have no drag. A double-click uses the same path as
+        // the canvas. It does not claim, so scroll panning and pinch stay free.
         let pages_click = gtk::GestureClick::new();
         pages_click.set_button(gdk::BUTTON_PRIMARY);
         pages_click.set_propagation_phase(gtk::PropagationPhase::Capture);
         pages_click.connect_pressed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, n_press, _, _| {
+            move |gesture, n_press, x, y| {
                 if n_press == 2 {
-                    view.on_canvas_double_click();
+                    view.on_pages_double(gesture, x, y);
                 }
             }
         ));
@@ -577,11 +583,11 @@ impl MediaView {
                     glib::Propagation::Stop
                 }
                 (mods, gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add) if zoom_chord(mods) => {
-                    view.nudge_zoom(true, None);
+                    view.step_zoom(1, None);
                     glib::Propagation::Stop
                 }
                 (mods, gdk::Key::minus | gdk::Key::KP_Subtract) if zoom_chord(mods) => {
-                    view.nudge_zoom(false, None);
+                    view.step_zoom(-1, None);
                     glib::Propagation::Stop
                 }
                 (mods, gdk::Key::_0 | gdk::Key::KP_0)
@@ -670,6 +676,7 @@ impl MediaView {
         self.canvas.set_texture(None);
         self.canvas.set_view(MediaLayout::Fit, 1.0, 0.0, 0.0);
         self.clear_pages();
+        self.install_zoom_menu();
         self.sync_chrome();
     }
 
@@ -757,6 +764,7 @@ impl MediaView {
                 self.sync_chrome();
             }
         }
+        self.install_zoom_menu();
         true
     }
 
@@ -1087,50 +1095,75 @@ impl MediaView {
         self.refresh_view(false, focus, old);
     }
 
-    fn nudge_zoom(&self, zoom_in: bool, focus: Option<(f64, f64)>) {
-        let Some((tw, th)) = self.first_tex_size() else {
-            return;
-        };
-        let (vw, vh) = self.viewport();
-        let old = self.displayed_scale();
-        let pdf = self.kind.get() == Some(PreviewKind::Pdf);
-        let fit = if pdf { ZOOM_MIN } else { self.fit_scale() };
-        let fill = if self.is_pdf_stack() {
-            stack_fill_scale(tw, vw)
-        } else {
-            cover_scale(tw, th, vw, vh)
-        };
-        let current = if pdf {
-            self.displayed_scale()
-        } else {
-            self.zoom.get()
-        };
-        let layout_now = if pdf {
-            MediaLayout::Zoom
-        } else {
-            self.layout.get()
-        };
-        let (layout, zoom) = if zoom_in {
-            zoom_in_from(layout_now, current, fit, fill)
-        } else {
-            zoom_out_from(layout_now, current, fit)
-        };
-        if pdf {
-            self.zoom_mode.set(ZoomMode::Scale);
-            self.layout.set(MediaLayout::Zoom);
-            self.zoom.set(clamp_zoom(zoom));
-            self.refresh_view(false, focus, old);
+    /// One ladder step. `focus` is none at the view centre. A step is a plain
+    /// scale: it leaves Automatic and the fit modes, and asks for a sharp pass.
+    /// At either end, or when the next step would leave the zoom range, it
+    /// does nothing.
+    fn step_zoom(&self, dir: i32, focus: Option<(f64, f64)>) {
+        if self.first_tex_size().is_none() {
             return;
         }
-        let zoom = zoom.max(fit);
-        self.zoom_mode.set(if layout == MediaLayout::Fit {
-            self.today_fit_mode()
-        } else {
-            ZoomMode::Scale
-        });
-        self.layout.set(layout);
-        self.zoom.set(zoom);
+        let shown = self.shown_zoom_percent();
+        let factor = self.percent_factor();
+        if at_ladder_limit(shown, dir, factor) {
+            return;
+        }
+        let Some(step) = ladder_step(shown, dir) else {
+            return;
+        };
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::Scale);
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(self.zoom_for_percent(f64::from(step)));
         self.refresh_view(false, focus, old);
+    }
+
+    fn on_canvas_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
+        if self.pinching.get() {
+            return;
+        }
+        let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
+        let touch = source_is_touch(gesture.current_event_device().map(|device| device.source()));
+        self.on_double(touch, Some((x, y)));
+    }
+
+    /// Pages-box coordinates are inside the scrolled child. The focus point
+    /// adds the scroll offset so the tap stays put in the viewport.
+    fn on_pages_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
+        if self.pinching.get() {
+            return;
+        }
+        let touch = source_is_touch(gesture.current_event_device().map(|device| device.source()));
+        self.on_double(touch, Some(self.pages_double_focus(x, y)));
+    }
+
+    fn pages_double_focus(&self, x: f64, y: f64) -> (f64, f64) {
+        (
+            x + self.scroll.hadjustment().value(),
+            y + self.scroll.vadjustment().value(),
+        )
+    }
+
+    /// Touch zooms in one step about `at`, or returns to fit at the top.
+    /// A mouse double-click keeps the image toggle and the PDF Fit Width.
+    fn on_double(&self, touch: bool, at: Option<(f64, f64)>) {
+        if self.pinching.get() {
+            return;
+        }
+        if !touch {
+            self.on_canvas_double_click();
+            return;
+        }
+        let shown = self.shown_zoom_percent();
+        if at_ladder_limit(shown, 1, self.percent_factor()) {
+            if self.kind.get() == Some(PreviewKind::Pdf) {
+                self.apply_pdf_page_width();
+            } else {
+                self.apply_fit();
+            }
+            return;
+        }
+        self.step_zoom(1, at);
     }
 
     fn pan_max(&self) -> Option<(f64, f64)> {
@@ -1559,6 +1592,11 @@ impl MediaView {
         });
     }
 
+    fn install_zoom_menu(&self) {
+        let pdf = self.kind.get() == Some(PreviewKind::Pdf);
+        self.zoom_menu.set_menu_model(Some(&zoom_preset_menu(pdf)));
+    }
+
     fn sync_chrome(&self) {
         let layout = self.layout.get();
         let pdf = self.kind.get() == Some(PreviewKind::Pdf);
@@ -1579,9 +1617,15 @@ impl MediaView {
         let has = self.textures.borrow().iter().any(Option::is_some);
         self.fit.set_sensitive(has);
         self.fill.set_sensitive(has);
-        self.zoom_in.set_sensitive(has);
-        self.zoom_out.set_sensitive(has);
+        let shown = self.shown_zoom_percent();
+        let factor = self.percent_factor();
+        let in_limit = !has || at_ladder_limit(shown, 1, factor);
+        let out_limit = !has || at_ladder_limit(shown, -1, factor);
+        self.zoom_in.set_sensitive(!in_limit);
+        self.zoom_out.set_sensitive(!out_limit);
         self.zoom_menu.set_sensitive(has);
+        set_access_label(&self.zoom_in, &zoom_step_access(has, true, shown, factor));
+        set_access_label(&self.zoom_out, &zoom_step_access(has, false, shown, factor));
         let (text, access, dim) = if has {
             let pct = self.current_zoom_percent();
             (format!("{pct}%"), format!("Zoom {pct}%"), false)
@@ -1617,7 +1661,7 @@ impl MediaView {
             ZoomMode::Automatic => "auto".to_string(),
             ZoomMode::FitWidth => "fit-width".to_string(),
             ZoomMode::FitPage => "fit-page".to_string(),
-            ZoomMode::Scale => preset_state_for_percent(self.current_zoom_percent()).to_string(),
+            ZoomMode::Scale => preset_state_for_percent(self.current_zoom_percent()),
         }
     }
 
@@ -1879,10 +1923,49 @@ impl MediaView {
     }
 
     fn current_zoom_percent(&self) -> u32 {
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            return zoom_percent(self.displayed_scale(), self.raster_factor.get());
+        zoom_percent(self.displayed_scale(), self.percent_factor())
+    }
+
+    /// Unrounded shown percent. The ladder tolerance needs the fraction.
+    fn shown_zoom_percent(&self) -> f64 {
+        let factor = self.percent_factor();
+        let shown = self.displayed_scale();
+        if !shown.is_finite() || shown <= 0.0 || factor <= 0.0 {
+            return 100.0;
         }
-        zoom_percent(self.displayed_scale(), self.pdf_actual_zoom())
+        shown / factor * 100.0
+    }
+
+    /// Zoom that shows 100%. Images use the raster factor. A PDF uses actual size.
+    fn percent_factor(&self) -> f64 {
+        let factor = if self.kind.get() == Some(PreviewKind::Pdf) {
+            self.pdf_actual_zoom()
+        } else {
+            self.raster_factor.get()
+        };
+        if factor.is_finite() && factor > 0.0 {
+            factor
+        } else {
+            1.0
+        }
+    }
+
+    /// A PDF percent goes through [`pdf_zoom_for_percent`]. An image is
+    /// `percent * raster_factor / 100`, then clamped.
+    fn zoom_for_percent(&self, percent: f64) -> f64 {
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            let Some((tw, _)) = self.first_tex_size() else {
+                return 1.0;
+            };
+            let (pt_w, _) = self.page_points();
+            return clamp_zoom(pdf_zoom_for_percent(
+                tw,
+                pt_w,
+                self.display_scale(),
+                percent,
+            ));
+        }
+        image_zoom_for_percent(percent, self.raster_factor.get())
     }
 
     fn apply_fit(&self) {
@@ -2350,55 +2433,93 @@ fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
         .can_focus(true)
         .focusable(true)
         .build();
-    button.set_menu_model(Some(&zoom_preset_menu()));
+    button.set_menu_model(Some(&zoom_preset_menu(false)));
     button
 }
 
-fn zoom_preset_menu() -> gio::Menu {
+fn zoom_preset_menu(include_automatic: bool) -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append(Some("Automatic"), Some("media.zoom::auto"));
+    if include_automatic {
+        menu.append(Some("Automatic"), Some("media.zoom::auto"));
+    }
     menu.append(Some("Fit Width"), Some("media.zoom::fit-width"));
     menu.append(Some("Fit Page"), Some("media.zoom::fit-page"));
     let presets = gio::Menu::new();
-    for (label, action) in [
-        ("25%", "media.zoom::0.25"),
-        ("50%", "media.zoom::0.5"),
-        ("75%", "media.zoom::0.75"),
-        ("100%", "media.zoom::1"),
-        ("150%", "media.zoom::1.5"),
-        ("200%", "media.zoom::2"),
-        ("400%", "media.zoom::4"),
-    ] {
-        presets.append(Some(label), Some(action));
+    for pct in ZOOM_MENU_PRESETS {
+        let label = format!("{pct}%");
+        let action = format!("media.zoom::{}", preset_zoom_token(pct));
+        presets.append(Some(&label), Some(&action));
     }
     menu.append_section(None, &presets);
     menu
 }
 
+fn preset_zoom_token(pct: u32) -> String {
+    format!("{}", f64::from(pct) / 100.0)
+}
+
 fn preset_zoom_factor(choice: &str) -> Option<f64> {
-    match choice {
-        "0.25" => Some(0.25),
-        "0.5" => Some(0.5),
-        "0.75" => Some(0.75),
-        "1" => Some(1.0),
-        "1.5" => Some(1.5),
-        "2" => Some(2.0),
-        "4" => Some(4.0),
-        _ => None,
+    let factor = choice.parse::<f64>().ok()?;
+    if !factor.is_finite() || factor <= 0.0 {
+        return None;
+    }
+    let pct = (factor * 100.0).round();
+    if !(1.0..f64::from(u32::MAX)).contains(&pct) {
+        return None;
+    }
+    let pct = pct as u32;
+    if ZOOM_MENU_PRESETS.contains(&pct) {
+        Some(f64::from(pct) / 100.0)
+    } else {
+        None
     }
 }
 
-fn preset_state_for_percent(pct: u32) -> &'static str {
-    match pct {
-        25 => "0.25",
-        50 => "0.5",
-        75 => "0.75",
-        100 => "1",
-        150 => "1.5",
-        200 => "2",
-        400 => "4",
-        _ => "",
+fn preset_state_for_percent(pct: u32) -> String {
+    if ZOOM_MENU_PRESETS.contains(&pct) {
+        preset_zoom_token(pct)
+    } else {
+        String::new()
     }
+}
+
+fn zoom_step_access(has: bool, zoom_in: bool, shown: f64, factor: f64) -> String {
+    if !has {
+        return if zoom_in {
+            "Zoom in".to_string()
+        } else {
+            "Zoom out".to_string()
+        };
+    }
+    let dir = if zoom_in { 1 } else { -1 };
+    if at_ladder_limit(shown, dir, factor) {
+        return if zoom_in {
+            "Zoom in (at maximum)".to_string()
+        } else {
+            "Zoom out (at minimum)".to_string()
+        };
+    }
+    let Some(step) = ladder_step(shown, dir) else {
+        return if zoom_in {
+            "Zoom in (at maximum)".to_string()
+        } else {
+            "Zoom out (at minimum)".to_string()
+        };
+    };
+    if zoom_in {
+        format!("Zoom in to {step}%")
+    } else {
+        format!("Zoom out to {step}%")
+    }
+}
+
+fn set_access_label(widget: &impl IsA<gtk::Accessible>, label: &str) {
+    widget.update_property(&[gtk::accessible::Property::Label(label)]);
+}
+
+/// A touchscreen pointer. A mouse, pen, or touchpad click stays on the mouse path.
+fn source_is_touch(source: Option<gdk::InputSource>) -> bool {
+    matches!(source, Some(gdk::InputSource::Touchscreen))
 }
 
 /// Drop Lock and Num Lock so Ctrl+0 still matches while those are on.
@@ -2446,8 +2567,8 @@ fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
 mod tests {
     use super::*;
     use crate::preview::view::{
-        contain_scale, content_height, image_dest_rect, pdf_automatic_zoom, pdf_render_step,
-        PAGE_GAP,
+        contain_scale, content_height, image_axis_origin, image_dest_rect, pdf_automatic_zoom,
+        pdf_render_step, PAGE_GAP,
     };
 
     fn pump_ms(ms: u64) {
@@ -2818,6 +2939,9 @@ mod tests {
         assert_eq!(place_x(&view.zoom_out, &bar), out_x);
         assert_eq!(place_x(&view.zoom_in, &bar), in_x);
 
+        // 800% turns Zoom in off, so Tab cannot land on it. 100% leaves both on.
+        set_zoom(&view, 1.0);
+        assert!(view.zoom_in.is_sensitive());
         assert!(view.zoom_out.grab_focus());
         assert!(!view.zoom_label.grab_focus());
         assert!(view.zoom_menu.grab_focus());
@@ -2855,15 +2979,14 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
         let model = view.zoom_menu.menu_model().expect("zoom menu");
-        assert_eq!(model.n_items(), 4);
-        assert!(model.item_link(3, gio::MENU_LINK_SECTION).is_some());
+        assert_eq!(model.n_items(), 3);
+        assert!(model.item_link(2, gio::MENU_LINK_SECTION).is_some());
         let rows = menu_entries(&model);
         assert_eq!(
             rows.iter()
                 .map(|(label, _)| label.as_str())
                 .collect::<Vec<_>>(),
             vec![
-                "Automatic",
                 "Fit Width",
                 "Fit Page",
                 "—",
@@ -2871,9 +2994,12 @@ mod tests {
                 "50%",
                 "75%",
                 "100%",
+                "125%",
                 "150%",
                 "200%",
+                "300%",
                 "400%",
+                "800%",
             ]
         );
         assert_eq!(
@@ -2881,17 +3007,23 @@ mod tests {
                 .filter_map(|(_, target)| target.as_deref())
                 .collect::<Vec<_>>(),
             vec![
-                "auto",
                 "fit-width",
                 "fit-page",
                 "0.25",
                 "0.5",
                 "0.75",
                 "1",
+                "1.25",
                 "1.5",
                 "2",
+                "3",
                 "4",
+                "8",
             ]
+        );
+        assert!(
+            !rows.iter().any(|(label, _)| label == "Automatic"),
+            "an image menu has no Automatic row"
         );
         let targets = menu_targets(&model);
 
@@ -2948,6 +3080,12 @@ mod tests {
         crate::test_support::pump_until("the pdf stack is allocated", || {
             view.scroll.width() > 200 && view.scroll.height() > 100
         });
+        let pdf_rows = menu_entries(&view.zoom_menu.menu_model().expect("pdf zoom menu"));
+        assert_eq!(
+            pdf_rows.first().map(|(label, _)| label.as_str()),
+            Some("Automatic")
+        );
+        assert_eq!(pdf_rows[1].0, "Fit Width");
         assert!(view.is_pdf_stack(), "two-page pdf uses the stack");
         assert_eq!(zoom_state(&view), "auto");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
@@ -3540,5 +3678,197 @@ mod tests {
         assert!(view.sharp_bytes.get() <= PDF_SHARP_CACHE_MAX);
         assert!(view.sharp_bytes.get() > 0);
         assert!(view.sharp_cache.borrow().len() <= 1);
+    }
+
+    fn image_tex_at(view: &MediaView, x: f64, y: f64) -> (f64, f64) {
+        let (tw, th) = view.first_tex_size().expect("image");
+        let (vw, vh) = view.viewport();
+        let z = view.displayed_scale();
+        let (px, py) = view.canvas.pan();
+        let ox = image_axis_origin(vw, tw * z, px);
+        let oy = image_axis_origin(vh, th * z, py);
+        ((x - ox) / z, (y - oy) / z)
+    }
+
+    #[test]
+    fn touch_source_is_only_a_touchscreen() {
+        assert!(source_is_touch(Some(gdk::InputSource::Touchscreen)));
+        assert!(!source_is_touch(None));
+        assert!(!source_is_touch(Some(gdk::InputSource::Mouse)));
+        assert!(!source_is_touch(Some(gdk::InputSource::Touchpad)));
+        assert!(!source_is_touch(Some(gdk::InputSource::Pen)));
+    }
+
+    #[gtk::test]
+    fn zoom_ladder_keys_buttons_and_touch() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 320, 240);
+        assert_eq!(
+            view.zoom_in.tooltip_text().as_deref(),
+            Some("Zoom in (Ctrl++)")
+        );
+        assert_eq!(
+            view.zoom_out.tooltip_text().as_deref(),
+            Some("Zoom out (Ctrl+−)")
+        );
+        assert!(view.show(PreviewKind::Raster, &png(1600, 1200)));
+        pump_ms(80);
+        let image_rows = menu_entries(&view.zoom_menu.menu_model().expect("image menu"));
+        assert!(image_rows.iter().all(|(label, _)| label != "Automatic"));
+
+        set_zoom(&view, 1.37);
+        assert_eq!(view.zoom_label.label().as_str(), "137%");
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::plus,
+            gdk::ModifierType::CONTROL_MASK
+        ));
+        assert_eq!(view.zoom_label.label().as_str(), "150%");
+        assert!((view.zoom.get() - 1.5).abs() < 1e-6);
+        assert_eq!(zoom_state(&view), "1.5");
+        assert_eq!(view.zoom_mode.get(), ZoomMode::Scale);
+
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::KP_Add,
+            gdk::ModifierType::SHIFT_MASK
+        ));
+        assert_eq!(view.zoom_label.label().as_str(), "175%");
+        assert_eq!(zoom_state(&view), "");
+        assert!(accessible_matches(&view.zoom_label, "Zoom 175%"));
+
+        set_zoom(&view, 8.0);
+        assert_eq!(view.zoom_label.label().as_str(), "800%");
+        assert!(!view.zoom_in.is_sensitive());
+        assert!(view.zoom_out.is_sensitive());
+        assert!(accessible_matches(&view.zoom_in, "Zoom in (at maximum)"));
+        assert!(accessible_matches(&view.zoom_out, "Zoom out to 600%"));
+        view.zoom_in.emit_clicked();
+        assert!((view.zoom.get() - 8.0).abs() < 1e-9);
+
+        set_zoom(&view, 0.25);
+        assert_eq!(view.zoom_label.label().as_str(), "25%");
+        assert!(!view.zoom_out.is_sensitive());
+        assert!(view.zoom_in.is_sensitive());
+        assert!(accessible_matches(&view.zoom_out, "Zoom out (at minimum)"));
+        assert!(accessible_matches(&view.zoom_in, "Zoom in to 50%"));
+        view.zoom_out.emit_clicked();
+        assert!((view.zoom.get() - 0.25).abs() < 1e-9);
+
+        set_zoom(&view, 1.0);
+        let tap = (70.0, 50.0);
+        let before = image_tex_at(&view, tap.0, tap.1);
+        view.on_double(true, Some(tap));
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
+        assert!((view.zoom.get() - 1.25).abs() < 1e-6);
+        let after = image_tex_at(&view, tap.0, tap.1);
+        assert!(
+            (after.0 - before.0).abs() < 0.75 && (after.1 - before.1).abs() < 0.75,
+            "canvas point {before:?} moved to {after:?}"
+        );
+
+        set_zoom(&view, 8.0);
+        view.on_double(true, Some(tap));
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_ne!(view.zoom_label.label().as_str(), "800%");
+
+        set_zoom(&view, 1.0);
+        double_click_canvas(&view);
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_ne!(view.zoom_label.label().as_str(), "125%");
+
+        set_zoom(&view, 1.5);
+        view.begin_pinch();
+        let pinched = view.zoom.get();
+        view.on_double(true, Some(tap));
+        let (click, _) = canvas_gestures(&view);
+        click.emit_by_name::<()>("pressed", &[&2i32, &tap.0, &tap.1]);
+        assert!((view.zoom.get() - pinched).abs() < 1e-9);
+        assert!(view.pinching.get());
+        view.end_pinch(None);
+
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="64"><rect width="8192" height="64" fill="red"/></svg>"#;
+        assert!(view.show(PreviewKind::Svg, svg));
+        pump_ms(80);
+        assert!(
+            (view.raster_factor.get() - 2.0).abs() < 1e-6,
+            "factor {}",
+            view.raster_factor.get()
+        );
+        set_zoom(&view, 6.0);
+        assert_eq!(view.zoom_label.label().as_str(), "300%");
+        assert!(view.zoom_in.is_sensitive());
+        view.zoom_in.emit_clicked();
+        assert_eq!(view.zoom_label.label().as_str(), "400%");
+        assert!((view.zoom.get() - 8.0).abs() < 1e-6);
+        assert!(!view.zoom_in.is_sensitive());
+        assert!(accessible_matches(&view.zoom_in, "Zoom in (at maximum)"));
+        view.zoom_in.emit_clicked();
+        assert!((view.zoom.get() - 8.0).abs() < 1e-9);
+        view.on_double(true, Some((40.0, 40.0)));
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert!(view.zoom.get() < 8.0);
+        drop(_win);
+
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
+        pump_ms(80);
+        assert!(view.is_pdf_stack());
+        assert_eq!(zoom_state(&view), "auto");
+        choose_zoom(&view, "1");
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        let vadj = view.scroll.vadjustment();
+        assert!(
+            vadj.upper() > vadj.page_size() + 40.0,
+            "upper {} page {}",
+            vadj.upper(),
+            vadj.page_size()
+        );
+        vadj.set_value(40.0);
+        let scrolled = vadj.value();
+        assert!(scrolled > 20.0, "scroll landed at {scrolled}");
+        let tap_x = 24.0;
+        let tap_y = 55.0;
+        let (fx, fy) = view.pages_double_focus(tap_x, tap_y);
+        assert!((fy - (scrolled + tap_y)).abs() < 0.5);
+        let old = view.displayed_scale();
+        view.on_double(true, Some((fx, fy)));
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
+        assert_eq!(zoom_state(&view), "1.25");
+        let new = view.displayed_scale();
+        let after = view.scroll.vadjustment().value() + tap_y;
+        let expect = fy * (new / old);
+        assert!(
+            (after - expect).abs() < 2.0,
+            "stack point {after} expected {expect}"
+        );
+
+        set_zoom(&view, view.pdf_actual_zoom() * 8.0);
+        assert_eq!(view.zoom_label.label().as_str(), "800%");
+        assert!(!view.zoom_in.is_sensitive());
+        view.on_double(true, Some((fx, fy)));
+        assert_eq!(zoom_state(&view), "fit-width");
+        drop(_win);
+
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        pump_ms(40);
+        assert_eq!(zoom_state(&view), "auto");
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
+        assert!(press_viewer_key(
+            &view,
+            gdk::Key::equal,
+            gdk::ModifierType::empty()
+        ));
+        assert_ne!(zoom_state(&view), "auto");
+        assert_eq!(view.zoom_label.label().as_str(), "150%");
+        let step = pdf_render_step(view.displayed_scale(), view.display_scale());
+        crate::test_support::pump_until("a ladder step sharpens", || view.shown_step_is(0, step));
+        assert!(view.shown_step_is(0, step));
+        double_click_canvas(&view);
+        assert_eq!(zoom_state(&view), "fit-width");
     }
 }
