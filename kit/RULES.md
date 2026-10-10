@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.135"
+version: "2.7.136"
 status: current
 audience:
   - developers
@@ -161,6 +161,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository sync facts | `src/app/window/repo_facts.rs` — one classify and one archive offer |
 | Repository panel chrome | `src/app/window/repo_panel.rs` — builder, painter, and click dispatcher. The target is a path or a slug |
 | Card open links | `src/app/window/card_open_links.rs` — Open Link line: GitHub and Local Folder. A missing link stays dimmed. Local Folder opens the folder |
+| Card menu gate | `src/app/window/card_menu_gate.rs` — when Open and the menu show, and when Archive & Close may run |
+| Show in Files | `src/app/window/files_reveal.rs` — reveal a repository or an archive in its parent folder |
 | Pull then push | `src/app/window/sync_chain.rs` — one click pulls, then pushes that repository, and stops on conflicts or changes. A plain Pull never pushes |
 | Repository Center row status | `src/app/window/center_row_status.rs` — work state and a current-archive check on each Center row, from saved facts or a local read, off the UI thread |
 | Repository delete | `src/app/window/repo_delete.rs` — Delete Repository… from the card ⋯ menu: copies check, typed name, system trash. Never GitHub |
@@ -361,6 +363,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.136 | Map the card menu gate (`card_menu_gate.rs`) and Show in Files (`files_reveal.rs`) (2026-10-09) |
 | 2.7.135 | Center rows record a current-archive check beside the work state (2026-10-09) |
 | 2.7.134 | Archive menu Auto-update row; Archived page arrows, Enter, and Back (2026-10-09) |
 | 2.7.133 | Map Clone and Open (`clone_open.rs`) (2026-10-09) |

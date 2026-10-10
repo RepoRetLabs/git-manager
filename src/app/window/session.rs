@@ -511,6 +511,8 @@ pub(crate) struct GitHubHomePane {
     /// Click runs **Change icon** for the open worktree.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_logo_button: gtk::Button,
+    /// ⋯ on the open repository. Show in Files takes the repository name.
+    pub(crate) account_icon_menu: gtk::MenuButton,
     /// Archive icon of the open worktree, on the kind row.
     pub(crate) account_freshness: super::archive_freshness::ArchiveStateButton,
     /// Last resolved freshness for the open worktree. Offers read this.

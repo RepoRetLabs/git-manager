@@ -68,15 +68,36 @@ pub(crate) fn row_open_button(reload: &HistoryReload, path: &Path, is_open: bool
 /// [`super::library_picker::open_catalog_worktree`] closes the Center and goes
 /// through `load_history`, so the unsaved-edits prompt still applies.
 pub(crate) fn open_row_path(reload: &HistoryReload, path: &Path) {
+    open_row_path_then(reload, path, None);
+}
+
+/// Open `path`, then run `then` when that open took.
+///
+/// Already-open paths close the Center and run `then` immediately. Any other
+/// path uses [`super::library_picker::open_catalog_worktree`], so the
+/// unsaved-edits prompt still applies.
+pub(crate) fn open_row_path_then(
+    reload: &HistoryReload,
+    path: &Path,
+    then: Option<super::open_followup::OpenFollowup>,
+) {
     let opened = reload.opened_repo.borrow().clone();
-    if opened
+    let same = opened
         .as_ref()
-        .is_some_and(|open| super::library_picker::catalog_same_path(open, path))
-    {
+        .is_some_and(|open| super::library_picker::catalog_same_path(open, path));
+    if same {
         super::library_picker::close_github_catalog(reload);
+        if then.is_some() {
+            super::open_followup::after_pending_open(reload, path, then);
+        }
         return;
     }
-    super::library_picker::open_catalog_worktree(reload, path);
+    match then {
+        None => super::library_picker::open_catalog_worktree(reload, path),
+        Some(followup) => {
+            super::library_picker::open_catalog_worktree_then(reload, path, Some(followup));
+        }
+    }
 }
 
 /// Path of the selected row in Open now, On GitHub, or Local Repositories.

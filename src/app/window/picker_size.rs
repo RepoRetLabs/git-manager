@@ -1699,6 +1699,7 @@ fn library_worktree_row_uses_application_icon() {
     let info = menu_body.find("\"Icon Info\"").expect("info");
     let separator = menu_body.find("Separator::new").expect("separator");
     let export = menu_body.find("\"Export…\"").expect("export");
+    let show_files = menu_body.find("\"Show in Files\"").expect("show");
     let delete = menu_body.find("\"Delete Repository…\"").expect("delete");
     assert!(
         !menu_body.contains("build_card_archive_section"),
@@ -1709,8 +1710,11 @@ fn library_worktree_row_uses_application_icon() {
             && prompt < info
             && info < separator
             && separator < export
-            && export < delete
+            && export < show_files
+            && show_files < delete
     );
+    assert!(menu_body.contains("win.show-repo-in-files"));
+    assert!(menu_body.contains("folder-symbolic"));
     assert!(menu_body.contains("document-send-symbolic"));
     assert!(menu_body.contains("Separator::new"));
     let trash = menu_body.find("user-trash-symbolic").expect("trash");
@@ -3257,11 +3261,158 @@ fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
     facts
 }
 
+/// Border box. [`WidgetExt::width`] omits CSS padding, so a 120px button can report 84.
+fn border_box_width(widget: &impl IsA<gtk::Widget>) -> i32 {
+    widget
+        .compute_bounds(widget)
+        .expect("widget bounds")
+        .width()
+        .round() as i32
+}
+
 fn widget_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32 {
     widget
         .compute_point(root, &gtk::graphene::Point::new(0.0, 0.0))
         .expect("point in the card")
         .y()
+}
+
+/// Open and ▾ keep their width, and the main button still fits at the narrowest card.
+#[gtk::test]
+fn split_primary_fits_and_keeps_open_width() {
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    load_app_css();
+    assert_eq!(
+        super::repo_card::repo_management_content_width(800),
+        super::repo_card::REPO_CARD_NARROW_CONTENT_PX
+    );
+    let narrow = super::repo_card::repo_management_content_width(800);
+    let primary_floor =
+        narrow - super::repo_card::REPO_CARD_OPEN_PX - super::repo_card::REPO_CARD_MORE_PX;
+    assert!(primary_floor >= super::repo_card::REPO_CARD_PRIMARY_NARROW_MIN_PX);
+
+    let mut ellipsized = Vec::new();
+    for kind in [
+        "remote-open",
+        "cloud",
+        "remote-unopened",
+        "create-unopened",
+        "create-open",
+        "signed-out",
+        "busy",
+        "checking",
+        "pulling",
+        "pull-push",
+        "refuse-unborn",
+        "idle-unopened",
+        "archive-first",
+        "dirty",
+    ] {
+        let mut facts = card_state_facts(kind);
+        facts.is_open = false;
+        if kind != "cloud" {
+            facts.has_worktree = true;
+            facts.cloud_only = false;
+        }
+        let about = build_github_about_editor();
+        let card = super::repo_card::build_repo_card(&about.root);
+        let panel = super::repo_panel::build_repo_panel_chrome();
+        super::repo_panel::mount_repo_panel(&card.actions, &panel);
+        let view = crate::github::repo_panel_view(&facts);
+        super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+        if !panel.primary.is_visible() {
+            continue;
+        }
+        let label = panel
+            .primary
+            .child()
+            .and_then(|child| child.downcast::<gtk::Label>().ok())
+            .expect("label");
+        assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::End, "{kind}");
+        label.set_width_chars(0);
+        let (_min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+        let text_room = super::repo_card::REPO_CARD_PRIMARY_SPLIT_PX
+            - super::repo_card::REPO_CARD_PRIMARY_PAD_START_PX
+            - super::repo_card::REPO_CARD_PRIMARY_PAD_SPLIT_END_PX;
+        if natural > text_room {
+            ellipsized.push((kind, label.text().to_string()));
+        }
+        if label.text() == "Archive locally" {
+            assert!(
+                natural <= text_room,
+                "Archive locally is {natural}px and must fit the split primary"
+            );
+        }
+    }
+    // Count labels such as "Checking for updates" are longer than the split
+    // primary. They ellipsize at the end. "Archive locally" must fit.
+    assert!(
+        ellipsized
+            .iter()
+            .all(|(_, label)| label != "Archive locally"),
+        "{ellipsized:?}"
+    );
+
+    let mut idle = card_state_facts("idle-unopened");
+    idle.is_open = false;
+    let about = build_github_about_editor();
+    let card = super::repo_card::build_repo_card(&about.root);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    let view = crate::github::repo_panel_view(&idle);
+    super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+    super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Management);
+    // The pane border sits outside the card. The page margins sit inside the sidebar.
+    let host = narrow + super::repo_card::REPO_CARD_PADDING * 2;
+    card.root.set_width_request(narrow);
+    let window = present_child(&card.root, host, super::repo_card::REPO_CARD_HEIGHT_PX);
+    pump_until(|| border_box_width(&panel.primary) > 0);
+    let primary_px = border_box_width(&panel.primary);
+    assert!(
+        primary_px >= super::repo_card::REPO_CARD_PRIMARY_NARROW_MIN_PX,
+        "primary {primary_px}px"
+    );
+    // The linked row overlaps a 1px border, so the border box can be the request plus that pixel.
+    assert_eq!(
+        panel.card_open.width_request(),
+        super::repo_card::REPO_CARD_OPEN_PX
+    );
+    assert_eq!(
+        panel.card_more.width_request(),
+        super::repo_card::REPO_CARD_MORE_PX
+    );
+    assert!(border_box_width(&panel.card_open) >= super::repo_card::REPO_CARD_OPEN_PX);
+    assert!(border_box_width(&panel.card_more) >= super::repo_card::REPO_CARD_MORE_PX);
+    drop(window);
+
+    let mut checking = card_state_facts("checking");
+    checking.is_open = false;
+    let about = build_github_about_editor();
+    let card = super::repo_card::build_repo_card(&about.root);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    let view = crate::github::repo_panel_view(&checking);
+    super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+    super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Management);
+    card.root.set_width_request(narrow);
+    let window = present_child(&card.root, host, super::repo_card::REPO_CARD_HEIGHT_PX);
+    pump_until(|| border_box_width(&panel.card_open) > 0);
+    assert!(panel.card_open.is_visible() && !panel.card_open.is_sensitive());
+    assert!(panel.card_more.is_visible() && !panel.card_more.is_sensitive());
+    assert_eq!(
+        panel.card_open.width_request(),
+        super::repo_card::REPO_CARD_OPEN_PX
+    );
+    assert_eq!(
+        panel.card_more.width_request(),
+        super::repo_card::REPO_CARD_MORE_PX
+    );
+    assert!(border_box_width(&panel.card_open) >= super::repo_card::REPO_CARD_OPEN_PX);
+    assert!(border_box_width(&panel.card_more) >= super::repo_card::REPO_CARD_MORE_PX);
+    drop(window);
 }
 
 /// Every action state keeps the same card height and the same slot positions.
@@ -3318,6 +3469,16 @@ fn assert_repo_card_slots_keep_their_place() {
             super::repo_card::REPO_CARD_HEIGHT_PX,
             "{kind} height"
         );
+        let (_, slot_height, _, _) = panel.slot.measure(
+            gtk::Orientation::Vertical,
+            super::repo_card::REPO_CARD_CONTENT_WIDTH,
+        );
+        assert_eq!(
+            slot_height,
+            super::repo_card::REPO_CARD_ACTION_PX,
+            "{kind} action slot"
+        );
+        assert!(slot_height <= super::repo_card::REPO_CARD_HEIGHT_PX);
         let slot_y = widget_y(&panel.slot, &card.root);
         let footer_y = widget_y(&panel.footer_slot, &card.root);
         let about_y = widget_y(&about.frame, &card.root);

@@ -121,6 +121,36 @@ button.change-github-push {
   padding-right: 28px;
 }
 
+/* Split row: the checking spinner still needs the left inset. */
+button.card-primary-split {
+  padding-right: 8px;
+}
+
+button.card-open,
+menubutton.card-more,
+menubutton.card-more > button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+/* The spinner sits on an overlay, so linked styling has to join that button. */
+box.linked > overlay > button.change-github-push {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+box.linked > button.card-open {
+  margin-left: -1px;
+  border-radius: 0;
+}
+
+box.linked > menubutton.card-more {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 button.change-github-account-refresh {
   min-width: 24px;
   min-height: 24px;

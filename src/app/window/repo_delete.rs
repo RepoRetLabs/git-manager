@@ -559,7 +559,17 @@ mod tests {
             button.tooltip_text().as_deref(),
             Some("Move this repository's folder to the trash. Nothing is removed from GitHub.")
         );
-        let export = button
+        let show = button
+            .prev_sibling()
+            .expect("show")
+            .downcast::<gtk::Button>()
+            .expect("show button");
+        assert_eq!(row_label(&show), "Show in Files");
+        assert_eq!(
+            show.action_name().as_deref(),
+            Some("win.show-repo-in-files")
+        );
+        let export = show
             .prev_sibling()
             .expect("export")
             .downcast::<gtk::Button>()

@@ -848,7 +848,7 @@ mod tests {
         let src = include_str!("../app/window/library_picker.rs");
         let start = src.find("fn restore_selected_archive").expect("restore");
         let end = src[start..]
-            .find("fn show_archive_in_files")
+            .find("fn delete_selected_archive")
             .expect("after")
             + start;
         let body = &src[start..end];

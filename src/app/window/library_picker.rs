@@ -283,6 +283,14 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
     );
     export.set_tooltip_text(Some("Choose where to save a zip of this repository"));
     rows.append(&export);
+    let show_files = repo_icon_menu_row(
+        &popover,
+        "Show in Files",
+        "win.show-repo-in-files",
+        "folder-symbolic",
+    );
+    show_files.set_tooltip_text(Some("Show in Files"));
+    rows.append(&show_files);
     let delete = repo_icon_menu_row(
         &popover,
         "Delete Repository…",
@@ -1537,6 +1545,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         reload,
         #[strong]
+        dialog,
+        #[strong]
         list,
         #[strong]
         local_list,
@@ -1555,6 +1565,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if pane
                 .as_ref()
                 .is_some_and(|pane| github_about_is_editing(&pane.about))
+            {
+                return glib::Propagation::Proceed;
+            }
+            let focus = dialog.focus();
+            if focus
+                .as_ref()
+                .is_some_and(super::center_keys::widget_in_popover)
             {
                 return glib::Propagation::Proceed;
             }
@@ -1580,6 +1597,17 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     &selected_archive,
                     key,
                 );
+            }
+            let keeps_activation = focus.as_ref().is_some_and(|widget| {
+                let classes: Vec<String> = widget
+                    .css_classes()
+                    .iter()
+                    .map(|class| class.to_string())
+                    .collect();
+                super::center_keys::focus_keeps_card_activation(&classes, key, mods)
+            });
+            if keeps_activation {
+                return glib::Propagation::Proceed;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
@@ -1720,7 +1748,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         selected_archive,
         move |_| {
             if let Some(path) = selected_archive.borrow().clone() {
-                show_archive_in_files(&reload, &path);
+                super::files_reveal::show_archive_in_files(&reload, &path);
             }
         }
     ));
@@ -1989,6 +2017,7 @@ fn build_github_catalog_preview(
             }
         ),
     );
+    super::repo_panel::connect_card_menu(&panel, reload);
     about_edit.connect_clicked(clone!(
         #[strong]
         reload,
@@ -2607,6 +2636,15 @@ fn paint_catalog_current(reload: &HistoryReload) {
 }
 
 pub(crate) fn open_catalog_worktree(reload: &HistoryReload, path: &Path) {
+    open_catalog_worktree_then(reload, path, None);
+}
+
+/// Open `path` through `load_history`. `then` runs only when that open took.
+pub(crate) fn open_catalog_worktree_then(
+    reload: &HistoryReload,
+    path: &Path,
+    then: Option<super::open_followup::OpenFollowup>,
+) {
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload
             .overlay
@@ -2616,7 +2654,10 @@ pub(crate) fn open_catalog_worktree(reload: &HistoryReload, path: &Path) {
     match library::open_from_library(&grant, path) {
         Ok(opened) => {
             close_github_catalog(reload);
-            load_history(&opened, reload);
+            let pending = super::repo_watch::load_history_then(&opened, reload, then);
+            if let Some(followup) = pending {
+                super::open_followup::after_pending_open(reload, &opened, Some(followup));
+            }
         }
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
             "Could not open repository: {err}"
@@ -3116,6 +3157,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
+    super::files_reveal::name_show_in_files(&pane.icon_menu, &pane.title.text());
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
     let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
@@ -3174,6 +3216,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         .find(|repo| repo.slug().eq_ignore_ascii_case(slug))
         .is_some_and(|repo| repo.private);
     pane.title.set_text(slug);
+    super::files_reveal::name_show_in_files(&pane.icon_menu, slug);
     pane.subtitle
         .set_text(&github::github_catalog_row_subtitle(private, cloned));
     if let Some(path) = local.as_ref() {
@@ -4247,31 +4290,6 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
         row.set_visible(visible);
     }
     center.restore.set_sensitive(!reload.export_busy.get());
-}
-
-fn show_archive_in_files(reload: &HistoryReload, path: &Path) {
-    show_path_in_files(reload, path);
-}
-
-/// Same launcher **Show in Files** uses. A folder is revealed in its parent.
-pub(crate) fn show_path_in_files(reload: &HistoryReload, path: &Path) {
-    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
-    let parent = overlay_window(&reload.overlay);
-    launcher.open_containing_folder(
-        parent.as_ref(),
-        gio::Cancellable::NONE,
-        clone!(
-            #[strong]
-            reload,
-            move |result| {
-                if let Err(err) = result {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not show the file: {err}")));
-                }
-            }
-        ),
-    );
 }
 
 fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {

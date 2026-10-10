@@ -1079,7 +1079,7 @@ mod tests {
         );
         assert_eq!(
             rm.links.folder.tooltip_text().as_deref(),
-            Some("Open this folder in the file manager")
+            Some("Open the repository folder")
         );
         assert_eq!(
             rm.links.github.tooltip_text(),

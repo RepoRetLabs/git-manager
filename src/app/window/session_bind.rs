@@ -1094,6 +1094,20 @@ pub(crate) fn wire_window(
         window.add_action(&repo_icon_info);
     }
     {
+        let show_repo_in_files = gio::SimpleAction::new("show-repo-in-files", None);
+        show_repo_in_files.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let Some(path) = repo_action_target(&reload) else {
+                    return;
+                };
+                super::files_reveal::show_path_in_files(&reload, &path);
+            }
+        ));
+        window.add_action(&show_repo_in_files);
+    }
+    {
         let repo_icon_prompt = gio::SimpleAction::new("repo-icon-prompt", None);
         repo_icon_prompt.connect_activate(clone!(
             #[strong]

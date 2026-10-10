@@ -143,6 +143,8 @@ pub struct RepoPanelView {
     /// The logo runs **Change icon** only for a worktree.
     pub logo_action: bool,
     pub archive: Option<ArchiveFreshness>,
+    /// Facts the card uses for Open and the menu. The buttons above do not include them.
+    pub gate: RepoPanelFacts,
 }
 
 fn hidden(action: RepoPanelAction) -> RepoPanelButton {
@@ -246,7 +248,7 @@ fn open_links(facts: &RepoPanelFacts) -> OpenLinksView {
         folder: shown(
             OPEN_LINK_FOLDER,
             if facts.has_worktree {
-                "Open this folder in the file manager"
+                "Open the repository folder"
             } else {
                 "This repository is not on this computer"
             },
@@ -338,6 +340,7 @@ pub fn repo_panel_view(facts: &RepoPanelFacts) -> RepoPanelView {
         overflow_visible: worktree,
         logo_action: worktree,
         archive: facts.archive,
+        gate: facts.clone(),
     }
 }
 
@@ -542,10 +545,7 @@ mod tests {
         assert_eq!(view.links.github.action, RepoPanelAction::OpenOnGitHub);
         assert_eq!(view.links.folder.action, RepoPanelAction::OpenFolder);
         assert_eq!(view.links.github.tooltip, "Open this repository on GitHub");
-        assert_eq!(
-            view.links.folder.tooltip,
-            "Open this folder in the file manager"
-        );
+        assert_eq!(view.links.folder.tooltip, "Open the repository folder");
     }
 
     fn closed_matches_open(mut facts: RepoPanelFacts) {
@@ -559,6 +559,10 @@ mod tests {
         } else {
             assert_eq!(closed.primary.tooltip, open.primary.tooltip);
         }
+        // The painted card matches. The gate still records which repository is open.
+        assert!(!closed.gate.is_open);
+        assert!(open.gate.is_open);
+        closed.gate.is_open = true;
         assert_eq!(closed, open, "{facts:?}");
     }
 
@@ -786,10 +790,7 @@ mod tests {
             view.links.github.tooltip,
             "This repository has no GitHub remote"
         );
-        assert_eq!(
-            view.links.folder.tooltip,
-            "Open this folder in the file manager"
-        );
+        assert_eq!(view.links.folder.tooltip, "Open the repository folder");
 
         let mut unborn_closed = local.clone();
         unborn_closed.offer = RepositoryRemoteOffer::RefuseUnborn;

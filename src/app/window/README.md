@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.222"
+version: "1.1.223"
 status: current
 audience:
   - developers
@@ -34,11 +34,13 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |
+| `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims ignored rows. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card and the fixed About box. Card padding matches the Center |
-| `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the folder in the file manager |
+| `card_menu_gate.rs` | When the card shows Open and its menu, and when Archive & Close may run. Missing projects, unknown status, or a busy or dirty repository turns it off |
+| `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the repository folder |
 | `repo_card.rs` | Shared card: logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Both panels share the width and padding. Long About text wraps and is clipped |
 | `repo_delete.rs` | Delete Repository… from the card ⋯ menu. Optional Archive & Close first. Otherwise a confirm, or the typed name for the last copy or uncommitted changes, then the system trash. Never GitHub |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |

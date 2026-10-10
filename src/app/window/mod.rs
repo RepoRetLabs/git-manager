@@ -6,6 +6,7 @@ mod archive_center;
 mod archive_freshness;
 mod archive_popover;
 mod card_archive_menu;
+mod card_menu_gate;
 mod card_open_links;
 mod center_keys;
 mod center_open;
@@ -15,6 +16,7 @@ mod changes_menu;
 mod clone_open;
 mod composer;
 mod files_changes;
+mod files_reveal;
 mod files_tree;
 mod github_auth;
 mod github_home;
@@ -55,6 +57,8 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("repo_delete.rs"),
     include_str!("repo_card.rs"),
     include_str!("card_open_links.rs"),
+    include_str!("card_menu_gate.rs"),
+    include_str!("files_reveal.rs"),
     include_str!("repo_facts.rs"),
     include_str!("repo_busy.rs"),
     include_str!("repo_panel.rs"),
@@ -930,6 +934,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         ),
     );
+    repo_panel::connect_card_menu(&reload.github_home.panel, &reload);
     let account_mark = reload.github_home.account_freshness.clone();
     let account_click = account_mark.clone();
     archive_freshness::connect_archive_state_button(&account_mark, move |action, _path| {

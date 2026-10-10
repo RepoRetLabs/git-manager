@@ -144,6 +144,46 @@ pub(crate) fn footer_key(key: gtk::gdk::Key) -> FooterKey {
     }
 }
 
+/// Plain Enter or Space on Open or ▾ belongs to that button, not [`run_enter`].
+///
+/// Ctrl+Enter still runs the card. A key inside a popover is handled by the caller.
+#[must_use]
+pub(crate) fn focus_keeps_card_activation(
+    classes: &[String],
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> bool {
+    let modified = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+        || mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+        || mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
+    if modified {
+        return false;
+    }
+    let card = classes
+        .iter()
+        .any(|class| class == "card-open" || class == "card-more");
+    card && matches!(
+        key,
+        gtk::gdk::Key::Return
+            | gtk::gdk::Key::KP_Enter
+            | gtk::gdk::Key::space
+            | gtk::gdk::Key::KP_Space
+    )
+}
+
+/// True when `widget` is a popover or sits inside one.
+#[must_use]
+pub(crate) fn widget_in_popover(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(widget) = current {
+        if widget.downcast_ref::<gtk::Popover>().is_some() {
+            return true;
+        }
+        current = widget.parent();
+    }
+    false
+}
+
 /// Take Ctrl+Enter while Repository Center is open, before the commit accelerator.
 ///
 /// The window's shortcut controller is created when the window is first shown.
@@ -232,6 +272,58 @@ mod tests {
             enter_route(&CenterPick::Nothing, true),
             CenterEnter::Nothing
         );
+    }
+
+    #[test]
+    fn enter_on_focused_open_or_menu_does_not_claim_run_enter() {
+        let plain = gtk::gdk::ModifierType::empty();
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        let more = vec!["card-more".to_string()];
+        let open = vec!["card-open".to_string()];
+        assert!(super::focus_keeps_card_activation(
+            &more,
+            gtk::gdk::Key::Return,
+            plain
+        ));
+        assert!(super::focus_keeps_card_activation(
+            &more,
+            gtk::gdk::Key::space,
+            plain
+        ));
+        assert!(super::focus_keeps_card_activation(
+            &open,
+            gtk::gdk::Key::KP_Enter,
+            plain
+        ));
+        assert!(!super::focus_keeps_card_activation(
+            &more,
+            gtk::gdk::Key::Return,
+            ctrl
+        ));
+        assert!(!super::focus_keeps_card_activation(
+            &["suggested-action".to_string()],
+            gtk::gdk::Key::Return,
+            plain
+        ));
+        let src = include_str!("library_picker.rs");
+        let keys = src.find("keys.connect_key_pressed").expect("keys");
+        let keys_end = src[keys..]
+            .find("dialog.add_controller(keys)")
+            .expect("attached");
+        let body = &src[keys..keys + keys_end];
+        let popover = body.find("widget_in_popover").expect("popover");
+        let dismiss = body.find("catalog_dismiss_key").expect("dismiss");
+        let keeps = body.find("focus_keeps_card_activation").expect("keeps");
+        let run = body.find("run_enter(").expect("run");
+        assert!(popover < dismiss && dismiss < keeps && keeps < run);
+        assert!(
+            body.contains("PropagationPhase::Capture") || src.contains("PropagationPhase::Capture")
+        );
+        let banned = ["Shift+", "F10"].concat();
+        let panel = include_str!("repo_panel.rs");
+        let panel = &panel[..panel.find("\n#[cfg(test)]").expect("tests")];
+        assert!(!panel.contains(&banned));
+        assert!(!include_str!("card_menu_gate.rs").contains(&banned));
     }
 
     #[test]

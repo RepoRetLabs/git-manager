@@ -31,6 +31,23 @@ pub(crate) const REPO_CARD_ACTION_PX: i32 = 34;
 pub(crate) const REPO_CARD_FOOTER_PX: i32 = 34;
 /// Gap between the card rows, inside About, and between the action and the footer.
 pub(crate) const REPO_CARD_ROW_GAP_PX: i32 = 8;
+/// Left inset on the main button so the checking spinner stays clear of the text.
+pub(crate) const REPO_CARD_PRIMARY_PAD_START_PX: i32 = 28;
+/// Right inset when Open and ▾ sit beside the main button.
+pub(crate) const REPO_CARD_PRIMARY_PAD_SPLIT_END_PX: i32 = 8;
+/// ▾ width. It matches the action row so the icon stays square.
+pub(crate) const REPO_CARD_MORE_PX: i32 = REPO_CARD_ACTION_PX;
+/// Open width. With the ▾ it leaves the main button at least 120px on the narrowest card.
+pub(crate) const REPO_CARD_OPEN_PX: i32 = 61;
+/// Main-button width when Open and ▾ sit beside it.
+pub(crate) const REPO_CARD_PRIMARY_SPLIT_PX: i32 =
+    REPO_CARD_CONTENT_WIDTH - REPO_CARD_OPEN_PX - REPO_CARD_MORE_PX;
+/// Narrowest main button. The sidebar minimum, minus the border, padding, Open, and ▾.
+pub(crate) const REPO_CARD_PRIMARY_NARROW_MIN_PX: i32 = 120;
+/// Card content when the sidebar is at its minimum (`240 − 1 − 12 − 12`).
+pub(crate) const REPO_CARD_NARROW_CONTENT_PX: i32 =
+    240 - REPO_CARD_BORDER_PX - REPO_CARD_PADDING * 2;
+
 /// Card height apart from the About frame: the other slots, six gaps, and the padding.
 const REPO_CARD_NON_ABOUT_PX: i32 = REPO_CARD_LOGO_PX
     + REPO_CARD_TITLE_PX
@@ -72,6 +89,16 @@ pub(crate) const REPO_CARD_HEIGHT_PX: i32 = sum_i32(&REPO_CARD_SLOT_HEIGHTS)
     + REPO_CARD_ROW_GAP_PX
     + REPO_CARD_PADDING * 2;
 
+const _: () = assert!(
+    REPO_CARD_PRIMARY_SPLIT_PX + REPO_CARD_OPEN_PX + REPO_CARD_MORE_PX == REPO_CARD_CONTENT_WIDTH
+);
+/// The checking spinner needs more room on the left than the split row keeps on the right.
+const _: () = assert!(REPO_CARD_PRIMARY_PAD_START_PX > REPO_CARD_PRIMARY_PAD_SPLIT_END_PX);
+const _: () = assert!(REPO_CARD_PRIMARY_SPLIT_PX == 180);
+const _: () = assert!(
+    REPO_CARD_PRIMARY_NARROW_MIN_PX + REPO_CARD_OPEN_PX + REPO_CARD_MORE_PX
+        == REPO_CARD_NARROW_CONTENT_PX
+);
 const _: () = assert!(REPO_CARD_CONTENT_WIDTH == 275);
 const _: () = assert!(REPO_CARD_NON_ABOUT_PX == 302);
 const _: () = assert!(REPO_CARD_ABOUT_HEIGHT == 148);

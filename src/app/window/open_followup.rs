@@ -17,6 +17,8 @@ pub(crate) enum OpenFollowup {
     ShowCommit,
     /// Conflict view for `path`, or a toast when none remain.
     ResolveConflicts,
+    /// Files tab, root README, Markdown Preview. The name is read when this runs.
+    ShowReadme,
 }
 
 /// The parked follow-up runs only when `opened` is `target`.
@@ -143,7 +145,31 @@ fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup
                     .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
             }
         },
+        OpenFollowup::ShowReadme => show_root_readme(reload, path),
     }
+}
+
+/// Files tab, the root README, Markdown Preview. No git command.
+fn show_root_readme(reload: &HistoryReload, path: &Path) {
+    super::library_picker::close_github_catalog(reload);
+    super::files_changes::set_github_account_open(reload, false);
+    super::files_tree::close_file_versions(reload);
+    let Some(name) = super::card_menu_gate::root_readme_name(path) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No README.md in this repository"));
+        return;
+    };
+    super::files_tree::show_repo_tab_apply_at(
+        reload,
+        crate::workdir::RepoTab::Repository,
+        false,
+        false,
+    );
+    super::files_tree::reveal_tree_path(reload, Path::new(&name));
+    reload
+        .editor
+        .set_md_view(crate::editor::MdViewMode::Preview);
 }
 
 #[cfg(test)]

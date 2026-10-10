@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use gtk::gio;
+use gtk::glib;
 use gtk::prelude::*;
 
 use super::session::HistoryReload;
@@ -30,6 +32,10 @@ pub(crate) struct RepoPanelChrome {
     pub clone_archive: gtk::Button,
     pub clone_more: gtk::MenuButton,
     pub clone_split: gtk::Box,
+    /// Opens this repository. Hidden when the row is a single full-width button.
+    pub card_open: gtk::Button,
+    /// View README and Archive & Close. Hidden with [`Self::card_open`].
+    pub card_more: gtk::MenuButton,
     /// The one action place. It stays visible. One child shows at a time.
     pub slot: gtk::Box,
     pub footer_slot: gtk::Box,
@@ -42,6 +48,10 @@ pub(crate) struct RepoPanelChrome {
     clone_action: Rc<Cell<RepoPanelAction>>,
     clone_archive_action: Rc<Cell<RepoPanelAction>>,
     sign_in_action: Rc<Cell<RepoPanelAction>>,
+    menu_facts: Rc<RefCell<Option<crate::github::RepoPanelFacts>>>,
+    menu_tips: Rc<RefCell<(String, String)>>,
+    view_readme: gio::SimpleAction,
+    archive_close: gio::SimpleAction,
 }
 
 fn action_button(label: &str) -> gtk::Button {
@@ -84,10 +94,55 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     face.set_hexpand(true);
     face.set_child(Some(&primary));
     face.add_overlay(&check_spin);
+    let card_open = gtk::Button::builder()
+        .label("Open")
+        .name("card_open")
+        .width_request(super::repo_card::REPO_CARD_OPEN_PX)
+        .hexpand(false)
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Center)
+        .receives_default(false)
+        .focusable(true)
+        .css_classes(["card-open"])
+        .visible(false)
+        .build();
+    card_open.update_property(&[gtk::accessible::Property::Label("Open")]);
+    let menu = gio::Menu::new();
+    menu.append(Some("View README"), Some("card.view-readme"));
+    menu.append(Some("Archive & Close"), Some("card.archive-close"));
+    let card_more = gtk::MenuButton::builder()
+        .icon_name("pan-down-symbolic")
+        .name("card_more")
+        .width_request(super::repo_card::REPO_CARD_MORE_PX)
+        .hexpand(false)
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Center)
+        .receives_default(false)
+        .focusable(true)
+        .menu_model(&menu)
+        .css_classes(["card-more"])
+        .visible(false)
+        .build();
+    card_more.update_property(&[gtk::accessible::Property::Label("More actions")]);
+    let group = gio::SimpleActionGroup::new();
+    let view_readme = gio::SimpleAction::new("view-readme", None);
+    let archive_close = gio::SimpleAction::new("archive-close", None);
+    view_readme.set_enabled(false);
+    archive_close.set_enabled(false);
+    group.add_action(&view_readme);
+    group.add_action(&archive_close);
+    card_more.insert_action_group("card", Some(&group));
+    let menu_tips = Rc::new(RefCell::new((
+        "No README.md in this repository".to_string(),
+        "This repository's status is not known yet.".to_string(),
+    )));
+    bind_menu_tooltips(&card_more, &menu_tips);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.set_halign(gtk::Align::Fill);
     row.set_hexpand(true);
     row.append(&face);
+    row.append(&card_open);
+    row.append(&card_more);
     let progress = gtk::ProgressBar::builder()
         .show_text(true)
         .hexpand(true)
@@ -163,6 +218,8 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         clone_archive,
         clone_more,
         clone_split,
+        card_open,
+        card_more,
         slot,
         footer_slot,
         target: Rc::new(RefCell::new(None)),
@@ -173,6 +230,46 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         clone_action: Rc::new(Cell::new(RepoPanelAction::Clone)),
         clone_archive_action: Rc::new(Cell::new(RepoPanelAction::CloneAndArchive)),
         sign_in_action: Rc::new(Cell::new(RepoPanelAction::SignIn)),
+        menu_facts: Rc::new(RefCell::new(None)),
+        menu_tips,
+        view_readme,
+        archive_close,
+    }
+}
+
+fn bind_menu_tooltips(menu: &gtk::MenuButton, tips: &Rc<RefCell<(String, String)>>) {
+    let Some(popover) = menu.popover() else {
+        return;
+    };
+    let tips = Rc::clone(tips);
+    popover.connect_show(move |popover| {
+        let (readme, archive) = tips.borrow().clone();
+        let popover = popover.clone();
+        glib::idle_add_local_once(move || {
+            apply_model_tooltips(popover.upcast_ref(), &readme, &archive);
+        });
+    });
+}
+
+fn apply_model_tooltips(widget: &gtk::Widget, readme: &str, archive: &str) {
+    if widget.type_().name() == "GtkModelButton" {
+        let text = widget.property::<String>("text");
+        let tip = if text == "View README" {
+            Some(readme)
+        } else if text == "Archive & Close" {
+            Some(archive)
+        } else {
+            None
+        };
+        if let Some(tip) = tip {
+            widget.set_tooltip_text(Some(tip));
+            widget.set_has_tooltip(true);
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        apply_model_tooltips(&next, readme, archive);
+        child = next.next_sibling();
     }
 }
 
@@ -212,6 +309,8 @@ fn paint_button(button: &gtk::Button, face: &crate::github::RepoPanelButton, hol
         button.set_label(&face.label);
         button.update_property(&[gtk::accessible::Property::Label(face.label.as_str())]);
     }
+    // set_label can replace the child, which drops the end ellipsize.
+    super::library_picker::preview_button_may_ellipsize(button);
     if face.suggested && face.sensitive {
         button.add_css_class("suggested-action");
     } else {
@@ -236,6 +335,7 @@ pub(crate) fn paint_repo_panel(
     panel.clone_archive_action.set(view.clone_archive.action);
     panel.sign_in_action.set(view.sign_in.action);
     paint_button(&panel.primary, &view.primary, hold_primary_label);
+    paint_card_split(panel, view, target);
     paint_button(&panel.sign_in, &view.sign_in, false);
     super::card_open_links::paint(&panel.links, &view.links);
     paint_button(&panel.clone_repo, &view.clone_repo, false);
@@ -274,6 +374,53 @@ pub(crate) fn paint_repo_panel(
     } else {
         about_spin.stop();
     }
+}
+
+fn card_display_name(target: Option<&RepoPanelTarget>) -> String {
+    match target {
+        Some(RepoPanelTarget::Path(path)) => crate::recents::basename_label(path),
+        Some(RepoPanelTarget::Slug(slug)) => slug
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|part| !part.is_empty())
+            .unwrap_or(slug)
+            .to_string(),
+        None => "repository".to_string(),
+    }
+}
+
+/// Show Open and ▾, or one full-width button. Width stays when they turn off.
+fn paint_card_split(
+    panel: &RepoPanelChrome,
+    view: &RepoPanelView,
+    target: Option<&RepoPanelTarget>,
+) {
+    let split = super::card_menu_gate::show_open(view.gate.has_worktree, view.gate.is_open);
+    panel.card_open.set_visible(split);
+    panel.card_more.set_visible(split);
+    if split {
+        panel.row.add_css_class("linked");
+        panel.primary.add_css_class("card-primary-split");
+    } else {
+        panel.row.remove_css_class("linked");
+        panel.primary.remove_css_class("card-primary-split");
+    }
+    let name = card_display_name(target);
+    let open_tip = format!("Open {name}");
+    panel.card_open.set_tooltip_text(Some(&open_tip));
+    panel
+        .card_open
+        .update_property(&[gtk::accessible::Property::Label(&open_tip)]);
+    let more_tip = format!("More actions for {name}");
+    panel.card_more.set_tooltip_text(Some(&more_tip));
+    panel
+        .card_more
+        .update_property(&[gtk::accessible::Property::Label(&more_tip)]);
+    let live =
+        super::card_menu_gate::split_actions_sensitive(view.gate.inflight, &view.primary.label);
+    panel.card_open.set_sensitive(live);
+    panel.card_more.set_sensitive(live);
+    *panel.menu_facts.borrow_mut() = Some(view.gate.clone());
 }
 
 /// Clicks report the painted action and the panel path. The path is copied out first.
@@ -331,6 +478,77 @@ pub(crate) fn connect_repo_panel(
         &panel.target,
         &on_click,
     );
+}
+
+fn copied_path(target: &Rc<RefCell<Option<RepoPanelTarget>>>) -> Option<PathBuf> {
+    let stored = target.borrow().clone();
+    match stored {
+        Some(RepoPanelTarget::Path(path)) => Some(path),
+        Some(RepoPanelTarget::Slug(_)) | None => None,
+    }
+}
+
+/// Open, View README, and Archive & Close. Call once. Values are copied out before any open or archive call.
+pub(crate) fn connect_card_menu(panel: &RepoPanelChrome, reload: &HistoryReload) {
+    let target = Rc::clone(&panel.target);
+    let facts = Rc::clone(&panel.menu_facts);
+    let tips = Rc::clone(&panel.menu_tips);
+    let view_readme = panel.view_readme.clone();
+    let archive_close = panel.archive_close.clone();
+    let reload_menu = reload.clone();
+    panel.card_more.connect_active_notify(move |button| {
+        if !button.is_active() {
+            return;
+        }
+        let stored = facts.borrow().clone();
+        let path = copied_path(&target);
+        let projects_ready =
+            crate::settings::load_projects_folder(reload_menu.settings.as_ref()).is_some();
+        let name = path
+            .as_deref()
+            .map(crate::recents::basename_label)
+            .unwrap_or_else(|| "repository".to_string());
+        let readme = path
+            .as_deref()
+            .and_then(super::card_menu_gate::root_readme_name);
+        view_readme.set_enabled(readme.is_some());
+        archive_close.set_enabled(super::card_menu_gate::archive_close_enabled(
+            stored.as_ref(),
+            projects_ready,
+        ));
+        *tips.borrow_mut() = (
+            super::card_menu_gate::view_readme_tooltip(&name, readme.is_some()),
+            super::card_menu_gate::archive_close_tooltip(stored.as_ref(), projects_ready),
+        );
+    });
+    let target = Rc::clone(&panel.target);
+    let reload_open = reload.clone();
+    panel.card_open.connect_clicked(move |_| {
+        let Some(path) = copied_path(&target) else {
+            return;
+        };
+        super::center_open::open_row_path(&reload_open, &path);
+    });
+    let target = Rc::clone(&panel.target);
+    let reload_readme = reload.clone();
+    panel.view_readme.connect_activate(move |_, _| {
+        let Some(path) = copied_path(&target) else {
+            return;
+        };
+        super::center_open::open_row_path_then(
+            &reload_readme,
+            &path,
+            Some(super::open_followup::OpenFollowup::ShowReadme),
+        );
+    });
+    let target = Rc::clone(&panel.target);
+    let reload_archive = reload.clone();
+    panel.archive_close.connect_activate(move |_, _| {
+        let Some(path) = copied_path(&target) else {
+            return;
+        };
+        super::library_picker::present_archive_for_path(&reload_archive, path, true);
+    });
 }
 
 /// Ctrl+Enter in Repository Center, and Enter in Repository Management, run the one visible face. Progress and an empty slot do nothing.
@@ -598,7 +816,7 @@ mod tests {
     use std::path::PathBuf;
     use std::rc::Rc;
 
-    use gtk::prelude::{ButtonExt, PopoverExt, WidgetExt};
+    use gtk::prelude::{ButtonExt, ObjectExt, PopoverExt, WidgetExt};
 
     use super::*;
     use crate::github::{GithubSyncNeed, RepoInflight, RepoPanelFacts, RepositoryRemoteOffer};
@@ -807,8 +1025,13 @@ mod tests {
         assert!(panel.primary.has_css_class("suggested-action"));
         assert_eq!(
             focus_labels(&panel),
-            vec![github::GITHUB_CATALOG_CREATE_PUSH.to_string()]
+            vec![
+                github::GITHUB_CATALOG_CREATE_PUSH.to_string(),
+                "Open".to_string()
+            ]
         );
+        assert!(panel.card_open.is_visible());
+        assert!(panel.card_more.is_visible());
         assert_eq!(
             enter_action(&panel),
             Some((RepoPanelAction::CreateAndPush, here.clone()))
@@ -1326,6 +1549,181 @@ mod tests {
         assert!(create.contains("present_publish_dialog"));
         assert!(!create.contains("open_then"), "{create}");
         assert!(!create.contains("close_github_catalog"), "{create}");
+    }
+
+    fn model_button_tips(menu: &gtk::MenuButton) -> Vec<Option<String>> {
+        let Some(popover) = menu.popover() else {
+            return Vec::new();
+        };
+        let mut tips = Vec::new();
+        fn walk(widget: &gtk::Widget, tips: &mut Vec<Option<String>>) {
+            if widget.type_().name() == "GtkModelButton" {
+                let text = widget.property::<String>("text");
+                if text == "View README" || text == "Archive & Close" {
+                    tips.push(widget.tooltip_text().map(|tip| tip.to_string()));
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                walk(&next, tips);
+                child = next.next_sibling();
+            }
+        }
+        walk(popover.upcast_ref(), &mut tips);
+        tips
+    }
+
+    #[gtk::test]
+    fn open_is_hidden_without_a_worktree_and_for_the_open_repository() {
+        let _windows = crate::test_support::window_permit();
+        let panel = build_repo_panel_chrome();
+        assert_eq!(panel.card_open.widget_name().as_str(), "card_open");
+        assert!(!panel.card_open.has_css_class("flat"));
+
+        let mut cloud = linked();
+        cloud.has_worktree = false;
+        cloud.is_open = false;
+        cloud.cloud_only = true;
+        cloud.sync = None;
+        paint_facts(&panel, &cloud);
+        assert!(!panel.card_open.is_visible());
+        assert!(!panel.card_more.is_visible());
+
+        let open_repo = linked();
+        paint_facts(&panel, &open_repo);
+        assert!(!panel.card_open.is_visible());
+        assert!(!panel.card_more.is_visible());
+        assert!(!panel.row.has_css_class("linked"));
+
+        let mut closed = linked();
+        closed.is_open = false;
+        closed.sync = Some(GithubSyncNeed::Idle);
+        closed.behind = 0;
+        closed.work = Some(crate::library::NeedsWorkHint::Clean);
+        paint_facts(&panel, &closed);
+        assert!(panel.card_open.is_visible());
+        assert!(panel.card_more.is_visible());
+        assert!(panel.row.has_css_class("linked"));
+        assert_eq!(
+            panel.card_open.tooltip_text().as_deref(),
+            Some("Open notes")
+        );
+        assert_eq!(
+            panel.card_more.tooltip_text().as_deref(),
+            Some("More actions for notes")
+        );
+        assert_eq!(
+            panel.card_open.width_request(),
+            super::super::repo_card::REPO_CARD_OPEN_PX
+        );
+        assert_eq!(
+            panel.card_more.width_request(),
+            super::super::repo_card::REPO_CARD_MORE_PX
+        );
+
+        let mut checking = closed.clone();
+        checking.inflight = RepoInflight::Checking;
+        checking.sync = None;
+        paint_facts(&panel, &checking);
+        assert!(panel.card_open.is_visible());
+        assert!(panel.card_more.is_visible());
+        assert!(!panel.card_open.is_sensitive());
+        assert!(!panel.card_more.is_sensitive());
+        assert_eq!(
+            panel.card_open.width_request(),
+            super::super::repo_card::REPO_CARD_OPEN_PX
+        );
+        assert_eq!(
+            panel.card_more.width_request(),
+            super::super::repo_card::REPO_CARD_MORE_PX
+        );
+        let (_, slot_height, _, _) = panel.slot.measure(
+            gtk::Orientation::Vertical,
+            super::super::repo_card::REPO_CARD_CONTENT_WIDTH,
+        );
+        assert_eq!(slot_height, super::super::repo_card::REPO_CARD_ACTION_PX);
+        assert!(slot_height <= super::super::repo_card::REPO_CARD_HEIGHT_PX);
+        let label = panel
+            .primary
+            .child()
+            .and_then(|child| child.downcast::<gtk::Label>().ok())
+            .expect("primary label");
+        assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::End);
+
+        let src = include_str!("repo_panel.rs");
+        let start = src
+            .find("pub(crate) fn connect_card_menu")
+            .expect("connect");
+        let end = src[start..].find("\n/// Ctrl+Enter").expect("next section");
+        let body = &src[start..start + end];
+        assert!(body.contains("center_open::open_row_path("), "{body}");
+        assert!(body.contains("open_row_path_then("), "{body}");
+        assert!(body.contains("OpenFollowup::ShowReadme"), "{body}");
+        assert!(body.contains("present_archive_for_path"), "{body}");
+    }
+
+    #[gtk::test]
+    fn disabled_menu_items_have_tooltips_and_focus_returns() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let panel = build_repo_panel_chrome();
+        let mut closed = linked();
+        closed.is_open = false;
+        closed.sync = Some(GithubSyncNeed::Idle);
+        closed.behind = 0;
+        paint_facts(&panel, &closed);
+        panel.view_readme.set_enabled(false);
+        panel.archive_close.set_enabled(false);
+        *panel.menu_tips.borrow_mut() = (
+            "No README.md in this repository".to_string(),
+            "Choose a projects folder first.".to_string(),
+        );
+        let window = gtk::Window::new();
+        window.set_child(Some(&panel.slot));
+        window.present();
+        let host = window.clone();
+        let _window = crate::test_support::TestWindow::adopt(window);
+        panel.card_more.grab_focus();
+        panel.card_more.popup();
+        let ctx = gtk::glib::MainContext::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
+        let mut tips = Vec::new();
+        while std::time::Instant::now() < deadline {
+            let _ = ctx.iteration(false);
+            tips = model_button_tips(&panel.card_more);
+            if tips.len() >= 2
+                && tips
+                    .iter()
+                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty()))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            tips.len() >= 2
+                && tips
+                    .iter()
+                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty())),
+            "{tips:?}"
+        );
+        panel.card_more.popdown();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
+        while std::time::Instant::now() < deadline {
+            let _ = ctx.iteration(false);
+            if vte4::RootExt::focus(&host).as_ref() == Some(panel.card_more.upcast_ref()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let focus = vte4::RootExt::focus(&host);
+        let menu = panel.card_more.upcast_ref::<gtk::Widget>();
+        assert!(
+            focus
+                .as_ref()
+                .is_some_and(|widget| { widget == menu || widget.is_ancestor(menu) }),
+            "focus should return to the menu, got {focus:?}"
+        );
     }
 
     #[gtk::test]

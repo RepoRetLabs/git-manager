@@ -1587,6 +1587,7 @@ mod tests {
                 "Icon Info".to_string(),
                 "separator".to_string(),
                 "Export…".to_string(),
+                "Show in Files".to_string(),
                 "Delete Repository…".to_string(),
             ]
         );
