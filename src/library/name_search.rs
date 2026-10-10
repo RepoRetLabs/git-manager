@@ -57,13 +57,11 @@ pub fn score(name: &str, terms: &[String]) -> Option<Score> {
         return None;
     }
     let lower = name.to_lowercase();
-    let chars: Vec<char> = lower.chars().collect();
     let mut contiguous = true;
     let mut hits = 0u32;
     let mut first = 0usize;
     for (index, term) in terms.iter().enumerate() {
-        let term_chars: Vec<char> = term.chars().collect();
-        let matched = match_term(&chars, &term_chars)?;
+        let matched = match_term(&lower, term)?;
         contiguous &= matched.contiguous;
         hits = hits.saturating_add(matched.hits);
         if index == 0 {
@@ -99,7 +97,7 @@ struct TermMatch {
     first: usize,
 }
 
-fn match_term(name: &[char], term: &[char]) -> Option<TermMatch> {
+fn match_term(name: &str, term: &str) -> Option<TermMatch> {
     if term.is_empty() {
         return None;
     }
@@ -109,31 +107,20 @@ fn match_term(name: &[char], term: &[char]) -> Option<TermMatch> {
     fuzzy_match(name, term)
 }
 
-/// One left-to-right pass. Counts non-overlapping substring occurrences.
-fn contiguous_match(name: &[char], term: &[char]) -> Option<TermMatch> {
-    let mut index = 0usize;
-    let mut matched = 0usize;
-    let mut start = 0usize;
+/// Non-overlapping copies of `term` in `name`.
+///
+/// `match_indices` stays on char boundaries. A repeated letter still matches,
+/// so `aab` is found in `aaab`.
+fn contiguous_match(name: &str, term: &str) -> Option<TermMatch> {
+    if term.is_empty() {
+        return None;
+    }
     let mut hits = 0u32;
     let mut first = None;
-    while index < name.len() {
-        if name[index] == term[matched] {
-            if matched == 0 {
-                start = index;
-            }
-            matched += 1;
-            index += 1;
-            if matched == term.len() {
-                hits = hits.saturating_add(1);
-                if first.is_none() {
-                    first = Some(start);
-                }
-                matched = 0;
-            }
-        } else if matched > 0 {
-            matched = 0;
-        } else {
-            index += 1;
+    for (byte_at, _) in name.match_indices(term) {
+        hits = hits.saturating_add(1);
+        if first.is_none() {
+            first = Some(name[..byte_at].chars().count());
         }
     }
     first.map(|first| TermMatch {
@@ -144,12 +131,16 @@ fn contiguous_match(name: &[char], term: &[char]) -> Option<TermMatch> {
 }
 
 /// One left-to-right pass. Each term character must appear in order.
-fn fuzzy_match(name: &[char], term: &[char]) -> Option<TermMatch> {
+fn fuzzy_match(name: &str, term: &str) -> Option<TermMatch> {
+    let term_chars: Vec<char> = term.chars().collect();
+    if term_chars.is_empty() {
+        return None;
+    }
     let mut term_index = 0usize;
     let mut first = None;
     let mut hits = 0u32;
-    for (index, ch) in name.iter().enumerate() {
-        if term_index < term.len() && *ch == term[term_index] {
+    for (index, ch) in name.chars().enumerate() {
+        if term_index < term_chars.len() && ch == term_chars[term_index] {
             if first.is_none() {
                 first = Some(index);
             }
@@ -157,7 +148,7 @@ fn fuzzy_match(name: &[char], term: &[char]) -> Option<TermMatch> {
             term_index += 1;
         }
     }
-    if term_index != term.len() {
+    if term_index != term_chars.len() {
         return None;
     }
     Some(TermMatch {
@@ -205,6 +196,25 @@ mod tests {
     fn first_term_position_follows_query_order() {
         let ranked = rank(&["xx ab", "ab xx"], "ab xx");
         assert_eq!(ranked, vec!["ab xx".to_string(), "xx ab".to_string()]);
+    }
+
+    #[test]
+    fn aab_is_contiguous_inside_aaab() {
+        let scored = score("aaab", &terms("aab")).expect("aab in aaab");
+        assert!(scored.contiguous);
+        assert_eq!(scored.hits, 1);
+        assert_eq!(scored.first, 1);
+        let ranked = rank(&["a-a-b", "aaab"], "aab");
+        assert_eq!(ranked, vec!["aaab".to_string(), "a-a-b".to_string()]);
+    }
+
+    #[test]
+    fn accented_names_match_case_insensitively() {
+        let scored = score("Ärger", &terms("ärger")).expect("Ärger");
+        assert!(scored.contiguous);
+        assert!(score("ärger", &terms("Ärger")).is_some());
+        let ranked = rank(&["notes", "Ärger"], "ärger");
+        assert_eq!(ranked, vec!["Ärger".to_string()]);
     }
 
     #[test]

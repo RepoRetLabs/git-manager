@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository Center search accepts accented letters from the keyboard, such as é.
 - Arrows move the list on **Archived Repositories**. Enter restores the selected archive. The back button stays visible on both pages.
 - Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
 - **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.

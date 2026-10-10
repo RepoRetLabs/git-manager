@@ -1637,7 +1637,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         archives_page,
         #[strong]
         selected_archive,
-        move |_, key, _, mods| {
+        move |controller, key, _, mods| {
             let pane = reload.github_catalog_pane.borrow().clone();
             if pane
                 .as_ref()
@@ -1707,24 +1707,28 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 if super::center_search::entry_keeps_horizontal(key) {
                     return glib::Propagation::Proceed;
                 }
+                // Space and letters stay with the entry so dead keys and IME compose.
                 if super::center_search::is_space(key)
                     && !mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
                     && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
                     && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
                 {
-                    if let Some(entry) = search.as_ref() {
-                        super::center_search::insert_char(entry, ' ');
-                    }
-                    return glib::Propagation::Stop;
+                    return glib::Propagation::Proceed;
                 }
             }
             if let Some(ch) = super::center_search::typeahead_char(key, mods) {
                 if let Some(entry) = search.as_ref().filter(|entry| entry.is_sensitive()) {
-                    if !entry_focus {
-                        super::center_search::insert_char(entry, ch);
-                        return glib::Propagation::Stop;
+                    if entry_focus {
+                        return glib::Propagation::Proceed;
                     }
-                    super::center_search::insert_char(entry, ch);
+                    // Focus is elsewhere. A real key is forwarded once so it is
+                    // not dropped. A synthetic key has no event to forward.
+                    entry.grab_focus();
+                    let forwarded =
+                        controller.current_event().is_some() && controller.forward(entry);
+                    if !forwarded {
+                        super::center_search::insert_char(entry, ch);
+                    }
                     return glib::Propagation::Stop;
                 }
             }
@@ -5975,6 +5979,20 @@ mod tests {
         window.set_visible(false);
     }
 
+    fn focused_search_entry(dialog: &impl IsA<gtk::Widget>) -> Option<gtk::SearchEntry> {
+        use gtk::prelude::RootExt;
+
+        let focus = dialog.as_ref().root()?.focus()?;
+        let mut current = Some(focus);
+        while let Some(node) = current {
+            if let Ok(entry) = node.clone().downcast::<gtk::SearchEntry>() {
+                return Some(entry);
+            }
+            current = node.parent();
+        }
+        None
+    }
+
     fn press_center_key(dialog: &impl IsA<gtk::Widget>, key: gtk::gdk::Key) {
         let model = dialog.observe_controllers();
         use gtk::glib::translate::IntoGlib;
@@ -5990,7 +6008,19 @@ mod tests {
             if controller.propagation_phase() != gtk::PropagationPhase::Capture {
                 continue;
             }
-            let _ = controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &state]);
+            let stopped = controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &state]);
+            // A focused entry returns Proceed so GTK can compose. This signal
+            // does not reach the entry, so the letter is inserted here.
+            if !stopped {
+                if let Some(ch) = key
+                    .to_unicode()
+                    .filter(|ch| !ch.is_control() && !ch.is_whitespace())
+                {
+                    if let Some(entry) = focused_search_entry(dialog) {
+                        super::super::center_search::insert_char(&entry, ch);
+                    }
+                }
+            }
             return;
         }
         panic!("center key controller is missing");
@@ -6566,6 +6596,45 @@ mod tests {
         press_center_mods(&dialog, gtk::gdk::Key::o, mods);
         assert_eq!(pane.search.text().as_str(), "a");
         assert!(reload.github_catalog_dialog.borrow().is_none());
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn center_search_focused_printable_is_left_to_gtk() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        init_worktree(&dir.path().join("alpha"));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let row = row_named(&pane.local_list, "alpha");
+        reveal_catalog_sheet(&row);
+        pump_until(|| row.is_mapped());
+        assert!(row.grab_focus());
+        press_center_key(&dialog, gtk::gdk::Key::a);
+        pump_until(|| {
+            pane.search.text().as_str() == "a"
+                && super::super::center_search::focus_is_entry(
+                    dialog.focus().as_ref(),
+                    &pane.search,
+                )
+        });
+        assert_eq!(pane.search.text().as_str(), "a");
+        assert!(super::super::center_search::focus_is_entry(
+            dialog.focus().as_ref(),
+            &pane.search
+        ));
+        let stopped = press_center_mods(&dialog, gtk::gdk::Key::b, gtk::gdk::ModifierType::empty());
+        assert!(!stopped, "a focused printable key proceeds");
+        assert_eq!(pane.search.text().as_str(), "a");
+        close_github_catalog(&reload);
         window.set_visible(false);
     }
 }

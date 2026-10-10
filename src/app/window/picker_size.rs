@@ -1,6 +1,7 @@
 //! Picker geometry tests.
 #![cfg(test)]
 use std::cell::Cell;
+use std::rc::Rc;
 
 use super::repo_card::{REPO_CARD_CONTENT_WIDTH, REPO_CARD_PADDING, REPO_CARD_PANEL_WIDTH};
 use super::*;
@@ -2981,7 +2982,8 @@ fn git_identity_dialog_is_shared_name_email_form() {
     assert!(with_body.contains("GIT_IDENTITY_REPO_BODY"));
 }
 
-use gtk::prelude::{GtkWindowExt, IsA, WidgetExt};
+use gtk::glib::prelude::ObjectExt;
+use gtk::prelude::{Cast, GtkWindowExt, IsA, WidgetExt};
 
 fn pump_layout(ms: u64) {
     let ctx = gtk::glib::MainContext::default();
@@ -2996,7 +2998,7 @@ fn pump_layout(ms: u64) {
 ///
 /// A fixed sleep can return before the sidebar allocates when earlier GTK
 /// tests left the main context busy. The wake keeps `iteration(true)` moving.
-fn pump_until(mut ready: impl FnMut() -> bool) {
+fn pump_until(why: &str, mut ready: impl FnMut() -> bool) {
     let ctx = gtk::glib::MainContext::default();
     let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
     let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
@@ -3009,7 +3011,39 @@ fn pump_until(mut ready: impl FnMut() -> bool) {
         }
         let _ = ctx.iteration(true);
     }
+    let done = ready();
     wake.remove();
+    assert!(done, "timed out after 2000ms: {why}");
+}
+
+/// Two after-paint ticks with the same non-zero size.
+fn wait_until_size_is_stable(widget: &impl IsA<gtk::Widget>) {
+    let watched: gtk::Widget = widget.clone().upcast();
+    let clock = watched
+        .frame_clock()
+        .expect("presented child has no frame clock");
+    let ticks = Rc::new(Cell::new(0u8));
+    let last = Rc::new(Cell::new((watched.width(), watched.height())));
+    let ticks_tick = Rc::clone(&ticks);
+    let last_tick = Rc::clone(&last);
+    let painted = watched.clone();
+    let handler = clock.connect_after_paint(move |_| {
+        let next = (painted.width(), painted.height());
+        if next.0 > 0 && next.1 > 0 && next == last_tick.get() {
+            ticks_tick.set(ticks_tick.get().saturating_add(1));
+        } else {
+            last_tick.set(next);
+            ticks_tick.set(0);
+        }
+    });
+    pump_until(
+        "presented child keeps the same size across two after-paint ticks",
+        || {
+            clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
+            ticks.get() >= 2
+        },
+    );
+    clock.disconnect(handler);
 }
 
 fn find_css(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
@@ -3049,8 +3083,40 @@ fn present_child(
     window.set_child(Some(child));
     window.present();
     let window = crate::test_support::TestWindow::adopt(window);
-    pump_layout(280);
+    pump_until("presented child is mapped with a size", || {
+        child.is_mapped() && child.width() > 0 && child.height() > 0
+    });
+    wait_until_size_is_stable(child);
     window
+}
+
+/// A busy main loop must not report a mapped child that still has no size.
+#[gtk::test]
+fn present_child_allocates_while_the_main_loop_is_busy() {
+    struct Busy(Option<gtk::glib::SourceId>);
+    impl Drop for Busy {
+        fn drop(&mut self) {
+            if let Some(id) = self.0.take() {
+                id.remove();
+            }
+        }
+    }
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    // A 1ms timeout keeps firing so the main loop is busy during present.
+    let busy = Busy(Some(gtk::glib::timeout_add_local(
+        std::time::Duration::from_millis(1),
+        || gtk::glib::ControlFlow::Continue,
+    )));
+    let child = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    child.set_size_request(120, 80);
+    let window = present_child(&child, 200, 160);
+    assert!(child.is_mapped(), "child is mapped");
+    assert!(child.width() > 0, "width {}", child.width());
+    assert!(child.height() > 0, "height {}", child.height());
+    drop(window);
+    drop(busy);
 }
 
 /// Repository Management column at `window_width`, with the header, tabs, title, and undo bar.
@@ -3369,7 +3435,9 @@ fn split_primary_fits_and_keeps_open_width() {
     let host = narrow + super::repo_card::REPO_CARD_PADDING * 2;
     card.root.set_width_request(narrow);
     let window = present_child(&card.root, host, super::repo_card::REPO_CARD_HEIGHT_PX);
-    pump_until(|| border_box_width(&panel.primary) > 0);
+    pump_until("split primary reaches the narrow minimum", || {
+        border_box_width(&panel.primary) >= super::repo_card::REPO_CARD_PRIMARY_NARROW_MIN_PX
+    });
     let primary_px = border_box_width(&panel.primary);
     assert!(
         primary_px >= super::repo_card::REPO_CARD_PRIMARY_NARROW_MIN_PX,
@@ -3399,7 +3467,9 @@ fn split_primary_fits_and_keeps_open_width() {
     super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Management);
     card.root.set_width_request(narrow);
     let window = present_child(&card.root, host, super::repo_card::REPO_CARD_HEIGHT_PX);
-    pump_until(|| border_box_width(&panel.card_open) > 0);
+    pump_until("open button has a width", || {
+        border_box_width(&panel.card_open) > 0
+    });
     assert!(panel.card_open.is_visible() && !panel.card_open.is_sensitive());
     assert!(panel.card_more.is_visible() && !panel.card_more.is_sensitive());
     assert_eq!(
@@ -3566,7 +3636,9 @@ fn card_fits_rm_at_1120x640() {
         about_root.set_visible(true);
     }
     let window = present_management(&rm.account_scroll, 1120);
-    pump_until(|| rm.account_scroll.height() > 0 && rm.account_page.height() > 0);
+    pump_until("repository management card has a height", || {
+        rm.account_scroll.height() > 0 && rm.account_page.height() > 0
+    });
     let page = rm.account_scroll.vadjustment();
     assert!(
         page.upper() <= page.page_size() + 1.0,
@@ -3598,7 +3670,7 @@ fn about_has_no_visible_scrollbar() {
     let card = super::repo_card::build_repo_card(&about.root);
     super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
     let window = present_child(&card.root, 299, 700);
-    pump_until(|| about.frame.height() > 0);
+    pump_until("about frame has a height", || about.frame.height() > 0);
     assert!(
         !about.frame.vscrollbar().is_visible(),
         "About shows a vertical scrollbar"
@@ -3622,7 +3694,7 @@ fn long_about_stays_in_bounds() {
     super::repo_panel::mount_repo_panel(&card.actions, &panel);
     super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Management);
     let window = present_child(&card.root, 299, 700);
-    pump_until(|| about.frame.height() > 0);
+    pump_until("about frame has a height", || about.frame.height() > 0);
     assert_eq!(about.frame.height(), 148);
     assert_eq!(
         about.frame.height(),
@@ -3744,7 +3816,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     )
     .expect("narrow about");
     let narrow_window = present_management(&narrow.account_scroll, 1000);
-    pump_until(|| narrow_about.width() > 0);
+    pump_until("narrow about has a width", || narrow_about.width() > 0);
     let narrow_width = narrow_about.width();
     assert_eq!(
         narrow_width,

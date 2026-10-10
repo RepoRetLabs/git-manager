@@ -225,25 +225,24 @@ fn gtk_order(order: Ordering) -> gtk::Ordering {
     }
 }
 
-/// Score every row once, store the map, then invalidate filter and sort.
+/// Score every row once, store the map by widget name, then invalidate filter and sort.
 pub(crate) fn publish_scores(state: &SearchState, lists: &[&gtk::ListBox], query: &str) {
     let terms = name_search::terms(query);
     let mut rows = Vec::new();
-    for list in lists {
-        let mut index = 0;
-        while let Some(row) = list.row_at_index(index) {
-            rows.push((row_key(&row), row_name(&row)));
-            index += 1;
+    if !terms.is_empty() {
+        for list in lists {
+            let mut index = 0;
+            while let Some(row) = list.row_at_index(index) {
+                rows.push((row_key(&row), row_name(&row)));
+                index += 1;
+            }
         }
     }
     let names: Vec<&str> = rows.iter().map(|(_, name)| name.as_str()).collect();
     let ranked = name_search::rank(&names, query);
     let mut next = HashMap::new();
-    if !terms.is_empty() {
+    if !ranked.is_empty() {
         for (key, name) in rows {
-            if !ranked.iter().any(|item| item.eq_ignore_ascii_case(&name)) {
-                continue;
-            }
             if let Some(scored) = name_search::score(&name, &terms) {
                 next.insert(key, scored);
             }
@@ -471,5 +470,31 @@ mod tests {
             gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK,
             "notes"
         ));
+    }
+
+    #[gtk::test]
+    fn publish_scores_keeps_accented_rows_by_widget_name() {
+        let _ = adw::init();
+        let list = gtk::ListBox::new();
+        let upper = adw::ActionRow::new();
+        upper.set_widget_name("upper");
+        remember_name(&upper, "Ärger");
+        let lower = adw::ActionRow::new();
+        lower.set_widget_name("lower");
+        remember_name(&lower, "ärger");
+        list.append(&upper);
+        list.append(&lower);
+        let state = SearchState::new();
+        publish_scores(&state, &[&list], "ärger");
+        let scores = state.scores.borrow().clone();
+        assert!(
+            scores.contains_key("upper"),
+            "Ärger stays under its row key"
+        );
+        assert!(
+            scores.contains_key("lower"),
+            "ärger stays under its row key"
+        );
+        assert_eq!(scores.len(), 2);
     }
 }
