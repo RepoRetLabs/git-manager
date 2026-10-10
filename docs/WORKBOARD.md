@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.384.0"
+version: "1.385.0"
 status: current
 audience:
   - ai-agents
@@ -90,6 +90,7 @@ None.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P27.** The changelog no longer says small images open at actual size. Fit already kept them that way. Commit `c0ff580`.
 - 2026-10-09 **P26c.** Test waits share one deadline. The first search key goes to the inner text widget. Status `done`. Commit `d18ee74`.
 - 2026-10-09 **P27.** Ignored files dim sooner after ignore rules change. The image and PDF viewer shows the zoom percent. Status `done`. Commit `fd339e9`.
 - 2026-10-09 **P26b.** Accented letters can be typed in Repository Center search. Status `done`. Commit `5e44a0a`.
@@ -104,7 +105,6 @@ None.
 - 2026-10-09 **P23.** Auto-update on its own row. Arrows and Enter on Archived Repositories. Back stays visible. Status `done`. Commit `5fc00c1`.
 - 2026-10-09 **P22b.** Wait for the narrow panel to allocate before measuring widths. Status `done`. Commit `32bd349`.
 - 2026-10-09 **P22.** Center focus, Enter, Open to Commit, Create & Push, and the centred kind row. Status `done`. Commit `2807909`.
-- 2026-10-09 **P21d.** Clone and Open from Repository Center. Status `done`. Commit `a0b9d83`.
 
 ## Deferred
 
