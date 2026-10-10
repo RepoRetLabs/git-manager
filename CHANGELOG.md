@@ -43,7 +43,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - Ignored files dim sooner after you edit .gitignore or the repository's exclude file.
-- Small images open at actual size instead of being stretched to fit.
 - Preferences hides Update archives automatically when saved settings are missing or too old, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.

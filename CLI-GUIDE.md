@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.475"
+version: "0.1.476"
 status: current
 audience:
   - developers
@@ -166,7 +166,8 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
-| 0.1.475 | Ignored files dim sooner after .gitignore or the repository exclude file changes. The image and PDF viewer shows the zoom percent. Double-click it for actual size. Small images stay at actual size (2026-10-09) |
+| 0.1.476 | The zoom-percent note no longer says small images stay at actual size. Fit already left them at that size (2026-10-09) |
+| 0.1.475 | Ignored files dim sooner after .gitignore or the repository exclude file changes. The image and PDF viewer shows the zoom percent. Double-click it for actual size (2026-10-09) |
 | 0.1.474 | Repository Center search accepts accented letters from the keyboard (2026-10-09) |
 | 0.1.473 | Type to search repositories in Repository Center, including archived ones. Esc clears the search first (2026-10-09) |
 | 0.1.472 | Enter or Space on a focused **Open**, or on the menu beside it, activates that control. **Ctrl+Enter** still runs the card's main button (2026-10-09) |
