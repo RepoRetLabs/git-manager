@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.416.0"
+version: "1.417.0"
 status: current
 audience:
   - ai-agents
@@ -115,9 +115,11 @@ None.
 | P37c | Zoom steps and a touch double-tap | `done` | `2e3e3d7` | Zoom in and out use fixed steps from 25% to 800%. Double-tap zooms in a step and returns to fit at 800% |
 | P37b2a | Vendored hayro can render a page region | `done` | `85d02fc` | hayro 0.7.1 with render_region. Pages still paint through render |
 | P37b2a-fix | Hayro re-vendor checks and a git-less patch test | `done` | `eee06ff` | The patch test skips when git is missing. The 0.1.489 history row stays as first written |
+| P37b2b | Sharp PDF tiles past the size cap | `done` | `2d382a5` | At a very high zoom, the part on screen stays sharp over the low-resolution page |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2b.** At a very high zoom, the visible part of a PDF stays sharp over the low-resolution page. Status `done`. Commit `2d382a5`.
 - 2026-10-10 **P37b2a-fix.** The hayro patch test skips when git is not on PATH. A re-vendor reads advisories and the changelog. The 0.1.489 history row stays as first written. Status `done`. Commit `eee06ff`.
 - 2026-10-10 **P37b2a.** Vendored hayro 0.7.1 can render one region of a page. Pages still paint through render. Status `done`. Commit `85d02fc`.
 - 2026-10-10 **P37c.** Zoom in and out use fixed steps from 25% to 800%. A touchscreen double-tap zooms in a step and returns to fit at 800%. Status `done`. Commit `2e3e3d7`.
@@ -132,7 +134,6 @@ None.
 - 2026-10-10 **P34c2.** Archive shots wait after the logo is set and after each action. The Restore shot stays filled. An unused About height is gone. Status `done`. Commit `f68f92b`.
 - 2026-10-10 **P34d.** Archived Repositories and the Repository Center preview no longer dim the logo. Status `done`. Commit `b9f5524`.
 - 2026-10-10 **P34c.** Archive card shots wait until the card is laid out. Esc closes the more menu, then returns to Repository Center. Status `done`. Commit `9589f7c`.
-- 2026-10-10 **P33c.** Card shots still compare when only the display number or the checkout path differs. The archive shot includes the colour app logo, and Delete Archive says the zip moves to the trash. Status `done`. Commit `de5e8cd`.
 
 ## Deferred
 
