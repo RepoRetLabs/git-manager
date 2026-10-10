@@ -1265,6 +1265,34 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     fix_sign_in.update_property(&[gtk::accessible::Property::Label(
         github::AccountChrome::GITHUB_FIX_SIGN_IN,
     )]);
+    let (search_slot, search) = super::center_search::build_search_entry();
+    let search_state = super::center_search::SearchState::new();
+    let archive_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list"])
+        .build();
+    let archive_heading = gtk::Label::builder()
+        .label(super::center_search::ARCHIVED_HEADING)
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    let archive_subtitle = gtk::Label::builder()
+        .label(super::center_search::ARCHIVED_SUBTITLE)
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label", "caption"])
+        .build();
+    let archive_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    archive_box.set_visible(false);
+    archive_box.append(&archive_heading);
+    archive_box.append(&archive_subtitle);
+    archive_box.append(&archive_list);
+    let search_empty = gtk::Label::builder()
+        .wrap(true)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .visible(false)
+        .css_classes(["dim-label"])
+        .build();
     let (preview_page, pane) = build_github_catalog_preview(
         reload,
         refresh.clone(),
@@ -1272,6 +1300,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         refresh_spin.clone(),
         refresh_label.clone(),
         fix_sign_in.clone(),
+        search.clone(),
+        search_state.clone(),
+        archive_box.clone(),
+        archive_list.clone(),
+        search_empty.clone(),
     );
     let preview = catalog_preview_port(&preview_page);
     let open_heading = gtk::Label::builder()
@@ -1309,9 +1342,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     footer_list.append(&footer_row);
     let sections = gtk::Box::new(gtk::Orientation::Vertical, 12);
     sections.set_hexpand(false);
+    sections.append(&search_empty);
     sections.append(&pane.open_box);
     sections.append(&pane.github_box);
     sections.append(&pane.local_box);
+    sections.append(&archive_box);
     sections.append(&footer_list);
     let scroll = catalog_list_port(&sections);
     list_col.set_vexpand(true);
@@ -1346,6 +1381,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     header.pack_start(&archives_page.back);
     header.pack_start(&archives_page.sign_in);
     header.pack_start(&refresh);
+    header.pack_end(&search_slot);
     header.pack_end(&fix_sign_in);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
@@ -1377,6 +1413,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             .build()
     };
     apply_github_catalog_dialog_size(&dialog);
+    super::center_search::bind_list(&pane.open_list, &search_state);
+    super::center_search::bind_list(&list, &search_state);
+    super::center_search::bind_list(&pane.local_list, &search_state);
+    super::center_search::bind_list(&archive_list, &search_state);
     fix_sign_in.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1410,6 +1450,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         open_list,
         #[strong]
         footer_list,
+        #[strong]
+        archive_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
@@ -1417,7 +1459,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if row.is_none()
                 && (local_list.selected_row().is_some()
                     || open_list.selected_row().is_some()
-                    || footer_list.selected_row().is_some())
+                    || footer_list.selected_row().is_some()
+                    || archive_list.selected_row().is_some())
             {
                 return;
             }
@@ -1425,6 +1468,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 local_list.unselect_all();
                 open_list.unselect_all();
                 footer_list.unselect_all();
+                archive_list.unselect_all();
             }
             let slug = row.and_then(|row| {
                 row.downcast_ref::<adw::ActionRow>()
@@ -1443,6 +1487,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         local_list,
         #[strong]
         footer_list,
+        #[strong]
+        archive_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
@@ -1453,6 +1499,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             list.unselect_all();
             local_list.unselect_all();
             footer_list.unselect_all();
+            archive_list.unselect_all();
             if row.has_css_class("library-github-local") {
                 paint_github_catalog_local(&reload);
             } else if let Some(action) = row.downcast_ref::<adw::ActionRow>() {
@@ -1470,6 +1517,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         open_list,
         #[strong]
         footer_list,
+        #[strong]
+        archive_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
@@ -1480,6 +1529,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             list.unselect_all();
             open_list.unselect_all();
             footer_list.unselect_all();
+            archive_list.unselect_all();
             paint_github_catalog_local(&reload);
             sync_repo_chrome(&reload);
         }
@@ -1493,6 +1543,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         open_list,
         #[strong]
         local_list,
+        #[strong]
+        archive_list,
         move |_, row| {
             if reload.github_catalog_row_quiet.get() {
                 return;
@@ -1504,6 +1556,31 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             list.unselect_all();
             open_list.unselect_all();
             local_list.unselect_all();
+            archive_list.unselect_all();
+        }
+    ));
+    archive_list.connect_row_selected(clone!(
+        #[strong]
+        list,
+        #[strong]
+        open_list,
+        #[strong]
+        local_list,
+        #[strong]
+        footer_list,
+        #[strong]
+        reload,
+        move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
+            if row.is_none() {
+                return;
+            }
+            list.unselect_all();
+            open_list.unselect_all();
+            local_list.unselect_all();
+            footer_list.unselect_all();
         }
     ));
     list.connect_row_activated(clone!(
@@ -1575,6 +1652,24 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             {
                 return glib::Propagation::Proceed;
             }
+            let search = pane.as_ref().map(|pane| pane.search.clone());
+            let archive_rows = pane.as_ref().map(|pane| pane.archive_list.clone());
+            if let Some(entry) = search.as_ref() {
+                let text = entry.text().to_string();
+                if super::center_search::escape_clears(key, mods, &text) {
+                    let keep = catalog_shown_selection(
+                        &open_list,
+                        &list,
+                        &local_list,
+                        archive_rows.as_ref(),
+                    );
+                    entry.set_text("");
+                    if let Some(row) = keep.filter(super::center_search::row_branch_visible) {
+                        row.grab_focus();
+                    }
+                    return glib::Propagation::Stop;
+                }
+            }
             // The confirm button is the default widget, and a running push
             // leaves it insensitive. AdwDialog then misses Escape, and the
             // window chord does not reach Ctrl+Shift+O.
@@ -1605,14 +1700,60 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 super::center_keys::activate_focused_card_control(widget);
                 return glib::Propagation::Stop;
             }
+            let entry_focus = search
+                .as_ref()
+                .is_some_and(|entry| super::center_search::focus_is_entry(focus.as_ref(), entry));
+            if entry_focus {
+                if super::center_search::entry_keeps_horizontal(key) {
+                    return glib::Propagation::Proceed;
+                }
+                if super::center_search::is_space(key)
+                    && !mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                    && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+                    && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
+                {
+                    if let Some(entry) = search.as_ref() {
+                        super::center_search::insert_char(entry, ' ');
+                    }
+                    return glib::Propagation::Stop;
+                }
+            }
+            if let Some(ch) = super::center_search::typeahead_char(key, mods) {
+                if let Some(entry) = search.as_ref().filter(|entry| entry.is_sensitive()) {
+                    if !entry_focus {
+                        super::center_search::insert_char(entry, ch);
+                        return glib::Propagation::Stop;
+                    }
+                    super::center_search::insert_char(entry, ch);
+                    return glib::Propagation::Stop;
+                }
+            }
+            if super::center_search::is_space(key)
+                && !mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
+                && super::center_search::activate_focused_button(focus.as_ref())
+            {
+                return glib::Propagation::Stop;
+            }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-                if ctrl {
-                    super::center_keys::run_enter(&reload, true);
-                } else {
-                    super::center_keys::run_enter(&reload, false);
+                let in_list = super::center_search::focus_in_list(focus.as_ref(), &open_list)
+                    || super::center_search::focus_in_list(focus.as_ref(), &list)
+                    || super::center_search::focus_in_list(focus.as_ref(), &local_list)
+                    || super::center_search::focus_in_list(focus.as_ref(), &footer_list)
+                    || archive_rows.as_ref().is_some_and(|rows| {
+                        super::center_search::focus_in_list(focus.as_ref(), rows)
+                    });
+                if ctrl || entry_focus || in_list || focus.is_none() {
+                    if ctrl {
+                        super::center_keys::run_enter(&reload, true);
+                    } else {
+                        super::center_keys::run_enter(&reload, false);
+                    }
+                    return glib::Propagation::Stop;
                 }
-                return glib::Propagation::Stop;
+                return glib::Propagation::Proceed;
             }
             let ctrl_o = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
                 && !mods.contains(gtk::gdk::ModifierType::SHIFT_MASK)
@@ -1622,7 +1763,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if ctrl_o && super::center_open::ctrl_o(&reload) {
                 return glib::Propagation::Stop;
             }
-            let footer_selected = footer_list.selected_row().is_some();
+            let footer_selected = footer_list
+                .selected_row()
+                .is_some_and(|row| super::center_search::row_is_shown(&row));
             if footer_selected {
                 match super::center_keys::footer_key(key) {
                     super::center_keys::FooterKey::Stay => {
@@ -1633,6 +1776,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                             &open_list,
                             &list,
                             &local_list,
+                            archive_rows.as_ref(),
                             &footer_list,
                             &scroll,
                             key,
@@ -1641,20 +1785,35 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     }
                     super::center_keys::FooterKey::Pass => {}
                 }
-            } else if catalog_local_key(&open_list, &list, &local_list, &footer_list, &scroll, key)
-            {
+            } else if catalog_local_key(
+                &open_list,
+                &list,
+                &local_list,
+                archive_rows.as_ref(),
+                &footer_list,
+                &scroll,
+                key,
+            ) {
                 return glib::Propagation::Stop;
             }
             if footer_selected {
                 return glib::Propagation::Proceed;
             }
-            let nudge_list = if open_list.selected_row().is_some() {
-                open_list.clone()
-            } else if local_list.selected_row().is_some() {
-                local_list.clone()
-            } else {
-                list.clone()
-            };
+            let nudge_list = [&open_list, &list, &local_list]
+                .into_iter()
+                .find(|rows| {
+                    rows.selected_row()
+                        .is_some_and(|row| super::center_search::row_is_shown(&row))
+                })
+                .cloned()
+                .or_else(|| {
+                    archive_rows.as_ref().and_then(|rows| {
+                        rows.selected_row()
+                            .is_some_and(|row| super::center_search::row_is_shown(&row))
+                            .then(|| rows.clone())
+                    })
+                })
+                .unwrap_or_else(|| list.clone());
             if catalog_list_nudge(&nudge_list, &scroll, key) {
                 return glib::Propagation::Stop;
             }
@@ -1662,6 +1821,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         }
     ));
     dialog.add_controller(keys);
+    search.set_key_capture_widget(Some(&dialog));
     list.set_can_focus(true);
     // can-focus false blocks every descendant, so rows could never take focus.
     scroll.set_focusable(false);
@@ -1672,6 +1832,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     *reload.github_catalog_stack.borrow_mut() = Some(catalog_stack.clone());
     *reload.github_catalog_footer.borrow_mut() = Some(footer_row.clone());
     *reload.github_archive_center.borrow_mut() = Some(archives_page.clone());
+    search.connect_search_changed(clone!(
+        #[strong]
+        reload,
+        move |_| apply_catalog_search(&reload, true)
+    ));
     footer_row.connect_activated(clone!(
         #[strong]
         reload,
@@ -1681,6 +1846,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         let page = archives_page.clone();
         let stack = catalog_stack.clone();
         let dialog_back = dialog.clone();
+        let reload_back = reload.clone();
         archives_page.back.connect_clicked(move |_| {
             stack.set_visible_child_name(archive_center::GITHUB_PAGE);
             page.back.set_sensitive(false);
@@ -1688,6 +1854,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
             dialog_back.set_title(github::AccountChrome::GITHUB_CENTER);
             apply_github_catalog_dialog_size(&dialog_back);
+            set_catalog_search_live(&reload_back, true);
         });
     }
     archives_page.sign_in.connect_clicked(clone!(
@@ -1889,25 +2056,7 @@ fn catalog_list_nudge(
     scroll: &gtk::ScrolledWindow,
     key: gtk::gdk::Key,
 ) -> bool {
-    let delta = match key {
-        gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => -1,
-        gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => 1,
-        gtk::gdk::Key::Page_Up => -8,
-        gtk::gdk::Key::Page_Down => 8,
-        gtk::gdk::Key::Home => i32::MIN / 2,
-        gtk::gdk::Key::End => i32::MAX / 2,
-        _ => return false,
-    };
-    let mut count = 0;
-    while list.row_at_index(count).is_some() {
-        count += 1;
-    }
-    if count == 0 {
-        return false;
-    }
-    let current = list.selected_row().map(|row| row.index()).unwrap_or(0);
-    let next = (current + delta).clamp(0, count - 1);
-    let Some(row) = list.row_at_index(next) else {
+    let Some(row) = super::center_search::nudge_visible(list, key) else {
         return false;
     };
     list.select_row(Some(&row));
@@ -1967,6 +2116,11 @@ fn build_github_catalog_preview(
     refresh_spin: gtk::Spinner,
     refresh_label: gtk::Label,
     fix_sign_in: gtk::Button,
+    search: gtk::SearchEntry,
+    search_state: super::center_search::SearchState,
+    archive_box: gtk::Box,
+    archive_list: gtk::ListBox,
+    search_empty: gtk::Label,
 ) -> (gtk::Box, GithubCatalogPane) {
     debug_assert_eq!(GITHUB_CATALOG_ABOUT_MIN_HEIGHT, REPO_CARD_ABOUT_HEIGHT);
     let preview = build_center_preview_page();
@@ -2065,6 +2219,11 @@ fn build_github_catalog_preview(
         refresh_spin,
         refresh_label,
         fix_sign_in,
+        search,
+        search_state,
+        archive_box,
+        archive_list,
+        search_empty,
         freshness,
         stored_freshness: Rc::new(RefCell::new(None)),
         archive_menu: card.archive.menu.clone(),
@@ -2318,25 +2477,27 @@ pub(crate) fn fill_github_catalog_rows(
         } else {
             select_github_catalog_slug(list, slug, false);
         }
-    } else if let Some(row) = pane.open_list.row_at_index(0) {
+    } else if let Some(row) = super::center_search::first_shown(&pane.open_list) {
         pane.open_list.select_row(Some(&row));
     } else if let Some(slug) = github::github_catalog_initial_slug(None, None, &cache) {
         select_github_catalog_slug(list, &slug, false);
-    } else if let Some(row) = pane.local_list.row_at_index(0) {
+    } else if let Some(row) = super::center_search::first_shown(&pane.local_list) {
         pane.local_list.select_row(Some(&row));
     }
     let any_selected = pane.open_list.selected_row().is_some()
         || list.selected_row().is_some()
         || pane.local_list.selected_row().is_some();
     if !any_selected {
-        if let Some(row) = pane.open_list.row_at_index(0) {
+        if let Some(row) = super::center_search::first_shown(&pane.open_list) {
             pane.open_list.select_row(Some(&row));
-        } else if let Some(row) = list.row_at_index(0) {
+        } else if let Some(row) = super::center_search::first_shown(list) {
             list.select_row(Some(&row));
-        } else if let Some(row) = pane.local_list.row_at_index(0) {
+        } else if let Some(row) = super::center_search::first_shown(&pane.local_list) {
             pane.local_list.select_row(Some(&row));
         }
     }
+    refill_catalog_archives(reload, &pane);
+    apply_catalog_search(reload, false);
     drop(_quiet);
     paint_catalog_current(reload);
     if keep_focus {
@@ -2501,6 +2662,133 @@ fn clear_catalog_list(list: &gtk::ListBox) {
     }
 }
 
+/// Rows the filter still shows, in section order. The footer is not included.
+fn catalog_shown_selection(
+    open_list: &gtk::ListBox,
+    github_list: &gtk::ListBox,
+    local_list: &gtk::ListBox,
+    archive_list: Option<&gtk::ListBox>,
+) -> Option<gtk::ListBoxRow> {
+    for list in [open_list, github_list, local_list] {
+        if let Some(row) = list
+            .selected_row()
+            .filter(super::center_search::row_is_shown)
+        {
+            return Some(row);
+        }
+    }
+    archive_list.and_then(|list| {
+        list.selected_row()
+            .filter(super::center_search::row_is_shown)
+    })
+}
+
+fn unselect_catalog_footer(reload: &HistoryReload) {
+    let footer = reload.github_catalog_footer.borrow().clone();
+    let Some(footer) = footer else {
+        return;
+    };
+    let parent = footer
+        .parent()
+        .and_then(|widget| widget.downcast::<gtk::ListBox>().ok());
+    if let Some(list) = parent {
+        list.unselect_all();
+    }
+}
+
+/// Score the current rows once and show or hide the archive section.
+///
+/// `select_first` is set on a query change. A rebuild passes false and only
+/// moves the highlight when the restored row is no longer shown.
+fn apply_catalog_search(reload: &HistoryReload, select_first: bool) {
+    let pane = reload.github_catalog_pane.borrow().clone();
+    let github = reload.github_catalog_list.borrow().clone();
+    let Some(pane) = pane else {
+        return;
+    };
+    let Some(github) = github else {
+        return;
+    };
+    let lists = [
+        &pane.open_list,
+        &github,
+        &pane.local_list,
+        &pane.archive_list,
+    ];
+    super::center_search::assign_indexes(&lists);
+    let query = pane.search.text().to_string();
+    super::center_search::publish_scores(&pane.search_state, &lists, &query);
+    if super::center_search::query_is_blank(&query) {
+        pane.archive_box.set_visible(false);
+        pane.search_empty.set_visible(false);
+        return;
+    }
+    let archive_hits = super::center_search::shown_count(&pane.archive_list) > 0;
+    pane.archive_box.set_visible(archive_hits);
+    let any = super::center_search::shown_count(&pane.open_list) > 0
+        || super::center_search::shown_count(&github) > 0
+        || super::center_search::shown_count(&pane.local_list) > 0
+        || archive_hits;
+    if !any {
+        pane.open_list.unselect_all();
+        github.unselect_all();
+        pane.local_list.unselect_all();
+        pane.archive_list.unselect_all();
+        unselect_catalog_footer(reload);
+        pane.search_empty
+            .set_text(&super::center_search::empty_copy(&query));
+        pane.search_empty.set_visible(true);
+        return;
+    }
+    pane.search_empty.set_visible(false);
+    let dialog = reload.github_catalog_dialog.borrow().clone();
+    let entry_focus = dialog.is_some_and(|dialog| {
+        super::center_search::focus_is_entry(dialog.focus().as_ref(), &pane.search)
+    });
+    let shown = catalog_shown_selection(
+        &pane.open_list,
+        &github,
+        &pane.local_list,
+        Some(&pane.archive_list),
+    );
+    if (select_first || shown.is_none())
+        && super::center_search::select_first_match(&lists, !entry_focus)
+    {
+        unselect_catalog_footer(reload);
+    }
+}
+
+fn refill_catalog_archives(reload: &HistoryReload, pane: &GithubCatalogPane) {
+    clear_catalog_list(&pane.archive_list);
+    let Some(root) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        return;
+    };
+    for zip in library::archives::list_archive_zips(&root) {
+        pane.archive_list
+            .append(&super::center_search::archive_row(&zip));
+    }
+}
+
+/// The header search is live on the catalog and inactive on Archived Repositories.
+fn set_catalog_search_live(reload: &HistoryReload, live: bool) {
+    let pane = reload.github_catalog_pane.borrow().clone();
+    let dialog = reload.github_catalog_dialog.borrow().clone();
+    let Some(pane) = pane else {
+        return;
+    };
+    let Some(dialog) = dialog else {
+        return;
+    };
+    if live {
+        pane.search.set_sensitive(true);
+        pane.search.set_key_capture_widget(Some(&dialog));
+    } else {
+        pane.search.set_text("");
+        pane.search.set_sensitive(false);
+        pane.search.set_key_capture_widget(None::<&gtk::Widget>);
+    }
+}
+
 /// The Center card is showing `path` (an unlinked row, or the selected clone).
 #[must_use]
 pub(crate) fn center_shows_path(reload: &HistoryReload, path: &Path) -> bool {
@@ -2596,6 +2884,7 @@ pub(crate) fn catalog_unlinked_row(reload: &HistoryReload, path: &Path) -> adw::
         .css_classes(["library-github-local"])
         .build();
     row.set_widget_name(&path.to_string_lossy());
+    super::center_search::remember_name(&row, &recents::basename_label(path));
     let icon = catalog_list_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     icon.add_css_class("library-github-local-mark");
     icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
@@ -2665,6 +2954,7 @@ fn catalog_local_key(
     open_list: &gtk::ListBox,
     github_list: &gtk::ListBox,
     local_list: &gtk::ListBox,
+    archive_list: Option<&gtk::ListBox>,
     footer: &gtk::ListBox,
     scroll: &gtk::ScrolledWindow,
     key: gtk::gdk::Key,
@@ -2684,20 +2974,26 @@ fn catalog_local_key(
     if catalog_section_shown(local_list) {
         sections.push(local_list.clone());
     }
-    if list_row_count(footer) > 0 {
+    if let Some(archive_list) = archive_list.filter(|list| catalog_section_shown(list)) {
+        sections.push(archive_list.clone());
+    }
+    if catalog_section_shown(footer) {
         sections.push(footer.clone());
     }
-    let Some(current) = sections
-        .iter()
-        .position(|list| list.selected_row().is_some())
-    else {
+    let Some(current) = sections.iter().position(|list| {
+        list.selected_row()
+            .is_some_and(|row| super::center_search::row_is_shown(&row))
+    }) else {
         return false;
     };
     let list = &sections[current];
-    let count = list_row_count(list);
-    let index = list.selected_row().map(|row| row.index()).unwrap_or(0);
-    let step_down = down && index + 1 >= count;
-    let step_up = up && index == 0;
+    let shown = super::center_search::shown_rows(list);
+    let pos = list
+        .selected_row()
+        .and_then(|selected| shown.iter().position(|row| row == &selected))
+        .unwrap_or(0);
+    let step_down = down && pos + 1 >= shown.len();
+    let step_up = up && pos == 0;
     if !step_down && !step_up {
         return false;
     }
@@ -2710,12 +3006,11 @@ fn catalog_local_key(
         return true;
     };
     let next = &sections[neighbor];
-    let row_index = if step_down {
-        0
+    let Some(row) = (if step_down {
+        super::center_search::first_shown(next)
     } else {
-        list_row_count(next) - 1
-    };
-    let Some(row) = next.row_at_index(row_index) else {
+        super::center_search::last_shown(next)
+    }) else {
         return true;
     };
     next.select_row(Some(&row));
@@ -2728,7 +3023,7 @@ fn catalog_local_key(
 fn catalog_section_shown(list: &gtk::ListBox) -> bool {
     list.is_visible()
         && list.parent().is_none_or(|parent| parent.is_visible())
-        && list_row_count(list) > 0
+        && super::center_search::shown_count(list) > 0
 }
 
 pub(crate) fn repaint_github_catalog_if_open(reload: &HistoryReload) {
@@ -2760,6 +3055,12 @@ pub(crate) fn library_github_repo_row(
         .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
         .activatable(false)
         .build();
+    super::center_search::remember_name(&row, &repo.slug());
+    if let Some(path) = local_path.as_ref() {
+        row.set_widget_name(&path.to_string_lossy());
+    } else {
+        row.set_widget_name(&repo.slug());
+    }
     let icon = catalog_list_icon(gtk::Image::from_icon_name("github-symbolic"));
     icon.add_css_class("library-github-catalog-mark");
     if let Some(path) = local_path.as_ref() {
@@ -4719,6 +5020,7 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
         row.set_subtitle(&archive_center::archive_count_subtitle(count));
     }
     refresh_restore_offer(reload);
+    set_catalog_search_live(reload, false);
 }
 
 pub(crate) fn refresh_catalog_after_archive(reload: &HistoryReload) {
@@ -5554,6 +5856,9 @@ pub(crate) fn pick_projects_folder_home(reload: &HistoryReload) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
 
     #[test]
@@ -5731,6 +6036,7 @@ mod tests {
             &open_list,
             &github_list,
             &local_list,
+            None,
             &footer,
             &scroll,
             gtk::gdk::Key::Down
@@ -5745,6 +6051,7 @@ mod tests {
             &open_list,
             &github_list,
             &local_list,
+            None,
             &footer,
             &scroll,
             gtk::gdk::Key::Up
@@ -5758,6 +6065,7 @@ mod tests {
             &open_list,
             &github_list,
             &local_list,
+            None,
             &footer,
             &scroll,
             gtk::gdk::Key::Down
@@ -5903,6 +6211,361 @@ mod tests {
         assert!(window.default_widget().is_none());
         close_github_catalog(&reload);
         assert!(window.default_widget().is_some());
+        window.set_visible(false);
+    }
+
+    fn init_worktree(path: &std::path::Path) {
+        std::fs::create_dir_all(path).expect("dir");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(path, &opts).expect("init");
+    }
+
+    fn row_named(list: &gtk::ListBox, title: &str) -> gtk::ListBoxRow {
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            let name = row
+                .downcast_ref::<adw::ActionRow>()
+                .map(|action| action.title().to_string())
+                .unwrap_or_default();
+            if name == title {
+                return row;
+            }
+            index += 1;
+        }
+        panic!("missing row {title}");
+    }
+
+    fn row_title(row: &gtk::ListBoxRow) -> String {
+        row.downcast_ref::<adw::ActionRow>()
+            .map(|action| action.title().to_string())
+            .unwrap_or_default()
+    }
+
+    fn press_center_mods(
+        dialog: &impl IsA<gtk::Widget>,
+        key: gtk::gdk::Key,
+        mods: gtk::gdk::ModifierType,
+    ) -> bool {
+        use gtk::glib::translate::IntoGlib;
+
+        let model = dialog.observe_controllers();
+        let keyval = key.into_glib();
+        for index in 0..model.n_items() {
+            let Some(item) = model.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            if controller.propagation_phase() != gtk::PropagationPhase::Capture {
+                continue;
+            }
+            return controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &mods]);
+        }
+        panic!("center key controller is missing");
+    }
+
+    fn widget_with_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+        if widget.has_css_class(class) {
+            return Some(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = widget_with_class(&next, class) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
+    }
+
+    fn header_width(entry: &gtk::Widget) -> i32 {
+        let mut node = Some(entry.clone());
+        while let Some(widget) = node {
+            if widget.type_().name() == "AdwHeaderBar" {
+                return widget.width();
+            }
+            node = widget.parent();
+        }
+        0
+    }
+
+    fn preview_width(title: &gtk::Widget) -> i32 {
+        let mut node = Some(title.clone());
+        while let Some(widget) = node {
+            if widget.has_css_class("repo-card-panel") {
+                return widget.width_request();
+            }
+            node = widget.parent();
+        }
+        panic!("preview column");
+    }
+
+    #[gtk::test]
+    fn center_search_types_and_skips_hidden_rows() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        for name in ["alpha", "mid", "alpine"] {
+            init_worktree(&dir.path().join(name));
+        }
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let alpha = row_named(&pane.local_list, "alpha");
+        reveal_catalog_sheet(&alpha);
+        pump_until(|| alpha.is_mapped());
+        pane.local_list.select_row(Some(&alpha));
+        assert!(alpha.grab_focus());
+        assert!(!pane.archive_box.is_visible());
+        assert_eq!(
+            pane.search.width_request(),
+            super::super::center_search::CATALOG_SEARCH_WIDTH
+        );
+        let preview = preview_width(pane.title.upcast_ref());
+        pump_until(|| header_width(pane.search.upcast_ref()) > 0);
+        let header = header_width(pane.search.upcast_ref());
+
+        press_center_key(&dialog, gtk::gdk::Key::a);
+        pump_until(|| pane.search.text().as_str() == "a");
+        pump_until(|| !row_named(&pane.local_list, "mid").is_child_visible());
+        assert_eq!(pane.search.text().as_str(), "a");
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("alpha stays")),
+            "alpha"
+        );
+        assert!(!row_named(&pane.local_list, "mid").is_child_visible());
+        assert!(row_named(&pane.local_list, "alpine").is_child_visible());
+
+        press_center_key(&dialog, gtk::gdk::Key::Down);
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("next")),
+            "alpine"
+        );
+        press_center_key(&dialog, gtk::gdk::Key::Up);
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("prev")),
+            "alpha"
+        );
+        press_center_key(&dialog, gtk::gdk::Key::End);
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("end")),
+            "alpine"
+        );
+        press_center_key(&dialog, gtk::gdk::Key::Home);
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("home")),
+            "alpha"
+        );
+
+        pane.search.set_text("");
+        let mid = row_named(&pane.local_list, "mid");
+        pane.local_list.select_row(Some(&mid));
+        assert!(mid.grab_focus());
+        press_center_key(&dialog, gtk::gdk::Key::a);
+        pump_until(|| {
+            pane.search.text().as_str() == "a" && row_named(&pane.local_list, "alpha").is_selected()
+        });
+        assert_eq!(pane.search.text().as_str(), "a");
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("first match")),
+            "alpha"
+        );
+
+        pane.panel.card_open.set_visible(true);
+        pane.panel.card_open.set_sensitive(true);
+        dialog.set_focus(Some(&pane.panel.card_open));
+        press_center_key(&dialog, gtk::gdk::Key::l);
+        assert_eq!(pane.search.text().as_str(), "al");
+
+        let plain = gtk::gdk::ModifierType::empty();
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        press_center_mods(&dialog, gtk::gdk::Key::o, ctrl);
+        press_center_mods(&dialog, gtk::gdk::Key::Return, ctrl);
+        assert_eq!(pane.search.text().as_str(), "al");
+        press_center_key(&dialog, gtk::gdk::Key::Escape);
+        assert!(pane.search.text().is_empty());
+        assert!(reload.github_catalog_dialog.borrow().is_some());
+        assert_eq!(
+            row_title(&pane.local_list.selected_row().expect("kept")),
+            "alpha"
+        );
+        for key in [gtk::gdk::Key::z, gtk::gdk::Key::z, gtk::gdk::Key::z] {
+            press_center_key(&dialog, key);
+        }
+        pump_until(|| pane.search.text().as_str() == "zzz" && pane.search_empty.is_visible());
+        assert_eq!(pane.search.text().as_str(), "zzz");
+        assert!(pane.search_empty.is_visible());
+        assert!(pane.search_empty.text().contains("zzz"));
+        assert!(pane.local_list.selected_row().is_none());
+        assert_eq!(preview_width(pane.title.upcast_ref()), preview);
+        press_center_mods(&dialog, gtk::gdk::Key::Return, plain);
+        assert!(reload.github_catalog_dialog.borrow().is_some());
+        assert_eq!(header_width(pane.search.upcast_ref()), header);
+        pane.fix_sign_in.set_visible(true);
+        assert_eq!(header_width(pane.search.upcast_ref()), header);
+        pane.fix_sign_in.set_visible(false);
+        assert_eq!(header_width(pane.search.upcast_ref()), header);
+        assert_eq!(
+            pane.search.width_request(),
+            super::super::center_search::CATALOG_SEARCH_WIDTH
+        );
+        press_center_key(&dialog, gtk::gdk::Key::Escape);
+        assert!(pane.search.text().is_empty());
+        assert!(reload.github_catalog_dialog.borrow().is_some());
+        press_center_key(&dialog, gtk::gdk::Key::Escape);
+        assert!(reload.github_catalog_dialog.borrow().is_none());
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn center_search_archive_section_and_archived_page() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        init_worktree(&dir.path().join("notes"));
+        let archives = dir.path().join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        std::fs::write(archives.join("kept.zip"), b"zip").expect("zip");
+        std::fs::write(archives.join("other.zip"), b"zip").expect("zip");
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        assert!(!pane.archive_box.is_visible());
+        let notes = row_named(&pane.local_list, "notes");
+        reveal_catalog_sheet(&notes);
+        pump_until(|| notes.is_mapped());
+        assert!(notes.grab_focus());
+        for key in [
+            gtk::gdk::Key::k,
+            gtk::gdk::Key::e,
+            gtk::gdk::Key::p,
+            gtk::gdk::Key::t,
+        ] {
+            press_center_key(&dialog, key);
+        }
+        pump_until(|| pane.archive_box.is_visible());
+        assert!(pane.archive_box.is_visible());
+        assert_eq!(
+            super::super::center_search::shown_count(&pane.archive_list),
+            1
+        );
+        assert_eq!(
+            row_title(&pane.archive_list.selected_row().expect("archive")),
+            "kept"
+        );
+        assert!(!row_named(&pane.archive_list, "other").is_child_visible());
+        press_center_key(&dialog, gtk::gdk::Key::Return);
+        let stack = reload.github_catalog_stack.borrow().clone().expect("stack");
+        pump_until(|| {
+            stack.visible_child_name().as_deref()
+                == Some(super::super::archive_center::ARCHIVE_PAGE)
+        });
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(super::super::archive_center::ARCHIVE_PAGE)
+        );
+        let center = reload
+            .github_archive_center
+            .borrow()
+            .clone()
+            .expect("archive page");
+        let selected = center.list.selected_row().expect("selected zip");
+        assert!(selected.widget_name().ends_with("kept.zip"));
+        assert!(!pane.search.is_sensitive());
+        assert!(pane.search.text().is_empty());
+        assert_eq!(
+            pane.search.width_request(),
+            super::super::center_search::CATALOG_SEARCH_WIDTH
+        );
+        center.back.emit_clicked();
+        assert!(pane.search.is_sensitive());
+        assert_eq!(
+            pane.search.width_request(),
+            super::super::center_search::CATALOG_SEARCH_WIDTH
+        );
+        close_github_catalog(&reload);
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn center_search_space_activates_open_and_leaves_entry_empty() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        init_worktree(&dir.path().join("alpha"));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let row = row_named(&pane.local_list, "alpha");
+        reveal_catalog_sheet(&row);
+        pump_until(|| row.is_mapped());
+        let open = widget_with_class(row.upcast_ref(), "repo-row-open").expect("open");
+        let hits = Rc::new(Cell::new(0u32));
+        let seen = hits.clone();
+        open.downcast_ref::<gtk::Button>()
+            .expect("button")
+            .connect_clicked(move |_| seen.set(seen.get() + 1));
+        dialog.set_focus(Some(&open));
+        press_center_key(&dialog, gtk::gdk::Key::space);
+        assert_eq!(hits.get(), 1);
+        assert!(pane.search.text().is_empty());
+        close_github_catalog(&reload);
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn center_search_ctrl_shift_o_closes_without_typing() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        init_worktree(&dir.path().join("alpha"));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()));
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let row = row_named(&pane.local_list, "alpha");
+        reveal_catalog_sheet(&row);
+        pump_until(|| row.is_mapped());
+        assert!(row.grab_focus());
+        press_center_key(&dialog, gtk::gdk::Key::a);
+        pump_until(|| pane.search.text().as_str() == "a");
+        dialog.set_focus(Some(&pane.search));
+        press_center_key(&dialog, gtk::gdk::Key::Right);
+        assert_eq!(pane.search.text().as_str(), "a");
+        assert!(super::super::center_search::focus_is_entry(
+            dialog.focus().as_ref(),
+            &pane.search
+        ));
+        let mods = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK;
+        press_center_mods(&dialog, gtk::gdk::Key::o, mods);
+        assert_eq!(pane.search.text().as_str(), "a");
+        assert!(reload.github_catalog_dialog.borrow().is_none());
         window.set_visible(false);
     }
 }

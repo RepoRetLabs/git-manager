@@ -483,6 +483,15 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh_label: gtk::Label,
     /// Header-end button. Visible while `github_sign_in_repair` is set.
     pub(crate) fix_sign_in: gtk::Button,
+    /// Header search, just left of Fix sign-in. Inactive on Archived Repositories.
+    pub(crate) search: gtk::SearchEntry,
+    /// Query text and the scores computed on the last change.
+    pub(crate) search_state: super::center_search::SearchState,
+    /// Archived matches. Hidden until the query has a word.
+    pub(crate) archive_box: gtk::Box,
+    pub(crate) archive_list: gtk::ListBox,
+    /// Shown in the list when the query matches nothing.
+    pub(crate) search_empty: gtk::Label,
     /// Archive icon of the selected clone. The slot stays when the button hides.
     pub(crate) freshness: super::archive_freshness::ArchiveStateButton,
     /// Last resolved freshness for one catalog worktree. Offers read this.

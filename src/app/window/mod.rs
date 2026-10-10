@@ -12,6 +12,7 @@ mod center_keys;
 mod center_open;
 mod center_panel;
 mod center_row_status;
+mod center_search;
 mod changes_menu;
 mod clone_open;
 mod composer;
@@ -66,6 +67,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("center_keys.rs"),
     include_str!("center_open.rs"),
     include_str!("center_row_status.rs"),
+    include_str!("center_search.rs"),
     include_str!("composer.rs"),
     include_str!("sidebar.rs"),
     include_str!("github_home.rs"),

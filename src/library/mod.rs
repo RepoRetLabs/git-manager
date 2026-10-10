@@ -11,6 +11,7 @@ pub(crate) mod cache;
 pub(crate) mod clone_archive;
 pub(crate) mod delete_copy;
 pub(crate) mod identity_cache;
+pub(crate) mod name_search;
 pub(crate) mod recents;
 pub(crate) mod restore;
 

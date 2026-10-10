@@ -127,6 +127,7 @@ pub(crate) fn list_has_focus(reload: &HistoryReload) -> bool {
     widget_in_list(&focus, &pane.open_list)
         || github_list.is_some_and(|list| widget_in_list(&focus, &list))
         || widget_in_list(&focus, &pane.local_list)
+        || widget_in_list(&focus, &pane.archive_list)
 }
 
 /// Open the selected row when the Center list has focus.
@@ -183,10 +184,14 @@ fn widget_in_list(focus: &gtk::Widget, list: &gtk::ListBox) -> bool {
 pub(crate) fn selected_row(reload: &HistoryReload) -> Option<gtk::ListBoxRow> {
     let pane = reload.github_catalog_pane.borrow().clone()?;
     let github_list = reload.github_catalog_list.borrow().clone();
-    pane.open_list
-        .selected_row()
-        .or_else(|| github_list.and_then(|list| list.selected_row()))
-        .or_else(|| pane.local_list.selected_row())
+    shown_selected(&pane.open_list)
+        .or_else(|| github_list.as_ref().and_then(shown_selected))
+        .or_else(|| shown_selected(&pane.local_list))
+}
+
+fn shown_selected(list: &gtk::ListBox) -> Option<gtk::ListBoxRow> {
+    list.selected_row()
+        .filter(super::center_search::row_is_shown)
 }
 
 pub(crate) fn path_for_row(reload: &HistoryReload, row: &gtk::ListBoxRow) -> Option<PathBuf> {

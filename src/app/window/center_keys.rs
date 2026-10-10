@@ -23,6 +23,8 @@ pub(crate) enum CenterPick {
     Cloud(String),
     /// The Archived Repositories footer.
     Footer,
+    /// A matching archive while search is active.
+    Archive(PathBuf),
 }
 
 /// What Enter should do for a [`CenterPick`].
@@ -34,6 +36,8 @@ pub(crate) enum CenterEnter {
     CloneRow,
     /// Open the Archived Repositories page.
     Archives,
+    /// Open Archived Repositories with one zip selected.
+    OpenArchive,
     /// Run the button painted on the card.
     CardButton,
     /// Eat the key and do nothing.
@@ -57,8 +61,14 @@ pub(crate) enum FooterKey {
 #[must_use]
 pub(crate) fn pick(reload: &HistoryReload) -> CenterPick {
     let footer = reload.github_catalog_footer.borrow().clone();
-    if footer.as_ref().is_some_and(|row| row.is_selected()) {
+    if footer
+        .as_ref()
+        .is_some_and(|row| row.is_selected() && super::center_search::row_is_shown(row))
+    {
         return CenterPick::Footer;
+    }
+    if let Some(path) = shown_archive(reload) {
+        return CenterPick::Archive(path);
     }
     let Some(row) = super::center_open::selected_row(reload) else {
         return CenterPick::Nothing;
@@ -80,6 +90,7 @@ pub(crate) fn pick(reload: &HistoryReload) -> CenterPick {
 pub(crate) fn enter_route(pick: &CenterPick, ctrl: bool) -> CenterEnter {
     match (pick, ctrl) {
         (CenterPick::Footer, _) => CenterEnter::Archives,
+        (CenterPick::Archive(_), _) => CenterEnter::OpenArchive,
         (CenterPick::Nothing, _) => CenterEnter::Nothing,
         (CenterPick::Path(_) | CenterPick::Cloud(_), true) => CenterEnter::CardButton,
         (CenterPick::Path(_), false) => CenterEnter::OpenPath,
@@ -119,6 +130,15 @@ pub(crate) fn run_enter(reload: &HistoryReload, ctrl: bool) -> bool {
         }
         CenterEnter::CardButton => {
             super::center_panel::dispatch_center_enter(reload);
+        }
+        CenterEnter::OpenArchive => {
+            let CenterPick::Archive(path) = picked else {
+                return true;
+            };
+            let reload = reload.clone();
+            glib::idle_add_local_once(move || {
+                super::library_picker::show_archived_zip(&reload, &path);
+            });
         }
         CenterEnter::Archives => {
             let signed_in = super::library_picker::catalog_signed_in(reload);
@@ -274,6 +294,16 @@ pub(crate) fn claim_ctrl_enter(
     }
     run_enter(reload, true);
     true
+}
+
+/// Selected archive row that the filter still shows.
+fn shown_archive(reload: &HistoryReload) -> Option<PathBuf> {
+    let pane = reload.github_catalog_pane.borrow().clone()?;
+    let row = pane.archive_list.selected_row()?;
+    if !super::center_search::row_is_shown(&row) {
+        return None;
+    }
+    super::center_search::archive_path(&row)
 }
 
 /// Title of the selected Open now or GitHub row.
@@ -453,6 +483,10 @@ mod tests {
         assert!(open_stopped, "Enter on Open is handled");
         assert_eq!(opens.get(), 1, "Enter activates Open");
         assert_eq!(super::run_enter_hits(), 0);
+        assert!(
+            pane.search.text().is_empty(),
+            "Enter on the card button does not type into search"
+        );
     }
 
     /// Close the Center even when an assertion fails, then empty the main
