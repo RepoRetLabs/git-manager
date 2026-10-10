@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
-description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.113"
+description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
+version: "1.0.114"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-10"
 ---
 
 # src/worktree/
@@ -34,6 +34,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files editor: auto-save, Undo, Versions, markdown view, and media. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, the path menu, and ignored-row match. |
+| `ignore.rs` | Gitignore matcher. Global excludes, `info/exclude`, then nested `.gitignore` files. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A stable block tree updates in place. |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |

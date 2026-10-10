@@ -3,6 +3,7 @@
 pub(crate) mod data;
 pub(crate) mod editor;
 pub(crate) mod editor_scroll;
+pub(crate) mod ignore;
 pub(crate) mod md_index;
 pub(crate) mod mgr;
 pub(crate) mod preview_scroll;

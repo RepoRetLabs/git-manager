@@ -1,0 +1,1590 @@
+//! Gitignore matching for one worktree.
+//!
+//! Patterns follow Git. A `#` line is a comment. Trailing spaces are
+//! stripped unless written as `\ `. A leading `\#` or `\!` is literal.
+//! `!` negates. A trailing `/` matches directories only. A `/` at the
+//! start or in the middle anchors the pattern. `*` and `?` do not cross
+//! `/`. `**` follows Git's forms. Bracket expressions match one byte.
+//!
+//! The last match wins. Sources, from lowest precedence to highest, are
+//! `core.excludesFile` (or the XDG `git/ignore` file), `info/exclude`,
+//! then `.gitignore` from the worktree root down to the deepest directory.
+//! An excluded directory excludes everything under it. That check walks
+//! from the top down, and it does not read a `.gitignore` inside an
+//! excluded directory.
+//!
+//! `core.ignorecase` folds ASCII letters only. Ignore files are bytes,
+//! and a leading UTF-8 BOM is skipped.
+//!
+//! Files dimming still uses status paths. This matcher is the rule engine.
+
+#![cfg_attr(not(test), allow(dead_code))]
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const NEGATIVE: u8 = 1;
+const MUST_DIR: u8 = 2;
+const NO_DIR: u8 = 4;
+const ENDSWITH: u8 = 8;
+
+const WM_CASEFOLD: u32 = 1;
+const WM_PATHNAME: u32 = 2;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wm {
+    Match,
+    NoMatch,
+    AbortAll,
+    AbortToStarStar,
+}
+
+struct Pat {
+    text: Vec<u8>,
+    flags: u8,
+    /// Bytes of `text` before the first glob character, clamped to `text`.
+    literal_len: usize,
+    /// Directory that owns this pattern, without a trailing slash.
+    /// Empty for the worktree root, `info/exclude`, and the global file.
+    base: Vec<u8>,
+}
+
+impl Pat {
+    fn negative(&self) -> bool {
+        self.flags & NEGATIVE != 0
+    }
+
+    fn must_dir(&self) -> bool {
+        self.flags & MUST_DIR != 0
+    }
+
+    fn no_dir(&self) -> bool {
+        self.flags & NO_DIR != 0
+    }
+
+    fn endswith(&self) -> bool {
+        self.flags & ENDSWITH != 0
+    }
+
+    fn hit(&self, path: &[u8], is_dir: bool, ignore_case: bool) -> bool {
+        if self.must_dir() && !is_dir {
+            return false;
+        }
+        if self.no_dir() {
+            return match_basename(base_name(path), self, ignore_case);
+        }
+        match_pathname(path, &self.base, self, ignore_case)
+    }
+}
+
+/// Ignore rules for one repository.
+///
+/// [`IgnoreRules::is_ignored`] takes a worktree-relative path with `/`
+/// separators and no leading slash. `is_dir` is whether that path is a
+/// directory. The path is not normalized.
+pub(crate) struct IgnoreRules {
+    usable: bool,
+    workdir: PathBuf,
+    ignore_case: bool,
+    global: Vec<Pat>,
+    info: Vec<Pat>,
+    cache: RefCell<HashMap<String, Vec<Pat>>>,
+}
+
+impl IgnoreRules {
+    /// Load global and `info/exclude` rules. `.gitignore` files load on use.
+    /// A bare repository ignores nothing.
+    #[must_use]
+    pub(crate) fn from_repo(repo: &git2::Repository) -> Self {
+        let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
+            return Self::empty();
+        };
+        let ignore_case = repo
+            .config()
+            .and_then(|config| config.get_bool("core.ignorecase"))
+            .unwrap_or(false);
+        let global = global_excludes_path(repo)
+            .map(|path| read_patterns(&path, ""))
+            .unwrap_or_default();
+        let info = read_patterns(&repo.path().join("info").join("exclude"), "");
+        Self {
+            usable: true,
+            workdir,
+            ignore_case,
+            global,
+            info,
+            cache: RefCell::new(HashMap::new()),
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            usable: false,
+            workdir: PathBuf::new(),
+            ignore_case: false,
+            global: Vec::new(),
+            info: Vec::new(),
+            cache: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// Whether Git would ignore `rel`.
+    #[must_use]
+    pub(crate) fn is_ignored(&self, rel: &str, is_dir: bool) -> bool {
+        if !self.usable {
+            return false;
+        }
+        let path = rel.trim_end_matches('/');
+        if path.is_empty() {
+            return false;
+        }
+        let mut acc = String::new();
+        let parts: Vec<&str> = path.split('/').collect();
+        for (index, part) in parts.iter().enumerate() {
+            if index + 1 == parts.len() {
+                break;
+            }
+            if !acc.is_empty() {
+                acc.push('/');
+            }
+            acc.push_str(part);
+            let parent = parent_of(&acc).unwrap_or_default();
+            if self.excluded(&acc, true, &parent) {
+                return true;
+            }
+        }
+        let parent = parent_of(path).unwrap_or_default();
+        self.excluded(path, is_dir, &parent)
+    }
+
+    fn excluded(&self, path: &str, is_dir: bool, deepest: &str) -> bool {
+        let dirs = chain(deepest);
+        for dir in &dirs {
+            self.ensure(dir);
+        }
+        let cache = self.cache.borrow();
+        for dir in &dirs {
+            if let Some(pats) = cache.get(dir) {
+                if let Some(ignored) = last_hit(pats, path, is_dir, self.ignore_case) {
+                    return ignored;
+                }
+            }
+        }
+        if let Some(ignored) = last_hit(&self.info, path, is_dir, self.ignore_case) {
+            return ignored;
+        }
+        last_hit(&self.global, path, is_dir, self.ignore_case).unwrap_or(false)
+    }
+
+    fn ensure(&self, dir: &str) {
+        if self.cache.borrow().contains_key(dir) {
+            return;
+        }
+        let file = if dir.is_empty() {
+            self.workdir.join(".gitignore")
+        } else {
+            self.workdir.join(dir).join(".gitignore")
+        };
+        let pats = read_patterns(&file, dir);
+        self.cache.borrow_mut().insert(dir.to_string(), pats);
+    }
+}
+
+fn last_hit(pats: &[Pat], path: &str, is_dir: bool, ignore_case: bool) -> Option<bool> {
+    let bytes = path.as_bytes();
+    for pat in pats.iter().rev() {
+        if pat.hit(bytes, is_dir, ignore_case) {
+            return Some(!pat.negative());
+        }
+    }
+    None
+}
+
+fn chain(deepest: &str) -> Vec<String> {
+    let mut dirs = Vec::new();
+    let mut cur = deepest.to_string();
+    loop {
+        let parent = parent_of(&cur);
+        dirs.push(cur);
+        match parent {
+            Some(next) => cur = next,
+            None => break,
+        }
+    }
+    dirs
+}
+
+fn parent_of(path: &str) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
+    match path.rfind('/') {
+        Some(index) => Some(path[..index].to_string()),
+        None => Some(String::new()),
+    }
+}
+
+fn global_excludes_path(repo: &git2::Repository) -> Option<PathBuf> {
+    let configured = match repo.config() {
+        Ok(config) => match config.get_path("core.excludesFile") {
+            Ok(path) => Some(path),
+            Err(err) if err.code() == git2::ErrorCode::NotFound => None,
+            Err(_) => None,
+        },
+        Err(_) => None,
+    };
+    if configured.is_some() {
+        return configured;
+    }
+    xdg_git_ignore(
+        std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+fn xdg_git_ignore(
+    xdg: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    if let Some(xdg) = xdg {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("git").join("ignore"));
+        }
+    }
+    home.map(|home| {
+        PathBuf::from(home)
+            .join(".config")
+            .join("git")
+            .join("ignore")
+    })
+}
+
+fn read_patterns(path: &Path, base: &str) -> Vec<Pat> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    parse_patterns(&bytes, base)
+}
+
+fn parse_patterns(bytes: &[u8], base: &str) -> Vec<Pat> {
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    let base_bytes = base.as_bytes();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        let start = index;
+        while index < bytes.len() && bytes[index] != b'\n' {
+            index += 1;
+        }
+        let mut end = index;
+        if index < bytes.len() {
+            index += 1;
+        }
+        if end > start && bytes[end - 1] == b'\r' {
+            end -= 1;
+        }
+        if start == end || bytes[start] == b'#' {
+            continue;
+        }
+        let mut line = bytes[start..end].to_vec();
+        if !trim_trailing_spaces(&mut line) {
+            continue;
+        }
+        if let Some(pat) = compile_pattern(&line, base_bytes) {
+            out.push(pat);
+        }
+    }
+    out
+}
+
+/// Git's trailing-space trim. A lone trailing backslash stops the trim.
+/// Returns false when the line is empty afterwards.
+fn trim_trailing_spaces(buf: &mut Vec<u8>) -> bool {
+    let mut last_space: Option<usize> = None;
+    let mut index = 0;
+    while index < buf.len() {
+        match buf[index] {
+            b' ' => {
+                if last_space.is_none() {
+                    last_space = Some(index);
+                }
+                index += 1;
+            }
+            b'\\' => {
+                index += 1;
+                if index >= buf.len() {
+                    return !buf.is_empty();
+                }
+                last_space = None;
+                index += 1;
+            }
+            _ => {
+                last_space = None;
+                index += 1;
+            }
+        }
+    }
+    if let Some(at) = last_space {
+        buf.truncate(at);
+    }
+    !buf.is_empty()
+}
+
+fn compile_pattern(line: &[u8], base: &[u8]) -> Option<Pat> {
+    let mut flags = 0;
+    let mut text = line;
+    if text.first() == Some(&b'!') {
+        flags |= NEGATIVE;
+        text = &text[1..];
+    }
+    if text.last() == Some(&b'/') {
+        flags |= MUST_DIR;
+        text = &text[..text.len() - 1];
+    }
+    if text.is_empty() {
+        return None;
+    }
+    if !text.contains(&b'/') {
+        flags |= NO_DIR;
+    }
+    let literal_len = simple_length(text).min(text.len());
+    if text.first() == Some(&b'*') && no_wildcard(&text[1..]) {
+        flags |= ENDSWITH;
+    }
+    Some(Pat {
+        text: text.to_vec(),
+        flags,
+        literal_len,
+        base: base.to_vec(),
+    })
+}
+
+fn simple_length(text: &[u8]) -> usize {
+    text.iter()
+        .position(|byte| is_glob(*byte))
+        .unwrap_or(text.len())
+}
+
+fn no_wildcard(text: &[u8]) -> bool {
+    simple_length(text) == text.len()
+}
+
+fn is_glob(byte: u8) -> bool {
+    matches!(byte, b'*' | b'?' | b'[' | b'\\')
+}
+
+fn match_basename(name: &[u8], pat: &Pat, ignore_case: bool) -> bool {
+    if pat.literal_len == pat.text.len() {
+        return eq_bytes(&pat.text, name, ignore_case);
+    }
+    if pat.endswith() {
+        let suffix = &pat.text[1..];
+        return suffix.len() <= name.len()
+            && eq_bytes(suffix, &name[name.len() - suffix.len()..], ignore_case);
+    }
+    wildmatch(&pat.text, name, case_flag(ignore_case))
+}
+
+fn match_pathname(path: &[u8], base: &[u8], pat: &Pat, ignore_case: bool) -> bool {
+    let mut pattern = pat.text.as_slice();
+    let mut prefix = pat.literal_len;
+    if pattern.first() == Some(&b'/') {
+        pattern = &pattern[1..];
+        prefix = prefix.saturating_sub(1);
+    }
+    if !base.is_empty() {
+        if path.len() < base.len() + 1 || path.get(base.len()) != Some(&b'/') {
+            return false;
+        }
+        if !eq_bytes(&path[..base.len()], base, ignore_case) {
+            return false;
+        }
+    }
+    let name = if base.is_empty() {
+        path
+    } else {
+        &path[base.len() + 1..]
+    };
+    let flags = WM_PATHNAME | case_flag(ignore_case);
+    if prefix > 0 {
+        if prefix > name.len() || prefix > pattern.len() {
+            return false;
+        }
+        if !eq_bytes(&pattern[..prefix], &name[..prefix], ignore_case) {
+            return false;
+        }
+        let pattern = &pattern[prefix..];
+        let name = &name[prefix..];
+        if pattern.is_empty() && name.is_empty() {
+            return true;
+        }
+        return wildmatch(pattern, name, flags);
+    }
+    wildmatch(pattern, name, flags)
+}
+
+fn case_flag(ignore_case: bool) -> u32 {
+    if ignore_case {
+        WM_CASEFOLD
+    } else {
+        0
+    }
+}
+
+fn eq_bytes(left: &[u8], right: &[u8], ignore_case: bool) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    if !ignore_case {
+        return left == right;
+    }
+    left.iter().zip(right).all(|(a, b)| fold(*a) == fold(*b))
+}
+
+fn base_name(path: &[u8]) -> &[u8] {
+    match path.iter().rposition(|byte| *byte == b'/') {
+        Some(index) => &path[index + 1..],
+        None => path,
+    }
+}
+
+fn fold(byte: u8) -> u8 {
+    byte.to_ascii_lowercase()
+}
+
+fn at(bytes: &[u8], index: usize) -> u8 {
+    bytes.get(index).copied().unwrap_or(0)
+}
+
+fn wildmatch(pattern: &[u8], text: &[u8], flags: u32) -> bool {
+    dowild(pattern, 0, text, 0, flags) == Wm::Match
+}
+
+fn dowild(pat: &[u8], mut pi: usize, text: &[u8], mut ti: usize, flags: u32) -> Wm {
+    let origin = pi;
+    let pathname = flags & WM_PATHNAME != 0;
+    let casefold = flags & WM_CASEFOLD != 0;
+    loop {
+        let mut p_ch = at(pat, pi);
+        if p_ch == 0 {
+            return if at(text, ti) == 0 {
+                Wm::Match
+            } else {
+                Wm::NoMatch
+            };
+        }
+        let mut t_ch = at(text, ti);
+        if t_ch == 0 && p_ch != b'*' {
+            return Wm::AbortAll;
+        }
+        if casefold {
+            t_ch = fold(t_ch);
+            p_ch = fold(p_ch);
+        }
+        match p_ch {
+            b'\\' => {
+                pi += 1;
+                if t_ch != at(pat, pi) {
+                    return Wm::NoMatch;
+                }
+                ti += 1;
+                pi += 1;
+            }
+            b'?' => {
+                if pathname && t_ch == b'/' {
+                    return Wm::NoMatch;
+                }
+                ti += 1;
+                pi += 1;
+            }
+            b'*' => match star(pat, pi, origin, text, ti, t_ch, flags, pathname, casefold) {
+                Star::Done(result) => return result,
+                Star::Next {
+                    pi: next_pi,
+                    ti: next_ti,
+                } => {
+                    pi = next_pi;
+                    ti = next_ti;
+                }
+            },
+            b'[' => match character_class(pat, pi, t_ch, pathname, casefold) {
+                Class::NoMatch => return Wm::NoMatch,
+                Class::Abort => return Wm::AbortAll,
+                Class::Matched { pi: next_pi } => {
+                    pi = next_pi;
+                    ti += 1;
+                }
+            },
+            _ => {
+                if t_ch != p_ch {
+                    return Wm::NoMatch;
+                }
+                ti += 1;
+                pi += 1;
+            }
+        }
+    }
+}
+
+enum Star {
+    Done(Wm),
+    Next { pi: usize, ti: usize },
+}
+
+#[allow(clippy::too_many_arguments)]
+fn star(
+    pat: &[u8],
+    mut pi: usize,
+    origin: usize,
+    text: &[u8],
+    mut ti: usize,
+    mut t_ch: u8,
+    flags: u32,
+    pathname: bool,
+    casefold: bool,
+) -> Star {
+    pi += 1;
+    let mut match_slash = !pathname;
+    if at(pat, pi) == b'*' {
+        let prev_p = pi;
+        pi += 1;
+        while at(pat, pi) == b'*' {
+            pi += 1;
+        }
+        let bounded = prev_p - origin < 2 || (prev_p >= 2 && at(pat, prev_p - 2) == b'/');
+        let tail_ok = at(pat, pi) == 0
+            || at(pat, pi) == b'/'
+            || (at(pat, pi) == b'\\' && at(pat, pi + 1) == b'/');
+        if !pathname {
+            match_slash = true;
+        } else if bounded && tail_ok {
+            if at(pat, pi) == b'/' && dowild(pat, pi + 1, text, ti, flags) == Wm::Match {
+                return Star::Done(Wm::Match);
+            }
+            match_slash = true;
+        } else {
+            match_slash = false;
+        }
+    } else if pathname {
+        match_slash = false;
+    }
+    if at(pat, pi) == 0 {
+        if !match_slash && text.get(ti..).unwrap_or(&[]).contains(&b'/') {
+            return Star::Done(Wm::AbortToStarStar);
+        }
+        return Star::Done(Wm::Match);
+    }
+    if !match_slash && at(pat, pi) == b'/' {
+        let rest = text.get(ti..).unwrap_or(&[]);
+        let Some(offset) = rest.iter().position(|byte| *byte == b'/') else {
+            return Star::Done(Wm::AbortAll);
+        };
+        return Star::Next {
+            pi: pi + 1,
+            ti: ti + offset + 1,
+        };
+    }
+    loop {
+        if t_ch == 0 {
+            break;
+        }
+        if !is_glob(at(pat, pi)) {
+            let want = fold_if(at(pat, pi), casefold);
+            loop {
+                let raw = at(text, ti);
+                if raw == 0 || (!match_slash && raw == b'/') {
+                    t_ch = raw;
+                    break;
+                }
+                t_ch = fold_if(raw, casefold);
+                if t_ch == want {
+                    break;
+                }
+                ti += 1;
+            }
+            if t_ch != want {
+                return Star::Done(if match_slash {
+                    Wm::AbortAll
+                } else {
+                    Wm::AbortToStarStar
+                });
+            }
+        }
+        let matched = dowild(pat, pi, text, ti, flags);
+        if matched != Wm::NoMatch {
+            if !match_slash || matched != Wm::AbortToStarStar {
+                return Star::Done(matched);
+            }
+        } else if !match_slash && t_ch == b'/' {
+            return Star::Done(Wm::AbortToStarStar);
+        }
+        ti += 1;
+        t_ch = at(text, ti);
+    }
+    Star::Done(Wm::AbortAll)
+}
+
+fn fold_if(byte: u8, casefold: bool) -> u8 {
+    if casefold {
+        fold(byte)
+    } else {
+        byte
+    }
+}
+
+enum Class {
+    Matched { pi: usize },
+    NoMatch,
+    Abort,
+}
+
+fn character_class(pat: &[u8], mut pi: usize, t_ch: u8, pathname: bool, casefold: bool) -> Class {
+    pi += 1;
+    let mut p_ch = at(pat, pi);
+    if p_ch == b'^' {
+        p_ch = b'!';
+    }
+    let negated = p_ch == b'!';
+    if negated {
+        pi += 1;
+        p_ch = at(pat, pi);
+    }
+    let mut prev_ch: u8 = 0;
+    let mut matched = false;
+    loop {
+        if p_ch == 0 {
+            return Class::Abort;
+        }
+        if p_ch == b'\\' {
+            pi += 1;
+            p_ch = at(pat, pi);
+            if p_ch == 0 {
+                return Class::Abort;
+            }
+            if t_ch == p_ch {
+                matched = true;
+            }
+        } else if p_ch == b'-' && prev_ch != 0 && at(pat, pi + 1) != 0 && at(pat, pi + 1) != b']' {
+            pi += 1;
+            p_ch = at(pat, pi);
+            if p_ch == b'\\' {
+                pi += 1;
+                p_ch = at(pat, pi);
+                if p_ch == 0 {
+                    return Class::Abort;
+                }
+            }
+            if t_ch <= p_ch && t_ch >= prev_ch {
+                matched = true;
+            } else if casefold && t_ch.is_ascii_lowercase() {
+                let upper = t_ch.to_ascii_uppercase();
+                if upper <= p_ch && upper >= prev_ch {
+                    matched = true;
+                }
+            }
+            p_ch = 0;
+        } else if p_ch == b'[' && at(pat, pi + 1) == b':' {
+            match posix_class(pat, pi, t_ch, casefold) {
+                Posix::Abort => return Class::Abort,
+                Posix::Literal { next_pi, next_ch } => {
+                    if t_ch == b'[' {
+                        matched = true;
+                    }
+                    prev_ch = b'[';
+                    pi = next_pi;
+                    p_ch = next_ch;
+                    if p_ch == b']' {
+                        break;
+                    }
+                    continue;
+                }
+                Posix::Checked {
+                    matched: class_hit,
+                    bracket_at,
+                } => {
+                    if class_hit {
+                        matched = true;
+                    }
+                    prev_ch = 0;
+                    pi = bracket_at + 1;
+                    p_ch = at(pat, pi);
+                    if p_ch == b']' {
+                        break;
+                    }
+                    continue;
+                }
+            }
+        } else if t_ch == p_ch {
+            matched = true;
+        }
+        prev_ch = p_ch;
+        pi += 1;
+        p_ch = at(pat, pi);
+        if p_ch == b']' {
+            break;
+        }
+    }
+    if matched == negated || (pathname && t_ch == b'/') {
+        Class::NoMatch
+    } else {
+        Class::Matched { pi: pi + 1 }
+    }
+}
+
+enum Posix {
+    Abort,
+    Literal { next_pi: usize, next_ch: u8 },
+    Checked { matched: bool, bracket_at: usize },
+}
+
+fn posix_class(pat: &[u8], pi: usize, t_ch: u8, casefold: bool) -> Posix {
+    let class_start = pi + 2;
+    let mut cursor = class_start;
+    while at(pat, cursor) != 0 && at(pat, cursor) != b']' {
+        cursor += 1;
+    }
+    if at(pat, cursor) == 0 {
+        return Posix::Abort;
+    }
+    let name_len = cursor as isize - class_start as isize - 1;
+    if name_len < 0 || at(pat, cursor - 1) != b':' {
+        let next_pi = pi + 1;
+        return Posix::Literal {
+            next_pi,
+            next_ch: at(pat, next_pi),
+        };
+    }
+    let name = &pat[class_start..class_start + name_len as usize];
+    let Some(class_hit) = posix_hit(name, t_ch, casefold) else {
+        return Posix::Abort;
+    };
+    Posix::Checked {
+        matched: class_hit,
+        bracket_at: cursor,
+    }
+}
+
+fn posix_hit(name: &[u8], byte: u8, casefold: bool) -> Option<bool> {
+    Some(match name {
+        b"alnum" => byte.is_ascii_alphanumeric(),
+        b"alpha" => byte.is_ascii_alphabetic(),
+        b"blank" => byte == b' ' || byte == b'\t',
+        b"cntrl" => byte < 0x20 || byte == 0x7F,
+        b"digit" => byte.is_ascii_digit(),
+        b"graph" => (0x21..=0x7E).contains(&byte),
+        b"lower" => byte.is_ascii_lowercase(),
+        b"print" => (0x20..=0x7E).contains(&byte),
+        b"punct" => (0x21..=0x7E).contains(&byte) && !byte.is_ascii_alphanumeric(),
+        b"space" => matches!(byte, b' ' | b'\t' | b'\n' | 0x0B | 0x0C | b'\r'),
+        b"upper" => byte.is_ascii_uppercase() || (casefold && byte.is_ascii_lowercase()),
+        b"xdigit" => byte.is_ascii_hexdigit(),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Row<'a> {
+        ignored: bool,
+        is_dir: bool,
+        path: &'a str,
+    }
+
+    struct Case {
+        name: &'static str,
+        files: &'static [(&'static str, &'static [u8])],
+        info: Option<&'static [u8]>,
+        excludes: Option<&'static [u8]>,
+        ignore_case: bool,
+        rows: Vec<Row<'static>>,
+    }
+
+    fn row(ignored: bool, is_dir: bool, path: &'static str) -> Row<'static> {
+        Row {
+            ignored,
+            is_dir,
+            path,
+        }
+    }
+
+    fn cases() -> Vec<Case> {
+        vec![
+            Case {
+                name: "basic",
+                files: &[(
+                    ".gitignore",
+                    b"*.log\nbuild/\n!keep.log\n/root.o\nsub/only.txt\n\\#hash.txt\n\\!bang.txt\n",
+                )],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "a.log"),
+                    row(true, false, "dir/a.log"),
+                    row(false, false, "keep.log"),
+                    row(true, true, "build"),
+                    row(true, false, "build/a"),
+                    row(true, false, "root.o"),
+                    row(false, false, "nested/root.o"),
+                    row(true, false, "sub/only.txt"),
+                    row(false, false, "sub/other.txt"),
+                    row(true, false, "#hash.txt"),
+                    row(true, false, "!bang.txt"),
+                    row(true, false, "note.log"),
+                    row(false, false, "keep.log.bak"),
+                ],
+            },
+            Case {
+                name: "logs-file",
+                files: &[(".gitignore", b"logs/\nbuild\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, false, "logs"),
+                    row(false, false, "blog"),
+                    row(true, false, "build"),
+                ],
+            },
+            Case {
+                name: "spaces",
+                files: &[(
+                    ".gitignore",
+                    b"trim   \nkeep\\ \n# comment\n\\#not-comment\n  lead\n",
+                )],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "trim"),
+                    row(false, false, "trim "),
+                    row(true, false, "keep "),
+                    row(false, false, "keep"),
+                    row(true, false, "#not-comment"),
+                    row(false, false, "comment"),
+                    row(true, false, "  lead"),
+                    row(false, false, "lead"),
+                ],
+            },
+            Case {
+                name: "globs",
+                files: &[(
+                    ".gitignore",
+                    b"foo*\nba?\nqu[a-c]x\nfile.[ch]\n[[:digit:]]num\nstar/a*b\ndir/*.c\n",
+                )],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "foo"),
+                    row(true, false, "foo2"),
+                    row(false, false, "fo"),
+                    row(true, false, "bar"),
+                    row(false, false, "ba"),
+                    row(false, false, "barr"),
+                    row(true, false, "quax"),
+                    row(true, false, "qubx"),
+                    row(true, false, "qucx"),
+                    row(false, false, "qudx"),
+                    row(false, false, "qux"),
+                    row(true, false, "file.c"),
+                    row(true, false, "file.h"),
+                    row(false, false, "file.ch"),
+                    row(false, false, "file.d"),
+                    row(true, false, "5num"),
+                    row(false, false, "anum"),
+                    row(true, false, "star/axb"),
+                    row(true, false, "star/ab"),
+                    row(false, false, "star/a/b"),
+                    row(true, false, "dir/a.c"),
+                    row(false, false, "dir/sub/a.c"),
+                    row(false, false, "other/a.c"),
+                ],
+            },
+            Case {
+                name: "dirslash",
+                files: &[(".gitignore", b"logs/\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, true, "logs"),
+                    row(true, false, "logs/a"),
+                    row(true, false, "logs/b/c"),
+                ],
+            },
+            Case {
+                name: "dstar",
+                files: &[(".gitignore", b"**/secret\ndocs/**\na/**/b\nc/**/**\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "secret"),
+                    row(true, false, "x/secret"),
+                    row(true, false, "x/y/secret"),
+                    row(false, true, "docs"),
+                    row(true, false, "docs/a/b"),
+                    row(true, true, "a/b"),
+                    row(true, false, "a/b/c"),
+                    row(true, false, "a/x/b"),
+                    row(true, false, "a/x/y/b"),
+                    row(false, false, "a/z/c"),
+                    row(false, false, "ab"),
+                    row(false, true, "c"),
+                    row(true, false, "c/d/e"),
+                ],
+            },
+            Case {
+                name: "nested-bang",
+                files: &[
+                    (".gitignore", b"*\n!/keep\n!/re\n"),
+                    ("keep/.gitignore", b"!wanted.txt\n"),
+                    ("re/.gitignore", b"*\n!*.keep\n"),
+                ],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, true, "keep"),
+                    row(false, false, "keep/wanted.txt"),
+                    row(true, false, "keep/other.txt"),
+                    row(false, true, "re"),
+                    row(false, false, "re/a.keep"),
+                    row(true, false, "re/a.txt"),
+                    row(true, true, "re/sub"),
+                    row(true, false, "re/sub/x.keep"),
+                    row(true, false, "re/sub/x.txt"),
+                    row(true, false, "plain.txt"),
+                ],
+            },
+            Case {
+                name: "parent",
+                files: &[(
+                    ".gitignore",
+                    b"secret/\n!secret/visible\npub/*\n!pub/visible\n",
+                )],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, true, "secret"),
+                    row(true, false, "secret/visible"),
+                    row(true, false, "secret/other"),
+                    row(false, true, "pub"),
+                    row(false, false, "pub/visible"),
+                    row(true, false, "pub/hidden"),
+                ],
+            },
+            Case {
+                name: "precedence",
+                files: &[(".gitignore", b"!from-info\nfrom-root\n")],
+                info: Some(b"from-info\n!shared\n"),
+                excludes: Some(b"from-global\nshared\n"),
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "from-global"),
+                    row(false, false, "shared"),
+                    row(false, false, "from-info"),
+                    row(true, false, "from-root"),
+                    row(false, false, "other"),
+                ],
+            },
+            Case {
+                name: "nested-override",
+                files: &[
+                    (".gitignore", b"*.secret\n"),
+                    ("nested/.gitignore", b"!ok.secret\n"),
+                ],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, false, "nested/ok.secret"),
+                    row(true, false, "nested/no.secret"),
+                    row(true, false, "ok.secret"),
+                    row(false, true, "nested/deep"),
+                    row(false, false, "nested/deep/ok.secret"),
+                ],
+            },
+            Case {
+                name: "anchor",
+                files: &[(".gitignore", b"/top\nmid/file\n*/star\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "top"),
+                    row(false, false, "a/top"),
+                    row(true, false, "mid/file"),
+                    row(false, false, "a/mid/file"),
+                    row(true, false, "x/star"),
+                    row(false, false, "star"),
+                    row(false, false, "a/b/star"),
+                ],
+            },
+            Case {
+                name: "bom",
+                files: &[(".gitignore", b"\xef\xbb\xbfbom.txt\ncrlf.txt\r\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "bom.txt"),
+                    row(true, false, "crlf.txt"),
+                    row(false, false, "bom"),
+                ],
+            },
+            Case {
+                name: "icase",
+                files: &[(".gitignore", b"Foo\n[A]bar\n")],
+                info: None,
+                excludes: None,
+                ignore_case: true,
+                rows: vec![
+                    row(true, false, "foo"),
+                    row(true, false, "Foo"),
+                    row(true, false, "FOO"),
+                    row(false, false, "abar"),
+                    row(false, false, "Abar"),
+                    row(false, false, "bbar"),
+                ],
+            },
+            Case {
+                name: "csense",
+                files: &[(".gitignore", b"Foo\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![row(false, false, "foo"), row(true, false, "Foo")],
+            },
+            Case {
+                name: "nocross",
+                files: &[(".gitignore", b"a*b\na?b\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "axb"),
+                    row(true, false, "ab"),
+                    row(false, false, "a/b"),
+                    row(false, false, "a/xb"),
+                    row(true, false, "axxb"),
+                ],
+            },
+            Case {
+                name: "classic",
+                files: &[(".gitignore", b"*\n!*/\n!*.wanted\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, true, "foo"),
+                    row(false, true, "foo/bar"),
+                    row(false, false, "foo/a.wanted"),
+                    row(true, false, "foo/a.txt"),
+                    row(false, false, "foo/bar/a.wanted"),
+                    row(false, false, "a.wanted"),
+                    row(true, false, "a.txt"),
+                ],
+            },
+            Case {
+                name: "morestar",
+                files: &[(".gitignore", b"/**/foo\nbar/**\nxyz/**/end\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "foo"),
+                    row(true, false, "a/foo"),
+                    row(true, false, "a/b/foo"),
+                    row(false, false, "notfoo"),
+                    row(false, true, "bar"),
+                    row(true, false, "bar/x"),
+                    row(true, false, "bar/y/z"),
+                    row(false, true, "xyz"),
+                    row(true, false, "xyz/end"),
+                    row(true, false, "xyz/a/end"),
+                ],
+            },
+            Case {
+                name: "classneg",
+                files: &[(".gitignore", b"file[!ab].txt\npre\\*.txt\nq[\\]a].txt\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "filec.txt"),
+                    row(false, false, "filea.txt"),
+                    row(false, false, "fileb.txt"),
+                    row(true, false, "pre*.txt"),
+                    row(false, false, "preX.txt"),
+                    row(true, false, "q].txt"),
+                    row(true, false, "qa.txt"),
+                    row(false, false, "qb.txt"),
+                ],
+            },
+            Case {
+                name: "nested-deeper",
+                files: &[
+                    (".gitignore", b"vendor/*\n!vendor/keep/\n"),
+                    ("vendor/keep/.gitignore", b"*\n!*.rs\n"),
+                ],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, true, "vendor"),
+                    row(true, false, "vendor/drop"),
+                    row(false, true, "vendor/keep"),
+                    row(false, false, "vendor/keep/a.rs"),
+                    row(true, false, "vendor/keep/a.txt"),
+                ],
+            },
+            Case {
+                name: "info-only",
+                files: &[],
+                info: Some(b"*.tmp\n"),
+                excludes: None,
+                ignore_case: false,
+                rows: vec![row(true, false, "a.tmp"), row(false, false, "a.txt")],
+            },
+            Case {
+                name: "global-only",
+                files: &[],
+                info: None,
+                excludes: Some(b"*.tmp\n!keep.tmp\n"),
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "a.tmp"),
+                    row(false, false, "keep.tmp"),
+                    row(false, false, "a.txt"),
+                ],
+            },
+            Case {
+                name: "escaped-mid",
+                files: &[(".gitignore", b"a\\!b\n\\#c\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "a!b"),
+                    row(false, false, "ab"),
+                    row(true, false, "#c"),
+                ],
+            },
+            Case {
+                name: "negated-class",
+                files: &[(".gitignore", b"![[:digit:]]x\n[:digit:]\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(false, false, "5x"),
+                    row(false, false, "ax"),
+                    row(false, false, "55x"),
+                    row(true, false, "d"),
+                    row(false, false, "5"),
+                ],
+            },
+            Case {
+                name: "nested-anchor",
+                files: &[("sub/.gitignore", b"inner/x\n")],
+                info: None,
+                excludes: None,
+                ignore_case: false,
+                rows: vec![
+                    row(true, false, "sub/inner/x"),
+                    row(false, false, "inner/x"),
+                    row(false, false, "sub/inner/y"),
+                    row(false, false, "sub/z/inner/x"),
+                ],
+            },
+        ]
+    }
+
+    fn write_repo(dir: &Path, case: &Case) -> PathBuf {
+        let repo = {
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.external_template(false);
+            opts.initial_head("main");
+            git2::Repository::init_opts(dir, &opts).expect("init")
+        };
+        let excludes = dir.join("excludes-file");
+        std::fs::write(&excludes, case.excludes.unwrap_or(b"")).expect("excludes");
+        let mut config = repo.config().expect("config");
+        config
+            .set_str(
+                "core.excludesFile",
+                excludes.to_str().expect("excludes path"),
+            )
+            .expect("set excludes");
+        config
+            .set_bool("core.ignorecase", case.ignore_case)
+            .expect("set ignorecase");
+        drop(config);
+        drop(repo);
+        if let Some(info) = case.info {
+            let info_dir = dir.join(".git").join("info");
+            std::fs::create_dir_all(&info_dir).expect("info dir");
+            std::fs::write(info_dir.join("exclude"), info).expect("info exclude");
+        }
+        for (rel, bytes) in case.files {
+            let path = dir.join(rel);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(path, bytes).expect("write rules");
+        }
+        excludes
+    }
+
+    fn rules_for(dir: &Path) -> IgnoreRules {
+        let repo = git2::Repository::open(dir).expect("reopen");
+        IgnoreRules::from_repo(&repo)
+    }
+
+    #[test]
+    fn expected_table_matches_gitignore_rules() {
+        let cases = cases();
+        let total: usize = cases.iter().map(|case| case.rows.len()).sum();
+        assert!(
+            total >= 90,
+            "the expected table has {total} paths, want at least 90"
+        );
+        for case in &cases {
+            let tmp = tempfile::TempDir::new().expect("tmp");
+            write_repo(tmp.path(), case);
+            let rules = rules_for(tmp.path());
+            for row in &case.rows {
+                let got = rules.is_ignored(row.path, row.is_dir);
+                assert_eq!(
+                    got, row.ignored,
+                    "{} path {} dir {} expected ignored {}",
+                    case.name, row.path, row.is_dir, row.ignored
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn colon_inside_a_class_is_literal() {
+        assert!(wildmatch(b"[:]", b":", 0));
+        assert!(wildmatch(b"[:digit:]", b":", 0));
+        assert!(wildmatch(b"[:digit:]", b"d", 0));
+        assert!(!wildmatch(b"[:digit:]", b"5", 0));
+        assert!(wildmatch(b"[[:digit:]]", b"5", 0));
+        assert!(!wildmatch(b"[[:digit:]]", b"d", 0));
+    }
+
+    #[test]
+    fn xdg_ignore_uses_config_home_then_home() {
+        let xdg = xdg_git_ignore(Some(std::ffi::OsStr::new("/tmp/xdg")), None);
+        assert_eq!(xdg, Some(PathBuf::from("/tmp/xdg/git/ignore")));
+        let home = xdg_git_ignore(
+            Some(std::ffi::OsStr::new("")),
+            Some(std::ffi::OsStr::new("/home/me")),
+        );
+        assert_eq!(home, Some(PathBuf::from("/home/me/.config/git/ignore")));
+        assert_eq!(xdg_git_ignore(None, None), None);
+    }
+
+    fn git_on_path() -> bool {
+        std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_ok_and(|out| out.status.success())
+    }
+
+    fn materialize(dir: &Path, rows: &[Row<'_>]) {
+        let dirs: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.is_dir)
+            .map(|row| row.path)
+            .collect();
+        for rel in dirs {
+            let path = dir.join(rel);
+            if path.is_file() {
+                panic!("file blocks dir {rel}");
+            }
+            std::fs::create_dir_all(path).expect("mkdir");
+        }
+        for row in rows {
+            if row.is_dir {
+                continue;
+            }
+            let path = dir.join(row.path);
+            if let Some(parent) = path.parent() {
+                if parent.is_file() {
+                    panic!("file blocks parent of {}", row.path);
+                }
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            if path.is_dir() {
+                panic!("dir blocks file {}", row.path);
+            }
+            if !path.exists() {
+                std::fs::write(&path, b"x\n").expect("file");
+            }
+        }
+    }
+
+    fn git_ignored(dir: &Path, rows: &[Row<'_>]) -> Vec<bool> {
+        let mut stdin = String::new();
+        for row in rows {
+            stdin.push_str(row.path);
+            stdin.push('\n');
+        }
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["check-ignore", "--no-index", "-v", "-n", "--stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                if let Some(mut pipe) = child.stdin.take() {
+                    pipe.write_all(stdin.as_bytes())?;
+                }
+                child.wait_with_output()
+            })
+            .expect("git check-ignore");
+        let text = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines.len(),
+            rows.len(),
+            "git check-ignore lines {}\nstderr {}",
+            text,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        lines
+            .into_iter()
+            .map(|line| match pattern_after_lineno(line) {
+                None => false,
+                Some(pattern) => !pattern.starts_with('!'),
+            })
+            .collect()
+    }
+
+    /// `source:lineno:pattern`, then a tab. The pattern may contain colons.
+    fn pattern_after_lineno(line: &str) -> Option<&str> {
+        if line.starts_with("::") {
+            return None;
+        }
+        let meta = line.split('\t').next().unwrap_or(line);
+        let bytes = meta.as_bytes();
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == b':' {
+                let start = index + 1;
+                let mut cursor = start;
+                while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
+                    cursor += 1;
+                }
+                if cursor > start && cursor < bytes.len() && bytes[cursor] == b':' {
+                    return Some(&meta[cursor + 1..]);
+                }
+            }
+            index += 1;
+        }
+        None
+    }
+
+    #[test]
+    fn git_check_ignore_agrees_when_git_is_present() {
+        if !git_on_path() {
+            return;
+        }
+        for case in &cases() {
+            let tmp = tempfile::TempDir::new().expect("tmp");
+            write_repo(tmp.path(), case);
+            materialize(tmp.path(), &case.rows);
+            let rules = rules_for(tmp.path());
+            let git = git_ignored(tmp.path(), &case.rows);
+            for (row, git_ignored) in case.rows.iter().zip(git) {
+                let ours = rules.is_ignored(row.path, row.is_dir);
+                assert_eq!(
+                    ours, git_ignored,
+                    "git mismatch {} {} dir {}",
+                    case.name, row.path, row.is_dir
+                );
+                assert_eq!(ours, row.ignored, "table drift {}", case.name);
+            }
+        }
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
+            self.0
+        }
+
+        fn below(&mut self, count: usize) -> usize {
+            (self.next() >> 33) as usize % count
+        }
+    }
+
+    #[test]
+    fn fixed_seed_fuzz_matches_git_check_ignore() {
+        if !git_on_path() {
+            return;
+        }
+        let mut rng = Rng(0x5035_0A10_2026);
+        let words = ["a", "b", "c", "d", "file", "x", "secret", "keep"];
+        let pieces = [
+            "*.log",
+            "foo",
+            "*",
+            "a*",
+            "a?",
+            "[abc]",
+            "**/secret",
+            "docs/**",
+            "a/**/b",
+            "/root",
+            "mid/file",
+            "dir/",
+            "!keep",
+            "!*/",
+            "\\#hash",
+            "name\\ ",
+            "foo*",
+            "bar/**",
+            "[:digit:]",
+        ];
+        for index in 0..50 {
+            let tmp = tempfile::TempDir::new().expect("tmp");
+            let mut lines = String::new();
+            let line_count = 1 + rng.below(5);
+            for _ in 0..line_count {
+                if rng.below(7) == 0 {
+                    lines.push_str("# comment\n");
+                    continue;
+                }
+                if rng.below(5) == 0 {
+                    lines.push('!');
+                }
+                lines.push_str(pieces[rng.below(pieces.len())]);
+                if rng.below(6) == 0 {
+                    lines.push_str("   ");
+                }
+                lines.push('\n');
+            }
+            let nested = rng.below(2) == 0;
+            let mut files: Vec<(String, Vec<u8>)> =
+                vec![(".gitignore".to_string(), lines.into_bytes())];
+            if nested {
+                let mut nested_rules = String::new();
+                nested_rules.push_str(pieces[rng.below(pieces.len())]);
+                nested_rules.push('\n');
+                if rng.below(2) == 0 {
+                    nested_rules.push('!');
+                    nested_rules.push_str(pieces[rng.below(pieces.len())]);
+                    nested_rules.push('\n');
+                }
+                files.push(("nest/.gitignore".to_string(), nested_rules.into_bytes()));
+            }
+            let mut leaves = Vec::new();
+            let leaf_count = 4 + rng.below(5);
+            for _ in 0..leaf_count {
+                let depth = 1 + rng.below(3);
+                let mut parts = Vec::new();
+                for _ in 0..depth {
+                    parts.push(words[rng.below(words.len())]);
+                }
+                if nested && rng.below(2) == 0 {
+                    parts.insert(0, "nest");
+                }
+                leaves.push(parts.join("/"));
+            }
+            leaves.sort();
+            leaves.dedup();
+            let snapshot = leaves.clone();
+            leaves.retain(|leaf| {
+                !snapshot.iter().any(|other| {
+                    other.len() > leaf.len()
+                        && other.starts_with(leaf.as_str())
+                        && other.as_bytes().get(leaf.len()) == Some(&b'/')
+                })
+            });
+            let mut rows = Vec::new();
+            for leaf in &leaves {
+                let mut acc = String::new();
+                let parts: Vec<&str> = leaf.split('/').collect();
+                for (part_index, part) in parts.iter().enumerate() {
+                    if !acc.is_empty() {
+                        acc.push('/');
+                    }
+                    acc.push_str(part);
+                    let is_dir = part_index + 1 != parts.len();
+                    if rows.iter().any(|(path, _)| path == &acc) {
+                        continue;
+                    }
+                    rows.push((acc.clone(), is_dir));
+                }
+            }
+            let case_files: Vec<(&str, &[u8])> = files
+                .iter()
+                .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+                .collect();
+            let owned_rows: Vec<Row> = rows
+                .iter()
+                .map(|(path, is_dir)| Row {
+                    ignored: false,
+                    is_dir: *is_dir,
+                    path: path.as_str(),
+                })
+                .collect();
+            // write_repo wants 'static. Write this fuzz repo directly.
+            {
+                let mut opts = git2::RepositoryInitOptions::new();
+                opts.external_template(false);
+                opts.initial_head("main");
+                let repo = git2::Repository::init_opts(tmp.path(), &opts).expect("init");
+                let excludes = tmp.path().join("excludes-file");
+                std::fs::write(&excludes, b"").expect("excludes");
+                let mut config = repo.config().expect("config");
+                config
+                    .set_str("core.excludesFile", excludes.to_str().expect("path"))
+                    .expect("excludes");
+                config.set_bool("core.ignorecase", false).expect("case");
+                drop(config);
+                drop(repo);
+                for (name, bytes) in &case_files {
+                    let path = tmp.path().join(name);
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent).expect("parent");
+                    }
+                    std::fs::write(path, bytes).expect("rules");
+                }
+            }
+            materialize(tmp.path(), &owned_rows);
+            let rules = rules_for(tmp.path());
+            let git = git_ignored(tmp.path(), &owned_rows);
+            for (row, git_ignored) in owned_rows.iter().zip(git) {
+                let ours = rules.is_ignored(row.path, row.is_dir);
+                assert_eq!(
+                    ours,
+                    git_ignored,
+                    "fuzz {index} path {} dir {} rules {:?}",
+                    row.path,
+                    row.is_dir,
+                    files
+                        .iter()
+                        .map(|(name, bytes)| {
+                            (name.clone(), String::from_utf8_lossy(bytes).into_owned())
+                        })
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+}
