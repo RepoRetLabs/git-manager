@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.390.0"
+version: "1.391.0"
 status: current
 audience:
   - ai-agents
@@ -95,6 +95,7 @@ None.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P29b.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
 - 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
 - 2026-10-09 **P30.** Ignored card shots write review PNGs and a manifest. The Center key test clears notices before the key. Status `done`. Commit `c775599`.
 - 2026-10-09 **P29.** Post certify reads the release binary and fails when a test-only name is present. Status `done`. Commit `a0f7290`.
@@ -109,7 +110,6 @@ None.
 - 2026-10-09 **P25b.** A repository on this computer that is not already open has Open and a menu with View README and Archive & Close. The repository menu adds Show in Files. Status `done`. Commit `dba4ccb`.
 - 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
 - 2026-10-09 **PTb.** Tests compile the schema in the build and do not write dconf. A schema missing a key is ignored. Status `done`. Commit `25190b2`.
-- 2026-10-09 **PT.** Window tests share one permit and close their windows. A plain test reads data/ for GSettings. Status `done`. Commit `2cab4cc`.
 
 ## Deferred
 
