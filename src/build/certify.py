@@ -9,6 +9,10 @@ Usage:
   python3 src/build/certify.py --pre
   python3 src/build/certify.py --post
   python3 src/build/certify.py --post --binary build/git-mgr
+
+``--post`` reads that binary as bytes and records ``strip-check``. The check
+fails when any name in ``STRIP_MARKERS`` is present. The same list is the
+inventory block in ``src/build/README.md``.
 """
 from __future__ import annotations
 
@@ -83,9 +87,20 @@ CLIPPY = [
 ]
 DISCLAIMER = (
     "Developer self-attestation of automated Domain A (security/SAST) and "
-    "Domain B (code validation) checks, plus post-compile ELF hardening when "
-    "Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product "
-    "launcher."
+    "Domain B (code validation) checks, plus post-compile ELF hardening and a "
+    "release byte scan for test-only names when Phase is post. Not a "
+    "third-party audit, SOC 2, or ISO seal. Not a product launcher."
+)
+# Test-only names that must stay out of the release binary. Order matches
+# the inventory fence in src/build/README.md. certify_tests.py compares them.
+STRIP_MARKERS = (
+    "test_support",
+    "schema_tool",
+    "picker_size",
+    "pane_tests",
+    "GM_TEST_SCHEMA_DIR",
+    "GM_VISUAL",
+    "run_enter_hits",
 )
 CHECK_FIELDS = (
     "Name",
@@ -438,7 +453,8 @@ def build_doc(
     if phase == "post" or any(c.get("Domain") == "Hardening" for c in checks):
         pass_criteria["Hardening"] = (
             "GNU_RELRO in program headers; BIND_NOW or FLAGS BIND_NOW in "
-            "dynamic section; ELF Type DYN (PIE)"
+            "dynamic section; ELF Type DYN (PIE); strip-check finds no "
+            "test-only marker bytes"
         )
         domains["Hardening"] = {"OverallPass": hard, "CriticalFailed": not hard}
     return {
@@ -711,6 +727,53 @@ def has_elf_type_dyn(text: str) -> bool:
     return False
 
 
+def markers_present(data: bytes) -> list[str]:
+    """Marker names that occur as raw bytes in ``data``, in inventory order."""
+    return [name for name in STRIP_MARKERS if name.encode("ascii") in data]
+
+
+def strip_check(root: Path, binary: Path, log_path: Path) -> dict:
+    """Fail when the release binary contains a test-only marker.
+
+    Reads the file as bytes. Does not call ``strings``, ``readelf``, or ``nm``.
+    """
+    start = time.monotonic()
+    print("certify: strip-check...", flush=True)
+    display = display_path(root, binary)
+    if not binary.is_file():
+        detail = f"missing binary: {display}"
+        write_log(log_path, f"{detail}\n")
+        duration_ms = int((time.monotonic() - start) * 1000)
+        return make_check(
+            "strip-check",
+            "Hardening",
+            False,
+            detail,
+            duration_ms,
+            language="Python",
+        )
+    data = binary.read_bytes()
+    found = markers_present(data)
+    if found:
+        detail = "found " + ", ".join(found)
+    else:
+        detail = f"no test markers in {display}"
+    listed = ", ".join(STRIP_MARKERS)
+    write_log(
+        log_path,
+        f"binary: {display}\nbytes: {len(data)}\nmarkers: {listed}\n{detail}\n",
+    )
+    duration_ms = int((time.monotonic() - start) * 1000)
+    return make_check(
+        "strip-check",
+        "Hardening",
+        not found,
+        detail,
+        duration_ms,
+        language="Python",
+    )
+
+
 def has_bind_now(text: str) -> bool:
     if "BIND_NOW" in text:
         return True
@@ -804,6 +867,8 @@ def phase_post(root: Path, binary_arg: str) -> int:
             )
         )
 
+    checks.append(strip_check(root, binary, logs / "strip-check.log"))
+
     doc = build_doc(root, "post", checks, env, readelf_bin)
     return finish(root, doc, checks, pre_snapshot=False)
 
@@ -822,7 +887,7 @@ def main() -> int:
     phase.add_argument(
         "--post",
         action="store_true",
-        help="Post-compile ELF hardening on --binary; write canonical last_certification.*",
+        help="Post-compile ELF hardening and strip-check on --binary; write canonical last_certification.*",
     )
     parser.add_argument(
         "--binary",

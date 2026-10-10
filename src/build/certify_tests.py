@@ -102,6 +102,50 @@ class CertifyOfflineTests(unittest.TestCase):
         self.assertNotIn('["cargo", "audit"]', source)
         self.assertNotIn("advisory-db.git", source)
 
+    def test_strip_markers_match_readme_inventory(self) -> None:
+        readme = Path(__file__).resolve().with_name("README.md")
+        text = readme.read_text(encoding="utf-8")
+        start = text.find("## Release strip markers")
+        self.assertGreaterEqual(start, 0, "README inventory heading")
+        fence = text.find("```text\n", start)
+        self.assertGreaterEqual(fence, 0, "README inventory fence")
+        body_start = fence + len("```text\n")
+        body_end = text.find("\n```", body_start)
+        self.assertGreater(body_end, body_start)
+        names = tuple(
+            line.strip()
+            for line in text[body_start:body_end].splitlines()
+            if line.strip()
+        )
+        self.assertEqual(names, CERTIFY.STRIP_MARKERS)
+        self.assertGreaterEqual(len(names), 1)
+
+    def test_strip_check_reads_marker_bytes(self) -> None:
+        import tempfile
+
+        self.assertEqual(CERTIFY.markers_present(b"clean-release"), [])
+        self.assertEqual(
+            CERTIFY.markers_present(b"\x00pane_tests\x00test_support"),
+            ["test_support", "pane_tests"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = CERTIFY.repo_root()
+            directory = Path(tmp)
+            clean = directory / "git-mgr"
+            clean.write_bytes(b"\x7fELF clean")
+            log = directory / "strip-check.log"
+            passed = CERTIFY.strip_check(root, clean, log)
+            self.assertTrue(passed["Passed"], passed["Detail"])
+            self.assertEqual(passed["Name"], "strip-check")
+            dirty = directory / "dirty"
+            dirty.write_bytes(b"xx GM_VISUAL yy")
+            failed = CERTIFY.strip_check(root, dirty, log)
+            self.assertFalse(failed["Passed"])
+            self.assertIn("GM_VISUAL", failed["Detail"])
+            missing = CERTIFY.strip_check(root, directory / "absent", log)
+            self.assertFalse(missing["Passed"])
+            self.assertIn("missing binary", missing["Detail"])
+
 
 if __name__ == "__main__":
     unittest.main()
