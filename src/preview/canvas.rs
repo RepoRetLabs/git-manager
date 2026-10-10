@@ -20,6 +20,8 @@ mod imp {
         pub zoom: Cell<f64>,
         pub pan_x: Cell<f64>,
         pub pan_y: Cell<f64>,
+        /// Logical page size. `(0, 0)` uses the texture's own pixel size.
+        pub content_px: Cell<(f64, f64)>,
         pub resized: RefCell<Option<Rc<dyn Fn(i32, i32)>>>,
     }
 
@@ -53,8 +55,15 @@ mod imp {
             let Some(texture) = self.texture.borrow().clone() else {
                 return;
             };
-            let tw = f64::from(texture.intrinsic_width());
-            let th = f64::from(texture.intrinsic_height());
+            let (cw, ch) = self.content_px.get();
+            let (tw, th) = if cw > 0.0 && ch > 0.0 {
+                (cw, ch)
+            } else {
+                (
+                    f64::from(texture.intrinsic_width()),
+                    f64::from(texture.intrinsic_height()),
+                )
+            };
             if tw <= 0.0 || th <= 0.0 {
                 return;
             }
@@ -104,6 +113,22 @@ impl MediaCanvas {
 
     pub fn set_texture(&self, texture: Option<gdk::Texture>) {
         self.imp().texture.replace(texture);
+        self.queue_draw();
+    }
+
+    /// Keep the drawn page at this logical size when the texture pixels change.
+    pub fn set_content_px(&self, width: f64, height: f64) {
+        let width = if width.is_finite() && width > 0.0 {
+            width
+        } else {
+            0.0
+        };
+        let height = if height.is_finite() && height > 0.0 {
+            height
+        } else {
+            0.0
+        };
+        self.imp().content_px.set((width, height));
         self.queue_draw();
     }
 

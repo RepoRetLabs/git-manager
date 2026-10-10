@@ -89,9 +89,9 @@ fn t5_pinch_and_stack_scroll() {
     assert_eq!(stack_fit_scale(50.0, 100.0), 2.0);
     assert_eq!(stack_fill_scale(50.0, 100.0), 2.0);
     assert!((pdf_actual_px(72.0, 1.0) - 96.0).abs() < 1e-9);
-    assert!((pdf_actual_px(72.0, 2.0) - 192.0).abs() < 1e-9);
+    assert!((pdf_actual_px(72.0, 2.0) - 96.0).abs() < 1e-9);
     assert!((pdf_zoom_for_percent(96.0, 72.0, 1.0, 100.0) - 1.0).abs() < 1e-9);
-    assert!((pdf_zoom_for_percent(96.0, 72.0, 2.0, 100.0) - 2.0).abs() < 1e-9);
+    assert!((pdf_zoom_for_percent(96.0, 72.0, 2.0, 100.0) - 1.0).abs() < 1e-9);
     let wide = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 1.0);
     assert!(
         (wide - PDF_AUTOMATIC_CAP).abs() < 1e-9,
@@ -105,7 +105,10 @@ fn t5_pinch_and_stack_scroll() {
     let landscape = pdf_automatic_zoom(480.0, 120.0, 360.0, 90.0, 200.0, 200.0, 1.0);
     assert!((landscape - contain_scale(480.0, 120.0, 200.0, 200.0)).abs() < 1e-9);
     let hidpi = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 2.0);
-    assert!((hidpi - 2.0 * PDF_AUTOMATIC_CAP).abs() < 1e-9);
+    assert!(
+        (hidpi - PDF_AUTOMATIC_CAP).abs() < 1e-9,
+        "HiDPI Automatic stays at the logical cap, got {hidpi}"
+    );
     assert_eq!(lazy_range(0, 10, 2), (0, 3));
     assert_eq!(lazy_range(5, 10, 2), (3, 8));
     assert_eq!(lazy_range(9, 10, 2), (7, 10));
@@ -128,6 +131,33 @@ fn t5_pinch_and_stack_scroll() {
     assert_eq!(clamp_scroll(-10.0, 500.0, 100.0), 0.0);
     assert_eq!(clamp_scroll(50.0, 200.0, 100.0), 50.0);
     assert_eq!(clamp_scroll(999.0, 200.0, 100.0), 100.0);
+}
+
+#[test]
+fn pdf_render_steps_and_visible_pages_come_first() {
+    let (step, mult) = pdf_render_level(1.0, 1.0);
+    assert_eq!(step, 0);
+    assert!((mult - 1.0).abs() < 1e-9);
+    let (step, mult) = pdf_render_level(2.0, 1.0);
+    assert!(mult + 1e-9 >= 2.0, "200% renders at least 2x, got {mult}");
+    assert!((pdf_px_per_pt(2.0, 1.0) - mult * 96.0 / 72.0).abs() < 1e-9);
+    assert_eq!(pdf_render_step(2.0, 1.0), step);
+    let (down, low) = pdf_render_level(0.5, 1.0);
+    assert!(
+        low + 1e-9 >= 0.5,
+        "50% stays at least 0.5, got {low} (step {down})"
+    );
+    let px = pdf_px_per_pt(8.0, 1.0);
+    let (w, h) = crate::preview::pdf::pdf_raster_pixels(5000.0, 8000.0, px).expect("capped pixels");
+    assert!(w <= 8192 && h <= 8192, "800% edges {w}x{h}");
+    assert!(w == 8192 || h == 8192, "800% uses the cap, got {w}x{h}");
+    let heights = [100.0, 100.0, 100.0, 100.0];
+    assert_eq!(pdf_sharp_pages(220.0, 100.0, &heights, 10.0), vec![2, 1, 3]);
+    assert_eq!(
+        pdf_sharp_pages(0.0, 250.0, &heights, 10.0),
+        vec![0, 1, 2, 3]
+    );
+    assert_eq!(pdf_sharp_pages(0.0, 50.0, &heights, 10.0), vec![0, 1]);
 }
 
 #[test]

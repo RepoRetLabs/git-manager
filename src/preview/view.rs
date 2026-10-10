@@ -113,7 +113,8 @@ pub fn fit_displayed_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> 
 ///
 /// Raster images use factor 1 (one texture pixel is one image pixel).
 /// SVG uses source pixels per texture pixel. A PDF passes the zoom that
-/// shows actual size (page points × 96/72 × the display scale).
+/// shows actual size (page points × 96/72). The monitor scale is not part
+/// of that size.
 #[must_use]
 pub fn zoom_percent(displayed: f64, raster_factor: f64) -> u32 {
     let factor = if raster_factor.is_finite() && raster_factor > 0.0 {
@@ -453,19 +454,16 @@ pub fn stack_fit_scale(tex_w: f64, view_w: f64) -> f64 {
 
 /// Logical pixels for one PDF edge at 100% (actual size).
 ///
-/// `points × 96/72 × display_scale`. One point is 1/72 inch. 96 CSS pixels
-/// are one inch, and the display scale matches the monitor factor.
+/// `points × 96/72`. One point is 1/72 inch and 96 CSS pixels are one inch.
+/// GTK sizes are already logical pixels, so `display_scale` is ignored.
+/// Render resolution uses the monitor scale on its own.
 #[must_use]
 pub fn pdf_actual_px(points: f64, display_scale: f64) -> f64 {
+    let _ = display_scale;
     if !points.is_finite() || points <= 0.0 {
         return 0.0;
     }
-    let scale = if display_scale.is_finite() && display_scale > 0.0 {
-        display_scale
-    } else {
-        1.0
-    };
-    points * (96.0 / 72.0) * scale
+    points * (96.0 / 72.0)
 }
 
 /// Zoom on a raster so the page is `percent` of actual size.
@@ -517,6 +515,105 @@ pub fn pdf_automatic_zoom(
     } else {
         1.0
     }
+}
+
+/// Render scale as `(step, 1.25^step)`.
+///
+/// `step` is the smallest integer whose power of 1.25 is at least
+/// `zoom × widget_scale`. Zoom 1 on a 1x monitor is step 0.
+#[must_use]
+pub fn pdf_render_level(zoom: f64, widget_scale: f64) -> (i32, f64) {
+    let scale = if widget_scale.is_finite() && widget_scale > 0.0 {
+        widget_scale
+    } else {
+        1.0
+    };
+    let zoom = if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        1.0
+    };
+    let target = (zoom * scale).clamp(1.25_f64.powi(-16), 1.25_f64.powi(24));
+    let mut step_i: i32 = 0;
+    let mut step = 1.0_f64;
+    if target >= 1.0 {
+        while step < target - 1e-9 && step_i < 24 {
+            step *= 1.25;
+            step_i += 1;
+        }
+    } else {
+        while step / 1.25 >= target - 1e-9 && step_i > -16 {
+            step /= 1.25;
+            step_i -= 1;
+        }
+    }
+    (step_i, step)
+}
+
+/// `1.25^step` from [`pdf_render_level`].
+#[must_use]
+pub fn pdf_render_multiplier(zoom: f64, widget_scale: f64) -> f64 {
+    pdf_render_level(zoom, widget_scale).1
+}
+
+/// Cache key for a zoom and a monitor scale. See [`pdf_render_level`].
+#[must_use]
+pub fn pdf_render_step(zoom: f64, widget_scale: f64) -> i32 {
+    pdf_render_level(zoom, widget_scale).0
+}
+
+/// Device pixels per PDF point for a zoom and a monitor scale.
+#[must_use]
+pub fn pdf_px_per_pt(zoom: f64, widget_scale: f64) -> f64 {
+    pdf_render_multiplier(zoom, widget_scale) * (96.0 / 72.0)
+}
+
+/// Pages to redraw after zoom settles: visible ones, then the page before
+/// and the page after that span.
+#[must_use]
+pub fn pdf_sharp_pages(scroll: f64, view_h: f64, heights: &[f64], gap: f64) -> Vec<u32> {
+    if heights.is_empty() {
+        return Vec::new();
+    }
+    let scroll = if scroll.is_finite() {
+        scroll.max(0.0)
+    } else {
+        0.0
+    };
+    let view_h = if view_h.is_finite() && view_h > 0.0 {
+        view_h
+    } else {
+        0.0
+    };
+    let gap = gap.max(0.0);
+    let mut visible = Vec::new();
+    let mut y = 0.0;
+    for (i, h) in heights.iter().enumerate() {
+        let h = h.max(0.0);
+        let top = y;
+        let bottom = y + h;
+        if bottom > scroll && top < scroll + view_h {
+            visible.push(i as u32);
+        }
+        y = bottom + gap;
+    }
+    if visible.is_empty() {
+        visible.push(page_at_center(scroll, view_h, heights, gap));
+    }
+    let first = visible[0];
+    let last = visible[visible.len() - 1];
+    let mut out = visible;
+    if first > 0 {
+        let prev = first - 1;
+        if !out.contains(&prev) {
+            out.push(prev);
+        }
+    }
+    let next = last.saturating_add(1);
+    if (next as usize) < heights.len() && !out.contains(&next) {
+        out.push(next);
+    }
+    out
 }
 
 /// PDF stack Fill: page width equals viewport (may upscale).

@@ -40,15 +40,49 @@ pub fn page_count(bytes: &[u8]) -> Option<u32> {
     u32::try_from(pdf.pages().len()).ok().filter(|n| *n > 0)
 }
 
+/// RGBA pixels for one page. No GTK types, so a worker thread can build it.
+#[derive(Clone, Debug)]
+pub struct PageRaster {
+    pub width: i32,
+    pub height: i32,
+    pub stride: usize,
+    pub rgba: Vec<u8>,
+    pub width_pt: f64,
+    pub height_pt: f64,
+}
+
 /// First page. Fail closed (`None`) on error or oversize.
 #[must_use]
 pub fn first_page_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     page_texture(bytes, 0)
 }
 
-/// Raster one page (0-based). Fail closed on error, oversize, or bad index.
+/// Raster one page at 96 CSS pixels per inch.
 #[must_use]
 pub fn page_texture(bytes: &[u8], index: u32) -> Option<gdk::Texture> {
+    let raster = page_texture_at(bytes, index, 96.0 / 72.0)?;
+    texture_from_raster(&raster)
+}
+
+/// Pixel size for `px_per_pt`, capped on each edge by [`media::pdf_page_pixel_size`].
+#[must_use]
+pub fn pdf_raster_pixels(width_pt: f64, height_pt: f64, px_per_pt: f64) -> Option<(i32, i32)> {
+    let base: f64 = 96.0 / 72.0;
+    if !px_per_pt.is_finite() || px_per_pt <= 0.0 || !base.is_finite() {
+        return None;
+    }
+    media::pdf_page_pixel_size(
+        width_pt * (px_per_pt / base),
+        height_pt * (px_per_pt / base),
+    )
+}
+
+/// Raster one page at `px_per_pt` device pixels per PDF point.
+///
+/// Fail closed on error, oversize, or a bad index. The buffer is plain bytes.
+/// Build the [`gdk::Texture`] on the main thread with [`texture_from_raster`].
+#[must_use]
+pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageRaster> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     if byte_len > media::PDF_BYTES_MAX {
         return None;
@@ -59,11 +93,13 @@ pub fn page_texture(bytes: &[u8], index: u32) -> Option<gdk::Texture> {
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
     let page = pdf.pages().get(index as usize)?;
     let (width_pt, height_pt) = page.render_dimensions();
-    let (width, height) = media::pdf_page_pixel_size(f64::from(width_pt), f64::from(height_pt))?;
+    let width_pt = f64::from(width_pt);
+    let height_pt = f64::from(height_pt);
+    let (width, height) = pdf_raster_pixels(width_pt, height_pt, px_per_pt)?;
     let pix_w = u16::try_from(width).ok()?;
     let pix_h = u16::try_from(height).ok()?;
-    let x_scale = width as f32 / width_pt;
-    let y_scale = height as f32 / height_pt;
+    let x_scale = width as f32 / width_pt as f32;
+    let y_scale = height as f32 / height_pt as f32;
     if !x_scale.is_finite() || !y_scale.is_finite() || x_scale <= 0.0 || y_scale <= 0.0 {
         return None;
     }
@@ -95,14 +131,50 @@ pub fn page_texture(bytes: &[u8], index: u32) -> Option<gdk::Texture> {
     if rgba.len() != stride.checked_mul(rows)? {
         return None;
     }
+    Some(PageRaster {
+        width: w,
+        height: h,
+        stride,
+        rgba,
+        width_pt,
+        height_pt,
+    })
+}
+
+/// Main-thread texture for a buffer from [`page_texture_at`].
+#[must_use]
+pub fn texture_from_raster(raster: &PageRaster) -> Option<gdk::Texture> {
+    if raster.width <= 0 || raster.height <= 0 {
+        return None;
+    }
+    let rows = usize::try_from(raster.height).ok()?;
+    if raster.rgba.len() != raster.stride.checked_mul(rows)? {
+        return None;
+    }
     Some(
         gdk::MemoryTexture::new(
-            w,
-            h,
+            raster.width,
+            raster.height,
             gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from(rgba.as_slice()),
-            stride,
+            &glib::Bytes::from(raster.rgba.as_slice()),
+            raster.stride,
         )
         .upcast(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_texture_at_keeps_each_edge_within_8192() {
+        let pdf = crate::preview::paint::tiny_red_pdf();
+        let px = crate::preview::view::pdf_px_per_pt(8.0, 1.0);
+        let raster = page_texture_at(&pdf, 0, px).expect("800% page");
+        assert!(raster.width <= 8192 && raster.height <= 8192);
+        assert!(raster.width > 0 && raster.height > 0);
+        let (expect_w, expect_h) = pdf_raster_pixels(72.0, 72.0, px).expect("pixels");
+        assert_eq!((raster.width, raster.height), (expect_w, expect_h));
+    }
 }

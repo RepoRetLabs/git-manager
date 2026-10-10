@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - PDFs open at a readable automatic size, page width up to 125% or the whole page if it's wide, and 100% now means actual size.
+- PDF text turns sharp a moment after you stop zooming.
 - In Archived Repositories, Restore shows progress and then becomes Open; restoring no longer opens the repository on its own.
 - Escape on Archived Repositories returns to Repository Center.
 - Archived Repositories uses the same card as Repository Center, with the app logo in colour and Export and Delete under the ⋯ menu.
