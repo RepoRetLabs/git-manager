@@ -1383,8 +1383,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     header.pack_start(&archives_page.back);
     header.pack_start(&archives_page.sign_in);
     header.pack_start(&refresh);
+    header.pack_start(&fix_sign_in);
     header.pack_end(&search_slot);
-    header.pack_end(&fix_sign_in);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&body));
@@ -6339,15 +6339,52 @@ mod tests {
         None
     }
 
-    fn header_width(entry: &gtk::Widget) -> i32 {
-        let mut node = Some(entry.clone());
-        while let Some(widget) = node {
-            if widget.type_().name() == "AdwHeaderBar" {
-                return widget.width();
+    fn header_bar(widget: &gtk::Widget) -> Option<gtk::Widget> {
+        let mut node = Some(widget.clone());
+        while let Some(current) = node {
+            if current.type_().name() == "AdwHeaderBar" {
+                return Some(current);
             }
-            node = widget.parent();
+            node = current.parent();
         }
-        0
+        None
+    }
+
+    fn header_width(entry: &gtk::Widget) -> i32 {
+        header_bar(entry).map(|bar| bar.width()).unwrap_or(0)
+    }
+
+    fn packed_spacing(widget: &gtk::Widget) -> i32 {
+        let parent = widget.parent().expect("packed parent");
+        let name = parent.type_().name();
+        parent
+            .downcast::<gtk::Box>()
+            .unwrap_or_else(|_| panic!("packed parent is {name}"))
+            .spacing()
+    }
+
+    fn widgets_of_type(root: &gtk::Widget, name: &str, found: &mut Vec<gtk::Widget>) {
+        if root.type_().name() == name {
+            found.push(root.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(next) = child {
+            widgets_of_type(&next, name, found);
+            child = next.next_sibling();
+        }
+    }
+
+    fn box_in(
+        widget: &impl IsA<gtk::Widget>,
+        root: &impl IsA<gtk::Widget>,
+    ) -> (i32, i32, i32, i32) {
+        let bounds = widget.compute_bounds(root).expect("bounds");
+        (
+            bounds.x().round() as i32,
+            bounds.y().round() as i32,
+            bounds.width().round() as i32,
+            bounds.height().round() as i32,
+        )
     }
 
     fn preview_width(title: &gtk::Widget) -> i32 {
@@ -6359,6 +6396,60 @@ mod tests {
             node = widget.parent();
         }
         panic!("preview column");
+    }
+
+    #[gtk::test]
+    fn center_header_puts_fix_sign_in_beside_refresh() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        init_worktree(&dir.path().join("notes"));
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let notes = row_named(&pane.local_list, "notes");
+        reveal_catalog_sheet(&notes);
+        pane.fix_sign_in.set_visible(true);
+        pump_until("fix sign-in and refresh have a size", || {
+            pane.fix_sign_in.width() > 0 && pane.refresh.width() > 0 && pane.search.width() > 0
+        });
+        let header = header_bar(pane.refresh.upcast_ref()).expect("header");
+        let spacing = packed_spacing(pane.refresh.upcast_ref());
+        let (refresh_x, _, refresh_w, _) = box_in(&pane.refresh, &header);
+        let (fix_x, _, _, _) = box_in(&pane.fix_sign_in, &header);
+        assert_eq!(
+            fix_x,
+            refresh_x + refresh_w + spacing,
+            "Fix sign-in sits one header gap after Refresh"
+        );
+        let search_slot = pane.search.parent().expect("search slot");
+        let (slot_x, _, slot_w, _) = box_in(&search_slot, &header);
+        let (entry_x, _, entry_w, _) = box_in(&pane.search, &header);
+        assert_eq!(
+            pane.search.width_request(),
+            super::super::center_search::CATALOG_SEARCH_WIDTH,
+            "slot {slot_w} at {slot_x} entry {entry_w} at {entry_x} widget width {}",
+            pane.search.width()
+        );
+        assert_eq!(entry_w, super::super::center_search::CATALOG_SEARCH_WIDTH);
+        let mut controls = Vec::new();
+        widgets_of_type(&header, "GtkWindowControls", &mut controls);
+        widgets_of_type(&header, "AdwSheetControls", &mut controls);
+        let controls = controls
+            .into_iter()
+            .max_by_key(|widget| box_in(widget, &header).0)
+            .expect("window controls");
+        let (controls_x, _, _, _) = box_in(&controls, &header);
+        let search_right = entry_x + entry_w;
+        let end_gap = controls_x - search_right;
+        assert_eq!(
+            end_gap, spacing,
+            "search right {search_right} sits beside the window controls at {controls_x}"
+        );
+        close_github_catalog(&reload);
+        window.set_visible(false);
     }
 
     #[gtk::test]
@@ -6394,6 +6485,13 @@ mod tests {
             header_width(pane.search.upcast_ref()) > 0
         });
         let header = header_width(pane.search.upcast_ref());
+        let header_bar = header_bar(pane.search.upcast_ref()).expect("header");
+        let (search_x, _, search_w, _) = box_in(&pane.search, &header_bar);
+        assert_eq!(search_w, super::super::center_search::CATALOG_SEARCH_WIDTH);
+        assert!(
+            search_x + search_w > header / 2,
+            "search x {search_x} sits on the right of the header"
+        );
 
         press_center_key(&dialog, gtk::gdk::Key::a);
         pump_until("search shows the first letter", || {
@@ -6483,9 +6581,18 @@ mod tests {
         assert!(reload.github_catalog_dialog.borrow().is_some());
         assert_eq!(header_width(pane.search.upcast_ref()), header);
         pane.fix_sign_in.set_visible(true);
+        pump_until("fix sign-in is in the header", || {
+            pane.fix_sign_in.is_mapped() && pane.fix_sign_in.width() > 0
+        });
         assert_eq!(header_width(pane.search.upcast_ref()), header);
+        assert_eq!(
+            box_in(&pane.search, &header_bar).0,
+            search_x,
+            "search x stays put when Fix sign-in is shown"
+        );
         pane.fix_sign_in.set_visible(false);
         assert_eq!(header_width(pane.search.upcast_ref()), header);
+        assert_eq!(box_in(&pane.search, &header_bar).0, search_x);
         assert_eq!(
             pane.search.width_request(),
             super::super::center_search::CATALOG_SEARCH_WIDTH

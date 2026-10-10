@@ -483,9 +483,10 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh_icon: gtk::Image,
     pub(crate) refresh_spin: gtk::Spinner,
     pub(crate) refresh_label: gtk::Label,
-    /// Header-end button. Visible while `github_sign_in_repair` is set.
+    /// Beside Refresh. Visible while `github_sign_in_repair` is set.
     pub(crate) fix_sign_in: gtk::Button,
-    /// Header search, just left of Fix sign-in. Inactive on Archived Repositories.
+    /// Header search, fixed at the right beside the window controls.
+    /// Inactive on Archived Repositories.
     pub(crate) search: gtk::SearchEntry,
     /// Query text and the scores computed on the last change.
     pub(crate) search_state: super::center_search::SearchState,

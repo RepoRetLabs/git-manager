@@ -3284,6 +3284,12 @@ pub(super) fn card_state_facts(kind: &str) -> crate::github::RepoPanelFacts {
             facts.behind = 3;
             facts.ahead = 2;
         }
+        "creating" => {
+            facts.inflight = RepoInflight::Creating;
+            facts.sync = Some(GithubSyncNeed::CreateAndPush);
+            facts.linked = false;
+            facts.offer = RepositoryRemoteOffer::CreateAndPush;
+        }
         "refuse-unborn" => {
             facts.is_open = false;
             facts.linked = false;
@@ -3323,6 +3329,20 @@ fn border_box_width(widget: &impl IsA<gtk::Widget>) -> i32 {
         .expect("widget bounds")
         .width()
         .round() as i32
+}
+
+/// Border box in `root`. [`WidgetExt::height`] omits the CSS min-height box.
+fn border_box(
+    widget: &impl IsA<gtk::Widget>,
+    root: &impl IsA<gtk::Widget>,
+) -> (i32, i32, i32, i32) {
+    let bounds = widget.compute_bounds(root).expect("bounds");
+    (
+        bounds.x().round() as i32,
+        bounds.y().round() as i32,
+        bounds.width().round() as i32,
+        bounds.height().round() as i32,
+    )
 }
 
 fn widget_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32 {
@@ -3443,6 +3463,41 @@ fn split_primary_fits_and_keeps_open_width() {
     );
     assert!(border_box_width(&panel.card_open) >= super::repo_card::REPO_CARD_OPEN_PX);
     assert!(border_box_width(&panel.card_more) >= super::repo_card::REPO_CARD_MORE_PX);
+    assert_split_row_is_one_height(&panel);
+    // Nothing to sync leaves the main button off. Open and ▾ stay on while idle.
+    assert!(!panel.primary.is_sensitive());
+    assert!(panel.card_open.is_sensitive());
+    assert!(panel.card_more.is_sensitive());
+    let mut waiting = card_state_facts("remote-unopened");
+    waiting.is_open = false;
+    waiting.has_worktree = true;
+    waiting.cloud_only = false;
+    let view = crate::github::repo_panel_view(&waiting);
+    super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+    assert!(panel.primary.is_sensitive());
+    assert!(panel.card_open.is_sensitive());
+    assert!(panel.card_more.is_sensitive());
+    for kind in ["pulling", "busy", "creating"] {
+        let mut facts = card_state_facts(kind);
+        facts.is_open = false;
+        facts.has_worktree = true;
+        facts.cloud_only = false;
+        let view = crate::github::repo_panel_view(&facts);
+        super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+        assert!(
+            !panel.primary.is_sensitive()
+                && !panel.card_open.is_sensitive()
+                && !panel.card_more.is_sensitive(),
+            "{kind}"
+        );
+    }
+    // A cloud clone uses the same idle-only gate once that row is busy.
+    let mut cloning = card_state_facts("cloud");
+    cloning.inflight = crate::github::RepoInflight::Creating;
+    let view = crate::github::repo_panel_view(&cloning);
+    super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
+    assert!(!panel.card_open.is_sensitive(), "clone");
+    assert!(!panel.card_more.is_sensitive(), "clone");
     drop(window);
 
     let mut checking = card_state_facts("checking");
@@ -3472,6 +3527,45 @@ fn split_primary_fits_and_keeps_open_width() {
     assert!(border_box_width(&panel.card_open) >= super::repo_card::REPO_CARD_OPEN_PX);
     assert!(border_box_width(&panel.card_more) >= super::repo_card::REPO_CARD_MORE_PX);
     drop(window);
+}
+
+/// Open, ▾, and the main button share the 34px row, including the menu's inner button.
+fn assert_split_row_is_one_height(panel: &super::repo_panel::RepoPanelChrome) {
+    let primary = border_box(&panel.primary, &panel.row);
+    let open = border_box(&panel.card_open, &panel.row);
+    let more = border_box(&panel.card_more, &panel.row);
+    let inner = panel.card_more.first_child().expect("menu button");
+    let inner_box = border_box(&inner, &panel.row);
+    for (name, (_, y, _, height)) in [
+        ("primary", primary),
+        ("open", open),
+        ("more", more),
+        ("more-inner", inner_box),
+    ] {
+        assert_eq!(height, super::repo_card::REPO_CARD_ACTION_PX, "{name}");
+        assert_eq!(y, primary.1, "{name}");
+    }
+    // Linked buttons overlap one pixel so the shared border is a single edge.
+    assert_eq!(
+        open.0,
+        primary.0 + primary.2 - 1,
+        "open joins the main button"
+    );
+    assert_eq!(more.0, open.0 + open.2 - 1, "the menu joins Open");
+}
+
+#[test]
+fn idle_primary_keeps_more_contrast() {
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    let start = CSS
+        .find("button.card-primary:disabled {")
+        .expect("idle primary");
+    let rule = &CSS[start..start + CSS[start..].find('}').expect("rule close") + 1];
+    assert!(rule.contains("filter: opacity(0.8);"));
+    assert!(
+        CSS.find("button.card-primary-split {").expect("split")
+            < CSS.find("button.card-primary:disabled {").expect("idle")
+    );
 }
 
 /// Every action state keeps the same card height and the same slot positions.

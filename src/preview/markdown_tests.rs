@@ -2921,6 +2921,16 @@ fn t90_file_toolbar_buttons_share_hover() {
     assert!(quiet.contains("file-versions-tool:disabled:hover"));
     assert!(quiet.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     assert!(quiet.contains("color: alpha(@theme_fg_color, 0.72)"));
+    let media_rest = css_rule(CSS, ".media-chrome-bar button.flat {");
+    assert!(media_rest.contains("background-color: alpha(@window_fg_color, 0.08)"));
+    assert!(media_rest.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.60)"));
+    assert!(!media_rest.contains("outline"));
+    let media_dark = css_rule(
+        CSS,
+        "@media (prefers-color-scheme: dark) {\n  .media-chrome-bar button.flat {",
+    );
+    assert!(media_dark.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.40)"));
+    assert!(!media_dark.contains("outline"));
     let media_off = css_rule(CSS, ".media-chrome-bar button.flat:disabled,");
     assert!(media_off.contains(":disabled:hover"));
     assert!(media_off.contains("background-color: transparent"));

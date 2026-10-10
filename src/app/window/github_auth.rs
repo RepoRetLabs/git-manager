@@ -671,7 +671,7 @@ mod github_sign_in_session {
         assert!(AUTH.contains("set_custom_title"));
         assert!(AUTH.contains("present_github_catalog"));
         assert!(HOME.contains("present_github_session_invalid"));
-        assert!(PICKER.contains("header.pack_end(&fix_sign_in)"));
+        assert!(PICKER.contains("header.pack_start(&fix_sign_in)"));
         assert!(PICKER.contains("present_github_fix_sign_in"));
     }
 
