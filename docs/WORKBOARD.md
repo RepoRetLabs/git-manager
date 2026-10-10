@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.418.0"
+version: "1.419.0"
 status: current
 audience:
   - ai-agents
@@ -117,9 +117,11 @@ None.
 | P37b2a-fix | Hayro re-vendor checks and a git-less patch test | `done` | `eee06ff` | The patch test skips when git is missing. The 0.1.489 history row stays as first written |
 | P37b2b | Sharp PDF tiles past the size cap | `done` | `2d382a5` | At a very high zoom, the part on screen stays sharp over the low-resolution page |
 | P35a | Git-exact gitignore matcher | `done` | `a656bcd` | Nested `.gitignore` files, parent exclusion, and `git check-ignore` |
+| P35b | Files dimming uses the ignore snapshot | `done` | `2ca0174` | The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P35b.** The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal. Status `done`. Commit `2ca0174`.
 - 2026-10-10 **P35a.** A git-exact gitignore matcher reads global excludes, `info/exclude`, then nested `.gitignore` files. The last match wins. Status `done`. Commit `a656bcd`.
 - 2026-10-10 **P37b2b.** At a very high zoom, the visible part of a PDF stays sharp over the low-resolution page. Status `done`. Commit `2d382a5`.
 - 2026-10-10 **P37b2a-fix.** The hayro patch test skips when git is not on PATH. A re-vendor reads advisories and the changelog. The 0.1.489 history row stays as first written. Status `done`. Commit `eee06ff`.
@@ -134,7 +136,6 @@ None.
 - 2026-10-10 **P36b.** The zoom percent is a menu with Fit Width, Fit Page, and preset sizes. Status `done`. Commit `ad4ef19`.
 - 2026-10-10 **P36a.** Double-click an image to switch between 100% and Fit. Ctrl+0 shows actual size and Ctrl+9 fits. Status `done`. Commit `eebfded`.
 - 2026-10-10 **P34c2.** Archive shots wait after the logo is set and after each action. The Restore shot stays filled. An unused About height is gone. Status `done`. Commit `f68f92b`.
-- 2026-10-10 **P34d.** Archived Repositories and the Repository Center preview no longer dim the logo. Status `done`. Commit `b9f5524`.
 
 ## Decisions 2026-10-10
 
