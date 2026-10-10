@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.423.0"
+version: "1.424.0"
 status: current
 audience:
   - ai-agents
@@ -122,9 +122,11 @@ None.
 | P35c | Ignore watches and the .git-mgr lock | `done` | `65c4f32` | The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked |
 | P35b-fix | Drop the unused ignore prefix check | `done` | `0368525` | The git-less check sets PATH to an empty temp directory on the Command. There is no set_var |
 | P35d | Optional git excludes lookup | `done` | `87b5b4d` | When git is on PATH, a two second config read adds a different excludes file. Failure is ignored. Tests run with and without git |
+| P35c-fix | Ignore paths in one refresh | `done` | `d653c01` | Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P35c-fix.** Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory. Status `done`. Commit `d653c01`.
 - 2026-10-10 **P35d.** When git is on PATH, a two second config read adds a different excludes file. Failure is ignored. Tests run with and without git. Status `done`. Commit `87b5b4d`.
 - 2026-10-10 **P35b-fix.** The unused ignore prefix check is gone. The git-less check sets PATH to an empty temp directory on the Command. There is no set_var. Status `done`. Commit `0368525`.
 - 2026-10-10 **P35c.** The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked. Status `done`. Commit `65c4f32`.
@@ -139,7 +141,6 @@ None.
 - 2026-10-10 **P37b-fix.** PDF pages you scroll to after zooming sharpen too. Status `done`. Commit `557dec8`.
 - 2026-10-10 **P37b.** PDF text turns sharp a moment after you stop zooming. The page stays put. Status `done`. Commit `7f2e585`.
 - 2026-10-10 **P37a2.** Double-click a PDF chooses Fit Width, the same size as that menu item. Status `done`. Commit `79c2fad`.
-- 2026-10-10 **P37a.** PDFs open at an automatic size. 100% is actual size. Status `done`. Commit `9a58c25`.
 
 ## Decisions 2026-10-10
 
