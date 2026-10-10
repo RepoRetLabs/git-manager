@@ -220,6 +220,8 @@ fn fixed_slot(height: i32) -> gtk::Box {
     slot.set_vexpand(false);
     slot.set_hexpand(true);
     slot.set_valign(gtk::Align::Start);
+    // `height_request` is a minimum. Clip a label that still paints past the row.
+    slot.set_overflow(gtk::Overflow::Hidden);
     slot.add_css_class("repo-card-slot");
     slot
 }

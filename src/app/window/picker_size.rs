@@ -1,4 +1,15 @@
 //! Picker geometry tests.
+//!
+//! On Linux the card-height checks can be repeated under another family.
+//! Point `FONTCONFIG_FILE` at `tests/fonts/noto.conf` or `tests/fonts/dejavu.conf`.
+//! Do not set that variable from Rust.
+//!
+//! ```text
+//! FONTCONFIG_FILE=$PWD/tests/fonts/noto.conf xvfb-run -a cargo test picker_size
+//! FONTCONFIG_FILE=$PWD/tests/fonts/dejavu.conf xvfb-run -a cargo test picker_size
+//! FONTCONFIG_FILE=$PWD/tests/fonts/noto.conf xvfb-run -a cargo test clone_and_open
+//! FONTCONFIG_FILE=$PWD/tests/fonts/dejavu.conf xvfb-run -a cargo test clone_and_open
+//! ```
 #![cfg(test)]
 use std::cell::Cell;
 use std::rc::Rc;

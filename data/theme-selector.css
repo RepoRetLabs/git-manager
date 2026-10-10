@@ -194,6 +194,11 @@ box.repo-card label {
   min-width: 0;
 }
 
+/* A text row stays at its slot height. `height_request` alone does not cap a label. */
+.repo-card-slot label {
+  line-height: 18px;
+}
+
 box.repo-card button.archive-state-icon {
   min-width: 24px;
   min-height: 24px;
