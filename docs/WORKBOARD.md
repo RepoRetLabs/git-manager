@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.386.0"
+version: "1.387.0"
 status: current
 audience:
   - ai-agents
@@ -88,9 +88,11 @@ None.
 | P27 | Faster ignore dimming and a zoom percentage | `done` | `fd339e9` | Ignored files dim sooner. The image and PDF viewer shows the zoom percent |
 | P26c | Shared test waits and the first search key | `done` | `d18ee74` | Test waits share one deadline. The first search key goes to the inner text widget |
 | P26d | Enter opens even when the card button is focused | `done` | `92cb572` | Plain Enter opens the selected repository. Ctrl+Enter runs the button. Space still activates it |
+| P28 | Card text rows stay at their slot height | `done` | `b3b9f67` | Labels in a card slot use an 18px line height. Linux fontconfig files pin Noto Sans Mono and DejaVu Sans for the height checks |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P28.** Card text rows stay at their slot height when the font is larger. Status `done`. Commit `b3b9f67`.
 - 2026-10-09 **P26d.** Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button. Status `done`. Commit `92cb572`.
 - 2026-10-09 **P27.** The changelog no longer says small images open at actual size. Fit already kept them that way. Commit `c0ff580`.
 - 2026-10-09 **P26c.** Test waits share one deadline. The first search key goes to the inner text widget. Status `done`. Commit `d18ee74`.
@@ -105,7 +107,6 @@ None.
 - 2026-10-09 **P25a.** Less space under the header. About is a fixed size and long text no longer scrolls. Status `done`. Commit `8a607ba`.
 - 2026-10-09 **P24.** Each archive row shows that repository's icon. A check marks a current archive. An archive with no folder on this computer has Restore. Status `done`. Commit `5b2ee7a`.
 - 2026-10-09 **P23.** Auto-update on its own row. Arrows and Enter on Archived Repositories. Back stays visible. Status `done`. Commit `5fc00c1`.
-- 2026-10-09 **P22b.** Wait for the narrow panel to allocate before measuring widths. Status `done`. Commit `32bd349`.
 
 ## Deferred
 
