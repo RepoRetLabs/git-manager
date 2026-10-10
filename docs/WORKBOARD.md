@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.393.0"
+version: "1.394.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-10"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-09  
+**Updated:** 2026-10-10  
 **Primary program:** none  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
@@ -93,9 +93,11 @@ None.
 | P30 | Card screenshots for review | `done` | `c775599` | Ignored shots write PNGs and a manifest under `target/visual/`. Numbers compare within 2px. The Center key test clears notices before the key. The line-height rule stays inside the card |
 | P29b | Picker debug trace stays out of release | `done` | `634818f` | `GIT_MGR_PICKER_DEBUG` is debug builds only. On Windows, post certify looks at `build/git-mgr.exe` |
 | P29c | Card shots pin DejaVu Sans; changelog drops the picker debug line | `done` | `e16cb0e` | Screenshot command is Linux-only. Changelog fix at `17bbb82` |
+| P31 | Older settings keep GitHub sign-in and the projects folder | `done` | `ec9a3c4` | A missing setting uses its built-in default. A failed save shows an error. Preferences hides only that row |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P31.** An older settings file keeps GitHub sign-in and the projects folder. A failed save shows an error. Status `done`. Commit `ec9a3c4`.
 - 2026-10-09 **P29c.** The changelog drops the picker debug line from the 0.1.0 notes. Commit `17bbb82`.
 - 2026-10-09 **P29c.** Card review shots pin DejaVu Sans. The landing screenshot command is Linux-only. Commit `e16cb0e`.
 - 2026-10-09 **P29b.** The picker debug trace is debug builds only. On Windows, post certify looks at `build/git-mgr.exe`. Status `done`. Commit `634818f`.
@@ -110,7 +112,6 @@ None.
 - 2026-10-09 **P26.** Type to search repositories in Repository Center, including archived ones. Status `done`. Commit `6b8d9fe`.
 - 2026-10-09 **P25c.** Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button. Status `done`. Commit `dbbbea4`.
 - 2026-10-09 **P25b.** A repository on this computer that is not already open has Open and a menu with View README and Archive & Close. The repository menu adds Show in Files. Status `done`. Commit `dba4ccb`.
-- 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
 
 ## Deferred
 
