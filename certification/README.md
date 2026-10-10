@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Security and code-validation certification"
-description: Operator guide for tracked pre/post compile self-attestation. Post checks cover ELF hardening and a byte scan that the release binary omits test-only names.
-version: "1.2.3"
+description: Operator guide for tracked pre/post compile self-attestation. Post checks cover ELF hardening and a byte scan that the release binary omits test-only names and the picker debug switch.
+version: "1.2.4"
 status: current
 audience:
   - developers
@@ -49,7 +49,7 @@ Declared inventory is **Rust** and **Python** (Nautilus extension) ([RULES](../k
 | Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit --no-fetch` (exit 0 against the local `~/.cargo/advisory-db`; allowed git2 unsound warnings still pass) | exit 0 |
 | Python | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` | `python3 -m bandit -r src/nautilus` | pylint 10.00/10; bandit exit 0 |
 
-Post-compile checks are **not** Domain A/B: GNU_RELRO, BIND_NOW, ELF Type DYN (PIE) on `build/git-mgr`. `strip-check` reads that binary as bytes and fails when a test-only name from [src/build/README.md](../src/build/README.md) is present. The scan is pure Python.
+Post-compile checks are **not** Domain A/B: GNU_RELRO, BIND_NOW, ELF Type DYN (PIE) on `build/git-mgr`. `strip-check` reads that binary as bytes and fails when a name from the strip list in [src/build/README.md](../src/build/README.md) is present, including test-only names and `GIT_MGR_PICKER_DEBUG`. The scan is pure Python. On Windows the `--binary` default is `build/git-mgr.exe`.
 
 ## Outputs
 
@@ -71,6 +71,7 @@ This attests automated checks for one git tree at one time. It does not prove Gi
 
 | Version | Notes |
 |---------|--------|
+| 1.2.4 | Strip list includes `GIT_MGR_PICKER_DEBUG`. Windows `--binary` default is `build/git-mgr.exe` (2026-10-09) |
 | 1.2.3 | Post `strip-check` reads the release binary and fails on test-only names (2026-10-09) |
 | 1.2.2 | Domain A `cargo audit --no-fetch`; launch/compile default `CARGO_NET_OFFLINE` (2026-09-21) |
 | 1.2.1 | Note portable kit gitignore vs this hub overlay tracking the pair |

@@ -10,9 +10,10 @@ Usage:
   python3 src/build/certify.py --post
   python3 src/build/certify.py --post --binary build/git-mgr
 
-``--post`` reads that binary as bytes and records ``strip-check``. The check
-fails when any name in ``STRIP_MARKERS`` is present. The same list is the
-inventory block in ``src/build/README.md``.
+``--binary`` defaults to ``build/git-mgr``, or ``build/git-mgr.exe`` when
+``os.name == "nt"``. ``--post`` reads that binary as bytes and records
+``strip-check``. The check fails when any name in ``STRIP_MARKERS`` is
+present. The same list is the inventory block in ``src/build/README.md``.
 """
 from __future__ import annotations
 
@@ -88,11 +89,11 @@ CLIPPY = [
 DISCLAIMER = (
     "Developer self-attestation of automated Domain A (security/SAST) and "
     "Domain B (code validation) checks, plus post-compile ELF hardening and a "
-    "release byte scan for test-only names when Phase is post. Not a "
+    "release byte scan for test-only and debug-only names when Phase is post. Not a "
     "third-party audit, SOC 2, or ISO seal. Not a product launcher."
 )
-# Test-only names that must stay out of the release binary. Order matches
-# the inventory fence in src/build/README.md. certify_tests.py compares them.
+# Names that must stay out of the release binary. Order matches the
+# inventory fence in src/build/README.md. certify_tests.py compares them.
 STRIP_MARKERS = (
     "test_support",
     "schema_tool",
@@ -102,6 +103,7 @@ STRIP_MARKERS = (
     "GM_TEST_SCHEMA_DIR",
     "GM_VISUAL",
     "run_enter_hits",
+    "GIT_MGR_PICKER_DEBUG",
 )
 CHECK_FIELDS = (
     "Name",
@@ -734,7 +736,7 @@ def markers_present(data: bytes) -> list[str]:
 
 
 def strip_check(root: Path, binary: Path, log_path: Path) -> dict:
-    """Fail when the release binary contains a test-only marker.
+    """Fail when the release binary contains a listed strip marker.
 
     Reads the file as bytes. Does not call ``strings``, ``readelf``, or ``nm``.
     """
@@ -892,8 +894,11 @@ def main() -> int:
     )
     parser.add_argument(
         "--binary",
-        default="build/git-mgr",
-        help="ELF to inspect for --post (default: build/git-mgr, relative to repo root)",
+        default="build/git-mgr.exe" if os.name == "nt" else "build/git-mgr",
+        help=(
+            "Binary to inspect for --post "
+            "(default: build/git-mgr.exe on Windows, otherwise build/git-mgr)"
+        ),
     )
     args = parser.parse_args()
     root = repo_root()

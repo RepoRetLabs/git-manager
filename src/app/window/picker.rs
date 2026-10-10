@@ -207,11 +207,24 @@ pub(crate) fn picker_placement(
 
 pub(crate) fn picker_debug_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("GIT_MGR_PICKER_DEBUG").is_some())
+    // `cfg!` keeps a release build from reading the variable. The name is
+    // compiled only into debug builds so the release binary does not carry it.
+    cfg!(debug_assertions) && *ENABLED.get_or_init(picker_debug_from_env)
 }
 
-/// Stderr trace when `GIT_MGR_PICKER_DEBUG` is set. Closed over by layout
-/// code; keep the message lazy so the release path allocates nothing.
+#[cfg(debug_assertions)]
+fn picker_debug_from_env() -> bool {
+    std::env::var_os("GIT_MGR_PICKER_DEBUG").is_some()
+}
+
+#[cfg(not(debug_assertions))]
+fn picker_debug_from_env() -> bool {
+    false
+}
+
+/// Stderr trace when `GIT_MGR_PICKER_DEBUG` is set. Debug builds only.
+/// Closed over by layout code; keep the message lazy so the release path
+/// allocates nothing.
 pub(crate) fn picker_debug(message: impl FnOnce() -> String) {
     if picker_debug_enabled() {
         eprintln!("git-mgr picker: {}", message());
