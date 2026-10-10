@@ -25,7 +25,7 @@ use super::repo_card::{
 use super::*;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
-use crate::identity::{APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
+use crate::identity::{APP_ICON, APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
 use crate::library;
 use crate::process;
 use crate::recents;
@@ -3463,7 +3463,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         &path,
         super::repo_card::REPO_CARD_LOGO_PX as u32,
     ) {
-        pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        pane.logo.set_icon_name(Some(APP_ICON));
     }
     paint_repo_icon_actions(&pane, true);
     pane.logo
@@ -3493,7 +3493,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
-        pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        pane.logo.set_icon_name(Some(APP_ICON));
         paint_repo_icon_actions(&pane, false);
         pane.logo
             .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
@@ -4599,9 +4599,6 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
         })
         .unwrap_or(false);
     center.restore.set_visible(visible);
-    if let Some(row) = center.restore.parent() {
-        row.set_visible(visible);
-    }
     center.restore.set_sensitive(!reload.export_busy.get());
 }
 
@@ -5206,7 +5203,7 @@ pub(crate) fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
         super::repo_card::REPO_CARD_LOGO_PX as u32,
     ) {
         let fallback = if local_row {
-            APP_ICON_SYMBOLIC
+            APP_ICON
         } else {
             "github-symbolic"
         };

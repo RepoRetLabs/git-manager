@@ -198,7 +198,7 @@ pub(crate) fn apply_repo_card_scroll(scroll: &gtk::ScrolledWindow) {
 
 use super::archive_freshness;
 use super::library_picker::{repo_icon_logo_button, repo_icon_logo_row, repo_icon_overflow};
-use crate::identity::APP_ICON_SYMBOLIC;
+use crate::identity::APP_ICON;
 
 /// Widgets both doors share. Each door fills [`Self::actions`].
 #[derive(Clone)]
@@ -228,7 +228,7 @@ fn fixed_slot(height: i32) -> gtk::Box {
 
 /// One card. `about` is the About block (`build_github_about_editor` root).
 pub(crate) fn build_repo_card(about: &impl IsA<gtk::Widget>) -> RepoCard {
-    let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
+    let logo = gtk::Image::from_icon_name(APP_ICON);
     logo.set_pixel_size(REPO_CARD_LOGO_PX);
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);

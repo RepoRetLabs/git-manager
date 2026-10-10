@@ -295,10 +295,11 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(!picker.contains("paint_catalog_open_footer"));
     assert!(!picker.contains("catalog_stat_column"));
     assert!(!picker.contains("change-github-about-stats"));
-    assert!(archives.contains("preview.set_hexpand(false)"));
+    assert!(archives.contains("build_repo_card"));
+    assert!(archives.contains("RepoCardSlot::Center"));
     assert!(archives.contains("page.set_hexpand(false)"));
-    assert!(!archives.contains("preview.set_hexpand(true)"));
     assert!(!archives.contains("page.set_hexpand(true)"));
+    assert!(!archives.contains("preview.set_width_request"));
     let preparing = auth
         .find(".title(\"Preparing GitHub\")")
         .expect("preparing dialog");
@@ -1681,7 +1682,8 @@ fn library_worktree_row_uses_application_icon() {
     assert!(WINDOW.contains("fn paint_repo_icon"));
     assert!(WINDOW.contains("set_paintable(Option::<&gtk::gdk::Paintable>::None)"));
     assert!(WINDOW.contains("load_repo_icon_pixels"));
-    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
+    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON))"));
+    assert!(!WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
     assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
     assert_eq!(
         LIBRARY_PREFIX_ICON_PX,
@@ -3703,6 +3705,94 @@ fn card_height_is_shell_height() {
         GITHUB_CATALOG_SHELL_HEIGHT
     );
     assert_eq!(GITHUB_CATALOG_SHELL_HEIGHT, 450);
+}
+
+/// Archived Repositories uses the Center card's slots, height, and insets.
+#[gtk::test]
+fn archive_card_slots_match_the_center_card() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    load_app_css();
+    let about = build_github_about_editor();
+    let card = super::repo_card::build_repo_card(&about.root);
+    let panel = super::repo_panel::build_repo_panel_chrome();
+    super::repo_panel::mount_repo_panel(&card.actions, &panel);
+    card.title.set_text("notes");
+    card.kind.set_text("On this computer");
+    super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
+    let center_window = present_child(&card.root, 299, 700);
+    let archive = super::archive_center::build_archive_center();
+    super::archive_center::paint_archive_card(
+        &archive,
+        &super::archive_center::ArchiveCardState::Selected {
+            title: "notes".to_string(),
+            about: "Notes for this repository.".to_string(),
+            archived: "2 days ago".to_string(),
+            footer: "12.4 MB · zip".to_string(),
+            icon_svg: None,
+            unreadable: false,
+        },
+    );
+    let archive_page = super::archive_center::archive_card_page(&archive);
+    archive_page.unparent();
+    let archive_window = present_child(&archive_page, 299, 700);
+    pump_until("both cards have a height", || {
+        card.root.height() > 0 && archive_page.height() > 0
+    });
+    let (_, center_height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
+    let (_, archive_height, _, _) = archive_page.measure(gtk::Orientation::Vertical, 275);
+    assert_eq!(center_height, super::repo_card::REPO_CARD_HEIGHT_PX);
+    assert_eq!(archive_height, 450);
+    assert_eq!(archive_height, center_height);
+    assert_eq!(archive_page.margin_top(), card.root.margin_top());
+    assert_eq!(archive_page.margin_bottom(), card.root.margin_bottom());
+    assert_eq!(archive_page.margin_start(), card.root.margin_start());
+    assert_eq!(archive_page.margin_end(), card.root.margin_end());
+    assert_eq!(
+        archive_page.margin_top(),
+        super::repo_card::REPO_CARD_PADDING
+    );
+    assert_eq!(
+        archive_page.margin_end(),
+        super::repo_card::REPO_CARD_PADDING + super::repo_card::REPO_CARD_BORDER_PX
+    );
+    let archive_about = super::archive_center::archive_about_frame(&archive);
+    let archive_action = super::archive_center::archive_action_slot(&archive);
+    let archive_footer = super::archive_center::archive_footer_slot(&archive);
+    assert_eq!(
+        widget_y(&archive.logo, &archive_page),
+        widget_y(&card.logo, &card.root)
+    );
+    assert_eq!(
+        widget_y(&archive.title, &archive_page),
+        widget_y(&card.title, &card.root)
+    );
+    assert_eq!(
+        widget_y(&archive.kind, &archive_page),
+        widget_y(&card.kind, &card.root)
+    );
+    assert_eq!(
+        widget_y(&archive_about, &archive_page),
+        widget_y(&about.frame, &card.root)
+    );
+    assert_eq!(
+        widget_y(&archive_action, &archive_page),
+        widget_y(&panel.slot, &card.root)
+    );
+    assert_eq!(
+        widget_y(&archive_footer, &archive_page),
+        widget_y(&panel.footer_slot, &card.root)
+    );
+    assert_eq!(
+        archive_action.height(),
+        super::repo_card::REPO_CARD_ACTION_PX
+    );
+    assert_eq!(
+        archive_footer.height(),
+        super::repo_card::REPO_CARD_FOOTER_PX
+    );
+    drop(center_window);
+    drop(archive_window);
 }
 
 /// Repository Management at the default window shows the whole card.

@@ -16,7 +16,7 @@ use gtk::prelude::{ButtonExt, Cast, TextBufferExt, TextViewExt, WidgetExt};
 use super::*;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
-use crate::identity::APP_ICON_SYMBOLIC;
+use crate::identity::APP_ICON;
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
@@ -733,11 +733,7 @@ fn paint_github_account_logo(reload: &HistoryReload, linked: bool) {
         )
     });
     if !painted {
-        let icon = if linked {
-            "github-symbolic"
-        } else {
-            APP_ICON_SYMBOLIC
-        };
+        let icon = if linked { "github-symbolic" } else { APP_ICON };
         reload.github_home.account_logo.set_icon_name(Some(icon));
     }
     let label = if linked { "GitHub" } else { "Git Manager" };

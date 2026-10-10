@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.227"
+version: "1.1.228"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-10"
 ---
 
 # src/app/window/
@@ -27,7 +27,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. |
 | `session.rs` | Window session state: History reload, panes, and the Files list scroll hold. |
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
-| `archive_center.rs` | Archived Repositories page. Rows show each repository's icon. An archive with no folder on this computer has Restore. Back stays visible. Arrows move the list and Enter restores. |
+| `archive_center.rs` | Archived Repositories page. The preview is the shared card: colour app logo, archived date, passive freshness mark, fixed About, Restore, and the zip size. Export, Show in Files, and Delete Archive are under **⋯**. Rows show each repository's icon. An archive with no folder on this computer has Restore. Back stays visible. Arrows move the list and Enter restores. |
 | `archive_freshness.rs` | Archive freshness for the open worktree, the selected clone, and the archives preview. The kind-row icon shows the status and opens its own archive popover |
 | `archive_popover.rs` | The card's archive icon popover: a status line, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Opens at the icon with the first live row focused |
 | `card_archive_menu.rs` | Archive popover rows: status, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Painted with the kind-row icon from the same freshness and busy state |
@@ -41,7 +41,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card and the fixed About box. Card padding matches the Center |
 | `card_menu_gate.rs` | When the card shows Open and its menu, and when Archive & Close may run. Missing projects, unknown status, or a busy or dirty repository turns it off |
 | `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the repository folder |
-| `repo_card.rs` | Shared card: logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Both panels share the width and padding. Long About text wraps and is clipped |
+| `repo_card.rs` | Shared card: colour app logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Repository Center, Repository Management, and Archived Repositories share the width and padding. Long About text wraps and is clipped |
 | `repo_delete.rs` | Delete Repository… from the card ⋯ menu. Optional Archive & Close first. Otherwise a confirm, or the typed name for the last copy or uncommitted changes, then the system trash. Never GitHub |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |

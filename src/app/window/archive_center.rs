@@ -1,7 +1,7 @@
 //! Archived Repositories page inside Repository Center.
 //!
-//! The footer row lives in its own list, not the GitHub list. The page shows
-//! a logo, a read-only About snapshot, and file stats. It does not write the zip.
+//! The footer row lives in its own list, not the GitHub list. The preview is
+//! the shared repository card. It does not write the zip.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -13,13 +13,12 @@ use gtk::glib;
 
 use super::library_picker::{
     catalog_list_icon, catalog_list_port, catalog_preview_port, catalog_split_row,
-    repo_icon_logo_button, repo_icon_logo_row, GITHUB_CATALOG_DIALOG_WIDTH,
-    GITHUB_CATALOG_PREVIEW_WIDTH,
+    repo_icon_menu_labeled, GITHUB_CATALOG_DIALOG_WIDTH,
 };
 #[cfg(test)]
 use super::library_picker::{GITHUB_CATALOG_DIALOG_HEIGHT, GITHUB_CATALOG_SPLIT_WIDTH};
 use crate::github;
-use crate::identity::APP_ICON_SYMBOLIC;
+use crate::identity::{APP_ICON, APP_ICON_SYMBOLIC};
 use crate::library::{self, archives, identity_cache};
 
 pub(crate) const ARCHIVE_PAGE: &str = "archives";
@@ -50,10 +49,12 @@ pub(crate) struct ArchiveCenter {
     pub(crate) empty: gtk::Label,
     pub(crate) logo: gtk::Image,
     pub(crate) title: gtk::Label,
-    pub(crate) subtitle: gtk::Label,
+    /// Archived date, in the shared card's kind slot.
+    pub(crate) kind: gtk::Label,
     /// Read-only About snapshot. Not the GitHub About editor.
     pub(crate) about: gtk::TextView,
-    pub(crate) stats: gtk::Label,
+    /// File size in the shared card's footer slot, such as `12.4 MB · zip`.
+    pub(crate) footer: gtk::Label,
     pub(crate) back: gtk::Button,
     pub(crate) sign_in: gtk::Button,
     pub(crate) restore: gtk::Button,
@@ -88,72 +89,46 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH);
     list_col.append(&empty);
     list_col.append(&scroll);
-    let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    logo.set_pixel_size(super::repo_card::REPO_CARD_LOGO_PX);
-    logo.add_css_class("change-github-account-logo");
-    logo.add_css_class("repo-card-logo");
-    logo.set_halign(gtk::Align::Center);
-    let logo_button = repo_icon_logo_button(&logo);
-    logo_button.set_action_name(None::<&str>);
-    logo_button.set_tooltip_text(None);
-    logo_button.update_property(&[gtk::accessible::Property::Label("Archive icon")]);
-    let title = gtk::Label::builder()
-        .label("Select an archive.")
-        .halign(gtk::Align::Center)
-        .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["heading"])
-        .build();
-    let subtitle = gtk::Label::builder()
-        .label("")
-        .halign(gtk::Align::Center)
-        .hexpand(false)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label"])
-        .build();
-    let about = archive_about_snapshot();
-    let stats = gtk::Label::builder()
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .halign(gtk::Align::Center)
-        .css_classes(["dim-label"])
-        .label("")
-        .build();
-    let preview = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    preview.set_hexpand(false);
-    preview.set_vexpand(true);
-    preview.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
-    preview.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
+    let (about_root, about, _about_frame) = archive_about_block();
+    let card = super::repo_card::build_repo_card(&about_root);
+    card.logo_button.set_action_name(None::<&str>);
+    card.logo_button.set_tooltip_text(None);
+    card.logo_button
+        .update_property(&[gtk::accessible::Property::Label("Archive icon")]);
     let restore = archive_action_button(
         "Restore",
         "Unpack this archive into the projects folder",
         true,
     );
-    let export_zip = archive_action_button("Export…", "Save a copy of this zip", false);
-    let show_files =
-        archive_action_button("Show in Files", "Show this zip in your file manager", false);
-    let delete_zip = archive_delete_button();
-    let actions = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+    restore.set_visible(false);
+    let action_slot = archive_card_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    action_slot.append(&restore);
+    let footer = gtk::Label::builder()
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dim-label"])
+        .label("")
         .build();
-    actions.append(&archive_action_row(&restore));
-    actions.append(&archive_action_row(&export_zip));
-    actions.append(&archive_action_row(&show_files));
+    let footer_slot = archive_card_slot(super::repo_card::REPO_CARD_FOOTER_PX);
+    footer_slot.append(&footer);
+    card.actions.append(&action_slot);
+    card.actions.append(&footer_slot);
     let freshness = super::archive_freshness::passive_archive_mark();
-    let subtitle_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    subtitle_row.set_halign(gtk::Align::Center);
-    subtitle_row.set_hexpand(true);
-    subtitle_row.append(&subtitle);
-    subtitle_row.append(&freshness.root);
-    let overflow = archive_overflow_menu(&delete_zip);
-    preview.append(&repo_icon_logo_row(&logo_button, &overflow));
-    preview.append(&title);
-    preview.append(&subtitle_row);
-    preview.append(&about_frame_box(&about));
-    preview.append(&stats);
-    preview.append(&actions);
-    let preview_port = catalog_preview_port(&preview);
+    card.archive.button.set_visible(false);
+    card.archive.button.set_sensitive(false);
+    card.archive.button.set_can_target(false);
+    card.archive.slot.add_overlay(&freshness.root);
+    card.archive
+        .slot
+        .set_measure_overlay(&freshness.root, false);
+    let (export_zip, show_files, delete_zip) = archive_overflow_menu(&card.icon_menu);
+    let card_page = card.root.clone();
+    card_page.set_vexpand(true);
+    card_page.set_valign(gtk::Align::Start);
+    super::repo_card::place_repo_card_page(&card_page, super::repo_card::RepoCardSlot::Center);
+    let preview_port = catalog_preview_port(&card_page);
     let page = catalog_split_row(&list_col, &preview_port);
     page.set_hexpand(false);
     let back = gtk::Button::builder()
@@ -166,16 +141,16 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .css_classes(["suggested-action"])
         .build();
     let heading = adw::WindowTitle::new(github::AccountChrome::GITHUB_CENTER, "");
-    ArchiveCenter {
+    let center = ArchiveCenter {
         page,
         list,
         scroll,
         empty,
-        logo,
-        title,
-        subtitle,
+        logo: card.logo,
+        title: card.title,
+        kind: card.kind,
         about,
-        stats,
+        footer,
         back,
         sign_in,
         restore,
@@ -186,7 +161,9 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         freshness,
         icon_gen: Rc::new(Cell::new(0)),
         on_row_restore: Rc::new(RefCell::new(None)),
-    }
+    };
+    paint_archive_card(&center, &ArchiveCardState::Waiting);
+    center
 }
 
 pub(crate) fn archive_footer_row(count: usize) -> adw::ActionRow {
@@ -215,37 +192,20 @@ fn archive_action_button(label: &str, tooltip: &str, suggested: bool) -> gtk::Bu
     button
 }
 
-fn archive_action_row(button: &gtk::Button) -> gtk::ListBoxRow {
-    gtk::ListBoxRow::builder()
-        .selectable(false)
-        .activatable(false)
-        .child(button)
-        .build()
+fn archive_card_slot(height: i32) -> gtk::Box {
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    slot.set_height_request(height);
+    slot.set_vexpand(false);
+    slot.set_hexpand(true);
+    slot.set_valign(gtk::Align::Start);
+    slot.set_overflow(gtk::Overflow::Hidden);
+    slot.add_css_class("repo-card-slot");
+    slot
 }
 
-fn archive_delete_button() -> gtk::Button {
-    let icon = gtk::Image::from_icon_name("user-trash-symbolic");
-    icon.set_pixel_size(16);
-    let text = gtk::Label::builder()
-        .label("Delete Archive…")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .build();
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.append(&icon);
-    row.append(&text);
-    let button = gtk::Button::builder()
-        .child(&row)
-        .has_frame(false)
-        .hexpand(true)
-        .css_classes(["flat", "destructive-action"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label("Delete Archive…")]);
-    button
-}
-
-/// **⋯** with Delete only. This is not the open-repository overflow.
-fn archive_overflow_menu(delete: &gtk::Button) -> gtk::MenuButton {
+/// **⋯** lists Export, Show in Files, then Delete. Each row closes the popover.
+fn archive_overflow_menu(menu: &gtk::MenuButton) -> (gtk::Button, gtk::Button, gtk::Button) {
+    let popover = menu.popover().expect("archive more menu");
     let rows = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(0)
@@ -254,37 +214,71 @@ fn archive_overflow_menu(delete: &gtk::Button) -> gtk::MenuButton {
         .margin_start(6)
         .margin_end(6)
         .build();
-    let popover = gtk::Popover::builder().has_arrow(true).child(&rows).build();
-    rows.append(delete);
-    let popover_close = popover.clone();
-    delete.connect_clicked(move |_| {
-        popover_close.popdown();
-    });
-    let button = gtk::MenuButton::builder()
-        .icon_name("view-more-symbolic")
-        .popover(&popover)
-        .has_frame(false)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Center)
-        .tooltip_text("More archive actions, such as Delete Archive")
-        .css_classes(["flat", "repo-icon-overflow"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(
-        "More archive actions, such as Delete Archive",
-    )]);
+    let export = archive_menu_row(
+        &popover,
+        "Export…",
+        "document-send-symbolic",
+        "Save a copy of this zip",
+    );
+    let show_files = archive_menu_row(
+        &popover,
+        "Show in Files",
+        "folder-symbolic",
+        "Show this zip in your file manager",
+    );
+    rows.append(&export);
+    rows.append(&show_files);
+    rows.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    let delete = archive_menu_row(
+        &popover,
+        "Delete Archive…",
+        "user-trash-symbolic",
+        "Delete Archive…",
+    );
+    delete.add_css_class("destructive-action");
+    rows.append(&delete);
+    popover.set_child(Some(&rows));
+    menu.set_tooltip_text(Some("More archive actions"));
+    menu.update_property(&[gtk::accessible::Property::Label("More archive actions")]);
+    (export, show_files, delete)
+}
+
+fn archive_menu_row(
+    popover: &gtk::Popover,
+    label: &str,
+    icon_name: &str,
+    tooltip: &str,
+) -> gtk::Button {
+    let (button, _) = repo_icon_menu_labeled(popover, label, None, icon_name);
+    button.set_tooltip_text(Some(tooltip));
     button
 }
 
-/// Read-only About at the archive frame height. Long text wraps and is clipped.
-fn archive_about_snapshot() -> gtk::TextView {
-    gtk::TextView::builder()
+/// Read-only About at the shared card's fixed frame height.
+fn archive_about_block() -> (gtk::Box, gtk::TextView, gtk::ScrolledWindow) {
+    let heading = gtk::Label::builder()
+        .label("About")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    header.set_hexpand(true);
+    header.set_height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX);
+    header.set_vexpand(false);
+    header.set_overflow(gtk::Overflow::Hidden);
+    header.add_css_class("repo-card-slot");
+    header.append(&heading);
+    let view = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .editable(false)
         .cursor_visible(false)
         .hexpand(true)
         .vexpand(false)
-        .height_request(github::GITHUB_ABOUT_FRAME_PX)
+        .overflow(gtk::Overflow::Hidden)
+        .height_request(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .top_margin(6)
         .bottom_margin(6)
         .left_margin(6)
@@ -294,27 +288,16 @@ fn archive_about_snapshot() -> gtk::TextView {
             "change-github-about-edit-view",
             "dim-label",
         ])
-        .build()
-}
-
-fn about_frame_box(view: &gtk::TextView) -> gtk::Box {
-    view.buffer().set_text("Select an archive.");
-    view.update_property(&[gtk::accessible::Property::Label("About")]);
-    let heading = gtk::Label::builder()
-        .label("About")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .xalign(0.0)
-        .css_classes(["heading"])
         .build();
+    view.update_property(&[gtk::accessible::Property::Label("About")]);
     let frame = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
         .vexpand(false)
-        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
-        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
         .overflow(gtk::Overflow::Hidden)
+        .min_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
+        .max_content_height(super::repo_card::REPO_CARD_ABOUT_HEIGHT)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .can_focus(false)
@@ -323,15 +306,20 @@ fn about_frame_box(view: &gtk::TextView) -> gtk::Box {
             "change-github-about-frame",
             "change-github-about-box",
         ])
-        .child(view)
+        .child(&view)
         .build();
     super::repo_card::lock_about_frame(&frame);
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let root = gtk::Box::new(
+        gtk::Orientation::Vertical,
+        super::repo_card::REPO_CARD_ROW_GAP_PX,
+    );
     root.set_halign(gtk::Align::Fill);
     root.set_hexpand(true);
-    root.append(&heading);
+    root.set_vexpand(false);
+    root.set_valign(gtk::Align::Start);
+    root.append(&header);
     root.append(&frame);
-    root
+    (root, view, frame)
 }
 
 /// Row subtitle: relative date and file size. Either part may be missing.
@@ -556,43 +544,115 @@ fn archive_restore_suffix() -> gtk::Button {
     suffix
 }
 
+/// What the archive card shows. The zip is read before a selected state is built.
+pub(crate) enum ArchiveCardState {
+    /// No archive is selected.
+    Waiting,
+    /// One selected zip. `footer` is empty when the size is not shown.
+    Selected {
+        title: String,
+        about: String,
+        archived: String,
+        footer: String,
+        icon_svg: Option<String>,
+        unreadable: bool,
+    },
+}
+
 pub(crate) fn show_archive_identity(center: &ArchiveCenter, zip: &Path, cache_root: &Path) {
     let stem = zip
         .file_stem()
         .and_then(|name| name.to_str())
-        .unwrap_or("archive");
-    center.subtitle.set_label(&zip_subtitle(zip));
-    match identity_cache::load_identity(zip, cache_root) {
+        .unwrap_or("archive")
+        .to_string();
+    let facts = zip_card_facts(zip);
+    let state = match identity_cache::load_identity(zip, cache_root) {
         Ok(identity) => {
             let title = if identity.name.trim().is_empty() {
-                stem.to_string()
+                stem
             } else {
                 identity.name
             };
-            center.title.set_label(&title);
             let about = if identity.description.is_empty() {
                 "No About text.".to_string()
             } else {
                 identity.description
             };
-            set_archive_about(&center.about, &about);
-            center.stats.set_label(&glib::format_size(fs_len(zip)));
-            paint_archive_logo(&center.logo, identity.icon_svg.as_deref());
+            ArchiveCardState::Selected {
+                title,
+                about,
+                archived: facts.archived,
+                footer: facts.footer,
+                icon_svg: identity.icon_svg,
+                unreadable: false,
+            }
         }
-        Err(_) => {
-            center.title.set_label(stem);
-            set_archive_about(&center.about, "Could not read this archive.");
-            center.stats.set_label("");
-            center
-                .logo
-                .set_paintable(Option::<&gtk::gdk::Paintable>::None);
-            center.logo.set_icon_name(Some("dialog-warning-symbolic"));
+        Err(_) => ArchiveCardState::Selected {
+            title: stem,
+            about: "Could not read this archive.".to_string(),
+            archived: facts.archived,
+            footer: String::new(),
+            icon_svg: None,
+            unreadable: true,
+        },
+    };
+    paint_archive_card(center, &state);
+}
+
+pub(crate) fn paint_archive_card(center: &ArchiveCenter, state: &ArchiveCardState) {
+    match state {
+        ArchiveCardState::Waiting => {
+            center.title.set_text("Select an archive.");
+            center.kind.set_text("");
+            center.footer.set_text("");
+            set_archive_about(&center.about, "Select an archive.");
+            paint_archive_logo(&center.logo, None);
+        }
+        ArchiveCardState::Selected {
+            title,
+            about,
+            archived,
+            footer,
+            icon_svg,
+            unreadable,
+        } => {
+            center.title.set_text(title);
+            center.kind.set_text(archived);
+            center.footer.set_text(footer);
+            set_archive_about(&center.about, about);
+            if *unreadable {
+                center
+                    .logo
+                    .set_paintable(Option::<&gtk::gdk::Paintable>::None);
+                center.logo.set_icon_name(Some("dialog-warning-symbolic"));
+            } else {
+                paint_archive_logo(&center.logo, icon_svg.as_deref());
+            }
         }
     }
 }
 
-fn fs_len(path: &Path) -> u64 {
-    std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
+struct ZipCardFacts {
+    archived: String,
+    footer: String,
+}
+
+fn zip_card_facts(zip: &Path) -> ZipCardFacts {
+    let meta = std::fs::metadata(zip).ok();
+    let now = SystemTime::now();
+    let archived = meta
+        .as_ref()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|then| relative_past(then, now))
+        .unwrap_or_default();
+    let footer = meta
+        .map(|meta| archive_size_footer(meta.len()))
+        .unwrap_or_default();
+    ZipCardFacts { archived, footer }
+}
+
+fn archive_size_footer(bytes: u64) -> String {
+    format!("{} · zip", glib::format_size(bytes))
 }
 
 fn paint_archive_logo(logo: &gtk::Image, svg: Option<&str>) {
@@ -605,7 +665,74 @@ fn paint_archive_logo(logo: &gtk::Image, svg: Option<&str>) {
         return;
     }
     logo.set_paintable(Option::<&gtk::gdk::Paintable>::None);
-    logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+    logo.set_icon_name(Some(APP_ICON));
+}
+
+/// Shared card root. Tests compare its slots with Repository Center.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn archive_card_page(center: &ArchiveCenter) -> gtk::Box {
+    let mut node = center.title.clone().upcast::<gtk::Widget>();
+    loop {
+        if node.has_css_class("repo-card") {
+            return node.downcast::<gtk::Box>().expect("archive card");
+        }
+        node = node.parent().expect("archive card parent");
+    }
+}
+
+/// About frame inside the shared card.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn archive_about_frame(center: &ArchiveCenter) -> gtk::ScrolledWindow {
+    center
+        .about
+        .parent()
+        .and_then(|widget| widget.downcast().ok())
+        .expect("about frame")
+}
+
+/// Restore's 34px slot.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn archive_action_slot(center: &ArchiveCenter) -> gtk::Box {
+    center
+        .restore
+        .parent()
+        .and_then(|widget| widget.downcast().ok())
+        .expect("restore slot")
+}
+
+/// Size line's 34px slot.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn archive_footer_slot(center: &ArchiveCenter) -> gtk::Box {
+    center
+        .footer
+        .parent()
+        .and_then(|widget| widget.downcast().ok())
+        .expect("size slot")
+}
+
+/// **⋯** on the archive card.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn archive_overflow(center: &ArchiveCenter) -> gtk::MenuButton {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::MenuButton> {
+        if widget.has_css_class("repo-icon-overflow") {
+            return widget.clone().downcast().ok();
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    let page = archive_card_page(center);
+    walk(page.upcast_ref()).expect("archive more menu")
 }
 
 #[cfg(test)]
@@ -629,25 +756,26 @@ mod tests {
         const SRC: &str = include_str!("archive_center.rs");
         let body = &SRC[..SRC.find("mod tests").expect("tests")];
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
-        assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
-        assert!(body.contains("GITHUB_ABOUT_FRAME_PX"));
-        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 300);
+        assert!(body.contains("build_repo_card"));
+        assert!(body.contains("RepoCardSlot::Center"));
+        assert!(body.contains("REPO_CARD_ABOUT_HEIGHT"));
+        assert!(body.contains("REPO_CARD_ACTION_PX"));
+        assert!(body.contains("REPO_CARD_FOOTER_PX"));
         assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 560);
         assert!(body.contains("catalog_preview_port"));
         assert!(body.contains("catalog_list_port"));
-        assert!(body.contains("preview.set_hexpand(false)"));
         assert!(body.contains("page.set_hexpand(false)"));
-        assert!(!body.contains("preview.set_hexpand(true)"));
         assert!(!body.contains("page.set_hexpand(true)"));
+        assert!(!body.contains("preview.set_width_request"));
         assert!(body.contains("list_col.set_hexpand(false)"));
         assert!(body.contains("list_col.set_width_request(GITHUB_CATALOG_DIALOG_WIDTH)"));
-        assert!(body.contains("repo_icon_logo_row"));
-        assert!(body.contains("repo-icon-overflow"));
         assert!(body.contains("change-github-about-frame"));
         assert!(body.contains("\"suggested-action\""));
         assert!(body.contains("destructive-action"));
         assert!(body.contains("Delete Archive…"));
+        assert!(body.contains("More archive actions"));
         assert!(!body.contains("actions.append(&delete_zip)"));
+        assert!(!body.contains("fn archive_action_row"));
         assert!(!body.contains("build_github_about_editor"));
         assert!(body.contains(".editable(false)"));
         assert!(!body.contains("set_margin_end"));
@@ -655,12 +783,28 @@ mod tests {
         assert!(body.contains(".subtitle("));
         assert!(body.contains("css_classes([\"dim-label\"])"));
         assert!(body.contains("format_size"));
+        assert!(body.contains("APP_ICON"));
         assert!(body.contains("APP_ICON_SYMBOLIC"));
         assert!(body.contains("catalog_svg_texture"));
         assert!(body.contains("dialog-warning-symbolic"));
         assert!(body.contains("GITHUB_CATALOG_ON_DEVICE"));
         assert!(!body.contains("emblem-ok-symbolic"));
-        assert!(!body.contains("folder-symbolic"));
+        let rows = between(
+            body,
+            "pub(crate) fn fill_archive_list",
+            "fn load_archive_row_icons",
+        );
+        assert!(
+            !rows.contains("folder-symbolic"),
+            "archive rows keep the repository icon"
+        );
+        let menu = between(body, "fn archive_overflow_menu", "fn archive_menu_row");
+        let export = menu.find("\"Export…\"").expect("export");
+        let show = menu.find("\"Show in Files\"").expect("show");
+        let split = menu.find("Separator::new").expect("separator");
+        let delete = menu.find("\"Delete Archive…\"").expect("delete");
+        let destructive = menu.find("destructive-action").expect("destructive");
+        assert!(export < show && show < split && split < delete && delete < destructive);
     }
 
     #[test]
@@ -800,6 +944,95 @@ mod tests {
             "row.add_suffix(&button)",
         );
         assert!(click.contains("select_row"));
+    }
+
+    fn button_row_label(button: &gtk::Button) -> String {
+        fn walk(widget: &gtk::Widget) -> Option<String> {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                return Some(label.text().to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(found) = walk(&node) {
+                    return Some(found);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        walk(button.upcast_ref()).unwrap_or_default()
+    }
+
+    #[gtk::test]
+    fn archive_menu_order_colour_logo_and_popover_closes() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let center = build_archive_center();
+        assert_eq!(center.logo.icon_name().as_deref(), Some(APP_ICON));
+        assert_eq!(
+            center.logo.icon_name().as_deref(),
+            Some(crate::identity::APP_ID)
+        );
+        assert!(!APP_ICON.ends_with("-symbolic"));
+        let menu = archive_overflow(&center);
+        assert_eq!(menu.tooltip_text().as_deref(), Some("More archive actions"));
+        let popover = menu.popover().expect("popover");
+        let rows = popover.child().expect("rows");
+        let mut labels = Vec::new();
+        let mut saw_separator = false;
+        let mut buttons = Vec::new();
+        let mut child = rows.first_child();
+        while let Some(node) = child {
+            if node.downcast_ref::<gtk::Separator>().is_some() {
+                assert_eq!(
+                    labels,
+                    vec!["Export…".to_string(), "Show in Files".to_string()]
+                );
+                saw_separator = true;
+            }
+            if let Some(button) = node.downcast_ref::<gtk::Button>() {
+                labels.push(button_row_label(button));
+                if saw_separator {
+                    assert!(button.has_css_class("destructive-action"));
+                } else {
+                    assert!(!button.has_css_class("destructive-action"));
+                }
+                buttons.push(button.clone());
+            }
+            child = node.next_sibling();
+        }
+        assert!(saw_separator);
+        assert_eq!(
+            labels,
+            vec![
+                "Export…".to_string(),
+                "Show in Files".to_string(),
+                "Delete Archive…".to_string()
+            ]
+        );
+        assert!(buttons
+            .last()
+            .expect("delete")
+            .has_css_class("destructive-action"));
+        let page = archive_card_page(&center);
+        // The card is already in the catalog preview. Lift it out so the window can show it.
+        page.unparent();
+        let window = gtk::Window::new();
+        window.set_default_size(299, 700);
+        window.set_child(Some(&page));
+        window.present();
+        crate::test_support::pump_until("archive card is mapped", || page.is_mapped());
+        for button in &buttons {
+            menu.popup();
+            let open = popover.clone();
+            crate::test_support::pump_until("archive menu is open", || open.is_visible());
+            button.emit_clicked();
+            let closed = popover.clone();
+            crate::test_support::pump_until("archive menu item closes the popover", || {
+                !closed.is_visible()
+            });
+        }
+        window.set_visible(false);
     }
 
     fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
