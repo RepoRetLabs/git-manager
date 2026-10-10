@@ -90,6 +90,8 @@ pub(crate) fn enter_route(pick: &CenterPick, ctrl: bool) -> CenterEnter {
 /// Run Enter for the highlighted row. The work is deferred so this returns
 /// before the Center closes. `Nothing` is still handled.
 pub(crate) fn run_enter(reload: &HistoryReload, ctrl: bool) -> bool {
+    #[cfg(test)]
+    note_run_enter();
     let picked = pick(reload);
     match enter_route(&picked, ctrl) {
         CenterEnter::Nothing => {}
@@ -146,29 +148,92 @@ pub(crate) fn footer_key(key: gtk::gdk::Key) -> FooterKey {
 
 /// Plain Enter or Space on Open or ▾ belongs to that button, not [`run_enter`].
 ///
-/// Ctrl+Enter still runs the card. A key inside a popover is handled by the caller.
+/// Focus on ▾ lands on the menu's inner toggle, which does not carry
+/// `card-more`. Walk parents the way [`widget_in_popover`] does. Ctrl+Enter
+/// still runs the card. A key inside a popover is handled by the caller.
 #[must_use]
 pub(crate) fn focus_keeps_card_activation(
-    classes: &[String],
+    focus: &gtk::Widget,
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
 ) -> bool {
-    let modified = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
-        || mods.contains(gtk::gdk::ModifierType::ALT_MASK)
-        || mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
-    if modified {
+    if card_key_is_modified(mods) || !card_activation_key(key) {
         return false;
     }
-    let card = classes
-        .iter()
-        .any(|class| class == "card-open" || class == "card-more");
-    card && matches!(
+    widget_in_card_control(focus).is_some()
+}
+
+/// Open the menu, or activate Open. Call only after [`focus_keeps_card_activation`].
+///
+/// The Center key controller is capture phase, so it runs before the button.
+/// Activating here and stopping the key keeps Enter from opening the row and
+/// from firing the button twice.
+pub(crate) fn activate_focused_card_control(focus: &gtk::Widget) {
+    let Some(control) = widget_in_card_control(focus) else {
+        return;
+    };
+    if !control.is_visible() || !control.is_sensitive() {
+        return;
+    }
+    if control.has_css_class("card-more") {
+        if let Ok(menu) = control.downcast::<gtk::MenuButton>() {
+            menu.popup();
+        }
+        return;
+    }
+    if let Ok(button) = control.downcast::<gtk::Button>() {
+        // `clicked` is the action. `activate` only starts the press animation,
+        // and that click can wait until a later frame.
+        button.emit_clicked();
+    }
+}
+
+fn card_key_is_modified(mods: gtk::gdk::ModifierType) -> bool {
+    mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+        || mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+        || mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
+}
+
+fn card_activation_key(key: gtk::gdk::Key) -> bool {
+    matches!(
         key,
         gtk::gdk::Key::Return
             | gtk::gdk::Key::KP_Enter
             | gtk::gdk::Key::space
             | gtk::gdk::Key::KP_Space
     )
+}
+
+/// `card-open` or `card-more`, including when `focus` is a child of that control.
+fn widget_in_card_control(focus: &gtk::Widget) -> Option<gtk::Widget> {
+    let mut current = Some(focus.clone());
+    while let Some(widget) = current {
+        if widget.has_css_class("card-open") || widget.has_css_class("card-more") {
+            return Some(widget);
+        }
+        current = widget.parent();
+    }
+    None
+}
+
+#[cfg(test)]
+thread_local! {
+    static RUN_ENTER_HITS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_run_enter() {
+    RUN_ENTER_HITS.with(|hits| hits.set(hits.get() + 1));
+}
+
+#[cfg(test)]
+fn run_enter_hits() -> u32 {
+    RUN_ENTER_HITS.with(|hits| hits.get())
+}
+
+#[cfg(test)]
+fn reset_run_enter_hits() {
+    RUN_ENTER_HITS.with(|hits| hits.set(0));
 }
 
 /// True when `widget` is a popover or sits inside one.
@@ -274,56 +339,258 @@ mod tests {
         );
     }
 
-    #[test]
+    #[gtk::test]
     fn enter_on_focused_open_or_menu_does_not_claim_run_enter() {
-        let plain = gtk::gdk::ModifierType::empty();
-        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
-        let more = vec!["card-more".to_string()];
-        let open = vec!["card-open".to_string()];
-        assert!(super::focus_keeps_card_activation(
-            &more,
-            gtk::gdk::Key::Return,
-            plain
-        ));
-        assert!(super::focus_keeps_card_activation(
-            &more,
-            gtk::gdk::Key::space,
-            plain
-        ));
-        assert!(super::focus_keeps_card_activation(
-            &open,
-            gtk::gdk::Key::KP_Enter,
-            plain
-        ));
-        assert!(!super::focus_keeps_card_activation(
-            &more,
-            gtk::gdk::Key::Return,
-            ctrl
-        ));
-        assert!(!super::focus_keeps_card_activation(
-            &["suggested-action".to_string()],
-            gtk::gdk::Key::Return,
-            plain
-        ));
-        let src = include_str!("library_picker.rs");
-        let keys = src.find("keys.connect_key_pressed").expect("keys");
-        let keys_end = src[keys..]
-            .find("dialog.add_controller(keys)")
-            .expect("attached");
-        let body = &src[keys..keys + keys_end];
-        let popover = body.find("widget_in_popover").expect("popover");
-        let dismiss = body.find("catalog_dismiss_key").expect("dismiss");
-        let keeps = body.find("focus_keeps_card_activation").expect("keeps");
-        let run = body.find("run_enter(").expect("run");
-        assert!(popover < dismiss && dismiss < keeps && keeps < run);
+        use adw::prelude::AdwDialogExt;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let repo = dir.path().join("notes");
+        std::fs::create_dir(&repo).expect("repo");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(&repo, &opts).expect("init");
+        *reload.opened_repo.borrow_mut() = Some(repo);
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .expect("window");
+        let _finish = FinishCenter {
+            reload: &reload,
+            window: &window,
+        };
+        window.present();
+        super::super::library_picker::present_github_catalog(&reload);
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("center");
+        let row = super::super::center_open::selected_row(&reload).expect("selected row");
+        reveal_catalog_sheet(&row);
+        pump_until(|| row.is_mapped());
+        let pane = reload
+            .github_catalog_pane
+            .borrow()
+            .clone()
+            .expect("center pane");
+        let panel = pane.panel.clone();
+        panel.row.set_visible(true);
+        panel.card_open.set_visible(true);
+        panel.card_open.set_sensitive(true);
+        panel.card_more.set_visible(true);
+        panel.card_more.set_sensitive(true);
+        pump_until(|| panel.card_more.is_mapped() && panel.card_open.is_mapped());
+        let inner = inner_toggle(panel.card_more.upcast_ref()).expect("menu toggle");
         assert!(
-            body.contains("PropagationPhase::Capture") || src.contains("PropagationPhase::Capture")
+            !inner.has_css_class("card-more"),
+            "the inner toggle must not carry card-more"
         );
-        let banned = ["Shift+", "F10"].concat();
-        let panel = include_str!("repo_panel.rs");
-        let panel = &panel[..panel.find("\n#[cfg(test)]").expect("tests")];
-        assert!(!panel.contains(&banned));
-        assert!(!include_str!("card_menu_gate.rs").contains(&banned));
+        dialog.set_focus(Some(&inner));
+        pump_until(|| dialog.focus().as_ref() == Some(&inner));
+        let focus = dialog.focus().expect("menu focus");
+        assert!(
+            !focus.has_css_class("card-more") && !focus.has_css_class("card-open"),
+            "focus {:?} classes {:?}",
+            focus.type_().name(),
+            focus.css_classes()
+        );
+
+        super::reset_run_enter_hits();
+        let stopped = press_center_key(
+            &dialog,
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert!(stopped, "Enter on ▾ is handled");
+        assert_eq!(super::run_enter_hits(), 0);
+        pump_until(|| panel.card_more.is_active());
+        assert!(panel.card_more.is_active(), "Enter opens the menu");
+        assert!(
+            reload.github_catalog_dialog.borrow().is_some(),
+            "Enter on ▾ does not open the row"
+        );
+
+        panel.card_more.popdown();
+        dialog.set_focus(Some(&inner));
+        super::reset_run_enter_hits();
+        let ctrl = press_center_key(
+            &dialog,
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+        );
+        assert!(ctrl, "Ctrl+Enter is handled");
+        assert_eq!(super::run_enter_hits(), 1, "Ctrl+Enter still runs the card");
+        assert!(
+            !panel.card_more.is_active(),
+            "Ctrl+Enter does not open the menu"
+        );
+
+        let opens = Rc::new(Cell::new(0u32));
+        let seen = Rc::clone(&opens);
+        panel.card_open.connect_clicked(move |_| {
+            seen.set(seen.get() + 1);
+        });
+        // A catalog paint idle can hide Open again. Put it back after the pumps.
+        panel.row.set_visible(true);
+        panel.card_open.set_visible(true);
+        panel.card_open.set_sensitive(true);
+        dialog.set_focus(Some(&panel.card_open));
+        assert_eq!(
+            dialog.focus().as_ref(),
+            Some(panel.card_open.upcast_ref()),
+            "Open has focus"
+        );
+        super::reset_run_enter_hits();
+        let open_stopped = press_center_key(
+            &dialog,
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert!(open_stopped, "Enter on Open is handled");
+        assert_eq!(opens.get(), 1, "Enter activates Open");
+        assert_eq!(super::run_enter_hits(), 0);
+    }
+
+    /// Close the Center even when an assertion fails, then empty the main
+    /// context. A later card test only waits a short layout pump.
+    struct FinishCenter<'a> {
+        reload: &'a super::super::session::HistoryReload,
+        window: &'a gtk::Window,
+    }
+
+    impl Drop for FinishCenter<'_> {
+        fn drop(&mut self) {
+            if let Some(pane) = self.reload.github_catalog_pane.borrow().clone() {
+                pane.panel.card_more.popdown();
+            }
+            // Drop the status poll before close. Its worker can finish after
+            // this test, and the apply then fills the next layout pump.
+            stop_catalog_sources(self.reload);
+            super::super::library_picker::close_github_catalog(self.reload);
+            // Close starts one more freshness pass from the window chrome.
+            stop_catalog_sources(self.reload);
+            self.window.set_visible(false);
+            drain_main_context();
+            stop_catalog_sources(self.reload);
+        }
+    }
+
+    fn stop_catalog_sources(reload: &super::super::session::HistoryReload) {
+        reload
+            .center_row_status_gen
+            .set(reload.center_row_status_gen.get().saturating_add(1));
+        take_source(&reload.center_row_status_poll);
+        take_source(&reload.github_catalog_focus_idle);
+        take_source(&reload.github_catalog_refresh_pulse);
+        take_source(&reload.library_hint_debounce);
+        take_source(&reload.library_cache_poll);
+        reload
+            .archive_freshness_gen
+            .set(reload.archive_freshness_gen.get().wrapping_add(1));
+        reload.archive_freshness_pending.set(false);
+        reload
+            .github_catalog_sync_gen
+            .set(reload.github_catalog_sync_gen.get().saturating_add(1));
+        reload
+            .github_catalog_about_gen
+            .set(reload.github_catalog_about_gen.get().saturating_add(1));
+    }
+
+    fn take_source(slot: &std::cell::RefCell<Option<gtk::glib::SourceId>>) {
+        let pending = slot.borrow_mut().take();
+        if let Some(id) = pending {
+            id.remove();
+        }
+    }
+
+    fn press_center_key(
+        dialog: &impl IsA<gtk::Widget>,
+        key: gtk::gdk::Key,
+        mods: gtk::gdk::ModifierType,
+    ) -> bool {
+        use gtk::glib::translate::IntoGlib;
+
+        let model = dialog.observe_controllers();
+        let keyval = key.into_glib();
+        for index in 0..model.n_items() {
+            let Some(item) = model.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            if controller.propagation_phase() != gtk::PropagationPhase::Capture {
+                continue;
+            }
+            return controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &mods]);
+        }
+        panic!("center key controller is missing");
+    }
+
+    fn drain_main_context() {
+        let ctx = gtk::glib::MainContext::default();
+        let start = std::time::Instant::now();
+        let min_end = start + std::time::Duration::from_millis(150);
+        let end = start + std::time::Duration::from_millis(500);
+        while std::time::Instant::now() < end {
+            let _ = ctx.iteration(false);
+            let now = std::time::Instant::now();
+            if now >= min_end && !ctx.pending() {
+                break;
+            }
+            if !ctx.pending() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+    }
+
+    fn pump_until(mut ready: impl FnMut() -> bool) {
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(2000);
+        let wake = gtk::glib::timeout_add_local(std::time::Duration::from_millis(16), || {
+            gtk::glib::ControlFlow::Continue
+        });
+        while std::time::Instant::now() < end {
+            if ready() {
+                wake.remove();
+                return;
+            }
+            let _ = ctx.iteration(true);
+        }
+        wake.remove();
+    }
+
+    /// The floating sheet maps its child after two frame ticks. Open it here so
+    /// a row can take focus without waiting on the frame clock.
+    fn reveal_catalog_sheet(row: &gtk::ListBoxRow) {
+        use gtk::glib::prelude::ObjectExt;
+
+        let mut node = Some(row.clone().upcast::<gtk::Widget>());
+        while let Some(widget) = node {
+            if widget.type_().name() == "AdwFloatingSheet" {
+                widget.set_property("open", true);
+                return;
+            }
+            node = widget.parent();
+        }
+    }
+
+    fn inner_toggle(widget: &gtk::Widget) -> Option<gtk::Widget> {
+        if widget.type_().name() == "GtkToggleButton" {
+            return Some(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = inner_toggle(&next) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
     }
 
     #[test]

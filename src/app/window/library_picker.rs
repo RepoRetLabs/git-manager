@@ -1598,16 +1598,12 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     key,
                 );
             }
-            let keeps_activation = focus.as_ref().is_some_and(|widget| {
-                let classes: Vec<String> = widget
-                    .css_classes()
-                    .iter()
-                    .map(|class| class.to_string())
-                    .collect();
-                super::center_keys::focus_keeps_card_activation(&classes, key, mods)
-            });
-            if keeps_activation {
-                return glib::Propagation::Proceed;
+            if let Some(widget) = focus
+                .as_ref()
+                .filter(|widget| super::center_keys::focus_keeps_card_activation(widget, key, mods))
+            {
+                super::center_keys::activate_focused_card_control(widget);
+                return glib::Propagation::Stop;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
