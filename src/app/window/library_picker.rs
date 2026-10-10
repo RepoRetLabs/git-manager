@@ -1675,10 +1675,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             // The confirm button is the default widget, and a running push
             // leaves it insensitive. AdwDialog then misses Escape, and the
             // window chord does not reach Ctrl+Shift+O.
-            if catalog_dismiss_key(key, mods) {
-                close_github_catalog(&reload);
-                return glib::Propagation::Stop;
-            }
             let on_archive = reload
                 .github_catalog_stack
                 .borrow()
@@ -1686,6 +1682,19 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .is_some_and(|stack| {
                     stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE)
                 });
+            if on_archive && key == gtk::gdk::Key::Escape {
+                return archive_page_key(
+                    &archives_page.list,
+                    &archives_page.scroll,
+                    &reload,
+                    &selected_archive,
+                    key,
+                );
+            }
+            if catalog_dismiss_key(key, mods) {
+                close_github_catalog(&reload);
+                return glib::Propagation::Stop;
+            }
             if on_archive {
                 return archive_page_key(
                     &archives_page.list,
@@ -1857,21 +1866,11 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         move |_| show_archived_repositories(&reload, catalog_signed_in(&reload))
     ));
-    {
-        let page = archives_page.clone();
-        let stack = catalog_stack.clone();
-        let dialog_back = dialog.clone();
-        let reload_back = reload.clone();
-        archives_page.back.connect_clicked(move |_| {
-            stack.set_visible_child_name(archive_center::GITHUB_PAGE);
-            page.back.set_sensitive(false);
-            page.sign_in.set_visible(false);
-            page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
-            dialog_back.set_title(github::AccountChrome::GITHUB_CENTER);
-            apply_github_catalog_dialog_size(&dialog_back);
-            set_catalog_search_live(&reload_back, true);
-        });
-    }
+    archives_page.back.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| leave_archived_repositories(&reload)
+    ));
     archives_page.sign_in.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1906,7 +1905,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         #[strong]
         selected_archive,
-        move |_| restore_selected_archive(&reload, &selected_archive)
+        move |_| activate_archive_button(&reload, &selected_archive)
     ));
     archives_page.export_zip.connect_clicked(clone!(
         #[strong]
@@ -2037,8 +2036,9 @@ pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
 
 /// Keys while Archived Repositories is the visible page.
 ///
-/// Arrows move that list and stop at the ends. Enter and Ctrl+Enter restore
-/// the selected archive. Every other key is left alone.
+/// Arrows move that list and stop at the ends. Enter follows the action
+/// button: Restore unpacks, Open opens the restored folder, and any other
+/// label is left alone. Escape returns to Repository Center.
 fn archive_page_key(
     list: &gtk::ListBox,
     scroll: &gtk::ScrolledWindow,
@@ -2059,10 +2059,52 @@ fn archive_page_key(
             glib::Propagation::Stop
         }
         gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
-            restore_selected_archive(reload, selected);
+            let actionable = reload
+                .github_archive_center
+                .borrow()
+                .clone()
+                .is_some_and(|center| center.restore.is_visible() && center.restore.is_sensitive());
+            if actionable {
+                match archive_button_label(reload).as_str() {
+                    archive_center::ARCHIVE_ACTION_OPEN => open_restored_selection(reload),
+                    archive_center::ARCHIVE_ACTION_RESTORE => {
+                        restore_selected_archive(reload, selected);
+                    }
+                    _ => {}
+                }
+            }
+            glib::Propagation::Stop
+        }
+        gtk::gdk::Key::Escape => {
+            leave_archived_repositories(reload);
             glib::Propagation::Stop
         }
         _ => glib::Propagation::Proceed,
+    }
+}
+
+fn archive_button_label(reload: &HistoryReload) -> String {
+    reload
+        .github_archive_center
+        .borrow()
+        .clone()
+        .and_then(|center| center.restore.label().map(|text| text.to_string()))
+        .unwrap_or_default()
+}
+
+fn activate_archive_button(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {
+    let actionable = reload
+        .github_archive_center
+        .borrow()
+        .clone()
+        .is_some_and(|center| center.restore.is_visible() && center.restore.is_sensitive());
+    if !actionable {
+        return;
+    }
+    match archive_button_label(reload).as_str() {
+        archive_center::ARCHIVE_ACTION_OPEN => open_restored_selection(reload),
+        archive_center::ARCHIVE_ACTION_RESTORE => restore_selected_archive(reload, selected),
+        _ => {}
     }
 }
 
@@ -4448,12 +4490,12 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
         ));
         return;
     }
+    reload.restore_busy.set(true);
     reload.export_busy.set(true);
     super::sidebar::sync_repo_chrome(reload);
     refresh_restore_offer(reload);
     let zip_path = zip.to_path_buf();
     let projects = projects.to_path_buf();
-    let projects_for_open = projects.clone();
     let name = name.to_string();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -4483,6 +4525,8 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
     glib::timeout_add_local(Duration::from_millis(50), move || {
         match rx.borrow_mut().try_recv() {
             Ok((Ok((dest, report)), planned)) => {
+                *reload.restored_folder.borrow_mut() = Some(dest.clone());
+                reload.restore_busy.set(false);
                 reload.export_busy.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
                 super::archive_auto::note_archive_hold_cleared(&reload);
@@ -4495,16 +4539,17 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
                         report.skipped_links.len()
                     )));
                 }
+                refill_selected_archive_list(&reload);
                 let (need, url) =
                     planned.unwrap_or((crate::library::restore::RelinkNeed::Ready, String::new()));
                 if crate::library::restore::relink_offered(need) {
-                    present_relink(&reload, &projects_for_open, dest, url);
-                } else {
-                    open_restored(&reload, &projects_for_open, &dest);
+                    present_relink(&reload, dest, url);
                 }
+                refresh_restore_offer(&reload);
                 glib::ControlFlow::Break
             }
             Ok((Err(err), _)) => {
+                reload.restore_busy.set(false);
                 reload.export_busy.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
                 super::archive_auto::note_archive_hold_cleared(&reload);
@@ -4514,6 +4559,7 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
             }
             Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(mpsc::TryRecvError::Disconnected) => {
+                reload.restore_busy.set(false);
                 reload.export_busy.set(false);
                 super::sidebar::sync_repo_chrome(&reload);
                 super::archive_auto::note_archive_hold_cleared(&reload);
@@ -4524,7 +4570,7 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
     });
 }
 
-fn present_relink(reload: &HistoryReload, projects: &Path, dest: PathBuf, url: String) {
+fn present_relink(reload: &HistoryReload, dest: PathBuf, url: String) {
     let dialog = adw::AlertDialog::builder()
         .heading("Relink origin?")
         .body("The recorded remote is missing or does not match this folder. Relink sets the local origin only.")
@@ -4533,7 +4579,6 @@ fn present_relink(reload: &HistoryReload, projects: &Path, dest: PathBuf, url: S
     dialog.add_response("relink", "Relink");
     dialog.set_response_appearance("relink", adw::ResponseAppearance::Suggested);
     dialog.set_close_response("cancel");
-    let projects = projects.to_path_buf();
     dialog.connect_response(
         None,
         clone!(
@@ -4547,11 +4592,18 @@ fn present_relink(reload: &HistoryReload, projects: &Path, dest: PathBuf, url: S
                             .add_toast(adw::Toast::new(&format!("Could not relink origin: {err}")));
                     }
                 }
-                open_restored(&reload, &projects, &dest);
             }
         ),
     );
     dialog.present(Some(&reload.overlay));
+}
+
+fn open_restored_selection(reload: &HistoryReload) {
+    let dest = reload.restored_folder.borrow().clone();
+    let projects = settings::load_projects_folder(reload.settings.as_ref());
+    if let (Some(projects), Some(dest)) = (projects, dest) {
+        open_restored(reload, &projects, &dest);
+    }
 }
 
 fn open_restored(reload: &HistoryReload, projects: &Path, dest: &Path) {
@@ -4566,9 +4618,9 @@ fn open_restored(reload: &HistoryReload, projects: &Path, dest: &Path) {
     refresh_restore_offer(reload);
 }
 
-fn archive_matches_worktree(reload: &HistoryReload, zip: &Path, projects: &Path) -> bool {
+fn archive_identity(zip: &Path) -> crate::library::restore::ArchiveIdentity {
     let manifest = crate::pack::manifest::read_manifest(zip).ok();
-    let identity = crate::library::restore::ArchiveIdentity {
+    crate::library::restore::ArchiveIdentity {
         folder_name: crate::library::restore::restore_folder_name(zip),
         slug: manifest
             .as_ref()
@@ -4578,7 +4630,11 @@ fn archive_matches_worktree(reload: &HistoryReload, zip: &Path, projects: &Path)
             .as_ref()
             .map(|item| item.remote_url.clone())
             .unwrap_or_default(),
-    };
+    }
+}
+
+fn archive_matches_worktree(reload: &HistoryReload, zip: &Path, projects: &Path) -> bool {
+    let identity = archive_identity(zip);
     let opened = reload.opened_repo.borrow().clone();
     crate::library::restore::active_worktree_matches(projects, &identity, opened.as_deref())
 }
@@ -4587,7 +4643,59 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
     let Some(center) = reload.github_archive_center.borrow().clone() else {
         return;
     };
-    let visible = center
+    if reload.restore_busy.get() {
+        center.restore.set_visible(true);
+        archive_center::paint_archive_action(
+            &center,
+            archive_center::ARCHIVE_ACTION_RESTORING,
+            false,
+            true,
+        );
+        return;
+    }
+    if reload.export_busy.get() {
+        let visible = restore_row_offered(reload, &center);
+        center.restore.set_visible(visible);
+        if visible {
+            archive_center::paint_archive_action(
+                &center,
+                archive_center::ARCHIVE_ACTION_RESTORE,
+                false,
+                false,
+            );
+        } else {
+            center.restore_spin.stop();
+            center.restore_spin.set_visible(false);
+        }
+        return;
+    }
+    if restored_folder_for_selection(reload, &center).is_some() {
+        center.restore.set_visible(true);
+        archive_center::paint_archive_action(
+            &center,
+            archive_center::ARCHIVE_ACTION_OPEN,
+            true,
+            false,
+        );
+        return;
+    }
+    let visible = restore_row_offered(reload, &center);
+    center.restore.set_visible(visible);
+    if visible {
+        archive_center::paint_archive_action(
+            &center,
+            archive_center::ARCHIVE_ACTION_RESTORE,
+            true,
+            false,
+        );
+    } else {
+        center.restore_spin.stop();
+        center.restore_spin.set_visible(false);
+    }
+}
+
+fn restore_row_offered(reload: &HistoryReload, center: &archive_center::ArchiveCenter) -> bool {
+    center
         .list
         .selected_row()
         .and_then(|row| {
@@ -4597,9 +4705,69 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
                 archive_matches_worktree(reload, &zip, &projects),
             ))
         })
-        .unwrap_or(false);
-    center.restore.set_visible(visible);
-    center.restore.set_sensitive(!reload.export_busy.get());
+        .unwrap_or(false)
+}
+
+/// The stored restore path when it still exists and belongs to the selection.
+fn restored_folder_for_selection(
+    reload: &HistoryReload,
+    center: &archive_center::ArchiveCenter,
+) -> Option<PathBuf> {
+    let stored = reload.restored_folder.borrow().clone()?;
+    if !stored.is_dir() {
+        return None;
+    }
+    let row = center.list.selected_row()?;
+    let zip = PathBuf::from(row.widget_name().as_str());
+    let projects = settings::load_projects_folder(reload.settings.as_ref())?;
+    let expected = projects.join(crate::library::restore::restore_folder_name(&zip));
+    if stored == expected {
+        return Some(stored);
+    }
+    let opened = reload.opened_repo.borrow().clone();
+    crate::library::restore::matching_worktree(
+        &projects,
+        &archive_identity(&zip),
+        opened.as_deref(),
+    )
+    .filter(|path| path == &stored)
+}
+
+fn refill_selected_archive_list(reload: &HistoryReload) {
+    let Some(center) = reload.github_archive_center.borrow().clone() else {
+        return;
+    };
+    let selected = center
+        .list
+        .selected_row()
+        .map(|row| PathBuf::from(row.widget_name().as_str()));
+    let projects = settings::load_projects_folder(reload.settings.as_ref());
+    archive_center::fill_archive_list(&center, projects.as_deref());
+    if let Some(zip) = selected {
+        select_archive_zip(&center.list, &zip);
+    }
+}
+
+/// Leave Archived Repositories for the Repository Center list. The window stays open.
+fn leave_archived_repositories(reload: &HistoryReload) {
+    let stack = reload.github_catalog_stack.borrow().clone();
+    let page = reload.github_archive_center.borrow().clone();
+    let dialog = reload.github_catalog_dialog.borrow().clone();
+    let Some(stack) = stack else {
+        return;
+    };
+    let Some(page) = page else {
+        return;
+    };
+    stack.set_visible_child_name(archive_center::GITHUB_PAGE);
+    page.back.set_sensitive(false);
+    page.sign_in.set_visible(false);
+    page.heading.set_title(github::AccountChrome::GITHUB_CENTER);
+    if let Some(dialog) = dialog {
+        dialog.set_title(github::AccountChrome::GITHUB_CENTER);
+        apply_github_catalog_dialog_size(&dialog);
+    }
+    set_catalog_search_live(reload, true);
 }
 
 fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<PathBuf>>>) {
@@ -5902,6 +6070,7 @@ mod tests {
         let end = body.find("\nfn catalog_list_nudge").expect("nudge follows");
         let body = &body[..end];
         assert!(body.contains("restore_selected_archive"));
+        assert!(body.contains("Key::Escape"));
         assert!(
             !body.contains("run_enter"),
             "Enter on Archived Repositories must not run the card button"

@@ -27,7 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Repository Center shows Fix sign-in beside Refresh, and the card's Open buttons match the main button. Viewer buttons are easier to see.
 - GitHub sign-in and the projects folder are kept when an older settings file is installed.
 - Repository Center search accepts accented letters from the keyboard, such as é.
-- Arrows move the list on **Archived Repositories**. Enter restores the selected archive. The back button stays visible on both pages.
+- Arrows move the list on **Archived Repositories**. Enter restores the selected archive, or opens it when the button says Open. The back button stays visible on both pages.
 - Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
 - **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.
 - **Create & Push** in **Repository Center** stays there and opens the publish dialog. It does not open the repository first.
@@ -43,6 +43,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- In Archived Repositories, Restore shows progress and then becomes Open; restoring no longer opens the repository on its own.
+- Escape on Archived Repositories returns to Repository Center.
 - Archived Repositories uses the same card as Repository Center, with the app logo in colour and Export and Delete under the ⋯ menu.
 - In Repository Center, Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button.
 - Ignored files dim sooner after you edit .gitignore or the repository's exclude file.

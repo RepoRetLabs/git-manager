@@ -21,6 +21,12 @@ use crate::github;
 use crate::identity::{APP_ICON, APP_ICON_SYMBOLIC};
 use crate::library::{self, archives, identity_cache};
 
+pub(crate) const ARCHIVE_ACTION_RESTORE: &str = "Restore";
+pub(crate) const ARCHIVE_ACTION_RESTORING: &str = "Restoring…";
+pub(crate) const ARCHIVE_ACTION_OPEN: &str = "Open";
+pub(crate) const ARCHIVE_RESTORE_TIP: &str = "Unpack this archive into the projects folder";
+pub(crate) const ARCHIVE_OPEN_TIP: &str = "Open the restored repository";
+
 pub(crate) const ARCHIVE_PAGE: &str = "archives";
 pub(crate) const GITHUB_PAGE: &str = "github";
 pub(crate) const ARCHIVE_ROW_TITLE: &str = github::GITHUB_CATALOG_ARCHIVES_FOOTER;
@@ -58,6 +64,8 @@ pub(crate) struct ArchiveCenter {
     pub(crate) back: gtk::Button,
     pub(crate) sign_in: gtk::Button,
     pub(crate) restore: gtk::Button,
+    /// Spinner over **Restoring…**. Hidden while the button reads Restore or Open.
+    pub(crate) restore_spin: gtk::Spinner,
     pub(crate) export_zip: gtk::Button,
     pub(crate) show_files: gtk::Button,
     pub(crate) delete_zip: gtk::Button,
@@ -95,14 +103,24 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     card.logo_button.set_tooltip_text(None);
     card.logo_button
         .update_property(&[gtk::accessible::Property::Label("Archive icon")]);
-    let restore = archive_action_button(
-        "Restore",
-        "Unpack this archive into the projects folder",
-        true,
-    );
+    let restore = archive_action_button(ARCHIVE_ACTION_RESTORE, ARCHIVE_RESTORE_TIP, true);
     restore.set_visible(false);
+    let restore_spin = gtk::Spinner::builder()
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .margin_start(10)
+        .can_target(false)
+        .width_request(16)
+        .height_request(16)
+        .visible(false)
+        .build();
+    restore_spin.update_property(&[gtk::accessible::Property::Label(ARCHIVE_ACTION_RESTORING)]);
+    let face = gtk::Overlay::new();
+    face.set_hexpand(true);
+    face.set_child(Some(&restore));
+    face.add_overlay(&restore_spin);
     let action_slot = archive_card_slot(super::repo_card::REPO_CARD_ACTION_PX);
-    action_slot.append(&restore);
+    action_slot.append(&face);
     let footer = gtk::Label::builder()
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
@@ -154,6 +172,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         back,
         sign_in,
         restore,
+        restore_spin,
         export_zip,
         show_files,
         delete_zip,
@@ -175,6 +194,32 @@ pub(crate) fn archive_footer_row(count: usize) -> adw::ActionRow {
     let next = gtk::Image::from_icon_name("go-next-symbolic");
     row.add_suffix(&next);
     row
+}
+
+/// Label, sensitivity, and the spinner on the archive action button.
+pub(crate) fn paint_archive_action(
+    center: &ArchiveCenter,
+    label: &str,
+    sensitive: bool,
+    spinning: bool,
+) {
+    center.restore.set_label(label);
+    center
+        .restore
+        .update_property(&[gtk::accessible::Property::Label(label)]);
+    center.restore.set_sensitive(sensitive);
+    let tip = if label == ARCHIVE_ACTION_OPEN {
+        ARCHIVE_OPEN_TIP
+    } else {
+        ARCHIVE_RESTORE_TIP
+    };
+    center.restore.set_tooltip_text(Some(tip));
+    center.restore_spin.set_visible(spinning);
+    if spinning {
+        center.restore_spin.start();
+    } else {
+        center.restore_spin.stop();
+    }
 }
 
 fn archive_action_button(label: &str, tooltip: &str, suggested: bool) -> gtk::Button {
@@ -699,6 +744,7 @@ pub(crate) fn archive_action_slot(center: &ArchiveCenter) -> gtk::Box {
     center
         .restore
         .parent()
+        .and_then(|overlay| overlay.parent())
         .and_then(|widget| widget.downcast().ok())
         .expect("restore slot")
 }
@@ -944,6 +990,209 @@ mod tests {
             "row.add_suffix(&button)",
         );
         assert!(click.contains("select_row"));
+    }
+
+    fn zip_worktree(zip_path: &Path, seed: &Path) {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(seed, &opts).expect("init");
+        {
+            let mut config = repo.config().expect("config");
+            config.set_str("user.name", "Tester").expect("name");
+            config
+                .set_str("user.email", "tester@localhost")
+                .expect("email");
+            std::fs::write(seed.join("keep.txt"), b"one").expect("file");
+            let mut index = repo.index().expect("index");
+            index.add_path(Path::new("keep.txt")).expect("add");
+            let tree_id = index.write_tree().expect("tree");
+            let tree = repo.find_tree(tree_id).expect("tree");
+            let sig = repo.signature().expect("sig");
+            repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+                .expect("commit");
+        }
+        drop(repo);
+        let file = std::fs::File::create(zip_path).expect("zip");
+        let mut writer = zip::ZipWriter::new(file);
+        fn walk(writer: &mut zip::ZipWriter<std::fs::File>, root: &Path, dir: &Path) {
+            for entry in std::fs::read_dir(dir).expect("read") {
+                let entry = entry.expect("entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(writer, root, &path);
+                    continue;
+                }
+                let rel = path.strip_prefix(root).expect("rel");
+                let name = rel
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                writer
+                    .start_file(name, zip::write::SimpleFileOptions::default())
+                    .expect("start");
+                use std::io::Write;
+                writer
+                    .write_all(&std::fs::read(&path).expect("bytes"))
+                    .expect("write");
+            }
+        }
+        walk(&mut writer, seed, seed);
+        writer.finish().expect("finish");
+    }
+
+    fn select_zip(list: &gtk::ListBox, stem: &str) {
+        let suffix = format!("{stem}.zip");
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if row.widget_name().ends_with(suffix.as_str()) {
+                list.select_row(Some(&row));
+                return;
+            }
+            index += 1;
+        }
+        panic!("missing {stem}");
+    }
+
+    fn press_dialog_key(dialog: &impl gtk::prelude::IsA<gtk::Widget>, key: gtk::gdk::Key) {
+        use gtk::glib::translate::IntoGlib;
+        let model = dialog.observe_controllers();
+        let keyval = key.into_glib();
+        let state = gtk::gdk::ModifierType::empty();
+        for index in 0..model.n_items() {
+            let Some(item) = model.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            if controller.propagation_phase() != gtk::PropagationPhase::Capture {
+                continue;
+            }
+            let _stopped =
+                controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &state]);
+            return;
+        }
+        panic!("capture key controller");
+    }
+
+    #[gtk::test]
+    fn archive_restore_becomes_open_without_auto_open() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let projects = dir.path();
+        let archives = projects.join("archives");
+        std::fs::create_dir(&archives).expect("archives");
+        let seed = dir.path().join("seed");
+        std::fs::create_dir(&seed).expect("seed");
+        zip_worktree(&archives.join("notes.zip"), &seed);
+        std::fs::write(archives.join("bad.zip"), b"not-a-zip").expect("bad");
+        crate::settings::store_projects_folder(reload.settings.as_ref(), Some(projects))
+            .expect("projects");
+        let projects =
+            crate::settings::load_projects_folder(reload.settings.as_ref()).expect("grant");
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .expect("window");
+        window.present();
+        super::super::library_picker::present_github_catalog(&reload);
+        super::super::library_picker::show_archived_repositories(&reload, true);
+        let center = reload
+            .github_archive_center
+            .borrow()
+            .clone()
+            .expect("archive page");
+        select_zip(&center.list, "notes");
+        assert_eq!(
+            center.restore.label().as_deref(),
+            Some(ARCHIVE_ACTION_RESTORE)
+        );
+        assert!(center.restore.is_sensitive());
+        assert!(center.restore.is_visible());
+        reload.export_busy.set(true);
+        super::super::library_picker::refresh_restore_offer(&reload);
+        assert_eq!(
+            center.restore.label().as_deref(),
+            Some(ARCHIVE_ACTION_RESTORE)
+        );
+        assert!(!center.restore.is_sensitive());
+        assert!(!center.restore_spin.is_visible());
+        reload.export_busy.set(false);
+        super::super::library_picker::refresh_restore_offer(&reload);
+        assert!(center.restore.is_sensitive());
+        center.restore.emit_clicked();
+        assert_eq!(
+            center.restore.label().as_deref(),
+            Some(ARCHIVE_ACTION_RESTORING)
+        );
+        assert!(!center.restore.is_sensitive());
+        assert!(center.restore_spin.is_visible());
+        assert!(center.restore_spin.is_spinning());
+        assert!(reload.opened_repo.borrow().is_none());
+        let notes = projects.join("notes");
+        let restore = center.restore.clone();
+        crate::test_support::pump_until(
+            "the restored folder exists and the button reads Open",
+            || notes.is_dir() && restore.label().as_deref() == Some(ARCHIVE_ACTION_OPEN),
+        );
+        assert!(notes.join("keep.txt").is_file());
+        assert!(
+            reload.opened_repo.borrow().is_none(),
+            "restore does not open"
+        );
+        assert!(center.restore.is_sensitive());
+        assert!(!center.restore_spin.is_visible());
+        let dialog = reload
+            .github_catalog_dialog
+            .borrow()
+            .clone()
+            .expect("dialog");
+        press_dialog_key(&dialog, gtk::gdk::Key::Return);
+        let opened = notes.clone();
+        crate::test_support::pump_until("Enter opens the restored repository", || {
+            let wanted = std::fs::canonicalize(&opened).ok();
+            reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .is_some_and(|path| std::fs::canonicalize(path).ok() == wanted)
+        });
+        select_zip(&center.list, "bad");
+        assert_eq!(
+            center.restore.label().as_deref(),
+            Some(ARCHIVE_ACTION_RESTORE)
+        );
+        assert!(center.restore.is_sensitive());
+        center.restore.emit_clicked();
+        assert_eq!(
+            center.restore.label().as_deref(),
+            Some(ARCHIVE_ACTION_RESTORING)
+        );
+        assert!(!center.restore.is_sensitive());
+        let failed = center.restore.clone();
+        crate::test_support::pump_until("a failed restore returns to Restore", || {
+            failed.label().as_deref() == Some(ARCHIVE_ACTION_RESTORE) && failed.is_sensitive()
+        });
+        assert!(!projects.join("bad").exists());
+        assert_eq!(
+            reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .and_then(|path| std::fs::canonicalize(path).ok()),
+            std::fs::canonicalize(&opened).ok()
+        );
+        press_dialog_key(&dialog, gtk::gdk::Key::Escape);
+        let stack = reload.github_catalog_stack.borrow().clone().expect("stack");
+        assert_eq!(stack.visible_child_name().as_deref(), Some(GITHUB_PAGE));
+        assert!(reload.github_catalog_dialog.borrow().is_some());
+        assert!(!center.back.is_sensitive());
+        window.set_visible(false);
     }
 
     fn button_row_label(button: &gtk::Button) -> String {

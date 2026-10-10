@@ -480,41 +480,60 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
     page.unparent();
     let window = host_card(page.upcast_ref(), super::repo_card::REPO_CARD_CONTENT_WIDTH);
     let root = page;
-    let state = format!("archive-card-{theme}");
-    let (image_width, image_height) = capture_widget(&root, &state, dir);
     let about = super::archive_center::archive_about_frame(&center);
     let action = super::archive_center::archive_action_slot(&center);
     let footer = super::archive_center::archive_footer_slot(&center);
-    let card_shot = Shot {
-        state,
-        group: Some(format!("archive-{theme}")),
-        image_width,
-        image_height,
-        card: Some(CardBounds {
-            logo: bounds_of(&center.logo, &root),
-            title: bounds_of(&center.title, &root),
-            kind: bounds_of(&center.kind, &root),
-            about: bounds_of(&about, &root),
-            action: bounds_of(&action, &root),
-            footer: bounds_of(&footer, &root),
-        }),
-    };
+    let faces = [
+        (
+            "archive-restore",
+            super::archive_center::ARCHIVE_ACTION_RESTORE,
+            false,
+        ),
+        (
+            "archive-restoring",
+            super::archive_center::ARCHIVE_ACTION_RESTORING,
+            true,
+        ),
+        (
+            "archive-open",
+            super::archive_center::ARCHIVE_ACTION_OPEN,
+            false,
+        ),
+    ];
+    let mut shots = Vec::new();
+    for (name, label, spinning) in faces {
+        super::archive_center::paint_archive_action(&center, label, !spinning, spinning);
+        let state = format!("{name}-{theme}");
+        let (image_width, image_height) = capture_widget(&root, &state, dir);
+        shots.push(Shot {
+            state,
+            group: Some(format!("archive-{theme}")),
+            image_width,
+            image_height,
+            card: Some(CardBounds {
+                logo: bounds_of(&center.logo, &root),
+                title: bounds_of(&center.title, &root),
+                kind: bounds_of(&center.kind, &root),
+                about: bounds_of(&about, &root),
+                action: bounds_of(&action, &root),
+                footer: bounds_of(&footer, &root),
+            }),
+        });
+    }
     let menu = super::archive_center::archive_overflow(&center);
     menu.popup();
     let popover = menu.popover().expect("archive menu");
     let menu_state = format!("archive-menu-{theme}");
     let (menu_width, menu_height) = capture_widget(&popover, &menu_state, dir);
     drop(window);
-    vec![
-        card_shot,
-        Shot {
-            state: menu_state,
-            group: None,
-            image_width: menu_width,
-            image_height: menu_height,
-            card: None,
-        },
-    ]
+    shots.push(Shot {
+        state: menu_state,
+        group: None,
+        image_width: menu_width,
+        image_height: menu_height,
+        card: None,
+    });
+    shots
 }
 
 fn capture_center_lists(dir: &Path, theme: &str) -> Vec<Shot> {

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.138"
+version: "2.7.139"
 status: current
 audience:
   - developers
@@ -169,7 +169,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository archive popover | `src/app/window/archive_popover.rs` — the card archive icon's own popover: status line, then Auto-update on its own row, archive, close, open. Not in the ⋯ menu |
 | Repository name search | `src/library/name_search.rs` — case-insensitive ranking. Every word must match. Contiguous matches rank first |
 | Repository Center search | `src/app/window/center_search.rs` — header search, row scores, and Archived matches while a query is typed. The search stays inactive on Archived Repositories |
-| Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop. On Archived Repositories, arrows move that list and Enter restores |
+| Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop. On Archived Repositories, arrows move that list and Enter follows Restore or Open |
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
@@ -365,6 +365,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.139 | Archived Repositories Enter follows Restore or Open (2026-10-10) |
 | 2.7.138 | Map Center row status as work state on each Center row (2026-10-10) |
 | 2.7.137 | Map repository name search (`name_search.rs`) and Repository Center search (`center_search.rs`) (2026-10-09) |
 | 2.7.136 | Map the card menu gate (`card_menu_gate.rs`) and Show in Files (`files_reveal.rs`) (2026-10-09) |

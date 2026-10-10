@@ -182,8 +182,16 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(scroll_body.contains("PolicyType::Automatic"));
     assert!(scroll_body.contains("set_overlay_scrolling(true)"));
     assert!(
-        present_body.contains("apply_github_catalog_dialog_size(&dialog_back)"),
+        present_body.contains("leave_archived_repositories"),
         "Back to Repository Center re-applies 896×512"
+    );
+    let leave = picker
+        .find("fn leave_archived_repositories")
+        .expect("leave archives");
+    let leave_body = &picker[leave..leave + 900];
+    assert!(
+        leave_body.contains("apply_github_catalog_dialog_size"),
+        "leaving Archived Repositories re-applies 896×512"
     );
     assert!(present_body.contains("reapply_open_catalog_size"));
     assert!(

@@ -914,6 +914,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         close_repository: close_repository.clone(),
         export_repository: export_repository.clone(),
         export_busy: Rc::new(Cell::new(false)),
+        restore_busy: Rc::new(Cell::new(false)),
+        restored_folder: Rc::new(RefCell::new(None)),
         archives_action: archives_action.clone(),
         archive_action: archive_action.clone(),
         archive_close_action: archive_close_action.clone(),

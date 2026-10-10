@@ -408,6 +408,10 @@ pub(crate) struct HistoryReload {
     pub(crate) export_repository: gio::SimpleAction,
     /// True while an export pack is running or the size-gate dialog is open.
     pub(crate) export_busy: Rc<Cell<bool>>,
+    /// True while Archived Repositories is unpacking a zip. Export uses `export_busy` alone.
+    pub(crate) restore_busy: Rc<Cell<bool>>,
+    /// Folder written by the last successful restore. Open uses this path.
+    pub(crate) restored_folder: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) archives_action: gio::SimpleAction,
     pub(crate) archive_action: gio::SimpleAction,
     pub(crate) archive_close_action: gio::SimpleAction,
