@@ -121,6 +121,13 @@ ELF_CHECKS = (
 )
 
 
+def default_binary(os_name: str = os.name) -> str:
+    """Release binary ``--post`` inspects when ``--binary`` is omitted."""
+    if os_name == "nt":
+        return "build/git-mgr.exe"
+    return "build/git-mgr"
+
+
 def repo_root() -> Path:
     return Path(__file__).resolve().parent.parent.parent
 
@@ -894,7 +901,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--binary",
-        default="build/git-mgr.exe" if os.name == "nt" else "build/git-mgr",
+        default=default_binary(os_name=os.name),
         help=(
             "Binary to inspect for --post "
             "(default: build/git-mgr.exe on Windows, otherwise build/git-mgr)"

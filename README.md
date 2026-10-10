@@ -45,7 +45,7 @@ Working identity (never `org.gnome.*`):
 | Sign in with GitHub | Device flow; tokens in libsecret | Primary menu |
 | Open from Files | Right-click a worktree | Optional `git-manager-nautilus` |
 | Vendor `.deb` | `/usr/bin/git-mgr` | `./packaging/debian/build-deb.sh` |
-| Review card screenshots | PNGs and `manifest.json` in `target/visual/` | `FONTCONFIG_FILE=$PWD/tests/fonts/card.conf GM_VISUAL=1 xvfb-run -a cargo test -- --ignored card_shots` |
+| Review card screenshots (Linux only) | PNGs and `manifest.json` in `target/visual/` | `FONTCONFIG_FILE=$PWD/tests/fonts/card.conf GM_VISUAL=1 xvfb-run -a cargo test -- --ignored card_shots` |
 
 ### What’s included
 

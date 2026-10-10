@@ -102,6 +102,10 @@ class CertifyOfflineTests(unittest.TestCase):
         self.assertNotIn('["cargo", "audit"]', source)
         self.assertNotIn("advisory-db.git", source)
 
+    def test_default_binary_follows_os_name(self) -> None:
+        self.assertEqual(CERTIFY.default_binary("nt"), "build/git-mgr.exe")
+        self.assertEqual(CERTIFY.default_binary("posix"), "build/git-mgr")
+
     def test_strip_markers_match_readme_inventory(self) -> None:
         readme = Path(__file__).resolve().with_name("README.md")
         text = readme.read_text(encoding="utf-8")
