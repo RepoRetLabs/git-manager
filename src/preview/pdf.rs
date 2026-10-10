@@ -10,6 +10,25 @@ use hayro::{render, RenderCache, RenderSettings};
 
 use super::media::{self, PDF_PREVIEW_PAGES};
 
+/// Page size in PDF points (1/72 inch). `None` on oversize, invalid, or a bad index.
+#[must_use]
+pub fn page_point_size(bytes: &[u8], index: u32) -> Option<(f64, f64)> {
+    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if byte_len > media::PDF_BYTES_MAX {
+        return None;
+    }
+    let pdf = Pdf::new(bytes.to_vec()).ok()?;
+    let page = pdf.pages().get(index as usize)?;
+    let (width_pt, height_pt) = page.render_dimensions();
+    let width_pt = f64::from(width_pt);
+    let height_pt = f64::from(height_pt);
+    if width_pt > 0.0 && height_pt > 0.0 && width_pt.is_finite() && height_pt.is_finite() {
+        Some((width_pt, height_pt))
+    } else {
+        None
+    }
+}
+
 /// Page count after a successful parse. `None` on oversize or invalid PDF.
 #[must_use]
 pub fn page_count(bytes: &[u8]) -> Option<u32> {

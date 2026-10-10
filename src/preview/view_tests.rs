@@ -86,8 +86,26 @@ fn t5_pinch_and_stack_scroll() {
     assert_eq!(pinch_apply(1.0, f64::NAN), 1.0);
     assert_eq!(pinch_apply(8.0, 2.0), ZOOM_MAX);
     assert_eq!(stack_fit_scale(200.0, 100.0), 0.5);
-    assert_eq!(stack_fit_scale(50.0, 100.0), 1.0);
+    assert_eq!(stack_fit_scale(50.0, 100.0), 2.0);
     assert_eq!(stack_fill_scale(50.0, 100.0), 2.0);
+    assert!((pdf_actual_px(72.0, 1.0) - 96.0).abs() < 1e-9);
+    assert!((pdf_actual_px(72.0, 2.0) - 192.0).abs() < 1e-9);
+    assert!((pdf_zoom_for_percent(96.0, 72.0, 1.0, 100.0) - 1.0).abs() < 1e-9);
+    assert!((pdf_zoom_for_percent(96.0, 72.0, 2.0, 100.0) - 2.0).abs() < 1e-9);
+    let wide = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 1.0);
+    assert!(
+        (wide - PDF_AUTOMATIC_CAP).abs() < 1e-9,
+        "portrait in a wide view stays at 125%, got {wide}"
+    );
+    let narrow = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 100.0, 400.0, 1.0);
+    assert!(
+        (narrow - 100.0 / 120.0).abs() < 1e-9,
+        "portrait in a narrow view uses the width, got {narrow}"
+    );
+    let landscape = pdf_automatic_zoom(480.0, 120.0, 360.0, 90.0, 200.0, 200.0, 1.0);
+    assert!((landscape - contain_scale(480.0, 120.0, 200.0, 200.0)).abs() < 1e-9);
+    let hidpi = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 2.0);
+    assert!((hidpi - 2.0 * PDF_AUTOMATIC_CAP).abs() < 1e-9);
     assert_eq!(lazy_range(0, 10, 2), (0, 3));
     assert_eq!(lazy_range(5, 10, 2), (3, 8));
     assert_eq!(lazy_range(9, 10, 2), (7, 10));

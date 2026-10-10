@@ -112,8 +112,8 @@ pub fn fit_displayed_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> 
 /// Whole percent of `displayed / raster_factor`. Never 0.
 ///
 /// Raster images use factor 1 (one texture pixel is one image pixel).
-/// SVG uses source pixels per texture pixel. A PDF passes the displayed
-/// page width divided by the view width, with factor 1 (full width is 100).
+/// SVG uses source pixels per texture pixel. A PDF passes the zoom that
+/// shows actual size (page points × 96/72 × the display scale).
 #[must_use]
 pub fn zoom_percent(displayed: f64, raster_factor: f64) -> u32 {
     let factor = if raster_factor.is_finite() && raster_factor > 0.0 {
@@ -437,7 +437,7 @@ pub const ZOOM_WHEEL_LN: f64 = 0.182_321_556_793_954_6;
 /// ln(1.003) — one touchpad pixel.
 pub const ZOOM_PIXEL_LN: f64 = 0.002_995_508_979_792;
 
-/// PDF stack Fit: page width ≤ viewport, no upscale.
+/// PDF Fit Width: page width equals the viewport. May exceed actual size.
 #[must_use]
 pub fn stack_fit_scale(tex_w: f64, view_w: f64) -> f64 {
     if tex_w <= 0.0 || view_w <= 0.0 {
@@ -445,7 +445,75 @@ pub fn stack_fit_scale(tex_w: f64, view_w: f64) -> f64 {
     }
     let scale = view_w / tex_w;
     if scale.is_finite() && scale > 0.0 {
-        scale.min(1.0)
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// Logical pixels for one PDF edge at 100% (actual size).
+///
+/// `points × 96/72 × display_scale`. One point is 1/72 inch. 96 CSS pixels
+/// are one inch, and the display scale matches the monitor factor.
+#[must_use]
+pub fn pdf_actual_px(points: f64, display_scale: f64) -> f64 {
+    if !points.is_finite() || points <= 0.0 {
+        return 0.0;
+    }
+    let scale = if display_scale.is_finite() && display_scale > 0.0 {
+        display_scale
+    } else {
+        1.0
+    };
+    points * (96.0 / 72.0) * scale
+}
+
+/// Zoom on a raster so the page is `percent` of actual size.
+#[must_use]
+pub fn pdf_zoom_for_percent(tex_px: f64, points: f64, display_scale: f64, percent: f64) -> f64 {
+    let actual = pdf_actual_px(points, display_scale);
+    if !tex_px.is_finite() || tex_px <= 0.0 {
+        return 1.0;
+    }
+    let pct = if percent.is_finite() && percent > 0.0 {
+        percent
+    } else {
+        100.0
+    };
+    let zoom = actual * (pct / 100.0) / tex_px;
+    if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        1.0
+    }
+}
+
+/// Portrait automatic zoom stops at 125% of actual size.
+pub const PDF_AUTOMATIC_CAP: f64 = 1.25;
+
+/// Automatic size from page 1.
+///
+/// Landscape (`points_w > points_h`) fits the whole page. Any other page
+/// uses the width, and never more than [`PDF_AUTOMATIC_CAP`] of actual size.
+#[must_use]
+pub fn pdf_automatic_zoom(
+    tex_w: f64,
+    tex_h: f64,
+    points_w: f64,
+    points_h: f64,
+    view_w: f64,
+    view_h: f64,
+    display_scale: f64,
+) -> f64 {
+    if points_w > points_h {
+        return contain_scale(tex_w, tex_h, view_w, view_h);
+    }
+    let fit_w = stack_fit_scale(tex_w, view_w);
+    let cap = pdf_zoom_for_percent(tex_w, points_w, display_scale, 100.0) * PDF_AUTOMATIC_CAP;
+    if fit_w.is_finite() && cap.is_finite() {
+        fit_w.min(cap)
+    } else if fit_w.is_finite() {
+        fit_w
     } else {
         1.0
     }
