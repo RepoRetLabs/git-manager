@@ -3451,15 +3451,22 @@ mod tests {
             vadj.upper(),
             vadj.page_size()
         );
+        let step = pdf_render_step(view.displayed_scale(), view.display_scale());
+        crate::test_support::pump_until("the zoom sharp pass finishes", || {
+            view.shown_step_is(0, step) && view.pdf_inflight.get() == 0
+        });
+        assert!(
+            step != 0 && !view.shown_step_is(3, step),
+            "page 4 stays coarse after the zoom pass (step {step})"
+        );
         view.scroll_to_page(3);
         assert_eq!(view.page.get(), 3);
         assert_eq!(view.page_label.label().as_str(), "4 / 4");
-        let step = pdf_render_step(view.displayed_scale(), view.display_scale());
         assert!(
-            step != 0 && !view.shown_step_is(3, step),
-            "page 4 starts coarse (step {step})"
+            !view.shown_step_is(3, step),
+            "page 4 is still coarse right after the scroll (step {step})"
         );
-        crate::test_support::pump_until("page 4 sharpens after the sharp wait", || {
+        crate::test_support::pump_until("page 4 sharpens after the scroll", || {
             view.shown_step_is(3, step)
         });
         assert!(view.shown_step_is(3, step));
