@@ -4,6 +4,8 @@
 //! A touchscreen double-tap zooms in one step and returns to fit at the top step.
 //! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
+//! Page sizes for that tile come from the sharp worker. A tile keeps the scroll
+//! position and a page size that is already known.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -61,6 +63,8 @@ struct PdfJob {
     px_per_pt: f64,
     tile: Option<PdfTile>,
     bytes: Arc<[u8]>,
+    /// Read the page size only. No pixels.
+    measure: bool,
 }
 
 struct PdfDone {
@@ -70,6 +74,15 @@ struct PdfDone {
     step: i32,
     tile: Option<PdfTile>,
     raster: Option<pdf::PageRaster>,
+    measure: bool,
+    points: Option<(f64, f64)>,
+}
+
+/// What one sharp pass should draw. Missing page size waits for a measure.
+enum SharpRegion {
+    Wait,
+    Page,
+    Tile(PdfTile),
 }
 
 struct PdfBridge {
@@ -153,8 +166,12 @@ pub struct MediaView {
     zoom_gen: Arc<AtomicU64>,
     pdf_bridge: Rc<RefCell<Option<PdfBridge>>>,
     pdf_inflight: Rc<Cell<usize>>,
+    /// Render jobs handed to the worker. Measure jobs are not counted.
+    #[cfg(test)]
     pdf_jobs_sent: Rc<Cell<u64>>,
     pdf_polling: Rc<Cell<bool>>,
+    /// Pages that already have a size read in flight.
+    pdf_measure: Rc<RefCell<Vec<u32>>>,
 }
 
 impl MediaView {
@@ -290,8 +307,10 @@ impl MediaView {
             zoom_gen: Arc::new(AtomicU64::new(0)),
             pdf_bridge: Rc::new(RefCell::new(None)),
             pdf_inflight: Rc::new(Cell::new(0)),
+            #[cfg(test)]
             pdf_jobs_sent: Rc::new(Cell::new(0)),
             pdf_polling: Rc::new(Cell::new(false)),
+            pdf_measure: Rc::new(RefCell::new(Vec::new())),
         };
         view.bind();
         view
@@ -2077,6 +2096,16 @@ impl MediaView {
     }
 
     fn note_page_layout(&self, index: u32, width_pt: f64, height_pt: f64) {
+        if self
+            .page_pts
+            .borrow()
+            .get(index as usize)
+            .copied()
+            .flatten()
+            .is_some()
+        {
+            return;
+        }
         self.remember_points(index, width_pt, height_pt);
         let Some((w, h)) = media::pdf_page_pixel_size(width_pt, height_pt) else {
             return;
@@ -2108,17 +2137,50 @@ impl MediaView {
         if page == 0 {
             let pt = self.page_pt.get();
             if pt.0 > 0.0 && pt.1 > 0.0 && pt.0.is_finite() && pt.1.is_finite() {
+                self.remember_points(page, pt.0, pt.1);
                 return Some(pt);
             }
         }
-        let bytes = {
+        self.request_page_points(page);
+        None
+    }
+
+    /// Ask the sharp worker for one page size. A second ask waits for the first.
+    fn request_page_points(&self, page: u32) {
+        if self.pdf_measure.borrow().contains(&page) {
+            return;
+        }
+        let owned = {
             let borrowed = self.bytes.borrow();
-            borrowed.as_ref().map(Arc::clone)
+            let Some(bytes) = borrowed.as_ref() else {
+                return;
+            };
+            Arc::clone(bytes)
         };
-        let bytes = bytes?;
-        let pt = pdf::page_point_size(&bytes, page)?;
-        self.remember_points(page, pt.0, pt.1);
-        Some(pt)
+        self.ensure_pdf_bridge();
+        let tx = {
+            let bridge = self.pdf_bridge.borrow();
+            let Some(bridge) = bridge.as_ref() else {
+                return;
+            };
+            bridge.tx.clone()
+        };
+        let job = PdfJob {
+            gen: self.gen.get(),
+            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
+            page,
+            step: 0,
+            px_per_pt: 0.0,
+            tile: None,
+            bytes: owned,
+            measure: true,
+        };
+        if tx.send(job).is_ok() {
+            self.pdf_measure.borrow_mut().push(page);
+            self.pdf_inflight
+                .set(self.pdf_inflight.get().saturating_add(1));
+            self.ensure_pdf_poll();
+        }
     }
 
     fn set_shown_step(&self, index: u32, step: Option<i32>) {
@@ -2159,6 +2221,7 @@ impl MediaView {
         self.shown_tile.borrow_mut().clear();
         self.page_layout.borrow_mut().clear();
         self.page_pts.borrow_mut().clear();
+        self.pdf_measure.borrow_mut().clear();
         self.canvas.set_content_px(0.0, 0.0);
         self.canvas.clear_tile();
     }
@@ -2231,7 +2294,11 @@ impl MediaView {
             if *page >= count && count > 0 {
                 continue;
             }
-            let tile = self.tile_wanted(*page, px);
+            let tile = match self.sharp_region(*page, px) {
+                SharpRegion::Wait => continue,
+                SharpRegion::Page => None,
+                SharpRegion::Tile(rect) => Some(rect),
+            };
             if self.sharp_covers(*page, step, tile, px) {
                 continue;
             }
@@ -2247,10 +2314,12 @@ impl MediaView {
                 px_per_pt: px,
                 tile,
                 bytes: Arc::clone(&owned),
+                measure: false,
             };
             if tx.send(job).is_ok() {
                 self.pdf_inflight
                     .set(self.pdf_inflight.get().saturating_add(1));
+                #[cfg(test)]
                 self.pdf_jobs_sent
                     .set(self.pdf_jobs_sent.get().saturating_add(1));
             }
@@ -2285,14 +2354,18 @@ impl MediaView {
         }
     }
 
-    fn tile_wanted(&self, page: u32, px: f64) -> Option<PdfTile> {
-        let (width_pt, height_pt) = self.points_for(page)?;
+    fn sharp_region(&self, page: u32, px: f64) -> SharpRegion {
+        let Some((width_pt, height_pt)) = self.points_for(page) else {
+            return SharpRegion::Wait;
+        };
         if !pdf::pdf_needs_tile(width_pt, height_pt, px) {
-            return None;
+            return SharpRegion::Page;
         }
         let full = (width_pt * px, height_pt * px);
-        let view = self.page_view_rect(page, full)?;
-        Some(tile_rect(view, full, PDF_TILE_GRID, PDF_TILE_MARGIN))
+        let Some(view) = self.page_view_rect(page, full) else {
+            return SharpRegion::Page;
+        };
+        SharpRegion::Tile(tile_rect(view, full, PDF_TILE_GRID, PDF_TILE_MARGIN))
     }
 
     fn sharp_covers(&self, page: u32, step: i32, tile: Option<PdfTile>, px: f64) -> bool {
@@ -2553,7 +2626,32 @@ impl MediaView {
     }
 
     fn accept_sharp(&self, done: PdfDone) {
-        if done.gen != self.gen.get() || done.zoom_gen != self.zoom_gen.load(Ordering::Acquire) {
+        if done.gen != self.gen.get() {
+            return;
+        }
+        if done.measure {
+            if done.points.is_some() {
+                let page = done.page;
+                self.pdf_measure
+                    .borrow_mut()
+                    .retain(|queued| *queued != page);
+            }
+            if let Some((width_pt, height_pt)) = done.points {
+                let known = self
+                    .page_pts
+                    .borrow()
+                    .get(done.page as usize)
+                    .copied()
+                    .flatten()
+                    .is_some();
+                if !known {
+                    self.note_page_layout(done.page, width_pt, height_pt);
+                    self.schedule_pdf_sharp();
+                }
+            }
+            return;
+        }
+        if done.zoom_gen != self.zoom_gen.load(Ordering::Acquire) {
             return;
         }
         let Some(raster) = done.raster else {
@@ -2742,6 +2840,20 @@ fn pdf_sharp_worker(
     zoom_gen: Arc<AtomicU64>,
 ) {
     while let Ok(job) = rx.recv() {
+        if job.measure {
+            let points = pdf::page_point_size(&job.bytes, job.page);
+            let _ = tx.send(PdfDone {
+                gen: job.gen,
+                zoom_gen: job.zoom_gen,
+                page: job.page,
+                step: job.step,
+                tile: None,
+                raster: None,
+                measure: true,
+                points,
+            });
+            continue;
+        }
         let current = zoom_gen.load(Ordering::Acquire);
         if job.zoom_gen != current {
             let _ = tx.send(PdfDone {
@@ -2751,6 +2863,8 @@ fn pdf_sharp_worker(
                 step: job.step,
                 tile: job.tile,
                 raster: None,
+                measure: false,
+                points: None,
             });
             continue;
         }
@@ -2777,6 +2891,8 @@ fn pdf_sharp_worker(
             step: job.step,
             tile: job.tile,
             raster,
+            measure: false,
+            points: None,
         });
     }
 }
@@ -2989,6 +3105,26 @@ mod tests {
 
     fn pump_ms(ms: u64) {
         crate::test_support::pump_for(ms);
+    }
+
+    fn pdf_sharp_wait(view: &MediaView, why: &str) -> String {
+        let timer = if view.sharp_timer.borrow().is_some() {
+            "armed"
+        } else {
+            "idle"
+        };
+        let steps = view.shown_step.borrow().clone();
+        format!(
+            "{why}; pdf_inflight={} sharp_timer={timer} zoom_gen={} shown_step={steps:?}",
+            view.pdf_inflight.get(),
+            view.zoom_gen.load(Ordering::Acquire)
+        )
+    }
+
+    fn pump_pdf(view: &MediaView, ms: u64, why: &str, mut ready: impl FnMut() -> bool) {
+        let wait = view.clone();
+        let label = why.to_string();
+        crate::test_support::pump_until_for(move || pdf_sharp_wait(&wait, &label), ms, &mut ready);
     }
 
     fn png(width: u32, height: u32) -> Vec<u8> {
@@ -3972,7 +4108,7 @@ mod tests {
         drop(pictures);
         let (before_w, _) = view.shown_texture_px(0).expect("base raster");
         let min_w = pt_w * (4.0 / 3.0) * 2.0 * scale;
-        crate::test_support::pump_until("the 200% raster is sharp", || {
+        pump_pdf(&view, 5_000, "the 200% raster is sharp", || {
             view.shown_texture_px(0)
                 .is_some_and(|(w, _)| f64::from(w) + 0.5 >= min_w)
         });
@@ -4006,7 +4142,7 @@ mod tests {
             vadj.page_size()
         );
         let step = pdf_render_step(view.displayed_scale(), view.display_scale());
-        crate::test_support::pump_until("the zoom sharp pass finishes", || {
+        pump_pdf(&view, 5_000, "the zoom sharp pass finishes", || {
             view.shown_step_is(0, step) && view.pdf_inflight.get() == 0
         });
         assert!(
@@ -4020,7 +4156,7 @@ mod tests {
             !view.shown_step_is(3, step),
             "page 4 is still coarse right after the scroll (step {step})"
         );
-        crate::test_support::pump_until("page 4 sharpens after the scroll", || {
+        pump_pdf(&view, 5_000, "page 4 sharpens after the scroll", || {
             view.shown_step_is(3, step)
         });
         assert!(view.shown_step_is(3, step));
@@ -4117,7 +4253,7 @@ mod tests {
         let (pt_w, pt_h) = view.page_points();
         assert!(pdf::pdf_needs_tile(pt_w, pt_h, px));
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
-        crate::test_support::pump_until("a sharp tile is on the page", || {
+        pump_pdf(&view, 5_000, "a sharp tile is on the page", || {
             view.canvas.tile_px().is_some() && view.pdf_inflight.get() == 0
         });
         let (tile_w, tile_h) = view.canvas.tile_px().expect("tile");
@@ -4136,11 +4272,73 @@ mod tests {
             step: stale_step,
             tile: Some((0, 0, 32, 32)),
             raster: Some(solid_raster(32, 32)),
+            measure: false,
+            points: None,
         });
         assert!(
             view.canvas.tile_px().is_none(),
             "a stale tile is not applied"
         );
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct PdfSnap {
+        scroll: (f64, f64),
+        points: Vec<Option<(f64, f64)>>,
+        layout: Vec<Option<(f64, f64)>>,
+    }
+
+    fn pdf_snap(view: &MediaView) -> PdfSnap {
+        PdfSnap {
+            scroll: (
+                view.scroll.vadjustment().value(),
+                view.scroll.hadjustment().value(),
+            ),
+            points: view.page_pts.borrow().clone(),
+            layout: view.page_layout.borrow().clone(),
+        }
+    }
+
+    #[gtk::test]
+    fn pdf_tile_keeps_scroll_and_page_size() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 320);
+        assert!(view.show(PreviewKind::Pdf, &two_page_box_pdf(800, 900)));
+        pump_ms(80);
+        assert!(view.is_pdf_stack());
+        set_zoom(&view, view.pdf_actual_zoom() * 8.0);
+        let before = Rc::new(RefCell::new(None));
+        let slot = Rc::clone(&before);
+        let wait = view.clone();
+        crate::test_support::pump_until_for(
+            move || pdf_sharp_wait(&wait, "a sharp tile lands"),
+            5_000,
+            || {
+                let ready = view.sharp_timer.borrow().is_none()
+                    && view.pdf_inflight.get() == 0
+                    && view.tiles.borrow().first().is_some_and(|tile| {
+                        tile.paintable().is_some_and(|paint| {
+                            let w = paint.intrinsic_width();
+                            let h = paint.intrinsic_height();
+                            w > 0 && h > 0 && w <= 8192 && h <= 8192
+                        })
+                    });
+                if !ready {
+                    *slot.borrow_mut() = Some(pdf_snap(&view));
+                    return false;
+                }
+                true
+            },
+        );
+        let after = pdf_snap(&view);
+        let prev = before
+            .borrow()
+            .clone()
+            .expect("a sample from before the tile");
+        assert_eq!(after.scroll, prev.scroll, "scroll position");
+        assert_eq!(after.points, prev.points, "page sizes");
+        assert_eq!(after.layout, prev.layout, "page layout");
     }
 
     #[gtk::test]
@@ -4152,7 +4350,7 @@ mod tests {
         pump_ms(80);
         assert!(view.is_pdf_stack());
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
-        crate::test_support::pump_until("the stacked tile is ready", || {
+        pump_pdf(&view, 5_000, "the stacked tile is ready", || {
             view.sharp_timer.borrow().is_none()
                 && view.pdf_inflight.get() == 0
                 && view.tiles.borrow().first().is_some_and(|tile| {

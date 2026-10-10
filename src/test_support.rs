@@ -279,10 +279,16 @@ impl Drop for Wake {
 /// A fixed sleep can return before GTK allocates when earlier tests left the
 /// main context busy. The wake keeps `iteration(true)` moving. `ready` runs
 /// before that iteration, so a `RefCell` guard inside `ready` ends first.
-pub fn pump_until(why: &str, mut ready: impl FnMut() -> bool) {
+pub fn pump_until(why: &str, ready: impl FnMut() -> bool) {
+    let message = why.to_string();
+    pump_until_for(move || message.clone(), PUMP_DEADLINE_MS, ready);
+}
+
+/// Block until `ready`, or until `ms` pass. `why` runs only when the wait ends.
+pub fn pump_until_for(mut why: impl FnMut() -> String, ms: u64, mut ready: impl FnMut() -> bool) {
     let _pump = enter_pump();
     let ctx = gtk::glib::MainContext::default();
-    let end = std::time::Instant::now() + std::time::Duration::from_millis(PUMP_DEADLINE_MS);
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
     let _wake = Wake::arm();
     while std::time::Instant::now() < end {
         if ready() {
@@ -290,8 +296,11 @@ pub fn pump_until(why: &str, mut ready: impl FnMut() -> bool) {
         }
         let _ = ctx.iteration(true);
     }
-    let done = ready();
-    assert!(done, "timed out after {PUMP_DEADLINE_MS}ms: {why}");
+    if ready() {
+        return;
+    }
+    let message = why();
+    panic!("timed out after {ms}ms: {message}");
 }
 
 /// Run the main loop for about `ms` milliseconds.

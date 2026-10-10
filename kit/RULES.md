@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.151"
+version: "2.7.152"
 status: current
 audience:
   - developers
@@ -176,7 +176,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Gitignore rules | `src/worktree/ignore.rs` — Git's ignore rules for a worktree path. Global excludes, then a different excludes file from `git config` when git is on PATH, then `info/exclude` in the common git directory, then nested `.gitignore` files. The last match wins. An excluded directory stays excluded underneath. Files dimming uses `IgnoreSet`: tracked files and folders stay normal, and `.git-mgr` stays undimmed. A gitignore, the global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the file list. Paths that change in one moment all apply. A config change that points the global ignore file at another folder moves that watch. Config and the index match the repository's own git directory |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
-| Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. The open file keeps one `Arc` of its PDF bytes |
+| Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. Page sizes for that tile come from the worker, or from sizes it already stored. A sharp tile does not move the scroll position or change a known page size. The open file keeps one `Arc` of its PDF bytes |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
@@ -368,6 +368,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.152 | Map PDF page sizes from the sharp worker, and a tile that keeps the scroll position and a known page size (2026-10-10) |
 | 2.7.151 | Map ignore watches that keep every path in one moment, follow a moved global ignore file, and match the repository's own git directory (2026-10-10) |
 | 2.7.150 | Map an extra global excludes file when git's `core.excludesFile` differs (2026-10-10) |
 | 2.7.149 | Map ignore watches: a gitignore, the global ignore folder, exclude, git config, or the index refreshes the Files snapshot (2026-10-10) |
