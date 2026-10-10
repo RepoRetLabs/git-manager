@@ -191,6 +191,9 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
         capture_repo_view(reload, &repo);
     }
     reload.monitors.borrow_mut().clear();
+    reload.excludes_monitors.borrow_mut().clear();
+    reload.excludes_dirs.borrow_mut().clear();
+    reload.files_pending.borrow_mut().clear();
     if let Some(id) = reload.debounce.borrow_mut().take() {
         id.remove();
     }
@@ -3501,6 +3504,37 @@ mod open_in_files_tests {
             files_disk_delay(Path::new("config")),
             Duration::from_millis(300)
         );
+        let separate = tempfile::tempdir().expect("separate git dir");
+        let git_dir = separate.path().join("sep.git");
+        let work = separate.path().join("work");
+        std::fs::create_dir_all(&work).expect("work");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.no_dotgit_dir(true);
+        opts.workdir_path(&work);
+        let repo = git2::Repository::init_opts(&git_dir, &opts).expect("separate init");
+        let actual = repo.path().to_path_buf();
+        assert_ne!(
+            actual.file_name().and_then(|name| name.to_str()),
+            Some(".git")
+        );
+        assert_eq!(
+            files_disk_delay_at(&actual.join("config"), Some(&actual)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay_at(&actual.join("index"), Some(&actual)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay_at(&work.join("config"), Some(&actual)),
+            Duration::from_millis(300)
+        );
+        assert_eq!(
+            files_disk_delay(&actual.join("config")),
+            Duration::from_millis(300)
+        );
+        drop(repo);
         let watch = include_str!("repo_watch.rs");
         assert!(watch.contains("commondir()"));
         assert!(watch.contains("IGNORE_RULE_REFRESH_MS: u64 = 100"));
@@ -3592,25 +3626,6 @@ mod open_in_files_tests {
 
         let _windows = crate::test_support::window_permit();
         let reload = crate::window::center_open::test_reload();
-        reset_files_disk_refresh_count();
-        let ignore = Path::new("nested/.gitignore");
-        for _ in 0..20 {
-            schedule_files_disk_refresh(&reload, Some(ignore));
-        }
-        assert_eq!(files_disk_refresh_count(), 0);
-        pump_until("the coalesced files refresh runs", || {
-            files_disk_refresh_count() >= 1
-        });
-        assert_eq!(files_disk_refresh_count(), 1);
-        reset_files_disk_refresh_count();
-        schedule_files_disk_refresh(&reload, Some(Path::new("note.txt")));
-        pump_ms(100);
-        assert_eq!(files_disk_refresh_count(), 0);
-        pump_until("the note.txt refresh runs", || {
-            files_disk_refresh_count() >= 1
-        });
-        assert_eq!(files_disk_refresh_count(), 1);
-
         let tmp = tempfile::tempdir().expect("tempdir");
         let main = tmp.path().join("main");
         std::fs::create_dir(&main).expect("main");
@@ -3628,8 +3643,25 @@ mod open_in_files_tests {
         pump_until("noise.txt is listed", || {
             listed_dim(&reload, "noise.txt").is_some()
         });
+        pump_ms(400);
         reset_files_disk_refresh_count();
         assert!(!row_dimmed(&reload, "noise.txt"));
+        for i in 0..20 {
+            atomic_write(&work.join("nested").join(".gitignore"), &format!("# {i}\n"));
+        }
+        assert_eq!(files_disk_refresh_count(), 0);
+        pump_until("the coalesced files refresh runs", || {
+            files_disk_refresh_count() >= 1
+        });
+        assert_eq!(files_disk_refresh_count(), 1);
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join("note.txt"), "note\n");
+        pump_ms(100);
+        assert_eq!(files_disk_refresh_count(), 0);
+        pump_until("the note.txt refresh runs", || {
+            files_disk_refresh_count() >= 1
+        });
+        assert_eq!(files_disk_refresh_count(), 1);
 
         atomic_write(&work.join(".gitignore"), "noise.txt\n");
         pump_until("noise.txt is dimmed after .gitignore", || {
@@ -3776,6 +3808,218 @@ mod open_in_files_tests {
         atomic_write(&info.join("exclude"), "# none\n");
         pump_until("the linked secret.txt is shown again", || {
             listed_dim(&reload, "secret.txt") == Some(false)
+        });
+    }
+
+    #[gtk::test]
+    fn info_exclude_dims_from_the_live_watch() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join("noise.txt"), "noise\n").expect("noise");
+        let exclude = repo.path().join("info").join("exclude");
+        drop(repo);
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_until("noise.txt is listed", || {
+            listed_dim(&reload, "noise.txt").is_some()
+        });
+        assert!(!row_dimmed(&reload, "noise.txt"));
+        reset_files_disk_refresh_count();
+        atomic_write(&exclude, "noise.txt\n");
+        pump_until("info/exclude dims noise.txt", || {
+            listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
+        reset_files_disk_refresh_count();
+        atomic_write(&exclude, "# none\n");
+        pump_until("info/exclude shows noise.txt", || {
+            listed_dim(&reload, "noise.txt") == Some(false)
+        });
+    }
+
+    #[gtk::test]
+    fn nested_gitignore_and_stage_both_apply_in_one_delay() {
+        use std::path::{Path, PathBuf};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join(".gitignore"), "logs/\n").expect("gitignore");
+        std::fs::create_dir(work.join("logs")).expect("logs");
+        std::fs::write(work.join("logs").join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join("logs").join("out.txt"), "out\n").expect("out");
+        std::fs::create_dir(work.join("nested")).expect("nested");
+        std::fs::write(work.join("nested").join("secret.txt"), "secret\n").expect("secret");
+        drop(repo);
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("logs"));
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("nested"));
+        refresh_tree(&reload);
+        pump_until("logs and secret.txt are listed", || {
+            listed_dim(&reload, "logs").is_some()
+                && listed_dim(&reload, "nested/secret.txt").is_some()
+        });
+        assert!(row_dimmed(&reload, "logs"));
+        assert!(!row_dimmed(&reload, "nested/secret.txt"));
+        pump_ms(400);
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            let mut index = repo.index().expect("index");
+            index.add_path(Path::new("logs/keep.txt")).expect("stage");
+            index.write().expect("index write");
+        }
+        pump_until("the gitignore and the stage both apply", || {
+            listed_dim(&reload, "nested/secret.txt") == Some(true)
+                && listed_dim(&reload, "logs") == Some(false)
+                && listed_dim(&reload, "logs/keep.txt") == Some(false)
+                && listed_dim(&reload, "logs/out.txt") == Some(true)
+        });
+    }
+
+    #[gtk::test]
+    fn moved_excludes_file_still_dims_after_the_watch_moves() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join("noise.txt"), "noise\n").expect("noise");
+        let other = tmp.path().join("other-dir");
+        std::fs::create_dir(&other).expect("other");
+        let excludes = other.join("ignore");
+        std::fs::write(&excludes, "# none\n").expect("new excludes");
+        drop(repo);
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_until("noise.txt is listed", || {
+            listed_dim(&reload, "noise.txt").is_some()
+        });
+        pump_ms(400);
+        assert!(!row_dimmed(&reload, "noise.txt"));
+        reset_files_disk_refresh_count();
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            repo.config()
+                .expect("config")
+                .set_str(
+                    "core.excludesFile",
+                    excludes.to_str().expect("excludes path"),
+                )
+                .expect("move excludes");
+        }
+        pump_until(
+            "the config change settled and noise.txt stays shown",
+            || files_disk_refresh_count() >= 1 && listed_dim(&reload, "noise.txt") == Some(false),
+        );
+        reset_files_disk_refresh_count();
+        atomic_write(&excludes, "noise.txt\n");
+        pump_until("the moved excludes file dims noise.txt", || {
+            listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
+    }
+
+    #[gtk::test]
+    fn separate_git_dir_stage_undims_the_folder() {
+        use std::path::{Path, PathBuf};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let git_dir = tmp.path().join("sep.git");
+        let work = tmp.path().join("work");
+        std::fs::create_dir_all(&work).expect("work");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        opts.no_dotgit_dir(true);
+        opts.workdir_path(&work);
+        let repo = git2::Repository::init_opts(&git_dir, &opts).expect("separate init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
+        let _ = config.set_bool("core.autocrlf", false);
+        let excludes = tmp.path().join("sep.excludes");
+        std::fs::write(&excludes, b"").expect("excludes");
+        config
+            .set_str(
+                "core.excludesFile",
+                excludes.to_str().expect("excludes path"),
+            )
+            .expect("excludes");
+        drop(config);
+        std::fs::create_dir_all(repo.path().join("info")).expect("info");
+        assert_ne!(
+            repo.path().file_name().and_then(|name| name.to_str()),
+            Some(".git")
+        );
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join(".gitignore"), "logs/\n").expect("gitignore");
+        std::fs::create_dir(work.join("logs")).expect("logs");
+        std::fs::write(work.join("logs").join("keep.txt"), "keep\n").expect("log keep");
+        std::fs::write(work.join("logs").join("out.txt"), "out\n").expect("log out");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("keep.txt")).expect("add keep");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "keep", &tree, &[])
+            .expect("commit");
+        drop(index);
+        drop(tree);
+        drop(repo);
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("logs"));
+        refresh_tree(&reload);
+        pump_until("logs is listed", || listed_dim(&reload, "logs").is_some());
+        assert!(row_dimmed(&reload, "logs"));
+        {
+            let repo = git::open_repository(&work).expect("repo");
+            let mut index = repo.index().expect("index");
+            index.add_path(Path::new("logs/keep.txt")).expect("stage");
+            index.write().expect("index write");
+        }
+        pump_until("staging in the separate git dir undims logs", || {
+            listed_dim(&reload, "logs") == Some(false)
+                && listed_dim(&reload, "logs/keep.txt") == Some(false)
+                && listed_dim(&reload, "logs/out.txt") == Some(true)
         });
     }
 

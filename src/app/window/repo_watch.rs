@@ -23,6 +23,9 @@ use crate::workdir;
 use super::session::HistoryReload;
 pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     reload.monitors.borrow_mut().clear();
+    reload.excludes_monitors.borrow_mut().clear();
+    reload.excludes_dirs.borrow_mut().clear();
+    reload.files_pending.borrow_mut().clear();
     let Ok(repo) = git::open_repository(repo_path) else {
         return;
     };
@@ -46,9 +49,9 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     }
     attach_info_exclude_watch(repo_path, reload, &mut holders);
     attach_git_config_watch(repo_path, reload, &mut holders);
-    attach_global_excludes_watch(repo_path, reload, &mut holders);
     attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
+    attach_global_excludes_watch(repo_path, reload);
 }
 
 /// `.git/info` (or the linked worktree's common git dir). Missing `info/`
@@ -90,32 +93,51 @@ fn attach_git_config_watch(
 }
 
 /// Parent of each global excludes file. Only that file refreshes ignore rules.
-fn attach_global_excludes_watch(
-    repo_path: &Path,
-    reload: &HistoryReload,
-    holders: &mut Vec<gio::FileMonitor>,
-) {
-    if worktree_watch_full(reload, holders.len()) {
-        return;
-    }
+fn attach_global_excludes_watch(repo_path: &Path, reload: &HistoryReload) {
     let Ok(repo) = git::open_repository(repo_path) else {
         return;
     };
-    let paths = crate::worktree::ignore::global_excludes_files(&repo);
+    let dirs = crate::worktree::ignore::global_excludes_dirs(&repo);
     drop(repo);
-    let mut seen = std::collections::HashSet::new();
-    for path in paths {
-        let Some(parent) = path.parent() else {
-            continue;
-        };
-        if !parent.is_dir() || !seen.insert(parent.to_path_buf()) {
-            continue;
-        }
+    let mut holders = Vec::new();
+    for dir in &dirs {
         if worktree_watch_full(reload, holders.len()) {
-            return;
+            break;
         }
-        attach_watch_kind(parent, true, reload, holders, WatchKind::GlobalExcludes);
+        attach_watch_kind(dir, true, reload, &mut holders, WatchKind::GlobalExcludes);
     }
+    *reload.excludes_monitors.borrow_mut() = holders;
+    *reload.excludes_dirs.borrow_mut() = dirs;
+}
+
+/// A config change can point the global ignore file at another folder.
+/// Drop the old directory monitor and watch the new folder.
+fn retarget_excludes_watch(reload: &HistoryReload) {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Ok(repo) = git::open_repository(&repo_path) else {
+        return;
+    };
+    let next = crate::worktree::ignore::global_excludes_dirs(&repo);
+    drop(repo);
+    let same = {
+        let current = reload.excludes_dirs.borrow();
+        *current == next
+    };
+    if same {
+        return;
+    }
+    reload.excludes_monitors.borrow_mut().clear();
+    let mut holders = Vec::new();
+    for dir in &next {
+        if worktree_watch_full(reload, holders.len()) {
+            break;
+        }
+        attach_watch_kind(dir, true, reload, &mut holders, WatchKind::GlobalExcludes);
+    }
+    *reload.excludes_monitors.borrow_mut() = holders;
+    *reload.excludes_dirs.borrow_mut() = next;
 }
 
 fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
@@ -176,7 +198,8 @@ fn watch_worktree_dir(
                 watch_worktree_dir(&root_cb, &path, &reload, &mut extra, &seen_cb);
                 reload.monitors.borrow_mut().extend(extra);
             }
-            let refresh_path = files_refresh_path(&path, other);
+            let git_dir = opened_git_dir(&reload);
+            let refresh_path = files_refresh_path(&path, other, git_dir.as_deref());
             schedule_files_disk_refresh(&reload, Some(&refresh_path));
         }
     ));
@@ -223,16 +246,40 @@ const FILES_DISK_REFRESH_MS: u64 = 300;
 const IGNORE_RULE_REFRESH_MS: u64 = 100;
 
 /// A `.gitignore`, `info/exclude`, git config, or the index. Other paths keep the slower refresh.
+///
+/// With no git directory, a folder named `.git` still counts.
 #[must_use]
 pub(crate) fn files_disk_delay(path: &Path) -> Duration {
-    if ignore_rule_path(path) {
+    if ignore_rule_path(path, None) {
         Duration::from_millis(IGNORE_RULE_REFRESH_MS)
     } else {
         Duration::from_millis(FILES_DISK_REFRESH_MS)
     }
 }
 
-fn ignore_rule_path(path: &Path) -> bool {
+/// Like [`files_disk_delay`], matching config and the index against `git_dir`.
+///
+/// A separate git directory matches even when it has another name.
+#[must_use]
+pub(crate) fn files_disk_delay_at(path: &Path, git_dir: Option<&Path>) -> Duration {
+    let Some(git_dir) = git_dir else {
+        return files_disk_delay(path);
+    };
+    if ignore_rule_path(path, Some(git_dir)) {
+        Duration::from_millis(IGNORE_RULE_REFRESH_MS)
+    } else {
+        Duration::from_millis(FILES_DISK_REFRESH_MS)
+    }
+}
+
+fn opened_git_dir(reload: &HistoryReload) -> Option<PathBuf> {
+    let path = reload.opened_repo.borrow().clone()?;
+    git::open_repository(&path)
+        .ok()
+        .map(|repo| repo.path().to_path_buf())
+}
+
+fn ignore_rule_path(path: &Path, git_dir: Option<&Path>) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
@@ -248,44 +295,81 @@ fn ignore_rule_path(path: &Path) -> bool {
     {
         return true;
     }
-    (name == "config" || name == "index")
-        && path.components().any(|part| part.as_os_str() == ".git")
+    if name != "config" && name != "index" {
+        return false;
+    }
+    if let Some(git_dir) = git_dir {
+        return path
+            .parent()
+            .is_some_and(|parent| paths_match(parent, git_dir));
+    }
+    path.components().any(|part| part.as_os_str() == ".git")
+}
+
+fn paths_match(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
 }
 
 /// Prefer the ignore-rule side of a temp-file rename. Otherwise the changed path.
-fn files_refresh_path(path: &Path, other: Option<&gio::File>) -> PathBuf {
-    if ignore_rule_path(path) {
+fn files_refresh_path(path: &Path, other: Option<&gio::File>, git_dir: Option<&Path>) -> PathBuf {
+    if ignore_rule_path(path, git_dir) {
         return path.to_path_buf();
     }
     if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
-        if ignore_rule_path(&other_path) {
+        if ignore_rule_path(&other_path, git_dir) {
             return other_path;
         }
     }
     path.to_path_buf()
 }
 
+fn remember_files_path(reload: &HistoryReload, path: &Path) {
+    let mut pending = reload.files_pending.borrow_mut();
+    if pending.iter().any(|have| have == path) {
+        return;
+    }
+    pending.push(path.to_path_buf());
+}
+
 /// Worktree saves: refresh the Files list and a clean open buffer. No network.
 ///
 /// One trailing timer. An ignore-rule path waits 100ms. Any other save resets
-/// that wait to 300ms. The callback only schedules.
+/// that wait to 300ms. Every path from that wait is kept. Two different paths
+/// rebuild the whole snapshot. The callback only schedules.
 pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Option<&Path>) {
+    if let Some(path) = changed {
+        remember_files_path(reload, path);
+    }
+    let git_dir = opened_git_dir(reload);
     let delay = changed
-        .map(files_disk_delay)
+        .map(|path| files_disk_delay_at(path, git_dir.as_deref()))
         .unwrap_or_else(|| Duration::from_millis(FILES_DISK_REFRESH_MS));
     if let Some(id) = reload.files_debounce.borrow_mut().take() {
         id.remove();
     }
     let queued = reload.clone();
-    let changed_path = changed.map(Path::to_path_buf);
     let id = glib::timeout_add_local_once(delay, move || {
         queued.files_debounce.borrow_mut().take();
+        let paths = {
+            let mut pending = queued.files_pending.borrow_mut();
+            std::mem::take(&mut *pending)
+        };
         note_files_disk_refresh();
-        let applied = changed_path
-            .as_deref()
-            .is_some_and(|path| apply_ignore_source_change(&queued, path));
-        if !applied {
+        if paths.len() >= 2 {
             rebuild_ignore_set(&queued);
+        } else {
+            let applied = paths
+                .first()
+                .is_some_and(|path| apply_ignore_source_change(&queued, path));
+            if !applied {
+                rebuild_ignore_set(&queued);
+            }
         }
         refresh_open_file_from_disk(&queued);
         refresh_changes(&queued);
@@ -371,8 +455,9 @@ fn schedule_ignore_event(reload: &HistoryReload, file: &gio::File, other: Option
     let Some(changed) = file.path() else {
         return;
     };
-    let path = files_refresh_path(&changed, other);
-    if ignore_rule_path(&path) {
+    let git_dir = opened_git_dir(reload);
+    let path = files_refresh_path(&changed, other, git_dir.as_deref());
+    if ignore_rule_path(&path, git_dir.as_deref()) {
         schedule_files_disk_refresh(reload, Some(&path));
     }
 }
@@ -445,8 +530,12 @@ fn attach_watch_kind(
                 schedule_ignore_event(&reload, file, other);
                 schedule_local_refresh(&reload);
             }
-            WatchKind::InfoExclude | WatchKind::GitConfig => {
+            WatchKind::InfoExclude => {
                 schedule_ignore_event(&reload, file, other);
+            }
+            WatchKind::GitConfig => {
+                schedule_ignore_event(&reload, file, other);
+                retarget_excludes_watch(&reload);
             }
             WatchKind::GlobalExcludes => schedule_global_excludes(&reload, file, other),
         }

@@ -439,6 +439,13 @@ pub(crate) struct HistoryReload {
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
     /// Worktree file saves. Separate from the `.git` refresh timer.
     pub(crate) files_debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Paths seen during the current Files refresh wait. One moment can hold
+    /// more than the latest path.
+    pub(crate) files_pending: Rc<RefCell<Vec<PathBuf>>>,
+    /// Directory monitors for global excludes files. Swapped when that folder moves.
+    pub(crate) excludes_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    /// Folders those excludes monitors are watching.
+    pub(crate) excludes_dirs: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
     /// Files dimming snapshot. Swapped in one assignment. A paint clones the

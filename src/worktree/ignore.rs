@@ -448,6 +448,26 @@ pub(crate) fn is_global_excludes_file(repo: &git2::Repository, path: &Path) -> b
         .any(|excludes| same_path(path, excludes))
 }
 
+/// Parent of each global excludes file. Missing folders are left out.
+pub(crate) fn global_excludes_dirs(repo: &git2::Repository) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for path in global_excludes_files(repo) {
+        let Some(parent) = path.parent() else {
+            continue;
+        };
+        if !parent.is_dir() {
+            continue;
+        }
+        let parent = parent.to_path_buf();
+        if dirs.iter().any(|have| same_path(have, &parent)) {
+            continue;
+        }
+        dirs.push(parent);
+    }
+    dirs.sort();
+    dirs
+}
+
 /// libgit2's excludes file, plus git's when that path is different.
 pub(crate) fn global_excludes_files(repo: &git2::Repository) -> Vec<PathBuf> {
     let mut paths = Vec::new();
