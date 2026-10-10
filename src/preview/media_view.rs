@@ -14,11 +14,12 @@ use super::media::PreviewKind;
 use super::paint;
 use super::pdf;
 use super::view::{
-    clamp_scroll, content_height, cover_scale, fit_displayed_scale, image_center_pan,
+    clamp_scroll, clamp_zoom, content_height, cover_scale, fit_displayed_scale, image_center_pan,
     image_drag_pan, image_zoom_pan, kinetic_clamp_vel, kinetic_step, lazy_range, next_page,
     offset_for_page, page_at_center, page_can_next, page_can_prev, page_label, pdf_chrome_visible,
     pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale, wheel_zoom_multiplier,
-    zoom_about, zoom_in_from, zoom_out_from, zoom_request, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
+    zoom_about, zoom_in_from, zoom_out_from, zoom_percent, zoom_request, MediaLayout,
+    LAZY_PAGE_RADIUS, PAGE_GAP,
 };
 
 #[derive(Clone)]
@@ -31,6 +32,7 @@ pub struct MediaView {
     fit: gtk::ToggleButton,
     fill: gtk::ToggleButton,
     zoom_out: gtk::Button,
+    zoom_label: gtk::Label,
     zoom_in: gtk::Button,
     page_prev: gtk::Button,
     page_next: gtk::Button,
@@ -42,6 +44,7 @@ pub struct MediaView {
     pages: Rc<Cell<u32>>,
     layout: Rc<Cell<MediaLayout>>,
     zoom: Rc<Cell<f64>>,
+    raster_factor: Rc<Cell<f64>>,
     pinch_base: Rc<Cell<f64>>,
     pinching: Rc<Cell<bool>>,
     pending_scroll: Rc<Cell<Option<(f64, f64)>>>,
@@ -61,6 +64,7 @@ pub struct MediaView {
     textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
     gen: Rc<Cell<u32>>,
     idle_queued: Rc<Cell<bool>>,
+    chrome_queued: Rc<Cell<bool>>,
     syncing: Rc<Cell<bool>>,
 }
 
@@ -90,6 +94,7 @@ impl MediaView {
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
         let zoom_out = chrome_button("zoom-out-symbolic", "Zoom out", "Zoom out");
         let zoom_in = chrome_button("zoom-in-symbolic", "Zoom in", "Zoom in");
+        let zoom_label = zoom_percent_label();
         let page_prev = chrome_button("go-up-symbolic", "Previous page", "Previous page");
         let page_next = chrome_button("go-down-symbolic", "Next page", "Next page");
         let page_label = gtk::Label::builder()
@@ -104,6 +109,7 @@ impl MediaView {
         let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         zoom_box.add_css_class("linked");
         zoom_box.append(&zoom_out);
+        zoom_box.append(&zoom_label);
         zoom_box.append(&zoom_in);
         let mode_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         mode_box.add_css_class("linked");
@@ -136,6 +142,7 @@ impl MediaView {
             fit,
             fill,
             zoom_out,
+            zoom_label,
             zoom_in,
             page_prev,
             page_next,
@@ -147,6 +154,7 @@ impl MediaView {
             pages: Rc::new(Cell::new(0)),
             layout: Rc::new(Cell::new(MediaLayout::Fit)),
             zoom: Rc::new(Cell::new(1.0)),
+            raster_factor: Rc::new(Cell::new(1.0)),
             pinch_base: Rc::new(Cell::new(1.0)),
             pinching: Rc::new(Cell::new(false)),
             pending_scroll: Rc::new(Cell::new(None)),
@@ -166,6 +174,7 @@ impl MediaView {
             textures: Rc::new(RefCell::new(Vec::new())),
             gen: Rc::new(Cell::new(0)),
             idle_queued: Rc::new(Cell::new(false)),
+            chrome_queued: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
         };
         view.bind();
@@ -206,6 +215,19 @@ impl MediaView {
             self,
             move |_| view.nudge_zoom(false, None)
         ));
+        let zoom_click = gtk::GestureClick::new();
+        zoom_click.set_button(gdk::BUTTON_PRIMARY);
+        zoom_click.connect_pressed(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |gesture, n_press, _, _| {
+                if n_press == 2 {
+                    let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
+                    view.zoom_to_actual();
+                }
+            }
+        ));
+        self.zoom_label.add_controller(zoom_click);
         self.page_prev.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
@@ -431,27 +453,30 @@ impl MediaView {
         ));
         self.root.add_controller(keys);
         self.root.set_focusable(true);
-        self.scroll.connect_notify_local(
-            Some("width"),
-            clone!(
-                #[strong(rename_to = view)]
-                self,
-                move |_, _| {
-                    if view.is_pdf_stack() && view.layout.get() != MediaLayout::Zoom {
-                        view.apply_pdf_layout(false, None, view.displayed_scale());
-                    }
+        self.zoom_label.connect_realize(lock_zoom_label_width);
+        {
+            let view = self.clone();
+            self.canvas.set_resized(Rc::new(move |_width, _height| {
+                if !view.is_pdf_stack() {
+                    view.queue_chrome_sync();
                 }
-            ),
-        );
-        self.canvas.connect_notify_local(
-            Some("width"),
+            }));
+        }
+        self.scroll.hadjustment().connect_notify_local(
+            Some("page-size"),
             clone!(
                 #[strong(rename_to = view)]
                 self,
                 move |_, _| {
                     if !view.is_pdf_stack() {
-                        view.paint_image();
+                        return;
                     }
+                    if view.layout.get() == MediaLayout::Zoom {
+                        view.sync_chrome();
+                        return;
+                    }
+                    let scale = view.displayed_scale();
+                    view.apply_pdf_layout(false, None, scale);
                 }
             ),
         );
@@ -486,6 +511,7 @@ impl MediaView {
         self.pages.set(0);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
+        self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
         self.canvas.set_texture(None);
@@ -512,6 +538,11 @@ impl MediaView {
         self.pages.set(pages);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
+        self.raster_factor.set(if kind == PreviewKind::Svg {
+            paint::svg_raster_factor_bytes(bytes)
+        } else {
+            1.0
+        });
         self.stop_kinetic();
         self.dragging.set(false);
         if pages > 1 {
@@ -755,6 +786,7 @@ impl MediaView {
             };
             self.canvas.set_view(MediaLayout::Zoom, s, px, py);
         }
+        self.sync_chrome();
     }
 
     fn pinch_scale(&self, focus: Option<(f64, f64)>, delta: f64) {
@@ -1024,6 +1056,7 @@ impl MediaView {
             self.canvas.set_view(layout, z, 0.0, 0.0);
         }
         self.set_canvas_cursor(self.dragging.get());
+        self.sync_chrome();
     }
 
     fn turn_page(&self, forward: bool) {
@@ -1196,6 +1229,29 @@ impl MediaView {
             .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
     }
 
+    /// Width notifies can run before the allocation settles. One idle read
+    /// picks up the size Fit and the PDF percent actually use.
+    fn queue_chrome_sync(&self) {
+        if self.chrome_queued.get() {
+            return;
+        }
+        self.chrome_queued.set(true);
+        let view = self.clone();
+        glib::idle_add_local_once(move || {
+            view.chrome_queued.set(false);
+            if view.is_pdf_stack() {
+                if view.layout.get() == MediaLayout::Zoom {
+                    view.sync_chrome();
+                } else {
+                    let scale = view.displayed_scale();
+                    view.apply_pdf_layout(false, None, scale);
+                }
+            } else {
+                view.paint_image();
+            }
+        });
+    }
+
     fn sync_chrome(&self) {
         let layout = self.layout.get();
         self.fit.set_active(layout == MediaLayout::Fit);
@@ -1213,6 +1269,54 @@ impl MediaView {
         self.fill.set_sensitive(has);
         self.zoom_in.set_sensitive(has);
         self.zoom_out.set_sensitive(has);
+        let (text, access, dim) = if has {
+            let pct = self.current_zoom_percent();
+            (format!("{pct}%"), format!("Zoom {pct}%"), false)
+        } else {
+            ("–%".to_string(), "Zoom –%".to_string(), true)
+        };
+        self.zoom_label.set_label(&text);
+        self.zoom_label
+            .update_property(&[gtk::accessible::Property::Label(access.as_str())]);
+        if dim {
+            self.zoom_label.add_css_class("dim-label");
+        } else {
+            self.zoom_label.remove_css_class("dim-label");
+        }
+    }
+
+    fn current_zoom_percent(&self) -> u32 {
+        if self.kind.get() != Some(PreviewKind::Pdf) {
+            return zoom_percent(self.displayed_scale(), self.raster_factor.get());
+        }
+        let Some((tw, _)) = self.first_tex_size() else {
+            return 1;
+        };
+        let (vw, _) = self.viewport();
+        let page_w = tw * self.displayed_scale();
+        zoom_percent(page_w / vw.max(1.0), 1.0)
+    }
+
+    /// Double-click: image actual size, or a PDF page filling the view width.
+    fn zoom_to_actual(&self) {
+        let Some((tw, _)) = self.first_tex_size() else {
+            return;
+        };
+        let old = self.displayed_scale();
+        let z = if self.kind.get() == Some(PreviewKind::Pdf) {
+            let (vw, _) = self.viewport();
+            if tw <= 0.0 || vw <= 0.0 {
+                1.0
+            } else {
+                vw / tw
+            }
+        } else {
+            self.raster_factor.get()
+        };
+        let z = clamp_zoom(z);
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(z);
+        self.refresh_view(false, None, old);
     }
 }
 
@@ -1241,6 +1345,32 @@ fn pinch_focus(g: &impl IsA<gtk::Gesture>) -> Option<(f64, f64)> {
     }
 }
 
+/// Widest label is 800%. Lock that request so 25% and 100% stay put.
+fn lock_zoom_label_width(label: &gtk::Label) {
+    let saved = label.label().to_string();
+    label.set_label("800%");
+    let (min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+    label.set_size_request(min.max(natural).max(1), -1);
+    label.set_label(&saved);
+}
+
+fn zoom_percent_label() -> gtk::Label {
+    let label = gtk::Label::builder()
+        .label("–%")
+        .css_classes(["media-zoom-label", "dim-label"])
+        .width_chars(4)
+        .max_width_chars(4)
+        .xalign(0.5)
+        .valign(gtk::Align::Center)
+        .can_focus(false)
+        .focusable(false)
+        .can_target(true)
+        .tooltip_text("Zoom level. Double-click for 100%.")
+        .build();
+    label.update_property(&[gtk::accessible::Property::Label("Zoom –%".into())]);
+    label
+}
+
 fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
     let image = gtk::Image::from_icon_name(icon);
     image.set_pixel_size(16);
@@ -1267,4 +1397,244 @@ fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
     btn
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::preview::view::image_dest_rect;
+
+    fn pump_ms(ms: u64) {
+        let ctx = gtk::glib::MainContext::default();
+        let end = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < end {
+            let _ = ctx.iteration(false);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(width, height, image::Rgb([0xE2, 0x1B, 0x24]));
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .expect("png");
+        out
+    }
+
+    fn present(view: &MediaView, width: i32, height: i32) -> crate::test_support::TestWindow {
+        let _ = adw::init();
+        let win = gtk::Window::new();
+        win.set_default_size(width, height);
+        win.set_child(Some(&view.root));
+        win.present();
+        let win = crate::test_support::TestWindow::adopt(win);
+        pump_ms(180);
+        win
+    }
+
+    fn accessible_matches(widget: &impl IsA<gtk::Widget>, expected: &str) -> bool {
+        use gtk::glib::translate::ToGlibPtr;
+        let expected = std::ffi::CString::new(expected).expect("label");
+        let widget_ref: &gtk::Widget = widget.upcast_ref();
+        let stash = ToGlibPtr::<*mut gtk::ffi::GtkWidget>::to_glib_none(widget_ref);
+        unsafe {
+            let msg = gtk::ffi::gtk_test_accessible_check_property(
+                stash.0.cast(),
+                gtk::ffi::GTK_ACCESSIBLE_PROPERTY_LABEL,
+                expected.as_ptr(),
+            );
+            let matched = msg.is_null();
+            if !matched {
+                gtk::glib::ffi::g_free(msg.cast());
+            }
+            matched
+        }
+    }
+
+    fn place_x(widget: &impl IsA<gtk::Widget>, base: &gtk::Widget) -> i32 {
+        widget.compute_bounds(base).expect("bounds").x().round() as i32
+    }
+
+    fn set_zoom(view: &MediaView, zoom: f64) {
+        let old = view.displayed_scale();
+        view.layout.set(MediaLayout::Zoom);
+        view.zoom.set(zoom);
+        view.refresh_view(false, None, old);
+    }
+
+    fn double_click_label(view: &MediaView) {
+        let model = view.zoom_label.observe_controllers();
+        let mut clicked = false;
+        for i in 0..model.n_items() {
+            let Some(item) = model.item(i) else {
+                continue;
+            };
+            let Ok(gesture) = item.downcast::<gtk::GestureClick>() else {
+                continue;
+            };
+            gesture.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
+            clicked = true;
+        }
+        assert!(clicked, "zoom label has a click gesture");
+    }
+
+    #[gtk::test]
+    fn zoom_label_tracks_input_and_keeps_its_place() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        assert_eq!(view.zoom_label.label().as_str(), "–%");
+        assert!(view.zoom_label.has_css_class("dim-label"));
+        assert!(!view.zoom_label.is_focusable());
+        assert!(!view.zoom_label.can_focus());
+        assert!(view.zoom_label.can_target());
+        assert_eq!(view.zoom_label.width_chars(), 4);
+        assert_eq!(view.zoom_label.max_width_chars(), 4);
+        assert_eq!(view.zoom_label.xalign(), 0.5);
+        assert_eq!(
+            view.zoom_label.tooltip_text().as_deref(),
+            Some("Zoom level. Double-click for 100%.")
+        );
+        assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
+
+        let win = present(&view, 420, 320);
+        assert!(view.show(PreviewKind::Raster, &png(8, 8)));
+        pump_ms(60);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert!(!view.zoom_label.has_css_class("dim-label"));
+        assert!((view.displayed_scale() - 1.0).abs() < 1e-6);
+        let (vw, vh) = view.canvas.viewport();
+        assert!(vw > 8.0, "viewport {vw}");
+        let (_, _, dw, dh) = image_dest_rect(8.0, 8.0, vw, vh, MediaLayout::Fit, 1.0, 0.0, 0.0);
+        assert!((dw - 8.0).abs() < 0.01 && (dh - 8.0).abs() < 0.01);
+        assert!(dw + 1.0 < vw);
+
+        view.zoom_in.emit_clicked();
+        let after_button = view.zoom_label.label().to_string();
+        assert_ne!(after_button, "100%");
+        assert!(accessible_matches(
+            &view.zoom_label,
+            &format!("Zoom {after_button}")
+        ));
+
+        view.multiply_zoom(1.2, None);
+        let after_wheel = view.zoom_label.label().to_string();
+        assert_ne!(after_wheel, after_button);
+
+        view.begin_pinch();
+        view.pinch_scale(None, 1.35);
+        assert_ne!(view.zoom_label.label().as_str(), after_wheel.as_str());
+
+        set_zoom(&view, 0.25);
+        assert_eq!(view.zoom_label.label().as_str(), "25%");
+        pump_ms(40);
+        let label_w = view.zoom_label.width();
+        let bar = view
+            .zoom_out
+            .parent()
+            .and_then(|zoom_box| zoom_box.parent())
+            .expect("chrome bar");
+        let bar_w = bar.width();
+        let out_x = place_x(&view.zoom_out, &bar);
+        let in_x = place_x(&view.zoom_in, &bar);
+        assert!(label_w > 0, "label allocated");
+        assert!(out_x < in_x);
+
+        set_zoom(&view, 1.0);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        set_zoom(&view, 8.0);
+        assert_eq!(view.zoom_label.label().as_str(), "800%");
+        pump_ms(40);
+        assert_eq!(view.zoom_label.width(), label_w);
+        assert_eq!(bar.width(), bar_w);
+        assert_eq!(place_x(&view.zoom_out, &bar), out_x);
+        assert_eq!(place_x(&view.zoom_in, &bar), in_x);
+
+        set_zoom(&view, 0.25);
+        double_click_label(&view);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!(accessible_matches(&view.zoom_label, "Zoom 100%"));
+
+        assert!(view.zoom_out.grab_focus());
+        assert!(!view.zoom_label.grab_focus());
+        let _ = win.child_focus(gtk::DirectionType::TabForward);
+        assert!(
+            view.zoom_in.is_focus(),
+            "Tab from Zoom out lands on Zoom in"
+        );
+        assert!(!view.zoom_label.is_focus());
+
+        view.raster_factor.set(2.0);
+        set_zoom(&view, 2.0);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        set_zoom(&view, 1.0);
+        assert_eq!(view.zoom_label.label().as_str(), "50%");
+
+        view.clear();
+        assert_eq!(view.zoom_label.label().as_str(), "–%");
+        assert!(view.zoom_label.has_css_class("dim-label"));
+        assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
+    }
+
+    #[gtk::test]
+    fn fit_label_matches_the_displayed_scale() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let win = present(&view, 200, 160);
+        assert!(view.show(PreviewKind::Raster, &png(400, 200)));
+        pump_ms(80);
+        let first = view.displayed_scale();
+        assert!(first < 1.0, "a large image fits down, scale {first}");
+        assert_eq!(
+            view.zoom_label.label().as_str(),
+            format!("{}%", zoom_percent(first, 1.0))
+        );
+        let narrow = view.canvas.width();
+        win.set_default_size(520, 400);
+        pump_ms(180);
+        let second = view.displayed_scale();
+        assert!(
+            view.canvas.width() > narrow,
+            "window grew from {narrow} to {}",
+            view.canvas.width()
+        );
+        assert!(second > first);
+        assert_eq!(
+            view.zoom_label.label().as_str(),
+            format!("{}%", zoom_percent(second, 1.0))
+        );
+        view.fit.emit_clicked();
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_eq!(
+            view.zoom_label.label().as_str(),
+            format!("{}%", zoom_percent(view.displayed_scale(), 1.0))
+        );
+    }
+
+    #[gtk::test]
+    fn pdf_double_click_fills_the_page_width() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        let pdf = crate::preview::paint::tiny_red_pdf();
+        assert!(view.show(PreviewKind::Pdf, &pdf));
+        pump_ms(80);
+        assert!(view.canvas.width() > 200, "canvas {}", view.canvas.width());
+        let (tw, _) = view.first_tex_size().expect("page");
+        double_click_label(&view);
+        let (vw, _) = view.viewport();
+        assert!(vw > 200.0);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        let shown = tw * view.zoom.get() / vw;
+        assert!(
+            (shown - 1.0).abs() < 0.02,
+            "page width {shown} of the view (zoom {} view {vw} page {tw})",
+            view.zoom.get()
+        );
+        assert!(accessible_matches(&view.zoom_label, "Zoom 100%"));
+    }
 }

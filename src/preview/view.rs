@@ -103,10 +103,37 @@ pub fn cover_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> f64 {
     }
 }
 
-/// Fit: contain, never larger than 1.
+/// Fit: contain, never larger than 1. A smaller image stays at actual size.
 #[must_use]
 pub fn fit_displayed_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> f64 {
     contain_scale(tex_w, tex_h, view_w, view_h).min(1.0)
+}
+
+/// Whole percent of `displayed / raster_factor`. Never 0.
+///
+/// Raster images use factor 1 (one texture pixel is one image pixel).
+/// SVG uses source pixels per texture pixel. A PDF passes the displayed
+/// page width divided by the view width, with factor 1 (full width is 100).
+#[must_use]
+pub fn zoom_percent(displayed: f64, raster_factor: f64) -> u32 {
+    let factor = if raster_factor.is_finite() && raster_factor > 0.0 {
+        raster_factor
+    } else {
+        1.0
+    };
+    let shown = if displayed.is_finite() && displayed > 0.0 {
+        displayed
+    } else {
+        0.0
+    };
+    let pct = (shown / factor * 100.0).round();
+    if !pct.is_finite() || pct < 1.0 {
+        1
+    } else if pct >= f64::from(u32::MAX) {
+        u32::MAX
+    } else {
+        pct as u32
+    }
 }
 
 #[must_use]

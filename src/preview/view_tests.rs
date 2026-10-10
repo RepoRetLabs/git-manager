@@ -34,6 +34,29 @@ fn t2_page_index_and_chrome() {
 }
 
 #[test]
+fn t3b_zoom_percent_rounds_and_never_shows_zero() {
+    use crate::preview::media::svg_raster_factor;
+    use crate::preview::paint::svg_raster_factor_bytes;
+
+    assert_eq!(zoom_percent(1.0, 1.0), 100);
+    assert_eq!(zoom_percent(0.374, 1.0), 37);
+    assert_eq!(zoom_percent(0.005, 1.0), 1);
+    assert_eq!(zoom_percent(0.0, 1.0), 1);
+    assert_eq!(zoom_percent(f64::NAN, 1.0), 1);
+    assert_eq!(zoom_percent(1.0, f64::NAN), 100);
+    let factor = svg_raster_factor(8192, 4096);
+    assert!((factor - 2.0).abs() < 1e-9);
+    assert_eq!(zoom_percent(2.0, factor), 100);
+    assert_eq!(zoom_percent(1.0, factor), 50);
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="4096"><rect width="8192" height="4096"/></svg>"#;
+    let from_bytes = svg_raster_factor_bytes(svg);
+    assert!((from_bytes - 2.0).abs() < 1e-6);
+    assert_eq!(zoom_percent(2.0, from_bytes), 100);
+    assert_eq!(zoom_percent(400.0 / 400.0, 1.0), 100);
+    assert_eq!(zoom_percent(96.0 / 400.0, 1.0), 24);
+}
+
+#[test]
 fn t3_fit_fill_scales() {
     assert!((contain_scale(200.0, 100.0, 100.0, 100.0) - 0.5).abs() < 1e-9);
     assert!((contain_scale(100.0, 200.0, 100.0, 100.0) - 0.5).abs() < 1e-9);

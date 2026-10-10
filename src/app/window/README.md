@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.225"
+version: "1.1.226"
 status: current
 audience:
   - developers
@@ -35,7 +35,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
-| `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims ignored rows. |
+| `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims ignored rows sooner after ignore rules change. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card and the fixed About box. Card padding matches the Center |
@@ -62,7 +62,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, conflict compare, Versions, and media pages. |
-| `repo_watch.rs` | Worktree file watch, commit confirm, and Pull / Push progress. |
+| `repo_watch.rs` | Worktree file watch. Ignore-rule saves refresh the Files list sooner. Commit confirm and Pull / Push progress. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and the markdown view. |

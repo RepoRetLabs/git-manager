@@ -3426,4 +3426,214 @@ mod open_in_files_tests {
         assert!(rule.contains("opacity"));
         assert!(!rule.contains("color"));
     }
+
+    #[test]
+    fn ignore_rule_refresh_is_faster_than_other_saves() {
+        use std::path::Path;
+        use std::time::Duration;
+
+        assert_eq!(
+            files_disk_delay(Path::new(".gitignore")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("nested/.gitignore")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new(".git/info/exclude")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("info/exclude")),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("noise.txt")),
+            Duration::from_millis(300)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("exclude")),
+            Duration::from_millis(300)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new("docs/info/other")),
+            Duration::from_millis(300)
+        );
+        let watch = include_str!("repo_watch.rs");
+        assert!(watch.contains("commondir()"));
+        assert!(watch.contains("IGNORE_RULE_REFRESH_MS: u64 = 100"));
+        assert!(watch.contains("FILES_DISK_REFRESH_MS: u64 = 300"));
+        assert!(watch.contains("fn schedule_local_refresh"));
+        assert!(watch.contains("Duration::from_millis(300)"));
+        assert!(!watch.contains("excludesFile"));
+        let remote = include_str!("../../git/remote.rs");
+        assert!(remote.contains(r#"["HEAD", "index", "packed-refs", "MERGE_HEAD", "refs"]"#));
+    }
+
+    fn pump_ms(ms: u64) {
+        let ctx = gtk::glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            let _ = ctx.iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    }
+
+    fn atomic_write(path: &std::path::Path, body: &str) {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("file name");
+        let tmp = path.with_file_name(format!(".{name}.gm-tmp"));
+        std::fs::write(&tmp, body).expect("temp write");
+        std::fs::rename(&tmp, path).expect("rename into place");
+    }
+
+    fn row_dimmed(reload: &HistoryReload, rel: &str) -> bool {
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return tree_name_label(&row)
+                    .is_some_and(|name| name.has_css_class("files-ignored"));
+            }
+            i += 1;
+        }
+        panic!("no Files row for {rel}");
+    }
+
+    fn init_repo(dir: &std::path::Path) -> git2::Repository {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
+        let _ = config.set_bool("core.autocrlf", false);
+        std::fs::create_dir_all(repo.path().join("info")).expect("info dir");
+        repo
+    }
+
+    fn commit_keep(repo: &git2::Repository) {
+        let work = repo.workdir().expect("worktree");
+        std::fs::write(work.join("keep.txt"), "keep\n").expect("keep");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("keep.txt"))
+            .expect("add");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "keep", &tree, &[])
+            .expect("commit");
+    }
+
+    #[gtk::test]
+    fn ignore_rules_dim_rows_after_a_short_refresh() {
+        use std::path::{Path, PathBuf};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        reset_files_disk_refresh_count();
+        let ignore = Path::new("nested/.gitignore");
+        for _ in 0..20 {
+            schedule_files_disk_refresh(&reload, Some(ignore));
+        }
+        assert_eq!(files_disk_refresh_count(), 0);
+        pump_ms(400);
+        assert_eq!(files_disk_refresh_count(), 1);
+        reset_files_disk_refresh_count();
+        schedule_files_disk_refresh(&reload, Some(Path::new("note.txt")));
+        pump_ms(150);
+        assert_eq!(files_disk_refresh_count(), 0);
+        pump_ms(250);
+        assert_eq!(files_disk_refresh_count(), 1);
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join("noise.txt"), "noise\n").expect("noise");
+        std::fs::create_dir(work.join("nested")).expect("nested");
+        std::fs::write(work.join("nested").join("secret.txt"), "secret\n").expect("secret");
+        drop(repo);
+
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_ms(500);
+        reset_files_disk_refresh_count();
+        assert!(!row_dimmed(&reload, "noise.txt"));
+
+        atomic_write(&work.join(".gitignore"), "noise.txt\n");
+        pump_ms(400);
+        assert!(row_dimmed(&reload, "noise.txt"));
+        assert!(files_disk_refresh_count() >= 1);
+
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join(".gitignore"), "# none\n");
+        pump_ms(400);
+        assert!(!row_dimmed(&reload, "noise.txt"));
+
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("nested"));
+        refresh_tree(&reload);
+        assert!(!row_dimmed(&reload, "nested/secret.txt"));
+        reset_files_disk_refresh_count();
+        atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
+        pump_ms(400);
+        assert!(row_dimmed(&reload, "nested/secret.txt"));
+
+        reset_files_disk_refresh_count();
+        for i in 0..20 {
+            atomic_write(&work.join(".gitignore"), &format!("noise.txt\n# {i}\n"));
+        }
+        pump_ms(80);
+        assert_eq!(files_disk_refresh_count(), 0);
+        pump_ms(400);
+        assert_eq!(files_disk_refresh_count(), 1);
+        assert!(row_dimmed(&reload, "noise.txt"));
+
+        let linked = tmp.path().join("linked");
+        {
+            let repo = git::open_repository(&work).expect("reopen");
+            let head = repo.head().expect("head").peel_to_commit().expect("tip");
+            let branch = repo.branch("linked", &head, false).expect("branch");
+            let mut opts = git2::WorktreeAddOptions::new();
+            opts.reference(Some(branch.get()));
+            repo.worktree("linked", &linked, Some(&opts))
+                .expect("linked worktree");
+        }
+        std::fs::write(linked.join("secret.txt"), "secret\n").expect("linked file");
+        load_history(&linked, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_ms(400);
+        reset_files_disk_refresh_count();
+        assert!(!row_dimmed(&reload, "secret.txt"));
+        let info = git::open_repository(&linked)
+            .expect("linked repo")
+            .commondir()
+            .join("info");
+        assert!(info.is_dir());
+        atomic_write(&info.join("exclude"), "secret.txt\n");
+        pump_ms(400);
+        assert!(row_dimmed(&reload, "secret.txt"));
+        assert!(files_disk_refresh_count() >= 1);
+
+        reset_files_disk_refresh_count();
+        atomic_write(&info.join("exclude"), "# none\n");
+        pump_ms(400);
+        assert!(!row_dimmed(&reload, "secret.txt"));
+    }
 }

@@ -1151,8 +1151,42 @@ fn sync_edited_file_menu(reload: &HistoryReload) {
     reload.editor.set_edited_candidates(root.as_deref(), rows);
 }
 
+struct RefreshTiming {
+    path: Option<PathBuf>,
+    started: std::time::Instant,
+}
+
+impl RefreshTiming {
+    fn start(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            started: std::time::Instant::now(),
+        }
+    }
+}
+
+impl Drop for RefreshTiming {
+    fn drop(&mut self) {
+        let elapsed = self.started.elapsed();
+        #[cfg(debug_assertions)]
+        if elapsed >= std::time::Duration::from_millis(50) {
+            if let Some(path) = &self.path {
+                eprintln!(
+                    "refresh_changes took {}ms for {}",
+                    elapsed.as_millis(),
+                    path.display()
+                );
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = (elapsed, &self.path);
+    }
+}
+
 pub(crate) fn refresh_changes(reload: &HistoryReload) {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
+    let opened = reload.opened_repo.borrow().clone();
+    let _timing = RefreshTiming::start(opened.clone());
+    let Some(path) = opened else {
         reload.changes.stack.set_visible_child_name("none");
         reload.changes.commit.set_sensitive(false);
         reload.commit_action.set_enabled(false);

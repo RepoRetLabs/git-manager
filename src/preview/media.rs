@@ -186,6 +186,25 @@ pub fn svg_raster_edge_allowed(long_edge: u32) -> bool {
     long_edge > 0 && long_edge <= SVG_RASTER_LONG_EDGE_MAX
 }
 
+/// Source pixels per texture pixel. 1 when the SVG is not scaled down.
+#[must_use]
+pub fn svg_raster_factor(src_w: u32, src_h: u32) -> f64 {
+    let Some((out_w, out_h)) = svg_output_size(src_w, src_h) else {
+        return 1.0;
+    };
+    if out_w == 0 || out_h == 0 {
+        return 1.0;
+    }
+    let sx = f64::from(src_w) / f64::from(out_w);
+    let sy = f64::from(src_h) / f64::from(out_h);
+    let factor = sx.max(sy);
+    if factor.is_finite() && factor > 0.0 {
+        factor
+    } else {
+        1.0
+    }
+}
+
 /// Scale SVG raster output to the long-edge cap. `None` when the size is unusable.
 #[must_use]
 pub fn svg_output_size(width: u32, height: u32) -> Option<(u32, u32)> {

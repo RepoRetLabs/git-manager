@@ -1051,6 +1051,12 @@ list.repo-tree.files-drop-insert-end {
   padding: 0 6px;
 }
 
+.media-zoom-label {
+  min-width: 4em;
+  padding: 0 6px;
+  font-feature-settings: "tnum";
+}
+
 /* Same size/weight as expander subtitle (short id · author · time). */
 .boxed-list > row.expander list > row.commit-message-row {
   background-color: @view_bg_color;

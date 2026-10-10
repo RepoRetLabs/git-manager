@@ -54,6 +54,21 @@ fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     rgba8_texture(width, height, &rgba.into_raw())
 }
 
+/// Source pixels per raster pixel. 1 for a missing or unscaled SVG.
+#[must_use]
+pub fn svg_raster_factor_bytes(bytes: &[u8]) -> f64 {
+    let Some(tree) = svg_tree(bytes) else {
+        return 1.0;
+    };
+    let size = tree.size();
+    let width = size.width().round();
+    let height = size.height().round();
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return 1.0;
+    }
+    media::svg_raster_factor(width as u32, height as u32)
+}
+
 fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     let tree = svg_tree(bytes)?;
     let size = tree.size();
@@ -167,3 +182,6 @@ fn _no_filename_load() {
 #[cfg(test)]
 #[path = "paint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub(crate) use tests::tiny_red_pdf;

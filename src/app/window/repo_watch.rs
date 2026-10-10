@@ -39,8 +39,30 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
             attach_watch(&path.join("remotes"), true, reload, &mut holders);
         }
     }
+    attach_info_exclude_watch(repo_path, reload, &mut holders);
     attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
+}
+
+/// `.git/info` (or the linked worktree's common git dir). Missing `info/`
+/// is skipped. The slot counts toward [`WORKTREE_WATCH_CAP`].
+fn attach_info_exclude_watch(
+    repo_path: &Path,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if worktree_watch_full(reload, holders.len()) {
+        return;
+    }
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let info = repo.commondir().join("info");
+    drop(repo);
+    if !info.is_dir() {
+        return;
+    }
+    attach_watch_kind(&info, true, reload, holders, WatchKind::InfoExclude);
 }
 
 fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
@@ -83,7 +105,7 @@ fn watch_worktree_dir(
     monitor.connect_changed(clone!(
         #[strong]
         reload,
-        move |_, file, _, _| {
+        move |_, file, other, _| {
             let Some(path) = file.path() else {
                 return;
             };
@@ -101,7 +123,8 @@ fn watch_worktree_dir(
                 watch_worktree_dir(&root_cb, &path, &reload, &mut extra, &seen_cb);
                 reload.monitors.borrow_mut().extend(extra);
             }
-            schedule_files_disk_refresh(&reload);
+            let refresh_path = files_refresh_path(&path, other);
+            schedule_files_disk_refresh(&reload, Some(&refresh_path));
         }
     ));
     holders.push(monitor);
@@ -143,22 +166,98 @@ fn worktree_event_skipped(root: &Path, path: &Path) -> bool {
 }
 
 const WORKTREE_WATCH_CAP: usize = 2048;
+const FILES_DISK_REFRESH_MS: u64 = 300;
+const IGNORE_RULE_REFRESH_MS: u64 = 100;
+
+/// A `.gitignore` at any depth, or `info/exclude`. Other paths keep the slower refresh.
+#[must_use]
+pub(crate) fn files_disk_delay(path: &Path) -> Duration {
+    if ignore_rule_path(path) {
+        Duration::from_millis(IGNORE_RULE_REFRESH_MS)
+    } else {
+        Duration::from_millis(FILES_DISK_REFRESH_MS)
+    }
+}
+
+fn ignore_rule_path(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if name == ".gitignore" {
+        return true;
+    }
+    name == "exclude"
+        && path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .and_then(|parent| parent.to_str())
+            == Some("info")
+}
+
+/// Prefer the ignore-rule side of a temp-file rename. Otherwise the changed path.
+fn files_refresh_path(path: &Path, other: Option<&gio::File>) -> PathBuf {
+    if ignore_rule_path(path) {
+        return path.to_path_buf();
+    }
+    if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
+        if ignore_rule_path(&other_path) {
+            return other_path;
+        }
+    }
+    path.to_path_buf()
+}
 
 /// Worktree saves: refresh the Files list and a clean open buffer. No network.
-pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload) {
+///
+/// One trailing timer. An ignore-rule path waits 100ms. Any other save resets
+/// that wait to 300ms. The callback only schedules.
+pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Option<&Path>) {
+    let delay = changed
+        .map(files_disk_delay)
+        .unwrap_or_else(|| Duration::from_millis(FILES_DISK_REFRESH_MS));
     if let Some(id) = reload.files_debounce.borrow_mut().take() {
         id.remove();
     }
     let queued = reload.clone();
-    let id = glib::timeout_add_local_once(Duration::from_millis(300), move || {
+    let id = glib::timeout_add_local_once(delay, move || {
         queued.files_debounce.borrow_mut().take();
+        note_files_disk_refresh();
         refresh_open_file_from_disk(&queued);
         refresh_changes(&queued);
-        if queued.changes.tab.get() == workdir::RepoTab::Repository {
+        let tab = queued.changes.tab.get();
+        if tab == workdir::RepoTab::Repository {
             refresh_tree(&queued);
         }
     });
     *reload.files_debounce.borrow_mut() = Some(id);
+}
+
+#[cfg(test)]
+thread_local! {
+    static FILES_DISK_REFRESH_COUNT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn note_files_disk_refresh() {
+    #[cfg(test)]
+    FILES_DISK_REFRESH_COUNT.with(|count| count.set(count.get().saturating_add(1)));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_files_disk_refresh_count() {
+    FILES_DISK_REFRESH_COUNT.with(|count| count.set(0));
+}
+
+#[cfg(test)]
+pub(crate) fn files_disk_refresh_count() -> u32 {
+    FILES_DISK_REFRESH_COUNT.with(std::cell::Cell::get)
+}
+
+#[derive(Clone, Copy)]
+enum WatchKind {
+    /// Git metadata. Refreshes history on the slower local timer.
+    Local,
+    /// `info/` directory. Only the file `exclude` refreshes the Files list.
+    InfoExclude,
 }
 
 pub(crate) fn attach_watch(
@@ -166,6 +265,16 @@ pub(crate) fn attach_watch(
     directory: bool,
     reload: &HistoryReload,
     holders: &mut Vec<gio::FileMonitor>,
+) {
+    attach_watch_kind(path, directory, reload, holders, WatchKind::Local);
+}
+
+fn attach_watch_kind(
+    path: &Path,
+    directory: bool,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+    kind: WatchKind,
 ) {
     if directory && !path.is_dir() {
         return;
@@ -185,7 +294,18 @@ pub(crate) fn attach_watch(
     monitor.connect_changed(clone!(
         #[strong]
         reload,
-        move |_, _, _, _| schedule_local_refresh(&reload)
+        move |_, file, other, _| match kind {
+            WatchKind::Local => schedule_local_refresh(&reload),
+            WatchKind::InfoExclude => {
+                let Some(changed) = file.path() else {
+                    return;
+                };
+                let path = files_refresh_path(&changed, other);
+                if ignore_rule_path(&path) {
+                    schedule_files_disk_refresh(&reload, Some(&path));
+                }
+            }
+        }
     ));
     holders.push(monitor);
 }

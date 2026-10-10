@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- The image and PDF viewer shows the zoom level as a percent; double-click it for actual size.
 - Type to search repositories in Repository Center, including archived ones.
 - A repository on this computer that is not already open has an Open button and a menu with View README and Archive & Close. The repository menu adds Show in Files.
 - Archived rows show each repository's icon.
@@ -41,6 +42,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Ignored files dim sooner after you edit .gitignore or the repository's exclude file.
+- Small images open at actual size instead of being stretched to fit.
 - Preferences hides Update archives automatically when saved settings are missing or too old, and the app keeps its built-in defaults.
 - Less space under the header. The About box is a fixed size, and long text no longer scrolls.
 - **Auto-update** sits on its own row and uses the standard checkbox.

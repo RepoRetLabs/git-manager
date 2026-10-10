@@ -1,6 +1,7 @@
 //! Single-image canvas: snapshot dest from the live allocation (not size_request).
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use gtk::gdk;
 use gtk::glib;
@@ -19,6 +20,7 @@ mod imp {
         pub zoom: Cell<f64>,
         pub pan_x: Cell<f64>,
         pub pan_y: Cell<f64>,
+        pub resized: RefCell<Option<Rc<dyn Fn(i32, i32)>>>,
     }
 
     #[glib::object_subclass]
@@ -73,6 +75,14 @@ mod imp {
             );
             snapshot.pop();
         }
+
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            let resized = self.resized.borrow().clone();
+            if let Some(resized) = resized {
+                resized(width, height);
+            }
+        }
     }
 }
 
@@ -86,6 +96,10 @@ impl MediaCanvas {
     #[must_use]
     pub fn new() -> Self {
         glib::Object::new()
+    }
+
+    pub fn set_resized(&self, resized: Rc<dyn Fn(i32, i32)>) {
+        *self.imp().resized.borrow_mut() = Some(resized);
     }
 
     pub fn set_texture(&self, texture: Option<gdk::Texture>) {

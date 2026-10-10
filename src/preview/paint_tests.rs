@@ -206,7 +206,7 @@ fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
     offset
 }
 
-fn tiny_red_pdf() -> Vec<u8> {
+pub(crate) fn tiny_red_pdf() -> Vec<u8> {
     let mut body = Vec::new();
     body.extend_from_slice(b"%PDF-1.4\n");
     let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
