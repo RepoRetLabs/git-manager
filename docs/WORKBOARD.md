@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.380.0"
+version: "1.381.0"
 status: current
 audience:
   - ai-agents
@@ -83,9 +83,11 @@ None.
 | PTc | Build works without glib-compile-schemas | `done` | `8e6c222` | A missing or failed schema tool warns and the build still finishes |
 | P25b | Card Open, View README, Archive & Close, and Show in Files | `done` | `dba4ccb` | A repository on this computer that is not already open has Open and a menu. The repository menu adds Show in Files |
 | P25c | Enter on a focused card menu opens it | `done` | `dbbbea4` | Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button |
+| P26 | Type to search in Repository Center | `done` | `6b8d9fe` | Type to search repositories, including archived ones. Esc clears the search first |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-09 **P26.** Type to search repositories in Repository Center, including archived ones. Status `done`. Commit `6b8d9fe`.
 - 2026-10-09 **P25c.** Enter or Space on a focused menu or Open activates that control. Ctrl+Enter still runs the card button. Status `done`. Commit `dbbbea4`.
 - 2026-10-09 **P25b.** A repository on this computer that is not already open has Open and a menu with View README and Archive & Close. The repository menu adds Show in Files. Status `done`. Commit `dba4ccb`.
 - 2026-10-09 **PTc.** A missing or failed schema tool warns and the build still finishes. Status `done`. Commit `8e6c222`.
@@ -100,7 +102,6 @@ None.
 - 2026-10-09 **P21c.** Center keys: Enter opens, Ctrl+Enter runs the button, footer fixed. Status `done`. Commit `bb33ab2`.
 - 2026-10-09 **P21b.** Archive icon owns archive options; auto-update off by default. Status `done`. Commit `e3f747c`.
 - 2026-10-09 **P21a.** Delete wording names the reason; Files dims ignored paths. Status `done`. Commit `648bc44`.
-- 2026-10-09 **P20c.** Delete Repository… in the card menu, to the trash. Status `done`. Commit `55fae83`.
 
 ## Deferred
 
