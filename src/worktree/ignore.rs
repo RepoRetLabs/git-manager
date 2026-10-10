@@ -1921,8 +1921,10 @@ mod tests {
             .expect("commit");
     }
 
+    /// Runs git-less. PATH is an empty temp directory on the Command.
+    /// The process environment is left alone: there is no set_var.
     #[test]
-    fn ignore_set_keeps_tracked_folders_and_git_mgr() {
+    fn runs_gitless_with_empty_path_on_the_command() {
         let empty = tempfile::tempdir().expect("empty PATH");
         let probed = std::process::Command::new("git")
             .env("PATH", empty.path())
@@ -1930,9 +1932,12 @@ mod tests {
             .output();
         assert!(
             probed.is_err(),
-            "git must not run when PATH is an empty directory"
+            "git stays off when PATH is an empty temp directory on the Command"
         );
+    }
 
+    #[test]
+    fn ignore_set_keeps_tracked_folders_and_git_mgr() {
         let tmp = tempfile::tempdir().expect("temp");
         let work = tmp.path().join("repo");
         std::fs::create_dir(&work).expect("repo");
