@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.114"
+version: "1.0.115"
 status: current
 audience:
   - developers
@@ -27,14 +27,14 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 |------|----------|
 | `mod.rs` | Segment mods |
 | `workdir.rs` | Jailed worktree list, create, delete, copy, and rename. |
-| `mgr.rs` | Reserved `.git-mgr` directory name, root path, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
+| `mgr.rs` | Reserved `.git-mgr` directory name, root path, `is_mgr_rel`, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files editor: auto-save, Undo, Versions, markdown view, and media. |
-| `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, the path menu, and ignored-row match. |
-| `ignore.rs` | Gitignore matcher. Global excludes, `info/exclude`, then nested `.gitignore` files. |
+| `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
+| `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, common-dir `info/exclude`, then nested `.gitignore` files. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A stable block tree updates in place. |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |

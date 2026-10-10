@@ -16,13 +16,16 @@
 //! `core.ignorecase` folds ASCII letters only. Ignore files are bytes,
 //! and a leading UTF-8 BOM is skipped.
 //!
-//! Files dimming still uses status paths. This matcher is the rule engine.
-
-#![cfg_attr(not(test), allow(dead_code))]
+//! [`IgnoreSet`] is the Files dimming snapshot. It reads the index for
+//! tracked paths and this matcher for rules. libgit2 is not asked which
+//! paths are ignored.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::mgr;
 
 const NEGATIVE: u8 = 1;
 const MUST_DIR: u8 = 2;
@@ -107,7 +110,8 @@ impl IgnoreRules {
         let global = global_excludes_path(repo)
             .map(|path| read_patterns(&path, ""))
             .unwrap_or_default();
-        let info = read_patterns(&repo.path().join("info").join("exclude"), "");
+        // Linked worktrees keep this file in the common git directory.
+        let info = read_patterns(&repo.commondir().join("info").join("exclude"), "");
         Self {
             usable: true,
             workdir,
@@ -189,6 +193,105 @@ impl IgnoreRules {
         let pats = read_patterns(&file, dir);
         self.cache.borrow_mut().insert(dir.to_string(), pats);
     }
+}
+
+fn next_gen() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// One Files-tab dimming snapshot.
+///
+/// `tracked` is every index path. `tracked_dirs` is each parent folder of
+/// those paths, plus a gitlink. Rules for each directory load on use.
+/// Globals are `core.excludesFile` (or the XDG file) and `info/exclude`.
+/// `memo` stores dimming decisions for this snapshot only.
+pub(crate) struct IgnoreSet {
+    /// Bumps on every build. A paint does not read it.
+    #[allow(dead_code)]
+    pub(crate) gen: u64,
+    tracked: HashSet<String>,
+    tracked_dirs: HashSet<String>,
+    rules: IgnoreRules,
+    memo: RefCell<HashMap<(String, bool), bool>>,
+}
+
+impl IgnoreSet {
+    /// Index plus config. `.gitignore` files load on the first question.
+    #[must_use]
+    pub(crate) fn from_repo(repo: &git2::Repository) -> Self {
+        let (tracked, tracked_dirs) = index_paths(repo);
+        Self {
+            gen: next_gen(),
+            tracked,
+            tracked_dirs,
+            rules: IgnoreRules::from_repo(repo),
+            memo: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// Whether the Files row for `rel` should dim.
+    ///
+    /// `.git-mgr` never dims. A tracked file never dims. A folder that
+    /// contains a tracked file never dims. Anything else uses the cached
+    /// decision, and an already-dimmed parent folder dims its children.
+    #[must_use]
+    pub(crate) fn is_dimmed(&self, rel: &str, is_dir: bool) -> bool {
+        let path = rel.trim_matches('/');
+        if path.is_empty() || mgr::is_mgr_rel(Path::new(path)) {
+            return false;
+        }
+        self.dimmed_cleaned(path, is_dir)
+    }
+
+    fn dimmed_cleaned(&self, path: &str, is_dir: bool) -> bool {
+        let key = (path.to_string(), is_dir);
+        if let Some(hit) = self.memo.borrow().get(&key).copied() {
+            return hit;
+        }
+        let decision =
+            if self.tracked.contains(path) || (is_dir && self.tracked_dirs.contains(path)) {
+                false
+            } else if let Some(parent) = path.rfind('/').map(|at| &path[..at]) {
+                if self.dimmed_cleaned(parent, true) {
+                    true
+                } else {
+                    self.rules.is_ignored(path, is_dir)
+                }
+            } else {
+                self.rules.is_ignored(path, is_dir)
+            };
+        self.memo.borrow_mut().insert(key, decision);
+        decision
+    }
+}
+
+const GITLINK_MODE: u32 = 0o160000;
+
+fn index_paths(repo: &git2::Repository) -> (HashSet<String>, HashSet<String>) {
+    let mut tracked = HashSet::new();
+    let mut tracked_dirs = HashSet::new();
+    let Ok(index) = repo.index() else {
+        return (tracked, tracked_dirs);
+    };
+    for entry in index.iter() {
+        let Ok(path) = std::str::from_utf8(&entry.path) else {
+            continue;
+        };
+        if path.is_empty() {
+            continue;
+        }
+        if entry.mode == GITLINK_MODE {
+            tracked_dirs.insert(path.to_string());
+        }
+        let mut end = path.len();
+        while let Some(at) = path[..end].rfind('/') {
+            tracked_dirs.insert(path[..at].to_string());
+            end = at;
+        }
+        tracked.insert(path.to_string());
+    }
+    (tracked, tracked_dirs)
 }
 
 fn last_hit(pats: &[Pat], path: &str, is_dir: bool, ignore_case: bool) -> Option<bool> {
@@ -1586,5 +1689,102 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn open_repo(dir: &Path) -> git2::Repository {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
+        let _ = config.set_bool("core.autocrlf", false);
+        drop(config);
+        repo
+    }
+
+    fn commit_all(repo: &git2::Repository, rels: &[&str]) {
+        let mut index = repo.index().expect("index");
+        for rel in rels {
+            index.add_path(Path::new(rel)).expect(rel);
+        }
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "track", &tree, &[])
+            .expect("commit");
+    }
+
+    #[test]
+    fn ignore_set_keeps_tracked_folders_and_git_mgr() {
+        let empty = tempfile::tempdir().expect("empty PATH");
+        let probed = std::process::Command::new("git")
+            .env("PATH", empty.path())
+            .arg("--version")
+            .output();
+        assert!(
+            probed.is_err(),
+            "git must not run when PATH is an empty directory"
+        );
+
+        let tmp = tempfile::tempdir().expect("temp");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo");
+        let repo = open_repo(&work);
+        let excludes = tmp.path().join("global-ignore");
+        std::fs::write(&excludes, "*.log\n").expect("global");
+        repo.config()
+            .expect("config")
+            .set_str("core.excludesFile", excludes.to_str().expect("path"))
+            .expect("excludes");
+        std::fs::write(
+            work.join(".gitignore"),
+            "build/\n.hidden/\n.git-mgr/\n*.svg\n",
+        )
+        .expect("gitignore");
+        std::fs::create_dir_all(work.join("build")).expect("build");
+        std::fs::write(work.join("build").join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join("build").join("out"), "out\n").expect("out");
+        std::fs::create_dir_all(work.join(".hidden")).expect("hidden");
+        std::fs::write(work.join(".hidden").join("keep.txt"), "keep\n").expect("dot keep");
+        std::fs::write(work.join(".hidden").join("out"), "out\n").expect("dot out");
+        std::fs::write(work.join("notes.log"), "notes\n").expect("notes");
+        std::fs::write(work.join("other.log"), "other\n").expect("other");
+        std::fs::write(work.join("pic.svg"), "<svg/>\n").expect("svg");
+        std::fs::create_dir_all(work.join(".git-mgr").join("data")).expect("mgr");
+        std::fs::write(
+            work.join(".git-mgr").join("data").join("icon.svg"),
+            "<svg/>\n",
+        )
+        .expect("icon");
+        commit_all(&repo, &["build/keep.txt", ".hidden/keep.txt", "notes.log"]);
+        let first = IgnoreSet::from_repo(&repo);
+        assert!(!first.is_dimmed("build", true));
+        assert!(!first.is_dimmed("build/keep.txt", false));
+        assert!(first.is_dimmed("build/out", false));
+        assert!(!first.is_dimmed(".hidden", true));
+        assert!(!first.is_dimmed(".hidden/keep.txt", false));
+        assert!(first.is_dimmed(".hidden/out", false));
+        assert!(!first.is_dimmed(".git-mgr", true));
+        assert!(!first.is_dimmed(".git-mgr/data", true));
+        assert!(!first.is_dimmed(".git-mgr/data/icon.svg", false));
+        assert!(first.is_dimmed("pic.svg", false));
+        assert!(!first.is_dimmed("notes.log", false));
+        assert!(first.is_dimmed("other.log", false));
+        assert!(first.is_dimmed("build/out", false), "memo keeps the dim");
+
+        std::fs::write(work.join(".gitignore"), "# none\n").expect("clear rules");
+        std::fs::write(&excludes, "# none\n").expect("clear global");
+        let second = IgnoreSet::from_repo(&repo);
+        assert!(second.gen > first.gen);
+        assert!(!second.is_dimmed("build/out", false));
+        assert!(!second.is_dimmed("other.log", false));
+        assert!(!second.is_dimmed("pic.svg", false));
+        assert!(!second.is_dimmed(".git-mgr/data/icon.svg", false));
     }
 }

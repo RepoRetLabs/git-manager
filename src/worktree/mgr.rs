@@ -22,7 +22,6 @@ pub fn is_mgr_name(name: &str) -> bool {
 }
 
 /// True when `rel` is `.git-mgr` or a path under it.
-#[cfg(test)]
 #[must_use]
 pub fn is_mgr_rel(rel: &Path) -> bool {
     rel.components().next().is_some_and(|c| match c {

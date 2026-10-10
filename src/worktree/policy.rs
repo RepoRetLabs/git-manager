@@ -501,11 +501,13 @@ pub fn files_ignored_class() -> &'static str {
     "files-ignored"
 }
 
-/// True when `rel` is an ignored path, or sits under an ignored folder.
+/// Prefix check kept for the old status-path tests.
 ///
-/// Component compare, so `target/` does not match `target2`.
+/// Component compare, so `target/` does not match `target2`. Files dimming
+/// uses [`super::ignore::IgnoreSet`] instead.
+#[cfg(test)]
 #[must_use]
-pub fn row_is_ignored(ignored: &[&str], rel: &str) -> bool {
+fn row_is_ignored(ignored: &[&str], rel: &str) -> bool {
     let rel_path = Path::new(rel);
     ignored.iter().any(|entry| {
         let trimmed = entry.trim_end_matches('/');

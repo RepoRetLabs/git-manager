@@ -441,6 +441,9 @@ pub(crate) struct HistoryReload {
     pub(crate) files_debounce: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
+    /// Files dimming snapshot. Swapped in one assignment. A paint clones the
+    /// `Rc` and does not keep this cell borrowed while rows fill.
+    pub(crate) ignore_set: Rc<RefCell<Option<Rc<crate::worktree::ignore::IgnoreSet>>>>,
 }
 
 /// Simple Create & Push upload popup.

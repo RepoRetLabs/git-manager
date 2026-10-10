@@ -25,6 +25,7 @@ use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview::media;
 use crate::workdir;
+use crate::worktree::ignore::IgnoreSet;
 
 use super::session::{HistoryReload, TreeScrollHold};
 pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
@@ -93,6 +94,18 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
         scroll.vadjustment().set_value(0.0);
     }
+    rebuild_ignore_set(reload);
+}
+
+/// Replace the Files dimming snapshot in one assignment.
+pub(crate) fn rebuild_ignore_set(reload: &HistoryReload) {
+    let path = reload.opened_repo.borrow().clone();
+    let next = path.and_then(|path| {
+        git::open_repository(&path)
+            .ok()
+            .map(|repo| Rc::new(IgnoreSet::from_repo(&repo)))
+    });
+    *reload.ignore_set.borrow_mut() = next;
 }
 
 pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
@@ -1260,6 +1273,10 @@ fn refresh_open_media_from_disk(reload: &HistoryReload, repo: &Path, rel: &Path)
 }
 
 pub(crate) fn refresh_tree(reload: &HistoryReload) {
+    let missing = reload.ignore_set.borrow().is_none();
+    if missing {
+        rebuild_ignore_set(reload);
+    }
     reload.changes.tree_index.replace(Vec::new());
     apply_tree_rows(reload);
 }
@@ -1456,7 +1473,11 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     chrome
 }
 
-pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
+pub(crate) fn append_tree_row(
+    reload: &HistoryReload,
+    row: &workdir::VisibleRow,
+    set: Option<&IgnoreSet>,
+) {
     let display = &row.node.name;
     let rel = row.node.rel.to_string_lossy().into_owned();
     let indent = 4 + i32::try_from(row.depth).unwrap_or(0) * 12;
@@ -1470,10 +1491,9 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
         .build();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
-    let ignored_paths = loaded_ignored_paths(reload);
-    let ignored_refs: Vec<&str> = ignored_paths.iter().map(String::as_str).collect();
     sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel);
-    sync_name_ignored(&name, &ignored_refs, &rel);
+    let dimmed = set.is_some_and(|set| set.is_dimmed(&rel, row.node.is_dir));
+    sync_name_ignored(&name, dimmed);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(indent);
     box_.set_margin_end(TREE_CHROME_END_PAD);
@@ -1554,8 +1574,7 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     let cursor = reload.changes.tree_cursor.borrow().clone();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
-    let ignored_paths = loaded_ignored_paths(reload);
-    let ignored_refs: Vec<&str> = ignored_paths.iter().map(String::as_str).collect();
+    let set = reload.ignore_set.borrow().clone();
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
         row.remove_css_class("selected");
@@ -1574,7 +1593,7 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
             }
             let is_dir = tree_path_is_dir(reload, Path::new(&path));
             let pinned = reload.editor.worklist_has_pin(Path::new(&path));
-            sync_tree_row_chrome(&row, is_dir, &status_refs, &ignored_refs, &path, pinned);
+            sync_tree_row_chrome(&row, is_dir, &status_refs, set.as_deref(), &path, pinned);
         }
         i += 1;
     }
@@ -1590,13 +1609,6 @@ fn loaded_status_paths(reload: &HistoryReload) -> Vec<String> {
                 .map(|entry| entry.path.clone())
                 .collect()
         })
-        .unwrap_or_default()
-}
-
-fn loaded_ignored_paths(reload: &HistoryReload) -> Vec<String> {
-    let last = reload.changes.last.borrow();
-    last.as_ref()
-        .map(|status| status.ignored.clone())
         .unwrap_or_default()
 }
 
@@ -1636,10 +1648,10 @@ fn sync_name_uncommitted(
     }
 }
 
-/// Dim a name Git ignores. The class comes from the status already loaded.
-fn sync_name_ignored(name: &impl IsA<gtk::Widget>, ignored: &[&str], rel: &str) {
+/// Dim a name the ignore snapshot says Git ignores.
+fn sync_name_ignored(name: &impl IsA<gtk::Widget>, dimmed: bool) {
     let class = editor::files_ignored_class();
-    if editor::row_is_ignored(ignored, rel) {
+    if dimmed {
         name.add_css_class(class);
     } else {
         name.remove_css_class(class);
@@ -1650,13 +1662,14 @@ fn sync_tree_row_chrome(
     row: &gtk::ListBoxRow,
     is_dir: bool,
     status_paths: &[&str],
-    ignored: &[&str],
+    set: Option<&IgnoreSet>,
     rel: &str,
     pinned: bool,
 ) {
     if let Some(name) = tree_name_label(row) {
         sync_name_uncommitted(&name, is_dir, status_paths, rel);
-        sync_name_ignored(&name, ignored, rel);
+        let dimmed = set.is_some_and(|set| set.is_dimmed(rel, is_dir));
+        sync_name_ignored(&name, dimmed);
     }
     if let Some(pin) = tree_css_child(row, "files-row-pin") {
         show_row_glyph(&pin, editor::files_row_pin_visible(is_dir, pinned));
@@ -1770,12 +1783,13 @@ fn listbox_widget_count(list: &gtk::ListBox) -> usize {
 
 /// Keep rows whose identity did not change so the viewport is not rebuilt from the top.
 fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
+    let set = reload.ignore_set.borrow().clone();
     let list = &reload.changes.files;
     let old = reload.changes.tree_rows.borrow().clone();
     if listbox_widget_count(list) != old.len() {
         clear_listbox(list);
         for row in rows {
-            append_tree_row(reload, row);
+            append_tree_row(reload, row, set.as_deref());
         }
         return;
     }
@@ -1794,7 +1808,7 @@ fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
         }
     }
     for row in &rows[prefix..] {
-        append_tree_row(reload, row);
+        append_tree_row(reload, row, set.as_deref());
     }
 }
 
@@ -3387,14 +3401,9 @@ mod open_in_files_tests {
         use gtk::prelude::WidgetExt;
 
         let name = gtk::Label::new(Some("debug"));
-        let ignored = ["target/"];
-        sync_name_ignored(&name, &ignored, "target/debug");
+        sync_name_ignored(&name, true);
         assert!(name.has_css_class("files-ignored"));
-        let kept = gtk::Label::new(Some("main"));
-        sync_name_ignored(&kept, &ignored, "src/main.rs");
-        assert!(!kept.has_css_class("files-ignored"));
-        let none: [&str; 0] = [];
-        sync_name_ignored(&name, &none, "target/debug");
+        sync_name_ignored(&name, false);
         assert!(!name.has_css_class("files-ignored"));
 
         let src = include_str!("files_tree.rs");
@@ -3411,6 +3420,8 @@ mod open_in_files_tests {
                 body.contains("sync_name_ignored"),
                 "{fn_name} must dim ignored names"
             );
+            assert!(body.contains("is_dimmed"), "{fn_name}");
+            assert!(!body.contains("loaded_ignored_paths"), "{fn_name}");
             assert!(!body.contains("load_status("), "{fn_name}");
             assert!(!body.contains("git2::"), "{fn_name}");
         }
@@ -3514,6 +3525,14 @@ mod open_in_files_tests {
             .set_str("user.email", "tester@example.com")
             .expect("email");
         let _ = config.set_bool("core.autocrlf", false);
+        let excludes = dir.with_extension("excludes");
+        std::fs::write(&excludes, b"").expect("excludes");
+        config
+            .set_str(
+                "core.excludesFile",
+                excludes.to_str().expect("excludes path"),
+            )
+            .expect("excludes");
         std::fs::create_dir_all(repo.path().join("info")).expect("info dir");
         repo
     }
@@ -3648,5 +3667,122 @@ mod open_in_files_tests {
         pump_until("the linked secret.txt is shown again", || {
             listed_dim(&reload, "secret.txt") == Some(false)
         });
+    }
+
+    fn commit_rels(repo: &git2::Repository, rels: &[&std::path::Path]) {
+        let mut index = repo.index().expect("index");
+        for rel in rels {
+            index.add_path(rel).expect("add");
+        }
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "track", &tree, &[])
+            .expect("commit");
+    }
+
+    #[gtk::test]
+    fn tracked_folders_dim_before_status_and_after_reset() {
+        use std::path::PathBuf;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        let work = repo.workdir().expect("work").to_path_buf();
+        let excludes = main.with_extension("excludes");
+        std::fs::write(&excludes, "*.log\n").expect("global");
+        std::fs::write(
+            work.join(".gitignore"),
+            "build/\n.hidden/\n.git-mgr/\n*.svg\n",
+        )
+        .expect("gitignore");
+        std::fs::create_dir_all(work.join("build")).expect("build");
+        std::fs::write(work.join("build").join("keep.txt"), "keep\n").expect("keep");
+        std::fs::write(work.join("build").join("out"), "out\n").expect("out");
+        std::fs::create_dir_all(work.join(".hidden")).expect("hidden");
+        std::fs::write(work.join(".hidden").join("keep.txt"), "keep\n").expect("dot");
+        std::fs::write(work.join(".hidden").join("out"), "out\n").expect("dot out");
+        std::fs::write(work.join("notes.log"), "notes\n").expect("notes");
+        std::fs::write(work.join("other.log"), "other\n").expect("other");
+        std::fs::write(work.join("pic.svg"), "<svg/>\n").expect("svg");
+        std::fs::create_dir_all(work.join(".git-mgr").join("data")).expect("mgr");
+        std::fs::write(
+            work.join(".git-mgr").join("data").join("icon.svg"),
+            "<svg/>\n",
+        )
+        .expect("icon");
+        commit_rels(
+            &repo,
+            &[
+                Path::new("build/keep.txt"),
+                Path::new(".hidden/keep.txt"),
+                Path::new("notes.log"),
+            ],
+        );
+        drop(repo);
+
+        *reload.opened_repo.borrow_mut() = Some(work.clone());
+        assert!(reload.changes.last.borrow().is_none());
+        reset_repo_view(&reload);
+        assert!(reload.changes.last.borrow().is_none());
+        let set = reload.ignore_set.borrow().clone().expect("ignore set");
+        let gen = set.gen;
+        assert!(!set.is_dimmed("build", true));
+        assert!(set.is_dimmed("build/out", false));
+        assert!(!set.is_dimmed(".hidden", true));
+        assert!(!set.is_dimmed(".git-mgr/data/icon.svg", false));
+        drop(set);
+
+        for dir in ["build", ".hidden", ".git-mgr", ".git-mgr/data"] {
+            reload
+                .changes
+                .expanded
+                .borrow_mut()
+                .insert(PathBuf::from(dir));
+        }
+        refresh_tree(&reload);
+        assert!(reload.changes.last.borrow().is_none());
+        assert!(!row_dimmed(&reload, "build"));
+        assert!(!row_dimmed(&reload, "build/keep.txt"));
+        assert!(row_dimmed(&reload, "build/out"));
+        assert!(!row_dimmed(&reload, ".hidden"));
+        assert!(!row_dimmed(&reload, ".hidden/keep.txt"));
+        assert!(row_dimmed(&reload, ".hidden/out"));
+        assert!(!row_dimmed(&reload, ".git-mgr"));
+        assert!(!row_dimmed(&reload, ".git-mgr/data/icon.svg"));
+        assert!(row_dimmed(&reload, "pic.svg"));
+        assert!(!row_dimmed(&reload, "notes.log"));
+        assert!(row_dimmed(&reload, "other.log"));
+
+        atomic_write(&work.join(".gitignore"), "# none\n");
+        atomic_write(&excludes, "# none\n");
+        reset_repo_view(&reload);
+        assert!(reload.changes.last.borrow().is_none());
+        let set = reload.ignore_set.borrow().clone().expect("rebuilt set");
+        assert!(set.gen > gen);
+        assert!(!set.is_dimmed("build/out", false));
+        assert!(!set.is_dimmed("other.log", false));
+        assert!(!set.is_dimmed("pic.svg", false));
+        drop(set);
+        for dir in ["build", ".hidden", ".git-mgr", ".git-mgr/data"] {
+            reload
+                .changes
+                .expanded
+                .borrow_mut()
+                .insert(PathBuf::from(dir));
+        }
+        refresh_tree(&reload);
+        assert!(!row_dimmed(&reload, "build"));
+        assert!(!row_dimmed(&reload, "build/out"));
+        assert!(!row_dimmed(&reload, ".hidden/out"));
+        assert!(!row_dimmed(&reload, "pic.svg"));
+        assert!(!row_dimmed(&reload, "other.log"));
+        assert!(!row_dimmed(&reload, ".git-mgr/data/icon.svg"));
+        assert!(reload.changes.last.borrow().is_none());
     }
 }

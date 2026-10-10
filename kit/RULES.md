@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.147"
+version: "2.7.148"
 status: current
 audience:
   - developers
@@ -173,7 +173,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
-| Gitignore rules | `src/worktree/ignore.rs` — Git's ignore rules for a worktree path. Global excludes, then `info/exclude`, then nested `.gitignore` files. The last match wins. An excluded directory stays excluded underneath |
+| Gitignore rules | `src/worktree/ignore.rs` — Git's ignore rules for a worktree path. Global excludes, then `info/exclude` in the common git directory, then nested `.gitignore` files. The last match wins. An excluded directory stays excluded underneath. Files dimming uses `IgnoreSet`: tracked files and folders stay normal, and `.git-mgr` stays undimmed |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. The open file keeps one `Arc` of its PDF bytes |
@@ -368,6 +368,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.148 | Map Files dimming on `IgnoreSet`: tracked folders stay normal and `.git-mgr` stays undimmed (2026-10-10) |
 | 2.7.147 | Map the gitignore matcher (`ignore.rs`) (2026-10-10) |
 | 2.7.146 | Map sharp PDF tiles on the media page when a full redraw would pass the pixel cap (2026-10-10) |
 | 2.7.145 | Map the vendored hayro 0.7.1 copy and its `render_region` patch (2026-10-10) |

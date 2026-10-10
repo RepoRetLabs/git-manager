@@ -939,6 +939,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         files_debounce: Rc::new(RefCell::new(None)),
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
+        ignore_set: Rc::new(RefCell::new(None)),
     };
     #[cfg(test)]
     center_open::stash_test_reload(&reload);

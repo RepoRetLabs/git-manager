@@ -723,7 +723,6 @@ mod tests {
     ) -> git::WorktreeStatus {
         git::WorktreeStatus {
             entries,
-            ignored: Vec::new(),
             branch: None,
             detached,
             unborn,

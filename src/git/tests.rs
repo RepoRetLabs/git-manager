@@ -1566,7 +1566,7 @@ fn load_status_clean_fixture() {
 }
 
 #[test]
-fn load_status_lists_ignored_folder_once() {
+fn load_status_omits_ignored_paths() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = init_repo(tmp.path());
     std::fs::write(tmp.path().join(".gitignore"), "target/\n").expect("gitignore");
@@ -1594,7 +1594,6 @@ fn load_status_lists_ignored_folder_once() {
     std::fs::write(tmp.path().join("target/a/b.txt"), "b\n").expect("nested");
     std::fs::write(tmp.path().join("target/c.txt"), "c\n").expect("sibling");
     let status = load_status(tmp.path()).expect("status");
-    assert_eq!(status.ignored, vec!["target/".to_string()]);
     assert!(
         status
             .entries
@@ -2340,7 +2339,6 @@ fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) 
         } else {
             Vec::new()
         },
-        ignored: Vec::new(),
         branch: branch.map(str::to_owned),
         detached,
         unborn,
