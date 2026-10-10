@@ -1,7 +1,7 @@
 ---
 title: "Vendored hayro"
 description: Hayro 0.7.1 under src/build/vendor, patched with render_region so a PDF tile can stay inside the 8192 edge cap. Records the re-vendor steps, the licences, the upstream URL credits that stay, including hayro/Cargo.lock index URLs, and the rule that cargo audit does not cover this copy. A re-vendor reads hayro's advisories and changelog by hand, and nothing changes until Shaine approves when a security concern turns up.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -17,7 +17,7 @@ last_updated: "2026-10-10"
 
 # Vendored hayro
 
-Hayro 0.7.1 is copied here so a PDF page can be drawn as tiles. A full page at a high zoom can pass 8192 pixels on one edge. Hayro sizes a pixmap with `u16`, and this product keeps each edge at or below 8192. `render_region` translates the page by the tile origin, then applies the same scale and page clip as `render`. `render` calls it with origin `(0, 0)`. Product paint still calls `render`. Tiles are not wired yet.
+Hayro 0.7.1 is copied here so a PDF page can be drawn as tiles. A full page at a high zoom can pass 8192 pixels on one edge. Hayro sizes a pixmap with `u16`, and this product keeps each edge at or below 8192. `render_region` translates the page by the tile origin, then applies the same scale and page clip as `render`. `render` calls it with origin `(0, 0)`. Product paint calls `render` for a whole page and `render_region` for a tile. The low-resolution page stays underneath that tile.
 
 `hayro-interpret` and `hayro-syntax` stay registry crates. They are not copied here.
 
@@ -61,5 +61,6 @@ These upstream URLs stay as published. Do not delete them when cleaning this cop
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Product paint draws a sharp tile through `render_region` when a full page would pass 8192 pixels on one edge (2026-10-10) |
 | 1.0.1 | A re-vendor reads hayro's advisories and changelog, and the lock file stays as an upstream URL credit (2026-10-10) |
 | 1.0.0 | Vendored hayro 0.7.1 and the `render_region` patch (2026-10-10) |

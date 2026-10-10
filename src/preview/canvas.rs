@@ -22,6 +22,9 @@ mod imp {
         pub pan_y: Cell<f64>,
         /// Logical page size. `(0, 0)` uses the texture's own pixel size.
         pub content_px: Cell<(f64, f64)>,
+        /// Sharp tile drawn over the low-resolution page, in content pixels.
+        pub tile: RefCell<Option<gdk::Texture>>,
+        pub tile_rect: Cell<(f64, f64, f64, f64)>,
         pub resized: RefCell<Option<Rc<dyn Fn(i32, i32)>>>,
     }
 
@@ -82,6 +85,23 @@ mod imp {
                 &texture,
                 &gtk::graphene::Rect::new(x as f32, y as f32, dw as f32, dh as f32),
             );
+            let tile = self.tile.borrow().clone();
+            let (tile_x, tile_y, tile_w, tile_h) = self.tile_rect.get();
+            if let Some(tile) = tile {
+                if tile_w > 0.0 && tile_h > 0.0 {
+                    let sx = dw / tw;
+                    let sy = dh / th;
+                    snapshot.append_texture(
+                        &tile,
+                        &gtk::graphene::Rect::new(
+                            (x + tile_x * sx) as f32,
+                            (y + tile_y * sy) as f32,
+                            (tile_w * sx) as f32,
+                            (tile_h * sy) as f32,
+                        ),
+                    );
+                }
+            }
             snapshot.pop();
         }
 
@@ -114,6 +134,38 @@ impl MediaCanvas {
     pub fn set_texture(&self, texture: Option<gdk::Texture>) {
         self.imp().texture.replace(texture);
         self.queue_draw();
+    }
+
+    /// Draw `texture` over the page. `rect` is `(x, y, width, height)` in the
+    /// same logical pixels as [`Self::set_content_px`].
+    pub fn set_tile(&self, texture: Option<gdk::Texture>, rect: (f64, f64, f64, f64)) {
+        let (x, y, w, h) = rect;
+        let rect = if [x, y, w, h].iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 {
+            (x.max(0.0), y.max(0.0), w, h)
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+        self.imp().tile_rect.set(rect);
+        let texture = texture.filter(|_| rect.2 > 0.0 && rect.3 > 0.0);
+        self.imp().tile.replace(texture);
+        self.queue_draw();
+    }
+
+    pub fn clear_tile(&self) {
+        self.set_tile(None, (0.0, 0.0, 0.0, 0.0));
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn tile_px(&self) -> Option<(i32, i32)> {
+        let tile = self.imp().tile.borrow().clone()?;
+        let w = tile.intrinsic_width();
+        let h = tile.intrinsic_height();
+        if w <= 0 || h <= 0 {
+            None
+        } else {
+            Some((w, h))
+        }
     }
 
     /// Keep the drawn page at this logical size when the texture pixels change.

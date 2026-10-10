@@ -29,6 +29,12 @@ pub const ZOOM_MENU_PRESETS: [u32; 10] = [25, 50, 75, 100, 125, 150, 200, 300, 4
 const LADDER_TOLERANCE: f64 = 0.5;
 /// Gap between stacked PDF pages (px).
 pub const PAGE_GAP: f64 = 12.0;
+/// Tile origin snaps to this many full-resolution pixels.
+pub const PDF_TILE_GRID: i32 = 512;
+/// Extra fraction of the view, on each side, that a tile keeps ready.
+pub const PDF_TILE_MARGIN: f64 = 0.25;
+/// Longest edge of one sharp tile, in pixels.
+pub const PDF_TILE_EDGE_MAX: i32 = 8192;
 /// Raster this many pages on each side of the current page.
 pub const LAZY_PAGE_RADIUS: u32 = 2;
 
@@ -678,6 +684,157 @@ pub fn pdf_sharp_pages(scroll: f64, view_h: f64, heights: &[f64], gap: f64) -> V
         out.push(next);
     }
     out
+}
+
+/// Sharp tile covering `view` on a page of `page_px`, in full-resolution pixels.
+///
+/// `view` is `(x, y, width, height)`. The tile grows by `margin` times the
+/// view size on every side, snaps outward to `grid`, and stays inside the
+/// page. Each edge is at most [`PDF_TILE_EDGE_MAX`].
+#[must_use]
+pub fn tile_rect(
+    view: (f64, f64, f64, f64),
+    page_px: (f64, f64),
+    grid: i32,
+    margin: f64,
+) -> (i32, i32, u16, u16) {
+    let grid = grid.max(1);
+    let margin = if margin.is_finite() && margin > 0.0 {
+        margin
+    } else {
+        0.0
+    };
+    let (mut vx, mut vy, mut vw, mut vh) = view;
+    if !vx.is_finite() {
+        vx = 0.0;
+    }
+    if !vy.is_finite() {
+        vy = 0.0;
+    }
+    if !vw.is_finite() || vw < 0.0 {
+        vw = 0.0;
+    }
+    if !vh.is_finite() || vh < 0.0 {
+        vh = 0.0;
+    }
+    let page_w = if page_px.0.is_finite() && page_px.0 >= 1.0 {
+        page_px.0
+    } else {
+        1.0
+    };
+    let page_h = if page_px.1.is_finite() && page_px.1 >= 1.0 {
+        page_px.1
+    } else {
+        1.0
+    };
+    if vx < 0.0 {
+        vw = (vw + vx).max(0.0);
+        vx = 0.0;
+    }
+    if vy < 0.0 {
+        vh = (vh + vy).max(0.0);
+        vy = 0.0;
+    }
+    vw = vw.min((page_w - vx).max(0.0)).max(1.0);
+    vh = vh.min((page_h - vy).max(0.0)).max(1.0);
+    if vx >= page_w {
+        vx = (page_w - 1.0).max(0.0);
+    }
+    if vy >= page_h {
+        vy = (page_h - 1.0).max(0.0);
+    }
+    let x_end = vx + vw + vw * margin;
+    let y_end = vy + vh + vh * margin;
+    let mut x0 = vx - vw * margin;
+    let mut y0 = vy - vh * margin;
+    let g = f64::from(grid);
+    x0 = (x0 / g).floor() * g;
+    y0 = (y0 / g).floor() * g;
+    let mut x1 = (x_end / g).ceil() * g;
+    let mut y1 = (y_end / g).ceil() * g;
+    x0 = x0.max(0.0);
+    y0 = y0.max(0.0);
+    x1 = x1.min(page_w).max(x0);
+    y1 = y1.min(page_h).max(y0);
+    let mut x = x0.floor() as i32;
+    let mut y = y0.floor() as i32;
+    let mut w = (x1 - x0).ceil() as i32;
+    let mut h = (y1 - y0).ceil() as i32;
+    if w < 1 {
+        w = 1;
+    }
+    if h < 1 {
+        h = 1;
+    }
+    let page_wi = page_w.floor() as i32;
+    let page_hi = page_h.floor() as i32;
+    if w > PDF_TILE_EDGE_MAX {
+        let center = vx + vw * 0.5;
+        let mut nx = (center - f64::from(PDF_TILE_EDGE_MAX) * 0.5).floor() as i32;
+        if nx < 0 {
+            nx = 0;
+        }
+        nx = (nx / grid) * grid;
+        if nx + PDF_TILE_EDGE_MAX > page_wi {
+            nx = ((page_wi - PDF_TILE_EDGE_MAX) / grid) * grid;
+        }
+        if nx < 0 {
+            nx = 0;
+        }
+        x = nx;
+        w = PDF_TILE_EDGE_MAX.min((page_wi - nx).max(1));
+    }
+    if h > PDF_TILE_EDGE_MAX {
+        let center = vy + vh * 0.5;
+        let mut ny = (center - f64::from(PDF_TILE_EDGE_MAX) * 0.5).floor() as i32;
+        if ny < 0 {
+            ny = 0;
+        }
+        ny = (ny / grid) * grid;
+        if ny + PDF_TILE_EDGE_MAX > page_hi {
+            ny = ((page_hi - PDF_TILE_EDGE_MAX) / grid) * grid;
+        }
+        if ny < 0 {
+            ny = 0;
+        }
+        y = ny;
+        h = PDF_TILE_EDGE_MAX.min((page_hi - ny).max(1));
+    }
+    if x < 0 {
+        x = 0;
+    }
+    if y < 0 {
+        y = 0;
+    }
+    if page_wi > 0 && x >= page_wi {
+        x = page_wi - 1;
+    }
+    if page_hi > 0 && y >= page_hi {
+        y = page_hi - 1;
+    }
+    w = w
+        .min(page_wi.saturating_sub(x))
+        .min(PDF_TILE_EDGE_MAX)
+        .max(1);
+    h = h
+        .min(page_hi.saturating_sub(y))
+        .min(PDF_TILE_EDGE_MAX)
+        .max(1);
+    (x, y, w as u16, h as u16)
+}
+
+/// True when `view` `(x, y, width, height)` sits inside `tile`.
+#[must_use]
+pub fn tile_covers_view(view: (f64, f64, f64, f64), tile: (i32, i32, u16, u16)) -> bool {
+    let (x, y, w, h) = view;
+    if !x.is_finite() || !y.is_finite() || !w.is_finite() || !h.is_finite() || w < 0.0 || h < 0.0 {
+        return false;
+    }
+    let left = f64::from(tile.0);
+    let top = f64::from(tile.1);
+    let right = left + f64::from(tile.2);
+    let bottom = top + f64::from(tile.3);
+    x >= left - 1.0 && y >= top - 1.0 && x + w <= right + 1.0 && y + h <= bottom + 1.0
 }
 
 /// PDF stack Fill: page width equals viewport (may upscale).

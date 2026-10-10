@@ -201,6 +201,58 @@ fn pdf_render_steps_and_visible_pages_come_first() {
 }
 
 #[test]
+fn tile_rect_snaps_clips_and_stays_within_8192() {
+    let grid = PDF_TILE_GRID;
+    let margin = PDF_TILE_MARGIN;
+    let cases = [
+        ((0.0, 0.0, 400.0, 300.0), (5000.0, 8000.0), (0, 0, 512, 512)),
+        (
+            (1000.0, 2000.0, 400.0, 300.0),
+            (5000.0, 8000.0),
+            (512, 1536, 1024, 1024),
+        ),
+        (
+            (1040.0, 2040.0, 400.0, 300.0),
+            (5000.0, 8000.0),
+            (512, 1536, 1536, 1024),
+        ),
+        ((0.0, 0.0, 100.0, 80.0), (300.0, 200.0), (0, 0, 300, 200)),
+        (
+            (0.0, 0.0, 10000.0, 50.0),
+            (30000.0, 1000.0),
+            (512, 0, 8192, 512),
+        ),
+        (
+            (1800.0, 2000.0, 400.0, 300.0),
+            (5000.0, 8000.0),
+            (1536, 1536, 1024, 1024),
+        ),
+    ];
+    for (view, page, expect) in cases {
+        let got = tile_rect(view, page, grid, margin);
+        assert_eq!(
+            (got.0, got.1, i32::from(got.2), i32::from(got.3)),
+            expect,
+            "view {view:?} page {page:?}"
+        );
+        assert!(got.2 <= 8192 && got.3 <= 8192);
+        assert!(got.0 >= 0 && got.1 >= 0);
+        assert!(f64::from(got.0) + f64::from(got.2) <= page.0 + 1.0);
+        assert!(f64::from(got.1) + f64::from(got.3) <= page.1 + 1.0);
+    }
+    let first = tile_rect(
+        (1000.0, 2000.0, 400.0, 300.0),
+        (5000.0, 8000.0),
+        grid,
+        margin,
+    );
+    let inside = (1040.0, 2040.0, 400.0, 300.0);
+    assert!(tile_covers_view(inside, first));
+    let outside = (1800.0, 2000.0, 400.0, 300.0);
+    assert!(!tile_covers_view(outside, first));
+}
+
+#[test]
 fn t6_zoom_about_cursor_and_wheel() {
     assert_eq!(zoom_about(40.0, 30.0, 1.0, 2.0), 110.0);
     assert_eq!(zoom_about(40.0, 30.0, 2.0, 1.0), 5.0);

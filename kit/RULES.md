@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.145"
+version: "2.7.146"
 status: current
 audience:
   - developers
@@ -175,7 +175,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
-| Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. The open file keeps one `Arc` of its PDF bytes |
+| Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. The open file keeps one `Arc` of its PDF bytes |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
@@ -367,6 +367,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.146 | Map sharp PDF tiles on the media page when a full redraw would pass the pixel cap (2026-10-10) |
 | 2.7.145 | Map the vendored hayro 0.7.1 copy and its `render_region` patch (2026-10-10) |
 | 2.7.144 | Map fixed zoom steps and a touchscreen double-tap on the media page (2026-10-10) |
 | 2.7.143 | Map the pdf-sharp worker and sharp-texture cache on the media page (2026-10-10) |

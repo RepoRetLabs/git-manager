@@ -6,7 +6,7 @@ use gtk::prelude::Cast;
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::{render, RenderCache, RenderSettings};
+use hayro::{render, render_region, RenderCache, RenderSettings};
 
 use super::media::{self, PDF_PREVIEW_PAGES};
 
@@ -77,6 +77,44 @@ pub fn pdf_raster_pixels(width_pt: f64, height_pt: f64, px_per_pt: f64) -> Optio
     )
 }
 
+/// Uncapped page size at `px_per_pt` device pixels per point.
+fn pdf_raw_pixels(width_pt: f64, height_pt: f64, px_per_pt: f64) -> Option<(f64, f64)> {
+    if !width_pt.is_finite() || !height_pt.is_finite() || width_pt <= 0.0 || height_pt <= 0.0 {
+        return None;
+    }
+    if !px_per_pt.is_finite() || px_per_pt <= 0.0 {
+        return None;
+    }
+    let width = width_pt * px_per_pt;
+    let height = height_pt * px_per_pt;
+    if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
+        Some((width, height))
+    } else {
+        None
+    }
+}
+
+/// True when a full-page raster would pass [`media::DECODE_PIXEL_MAX`] on an
+/// edge, or would be larger than the size [`pdf_raster_pixels`] clamps to.
+#[must_use]
+pub fn pdf_needs_tile(width_pt: f64, height_pt: f64, px_per_pt: f64) -> bool {
+    let Some((raw_w, raw_h)) = pdf_raw_pixels(width_pt, height_pt, px_per_pt) else {
+        return false;
+    };
+    let cap = f64::from(media::DECODE_PIXEL_MAX);
+    if raw_w > cap || raw_h > cap {
+        return true;
+    }
+    let Some((width, height)) = pdf_raster_pixels(width_pt, height_pt, px_per_pt) else {
+        return true;
+    };
+    // `pdf_raster_pixels` rounds to whole pixels. That is not a smaller budget.
+    // It is a smaller budget only when the long edge was scaled down to the cap.
+    let raw_long = raw_w.max(raw_h);
+    let clamped_long = f64::from(width.max(height));
+    raw_long > clamped_long + 1.0
+}
+
 /// Raster one page at `px_per_pt` device pixels per PDF point.
 ///
 /// Fail closed on error, oversize, or a bad index. The buffer is plain bytes.
@@ -114,6 +152,74 @@ pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageR
     let interp = InterpreterSettings::default();
     let cache = RenderCache::new();
     let pixmap = render(page, &cache, &interp, &settings);
+    raster_from_pixmap(pixmap, width_pt, height_pt)
+}
+
+/// Raster one region of a page at `px_per_pt` device pixels per PDF point.
+///
+/// `origin` is the region's top-left in those pixels. `size` is the region
+/// in pixels. Fail closed on error, oversize, or a bad index. Each edge stays
+/// at or below [`media::DECODE_PIXEL_MAX`].
+#[must_use]
+pub fn page_region_at(
+    bytes: &[u8],
+    index: u32,
+    px_per_pt: f64,
+    origin: (f64, f64),
+    size: (u16, u16),
+) -> Option<PageRaster> {
+    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if byte_len > media::PDF_BYTES_MAX {
+        return None;
+    }
+    if PDF_PREVIEW_PAGES < 1 {
+        return None;
+    }
+    if size.0 == 0
+        || size.1 == 0
+        || u32::from(size.0) > media::DECODE_PIXEL_MAX
+        || u32::from(size.1) > media::DECODE_PIXEL_MAX
+    {
+        return None;
+    }
+    if !origin.0.is_finite() || !origin.1.is_finite() || origin.0 < 0.0 || origin.1 < 0.0 {
+        return None;
+    }
+    if !px_per_pt.is_finite() || px_per_pt <= 0.0 {
+        return None;
+    }
+    let x_scale = px_per_pt as f32;
+    let y_scale = x_scale;
+    if !x_scale.is_finite() || x_scale <= 0.0 {
+        return None;
+    }
+    let pdf = Pdf::new(bytes.to_vec()).ok()?;
+    let page = pdf.pages().get(index as usize)?;
+    let (width_pt, height_pt) = page.render_dimensions();
+    let width_pt = f64::from(width_pt);
+    let height_pt = f64::from(height_pt);
+    if !(width_pt > 0.0 && height_pt > 0.0) || !width_pt.is_finite() || !height_pt.is_finite() {
+        return None;
+    }
+    let settings = RenderSettings {
+        x_scale,
+        y_scale,
+        width: Some(size.0),
+        height: Some(size.1),
+        bg_color: WHITE,
+        ..Default::default()
+    };
+    let interp = InterpreterSettings::default();
+    let cache = RenderCache::new();
+    let pixmap = render_region(page, &cache, &interp, &settings, origin);
+    raster_from_pixmap(pixmap, width_pt, height_pt)
+}
+
+fn raster_from_pixmap(
+    pixmap: hayro::vello_cpu::Pixmap,
+    width_pt: f64,
+    height_pt: f64,
+) -> Option<PageRaster> {
     let pw = u32::from(pixmap.width());
     let ph = u32::from(pixmap.height());
     if pw == 0 || ph == 0 || !media::decode_pixels_allowed(pw, ph) {
@@ -295,6 +401,64 @@ mod tests {
         assert!(
             max_diff <= 2,
             "render_region drifted from the full crop by {max_diff}"
+        );
+    }
+
+    #[test]
+    fn pdf_needs_tile_when_the_full_raster_passes_the_cap() {
+        let px = crate::preview::view::pdf_px_per_pt(8.0, 1.0);
+        assert!(!pdf_needs_tile(72.0, 72.0, px), "a small page at 800% fits");
+        assert!(
+            pdf_needs_tile(800.0, 900.0, px),
+            "a large page at 800% passes the cap"
+        );
+        let at_cap = f64::from(media::DECODE_PIXEL_MAX) * 72.0 / 96.0;
+        assert!(!pdf_needs_tile(at_cap, 72.0, 96.0 / 72.0));
+        assert!(pdf_needs_tile(at_cap + 2.0, 72.0, 96.0 / 72.0));
+    }
+
+    #[test]
+    fn page_region_at_matches_the_full_render_crop() {
+        let bytes = dense_text_pdf();
+        let px = 2.0;
+        let full = page_texture_at(&bytes, 0, px).expect("full page");
+        assert!(full.width <= 8192 && full.height <= 8192);
+        let origin = (36.0, 40.0);
+        let tile_w = 128u16;
+        let tile_h = 96u16;
+        let tile = page_region_at(&bytes, 0, px, origin, (tile_w, tile_h)).expect("tile");
+        assert_eq!(
+            (tile.width, tile.height),
+            (i32::from(tile_w), i32::from(tile_h))
+        );
+        assert!(tile.width <= 8192 && tile.height <= 8192);
+        let mut ink = 0u32;
+        let mut max_diff = 0i16;
+        for y in 0..usize::from(tile_h) {
+            for x in 0..usize::from(tile_w) {
+                let tile_i = (y * usize::from(tile_w) + x) * 4;
+                let full_i =
+                    ((y + origin.1 as usize) * full.width as usize + (x + origin.0 as usize)) * 4;
+                for channel in 0..4 {
+                    let left = i16::from(tile.rgba[tile_i + channel]);
+                    let right = i16::from(full.rgba[full_i + channel]);
+                    max_diff = max_diff.max((left - right).abs());
+                }
+                if tile.rgba[tile_i] < 250
+                    || tile.rgba[tile_i + 1] < 250
+                    || tile.rgba[tile_i + 2] < 250
+                {
+                    ink += 1;
+                }
+            }
+        }
+        assert!(
+            ink > 40,
+            "app-path tile missed the dense text, ink pixels {ink}"
+        );
+        assert!(
+            max_diff <= 2,
+            "page_region_at drifted from the full crop by {max_diff}"
         );
     }
 
