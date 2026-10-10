@@ -1604,8 +1604,10 @@ pub(crate) fn load_history_then(
         reset_repo_view(reload);
     }
     reload.preview.show_none();
-    if let Err(err) = recents::remember(reload.settings.as_ref(), &path) {
-        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+    if let Some(settings) = reload.settings.as_ref() {
+        if let Err(err) = recents::remember(Some(settings), &path) {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+        }
     }
     reload.path_button.set_active(false);
     update_path_button(reload);

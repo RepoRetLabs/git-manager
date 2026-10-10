@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening a repository no longer shows a save error when settings are unavailable.
 - GitHub sign-in and the projects folder are kept when an older settings file is installed.
 - Repository Center search accepts accented letters from the keyboard, such as é.
 - Arrows move the list on **Archived Repositories**. Enter restores the selected archive. The back button stays visible on both pages.

@@ -119,6 +119,7 @@ pub fn load() -> Option<gio::Settings> {
 
 /// Look up `APP_ID` on `source` and open it, even when keys are missing.
 /// Does not read the process environment.
+#[cfg(test)]
 #[must_use]
 pub fn load_from(source: &gio::SettingsSchemaSource) -> Option<gio::Settings> {
     open_app_schema(source)
@@ -204,7 +205,9 @@ fn load_best_compiled(dirs: &[PathBuf]) -> Option<gio::Settings> {
             continue;
         };
         if pick {
-            let source = gio::SettingsSchemaSource::from_directory(dir, None, false).ok()?;
+            let Ok(source) = gio::SettingsSchemaSource::from_directory(dir, None, false) else {
+                continue;
+            };
             return open_if_complete(&source);
         }
         if fallback.is_none() {
@@ -271,6 +274,7 @@ pub fn set_github_account(settings: &gio::Settings, on: bool) -> Result<(), Sett
 }
 
 /// Store the stop-automatic-archive-updates flag.
+#[cfg(test)]
 pub fn set_stop_automatic_archive_updates(
     settings: &gio::Settings,
     stopped: bool,
@@ -546,7 +550,7 @@ pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
 }
 
 /// Store a public GitHub App client ID (trimmed). Empty clears the key. Token-shaped values are not written.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn store_github_client_id(
     settings: Option<&gio::Settings>,
     client_id: &str,
@@ -969,6 +973,20 @@ mod tests {
             "settings.string(",
             ".string(KEY_",
             ".string(crate::settings::KEY_",
+            ".int(KEY_",
+            ".uint(KEY_",
+            ".double(KEY_",
+            ".enum_(KEY_",
+            ".set_int(KEY_",
+            ".set_value(KEY_",
+            ".value(KEY_",
+            ".int(crate::settings::KEY_",
+            ".uint(crate::settings::KEY_",
+            ".double(crate::settings::KEY_",
+            ".enum_(crate::settings::KEY_",
+            ".set_int(crate::settings::KEY_",
+            ".set_value(crate::settings::KEY_",
+            ".value(crate::settings::KEY_",
         ];
         let owner = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/app/settings.rs");
         for path in rust_sources() {

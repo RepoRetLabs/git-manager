@@ -619,6 +619,25 @@ fn t13_sign_out_session_clears_store_and_login() {
 }
 
 #[test]
+fn sign_out_session_with_no_settings_clears_the_token() {
+    let mut store = MemoryTokenStore::new();
+    store
+        .save(&TokenSet {
+            access_token: FIXTURE_ACCESS.into(),
+            refresh_token: Some(FIXTURE_REFRESH.into()),
+            expires_in: Some(60),
+            refresh_token_expires_in: None,
+            token_type: Some("bearer".into()),
+            access_expires_at: None,
+            refresh_expires_at: None,
+        })
+        .unwrap();
+    assert!(store.load().unwrap().is_some());
+    sign_out_session(&mut store, None).unwrap();
+    assert_eq!(store.load().unwrap(), None);
+}
+
+#[test]
 fn t14_verification_uri_to_open_allowlist_only() {
     // Window code must call gtk::UriLauncher only after this helper returns
     // Ok. This test does not construct UriLauncher or open a socket.
