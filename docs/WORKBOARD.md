@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.399.0"
+version: "1.400.0"
 status: current
 audience:
   - ai-agents
@@ -99,9 +99,11 @@ None.
 | P33 | Fix sign-in beside Refresh; matching Open buttons; visible viewer buttons | `done` | `2ec50e8` | Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see |
 | P33b | Viewer button border on GTK 4.18; skip shots from another display | `done` | `e0190fd` | One inset at 0.50. Card shots record the display and skip the number compare when it differs |
 | P34a | Shared card on Archived Repositories | `done` | `ac1cb46` | Colour app logo. Export and Delete sit under the more menu |
+| P34b | Restore shows progress, then Open | `done` | `20e4980` | Restoring does not open the repository on its own |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P34b.** Restore shows progress and then becomes Open. Restoring no longer opens the repository on its own. Status `done`. Commit `20e4980`.
 - 2026-10-10 **P34a.** Archived Repositories uses the Repository Center card, with the colour app logo. Export and Delete sit under the more menu. Status `done`. Commit `ac1cb46`.
 - 2026-10-10 **P33b.** Viewer buttons use one inset border. Card shots skip the number compare when the display differs. Status `done`. Commit `e0190fd`.
 - 2026-10-10 **P33.** Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see. Status `done`. Commit `2ec50e8`.
@@ -116,7 +118,6 @@ None.
 - 2026-10-09 **P28.** Card text rows stay at their slot height when the font is larger. Status `done`. Commit `b3b9f67`.
 - 2026-10-09 **P26d.** Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button. Status `done`. Commit `92cb572`.
 - 2026-10-09 **P27.** The changelog no longer says small images open at actual size. Fit already kept them that way. Commit `c0ff580`.
-- 2026-10-09 **P26c.** Test waits share one deadline. The first search key goes to the inner text widget. Status `done`. Commit `d18ee74`.
 
 ## Deferred
 
