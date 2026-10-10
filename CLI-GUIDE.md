@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.483"
+version: "0.1.484"
 status: current
 audience:
   - developers
@@ -156,7 +156,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
 | PageUp / PageDown | PDF previous / next page |
-| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. The bar shows the zoom percent. Double-click an image to switch between 100% and Fit. Double-click a PDF to fit the page width |
+| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. The zoom percent opens a menu: Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 150%, 200%, and 400%. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to fit the page width |
 | F11 | Fullscreen |
 | Esc | Close picker, hide Tools, or deselect in the active tab. In Repository Center, Esc clears a search first. On **Archived Repositories**, Esc returns to **Repository Center** |
 
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.484 | The zoom percent opens a menu with Fit Width, Fit Page, and preset sizes (2026-10-10) |
 | 0.1.483 | Double-click an image to switch between 100% and Fit. Ctrl+0 shows actual size and Ctrl+9 fits. Double-click a PDF to fit the page width (2026-10-10) |
 | 0.1.482 | In Archived Repositories, Restore shows progress and then becomes Open. Restoring does not open the repository. Enter follows that button. Escape returns to Repository Center (2026-10-10) |
 | 0.1.481 | Archived Repositories uses the same card as Repository Center. The logo is the full-colour app icon. Export, Show in Files, and Delete Archive are under the ⋯ menu (2026-10-10) |

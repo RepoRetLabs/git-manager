@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.26"
+description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
+version: "1.0.27"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-10"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow.
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Fit Width, Fit Page, and preset sizes), pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -34,7 +34,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
 | `canvas.rs` | Single-image snapshot from the live allocation. A resize refreshes Fit. Contain stays centered and does not upscale |
-| `media_view.rs` | GTK media page: Fit, Fill, Zoom, a fixed zoom percent, pinch, and stacked PDF scroll. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click fits the page width |
+| `media_view.rs` | GTK media page: Fit, Fill, Zoom, a zoom menu (Fit Width, Fit Page, and preset sizes), pinch, and stacked PDF scroll. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click fits the page width |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed) |

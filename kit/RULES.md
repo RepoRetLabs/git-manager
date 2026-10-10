@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.139"
+version: "2.7.140"
 status: current
 audience:
   - developers
@@ -175,6 +175,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
+| Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Fit Width, Fit Page, and preset sizes). Pinch and stacked PDF scroll stay here |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
@@ -365,6 +366,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.140 | Map the media page zoom menu (`media_view.rs`) (2026-10-10) |
 | 2.7.139 | Archived Repositories Enter follows Restore or Open (2026-10-10) |
 | 2.7.138 | Map Center row status as work state on each Center row (2026-10-10) |
 | 2.7.137 | Map repository name search (`name_search.rs`) and Repository Center search (`center_search.rs`) (2026-10-09) |

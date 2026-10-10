@@ -2937,6 +2937,20 @@ fn t90_file_toolbar_buttons_share_hover() {
     assert!(!CSS.contains(":has("));
 }
 
+#[test]
+fn media_zoom_menu_uses_the_flat_resting_fill() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    const MEDIA: &str = include_str!("media_view.rs");
+    assert!(
+        MEDIA.contains("css_classes([\"flat\", \"media-zoom-menu\"])"),
+        "zoom menu must be a flat button so the viewer resting fill applies"
+    );
+    let media_rest = css_rule(CSS, ".media-chrome-bar button.flat {");
+    assert!(media_rest.contains("background-color: alpha(@window_fg_color, 0.08)"));
+    assert!(media_rest.contains("box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.50)"));
+    assert!(!CSS.contains(".media-zoom-menu {"));
+}
+
 #[gtk::test]
 fn theme_css_has_no_parsing_error() {
     let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));

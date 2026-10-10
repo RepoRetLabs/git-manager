@@ -1,10 +1,11 @@
-//! Files/GitHub/History media page: Fit/Fill/Zoom, pinch, stacked PDF scroll.
+//! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::gdk;
 use gtk::gdk::prelude::PaintableExt;
+use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::*;
@@ -22,6 +23,14 @@ use super::view::{
     LAZY_PAGE_RADIUS, PAGE_GAP,
 };
 
+/// What the zoom menu checks. A free zoom uses [`ZoomMode::Scale`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ZoomMode {
+    Scale,
+    FitWidth,
+    FitPage,
+}
+
 #[derive(Clone)]
 pub struct MediaView {
     pub root: gtk::Overlay,
@@ -33,6 +42,8 @@ pub struct MediaView {
     fill: gtk::ToggleButton,
     zoom_out: gtk::Button,
     zoom_label: gtk::Label,
+    zoom_menu: gtk::MenuButton,
+    zoom_action: gio::SimpleAction,
     zoom_in: gtk::Button,
     page_prev: gtk::Button,
     page_next: gtk::Button,
@@ -66,6 +77,7 @@ pub struct MediaView {
     idle_queued: Rc<Cell<bool>>,
     chrome_queued: Rc<Cell<bool>>,
     syncing: Rc<Cell<bool>>,
+    zoom_mode: Rc<Cell<ZoomMode>>,
 }
 
 impl MediaView {
@@ -95,6 +107,15 @@ impl MediaView {
         let zoom_out = chrome_button("zoom-out-symbolic", "Zoom out", "Zoom out");
         let zoom_in = chrome_button("zoom-in-symbolic", "Zoom in", "Zoom in");
         let zoom_label = zoom_percent_label();
+        let zoom_menu = zoom_percent_menu(&zoom_label);
+        let zoom_action = gio::SimpleAction::new_stateful(
+            "zoom",
+            Some(glib::VariantTy::STRING),
+            &"".to_variant(),
+        );
+        let zoom_group = gio::SimpleActionGroup::new();
+        zoom_group.add_action(&zoom_action);
+        zoom_menu.insert_action_group("media", Some(&zoom_group));
         let page_prev = chrome_button("go-up-symbolic", "Previous page", "Previous page");
         let page_next = chrome_button("go-down-symbolic", "Next page", "Next page");
         let page_label = gtk::Label::builder()
@@ -109,7 +130,7 @@ impl MediaView {
         let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         zoom_box.add_css_class("linked");
         zoom_box.append(&zoom_out);
-        zoom_box.append(&zoom_label);
+        zoom_box.append(&zoom_menu);
         zoom_box.append(&zoom_in);
         let mode_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         mode_box.add_css_class("linked");
@@ -143,6 +164,8 @@ impl MediaView {
             fill,
             zoom_out,
             zoom_label,
+            zoom_menu,
+            zoom_action,
             zoom_in,
             page_prev,
             page_next,
@@ -176,6 +199,7 @@ impl MediaView {
             idle_queued: Rc::new(Cell::new(false)),
             chrome_queued: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
+            zoom_mode: Rc::new(Cell::new(ZoomMode::Scale)),
         };
         view.bind();
         view
@@ -199,8 +223,23 @@ impl MediaView {
                 if view.syncing.get() {
                     return;
                 }
+                view.zoom_mode.set(ZoomMode::Scale);
                 view.layout.set(MediaLayout::Fill);
                 view.refresh_view(true, None, 1.0);
+            }
+        ));
+        self.zoom_action.connect_change_state(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |action, param| {
+                let Some(choice) = param.and_then(|value| value.str()).map(str::to_string) else {
+                    return;
+                };
+                action.set_state(&choice.to_variant());
+                if view.syncing.get() {
+                    return;
+                }
+                view.apply_zoom_menu(&choice);
             }
         ));
         self.zoom_in.connect_clicked(clone!(
@@ -480,7 +519,15 @@ impl MediaView {
                 #[strong(rename_to = view)]
                 self,
                 move |_, _| {
-                    if !view.is_pdf_stack() {
+                    if !view.is_pdf_stack() || view.syncing.get() {
+                        return;
+                    }
+                    if view.zoom_mode.get() == ZoomMode::FitPage {
+                        let old = view.displayed_scale();
+                        let z = view.page_contain_scale();
+                        view.layout.set(MediaLayout::Zoom);
+                        view.zoom.set(z);
+                        view.apply_pdf_layout(false, None, old);
                         return;
                     }
                     if view.layout.get() == MediaLayout::Zoom {
@@ -523,6 +570,7 @@ impl MediaView {
         self.pages.set(0);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
+        self.zoom_mode.set(ZoomMode::Scale);
         self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
@@ -550,6 +598,11 @@ impl MediaView {
         self.pages.set(pages);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
+        self.zoom_mode.set(if kind == PreviewKind::Pdf {
+            ZoomMode::FitWidth
+        } else {
+            ZoomMode::FitPage
+        });
         self.raster_factor.set(if kind == PreviewKind::Svg {
             paint::svg_raster_factor_bytes(bytes)
         } else {
@@ -774,6 +827,7 @@ impl MediaView {
     fn begin_pinch(&self) {
         self.stop_kinetic();
         self.dragging.set(false);
+        self.zoom_mode.set(ZoomMode::Scale);
         self.pinching.set(true);
         if self.is_pdf_stack() {
             self.scroll.set_kinetic_scrolling(false);
@@ -818,6 +872,7 @@ impl MediaView {
         let fit = self.fit_scale();
         if self.zoom.get() <= fit + 0.02 {
             let old = self.displayed_scale();
+            self.zoom_mode.set(self.today_fit_mode());
             self.layout.set(MediaLayout::Fit);
             self.zoom.set(fit);
             self.refresh_view(false, focus, old);
@@ -829,6 +884,7 @@ impl MediaView {
         if !multiplier.is_finite() || (multiplier - 1.0).abs() < 1e-9 {
             return;
         }
+        self.zoom_mode.set(ZoomMode::Scale);
         let old = self.displayed_scale();
         let min = self.fit_scale();
         let z = pinch_apply_clamped(old, multiplier, min);
@@ -855,6 +911,11 @@ impl MediaView {
             zoom_out_from(self.layout.get(), self.zoom.get(), fit)
         };
         let zoom = zoom.max(fit);
+        self.zoom_mode.set(if layout == MediaLayout::Fit {
+            self.today_fit_mode()
+        } else {
+            ZoomMode::Scale
+        });
         self.layout.set(layout);
         self.zoom.set(zoom);
         self.refresh_view(false, focus, old);
@@ -1051,6 +1112,14 @@ impl MediaView {
     }
 
     fn paint_image(&self) {
+        if self.zoom_mode.get() == ZoomMode::FitWidth && self.kind.get() != Some(PreviewKind::Pdf) {
+            self.layout.set(MediaLayout::Zoom);
+            self.zoom.set(self.image_width_scale());
+            self.center_image_pan();
+            self.set_canvas_cursor(self.dragging.get());
+            self.sync_chrome();
+            return;
+        }
         let layout = self.layout.get();
         let z = self.displayed_scale();
         if layout == MediaLayout::Zoom {
@@ -1252,7 +1321,13 @@ impl MediaView {
         glib::idle_add_local_once(move || {
             view.chrome_queued.set(false);
             if view.is_pdf_stack() {
-                if view.layout.get() == MediaLayout::Zoom {
+                if view.zoom_mode.get() == ZoomMode::FitPage {
+                    let old = view.displayed_scale();
+                    let z = view.page_contain_scale();
+                    view.layout.set(MediaLayout::Zoom);
+                    view.zoom.set(z);
+                    view.apply_pdf_layout(false, None, old);
+                } else if view.layout.get() == MediaLayout::Zoom {
                     view.sync_chrome();
                 } else {
                     let scale = view.displayed_scale();
@@ -1281,6 +1356,7 @@ impl MediaView {
         self.fill.set_sensitive(has);
         self.zoom_in.set_sensitive(has);
         self.zoom_out.set_sensitive(has);
+        self.zoom_menu.set_sensitive(has);
         let (text, access, dim) = if has {
             let pct = self.current_zoom_percent();
             (format!("{pct}%"), format!("Zoom {pct}%"), false)
@@ -1290,11 +1366,153 @@ impl MediaView {
         self.zoom_label.set_label(&text);
         self.zoom_label
             .update_property(&[gtk::accessible::Property::Label(access.as_str())]);
+        self.zoom_menu
+            .update_property(&[gtk::accessible::Property::Label(access.as_str())]);
         if dim {
             self.zoom_label.add_css_class("dim-label");
         } else {
             self.zoom_label.remove_css_class("dim-label");
         }
+        let state = self.zoom_menu_state(has);
+        let current = self
+            .zoom_action
+            .state()
+            .and_then(|value| value.str().map(str::to_string))
+            .unwrap_or_default();
+        if current != state {
+            self.zoom_action.set_state(&state.to_variant());
+        }
+    }
+
+    fn zoom_menu_state(&self, has: bool) -> String {
+        if !has {
+            return String::new();
+        }
+        match self.zoom_mode.get() {
+            ZoomMode::FitWidth => "fit-width".to_string(),
+            ZoomMode::FitPage => "fit-page".to_string(),
+            ZoomMode::Scale => preset_state_for_percent(self.current_zoom_percent()).to_string(),
+        }
+    }
+
+    fn today_fit_mode(&self) -> ZoomMode {
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            ZoomMode::FitWidth
+        } else {
+            ZoomMode::FitPage
+        }
+    }
+
+    /// Whole page in the viewport, never larger than actual size.
+    fn page_contain_scale(&self) -> f64 {
+        let Some((tw, th)) = self.first_tex_size() else {
+            return 1.0;
+        };
+        let (vw, vh) = self.viewport();
+        fit_displayed_scale(tw, th, vw, vh)
+    }
+
+    /// Image width fits the viewport. Does not upscale.
+    fn image_width_scale(&self) -> f64 {
+        let Some((tw, _)) = self.first_tex_size() else {
+            return 1.0;
+        };
+        let (vw, _) = self.viewport();
+        stack_fit_scale(tw, vw)
+    }
+
+    fn center_image_pan(&self) {
+        let Some((tw, th)) = self.first_tex_size() else {
+            return;
+        };
+        let (vw, vh) = self.viewport();
+        let z = self.displayed_scale();
+        self.canvas.set_view(
+            MediaLayout::Zoom,
+            z,
+            image_center_pan(tw, vw, z),
+            image_center_pan(th, vh, z),
+        );
+    }
+
+    fn apply_zoom_menu(&self, choice: &str) {
+        if let Some(factor) = preset_zoom_factor(choice) {
+            self.apply_preset_zoom(factor);
+            return;
+        }
+        match choice {
+            "fit-width" => self.apply_fit_width(),
+            "fit-page" => self.apply_fit_page(),
+            _ => {}
+        }
+    }
+
+    fn apply_preset_zoom(&self, factor: f64) {
+        if self.first_tex_size().is_none() {
+            return;
+        }
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::Scale);
+        let z = if self.kind.get() == Some(PreviewKind::Pdf) {
+            let Some((tw, _)) = self.first_tex_size() else {
+                return;
+            };
+            let (vw, _) = self.viewport();
+            if tw <= 0.0 || vw <= 0.0 {
+                factor
+            } else {
+                factor * vw / tw
+            }
+        } else {
+            let raster = self.raster_factor.get();
+            let raster = if raster.is_finite() && raster > 0.0 {
+                raster
+            } else {
+                1.0
+            };
+            factor * raster
+        };
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(clamp_zoom(z));
+        self.refresh_view(false, None, old);
+    }
+
+    fn apply_fit_width(&self) {
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::FitWidth);
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            self.layout.set(MediaLayout::Fit);
+            self.zoom.set(self.fit_scale());
+            if self.is_pdf_stack() {
+                self.apply_pdf_layout(false, None, old);
+            } else {
+                self.refresh_view(true, None, old);
+            }
+            return;
+        }
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(self.image_width_scale());
+        self.refresh_view(true, None, old);
+        self.center_image_pan();
+    }
+
+    fn apply_fit_page(&self) {
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::FitPage);
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            let z = self.page_contain_scale();
+            self.layout.set(MediaLayout::Zoom);
+            self.zoom.set(z);
+            if self.is_pdf_stack() {
+                self.apply_pdf_layout(false, None, old);
+            } else {
+                self.refresh_view(true, None, old);
+            }
+            return;
+        }
+        self.layout.set(MediaLayout::Fit);
+        self.zoom.set(self.fit_scale());
+        self.refresh_view(true, None, old);
     }
 
     fn current_zoom_percent(&self) -> u32 {
@@ -1310,6 +1528,7 @@ impl MediaView {
     }
 
     fn apply_fit(&self) {
+        self.zoom_mode.set(self.today_fit_mode());
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(self.fit_scale());
         self.refresh_view(true, None, 1.0);
@@ -1342,6 +1561,7 @@ impl MediaView {
         let Some((tw, _)) = self.first_tex_size() else {
             return;
         };
+        self.zoom_mode.set(ZoomMode::Scale);
         let old = self.displayed_scale();
         let z = if self.kind.get() == Some(PreviewKind::Pdf) {
             let (vw, _) = self.viewport();
@@ -1391,6 +1611,13 @@ fn lock_zoom_label_width(label: &gtk::Label) {
     label.set_label("800%");
     let (min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
     label.set_size_request(min.max(natural).max(1), -1);
+    if let Some(button) = label
+        .parent()
+        .and_then(|parent| parent.downcast::<gtk::MenuButton>().ok())
+    {
+        let (bmin, bnat, _, _) = button.measure(gtk::Orientation::Horizontal, -1);
+        button.set_size_request(bmin.max(bnat).max(1), -1);
+    }
     label.set_label(&saved);
 }
 
@@ -1404,10 +1631,71 @@ fn zoom_percent_label() -> gtk::Label {
         .valign(gtk::Align::Center)
         .can_focus(false)
         .focusable(false)
-        .can_target(true)
+        .can_target(false)
         .build();
     label.update_property(&[gtk::accessible::Property::Label("Zoom –%".into())]);
     label
+}
+
+fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .child(label)
+        .has_frame(false)
+        .always_show_arrow(false)
+        .direction(gtk::ArrowType::Up)
+        .css_classes(["flat", "media-zoom-menu"])
+        .valign(gtk::Align::Center)
+        .can_focus(true)
+        .focusable(true)
+        .build();
+    button.set_menu_model(Some(&zoom_preset_menu()));
+    button
+}
+
+fn zoom_preset_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append(Some("Fit Width"), Some("media.zoom::fit-width"));
+    menu.append(Some("Fit Page"), Some("media.zoom::fit-page"));
+    let presets = gio::Menu::new();
+    for (label, action) in [
+        ("25%", "media.zoom::0.25"),
+        ("50%", "media.zoom::0.5"),
+        ("75%", "media.zoom::0.75"),
+        ("100%", "media.zoom::1"),
+        ("150%", "media.zoom::1.5"),
+        ("200%", "media.zoom::2"),
+        ("400%", "media.zoom::4"),
+    ] {
+        presets.append(Some(label), Some(action));
+    }
+    menu.append_section(None, &presets);
+    menu
+}
+
+fn preset_zoom_factor(choice: &str) -> Option<f64> {
+    match choice {
+        "0.25" => Some(0.25),
+        "0.5" => Some(0.5),
+        "0.75" => Some(0.75),
+        "1" => Some(1.0),
+        "1.5" => Some(1.5),
+        "2" => Some(2.0),
+        "4" => Some(4.0),
+        _ => None,
+    }
+}
+
+fn preset_state_for_percent(pct: u32) -> &'static str {
+    match pct {
+        25 => "0.25",
+        50 => "0.5",
+        75 => "0.75",
+        100 => "1",
+        150 => "1.5",
+        200 => "2",
+        400 => "4",
+        _ => "",
+    }
 }
 
 /// Drop Lock and Num Lock so Ctrl+0 still matches while those are on.
@@ -1469,6 +1757,54 @@ mod tests {
         out
     }
 
+    fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+        let offset = u32::try_from(body.len()).expect("offset");
+        body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+        body.extend_from_slice(payload);
+        body.extend_from_slice(b"\nendobj\n");
+        offset
+    }
+
+    /// Two tall pages so Fit Width and Fit Page land on different scales.
+    fn two_page_tall_pdf() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(
+            &mut body,
+            2,
+            b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        );
+        let page =
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 90 360] /Contents 4 0 R /Resources << >> >>";
+        let o3 = push_pdf_obj(&mut body, 3, page);
+        let stream = b"1 0 0 rg 0 0 90 90 re f\n";
+        let o4 = u32::try_from(body.len()).expect("stream offset");
+        body.extend_from_slice(b"4 0 obj\n");
+        body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+        body.extend_from_slice(stream);
+        body.extend_from_slice(b"endstream\nendobj\n");
+        let page2 =
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 90 360] /Contents 6 0 R /Resources << >> >>";
+        let o5 = push_pdf_obj(&mut body, 5, page2);
+        let o6 = u32::try_from(body.len()).expect("stream offset");
+        body.extend_from_slice(b"6 0 obj\n");
+        body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+        body.extend_from_slice(stream);
+        body.extend_from_slice(b"endstream\nendobj\n");
+        let xref_start = body.len();
+        body.extend_from_slice(b"xref\n0 7\n");
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in [o1, o2, o3, o4, o5, o6] {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
     fn present(view: &MediaView, width: i32, height: i32) -> crate::test_support::TestWindow {
         let _ = adw::init();
         let win = gtk::Window::new();
@@ -1505,9 +1841,72 @@ mod tests {
 
     fn set_zoom(view: &MediaView, zoom: f64) {
         let old = view.displayed_scale();
+        view.zoom_mode.set(ZoomMode::Scale);
         view.layout.set(MediaLayout::Zoom);
         view.zoom.set(zoom);
         view.refresh_view(false, None, old);
+    }
+
+    fn focus_is_inside(root: &impl IsA<gtk::Root>, widget: &impl IsA<gtk::Widget>) -> bool {
+        let Some(mut current) = gtk::prelude::RootExt::focus(root.as_ref()) else {
+            return false;
+        };
+        let widget = widget.upcast_ref::<gtk::Widget>();
+        loop {
+            if current == *widget {
+                return true;
+            }
+            let Some(parent) = current.parent() else {
+                return false;
+            };
+            current = parent;
+        }
+    }
+
+    fn choose_zoom(view: &MediaView, choice: &str) {
+        view.zoom_action.change_state(&choice.to_variant());
+    }
+
+    fn zoom_state(view: &MediaView) -> String {
+        view.zoom_action
+            .state()
+            .and_then(|value| value.str().map(str::to_string))
+            .unwrap_or_default()
+    }
+
+    fn menu_entries(model: &gio::MenuModel) -> Vec<(String, Option<String>)> {
+        let mut rows = Vec::new();
+        for index in 0..model.n_items() {
+            let label = model
+                .item_attribute_value(
+                    index,
+                    gio::MENU_ATTRIBUTE_LABEL,
+                    Some(glib::VariantTy::STRING),
+                )
+                .and_then(|value| value.str().map(str::to_string));
+            let target = model
+                .item_attribute_value(
+                    index,
+                    gio::MENU_ATTRIBUTE_TARGET,
+                    Some(glib::VariantTy::STRING),
+                )
+                .and_then(|value| value.str().map(str::to_string));
+            if let Some(label) = label {
+                rows.push((label, target));
+            }
+            if let Some(section) = model.item_link(index, gio::MENU_LINK_SECTION) {
+                rows.push(("—".to_string(), None));
+                rows.extend(menu_entries(&section));
+            }
+        }
+        rows
+    }
+
+    fn menu_targets(model: &gio::MenuModel) -> Vec<String> {
+        menu_entries(model)
+            .into_iter()
+            .filter_map(|(_, target)| target)
+            .collect()
     }
 
     fn assert_zoom_label_has_no_gesture(view: &MediaView) {
@@ -1579,7 +1978,11 @@ mod tests {
         assert!(view.zoom_label.has_css_class("dim-label"));
         assert!(!view.zoom_label.is_focusable());
         assert!(!view.zoom_label.can_focus());
-        assert!(view.zoom_label.can_target());
+        assert!(!view.zoom_label.can_target());
+        assert!(view.zoom_menu.can_target());
+        assert!(view.zoom_menu.has_css_class("flat"));
+        assert!(view.zoom_menu.has_css_class("media-zoom-menu"));
+        assert!(view.zoom_label.has_css_class("media-zoom-label"));
         assert_eq!(view.zoom_label.width_chars(), 4);
         assert_eq!(view.zoom_label.max_width_chars(), 4);
         assert_eq!(view.zoom_label.xalign(), 0.5);
@@ -1619,6 +2022,7 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "25%");
         pump_ms(40);
         let label_w = view.zoom_label.width();
+        let menu_w = view.zoom_menu.width();
         let bar = view
             .zoom_out
             .parent()
@@ -1628,6 +2032,7 @@ mod tests {
         let out_x = place_x(&view.zoom_out, &bar);
         let in_x = place_x(&view.zoom_in, &bar);
         assert!(label_w > 0, "label allocated");
+        assert!(menu_w >= label_w, "menu {menu_w} label {label_w}");
         assert!(out_x < in_x);
 
         set_zoom(&view, 1.0);
@@ -1636,16 +2041,28 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "800%");
         pump_ms(40);
         assert_eq!(view.zoom_label.width(), label_w);
+        assert_eq!(view.zoom_menu.width(), menu_w);
         assert_eq!(bar.width(), bar_w);
         assert_eq!(place_x(&view.zoom_out, &bar), out_x);
         assert_eq!(place_x(&view.zoom_in, &bar), in_x);
 
         assert!(view.zoom_out.grab_focus());
         assert!(!view.zoom_label.grab_focus());
-        let _ = win.child_focus(gtk::DirectionType::TabForward);
+        assert!(view.zoom_menu.grab_focus());
+        assert!(
+            focus_is_inside(&*win, &view.zoom_menu),
+            "the zoom menu can take focus"
+        );
+        assert!(view.zoom_out.grab_focus());
+        assert!(win.child_focus(gtk::DirectionType::TabForward));
+        assert!(
+            focus_is_inside(&*win, &view.zoom_menu),
+            "Tab from Zoom out lands on the zoom menu"
+        );
+        assert!(win.child_focus(gtk::DirectionType::TabForward));
         assert!(
             view.zoom_in.is_focus(),
-            "Tab from Zoom out lands on Zoom in"
+            "Tab from the zoom menu lands on Zoom in"
         );
         assert!(!view.zoom_label.is_focus());
 
@@ -1659,6 +2076,132 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "–%");
         assert!(view.zoom_label.has_css_class("dim-label"));
         assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
+    }
+
+    #[gtk::test]
+    fn zoom_menu_presets_fit_and_free_percent() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let model = view.zoom_menu.menu_model().expect("zoom menu");
+        assert_eq!(model.n_items(), 3);
+        assert!(model.item_link(2, gio::MENU_LINK_SECTION).is_some());
+        let rows = menu_entries(&model);
+        assert_eq!(
+            rows.iter()
+                .map(|(label, _)| label.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "Fit Width",
+                "Fit Page",
+                "—",
+                "25%",
+                "50%",
+                "75%",
+                "100%",
+                "150%",
+                "200%",
+                "400%",
+            ]
+        );
+        assert_eq!(
+            rows.iter()
+                .filter_map(|(_, target)| target.as_deref())
+                .collect::<Vec<_>>(),
+            vec![
+                "fit-width",
+                "fit-page",
+                "0.25",
+                "0.5",
+                "0.75",
+                "1",
+                "1.5",
+                "2",
+                "4",
+            ]
+        );
+        let targets = menu_targets(&model);
+
+        let win = present(&view, 360, 240);
+        assert!(view.show(PreviewKind::Raster, &png(80, 400)));
+        pump_ms(80);
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_eq!(zoom_state(&view), "fit-page");
+        let (tw, th) = view.first_tex_size().expect("image");
+        let (vw, vh) = view.viewport();
+        let page = fit_displayed_scale(tw, th, vw, vh);
+        assert!((view.displayed_scale() - page).abs() < 0.02);
+        let width = stack_fit_scale(tw, vw);
+        assert!(
+            page + 0.05 < width,
+            "tall image page {page} should be below width {width}"
+        );
+
+        choose_zoom(&view, "fit-width");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert_eq!(zoom_state(&view), "fit-width");
+        let (vw, _) = view.viewport();
+        let width = stack_fit_scale(tw, vw);
+        assert!((view.zoom.get() - width).abs() < 0.02);
+        assert_ne!(zoom_state(&view), "1");
+
+        choose_zoom(&view, "0.5");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert!((view.zoom.get() - 0.5).abs() < 1e-9);
+        assert_eq!(view.zoom_label.label().as_str(), "50%");
+        assert_eq!(zoom_state(&view), "0.5");
+
+        choose_zoom(&view, "fit-page");
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_eq!(zoom_state(&view), "fit-page");
+        let (vw, vh) = view.viewport();
+        let page = fit_displayed_scale(tw, th, vw, vh);
+        assert!((view.displayed_scale() - page).abs() < 0.02);
+
+        set_zoom(&view, 1.0);
+        view.begin_pinch();
+        view.pinch_scale(None, 1.37);
+        assert_eq!(view.zoom_label.label().as_str(), "137%");
+        let state = zoom_state(&view);
+        assert!(
+            !targets.iter().any(|target| target == &state),
+            "pinch state {state} is checked"
+        );
+        drop(win);
+
+        let view = MediaView::new();
+        let _win = present(&view, 520, 280);
+        assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
+        pump_ms(120);
+        assert!(view.is_pdf_stack(), "two-page pdf uses the stack");
+        assert_eq!(zoom_state(&view), "fit-width");
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        let (tw, th) = view.first_tex_size().expect("page");
+        let (vw, vh) = view.viewport();
+        let width = stack_fit_scale(tw, vw);
+        let page = fit_displayed_scale(tw, th, vw, vh);
+        assert!(
+            page + 0.05 < width,
+            "pdf page {page} should be below width {width} (tex {tw}x{th} view {vw}x{vh})"
+        );
+        assert!((view.displayed_scale() - width).abs() < 0.03);
+
+        choose_zoom(&view, "fit-page");
+        assert_eq!(view.layout.get(), MediaLayout::Zoom);
+        assert_eq!(zoom_state(&view), "fit-page");
+        let (vw, vh) = view.viewport();
+        let page = fit_displayed_scale(tw, th, vw, vh);
+        assert!((view.zoom.get() - page).abs() < 0.03);
+        let (expect_w, expect_h) = zoom_request(tw, th, view.zoom.get());
+        let pictures = view.pictures.borrow();
+        let picture = pictures.first().expect("page picture");
+        assert_eq!(picture.size_request(), (expect_w, expect_h));
+        drop(pictures);
+
+        choose_zoom(&view, "fit-width");
+        assert_eq!(view.layout.get(), MediaLayout::Fit);
+        assert_eq!(zoom_state(&view), "fit-width");
+        let (vw, _) = view.viewport();
+        assert!((view.displayed_scale() - stack_fit_scale(tw, vw)).abs() < 0.03);
     }
 
     #[gtk::test]
