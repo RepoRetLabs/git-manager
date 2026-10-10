@@ -11,7 +11,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Added
 
 - In the image and PDF viewer, the zoom percent is now a menu with Fit Width, Fit Page and preset sizes.
-- The image and PDF viewer shows the zoom level as a percent. Double-click an image to switch between 100% and Fit; Ctrl+0 shows actual size and Ctrl+9 fits.
+- The image and PDF viewer shows the zoom level as a percent. Double-click an image to switch between 100% and Fit, or a PDF to Fit Width; Ctrl+0 shows actual size and Ctrl+9 fits.
 - Type to search repositories in Repository Center, including archived ones.
 - A repository on this computer that is not already open has an Open button and a menu with View README and Archive & Close. The repository menu adds Show in Files.
 - Archived rows show each repository's icon.

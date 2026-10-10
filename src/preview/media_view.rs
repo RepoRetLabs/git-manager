@@ -1,6 +1,5 @@
 //! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
-//! A PDF opens in Automatic. 100% is actual size.
-//! A PDF opens in Automatic. 100% is actual size.
+//! A PDF opens in Automatic. 100% is actual size. A PDF double-click chooses Fit Width.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -469,7 +468,7 @@ impl MediaView {
             move |g, _| view.end_pinch(pinch_focus(g))
         ));
         self.pages_box.add_controller(pdf_pinch);
-        // Stacked pages have no drag. A double-click uses the same fit-width
+        // Stacked pages have no drag. A double-click uses the same Fit Width
         // path as the single-page canvas. It does not claim, so scroll
         // panning and pinch stay free.
         let pages_click = gtk::GestureClick::new();
@@ -1492,7 +1491,7 @@ impl MediaView {
         stack_fit_scale(tw, vw).min(1.0)
     }
 
-    /// Page width equals the viewport. May exceed actual size.
+    /// Fit Width scale: view width / page width. May exceed actual size.
     fn pdf_width_scale(&self) -> f64 {
         let Some((tw, _)) = self.first_tex_size() else {
             return 1.0;
@@ -1621,6 +1620,10 @@ impl MediaView {
     }
 
     fn apply_zoom_menu(&self, choice: &str) {
+        if choice == "1" {
+            self.zoom_to_actual();
+            return;
+        }
         if let Some(factor) = preset_zoom_factor(choice) {
             self.apply_preset_zoom(factor);
             return;
@@ -1669,23 +1672,34 @@ impl MediaView {
     }
 
     fn apply_fit_width(&self) {
-        let old = self.displayed_scale();
-        self.zoom_mode.set(ZoomMode::FitWidth);
         if self.kind.get() == Some(PreviewKind::Pdf) {
-            let z = self.pdf_width_scale();
-            self.layout.set(MediaLayout::Zoom);
-            self.zoom.set(z);
-            if self.is_pdf_stack() {
-                self.apply_pdf_layout(false, None, old);
-            } else {
-                self.refresh_view(true, None, old);
-            }
+            self.apply_pdf_page_width();
             return;
         }
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::FitWidth);
         self.layout.set(MediaLayout::Zoom);
         self.zoom.set(self.image_width_scale());
         self.refresh_view(true, None, old);
         self.center_image_pan();
+    }
+
+    /// Fit Width for a PDF: view width / page width. May exceed actual size.
+    /// A double-click and the Fit Width menu item both use this.
+    fn apply_pdf_page_width(&self) {
+        if self.kind.get() != Some(PreviewKind::Pdf) || self.first_tex_size().is_none() {
+            return;
+        }
+        let old = self.displayed_scale();
+        self.zoom_mode.set(ZoomMode::FitWidth);
+        let z = self.pdf_width_scale();
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(z);
+        if self.is_pdf_stack() {
+            self.apply_pdf_layout(false, None, old);
+        } else {
+            self.refresh_view(true, None, old);
+        }
     }
 
     fn apply_fit_page(&self) {
@@ -1716,7 +1730,7 @@ impl MediaView {
 
     fn apply_fit(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
-            self.apply_fit_width();
+            self.apply_pdf_page_width();
             return;
         }
         self.zoom_mode.set(self.today_fit_mode());
@@ -1726,17 +1740,17 @@ impl MediaView {
     }
 
     /// Images at 100% (the raster factor, Zoom layout) toggle back to Fit.
-    /// Anything else, including Fit, goes to 100%. A PDF fits the page width.
+    /// Anything else, including Fit, goes to the 100% preset. A PDF chooses Fit Width.
     fn on_canvas_double_click(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
-            self.apply_fit_width();
+            self.apply_pdf_page_width();
             return;
         }
         if self.at_raster_actual() {
             self.apply_fit();
             return;
         }
-        self.zoom_to_actual();
+        self.apply_zoom_menu("1");
     }
 
     fn at_raster_actual(&self) -> bool {
@@ -1747,7 +1761,7 @@ impl MediaView {
         factor.is_finite() && factor > 0.0 && (self.zoom.get() - factor).abs() < 0.02
     }
 
-    /// Ctrl+0 and image 100%: raster factor. A PDF shows actual size.
+    /// Ctrl+0 and the 100% preset. A PDF shows actual size; an image uses its raster factor.
     fn zoom_to_actual(&self) {
         if self.first_tex_size().is_none() {
             return;
@@ -2393,7 +2407,9 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 520, 280);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
-        pump_ms(120);
+        crate::test_support::pump_until("the pdf stack is allocated", || {
+            view.scroll.width() > 200 && view.scroll.height() > 100
+        });
         assert!(view.is_pdf_stack(), "two-page pdf uses the stack");
         assert_eq!(zoom_state(&view), "auto");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
@@ -2491,6 +2507,8 @@ mod tests {
         let (vw, _) = view.viewport();
         assert!(vw > 200.0);
         assert_eq!(zoom_state(&view), "fit-width");
+        assert_ne!(zoom_state(&view), "1");
+        assert_ne!(view.zoom_label.label().as_str(), "100%");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
         let shown = tw * view.zoom.get() / vw;
         assert!(
@@ -2499,11 +2517,17 @@ mod tests {
             view.zoom.get()
         );
         assert_zoom_label_has_no_gesture(&view);
-        let again = view.zoom.get();
+        let fitted = view.zoom.get();
+        choose_zoom(&view, "1");
+        assert_eq!(zoom_state(&view), "1");
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        choose_zoom(&view, "fit-width");
+        assert_eq!(zoom_state(&view), "fit-width");
+        assert!((view.zoom.get() - fitted).abs() < 0.02);
         double_click_canvas(&view);
         assert_eq!(zoom_state(&view), "fit-width");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
-        assert!((view.zoom.get() - again).abs() < 0.02);
+        assert!((view.zoom.get() - fitted).abs() < 0.02);
     }
 
     #[gtk::test]
@@ -2531,6 +2555,8 @@ mod tests {
 
         double_click_pages(&view);
         assert_eq!(zoom_state(&view), "fit-width");
+        assert_ne!(zoom_state(&view), "1");
+        assert_ne!(view.zoom_label.label().as_str(), "100%");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
         let (vw, _) = view.viewport();
         let shown = tw * view.zoom.get() / vw;
@@ -2552,19 +2578,25 @@ mod tests {
             &format!("Zoom {fitted_label}")
         ));
 
-        let again = view.zoom.get();
+        let fitted = view.zoom.get();
+        choose_zoom(&view, "1");
+        assert_eq!(zoom_state(&view), "1");
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        choose_zoom(&view, "fit-width");
+        assert_eq!(zoom_state(&view), "fit-width");
+        assert!((view.zoom.get() - fitted).abs() < 0.02);
         double_click_pages(&view);
         assert_eq!(zoom_state(&view), "fit-width");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
-        assert!((view.zoom.get() - again).abs() < 0.02);
+        assert!((view.zoom.get() - fitted).abs() < 0.02);
 
         let seq: Option<&gdk::EventSequence> = None;
         pinch.emit_by_name::<()>("begin", &[&seq]);
         assert!(!view.scroll.is_kinetic_scrolling());
         pinch.emit_by_name::<()>("scale-changed", &[&1.35f64]);
         assert!(
-            view.zoom.get() > again + 0.05,
-            "pinch zoom {} from {again}",
+            view.zoom.get() > fitted + 0.05,
+            "pinch zoom {} from {fitted}",
             view.zoom.get()
         );
         assert_ne!(view.zoom_label.label().as_str(), "100%");
