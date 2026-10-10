@@ -260,7 +260,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The path button opens the repository list under itself, without pushing the page. Up, Down, Home, and End move. Enter opens. Letters jump to a name. Escape closes it.
 - **Ctrl+O** toggles that list. The primary-menu **Open Repository…** remains the folder chooser and is not bound to **Ctrl+O**.
 - The list splits **Repositories** and **Folders**, then **Change Repo Folder**. The heading is **Repository List**. Visible rows show a needs-work hint. There is no fetch.
-- Set `GIT_MGR_PICKER_DEBUG=1` to print repository-list placement on standard error.
 - **Open**, a file-manager open, and command-line arguments accept a worktree, a `.git` directory, or a gitdir file. That gitdir file is data and is never run.
 - The command is `git-mgr`. The project name stays `git-manager`. The application id is `io.github.gitmanager.GitManager`. Settings live at `/io/github/gitmanager/GitManager/`.
 - Optional `git-manager-nautilus` adds a Files action on a worktree. The core package suggests it and does not depend on Nautilus. It does not claim the directory type.
