@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.410.0"
+version: "1.411.0"
 status: current
 audience:
   - ai-agents
@@ -111,9 +111,11 @@ None.
 | P37a2 | Double-click a PDF to Fit Width | `done` | `79c2fad` | Same size as the Fit Width menu item, which stays checked |
 | P37b | PDF text turns sharp after zoom settles | `done` | `7f2e585` | After you stop zooming or pinching, text redraws sharp and the page stays put |
 | P37b-fix | PDF pages you scroll to after zooming sharpen too | `done` | `557dec8` | A page scrolled into view after a zoom turns sharp |
+| P37b-fix2 | Scroll test waits out the zoom's sharp pass | `done` | `85c32bd` | Page 4 stays coarse until the scroll sharpens it |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b-fix2.** The scroll test waits until the zoom's sharp pass finishes. Page 4 stays coarse until that scroll. Status `done`. Commit `85c32bd`.
 - 2026-10-10 **P37b-fix.** PDF pages you scroll to after zooming sharpen too. Status `done`. Commit `557dec8`.
 - 2026-10-10 **P37b.** PDF text turns sharp a moment after you stop zooming. The page stays put. Status `done`. Commit `7f2e585`.
 - 2026-10-10 **P37a2.** Double-click a PDF chooses Fit Width, the same size as that menu item. Status `done`. Commit `79c2fad`.
@@ -128,7 +130,6 @@ None.
 - 2026-10-10 **P34b.** Restore shows progress and then becomes Open. Restoring no longer opens the repository on its own. Status `done`. Commit `20e4980`.
 - 2026-10-10 **P34a.** Archived Repositories uses the Repository Center card, with the colour app logo. Export and Delete sit under the more menu. Status `done`. Commit `ac1cb46`.
 - 2026-10-10 **P33b.** Viewer buttons use one inset border. Card shots skip the number compare when the display differs. Status `done`. Commit `e0190fd`.
-- 2026-10-10 **P33.** Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see. Status `done`. Commit `2ec50e8`.
 
 ## Deferred
 
