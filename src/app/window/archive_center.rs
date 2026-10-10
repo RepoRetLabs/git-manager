@@ -119,7 +119,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
     face.set_hexpand(true);
     face.set_child(Some(&restore));
     face.add_overlay(&restore_spin);
-    let action_slot = archive_card_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    let action_slot = super::repo_card::fixed_slot(super::repo_card::REPO_CARD_ACTION_PX);
     action_slot.append(&face);
     let footer = gtk::Label::builder()
         .halign(gtk::Align::Center)
@@ -129,7 +129,7 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .css_classes(["dim-label"])
         .label("")
         .build();
-    let footer_slot = archive_card_slot(super::repo_card::REPO_CARD_FOOTER_PX);
+    let footer_slot = super::repo_card::fixed_slot(super::repo_card::REPO_CARD_FOOTER_PX);
     footer_slot.append(&footer);
     card.actions.append(&action_slot);
     card.actions.append(&footer_slot);
@@ -237,17 +237,6 @@ fn archive_action_button(label: &str, tooltip: &str, suggested: bool) -> gtk::Bu
     button
 }
 
-fn archive_card_slot(height: i32) -> gtk::Box {
-    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    slot.set_height_request(height);
-    slot.set_vexpand(false);
-    slot.set_hexpand(true);
-    slot.set_valign(gtk::Align::Start);
-    slot.set_overflow(gtk::Overflow::Hidden);
-    slot.add_css_class("repo-card-slot");
-    slot
-}
-
 /// **⋯** lists Export, Show in Files, then Delete. Each row closes the popover.
 fn archive_overflow_menu(menu: &gtk::MenuButton) -> (gtk::Button, gtk::Button, gtk::Button) {
     let popover = menu.popover().expect("archive more menu");
@@ -278,7 +267,7 @@ fn archive_overflow_menu(menu: &gtk::MenuButton) -> (gtk::Button, gtk::Button, g
         &popover,
         "Delete Archive…",
         "user-trash-symbolic",
-        "Delete Archive…",
+        "Move this zip to the trash",
     );
     delete.add_css_class("destructive-action");
     rows.append(&delete);
@@ -1259,10 +1248,12 @@ mod tests {
                 "Delete Archive…".to_string()
             ]
         );
-        assert!(buttons
-            .last()
-            .expect("delete")
-            .has_css_class("destructive-action"));
+        let delete = buttons.last().expect("delete");
+        assert!(delete.has_css_class("destructive-action"));
+        assert_eq!(
+            delete.tooltip_text().as_deref(),
+            Some("Move this zip to the trash")
+        );
         let page = archive_card_page(&center);
         // The card is already in the catalog preview. Lift it out so the window can show it.
         page.unparent();

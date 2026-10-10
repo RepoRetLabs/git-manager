@@ -9,9 +9,11 @@
 //! ```
 //!
 //! The Linux baseline is xvfb plus `tests/fonts/card.conf` only. The manifest
-//! records that display. A different display skips the number compare.
-//! [`compare_manifests`] allows a 2px shift. Images are for review. They are
-//! not exact goldens.
+//! records whether the display looks like Xvfb, and the fontconfig path
+//! relative to this checkout. A different backend, scale, GTK version, or
+//! font file skips the number compare. A different display number or checkout
+//! path still compares. [`compare_manifests`] allows a 2px shift. Images are
+//! for review. They are not exact goldens.
 #![cfg(test)]
 
 use std::collections::BTreeMap;
@@ -474,7 +476,6 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
             unreadable: false,
         },
     );
-    center.logo.set_paintable(Some(logo));
     center.restore.set_visible(true);
     let page = super::archive_center::archive_card_page(&center);
     page.unparent();
@@ -483,6 +484,29 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
     let about = super::archive_center::archive_about_frame(&center);
     let action = super::archive_center::archive_action_slot(&center);
     let footer = super::archive_center::archive_footer_slot(&center);
+    assert_eq!(
+        center.logo.icon_name().as_deref(),
+        Some(crate::identity::APP_ICON),
+        "a missing archive icon uses the colour app logo"
+    );
+    let mut shots = Vec::new();
+    let logo_state = format!("archive-app-logo-{theme}");
+    let (logo_width, logo_height) = capture_widget(&root, &logo_state, dir);
+    shots.push(Shot {
+        state: logo_state,
+        group: Some(format!("archive-{theme}")),
+        image_width: logo_width,
+        image_height: logo_height,
+        card: Some(CardBounds {
+            logo: bounds_of(&center.logo, &root),
+            title: bounds_of(&center.title, &root),
+            kind: bounds_of(&center.kind, &root),
+            about: bounds_of(&about, &root),
+            action: bounds_of(&action, &root),
+            footer: bounds_of(&footer, &root),
+        }),
+    });
+    center.logo.set_paintable(Some(logo));
     let faces = [
         (
             "archive-restore",
@@ -500,7 +524,6 @@ fn capture_archive_card(dir: &Path, logo: &gtk::gdk::Texture, theme: &str) -> Ve
             false,
         ),
     ];
-    let mut shots = Vec::new();
     for (name, label, spinning) in faces {
         super::archive_center::paint_archive_action(&center, label, !spinning, spinning);
         let state = format!("{name}-{theme}");
@@ -635,6 +658,62 @@ fn bounds_json(bounds: &Bounds) -> serde_json::Value {
     })
 }
 
+/// `:99` and `:99.0` are the Xvfb shape. `wayland-0` is not.
+fn looks_like_xvfb(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(':') else {
+        return false;
+    };
+    let (number, screen) = match rest.split_once('.') {
+        Some((number, screen)) => (number, Some(screen)),
+        None => (rest, None),
+    };
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits(number) && screen.is_none_or(digits)
+}
+
+/// Font identity, without this checkout's prefix or another checkout's prefix.
+fn fontconfig_key(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    if normalized.is_empty() {
+        return String::new();
+    }
+    let root = env!("CARGO_MANIFEST_DIR").replace('\\', "/");
+    let root = root.trim_end_matches('/');
+    if let Some(rest) = normalized.strip_prefix(root) {
+        return rest.trim_start_matches('/').to_string();
+    }
+    const TAIL: &str = "/tests/fonts/";
+    if let Some(index) = normalized.rfind(TAIL) {
+        return normalized[index + 1..].to_string();
+    }
+    normalized
+}
+
+fn xvfb_flag(env: &serde_json::Value) -> bool {
+    if let Some(flag) = env.get("xvfb").and_then(serde_json::Value::as_bool) {
+        return flag;
+    }
+    env.get("display_name")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(looks_like_xvfb)
+}
+
+/// Backend, scale, GTK, Xvfb, and the font file. Display number and checkout path are gone.
+fn comparable_env(env: &serde_json::Value) -> serde_json::Value {
+    let font = env
+        .get("fontconfig_file")
+        .and_then(serde_json::Value::as_str)
+        .map(fontconfig_key)
+        .unwrap_or_default();
+    serde_json::json!({
+        "display_backend": env.get("display_backend").cloned().unwrap_or(serde_json::Value::Null),
+        "xvfb": xvfb_flag(env),
+        "scale_factor": env.get("scale_factor").cloned().unwrap_or(serde_json::Value::Null),
+        "gtk_version": env.get("gtk_version").cloned().unwrap_or(serde_json::Value::Null),
+        "fontconfig_file": font,
+    })
+}
+
 fn shot_env() -> serde_json::Value {
     let display = gtk::gdk::Display::default();
     let backend = display.as_ref().map(|display| match display.backend() {
@@ -644,16 +723,20 @@ fn shot_env() -> serde_json::Value {
         gtk::gdk::Backend::MacOS => "macos",
         gtk::gdk::Backend::Broadway => "broadway",
     });
-    let name = display.as_ref().map(|display| display.name().to_string());
+    let name = display
+        .as_ref()
+        .map(|display| display.name().to_string())
+        .unwrap_or_default();
     let scale = display.as_ref().and_then(|display| {
         let monitors = display.monitors();
         let first = monitors.item(0)?;
         let monitor = first.downcast::<gtk::gdk::Monitor>().ok()?;
         Some(monitor.scale_factor())
     });
+    let font = std::env::var("FONTCONFIG_FILE").unwrap_or_default();
     serde_json::json!({
         "display_backend": backend,
-        "display_name": name,
+        "xvfb": looks_like_xvfb(&name),
         "scale_factor": scale,
         "gtk_version": format!(
             "{}.{}.{}",
@@ -661,7 +744,7 @@ fn shot_env() -> serde_json::Value {
             gtk::minor_version(),
             gtk::micro_version()
         ),
-        "fontconfig_file": std::env::var("FONTCONFIG_FILE").unwrap_or_default(),
+        "fontconfig_file": fontconfig_key(&font),
     })
 }
 
@@ -723,9 +806,16 @@ fn compare_box(
 }
 
 /// Compare manifest numbers to the previous run. Images are not compared.
-/// A different `env` (display, scale, GTK, or fontconfig) skips the compare.
+///
+/// A different backend, scale, GTK version, Xvfb flag, or font file skips the
+/// compare. A different display number or checkout path still compares.
 fn compare_manifests(previous: &serde_json::Value, current: &serde_json::Value) {
-    if previous.get("env") != current.get("env") {
+    let skip = match (previous.get("env"), current.get("env")) {
+        (None, None) => false,
+        (Some(before), Some(after)) => comparable_env(before) != comparable_env(after),
+        _ => true,
+    };
+    if skip {
         eprintln!("card_shots: env differs from previous.json; skipping the number compare");
         return;
     }
@@ -807,6 +897,35 @@ fn manifest_numbers_allow_two_pixels() {
     assert!(failed.is_err(), "3px is outside the tolerance");
 }
 
+fn shot_manifest(env: serde_json::Value, height: i64) -> serde_json::Value {
+    serde_json::json!({
+        "env": env,
+        "shots": [{
+            "state": "center-remote-open-light",
+            "image": {"width": 300, "height": height},
+            "bounds": null
+        }]
+    })
+}
+
+fn x11_env(display_name: &str, font: &str) -> serde_json::Value {
+    serde_json::json!({
+        "display_backend": "x11",
+        "display_name": display_name,
+        "scale_factor": 1,
+        "gtk_version": "4.18.6",
+        "fontconfig_file": font
+    })
+}
+
+/// A 3px move panics when the compare runs, and returns when the compare skips.
+fn compare_ran(previous: &serde_json::Value, current: &serde_json::Value) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compare_manifests(previous, current);
+    }))
+    .is_err()
+}
+
 #[test]
 fn mismatched_env_skips_compare() {
     let previous = serde_json::json!({
@@ -840,6 +959,109 @@ fn mismatched_env_skips_compare() {
         }]
     });
     compare_manifests(&previous, &current);
+
+    let card = "tests/fonts/card.conf";
+    let moved = 463;
+    let display_number = shot_manifest(x11_env(":99", card), 460);
+    let other_number = shot_manifest(x11_env(":147", card), moved);
+    assert!(
+        compare_ran(&display_number, &other_number),
+        "a different Xvfb display number still compares"
+    );
+    let wayland_number = shot_manifest(
+        serde_json::json!({
+            "display_backend": "wayland",
+            "display_name": "wayland-0",
+            "scale_factor": 1,
+            "gtk_version": "4.18.6",
+            "fontconfig_file": card
+        }),
+        460,
+    );
+    let other_wayland = shot_manifest(
+        serde_json::json!({
+            "display_backend": "wayland",
+            "display_name": "wayland-1",
+            "scale_factor": 1,
+            "gtk_version": "4.18.6",
+            "fontconfig_file": card
+        }),
+        moved,
+    );
+    assert!(
+        compare_ran(&wayland_number, &other_wayland),
+        "a different Wayland display number still compares"
+    );
+
+    let other_checkout = shot_manifest(
+        x11_env(":99", "/work/checkout-b/tests/fonts/card.conf"),
+        moved,
+    );
+    assert!(
+        compare_ran(
+            &shot_manifest(
+                x11_env(":99", "/work/checkout-a/tests/fonts/card.conf"),
+                460
+            ),
+            &other_checkout
+        ),
+        "a different checkout path still compares"
+    );
+    let stored = shot_manifest(
+        serde_json::json!({
+            "display_backend": "x11",
+            "xvfb": true,
+            "scale_factor": 1,
+            "gtk_version": "4.18.6",
+            "fontconfig_file": card
+        }),
+        moved,
+    );
+    assert!(
+        compare_ran(
+            &shot_manifest(
+                x11_env(":99", "/work/checkout-a/tests/fonts/card.conf"),
+                460
+            ),
+            &stored
+        ),
+        "an older display name and absolute font path still compare"
+    );
+    compare_manifests(
+        &shot_manifest(x11_env(":99", card), 460),
+        &shot_manifest(x11_env(":147", card), 462),
+    );
+
+    assert!(
+        !compare_ran(
+            &shot_manifest(x11_env(":99", card), 460),
+            &shot_manifest(x11_env("wayland-0", card), moved)
+        ),
+        "Xvfb and another display still skip"
+    );
+    assert!(
+        !compare_ran(
+            &shot_manifest(x11_env(":99", card), 460),
+            &shot_manifest(x11_env(":99", "tests/fonts/dejavu.conf"), moved)
+        ),
+        "a different font file still skips"
+    );
+    assert!(
+        !compare_ran(
+            &display_number,
+            &shot_manifest(
+                serde_json::json!({
+                    "display_backend": "x11",
+                    "display_name": ":99",
+                    "scale_factor": 2,
+                    "gtk_version": "4.20.0",
+                    "fontconfig_file": card
+                }),
+                moved,
+            )
+        ),
+        "a different scale or GTK version still skips"
+    );
 }
 
 #[gtk::test]

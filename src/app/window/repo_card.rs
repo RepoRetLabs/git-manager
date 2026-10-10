@@ -214,7 +214,7 @@ pub(crate) struct RepoCard {
 }
 
 /// A row that keeps its height when its child is hidden.
-fn fixed_slot(height: i32) -> gtk::Box {
+pub(crate) fn fixed_slot(height: i32) -> gtk::Box {
     let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
     slot.set_height_request(height);
     slot.set_vexpand(false);
