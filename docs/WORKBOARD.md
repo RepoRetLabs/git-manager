@@ -108,9 +108,11 @@ None.
 | P36b | Zoom percent opens a preset menu | `done` | `ad4ef19` | Fit Width, Fit Page, and preset sizes. A free zoom shows its percent |
 | P36a2 | Double-click a multi-page PDF to fit its width | `done` | `491ff34` | The stacked pages take the same double-click as a single page |
 | P37a | PDFs open in Automatic; 100% is actual size | `done` | `9a58c25` | Page width up to 125%, or the whole page when the page is wide |
+| P37b | Double-click a PDF to Fit Width | `done` | `79c2fad` | Same size as the Fit Width menu item, which stays checked |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b.** Double-click a PDF chooses Fit Width, the same size as that menu item. Status `done`. Commit `79c2fad`.
 - 2026-10-10 **P37a.** PDFs open at an automatic size. 100% is actual size. Status `done`. Commit `9a58c25`.
 - 2026-10-10 **P36a2.** A double-click on a multi-page PDF fits the page width. Status `done`. Commit `491ff34`.
 - 2026-10-10 **P36b.** The zoom percent is a menu with Fit Width, Fit Page, and preset sizes. Status `done`. Commit `ad4ef19`.
@@ -125,7 +127,6 @@ None.
 - 2026-10-10 **P33.** Repository Center shows Fix sign-in beside Refresh. The card's Open buttons match the main button. Viewer buttons are easier to see. Status `done`. Commit `2ec50e8`.
 - 2026-10-10 **P31b.** Opening a repository stays quiet when settings are missing. A bad schema folder no longer stops the search. Status `done`. Commit `12c1728`.
 - 2026-10-10 **P32.** Repository Center rows no longer show an archive check. The card still shows archive status. Status `done`. Commit `07258fd`.
-- 2026-10-10 **P31.** An older settings file keeps GitHub sign-in and the projects folder. A failed save shows an error. Status `done`. Commit `ec9a3c4`.
 
 ## Deferred
 
