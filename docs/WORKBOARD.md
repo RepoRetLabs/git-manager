@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.459.0"
+version: "1.460.0"
 status: current
 audience:
   - ai-agents
@@ -59,6 +59,7 @@ last_updated: "2026-10-11"
 | P43-fix | Steady live refresh and an open diff | `done` | `375ec5c0` | Editing a file that is already modified refreshes the open diff. A status read already running is left to finish, and its result is dropped |
 | P42b-fix2 | Show the binary message for a corrupt PDF | `done` | `1f47be19` | A corrupt PDF says the file is binary and is not shown as text |
 | P42c-fix | Lock before apply and keep index extensions | `done` | `ad87530c` | Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo |
+| P43-fix2 | Skip live refresh without a window manager | `done` | `d77587ff` | The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -164,6 +165,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
 - 2026-10-11 **P42c-fix.** Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo. Status `done`. Commit `ad87530c`.
 - 2026-10-11 **P42b-fix2.** A corrupt PDF says the file is binary and is not shown as text. Status `done`. Commit `1f47be19`.
 - 2026-10-11 **P43-fix.** Editing a file that is already modified refreshes the open diff. A status read already running is left to finish, and its result is dropped. Status `done`. Commit `375ec5c0`.
@@ -178,8 +180,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **B1s-c.** Sync tracking reviews which files to stop or start tracking. Warnings stay out of Select all. Undo puts the index back. Status `done`. Commit `aa5e280`.
 - 2026-10-11 **B1s-b.** Opening a .gitignore shows Sync tracking. It compares on a worker, and a second click stops it. Apply and undo write the index. A lock writes nothing. Status `done`. Commit `6f46c54`.
 - 2026-10-11 **B1s-a.** The index can be compared with ignore rules. Tracked files a rule covers and untracked files it leaves out are listed. Nothing is written. Status `done`. Commit `ee38d92`.
-- 2026-10-11 **P41f.** Right-click Expand and Collapse show only on a folder that contains something. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. Status `done`. Commit `22f7813`.
-
 ## Decisions 2026-10-10
 
 - `.git-mgr/data` stays locked. Files inside it stay deletable.
