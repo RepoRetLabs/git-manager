@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.518"
+version: "0.1.519"
 status: current
 audience:
   - developers
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.519 | Automatic zoom now stops at 100% in large windows (2026-10-11) |
 | 0.1.518 | Editing a changed, added, or new file refreshes the open diff (2026-10-11) |
 | 0.1.517 | Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Extra index data stays on Apply and Undo (2026-10-11) |
 | 0.1.516 | A PDF that cannot be read says the file is binary and is not shown as text (2026-10-11) |
