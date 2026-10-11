@@ -2771,6 +2771,15 @@ mod live_status_tests {
         x11_supporting_wm()
     }
 
+    /// libX11 is linked only on Unix desktops other than macOS. Windows,
+    /// macOS, and any other target return false so `cargo test` does not
+    /// need that library.
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    fn x11_supporting_wm() -> bool {
+        false
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn x11_supporting_wm() -> bool {
         use std::ffi::{c_char, c_int, c_long, c_uchar, c_ulong, c_void, CString};
 
