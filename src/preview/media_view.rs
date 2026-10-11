@@ -4035,7 +4035,6 @@ fn set_access_label(widget: &impl IsA<gtk::Accessible>, label: &str) {
     widget.update_property(&[gtk::accessible::Property::Label(label)]);
 }
 
-/// A touchscreen pointer. A mouse, pen, or touchpad click stays on the mouse path.
 /// GTK's drag threshold, in CSS pixels. Eight matches the settings default.
 fn drag_threshold_px() -> f64 {
     gtk::Settings::default()
@@ -4044,6 +4043,7 @@ fn drag_threshold_px() -> f64 {
         .unwrap_or(8.0)
 }
 
+/// A touchscreen pointer. A mouse, pen, or touchpad click stays on the mouse path.
 fn source_is_touch(source: Option<gdk::InputSource>) -> bool {
     matches!(source, Some(gdk::InputSource::Touchscreen))
 }
@@ -5464,7 +5464,9 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), fitted);
     }
 
-    /// On Wayland, xdotool cannot reach the window. Re-run this test on X11.
+    /// On Wayland, xdotool cannot reach the window. Set `GIT_MGR_X11_DRAG_TEST=1`
+    /// to re-run this test under `GDK_BACKEND=x11`. That re-run is off by
+    /// default because it holds the shared window permit for the child.
     fn drag_test_relaunched_on_x11() -> bool {
         if std::env::var_os("GIT_MGR_PAN_DRAG_CHILD").is_some() {
             return false;
@@ -5473,6 +5475,15 @@ mod tests {
             gdk::Display::default().is_some_and(|display| display.name().contains("wayland"));
         if !wayland {
             return false;
+        }
+        let opted_in =
+            std::env::var_os("GIT_MGR_X11_DRAG_TEST").as_deref() == Some(std::ffi::OsStr::new("1"));
+        if !opted_in {
+            eprintln!(
+                "canvas_click_drag_pans_a_zoomed_image: Wayland cannot drive xdotool; \
+                 set GIT_MGR_X11_DRAG_TEST=1 to re-run on X11; skipping"
+            );
+            return true;
         }
         let name = "preview::media_view::tests::canvas_click_drag_pans_a_zoomed_image";
         let exe = std::env::current_exe().expect("test executable");
@@ -5520,6 +5531,26 @@ mod tests {
         String::from_utf8_lossy(&output.stdout).trim().to_string()
     }
 
+    /// `windowactivate` asks for `_NET_ACTIVE_WINDOW` and panics here when no
+    /// window manager is running. Focus and raise instead, and skip if that fails.
+    fn focus_drag_window(window_id: &str) -> bool {
+        for args in [
+            &["windowfocus", window_id][..],
+            &["windowraise", window_id][..],
+        ] {
+            let output = xdotool_output(args);
+            if output.status.success() {
+                continue;
+            }
+            eprintln!(
+                "canvas_click_drag_pans_a_zoomed_image: xdotool {args:?} failed ({}); skipping",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            return false;
+        }
+        true
+    }
+
     fn window_geometry(id: &str) -> (i32, i32, i32, i32) {
         let text = xdotool_text(&["getwindowgeometry", "--shell", id]);
         let mut x = 0;
@@ -5555,8 +5586,9 @@ mod tests {
             eprintln!("canvas_click_drag_pans_a_zoomed_image: xdotool is not on PATH; skipping");
             return;
         }
-        // Hold the window permit across the X11 child so other window tests
-        // in this process wait until the pointer drag has finished.
+        // Hold the window permit across the opt-in X11 child
+        // (GIT_MGR_X11_DRAG_TEST=1, off by default) so other window tests in
+        // this process wait until the pointer drag has finished.
         let _windows = crate::test_support::window_permit();
         if drag_test_relaunched_on_x11() {
             return;
@@ -5591,7 +5623,9 @@ mod tests {
                 }
             },
         );
-        xdotool_ok(&["windowactivate", "--sync", &window_id]);
+        if !focus_drag_window(&window_id) {
+            return;
+        }
         let (x, y, width, height) = window_geometry(&window_id);
         let start_x = x + width / 2;
         let start_y = y + height / 2;
