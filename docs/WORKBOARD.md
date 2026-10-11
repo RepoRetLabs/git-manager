@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.445.0"
+version: "1.446.0"
 status: current
 audience:
   - ai-agents
@@ -39,7 +39,7 @@ last_updated: "2026-10-11"
 
 **gitignore-sync-v1.** One check compares the index with ignore rules before anything is written.
 
-**Next:** B1s-c. The review dialog, warnings, and Undo.
+**Next:** none. gitignore-sync-v1 is shipped.
 
 ### Phases — gitignore-sync-v1
 
@@ -47,7 +47,7 @@ last_updated: "2026-10-11"
 |----|------|--------|--------|-------|
 | B1s-a | Compare the index with ignore rules | `done` | `ee38d92` | Lists tracked files a rule covers and untracked files it leaves out. Nothing is written |
 | B1s-b | Preview button, worker, and index write | `done` | `6f46c54` | A .gitignore preview compares on a worker. Apply and undo write the index. A lock writes nothing |
-| B1s-c | Review dialog, warnings, and Undo | `open` | — | |
+| B1s-c | Review dialog, warnings, and Undo | `done` | `aa5e280` | Stop tracking starts checked. Start tracking starts unchecked. Undo puts the index back |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -153,6 +153,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **B1s-c.** Sync tracking reviews which files to stop or start tracking. Warnings stay out of Select all. Undo puts the index back. Status `done`. Commit `aa5e280`.
 - 2026-10-11 **B1s-b.** Opening a .gitignore shows Sync tracking. It compares on a worker, and a second click stops it. Apply and undo write the index. A lock writes nothing. Status `done`. Commit `6f46c54`.
 - 2026-10-11 **B1s-a.** The index can be compared with ignore rules. Tracked files a rule covers and untracked files it leaves out are listed. Nothing is written. Status `done`. Commit `ee38d92`.
 - 2026-10-11 **P41f.** Right-click Expand and Collapse show only on a folder that contains something. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. Status `done`. Commit `22f7813`.
@@ -167,7 +168,6 @@ last_updated: "2026-10-11"
 - 2026-10-10 **P40-fix4.** A long address keeps its scrollbar visible. The zoom ladder test waits on the image, the SVG, each PDF layout, and the sharp step. Status `done`. Commit `283df9f`.
 - 2026-10-10 **P37b2f.** Twenty ignore writes may refresh one to four times. Menu tips wait for the idle that sets them. The archive-first slot y stays the same across two ticks. Status `done`. Commit `78dd157`.
 - 2026-10-10 **P40-fix3.** The review uses the popover background. Gaps stay at the box spacing. A long address scrolls in whole lines. Hidden characters in the launched address stay copy-only. A failed link parse stops after three tries. Status `done`. Commit `8b8841b`.
-- 2026-10-10 **P37b2e.** Scrolling right after a PDF zoom keeps the place. A failed size read stops after three tries. On GTK 4.18 should_layout stays true, so card waits use a stable border box. Status `done`. Commit `374393d`.
 
 ## Decisions 2026-10-10
 
