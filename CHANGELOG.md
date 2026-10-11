@@ -52,6 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Right-click a non-empty folder for Expand and Collapse. Expand opens it and the folders directly inside it, other open folders stay open, and Collapse closes that folder and everything under it.
 - Files watches the folders you have open, so large repositories stay fast and open folders update right away.
 - PDFs stay sharp at very high zoom. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone.
 - Zoom in and out move through fixed steps from 25% to 800%, and on a touchscreen double-tap zooms in a step, returning to fit at 800%.

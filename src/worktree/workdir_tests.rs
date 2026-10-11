@@ -1383,9 +1383,9 @@ fn t6_tree_secondary_click_is_select_only() {
 
 #[test]
 fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
-    let file = tree_menu_items(TreeMenuTarget::File);
-    let folder = tree_menu_items(TreeMenuTarget::Folder);
-    let empty = tree_menu_items(TreeMenuTarget::Empty);
+    let file = tree_menu_items(TreeMenuTarget::File, false);
+    let folder = tree_menu_items(TreeMenuTarget::Folder, false);
+    let empty = tree_menu_items(TreeMenuTarget::Empty, false);
     assert!(file.contains(&TreeMenuItem::Copy));
     assert!(file.contains(&TreeMenuItem::Delete));
     assert!(file.contains(&TreeMenuItem::Rename));
@@ -1417,7 +1417,7 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert_eq!(tree_menu_target(true, true, 1), TreeMenuTarget::Folder);
     assert_eq!(tree_menu_target(true, false, 1), TreeMenuTarget::File);
     assert_eq!(tree_menu_target(true, false, 2), TreeMenuTarget::Many);
-    let many = tree_menu_items(TreeMenuTarget::Many);
+    let many = tree_menu_items(TreeMenuTarget::Many, true);
     assert!(many.contains(&TreeMenuItem::Copy));
     assert!(many.contains(&TreeMenuItem::Paste));
     assert!(many.contains(&TreeMenuItem::Delete));
@@ -1425,8 +1425,8 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(!many.contains(&TreeMenuItem::NewFile));
     assert!(!many.contains(&TreeMenuItem::NewFolder));
     assert!(!many.contains(&TreeMenuItem::Rename));
-    assert!(!many.contains(&TreeMenuItem::ExpandAll));
-    assert!(!many.contains(&TreeMenuItem::CollapseAll));
+    assert!(!many.contains(&TreeMenuItem::Expand));
+    assert!(!many.contains(&TreeMenuItem::Collapse));
     assert!(!many.contains(&TreeMenuItem::Versions));
     assert!(!many.contains(&TreeMenuItem::PinWorklist));
 }
@@ -1660,8 +1660,8 @@ fn t6_rename_path_has_no_git2() {
 
 #[test]
 fn t7_rename_is_on_file_menu_not_empty() {
-    assert!(tree_menu_items(TreeMenuTarget::File).contains(&TreeMenuItem::Rename));
-    assert!(!tree_menu_items(TreeMenuTarget::Empty).contains(&TreeMenuItem::Rename));
+    assert!(tree_menu_items(TreeMenuTarget::File, false).contains(&TreeMenuItem::Rename));
+    assert!(!tree_menu_items(TreeMenuTarget::Empty, false).contains(&TreeMenuItem::Rename));
     assert!(tree_menu_locked_hides(TreeMenuItem::Rename, true));
     assert!(tree_menu_locked_hides(TreeMenuItem::Delete, true));
     assert!(!tree_menu_locked_hides(TreeMenuItem::Copy, true));
@@ -2093,36 +2093,57 @@ fn t6_tree_filter_expanded_shows_nested() {
 }
 
 #[test]
-fn t7_tree_menu_includes_expand_collapse_all() {
-    for target in [
-        TreeMenuTarget::File,
-        TreeMenuTarget::Folder,
-        TreeMenuTarget::Empty,
+fn t7_tree_menu_expand_only_on_a_folder_with_children() {
+    let shown = tree_menu_items(TreeMenuTarget::Folder, true);
+    assert!(shown.contains(&TreeMenuItem::Expand));
+    assert!(shown.contains(&TreeMenuItem::Collapse));
+    let expand_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::Expand)
+        .expect("Expand");
+    let collapse_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::Collapse)
+        .expect("Collapse");
+    let props_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::Properties)
+        .expect("Properties");
+    assert!(expand_at < collapse_at && collapse_at < props_at);
+    for (target, children) in [
+        (TreeMenuTarget::Folder, false),
+        (TreeMenuTarget::File, true),
+        (TreeMenuTarget::File, false),
+        (TreeMenuTarget::Empty, true),
+        (TreeMenuTarget::Empty, false),
+        (TreeMenuTarget::Many, true),
     ] {
-        // Many omits Expand/Collapse; File/Folder/Empty keep them.
-        let items = tree_menu_items(target);
-        assert!(items.contains(&TreeMenuItem::ExpandAll), "{target:?}");
-        assert!(items.contains(&TreeMenuItem::CollapseAll), "{target:?}");
+        let items = tree_menu_items(target, children);
+        assert!(
+            !items.contains(&TreeMenuItem::Expand),
+            "{target:?} children={children}"
+        );
+        assert!(
+            !items.contains(&TreeMenuItem::Collapse),
+            "{target:?} children={children}"
+        );
     }
 }
 
 #[test]
 fn t8_tree_menu_expand_collapse_action_names() {
+    assert_eq!(tree_menu_action_name(TreeMenuItem::Expand), "tree.expand");
     assert_eq!(
-        tree_menu_action_name(TreeMenuItem::ExpandAll),
-        "tree.expand-all"
+        tree_menu_action_name(TreeMenuItem::Collapse),
+        "tree.collapse"
     );
     assert_eq!(
-        tree_menu_action_name(TreeMenuItem::CollapseAll),
-        "tree.collapse-all"
+        tree_menu_action(TreeMenuItem::Expand),
+        TreeMenuAction::Expand
     );
     assert_eq!(
-        tree_menu_action(TreeMenuItem::ExpandAll),
-        TreeMenuAction::ExpandAll
-    );
-    assert_eq!(
-        tree_menu_action(TreeMenuItem::CollapseAll),
-        TreeMenuAction::CollapseAll
+        tree_menu_action(TreeMenuItem::Collapse),
+        TreeMenuAction::Collapse
     );
     assert_eq!(
         tree_menu_action_name(TreeMenuItem::Versions),
@@ -2212,6 +2233,85 @@ fn tree_properties_format_mode_and_size() {
 }
 
 #[test]
+fn expand_opens_one_level_and_collapse_drops_the_subtree() {
+    let tmp = tree();
+    let root = tmp.path();
+    fs::create_dir_all(root.join("sel/child/grand")).expect("grand");
+    fs::create_dir_all(root.join("keep/nested")).expect("keep");
+    fs::create_dir(root.join("sel/blank")).expect("blank");
+    fs::create_dir(root.join("empty")).expect("empty");
+    fs::write(root.join("sel/file.txt"), "f\n").expect("file");
+    fs::write(root.join("sel/child/c.txt"), "c\n").expect("child file");
+    fs::write(root.join("sel/child/grand/g.txt"), "g\n").expect("grand file");
+    fs::write(root.join("keep/a.txt"), "a\n").expect("keep file");
+    assert!(folder_has_children(root, Path::new("sel")));
+    assert!(folder_has_children(root, Path::new("src")));
+    assert!(!folder_has_children(root, Path::new("empty")));
+    assert!(!folder_has_children(root, Path::new("sel/blank")));
+    assert!(!folder_has_children(root, Path::new("README.md")));
+    assert!(!folder_has_children(root, Path::new("missing")));
+
+    let mut open = HashSet::new();
+    open.insert(PathBuf::from("keep"));
+    open.insert(PathBuf::from("keep/nested"));
+    let children = list_children(root, Path::new("sel")).expect("sel children");
+    let open = expand_folder_level(open, Path::new("sel"), &children);
+    assert!(open.contains(Path::new("sel")));
+    assert!(open.contains(Path::new("sel/child")));
+    assert!(open.contains(Path::new("sel/blank")));
+    assert!(!open.contains(Path::new("sel/child/grand")));
+    assert!(open.contains(Path::new("keep")));
+    assert!(open.contains(Path::new("keep/nested")));
+    let rows = flatten_visible(root, &open).expect("rows");
+    let expanded = |rel: &str| {
+        rows.iter()
+            .any(|row| row.node.rel == Path::new(rel) && row.expanded)
+    };
+    let listed = |rel: &str| rows.iter().any(|row| row.node.rel == Path::new(rel));
+    assert!(expanded("sel"));
+    assert!(expanded("sel/child"));
+    assert!(expanded("sel/blank"));
+    assert!(listed("sel/child/grand"));
+    assert!(!expanded("sel/child/grand"));
+    assert!(!listed("sel/child/grand/g.txt"));
+    assert!(listed("sel/child/c.txt"));
+    assert!(listed("sel/file.txt"));
+    assert!(expanded("keep"));
+    assert!(expanded("keep/nested"));
+    assert!(listed("keep/a.txt"));
+    assert!(listed("empty"));
+    assert!(!expanded("empty"));
+
+    let mut deep = open.clone();
+    deep.insert(PathBuf::from("sel/child/grand"));
+    let kept = expand_folder_level(deep, Path::new("sel"), &children);
+    assert!(
+        kept.contains(Path::new("sel/child/grand")),
+        "an already open grandchild stays open"
+    );
+    let closed = collapse_folder_tree(kept, Path::new("sel"));
+    assert!(!closed.iter().any(|path| path.starts_with("sel")));
+    assert!(closed.contains(Path::new("keep")));
+    assert!(closed.contains(Path::new("keep/nested")));
+    let rows = flatten_visible(root, &closed).expect("collapsed rows");
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel") && !row.expanded));
+    assert!(!rows
+        .iter()
+        .any(|row| row.node.rel.starts_with(Path::new("sel")) && row.node.rel != Path::new("sel")));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("keep") && row.expanded));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("keep/a.txt")));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("keep/nested") && row.expanded));
+}
+
+#[test]
 fn t9_apply_tree_rows_passes_expanded() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW.find("fn apply_tree_rows").expect("apply_tree_rows");
@@ -2231,18 +2331,35 @@ fn t10_wire_tree_context_menu_expand_collapse() {
     let rest = &WINDOW[start..];
     let end = rest.find("fn handle_tree_menu").unwrap_or(1600);
     let body = &rest[..end];
-    assert!(body.contains("expand-all"));
-    assert!(body.contains("collapse-all"));
-    let expand_at = WINDOW.find("fn tree_expand_all").expect("tree_expand_all");
+    assert!(body.contains("add(\"expand\""));
+    assert!(body.contains("add(\"collapse\""));
+    assert!(!body.contains("expand-all"));
+    assert!(!body.contains("collapse-all"));
+    let expand_at = WINDOW
+        .find("fn tree_expand_folder")
+        .expect("tree_expand_folder");
     let collapse_at = WINDOW
-        .find("fn tree_collapse_all")
-        .expect("tree_collapse_all");
+        .find("fn tree_collapse_folder")
+        .expect("tree_collapse_folder");
     let expand = &WINDOW[expand_at..collapse_at];
+    assert!(expand.contains("expand_folder_level"));
     assert!(expand.contains("apply_tree_rows"));
+    assert!(!expand.contains("list_all_dirs"));
     assert!(!expand.contains("refresh_tree"));
-    let collapse = &WINDOW[collapse_at..collapse_at + 400];
+    let collapse = &WINDOW[collapse_at..];
+    let collapse_end = collapse.find("\npub(crate) fn ").unwrap_or(800);
+    let collapse = &collapse[..collapse_end];
+    assert!(collapse.contains("collapse_folder_tree"));
     assert!(collapse.contains("apply_tree_rows"));
-    assert!(collapse.contains("expanded.borrow_mut().clear()"));
+    assert!(!collapse.contains("expanded.borrow_mut().clear()"));
+    let show = WINDOW
+        .find("fn show_tree_context")
+        .expect("show_tree_context");
+    let show_end = WINDOW[show..]
+        .find("fn current_tree_rel")
+        .expect("current_tree_rel");
+    let show_body = &WINDOW[show..show + show_end];
+    assert!(show_body.contains("folder_has_children"));
 }
 
 #[test]

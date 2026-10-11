@@ -407,8 +407,8 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     add("versions", workdir::TreeMenuItem::Versions);
     add("pin-worklist", workdir::TreeMenuItem::PinWorklist);
     add("properties", workdir::TreeMenuItem::Properties);
-    add("expand-all", workdir::TreeMenuItem::ExpandAll);
-    add("collapse-all", workdir::TreeMenuItem::CollapseAll);
+    add("expand", workdir::TreeMenuItem::Expand);
+    add("collapse", workdir::TreeMenuItem::Collapse);
     reload
         .changes
         .files_page
@@ -491,8 +491,8 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::Versions => open_tree_file_versions(reload),
         workdir::TreeMenuAction::PinWorklist => pin_tree_file_to_worklist(reload),
         workdir::TreeMenuAction::Properties => show_tree_properties(reload),
-        workdir::TreeMenuAction::ExpandAll => tree_expand_all(reload),
-        workdir::TreeMenuAction::CollapseAll => tree_collapse_all(reload),
+        workdir::TreeMenuAction::Expand => tree_expand_folder(reload),
+        workdir::TreeMenuAction::Collapse => tree_collapse_folder(reload),
     }
 }
 
@@ -708,48 +708,41 @@ fn properties_type_label(info: &workdir::PathProperties) -> String {
     }
 }
 
-pub(crate) fn tree_expand_all(reload: &HistoryReload) {
-    let query = reload.changes.tree_filter.text().to_string();
-    if workdir::tree_filter_active(&query) {
-        if reload.changes.tree_index.borrow().is_empty() {
-            let Some(repo) = reload.opened_repo.borrow().clone() else {
-                return;
-            };
-            match workdir::list_all_files(&repo) {
-                Ok(files) => {
-                    reload.changes.tree_index.replace(files);
-                }
-                Err(err) => {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
-                    return;
-                }
-            }
-        }
-        let dirs = workdir::filter_match_dirs(&reload.changes.tree_index.borrow(), &query);
-        *reload.changes.expanded.borrow_mut() = dirs;
-    } else {
-        let Some(repo) = reload.opened_repo.borrow().clone() else {
-            return;
-        };
-        match workdir::list_all_dirs(&repo) {
-            Ok(dirs) => {
-                *reload.changes.expanded.borrow_mut() = dirs;
-            }
-            Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
-                return;
-            }
-        }
+pub(crate) fn tree_expand_folder(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    if !current_tree_is_dir(reload, &rel) {
+        return;
     }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let children = match workdir::list_children(&repo, &rel) {
+        Ok(nodes) => nodes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+            return;
+        }
+    };
+    let open = reload.changes.expanded.borrow().clone();
+    let next = workdir::expand_folder_level(open, &rel, &children);
+    *reload.changes.expanded.borrow_mut() = next;
     apply_tree_rows(reload);
 }
 
-pub(crate) fn tree_collapse_all(reload: &HistoryReload) {
-    reload.changes.expanded.borrow_mut().clear();
+pub(crate) fn tree_collapse_folder(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    if !current_tree_is_dir(reload, &rel) {
+        return;
+    }
+    let open = reload.changes.expanded.borrow().clone();
+    let next = workdir::collapse_folder_tree(open, &rel);
+    *reload.changes.expanded.borrow_mut() = next;
     apply_tree_rows(reload);
 }
 
@@ -813,12 +806,13 @@ pub(crate) fn tree_menu_model(
     target: workdir::TreeMenuTarget,
     pinned: bool,
     locked_dir: bool,
+    folder_has_children: bool,
 ) -> gio::Menu {
     let menu = gio::Menu::new();
     let mut section = gio::Menu::new();
     let mut last_kind = None;
-    for item in workdir::tree_menu_items(target) {
-        if workdir::tree_menu_locked_hides(*item, locked_dir) {
+    for &item in &workdir::tree_menu_items(target, folder_has_children) {
+        if workdir::tree_menu_locked_hides(item, locked_dir) {
             continue;
         }
         let kind = match item {
@@ -827,7 +821,7 @@ pub(crate) fn tree_menu_model(
             | workdir::TreeMenuItem::Paste
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
-            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
+            workdir::TreeMenuItem::Expand | workdir::TreeMenuItem::Collapse => 3,
             workdir::TreeMenuItem::PinWorklist => 4,
             workdir::TreeMenuItem::Versions => 5,
             workdir::TreeMenuItem::Properties => 6,
@@ -847,10 +841,10 @@ pub(crate) fn tree_menu_model(
             workdir::TreeMenuItem::PinWorklist => editor::tree_pin_menu_label(pinned),
             workdir::TreeMenuItem::Versions => "Versions",
             workdir::TreeMenuItem::Properties => "Properties",
-            workdir::TreeMenuItem::ExpandAll => "Expand All",
-            workdir::TreeMenuItem::CollapseAll => "Collapse All",
+            workdir::TreeMenuItem::Expand => "Expand",
+            workdir::TreeMenuItem::Collapse => "Collapse",
         };
-        section.append(Some(label), Some(workdir::tree_menu_action_name(*item)));
+        section.append(Some(label), Some(workdir::tree_menu_action_name(item)));
     }
     menu.append_section(None, &section);
     menu
@@ -4674,5 +4668,158 @@ mod open_in_files_tests {
         expect_dim(&reload, "deep rename", "deep/a/b/x.toml", true);
         toggle_tree_dir(&reload, Path::new("deep/a/b"));
         assert!(!worktree_dir_watched(&reload, Path::new("deep/a/b")));
+    }
+
+    fn menu_labels(menu: &gio::Menu) -> Vec<String> {
+        use gtk::prelude::Cast;
+
+        let mut labels = Vec::new();
+        append_menu_labels(menu.upcast_ref::<gio::MenuModel>(), &mut labels);
+        labels
+    }
+
+    fn append_menu_labels(model: &gio::MenuModel, labels: &mut Vec<String>) {
+        use gtk::gio::prelude::MenuModelExt;
+
+        for index in 0..model.n_items() {
+            if let Some(value) = model.item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)
+            {
+                if let Some(label) = value.get::<String>() {
+                    labels.push(label);
+                }
+            }
+            if let Some(section) = model.item_link(index, gio::MENU_LINK_SECTION) {
+                append_menu_labels(&section, labels);
+            }
+        }
+    }
+
+    #[gtk::test]
+    fn expand_collapse_menu_shows_only_for_a_folder_with_children() {
+        let labels =
+            |target, children| menu_labels(&tree_menu_model(target, false, false, children));
+        let folder = labels(workdir::TreeMenuTarget::Folder, true);
+        assert!(folder.iter().any(|label| label == "Expand"));
+        assert!(folder.iter().any(|label| label == "Collapse"));
+        assert!(!folder.iter().any(|label| label.contains("All")));
+        for (target, children) in [
+            (workdir::TreeMenuTarget::Folder, false),
+            (workdir::TreeMenuTarget::File, true),
+            (workdir::TreeMenuTarget::Empty, true),
+            (workdir::TreeMenuTarget::Many, true),
+        ] {
+            let shown = labels(target, children);
+            assert!(
+                !shown.iter().any(|label| label == "Expand"),
+                "{target:?} children={children}"
+            );
+            assert!(
+                !shown.iter().any(|label| label == "Collapse"),
+                "{target:?} children={children}"
+            );
+        }
+    }
+
+    #[gtk::test]
+    fn expand_opens_one_level_and_collapse_unwatches_the_subtree() {
+        use std::path::{Path, PathBuf};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("keep").join("nested")).expect("keep");
+        std::fs::write(work.join("keep").join("a.txt"), "a\n").expect("keep file");
+        std::fs::create_dir_all(work.join("sel").join("child").join("grand")).expect("grand");
+        std::fs::create_dir(work.join("sel").join("blank")).expect("blank");
+        std::fs::write(work.join("sel").join("file.txt"), "f\n").expect("file");
+        std::fs::write(work.join("sel").join("child").join("c.txt"), "c\n").expect("child");
+        std::fs::write(
+            work.join("sel").join("child").join("grand").join("g.txt"),
+            "g\n",
+        )
+        .expect("grand file");
+        std::fs::create_dir(work.join("empty")).expect("empty");
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        start_repo_watch(&reload, &work);
+        toggle_tree_dir(&reload, Path::new("keep"));
+        toggle_tree_dir(&reload, Path::new("keep/nested"));
+        assert!(worktree_dir_watched(&reload, Path::new("")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep/nested")));
+
+        reload
+            .changes
+            .tree_current
+            .replace(Some(PathBuf::from("sel")));
+        reload
+            .changes
+            .tree_cursor
+            .replace(Some(PathBuf::from("sel")));
+        tree_expand_folder(&reload);
+
+        let rows = reload.changes.tree_rows.borrow().clone();
+        let expanded = |rel: &str| {
+            rows.iter()
+                .any(|row| row.node.rel == Path::new(rel) && row.expanded)
+        };
+        let listed = |rel: &str| rows.iter().any(|row| row.node.rel == Path::new(rel));
+        assert!(expanded("sel"));
+        assert!(expanded("sel/child"));
+        assert!(expanded("sel/blank"));
+        assert!(listed("sel/child/c.txt"));
+        assert!(listed("sel/file.txt"));
+        assert!(listed("sel/child/grand"));
+        assert!(!expanded("sel/child/grand"));
+        assert!(!listed("sel/child/grand/g.txt"));
+        assert!(expanded("keep"));
+        assert!(expanded("keep/nested"));
+        assert!(listed("keep/a.txt"));
+        assert!(listed("empty"));
+        assert!(!expanded("empty"));
+        drop(rows);
+        assert!(worktree_dir_watched(&reload, Path::new("sel")));
+        assert!(worktree_dir_watched(&reload, Path::new("sel/child")));
+        assert!(worktree_dir_watched(&reload, Path::new("sel/blank")));
+        assert!(!worktree_dir_watched(&reload, Path::new("sel/child/grand")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep/nested")));
+        assert!(worktree_dir_watched(&reload, Path::new("")));
+
+        tree_collapse_folder(&reload);
+        let rows = reload.changes.tree_rows.borrow().clone();
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("sel") && !row.expanded));
+        assert!(!rows
+            .iter()
+            .any(|row| row.node.rel.starts_with(Path::new("sel"))
+                && row.node.rel != Path::new("sel")));
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("keep/nested") && row.expanded));
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("keep/a.txt")));
+        drop(rows);
+        assert!(!worktree_dir_watched(&reload, Path::new("sel")));
+        assert!(!worktree_dir_watched(&reload, Path::new("sel/child")));
+        assert!(!worktree_dir_watched(&reload, Path::new("sel/blank")));
+        assert!(!worktree_dir_watched(&reload, Path::new("sel/child/grand")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep")));
+        assert!(worktree_dir_watched(&reload, Path::new("keep/nested")));
+        assert!(worktree_dir_watched(&reload, Path::new("")));
+        assert!(reload
+            .changes
+            .expanded
+            .borrow()
+            .iter()
+            .all(|path| !path.starts_with("sel")));
     }
 }

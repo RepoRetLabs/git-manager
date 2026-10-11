@@ -238,12 +238,11 @@ pub enum TreeMenuItem {
     Versions,
     PinWorklist,
     Properties,
-    ExpandAll,
-    CollapseAll,
+    Expand,
+    Collapse,
 }
 
-#[must_use]
-pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
+fn tree_menu_base(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
     match target {
         TreeMenuTarget::File => &[
             TreeMenuItem::NewFile,
@@ -252,8 +251,6 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
-            TreeMenuItem::ExpandAll,
-            TreeMenuItem::CollapseAll,
             TreeMenuItem::PinWorklist,
             TreeMenuItem::Versions,
             TreeMenuItem::Properties,
@@ -265,16 +262,12 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
-            TreeMenuItem::ExpandAll,
-            TreeMenuItem::CollapseAll,
             TreeMenuItem::Properties,
         ],
         TreeMenuTarget::Empty => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
             TreeMenuItem::Paste,
-            TreeMenuItem::ExpandAll,
-            TreeMenuItem::CollapseAll,
         ],
         TreeMenuTarget::Many => &[
             TreeMenuItem::Copy,
@@ -283,6 +276,21 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Properties,
         ],
     }
+}
+
+/// Expand and Collapse sit above Properties, and only on a folder that has children.
+#[must_use]
+pub fn tree_menu_items(target: TreeMenuTarget, folder_has_children: bool) -> Vec<TreeMenuItem> {
+    let mut items = tree_menu_base(target).to_vec();
+    if target == TreeMenuTarget::Folder && folder_has_children {
+        let at = items
+            .iter()
+            .position(|item| *item == TreeMenuItem::Properties)
+            .unwrap_or(items.len());
+        items.insert(at, TreeMenuItem::Collapse);
+        items.insert(at, TreeMenuItem::Expand);
+    }
+    items
 }
 
 /// Locked `.git-mgr` and `data/` folders keep Copy and Paste and hide Rename and Delete.
@@ -310,8 +318,8 @@ pub enum TreeMenuAction {
     Versions,
     PinWorklist,
     Properties,
-    ExpandAll,
-    CollapseAll,
+    Expand,
+    Collapse,
 }
 
 #[must_use]
@@ -326,8 +334,8 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::Versions => TreeMenuAction::Versions,
         TreeMenuItem::PinWorklist => TreeMenuAction::PinWorklist,
         TreeMenuItem::Properties => TreeMenuAction::Properties,
-        TreeMenuItem::ExpandAll => TreeMenuAction::ExpandAll,
-        TreeMenuItem::CollapseAll => TreeMenuAction::CollapseAll,
+        TreeMenuItem::Expand => TreeMenuAction::Expand,
+        TreeMenuItem::Collapse => TreeMenuAction::Collapse,
     }
 }
 
@@ -344,8 +352,8 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
         TreeMenuItem::Versions => "tree.versions",
         TreeMenuItem::PinWorklist => "tree.pin-worklist",
         TreeMenuItem::Properties => "tree.properties",
-        TreeMenuItem::ExpandAll => "tree.expand-all",
-        TreeMenuItem::CollapseAll => "tree.collapse-all",
+        TreeMenuItem::Expand => "tree.expand",
+        TreeMenuItem::Collapse => "tree.collapse",
     }
 }
 
@@ -1229,46 +1237,38 @@ fn collect_files(workdir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
-/// Every worktree directory under `workdir`. Skips `.git` and hidden `.git-mgr`
-/// siblings. Includes `.git-mgr` and `.git-mgr/data`.
-pub fn list_all_dirs(workdir: &Path) -> Result<HashSet<PathBuf>, WorkdirError> {
-    let mut out = HashSet::new();
-    collect_dirs(workdir, Path::new(""), &mut out)?;
-    Ok(out)
-}
-
-fn collect_dirs(
-    workdir: &Path,
-    rel: &Path,
-    out: &mut HashSet<PathBuf>,
-) -> Result<(), WorkdirError> {
-    for node in list_children(workdir, rel)? {
-        if node.is_dir {
-            out.insert(node.rel.clone());
-            collect_dirs(workdir, &node.rel, out)?;
-        }
-    }
-    Ok(())
-}
-
-/// Ancestor directories of files matching `query`. Empty query: empty set.
+/// True when the Files list would show at least one child of `rel`.
 #[must_use]
-pub fn filter_match_dirs(files: &[PathBuf], query: &str) -> HashSet<PathBuf> {
-    let mut dirs = HashSet::new();
-    if !tree_filter_active(query) {
-        return dirs;
+pub fn folder_has_children(workdir: &Path, rel: &Path) -> bool {
+    list_children(workdir, rel).is_ok_and(|nodes| !nodes.is_empty())
+}
+
+/// Open `rel` and each immediate child folder.
+///
+/// Deeper folders stay out of the set. Folders that are already open stay open.
+#[must_use]
+pub fn expand_folder_level(
+    mut open: HashSet<PathBuf>,
+    rel: &Path,
+    children: &[TreeNode],
+) -> HashSet<PathBuf> {
+    if children.is_empty() {
+        return open;
     }
-    for rel in files {
-        if !tree_path_matches(rel, query) {
-            continue;
-        }
-        let mut parent = parent_rel(rel);
-        while let Some(dir) = parent {
-            dirs.insert(dir.clone());
-            parent = parent_rel(&dir);
+    open.insert(rel.to_path_buf());
+    for child in children {
+        if child.is_dir {
+            open.insert(child.rel.clone());
         }
     }
-    dirs
+    open
+}
+
+/// Drop `rel` and every path under it. Other open folders stay.
+#[must_use]
+pub fn collapse_folder_tree(mut open: HashSet<PathBuf>, rel: &Path) -> HashSet<PathBuf> {
+    open.retain(|path| path != rel && !path.starts_with(rel));
+    open
 }
 
 /// Matching files plus ancestor directories. Empty folders are omitted.

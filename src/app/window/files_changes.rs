@@ -1045,7 +1045,14 @@ pub(crate) fn show_tree_context(
     } else {
         rel.is_some_and(crate::worktree::mgr::files_dir_locked)
     };
-    let model = tree_menu_model(target, pinned, locked_dir);
+    let folder_has_children = match (rel, is_dir) {
+        (Some(path), true) => {
+            let opened = reload.opened_repo.borrow().clone();
+            opened.is_some_and(|opened| workdir::folder_has_children(&opened, path))
+        }
+        _ => false,
+    };
+    let model = tree_menu_model(target, pinned, locked_dir, folder_has_children);
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();
     let host = tree_menu_host_widget(click);
