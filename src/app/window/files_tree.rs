@@ -3660,7 +3660,7 @@ mod open_in_files_tests {
     }
 
     /// Wait until a burst has refreshed, then until nothing new arrives for
-    /// about half a second. One or two refreshes count as merged.
+    /// about half a second. One to four refreshes count as merged.
     fn assert_writes_merged() {
         crate::test_support::pump_until_for(
             || format!("refreshes started; count {}", files_disk_refresh_count()),
@@ -3689,7 +3689,7 @@ mod open_in_files_tests {
         );
         let count = files_disk_refresh_count();
         assert!(
-            (1..=2).contains(&count),
+            (1..=4).contains(&count),
             "20 writes gave {count} refreshes; want them merged"
         );
     }

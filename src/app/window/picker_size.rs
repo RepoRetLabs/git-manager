@@ -3381,6 +3381,78 @@ fn widget_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> f32
         .y()
 }
 
+fn point_y(widget: &impl IsA<gtk::Widget>, root: &impl IsA<gtk::Widget>) -> Option<f32> {
+    widget
+        .compute_point(root, &gtk::graphene::Point::new(0.0, 0.0))
+        .map(|point| point.y())
+}
+
+fn slot_places(
+    slot: &gtk::Widget,
+    footer: &gtk::Widget,
+    about: &gtk::Widget,
+    root: &gtk::Widget,
+) -> Option<(f32, f32, f32)> {
+    Some((
+        point_y(slot, root)?,
+        point_y(footer, root)?,
+        point_y(about, root)?,
+    ))
+}
+
+/// Action slot, footer, and About y once each point is present and unchanged
+/// across two after-paint ticks.
+fn wait_until_archive_slot_ys_match(
+    slot: &impl IsA<gtk::Widget>,
+    footer: &impl IsA<gtk::Widget>,
+    about: &impl IsA<gtk::Widget>,
+    root: &impl IsA<gtk::Widget>,
+) -> (f32, f32, f32) {
+    let slot: gtk::Widget = slot.clone().upcast();
+    let footer: gtk::Widget = footer.clone().upcast();
+    let about: gtk::Widget = about.clone().upcast();
+    let root: gtk::Widget = root.clone().upcast();
+    let clock = root
+        .frame_clock()
+        .expect("presented card has no frame clock");
+    let ticks = Rc::new(Cell::new(0u8));
+    let last = Rc::new(Cell::new(slot_places(&slot, &footer, &about, &root)));
+    let ticks_tick = Rc::clone(&ticks);
+    let last_tick = Rc::clone(&last);
+    let slot_tick = slot.clone();
+    let footer_tick = footer.clone();
+    let about_tick = about.clone();
+    let root_tick = root.clone();
+    let handler = clock.connect_after_paint(move |_| {
+        let next = slot_places(&slot_tick, &footer_tick, &about_tick, &root_tick);
+        if next.is_some() && next == last_tick.get() {
+            ticks_tick.set(ticks_tick.get().saturating_add(1));
+        } else {
+            last_tick.set(next);
+            ticks_tick.set(0);
+        }
+    });
+    let slot_wait = slot.clone();
+    let footer_wait = footer.clone();
+    let about_wait = about.clone();
+    let root_wait = root.clone();
+    crate::test_support::pump_until_for(
+        move || {
+            format!(
+                "archive-first slot y values stay the same across two ticks ({:?})",
+                slot_places(&slot_wait, &footer_wait, &about_wait, &root_wait)
+            )
+        },
+        10_000,
+        || {
+            clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
+            ticks.get() >= 2
+        },
+    );
+    clock.disconnect(handler);
+    last.get().expect("stable archive-first slot y")
+}
+
 /// Open and ▾ keep their width, and the main button still fits at the narrowest card.
 #[gtk::test]
 fn split_primary_fits_and_keeps_open_width() {
@@ -3654,9 +3726,20 @@ fn assert_repo_card_slots_keep_their_place() {
             "{kind} action slot"
         );
         assert!(slot_height <= super::repo_card::REPO_CARD_HEIGHT_PX);
-        let slot_y = widget_y(&panel.slot, &card.root);
-        let footer_y = widget_y(&panel.footer_slot, &card.root);
-        let about_y = widget_y(&about.frame, &card.root);
+        let (slot_y, footer_y, about_y) = if kind == "archive-first" {
+            wait_until_archive_slot_ys_match(
+                &panel.slot,
+                &panel.footer_slot,
+                &about.frame,
+                &card.root,
+            )
+        } else {
+            (
+                widget_y(&panel.slot, &card.root),
+                widget_y(&panel.footer_slot, &card.root),
+                widget_y(&about.frame, &card.root),
+            )
+        };
         match places {
             None => places = Some((slot_y, footer_y, about_y)),
             Some((slot_0, footer_0, about_0)) => {
@@ -3673,11 +3756,15 @@ fn assert_repo_card_slots_keep_their_place() {
             // padding makes that 219 while the border box is the 275px slot.
             // `should_layout` stays true for a visible child, so it cannot
             // be the signal that layout finished.
-            pump_until("Archive locally has its width", move || {
-                primary
-                    .compute_bounds(&primary)
-                    .is_some_and(|rect| rect.width() >= REPO_CARD_CONTENT_WIDTH as f32)
-            });
+            crate::test_support::pump_until_for(
+                || "Archive locally has its width".to_string(),
+                10_000,
+                move || {
+                    primary
+                        .compute_bounds(&primary)
+                        .is_some_and(|rect| rect.width() >= REPO_CARD_CONTENT_WIDTH as f32)
+                },
+            );
             let label = panel
                 .primary
                 .child()

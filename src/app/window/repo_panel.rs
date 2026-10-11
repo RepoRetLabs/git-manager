@@ -1690,13 +1690,18 @@ mod tests {
         let _window = crate::test_support::TestWindow::adopt(window);
         panel.card_more.grab_focus();
         panel.card_more.popup();
-        crate::test_support::pump_until("disabled menu items show their tooltips", || {
-            let tips = model_button_tips(&panel.card_more);
-            tips.len() >= 2
-                && tips
-                    .iter()
-                    .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty()))
-        });
+        // Tips are applied from a one-shot idle after the popover shows.
+        crate::test_support::pump_until_for(
+            || "disabled menu items show their tooltips".to_string(),
+            10_000,
+            || {
+                let tips = model_button_tips(&panel.card_more);
+                tips.len() >= 2
+                    && tips
+                        .iter()
+                        .all(|tip| tip.as_ref().is_some_and(|text| !text.is_empty()))
+            },
+        );
         panel.card_more.popdown();
         let menu = panel.card_more.upcast_ref::<gtk::Widget>();
         crate::test_support::pump_until("focus returns to the card menu", || {
