@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.436.0"
+version: "1.437.0"
 status: current
 audience:
   - ai-agents
@@ -135,9 +135,11 @@ None.
 | P40-fix4 | Visible PDF address scrollbar and a longer zoom-ladder wait | `done` | `283df9f` | A long address keeps its scrollbar visible. The zoom ladder test waits on the real condition |
 | P40-fix5 | PDF links with text before @ stay copy-only | `done` | `f8f3c92` | Any userinfo stays copy-only, including a name that looks like a host. The warning still names the real host |
 | P37b2g | Zoom label waits in the automatic size test | `done` | `95813ce` | The open portrait waits for 125%. Half size waits for 50%. Actual size and Ctrl+0 each wait for 100% |
+| P37b2h | Uncloned row waits for the Open button | `done` | `fa7c7b3` | The Open button has a width and keeps its x with the slot across two ticks. Open is as wide as Clone |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2h.** The uncloned row waits until Open has a width and the Open x and slot x stay the same across two ticks. Open is as wide as Clone. Status `done`. Commit `fa7c7b3`.
 - 2026-10-10 **P37b2g.** The automatic size test waits until the zoom label shows 125%, 50%, or 100%. Status `done`. Commit `95813ce`.
 - 2026-10-10 **P40-fix5.** Any userinfo stays copy-only, including https://user:secret@example.com/a and https://good.com@evil.com. The warning still names the real host. Status `done`. Commit `f8f3c92`.
 - 2026-10-10 **P40-fix4.** A long address keeps its scrollbar visible. The zoom ladder test waits on the image, the SVG, each PDF layout, and the sharp step. Status `done`. Commit `283df9f`.
@@ -152,7 +154,6 @@ None.
 - 2026-10-10 **P37b2c.** A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker. Status `done`. Commit `ffb3798`.
 - 2026-10-10 **P35c-fix.** Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory. Status `done`. Commit `d653c01`.
 - 2026-10-10 **P35d.** When git is on PATH, a two second config read adds a different excludes file. Failure is ignored. Tests run with and without git. Status `done`. Commit `87b5b4d`.
-- 2026-10-10 **P35b-fix.** The unused ignore prefix check is gone. The git-less check sets PATH to an empty temp directory on the Command. There is no set_var. Status `done`. Commit `0368525`.
 
 ## Decisions 2026-10-10
 
