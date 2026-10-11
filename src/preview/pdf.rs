@@ -10,6 +10,47 @@ use hayro::{render, render_region, RenderCache, RenderSettings};
 
 use super::media::{self, PDF_PREVIEW_PAGES};
 
+/// Page count and every page size from one parse.
+///
+/// A page whose size is not usable is `None` in `sizes` and does not drop the rest.
+#[derive(Clone, Debug)]
+pub struct OpenMeasure {
+    pub pages: u32,
+    pub sizes: Vec<Option<(f64, f64)>>,
+}
+
+/// One parse of `bytes`: the page count, every page size, and page 1's pixels.
+///
+/// The pixel buffer is optional. A render miss still returns the sizes.
+#[must_use]
+pub fn measure_pages(bytes: &[u8]) -> Option<(OpenMeasure, Option<PageRaster>)> {
+    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if byte_len > media::PDF_BYTES_MAX {
+        return None;
+    }
+    let pdf = Pdf::new(bytes.to_vec()).ok()?;
+    let pages = pdf.pages();
+    let count = u32::try_from(pages.len()).ok().filter(|n| *n > 0)?;
+    let mut sizes = Vec::with_capacity(pages.len());
+    for page in pages.iter() {
+        sizes.push(finite_page_points(page.render_dimensions()));
+    }
+    let first = if PDF_PREVIEW_PAGES < 1 {
+        None
+    } else {
+        pages
+            .first()
+            .and_then(|page| raster_parsed_page(page, 96.0 / 72.0))
+    };
+    Some((
+        OpenMeasure {
+            pages: count,
+            sizes,
+        },
+        first,
+    ))
+}
+
 /// Page size in PDF points (1/72 inch). `None` on oversize, invalid, or a bad index.
 #[must_use]
 pub fn page_point_size(bytes: &[u8], index: u32) -> Option<(f64, f64)> {
@@ -19,9 +60,12 @@ pub fn page_point_size(bytes: &[u8], index: u32) -> Option<(f64, f64)> {
     }
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
     let page = pdf.pages().get(index as usize)?;
-    let (width_pt, height_pt) = page.render_dimensions();
-    let width_pt = f64::from(width_pt);
-    let height_pt = f64::from(height_pt);
+    finite_page_points(page.render_dimensions())
+}
+
+fn finite_page_points(dim: (f32, f32)) -> Option<(f64, f64)> {
+    let width_pt = f64::from(dim.0);
+    let height_pt = f64::from(dim.1);
     if width_pt > 0.0 && height_pt > 0.0 && width_pt.is_finite() && height_pt.is_finite() {
         Some((width_pt, height_pt))
     } else {
@@ -130,9 +174,14 @@ pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageR
     }
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
     let page = pdf.pages().get(index as usize)?;
-    let (width_pt, height_pt) = page.render_dimensions();
-    let width_pt = f64::from(width_pt);
-    let height_pt = f64::from(height_pt);
+    raster_parsed_page(page, px_per_pt)
+}
+
+fn raster_parsed_page(
+    page: &hayro::hayro_syntax::page::Page<'_>,
+    px_per_pt: f64,
+) -> Option<PageRaster> {
+    let (width_pt, height_pt) = finite_page_points(page.render_dimensions())?;
     let (width, height) = pdf_raster_pixels(width_pt, height_pt, px_per_pt)?;
     let pix_w = u16::try_from(width).ok()?;
     let pix_h = u16::try_from(height).ok()?;
@@ -283,6 +332,29 @@ mod tests {
         assert!(raster.width > 0 && raster.height > 0);
         let (expect_w, expect_h) = pdf_raster_pixels(72.0, 72.0, px).expect("pixels");
         assert_eq!((raster.width, raster.height), (expect_w, expect_h));
+    }
+
+    #[test]
+    fn measure_pages_matches_page_count_and_rejects_bad_files() {
+        let pdf = crate::preview::paint::tiny_red_pdf();
+        let (measured, first) = measure_pages(&pdf).expect("one page");
+        assert_eq!(measured.pages, page_count(&pdf).expect("count"));
+        assert_eq!(measured.sizes.len(), measured.pages as usize);
+        assert_eq!(
+            measured.sizes.first().copied().flatten(),
+            Some((72.0, 72.0))
+        );
+        assert!(first.is_some());
+        assert!(measure_pages(b"not a pdf").is_none());
+        assert!(page_count(b"not a pdf").is_none());
+        assert!(measure_pages(b"%PDF-1.4\ngarbage").is_none());
+        assert!(page_count(b"%PDF-1.4\ngarbage").is_none());
+        let mut truncated = pdf.clone();
+        truncated.truncate(truncated.len() / 2);
+        assert_eq!(
+            measure_pages(&truncated).is_none(),
+            page_count(&truncated).is_none()
+        );
     }
 
     #[test]

@@ -2,6 +2,13 @@ use super::*;
 use crate::preview::media::PreviewKind;
 
 #[test]
+fn layout_dust_does_not_ceil_past_the_view() {
+    assert_eq!(snap_layout_px(480.000_000_000_000_06), 480.0);
+    assert!((snap_layout_px(480.2) - 480.2).abs() < 1e-9);
+    assert_eq!(snap_layout_px(0.0), 1.0);
+}
+
+#[test]
 fn t1_zoom_clamps_and_steps() {
     assert_eq!(clamp_zoom(1.0), 1.0);
     assert_eq!(clamp_zoom(0.0), ZOOM_MIN);

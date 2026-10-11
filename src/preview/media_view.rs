@@ -6,7 +6,9 @@
 //! A sharp texture keeps the fitted page size. Automatic waits for a real view
 //! width and uses the widest page, so a landscape page stays centered.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
-//! Opening a PDF asks that worker for each page size. Page sizes for a tile
+//! Opening a PDF asks that worker once for the page count and every page
+//! size. The file is not parsed on the window. The open starts as a
+//! placeholder until that job answers. Page sizes for a tile
 //! come from that worker, or from sizes it already stored. A tile keeps the
 //! scroll position and a page size that is already known. A size read that returns
 //! nothing can be tried a few more times, then it is left alone. Scrolling
@@ -42,9 +44,10 @@ use super::view::{
     image_zoom_pan, kinetic_clamp_vel, kinetic_step, ladder_step, lazy_range, next_page,
     offset_for_page, page_at_center, page_can_next, page_can_prev, page_label, pdf_automatic_zoom,
     pdf_chrome_visible, pdf_px_per_pt, pdf_render_step, pdf_sharp_pages, pdf_zoom_for_percent,
-    pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale, tile_covers_view, tile_rect,
-    wheel_zoom_multiplier, zoom_about, zoom_percent, zoom_request, MediaLayout, LAZY_PAGE_RADIUS,
-    PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN, ZOOM_MENU_PRESETS, ZOOM_MIN,
+    pinch_apply_clamped, prev_page, snap_layout_px, stack_fill_scale, stack_fit_scale,
+    tile_covers_view, tile_rect, wheel_zoom_multiplier, zoom_about, zoom_percent, zoom_request,
+    MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN, ZOOM_MENU_PRESETS,
+    ZOOM_MIN,
 };
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
@@ -78,7 +81,9 @@ struct PdfJob {
     px_per_pt: f64,
     tile: Option<PdfTile>,
     bytes: Arc<[u8]>,
-    /// Read the page size only. No pixels.
+    /// Read the page count and every page size. No second parse.
+    measure_all: bool,
+    /// Read one page size only. No pixels.
     measure: bool,
     /// Parse link rectangles only. No pixels.
     links: bool,
@@ -91,6 +96,9 @@ struct PdfDone {
     step: i32,
     tile: Option<PdfTile>,
     raster: Option<pdf::PageRaster>,
+    /// The open job's page count and sizes. Empty for every other job.
+    measure_all: bool,
+    measured: Option<pdf::OpenMeasure>,
     measure: bool,
     links: bool,
     points: Option<(f64, f64)>,
@@ -189,6 +197,13 @@ pub struct MediaView {
     #[cfg(test)]
     pdf_jobs_sent: Rc<Cell<u64>>,
     pdf_polling: Rc<Cell<bool>>,
+    /// The open-file measure is already in flight.
+    pdf_open_measure: Rc<Cell<bool>>,
+    /// Failed open measures for this file. Cleared when the file changes.
+    pdf_open_fails: Rc<Cell<u8>>,
+    /// Open measures handed to the worker. One per open, not per page.
+    #[cfg(test)]
+    pdf_measure_sent: Rc<Cell<u64>>,
     /// Pages that already have a size read in flight.
     pdf_measure: Rc<RefCell<Vec<u32>>>,
     /// Failed size reads for one page of this file. The key is page and generation.
@@ -355,6 +370,10 @@ impl MediaView {
             #[cfg(test)]
             pdf_jobs_sent: Rc::new(Cell::new(0)),
             pdf_polling: Rc::new(Cell::new(false)),
+            pdf_open_measure: Rc::new(Cell::new(false)),
+            pdf_open_fails: Rc::new(Cell::new(0)),
+            #[cfg(test)]
+            pdf_measure_sent: Rc::new(Cell::new(0)),
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
             pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
             pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
@@ -827,29 +846,52 @@ impl MediaView {
 
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         self.dismiss_links();
-        let pages = if kind == PreviewKind::Pdf {
-            pdf::page_count(bytes).unwrap_or(1)
-        } else {
-            1
-        };
+        if kind == PreviewKind::Pdf {
+            return self.show_pdf(bytes);
+        }
+        self.show_image(kind, bytes)
+    }
+
+    /// One page, no pixels, until the open measure answers.
+    fn show_pdf(&self, bytes: &[u8]) -> bool {
+        let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if byte_len > media::PDF_BYTES_MAX {
+            self.clear();
+            return false;
+        }
+        self.gen.set(self.gen.get().wrapping_add(1));
+        self.reset_pdf_sharp();
+        self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
+        self.kind.set(Some(PreviewKind::Pdf));
+        self.page.set(0);
+        self.pages.set(1);
+        self.layout.set(MediaLayout::Zoom);
+        self.zoom.set(1.0);
+        self.zoom_mode.set(ZoomMode::Automatic);
+        self.page_pt.set((0.0, 0.0));
+        self.raster_factor.set(1.0);
+        self.stop_kinetic();
+        self.dragging.set(false);
+        self.stack.set_visible_child_name("image");
+        self.canvas.set_texture(None);
+        self.clear_pages();
+        self.sync_pdf_canvas_content();
+        self.queue_measure_all();
+        self.install_zoom_menu();
+        self.sync_chrome();
+        true
+    }
+
+    fn show_image(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
         self.kind.set(Some(kind));
         self.page.set(0);
-        self.pages.set(pages);
-        let pdf = kind == PreviewKind::Pdf;
-        self.layout.set(if pdf {
-            MediaLayout::Zoom
-        } else {
-            MediaLayout::Fit
-        });
+        self.pages.set(1);
+        self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
-        self.zoom_mode.set(if pdf {
-            ZoomMode::Automatic
-        } else {
-            ZoomMode::FitPage
-        });
+        self.zoom_mode.set(ZoomMode::FitPage);
         self.page_pt.set((0.0, 0.0));
         self.raster_factor.set(if kind == PreviewKind::Svg {
             paint::svg_raster_factor_bytes(bytes)
@@ -858,53 +900,18 @@ impl MediaView {
         });
         self.stop_kinetic();
         self.dragging.set(false);
-        if pages > 1 {
-            self.stack.set_visible_child_name("pdf");
-            self.canvas.set_texture(None);
-            self.build_pages(pages);
-            if !self.raster_page(0) {
-                self.clear();
-                return false;
-            }
-            self.apply_open_pdf();
-            self.queue_neighbors();
-        } else {
-            self.stack.set_visible_child_name("image");
-            self.clear_pages();
-            let texture = if kind == PreviewKind::Pdf {
-                let Some(raster) = pdf::page_texture_at(bytes, 0, 96.0 / 72.0) else {
-                    self.clear();
-                    return false;
-                };
-                self.note_page_layout(0, raster.width_pt, raster.height_pt);
-                self.set_shown_step(0, Some(0));
-                let Some(texture) = pdf::texture_from_raster(&raster) else {
-                    self.clear();
-                    return false;
-                };
-                texture
-            } else {
-                let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
-                    self.clear();
-                    return false;
-                };
-                texture
-            };
-            self.sync_pdf_canvas_content();
-            self.textures.replace(vec![Some(texture.clone())]);
-            self.canvas.set_texture(Some(texture));
-            if pdf {
-                self.apply_open_pdf();
-                self.ensure_link_page(0);
-            } else {
-                self.canvas.set_view(MediaLayout::Fit, 1.0, 0.0, 0.0);
-                self.set_canvas_cursor(false);
-                self.sync_chrome();
-            }
-        }
-        if pdf {
-            self.queue_open_measures();
-        }
+        self.stack.set_visible_child_name("image");
+        self.clear_pages();
+        let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
+            self.clear();
+            return false;
+        };
+        self.sync_pdf_canvas_content();
+        self.textures.replace(vec![Some(texture.clone())]);
+        self.canvas.set_texture(Some(texture));
+        self.canvas.set_view(MediaLayout::Fit, 1.0, 0.0, 0.0);
+        self.set_canvas_cursor(false);
+        self.sync_chrome();
         self.install_zoom_menu();
         true
     }
@@ -1683,6 +1690,8 @@ impl MediaView {
         self.pages_box.set_halign(gtk::Align::Center);
         self.apply_page_sizes();
         let (cw, ch) = self.content_size(z);
+        let cw = snap_layout_px(cw);
+        let ch = snap_layout_px(ch);
         let upper_x = cw.max(vw);
         let upper_y = ch.max(vh);
         if reset_scroll {
@@ -1801,6 +1810,8 @@ impl MediaView {
             picture.set_size_request(w, h);
         }
         let (cw, ch) = self.content_size(z);
+        let cw = snap_layout_px(cw);
+        let ch = snap_layout_px(ch);
         self.pages_box
             .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
     }
@@ -1845,7 +1856,10 @@ impl MediaView {
         self.page_label.set_label(&page_label(index, pages));
         self.page_prev.set_sensitive(page_can_prev(index));
         self.page_next.set_sensitive(page_can_next(index, pages));
-        let has = self.textures.borrow().iter().any(Option::is_some);
+        let has_texture = self.textures.borrow().iter().any(Option::is_some);
+        let has_pdf_size =
+            self.kind.get() == Some(PreviewKind::Pdf) && self.first_tex_size().is_some();
+        let has = has_texture || has_pdf_size;
         self.fit.set_sensitive(has);
         self.fill.set_sensitive(has);
         let shown = self.shown_zoom_percent();
@@ -2312,15 +2326,94 @@ impl MediaView {
         }
     }
 
-    /// Ask the sharp worker for each page size this open does not have yet.
-    fn queue_open_measures(&self) {
-        let pages = self.pages.get();
-        for page in 0..pages {
-            if self.stored_points(page as usize).is_some() {
-                continue;
-            }
-            self.request_page_points(page);
+    /// One worker job reads the page count and every page size.
+    fn queue_measure_all(&self) {
+        if self.pdf_open_measure.get() || self.pdf_open_fails.get() >= PDF_READ_FAIL_CAP {
+            return;
         }
+        let owned = {
+            let borrowed = self.bytes.borrow();
+            let Some(bytes) = borrowed.as_ref() else {
+                return;
+            };
+            Arc::clone(bytes)
+        };
+        self.ensure_pdf_bridge();
+        let tx = {
+            let bridge = self.pdf_bridge.borrow();
+            let Some(bridge) = bridge.as_ref() else {
+                return;
+            };
+            bridge.tx.clone()
+        };
+        let job = PdfJob {
+            gen: self.gen.get(),
+            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
+            page: 0,
+            step: 0,
+            px_per_pt: 0.0,
+            tile: None,
+            bytes: owned,
+            measure_all: true,
+            measure: false,
+            links: false,
+        };
+        if tx.send(job).is_ok() {
+            self.pdf_open_measure.set(true);
+            self.pdf_inflight
+                .set(self.pdf_inflight.get().saturating_add(1));
+            #[cfg(test)]
+            self.pdf_measure_sent
+                .set(self.pdf_measure_sent.get().saturating_add(1));
+            self.ensure_pdf_poll();
+        }
+    }
+
+    fn apply_open_measure(&self, measured: pdf::OpenMeasure, raster: Option<pdf::PageRaster>) {
+        let count = measured.pages.max(1);
+        self.pages.set(count);
+        if count > 1 {
+            self.stack.set_visible_child_name("pdf");
+            self.canvas.set_texture(None);
+            self.build_pages(count);
+        } else {
+            self.stack.set_visible_child_name("image");
+            self.clear_pages();
+        }
+        for (index, size) in measured.sizes.iter().enumerate() {
+            if let Some((width_pt, height_pt)) = *size {
+                self.note_page_layout(index as u32, width_pt, height_pt);
+            }
+        }
+        if let Some(texture) = raster.and_then(|raster| pdf::texture_from_raster(&raster)) {
+            self.store_base_texture(0, texture);
+        }
+        for (index, size) in measured.sizes.iter().enumerate() {
+            if size.is_none() {
+                self.request_page_points(index as u32);
+            }
+        }
+        self.sync_pdf_canvas_content();
+        self.apply_open_pdf();
+        self.ensure_link_page(0);
+    }
+
+    fn store_base_texture(&self, index: u32, texture: gdk::Texture) {
+        let i = index as usize;
+        if self.is_pdf_stack() {
+            if let Some(picture) = self.pictures.borrow().get(i) {
+                paint::set_media_texture(picture, &texture);
+            }
+        } else if index == 0 {
+            self.canvas.set_texture(Some(texture.clone()));
+        }
+        let mut textures = self.textures.borrow_mut();
+        if textures.len() <= i {
+            textures.resize(i + 1, None);
+        }
+        textures[i] = Some(texture);
+        drop(textures);
+        self.set_shown_step(index, Some(0));
     }
 
     fn note_page_layout(&self, index: u32, width_pt: f64, height_pt: f64) {
@@ -2416,6 +2509,7 @@ impl MediaView {
             px_per_pt: 0.0,
             tile: None,
             bytes: owned,
+            measure_all: false,
             measure: true,
             links: false,
         };
@@ -2467,6 +2561,8 @@ impl MediaView {
         self.page_pts.borrow_mut().clear();
         self.pdf_measure.borrow_mut().clear();
         self.pdf_measure_failed.borrow_mut().clear();
+        self.pdf_open_measure.set(false);
+        self.pdf_open_fails.set(0);
         self.pdf_link_jobs.borrow_mut().clear();
         self.pdf_link_failed.borrow_mut().clear();
         self.canvas.set_content_px(0.0, 0.0);
@@ -2561,6 +2657,7 @@ impl MediaView {
                 px_per_pt: px,
                 tile,
                 bytes: Arc::clone(&owned),
+                measure_all: false,
                 measure: false,
                 links: false,
             };
@@ -2895,6 +2992,22 @@ impl MediaView {
         if done.gen != self.gen.get() {
             return;
         }
+        if done.measure_all {
+            self.pdf_open_measure.set(false);
+            if let Some(measured) = done.measured {
+                self.pdf_open_fails.set(0);
+                self.apply_open_measure(measured, done.raster);
+            } else {
+                let fails = self.pdf_open_fails.get().saturating_add(1);
+                self.pdf_open_fails.set(fails);
+                if fails >= PDF_READ_FAIL_CAP {
+                    self.clear();
+                } else {
+                    self.queue_measure_all();
+                }
+            }
+            return;
+        }
         if done.measure {
             let page = done.page;
             self.pdf_measure
@@ -3120,6 +3233,7 @@ impl MediaView {
             px_per_pt: 0.0,
             tile: None,
             bytes: owned,
+            measure_all: false,
             measure: false,
             links: true,
         };
@@ -3808,6 +3922,27 @@ fn pdf_sharp_worker(
     zoom_gen: Arc<AtomicU64>,
 ) {
     while let Ok(job) = rx.recv() {
+        if job.measure_all {
+            let (measured, raster) = match pdf::measure_pages(&job.bytes) {
+                Some((measured, raster)) => (Some(measured), raster),
+                None => (None, None),
+            };
+            let _ = tx.send(PdfDone {
+                gen: job.gen,
+                zoom_gen: job.zoom_gen,
+                page: 0,
+                step: 0,
+                tile: None,
+                raster,
+                measure_all: true,
+                measured,
+                measure: false,
+                links: false,
+                points: None,
+                link_page: None,
+            });
+            continue;
+        }
         if job.measure {
             let points = pdf::page_point_size(&job.bytes, job.page);
             let _ = tx.send(PdfDone {
@@ -3817,6 +3952,8 @@ fn pdf_sharp_worker(
                 step: job.step,
                 tile: None,
                 raster: None,
+                measure_all: false,
+                measured: None,
                 measure: true,
                 links: false,
                 points,
@@ -3833,6 +3970,8 @@ fn pdf_sharp_worker(
                 step: job.step,
                 tile: None,
                 raster: None,
+                measure_all: false,
+                measured: None,
                 measure: false,
                 links: true,
                 points: None,
@@ -3849,6 +3988,8 @@ fn pdf_sharp_worker(
                 step: job.step,
                 tile: job.tile,
                 raster: None,
+                measure_all: false,
+                measured: None,
                 measure: false,
                 links: false,
                 points: None,
@@ -3879,6 +4020,8 @@ fn pdf_sharp_worker(
             step: job.step,
             tile: job.tile,
             raster,
+            measure_all: false,
+            measured: None,
             measure: false,
             links: false,
             points: None,
@@ -4172,17 +4315,18 @@ mod tests {
     }
 
     /// Wait until a shown PDF has a real allocation and a known page size.
-    /// A stack uses the scroll port. One page uses the canvas.
+    /// The open measure can still be in flight, so the page count is read
+    /// on each pump. A stack uses the scroll port. One page uses the canvas.
     fn wait_pdf_laid_out(view: &MediaView) {
-        if view.pages.get() > 1 {
-            crate::test_support::pump_until("the stack is laid out", || {
+        crate::test_support::pump_until("the page is laid out", || {
+            if view.pages.get() > 1 {
                 view.is_pdf_stack() && view.scroll.width() > 200 && view.first_tex_size().is_some()
-            });
-        } else {
-            crate::test_support::pump_until("the page is laid out", || {
-                !view.is_pdf_stack() && view.canvas.width() > 200 && view.first_tex_size().is_some()
-            });
-        }
+            } else {
+                view.kind.get() == Some(PreviewKind::Pdf)
+                    && view.canvas.width() > 200
+                    && view.first_tex_size().is_some()
+            }
+        });
     }
 
     fn wait_image_laid_out(view: &MediaView) {
@@ -4383,17 +4527,107 @@ mod tests {
         let show_at = SRC.find("pub fn show(").expect("show");
         let show_end = SRC[show_at..].find("\n    fn ").expect("show end");
         let show_body = &SRC[show_at..show_at + show_end];
+        assert!(!show_body.contains("pdf::"), "show() makes no pdf call");
         let mut parse = String::from("page_point_");
         parse.push_str("size");
-        assert!(
-            !show_body.contains(&parse),
-            "show() makes no pdf parse call"
-        );
         assert_eq!(
             SRC[..worker].matches(&parse).count(),
             0,
             "page size parsing stays on the sharp worker"
         );
+        let mut open_measure = String::from("measure_");
+        open_measure.push_str("pages");
+        assert_eq!(
+            SRC[..worker].matches(&open_measure).count(),
+            0,
+            "the open measure stays on the sharp worker"
+        );
+    }
+
+    #[gtk::test]
+    fn opening_a_pdf_queues_one_measure() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        let before = view.pdf_measure_sent.get();
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        wait_pdf_laid_out(&view);
+        assert_eq!(view.pages.get(), 1);
+        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+
+        let before = view.pdf_measure_sent.get();
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        wait_pdf_laid_out(&view);
+        assert_eq!(view.pages.get(), 4);
+        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+    }
+
+    #[gtk::test]
+    fn corrupt_and_truncated_pdfs_still_fail_closed() {
+        let _windows = crate::test_support::window_permit();
+        let mut truncated = one_page_pdf(72, 72);
+        truncated.truncate(truncated.len() / 2);
+        let samples = [
+            b"not a pdf".to_vec(),
+            b"%PDF-1.4\ngarbage".to_vec(),
+            truncated,
+        ];
+        for bytes in samples {
+            let failed = pdf::measure_pages(&bytes).is_none();
+            assert_eq!(failed, pdf::page_count(&bytes).is_none());
+            let view = MediaView::new();
+            let _win = present(&view, 320, 200);
+            assert!(view.show(PreviewKind::Pdf, &bytes));
+            if failed {
+                crate::test_support::pump_until("a bad pdf is cleared", || {
+                    view.kind.get().is_none()
+                });
+                assert!(view.kind.get().is_none());
+                assert_eq!(view.pages.get(), 0);
+                assert!(view.bytes.borrow().is_none());
+            } else {
+                wait_pdf_laid_out(&view);
+                let pages = pdf::page_count(&bytes).expect("count");
+                assert_eq!(view.pages.get(), pages);
+            }
+        }
+    }
+
+    fn two_page_pdf_without_media_box() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(
+            &mut body,
+            2,
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        );
+        let page = b"<< /Type /Page /Parent 2 0 R /Resources << >> >>";
+        let o3 = push_pdf_obj(&mut body, 3, page);
+        let o4 = push_pdf_obj(&mut body, 4, page);
+        finish_pdf_objects(&mut body, &[o1, o2, o3, o4]);
+        body
+    }
+
+    #[gtk::test]
+    fn pdf_without_a_media_box_stays_inside_the_view() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 400);
+        assert!(view.show(PreviewKind::Pdf, &two_page_pdf_without_media_box()));
+        let wait = view.clone();
+        crate::test_support::pump_until("the pages box is inside the view", || {
+            let view_w = wait.scroll.width();
+            let box_w = wait.pages_box.width();
+            wait.is_pdf_stack() && view_w > 200 && box_w > 0 && box_w <= view_w
+        });
+        let view_w = view.scroll.width();
+        let box_w = view.pages_box.width();
+        assert!(box_w <= view_w, "pages box {box_w} view {view_w}");
+        let (ask, _) = view.pages_box.size_request();
+        assert!(ask > 0 && ask <= view_w, "request {ask} view {view_w}");
     }
 
     fn one_link_pdf() -> Vec<u8> {
@@ -5247,7 +5481,10 @@ mod tests {
         let _win = present(&view, 520, 280);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
         crate::test_support::pump_until("the pdf stack is allocated", || {
-            view.scroll.width() > 200 && view.scroll.height() > 100
+            view.is_pdf_stack()
+                && view.scroll.width() > 200
+                && view.scroll.height() > 100
+                && view.first_tex_size().is_some()
         });
         let pdf_rows = menu_entries(&view.zoom_menu.menu_model().expect("pdf zoom menu"));
         assert_eq!(
@@ -6478,6 +6715,8 @@ mod tests {
             step: stale_step,
             tile: Some((0, 0, 32, 32)),
             raster: Some(solid_raster(32, 32)),
+            measure_all: false,
+            measured: None,
             measure: false,
             links: false,
             points: None,

@@ -207,6 +207,23 @@ pub fn zoom_percent(displayed: f64, raster_factor: f64) -> u32 {
     }
 }
 
+/// Drop float dust that would otherwise ceil a fitted edge one pixel past the view.
+///
+/// `width * (view / width)` can sit a hair above `view`. Values that are not
+/// that close to an integer stay put so a real fraction still ceils.
+#[must_use]
+pub fn snap_layout_px(value: f64) -> f64 {
+    if !value.is_finite() || value <= 0.0 {
+        return 1.0;
+    }
+    let nearest = value.round();
+    if (value - nearest).abs() < 1.0e-4 {
+        nearest.max(1.0)
+    } else {
+        value
+    }
+}
+
 #[must_use]
 pub fn zoom_request(tex_w: f64, tex_h: f64, zoom: f64) -> (i32, i32) {
     let z = clamp_zoom(zoom);
