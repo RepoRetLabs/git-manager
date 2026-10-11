@@ -21,7 +21,6 @@ const WARN_LOOKALIKE: &str = "This address uses look-alike characters.";
 const WARN_USERINFO: &str = "The text before @ is not the site.";
 const WARN_HTTP: &str = "Not secure (http)";
 const WARN_SCHEME: &str = "This link type can't be opened from a PDF";
-const WARN_UNSUPPORTED: &str = "Unsupported link type";
 const WARN_RELATIVE: &str = "This link is not a full address.";
 const WARN_MAIL_FIELDS: &str = "This mail link has extra fields and can only be copied.";
 const WARN_HIDDEN: &str = "This link contains hidden characters.";
@@ -192,16 +191,14 @@ fn needs_escape(ch: char) -> bool {
     )
 }
 
-/// Characters that keep Open from running. The check uses the original string.
+/// Characters that keep Open from running.
+///
+/// The check uses the address that would be launched, after a relative link
+/// is joined to the PDF base. Controls include C0, DEL, and C1
+/// (U+0080 through U+009F). Bidi marks U+200E and U+200F are included with
+/// the other invisible marks.
 fn open_forbidden_char(ch: char) -> bool {
-    let c = u32::from(ch);
-    if c < 0x21 || c == 0x7f || c == 0x061c {
-        return true;
-    }
-    matches!(
-        c,
-        0x200b..=0x200d | 0x202a..=0x202e | 0x2060 | 0x2066..=0x2069 | 0xfeff
-    )
+    ch.is_control() || ch.is_whitespace() || needs_escape(ch)
 }
 
 /// Map one user-space point into CSS pixels.
@@ -385,7 +382,7 @@ fn point_on_segment(x: f64, y: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> bool 
 pub fn link_outcome(action: &PdfAction, contents: Option<&str>, base: Option<&str>) -> LinkOutcome {
     match action {
         PdfAction::GoTo { page: Some(page) } => LinkOutcome::Jump(*page),
-        PdfAction::GoTo { page: None } => LinkOutcome::Review(blocked_review("", WARN_UNSUPPORTED)),
+        PdfAction::GoTo { page: None } => LinkOutcome::Review(blocked_review("", WARN_SCHEME)),
         PdfAction::Blocked { detail, .. } => {
             LinkOutcome::Review(blocked_review(detail, WARN_SCHEME))
         }
@@ -496,8 +493,8 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
         }
         open = None;
     }
-    if open.is_some() && uri.chars().any(open_forbidden_char) {
-        warnings.push(WARN_HIDDEN.to_string());
+    // `https://@evil` has an empty userinfo. The warning still names the @.
+    if open.is_some() && scheme != "mailto" && parts.userinfo.as_deref() == Some("") {
         open = None;
     }
     let copy_label = if scheme == "tel" {
@@ -523,6 +520,12 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
     } else {
         abs
     };
+    // Hidden characters are judged on that launched string, not the raw link.
+    // A relative "x" joined to a base that contains them stays copy-only.
+    if open.is_some() && copy_text.chars().any(open_forbidden_char) {
+        warnings.push(WARN_HIDDEN.to_string());
+        open = None;
+    }
     finish_review(
         sanitize_display(&host_show),
         unicode.map(|u| sanitize_display(&u)),
@@ -593,11 +596,14 @@ fn mailto_query_ok(uri: &str) -> bool {
     let query = query.split('#').next().unwrap_or(query);
     for pair in query.split('&') {
         if pair.is_empty() {
-            continue;
+            return false;
         }
         let key = pair.split('=').next().unwrap_or(pair);
+        if key.is_empty() {
+            return false;
+        }
         let key = percent_decode_loose(key).to_ascii_lowercase();
-        if !MAIL_QUERY_KEYS.contains(&key.as_str()) {
+        if key.is_empty() || !MAIL_QUERY_KEYS.contains(&key.as_str()) {
             return false;
         }
     }
@@ -1522,7 +1528,11 @@ mod tests {
         assert!(contrast_ratio(white, black) >= 3.0);
         let ui = include_str!("pdf_link_ui.rs");
         assert!(ui.contains("alpha(@window_fg_color, 0.7)"));
-        assert!(ui.contains("@window_bg_color"));
+        assert!(ui.contains(".pdf-link-review { padding: 12px; color: @window_fg_color; }"));
+        assert!(
+            !ui.contains("background-color: @window_bg_color"),
+            "the review must use the popover background"
+        );
         assert!(ui.contains("@warning_color"));
         assert!(ui.contains("#000000"));
         assert!(ui.contains("#ffffff"));
@@ -1649,6 +1659,93 @@ mod tests {
     }
 
     #[test]
+    fn copy_only_for_controls_mail_keys_base_and_empty_userinfo() {
+        let direct = [
+            "https://a.com/\u{85}x",
+            "https://a.com/\u{9b}x",
+            "https://a.com/\u{200e}x",
+            "https://a.com/\u{200f}x",
+            "mailto:a@b?%61ttach=/etc/passwd",
+            "mailto:a@b?ATTACH=/etc/passwd",
+            "mailto:a@b?&amp;",
+            "mailto:a@b?=oops",
+            "https://@evil",
+        ];
+        let mut stub = Stub::default();
+        for uri in direct {
+            let review = review_of(&PdfAction::Uri(uri.into()), None, None);
+            assert!(
+                review.open.is_none(),
+                "{uri:?} opened: {:?}",
+                review.warnings
+            );
+            assert_eq!(review.title, "Link", "{uri:?}");
+            assert!(!perform_open(&mut stub, &review), "{uri:?} launched");
+            if uri.contains("@evil") {
+                assert!(
+                    review.warnings.iter().any(|w| w == WARN_USERINFO),
+                    "{uri:?} warnings {:?}",
+                    review.warnings
+                );
+            }
+            if uri.contains('\u{85}')
+                || uri.contains('\u{9b}')
+                || uri.contains('\u{200e}')
+                || uri.contains('\u{200f}')
+            {
+                assert!(
+                    review.warnings.iter().any(|w| w == WARN_HIDDEN),
+                    "{uri:?} warnings {:?}",
+                    review.warnings
+                );
+            }
+            if uri.starts_with("mailto:") {
+                assert!(
+                    review.warnings.iter().any(|w| w == WARN_MAIL_FIELDS),
+                    "{uri:?} warnings {:?}",
+                    review.warnings
+                );
+            }
+        }
+        let bidi = review_of(
+            &PdfAction::Uri("x".into()),
+            None,
+            Some("https://good.com/\u{202e}/"),
+        );
+        assert!(bidi.open.is_none(), "base bidi opened");
+        assert!(
+            bidi.url_original.contains('\u{202e}'),
+            "{}",
+            bidi.url_original
+        );
+        assert_ne!(bidi.url_original, "x");
+        assert!(bidi.warnings.iter().any(|w| w == WARN_HIDDEN));
+        assert!(!perform_open(&mut stub, &bidi));
+        let newline = review_of(
+            &PdfAction::Uri("x".into()),
+            None,
+            Some("https://good.com/a\nb/"),
+        );
+        assert!(newline.open.is_none(), "base newline opened");
+        assert!(
+            newline.url_original.contains('\n'),
+            "{}",
+            newline.url_original
+        );
+        assert!(newline.url_original.starts_with("https://good.com/"));
+        assert!(newline.warnings.iter().any(|w| w == WARN_HIDDEN));
+        assert!(!perform_open(&mut stub, &newline));
+        let user = review_of(
+            &PdfAction::Uri("https://user:secret@example.com/a".into()),
+            None,
+            None,
+        );
+        assert_eq!(user.open, Some(OpenChoice::Browser));
+        assert!(user.warnings.iter().any(|w| w == WARN_USERINFO));
+        assert!(stub.urls.is_empty(), "copy-only links must not launch");
+    }
+
+    #[test]
     fn policy_table_for_every_action() {
         let cases = [
             (
@@ -1696,7 +1793,7 @@ mod tests {
             ),
             ("relative", PdfAction::Uri("more.pdf".into()), "relative"),
             ("goto", PdfAction::GoTo { page: Some(1) }, "jump"),
-            ("goto-none", PdfAction::GoTo { page: None }, "unsupported"),
+            ("goto-none", PdfAction::GoTo { page: None }, "blocked"),
             (
                 "launch",
                 PdfAction::Blocked {
@@ -1872,19 +1969,6 @@ mod tests {
                     };
                     assert!(review.open.is_none(), "{name}");
                     assert!(review.warnings.iter().any(|w| w == WARN_SCHEME), "{name}");
-                    assert_eq!(review.title, "Link");
-                    assert!(!perform_open(&mut stub, &review));
-                }
-                "unsupported" => {
-                    let review = match outcome {
-                        LinkOutcome::Review(r) => r,
-                        LinkOutcome::Jump(_) => panic!("{name}"),
-                    };
-                    assert!(review.open.is_none(), "{name}");
-                    assert!(
-                        review.warnings.iter().any(|w| w == WARN_UNSUPPORTED),
-                        "{name}"
-                    );
                     assert_eq!(review.title, "Link");
                     assert!(!perform_open(&mut stub, &review));
                 }

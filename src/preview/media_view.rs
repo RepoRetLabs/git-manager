@@ -9,7 +9,8 @@
 //! nothing can be tried a few more times, then it is left alone. Scrolling
 //! right after a zoom keeps the place you moved to.
 //! PDF link rectangles are parsed on that same worker. A link is not clickable
-//! until the parse is stored.
+//! until the parse is stored. A parse that returns nothing can be tried a few
+//! more times, then it is left alone.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -50,6 +51,10 @@ const ZOOM_OUT_TIP: &str = "Zoom out (Ctrl+−)";
 
 /// Quiet time after a zoom before a sharp PDF raster starts.
 const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
+
+/// Failed size or link reads for one page of this file. After this many,
+/// that page is not asked again until the file changes.
+const PDF_READ_FAIL_CAP: u8 = 3;
 /// Sharp textures, counted by their RGBA bytes.
 const PDF_SHARP_CACHE_MAX: usize = 256 * 1024 * 1024;
 
@@ -187,6 +192,8 @@ pub struct MediaView {
     pdf_measure_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
     /// Pages whose link parse is already in flight.
     pdf_link_jobs: Rc<RefCell<Vec<u32>>>,
+    /// Failed link parses for one page of this file. The key is page and generation.
+    pdf_link_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
     link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
     link_focus: Rc<Cell<Option<(u32, usize)>>>,
     link_hover: Rc<Cell<bool>>,
@@ -348,6 +355,7 @@ impl MediaView {
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
             pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
             pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
+            pdf_link_failed: Rc::new(RefCell::new(HashMap::new())),
             link_pages: Rc::new(RefCell::new(Vec::new())),
             link_focus: Rc::new(Cell::new(None)),
             link_hover: Rc::new(Cell::new(false)),
@@ -2274,7 +2282,7 @@ impl MediaView {
             .get(&(page, self.gen.get()))
             .copied()
             .unwrap_or(0);
-        if failed >= 3 {
+        if failed >= PDF_READ_FAIL_CAP {
             return;
         }
         let owned = {
@@ -2352,6 +2360,7 @@ impl MediaView {
         self.pdf_measure.borrow_mut().clear();
         self.pdf_measure_failed.borrow_mut().clear();
         self.pdf_link_jobs.borrow_mut().clear();
+        self.pdf_link_failed.borrow_mut().clear();
         self.canvas.set_content_px(0.0, 0.0);
         self.canvas.clear_tile();
     }
@@ -2764,7 +2773,13 @@ impl MediaView {
                 .retain(|queued| *queued != page);
             if done.gen == self.gen.get() {
                 if let Some(parsed) = done.link_page {
+                    self.pdf_link_failed.borrow_mut().remove(&(page, done.gen));
                     self.store_link_page(page, parsed);
+                } else {
+                    let mut failed = self.pdf_link_failed.borrow_mut();
+                    let key = (page, done.gen);
+                    let count = failed.get(&key).copied().unwrap_or(0);
+                    failed.insert(key, count.saturating_add(1));
                 }
             }
             return;
@@ -2937,6 +2952,7 @@ impl MediaView {
         self.close_link_popup();
         self.link_pages.borrow_mut().clear();
         self.pdf_link_jobs.borrow_mut().clear();
+        self.pdf_link_failed.borrow_mut().clear();
         self.link_focus.set(None);
         self.link_hover.set(false);
         self.canvas.set_link_ring(None);
@@ -2958,6 +2974,15 @@ impl MediaView {
             .get(index as usize)
             .is_some_and(Option::is_some);
         if loaded || self.pdf_link_jobs.borrow().contains(&index) {
+            return;
+        }
+        let failed = self
+            .pdf_link_failed
+            .borrow()
+            .get(&(index, self.gen.get()))
+            .copied()
+            .unwrap_or(0);
+        if failed >= PDF_READ_FAIL_CAP {
             return;
         }
         let owned = {
@@ -3332,7 +3357,7 @@ impl MediaView {
         } else {
             let dialog = adw::Dialog::new();
             dialog.set_title(review.title);
-            dialog.set_content_width(420);
+            dialog.set_content_width(360);
             dialog.set_follows_content_size(true);
             dialog.set_child(Some(&widgets.root));
             if let Some(button) = copy.as_ref() {
@@ -4216,7 +4241,19 @@ mod tests {
             !SRC.contains(&needle),
             "link parsing stays on the sharp worker"
         );
-        assert!(SRC.contains("read_link_page"));
+        let worker = SRC.find("fn pdf_sharp_worker").expect("worker");
+        let mut call = String::from("pdf_links::read_link_");
+        call.push_str("page(");
+        assert_eq!(
+            SRC[..worker].matches(&call).count(),
+            0,
+            "read_link_page stays off the main thread"
+        );
+        assert_eq!(
+            SRC.matches(&call).count(),
+            1,
+            "only the sharp worker reads a link page"
+        );
     }
 
     fn one_link_pdf() -> Vec<u8> {
@@ -5668,6 +5705,47 @@ mod tests {
         assert!(
             !view.pdf_measure.borrow().contains(&3),
             "the fourth ask sends no job"
+        );
+        assert_eq!(view.pdf_inflight.get(), inflight);
+    }
+
+    #[gtk::test]
+    fn pdf_failed_link_parse_is_not_resent() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        crate::test_support::pump_until("the open page links are stored", || {
+            view.link_pages
+                .borrow()
+                .first()
+                .is_some_and(Option::is_some)
+                && view.pdf_inflight.get() == 0
+        });
+        for try_n in 1..=PDF_READ_FAIL_CAP {
+            let inflight = view.pdf_inflight.get();
+            view.ensure_link_page(3);
+            assert!(
+                view.pdf_link_jobs.borrow().contains(&3),
+                "try {try_n} sends a link parse"
+            );
+            assert!(view.pdf_inflight.get() > inflight, "try {try_n}");
+            crate::test_support::pump_until("the failed link parse is cleared", || {
+                !view.pdf_link_jobs.borrow().contains(&3)
+            });
+        }
+        assert_eq!(
+            view.pdf_link_failed
+                .borrow()
+                .get(&(3, view.gen.get()))
+                .copied(),
+            Some(PDF_READ_FAIL_CAP)
+        );
+        let inflight = view.pdf_inflight.get();
+        assert!(!view.raster_page(3), "a missing page has no raster");
+        assert!(
+            !view.pdf_link_jobs.borrow().contains(&3),
+            "raster does not send another link parse after the cap"
         );
         assert_eq!(view.pdf_inflight.get(), inflight);
     }

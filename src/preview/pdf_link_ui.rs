@@ -17,7 +17,10 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
     ensure_link_css();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
     root.add_css_class("pdf-link-review");
-    root.set_width_request(420);
+    root.set_width_request(360);
+    root.set_halign(gtk::Align::Start);
+    root.set_valign(gtk::Align::Start);
+    root.set_vexpand(false);
 
     let title = gtk::Label::new(Some(review.title));
     title.add_css_class("title-4");
@@ -60,6 +63,9 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
         url.set_max_width_chars(42);
         url.set_margin_top(0);
         url.set_margin_bottom(0);
+        url.set_yalign(0.0);
+        url.set_valign(gtk::Align::Start);
+        url.set_vexpand(false);
         url.add_css_class("monospace");
         url.add_css_class("pdf-link-url");
         url.set_markup(&pdf_links::url_markup(
@@ -71,12 +77,14 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .propagate_natural_height(true)
             .propagate_natural_width(false)
-            .max_content_height(6 * 22)
+            .vexpand(false)
+            .valign(gtk::Align::Start)
             .css_classes(["pdf-link-url-scroll"])
             .child(&url)
             .build();
         scroll.set_margin_top(0);
         scroll.set_margin_bottom(0);
+        bind_url_scroll(&url, &scroll);
         root.append(&scroll);
     }
     for warning in &review.warnings {
@@ -152,6 +160,47 @@ pub fn hand_cursor() -> Option<gdk::Cursor> {
     gdk::Cursor::from_name("pointer", None)
 }
 
+/// Lines of the address kept in view. The cap is this many real line heights.
+const URL_VISIBLE_LINES: i32 = 6;
+
+/// Pixel height of `URL_VISIBLE_LINES` in the label's current font.
+///
+/// Pango line spacing is `metrics.height()` in Pango units. Rounding once
+/// at the end keeps the last visible line whole. A fixed `6 * 22` is taller
+/// than that spacing and cuts the next line in half.
+fn url_line_cap(url: &gtk::Label) -> i32 {
+    let unit = url.pango_context().metrics(None, None).height().max(1);
+    let bottom = unit.saturating_mul(URL_VISIBLE_LINES);
+    ((bottom + gtk::pango::SCALE - 1) / gtk::pango::SCALE).max(1)
+}
+
+fn apply_url_scroll(url: &gtk::Label, scroll: &gtk::ScrolledWindow) {
+    let cap = url_line_cap(url);
+    scroll.set_max_content_height(cap);
+    let (min_w, _, _, _) = url.measure(gtk::Orientation::Horizontal, -1);
+    let allocated = url.width();
+    let width = if allocated > 1 {
+        allocated
+    } else {
+        min_w.max(1)
+    };
+    let (_, natural, _, _) = url.measure(gtk::Orientation::Vertical, width);
+    let policy = if natural > cap {
+        gtk::PolicyType::Always
+    } else {
+        gtk::PolicyType::Automatic
+    };
+    scroll.set_vscrollbar_policy(policy);
+}
+
+fn bind_url_scroll(url: &gtk::Label, scroll: &gtk::ScrolledWindow) {
+    apply_url_scroll(url, scroll);
+    let realized = scroll.clone();
+    url.connect_realize(move |url| apply_url_scroll(url, &realized));
+    let mapped = scroll.clone();
+    url.connect_map(move |url| apply_url_scroll(url, &mapped));
+}
+
 fn ensure_link_css() {
     use std::sync::Once;
     static ONCE: Once = Once::new();
@@ -159,10 +208,18 @@ fn ensure_link_css() {
         debug_assert!(pdf_links::contrast_ratio((0, 0, 0), (255, 255, 255)) >= 3.0);
         debug_assert!(pdf_links::contrast_ratio((255, 255, 255), (0, 0, 0)) >= 3.0);
         let css = gtk::CssProvider::new();
+        // The review leaves the popover background alone so the arrow matches.
+        // `min-height: 0` on the scrolled window does not shrink it: the
+        // vertical scrollbar slider's minimum length becomes the window's
+        // minimum height, which opens a gap around a one-line address.
         css.load_from_string(
-            ".pdf-link-review { padding: 12px; background-color: @window_bg_color; color: @window_fg_color; }
+            ".pdf-link-review { padding: 12px; color: @window_fg_color; }
 .pdf-link-popover contents { padding: 0; }
 .pdf-link-url-scroll { min-height: 0; padding: 0; margin: 0; }
+.pdf-link-url-scroll scrollbar slider { min-height: 0; min-width: 0; }
+.pdf-link-url-scroll.undershoot-bottom > undershoot.bottom {
+  background: linear-gradient(to top, alpha(@window_fg_color, 0.45), transparent);
+}
 .pdf-link-dim { color: alpha(@window_fg_color, 0.7); }
 .pdf-link-url { color: @window_fg_color; }
 .pdf-link-warning { color: @warning_color; }
@@ -202,4 +259,146 @@ where
         glib::Propagation::Proceed
     });
     root.add_controller(keys);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn review_for(uri: &str) -> pdf_links::LinkReview {
+        match pdf_links::link_outcome(&pdf_links::PdfAction::Uri(uri.to_string()), None, None) {
+            pdf_links::LinkOutcome::Review(review) => review,
+            pdf_links::LinkOutcome::Jump(_) => panic!("expected a review"),
+        }
+    }
+
+    fn present(root: &gtk::Widget) -> crate::test_support::TestWindow {
+        let _ = adw::init();
+        let win = gtk::Window::new();
+        win.set_default_size(520, 420);
+        win.set_child(Some(root));
+        let win = crate::test_support::TestWindow::adopt(win);
+        win.present();
+        win
+    }
+
+    fn sibling_with_class(root: &gtk::Widget, class: &str) -> gtk::Widget {
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            if widget.has_css_class(class) {
+                return widget;
+            }
+            child = widget.next_sibling();
+        }
+        panic!("missing {class}");
+    }
+
+    fn scrolled_url(scroll: &gtk::Widget) -> (gtk::ScrolledWindow, gtk::Label) {
+        let scroll = scroll
+            .clone()
+            .downcast::<gtk::ScrolledWindow>()
+            .expect("scroll");
+        let child = scroll.child().expect("child");
+        let label = if let Ok(label) = child.clone().downcast::<gtk::Label>() {
+            label
+        } else {
+            child
+                .first_child()
+                .expect("url")
+                .downcast::<gtk::Label>()
+                .expect("label")
+        };
+        (scroll, label)
+    }
+
+    fn vertical_scrollbar(scroll: &gtk::Widget) -> gtk::Widget {
+        let mut child = scroll.first_child();
+        while let Some(widget) = child {
+            if widget.has_css_class("vertical") {
+                return widget;
+            }
+            child = widget.next_sibling();
+        }
+        panic!("missing vertical scrollbar");
+    }
+
+    fn gap(top: &gtk::Widget, bottom: &gtk::Widget, origin: &gtk::Widget) -> i32 {
+        let above = top.compute_bounds(origin).expect("top bounds");
+        let below = bottom.compute_bounds(origin).expect("bottom bounds");
+        (below.y() - (above.y() + above.height())).round() as i32
+    }
+
+    #[gtk::test]
+    fn review_gaps_stay_at_the_box_spacing() {
+        let _windows = crate::test_support::window_permit();
+        let review = review_for("https://user:secret@example.com/a");
+        let widgets = review_widgets(&review);
+        let root = widgets.root.clone();
+        assert_eq!(root.width_request(), 360);
+        let _win = present(root.upcast_ref());
+        let host = sibling_with_class(root.upcast_ref(), "title-2");
+        let scroll_widget = sibling_with_class(root.upcast_ref(), "pdf-link-url-scroll");
+        let (_scroll, url) = scrolled_url(&scroll_widget);
+        let warning = scroll_widget.next_sibling().expect("warning");
+        crate::test_support::pump_until("the review is laid out", || {
+            root.width() > 0 && url.height() > 0 && warning.height() > 0
+        });
+        let origin = root.upcast_ref();
+        let host_url = gap(&host, url.upcast_ref(), origin);
+        let url_warn = gap(url.upcast_ref(), &warning, origin);
+        assert!(
+            host_url <= 6 && url_warn <= 6,
+            "host to address {host_url}px, address to warning {url_warn}px"
+        );
+        assert!(
+            host_url >= 0 && url_warn >= 0,
+            "negative gaps host {host_url} warning {url_warn}"
+        );
+        let desc = url.pango_context().font_description().expect("font");
+        let family = desc
+            .family()
+            .map(|name| name.to_string())
+            .unwrap_or_default();
+        assert!(
+            family.to_ascii_lowercase().contains("mono"),
+            "address font is {family}"
+        );
+    }
+
+    #[gtk::test]
+    fn long_address_scrolls_in_whole_lines() {
+        let _windows = crate::test_support::window_permit();
+        let uri = format!("https://example.com/{}", "abcdefghij/".repeat(40));
+        let review = review_for(&uri);
+        let widgets = review_widgets(&review);
+        let root = widgets.root.clone();
+        let _win = present(root.upcast_ref());
+        let scroll_widget = sibling_with_class(root.upcast_ref(), "pdf-link-url-scroll");
+        let (scroll, url) = scrolled_url(&scroll_widget);
+        crate::test_support::pump_until("the long address is laid out", || {
+            url.height() > 0 && scroll.max_content_height() > 1
+        });
+        let unit = url.pango_context().metrics(None, None).height().max(1);
+        let cap = ((unit.saturating_mul(URL_VISIBLE_LINES) + gtk::pango::SCALE - 1)
+            / gtk::pango::SCALE)
+            .max(1);
+        assert_eq!(scroll.max_content_height(), cap);
+        let stride = (unit / gtk::pango::SCALE).max(1);
+        assert!(
+            (cap - stride * URL_VISIBLE_LINES).unsigned_abs() <= 1,
+            "cap {cap} is not {URL_VISIBLE_LINES} lines of {stride}px"
+        );
+        assert!(
+            scroll.height() <= cap,
+            "scrolled height {} exceeds the {cap}px line cap",
+            scroll.height()
+        );
+        let bar = vertical_scrollbar(scroll.upcast_ref());
+        assert!(
+            bar.width() > 0 && bar.height() > 0,
+            "a long address shows a scrollbar, {}x{}",
+            bar.width(),
+            bar.height()
+        );
+    }
 }
