@@ -3886,6 +3886,27 @@ impl EditorPane {
         self.sync_undo_redo();
     }
 
+    fn binary_file_message(display_path: &str) -> String {
+        format!("{display_path} is binary and is not shown as text.")
+    }
+
+    /// The open measure runs after `show`. On its last failure, leave the media page.
+    fn arm_corrupt_pdf_binary(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
+        let pane = self.clone();
+        let media = self.media.clone();
+        let rel = rel.to_path_buf();
+        let display_path = display_path.to_string();
+        let tooltip = abs_tooltip.map(str::to_string);
+        media.connect_unreadable(move || {
+            let open = pane.current_rel.borrow().clone();
+            if open.as_deref() != Some(rel.as_path()) {
+                return;
+            }
+            let message = Self::binary_file_message(&display_path);
+            pane.show_binary(&rel, &display_path, tooltip.as_deref(), &message);
+        });
+    }
+
     pub(crate) fn show_binary(
         &self,
         rel: &Path,
@@ -3931,6 +3952,11 @@ impl EditorPane {
         self.set_editable_view(false);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        if kind == PreviewKind::Pdf {
+            self.arm_corrupt_pdf_binary(rel, display_path, abs_tooltip);
+        } else {
+            self.media.clear_unreadable();
+        }
         self.sync_gitignore_button(None);
         self.refresh_edited_menu();
         self.set_md_mode_chrome(false);

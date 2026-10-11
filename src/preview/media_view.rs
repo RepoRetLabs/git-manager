@@ -8,7 +8,8 @@
 //! width and uses the widest page, so a landscape page stays centered.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
 //! Opening a PDF asks that worker once for the page count and every page
-//! size. The file is not parsed on the window. The open starts as a
+//! size. The file is not parsed on the window. When that measure fails,
+//! the editor is asked to show the file as binary. The open starts as a
 //! placeholder until that job answers. Page sizes for a tile
 //! come from that worker, or from sizes it already stored. A tile keeps the
 //! scroll position and a page size that is already known. A size read that returns
@@ -202,6 +203,8 @@ pub struct MediaView {
     pdf_open_measure: Rc<Cell<bool>>,
     /// Failed open measures for this file. Cleared when the file changes.
     pdf_open_fails: Rc<Cell<u8>>,
+    /// Last open-measure failure. The editor shows the binary page.
+    on_unreadable: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     /// Open measures handed to the worker. One per open, not per page.
     #[cfg(test)]
     pdf_measure_sent: Rc<Cell<u64>>,
@@ -373,6 +376,7 @@ impl MediaView {
             pdf_polling: Rc::new(Cell::new(false)),
             pdf_open_measure: Rc::new(Cell::new(false)),
             pdf_open_fails: Rc::new(Cell::new(0)),
+            on_unreadable: Rc::new(RefCell::new(None)),
             #[cfg(test)]
             pdf_measure_sent: Rc::new(Cell::new(0)),
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
@@ -2374,6 +2378,24 @@ impl MediaView {
         }
     }
 
+    /// Replace the hook the editor uses when the open measure fails for the last time.
+    pub(crate) fn connect_unreadable(&self, hook: impl Fn() + 'static) {
+        *self.on_unreadable.borrow_mut() = Some(Rc::new(hook));
+    }
+
+    pub(crate) fn clear_unreadable(&self) {
+        self.on_unreadable.borrow_mut().take();
+    }
+
+    fn signal_unreadable(&self) {
+        let hook = self.on_unreadable.borrow().clone();
+        if let Some(hook) = hook {
+            hook();
+        } else {
+            self.clear();
+        }
+    }
+
     fn apply_open_measure(&self, measured: pdf::OpenMeasure, raster: Option<pdf::PageRaster>) {
         let count = measured.pages.max(1);
         self.pages.set(count);
@@ -3006,7 +3028,7 @@ impl MediaView {
                 let fails = self.pdf_open_fails.get().saturating_add(1);
                 self.pdf_open_fails.set(fails);
                 if fails >= PDF_READ_FAIL_CAP {
-                    self.clear();
+                    self.signal_unreadable();
                 } else {
                     self.queue_measure_all();
                 }

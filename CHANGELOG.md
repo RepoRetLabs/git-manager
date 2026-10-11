@@ -29,6 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A PDF that cannot be read says the file is binary and is not shown as text.
 - PDF pages refit right away after leaving fullscreen.
 - Sync tracking Undo does nothing when the index is locked, the index changed, or the undo is for a different repository.
 - Closed-folder edits show in Changes within a few seconds, even in the background. The list stays put when nothing changed, a further edit refreshes the open diff, and a hidden window pauses the check.

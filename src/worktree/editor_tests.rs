@@ -2505,6 +2505,33 @@ fn gitignore_sync_cancel_apply_and_undo() {
     );
 }
 
+#[gtk::test]
+fn corrupt_pdf_shows_the_binary_message() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let rel = Path::new("notes/broken.pdf");
+    assert!(pane.show_media(
+        rel,
+        "notes/broken.pdf",
+        None,
+        crate::preview::media::PreviewKind::Pdf,
+        b"%PDF-1.4\ncorrupt",
+    ));
+    crate::test_support::pump_until("the corrupt PDF shows the binary message", || {
+        pane.pages.visible_child_name().as_deref() == Some("binary")
+            && pane.binary.description().as_deref()
+                == Some("notes/broken.pdf is binary and is not shown as text.")
+    });
+    assert_eq!(
+        pane.binary.description().as_deref(),
+        Some("notes/broken.pdf is binary and is not shown as text.")
+    );
+    assert_eq!(pane.pages.visible_child_name().as_deref(), Some("binary"));
+    drop(win);
+}
+
 fn present_editor(pane: &EditorPane) -> crate::test_support::TestWindow {
     use gtk::prelude::GtkWindowExt;
 
