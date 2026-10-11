@@ -20,17 +20,27 @@ use crate::recents;
 use crate::settings;
 use crate::workdir;
 
-use super::session::HistoryReload;
+use super::session::{HistoryReload, OpenedGitDirs};
 pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     reload.monitors.borrow_mut().clear();
     reload.excludes_monitors.borrow_mut().clear();
     reload.excludes_dirs.borrow_mut().clear();
     reload.files_pending.borrow_mut().clear();
+    if let Some(id) = reload.git_config_debounce.borrow_mut().take() {
+        id.remove();
+    }
     let Ok(repo) = git::open_repository(repo_path) else {
+        reload.git_dirs.borrow_mut().take();
+        reload.git_excludes.borrow_mut().take();
         return;
     };
     let git_dir = repo.path().to_path_buf();
+    let common_dir = repo.commondir().to_path_buf();
     drop(repo);
+    *reload.git_dirs.borrow_mut() = Some(OpenedGitDirs {
+        git: git_dir.clone(),
+        common: common_dir,
+    });
     let mut holders = Vec::new();
     attach_watch(&git_dir, true, reload, &mut holders);
     for rel in git::GIT_WATCH_RELATIVE {
@@ -52,6 +62,7 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
     attach_global_excludes_watch(repo_path, reload);
+    begin_git_excludes_lookup(reload);
 }
 
 /// `.git/info` (or the linked worktree's common git dir). Missing `info/`
@@ -97,7 +108,8 @@ fn attach_global_excludes_watch(repo_path: &Path, reload: &HistoryReload) {
     let Ok(repo) = git::open_repository(repo_path) else {
         return;
     };
-    let dirs = crate::worktree::ignore::global_excludes_dirs(&repo);
+    // The worker has not answered yet. Watch libgit2's folder now.
+    let dirs = crate::worktree::ignore::global_excludes_dirs(&repo, None);
     drop(repo);
     let mut holders = Vec::new();
     for dir in &dirs {
@@ -116,10 +128,11 @@ fn retarget_excludes_watch(reload: &HistoryReload) {
     let Some(repo_path) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let cached = cached_git_excludes_path(reload);
     let Ok(repo) = git::open_repository(&repo_path) else {
         return;
     };
-    let next = crate::worktree::ignore::global_excludes_dirs(&repo);
+    let next = crate::worktree::ignore::global_excludes_dirs(&repo, cached.as_deref());
     drop(repo);
     let same = {
         let current = reload.excludes_dirs.borrow();
@@ -138,6 +151,136 @@ fn retarget_excludes_watch(reload: &HistoryReload) {
     }
     *reload.excludes_monitors.borrow_mut() = holders;
     *reload.excludes_dirs.borrow_mut() = next;
+}
+
+/// Cached git excludes path for this repository and generation.
+///
+/// Callers read this. They do not spawn git.
+pub(crate) fn cached_git_excludes_path(reload: &HistoryReload) -> Option<PathBuf> {
+    let opened = reload.opened_repo.borrow().clone()?;
+    let gen = reload.git_excludes_gen.get();
+    let answer = reload.git_excludes.borrow().clone()?;
+    if !crate::worktree::ignore::excludes_answer_current(&opened, gen, &answer) {
+        return None;
+    }
+    answer.path
+}
+
+/// Ask git for the excludes file on a worker. The main loop keeps running.
+pub(crate) fn begin_git_excludes_lookup(reload: &HistoryReload) {
+    begin_git_excludes_lookup_env(reload, Vec::new());
+}
+
+#[cfg(test)]
+pub(crate) fn begin_git_excludes_lookup_with_env(
+    reload: &HistoryReload,
+    env: &[(&str, &std::ffi::OsStr)],
+) {
+    let owned = env
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), (*value).to_os_string()))
+        .collect();
+    begin_git_excludes_lookup_env(reload, owned);
+}
+
+fn begin_git_excludes_lookup_env(reload: &HistoryReload, env: Vec<(String, std::ffi::OsString)>) {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let gen = reload.git_excludes_gen.get().saturating_add(1);
+    reload.git_excludes_gen.set(gen);
+    reload.git_excludes.borrow_mut().take();
+    if let Some(id) = reload.git_excludes_poll.borrow_mut().take() {
+        id.remove();
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    crate::worktree::ignore::spawn_git_excludes_lookup(repo_path, gen, env, tx);
+    let queued = reload.clone();
+    let rx = Rc::new(RefCell::new(rx));
+    let id = glib::timeout_add_local(Duration::from_millis(20), move || {
+        let message = {
+            let incoming = rx.borrow();
+            incoming.try_recv()
+        };
+        match message {
+            Ok(answer) => {
+                queued.git_excludes_poll.borrow_mut().take();
+                apply_git_excludes_answer(&queued, answer);
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                queued.git_excludes_poll.borrow_mut().take();
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    *reload.git_excludes_poll.borrow_mut() = Some(id);
+}
+
+/// Store a current answer, move the excludes watches, and reload every rule.
+///
+/// A different repository or generation is dropped.
+pub(crate) fn apply_git_excludes_answer(
+    reload: &HistoryReload,
+    answer: crate::worktree::ignore::GitExcludesAnswer,
+) {
+    let opened = reload.opened_repo.borrow().clone();
+    let gen = reload.git_excludes_gen.get();
+    let Some(opened) = opened else {
+        return;
+    };
+    if !crate::worktree::ignore::excludes_answer_current(&opened, gen, &answer) {
+        return;
+    }
+    *reload.git_excludes.borrow_mut() = Some(answer);
+    retarget_excludes_watch(reload);
+    let cached = cached_git_excludes_path(reload);
+    let set = reload.ignore_set.borrow().clone();
+    if let Some(set) = set {
+        if let Ok(repo) = git::open_repository(&opened) {
+            set.note_source(
+                &repo,
+                crate::worktree::ignore::IgnoreSource::AllRules,
+                cached.as_deref(),
+            );
+        }
+    } else {
+        rebuild_ignore_set(reload);
+    }
+    note_files_disk_refresh();
+    refresh_open_file_from_disk(reload);
+    refresh_changes(reload);
+    let tab = reload.changes.tab.get();
+    if tab == workdir::RepoTab::Repository {
+        refresh_tree(reload);
+    }
+}
+
+/// Wait about 100ms, then start one excludes lookup for a config change.
+fn schedule_git_config_refresh(reload: &HistoryReload) {
+    if let Some(id) = reload.git_config_debounce.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id =
+        glib::timeout_add_local_once(Duration::from_millis(IGNORE_RULE_REFRESH_MS), move || {
+            queued.git_config_debounce.borrow_mut().take();
+            begin_git_excludes_lookup(&queued);
+        });
+    *reload.git_config_debounce.borrow_mut() = Some(id);
+}
+
+#[cfg(test)]
+pub(crate) fn git_excludes_lookup_settled(reload: &HistoryReload) -> bool {
+    let Some(opened) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let gen = reload.git_excludes_gen.get();
+    let answer = reload.git_excludes.borrow().clone();
+    answer.is_some_and(|answer| {
+        crate::worktree::ignore::excludes_answer_current(&opened, gen, &answer)
+    })
 }
 
 fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
@@ -199,7 +342,7 @@ fn watch_worktree_dir(
                 reload.monitors.borrow_mut().extend(extra);
             }
             let git_dir = opened_git_dir(&reload);
-            let refresh_path = files_refresh_path(&path, other, git_dir.as_deref());
+            let refresh_path = files_refresh_path(&path, other, git_dir.as_ref());
             schedule_files_disk_refresh(&reload, Some(&refresh_path));
         }
     ));
@@ -257,29 +400,28 @@ pub(crate) fn files_disk_delay(path: &Path) -> Duration {
     }
 }
 
-/// Like [`files_disk_delay`], matching config and the index against `git_dir`.
+/// Like [`files_disk_delay`]. The index matches the git directory. Config matches
+/// that directory or the common git directory.
 ///
 /// A separate git directory matches even when it has another name.
 #[must_use]
-pub(crate) fn files_disk_delay_at(path: &Path, git_dir: Option<&Path>) -> Duration {
-    let Some(git_dir) = git_dir else {
+pub(crate) fn files_disk_delay_at(path: &Path, dirs: Option<&OpenedGitDirs>) -> Duration {
+    let Some(dirs) = dirs else {
         return files_disk_delay(path);
     };
-    if ignore_rule_path(path, Some(git_dir)) {
+    if ignore_rule_path(path, Some(dirs)) {
         Duration::from_millis(IGNORE_RULE_REFRESH_MS)
     } else {
         Duration::from_millis(FILES_DISK_REFRESH_MS)
     }
 }
 
-fn opened_git_dir(reload: &HistoryReload) -> Option<PathBuf> {
-    let path = reload.opened_repo.borrow().clone()?;
-    git::open_repository(&path)
-        .ok()
-        .map(|repo| repo.path().to_path_buf())
+/// Cached git directory and common directory. This does not open libgit2.
+fn opened_git_dir(reload: &HistoryReload) -> Option<OpenedGitDirs> {
+    reload.git_dirs.borrow().clone()
 }
 
-fn ignore_rule_path(path: &Path, git_dir: Option<&Path>) -> bool {
+fn ignore_rule_path(path: &Path, dirs: Option<&OpenedGitDirs>) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
@@ -295,15 +437,28 @@ fn ignore_rule_path(path: &Path, git_dir: Option<&Path>) -> bool {
     {
         return true;
     }
-    if name != "config" && name != "index" {
-        return false;
+    if name == "index" {
+        return match dirs {
+            Some(dirs) => parent_matches(path, &dirs.git),
+            None => path.components().any(|part| part.as_os_str() == ".git"),
+        };
     }
-    if let Some(git_dir) = git_dir {
-        return path
-            .parent()
-            .is_some_and(|parent| paths_match(parent, git_dir));
+    if name == "config" {
+        return match dirs {
+            Some(dirs) => parent_matches(path, &dirs.git) || parent_matches(path, &dirs.common),
+            None => path.components().any(|part| part.as_os_str() == ".git"),
+        };
     }
-    path.components().any(|part| part.as_os_str() == ".git")
+    false
+}
+
+fn parent_matches(path: &Path, dir: &Path) -> bool {
+    path.parent().is_some_and(|parent| paths_match(parent, dir))
+}
+
+fn is_git_config_path(path: &Path, dirs: Option<&OpenedGitDirs>) -> bool {
+    path.file_name().and_then(|name| name.to_str()) == Some("config")
+        && ignore_rule_path(path, dirs)
 }
 
 fn paths_match(left: &Path, right: &Path) -> bool {
@@ -317,12 +472,16 @@ fn paths_match(left: &Path, right: &Path) -> bool {
 }
 
 /// Prefer the ignore-rule side of a temp-file rename. Otherwise the changed path.
-fn files_refresh_path(path: &Path, other: Option<&gio::File>, git_dir: Option<&Path>) -> PathBuf {
-    if ignore_rule_path(path, git_dir) {
+fn files_refresh_path(
+    path: &Path,
+    other: Option<&gio::File>,
+    dirs: Option<&OpenedGitDirs>,
+) -> PathBuf {
+    if ignore_rule_path(path, dirs) {
         return path.to_path_buf();
     }
     if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
-        if ignore_rule_path(&other_path, git_dir) {
+        if ignore_rule_path(&other_path, dirs) {
             return other_path;
         }
     }
@@ -346,9 +505,9 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
     if let Some(path) = changed {
         remember_files_path(reload, path);
     }
-    let git_dir = opened_git_dir(reload);
+    let dirs = opened_git_dir(reload);
     let delay = changed
-        .map(|path| files_disk_delay_at(path, git_dir.as_deref()))
+        .map(|path| files_disk_delay_at(path, dirs.as_ref()))
         .unwrap_or_else(|| Duration::from_millis(FILES_DISK_REFRESH_MS));
     if let Some(id) = reload.files_debounce.borrow_mut().take() {
         id.remove();
@@ -447,7 +606,8 @@ fn apply_ignore_source_change(reload: &HistoryReload, changed: &Path) -> bool {
     let Some(set) = set else {
         return false;
     };
-    set.note_source(&repo, source);
+    let cached = cached_git_excludes_path(reload);
+    set.note_source(&repo, source, cached.as_deref());
     true
 }
 
@@ -456,8 +616,12 @@ fn schedule_ignore_event(reload: &HistoryReload, file: &gio::File, other: Option
         return;
     };
     let git_dir = opened_git_dir(reload);
-    let path = files_refresh_path(&changed, other, git_dir.as_deref());
-    if ignore_rule_path(&path, git_dir.as_deref()) {
+    let path = files_refresh_path(&changed, other, git_dir.as_ref());
+    if is_git_config_path(&path, git_dir.as_ref()) {
+        schedule_git_config_refresh(reload);
+        return;
+    }
+    if ignore_rule_path(&path, git_dir.as_ref()) {
         schedule_files_disk_refresh(reload, Some(&path));
     }
 }
@@ -466,18 +630,23 @@ fn schedule_global_excludes(reload: &HistoryReload, file: &gio::File, other: Opt
     let Some(repo_path) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let cached = cached_git_excludes_path(reload);
     let Ok(repo) = git::open_repository(&repo_path) else {
         return;
     };
     let mut hit = None;
     if let Some(changed) = file.path() {
-        if crate::worktree::ignore::is_global_excludes_file(&repo, &changed) {
+        if crate::worktree::ignore::is_global_excludes_file(&repo, &changed, cached.as_deref()) {
             hit = Some(changed);
         }
     }
     if hit.is_none() {
         if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
-            if crate::worktree::ignore::is_global_excludes_file(&repo, &other_path) {
+            if crate::worktree::ignore::is_global_excludes_file(
+                &repo,
+                &other_path,
+                cached.as_deref(),
+            ) {
                 hit = Some(other_path);
             }
         }
@@ -535,7 +704,6 @@ fn attach_watch_kind(
             }
             WatchKind::GitConfig => {
                 schedule_ignore_event(&reload, file, other);
-                retarget_excludes_watch(&reload);
             }
             WatchKind::GlobalExcludes => schedule_global_excludes(&reload, file, other),
         }

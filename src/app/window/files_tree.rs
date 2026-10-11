@@ -100,10 +100,15 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
 /// Replace the Files dimming snapshot in one assignment.
 pub(crate) fn rebuild_ignore_set(reload: &HistoryReload) {
     let path = reload.opened_repo.borrow().clone();
+    let cached = cached_git_excludes_path(reload);
     let next = path.and_then(|path| {
-        git::open_repository(&path)
-            .ok()
-            .map(|repo| Rc::new(IgnoreSet::from_repo(&repo)))
+        git::open_repository(&path).ok().map(|repo| {
+            let set = match cached.as_deref() {
+                Some(excludes) => IgnoreSet::from_repo_with(&repo, Some(excludes)),
+                None => IgnoreSet::from_repo(&repo),
+            };
+            Rc::new(set)
+        })
     });
     *reload.ignore_set.borrow_mut() = next;
 }
@@ -121,7 +126,7 @@ pub(crate) fn sync_ignore_index(reload: &HistoryReload) {
     if let Some(path) = path.as_ref() {
         if let Some(set) = set {
             if let Ok(repo) = git::open_repository(path) {
-                set.note_source(&repo, crate::worktree::ignore::IgnoreSource::Index);
+                set.note_source(&repo, crate::worktree::ignore::IgnoreSource::Index, None);
                 return;
             }
         }
@@ -3518,17 +3523,42 @@ mod open_in_files_tests {
             actual.file_name().and_then(|name| name.to_str()),
             Some(".git")
         );
+        let dirs = OpenedGitDirs {
+            git: actual.clone(),
+            common: actual.clone(),
+        };
         assert_eq!(
-            files_disk_delay_at(&actual.join("config"), Some(&actual)),
+            files_disk_delay_at(&actual.join("config"), Some(&dirs)),
             Duration::from_millis(100)
         );
         assert_eq!(
-            files_disk_delay_at(&actual.join("index"), Some(&actual)),
+            files_disk_delay_at(&actual.join("index"), Some(&dirs)),
             Duration::from_millis(100)
         );
         assert_eq!(
-            files_disk_delay_at(&work.join("config"), Some(&actual)),
+            files_disk_delay_at(&work.join("config"), Some(&dirs)),
             Duration::from_millis(300)
+        );
+        let common = separate.path().join("common.git");
+        let split = OpenedGitDirs {
+            git: actual.clone(),
+            common: common.clone(),
+        };
+        assert_eq!(
+            files_disk_delay_at(&common.join("config"), Some(&split)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay_at(&common.join("index"), Some(&split)),
+            Duration::from_millis(300)
+        );
+        assert_eq!(
+            files_disk_delay_at(&actual.join("index"), Some(&split)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            files_disk_delay_at(&actual.join("config"), Some(&split)),
+            Duration::from_millis(100)
         );
         assert_eq!(
             files_disk_delay(&actual.join("config")),
@@ -4176,5 +4206,166 @@ mod open_in_files_tests {
         assert!(!APP_ICON.ends_with("-symbolic"));
         assert!(!icon.exists());
         assert!(work.join(".git-mgr").join("data").is_dir());
+    }
+
+    #[gtk::test]
+    fn linked_worktree_shared_ignorecase_dims_the_row() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let linked = tmp.path().join("linked");
+        {
+            let repo = init_repo(&main);
+            commit_keep(&repo);
+            let head = repo.head().expect("head").peel_to_commit().expect("tip");
+            let branch = repo.branch("linked", &head, false).expect("branch");
+            let mut opts = git2::WorktreeAddOptions::new();
+            opts.reference(Some(branch.get()));
+            repo.worktree("linked", &linked, Some(&opts))
+                .expect("linked worktree");
+        }
+        std::fs::write(linked.join("Case.txt"), "case\n").expect("case file");
+        std::fs::write(linked.join(".gitignore"), "case.txt\n").expect("gitignore");
+        load_history(&linked, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_until("Case.txt is listed", || {
+            listed_dim(&reload, "Case.txt").is_some()
+        });
+        pump_until("the excludes lookup has settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        assert!(!row_dimmed(&reload, "Case.txt"));
+        reset_files_disk_refresh_count();
+        {
+            let repo = git::open_repository(&linked).expect("linked repo");
+            let common = repo.commondir().to_path_buf();
+            let git_dir = repo.path().to_path_buf();
+            assert_ne!(common, git_dir);
+            repo.config()
+                .expect("config")
+                .set_bool("core.ignorecase", true)
+                .expect("ignorecase");
+        }
+        pump_until("shared config dims Case.txt", || {
+            listed_dim(&reload, "Case.txt") == Some(true) && files_disk_refresh_count() >= 1
+        });
+    }
+
+    #[gtk::test]
+    fn slow_git_is_ignored_and_libgit2_rules_stay() {
+        use std::cell::Cell;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        let git_bin = bin.join("git");
+        std::fs::write(&git_bin, "#!/bin/sh\nexec /bin/sleep 30\n").expect("fake git");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&git_bin).expect("meta").permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&git_bin, perms).expect("chmod");
+        }
+        #[cfg(not(unix))]
+        {
+            eprintln!("slow_git_is_ignored_and_libgit2_rules_stay: needs a unix mode; skipping");
+            return;
+        }
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        let excludes = main.with_extension("excludes");
+        std::fs::write(&excludes, "from-libgit2\n").expect("rules");
+        std::fs::write(work.join("from-libgit2"), "lib\n").expect("lib file");
+        std::fs::write(work.join("from-git-only"), "git\n").expect("git file");
+        drop(repo);
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_until("both files are listed", || {
+            listed_dim(&reload, "from-libgit2").is_some()
+                && listed_dim(&reload, "from-git-only").is_some()
+        });
+        pump_until("the real git lookup settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        assert!(row_dimmed(&reload, "from-libgit2"));
+        assert!(!row_dimmed(&reload, "from-git-only"));
+        let ticks = std::rc::Rc::new(Cell::new(0u32));
+        let tick = ticks.clone();
+        let timer = glib::timeout_add_local(Duration::from_millis(40), move || {
+            tick.set(tick.get().saturating_add(1));
+            glib::ControlFlow::Continue
+        });
+        let started = Instant::now();
+        begin_git_excludes_lookup_with_env(&reload, &[("PATH", bin.as_os_str())]);
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "starting the lookup blocked the caller: {:?}",
+            started.elapsed()
+        );
+        pump_until("a timer ticks while git is still running", || {
+            ticks.get() >= 3
+        });
+        assert!(
+            started.elapsed() < Duration::from_millis(1500),
+            "the main loop waited on git: {:?}",
+            started.elapsed()
+        );
+        assert!(row_dimmed(&reload, "from-libgit2"));
+        assert!(!row_dimmed(&reload, "from-git-only"));
+        crate::test_support::pump_until_for(
+            || "slow git finished".to_string(),
+            5_000,
+            || git_excludes_lookup_settled(&reload),
+        );
+        assert!(row_dimmed(&reload, "from-libgit2"));
+        assert!(!row_dimmed(&reload, "from-git-only"));
+        timer.remove();
+    }
+
+    #[gtk::test]
+    fn stale_git_excludes_result_is_dropped() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        load_history(&work, &reload);
+        pump_until("the excludes lookup has settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        let before = reload.git_excludes.borrow().clone();
+        let gen = reload.git_excludes_gen.get();
+        apply_git_excludes_answer(
+            &reload,
+            crate::worktree::ignore::GitExcludesAnswer {
+                repo: tmp.path().join("other"),
+                gen,
+                path: Some(tmp.path().join("nope")),
+            },
+        );
+        assert_eq!(reload.git_excludes.borrow().clone(), before);
+        apply_git_excludes_answer(
+            &reload,
+            crate::worktree::ignore::GitExcludesAnswer {
+                repo: work.clone(),
+                gen: gen.saturating_add(1),
+                path: Some(tmp.path().join("nope")),
+            },
+        );
+        assert_eq!(reload.git_excludes.borrow().clone(), before);
     }
 }

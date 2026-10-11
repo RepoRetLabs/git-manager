@@ -451,6 +451,23 @@ pub(crate) struct HistoryReload {
     /// Files dimming snapshot. Swapped in one assignment. A paint clones the
     /// `Rc` and does not keep this cell borrowed while rows fill.
     pub(crate) ignore_set: Rc<RefCell<Option<Rc<crate::worktree::ignore::IgnoreSet>>>>,
+    /// `path()` and `commondir()`, stored when the repository opens.
+    pub(crate) git_dirs: Rc<RefCell<Option<OpenedGitDirs>>>,
+    /// Latest git excludes lookup. A newer open or config change bumps this.
+    pub(crate) git_excludes_gen: Rc<Cell<u64>>,
+    /// Answer for [`Self::git_excludes_gen`] and the open repository. Empty until the worker finishes.
+    pub(crate) git_excludes: Rc<RefCell<Option<crate::worktree::ignore::GitExcludesAnswer>>>,
+    /// Poll that applies the worker answer. Replaced when a newer lookup starts.
+    pub(crate) git_excludes_poll: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Short wait before a config change starts another excludes lookup.
+    pub(crate) git_config_debounce: Rc<RefCell<Option<glib::SourceId>>>,
+}
+
+/// Git directory and common git directory for the open repository.
+#[derive(Clone, Debug)]
+pub(crate) struct OpenedGitDirs {
+    pub(crate) git: PathBuf,
+    pub(crate) common: PathBuf,
 }
 
 /// Simple Create & Push upload popup.

@@ -25,6 +25,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A linked worktree follows ignore-case rules from the shared git config, so matching files dim with the main repository.
+- Looking up an extra ignore file no longer pauses the window.
 - Repository logos on Archived Repositories and the Repository Center preview are no longer dimmed.
 - Repository Center shows Fix sign-in beside Refresh, and the card's Open buttons match the main button. Viewer buttons are easier to see.
 - GitHub sign-in and the projects folder are kept when an older settings file is installed.

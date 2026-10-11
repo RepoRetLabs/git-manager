@@ -943,6 +943,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
         ignore_set: Rc::new(RefCell::new(None)),
+        git_dirs: Rc::new(RefCell::new(None)),
+        git_excludes_gen: Rc::new(Cell::new(0)),
+        git_excludes: Rc::new(RefCell::new(None)),
+        git_excludes_poll: Rc::new(RefCell::new(None)),
+        git_config_debounce: Rc::new(RefCell::new(None)),
     };
     #[cfg(test)]
     center_open::stash_test_reload(&reload);

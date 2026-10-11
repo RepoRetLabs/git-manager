@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.233"
+version: "1.1.234"
 status: current
 audience:
   - developers
@@ -63,7 +63,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, conflict compare, Versions, and media pages. |
-| `repo_watch.rs` | Worktree file watch. A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. Several of those in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory. Commit confirm and Pull / Push progress. |
+| `repo_watch.rs` | Worktree file watch. A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. Commit confirm and Pull / Push progress. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and the markdown view. |
