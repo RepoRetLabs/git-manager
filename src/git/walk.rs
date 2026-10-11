@@ -189,12 +189,6 @@ pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, g
     Ok(branches)
 }
 
-/// Open `path` and list commits reachable from local branch `name`.
-#[cfg(test)]
-pub fn load_commits_for_branch(path: &Path, name: &str) -> Result<Vec<CommitInfo>, git2::Error> {
-    list_commits_for_branch(&open_repository(path)?, name)
-}
-
 /// Open `path` and list a newest-first page of commits on local branch `name`.
 pub fn load_commits_for_branch_page(
     path: &Path,
@@ -226,12 +220,6 @@ pub fn list_commits_for_branch_page(
         return Ok(CommitWalkPage::empty_exhausted());
     };
     list_commits_from_oid_page(repo, oid, after, limit)
-}
-
-/// Open `path` and list commits on every local branch (newest first).
-#[cfg(test)]
-pub fn load_all_branch_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
-    list_all_branch_commits(&open_repository(path)?)
 }
 
 /// Open `path` and list a newest-first page of the local-branch union.
