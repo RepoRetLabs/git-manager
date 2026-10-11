@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- PDFs open fitted and centered and no longer jump as sharp pages load.
 - Click-drag panning works on images again.
 - Opening a link review no longer leaves the address grey-selected.
 - Scrolling right after a PDF zoom no longer jumps back.

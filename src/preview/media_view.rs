@@ -3,6 +3,8 @@
 //! A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image.
 //! A touchscreen double-tap zooms in one step and returns to fit at the top step.
 //! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
+//! A sharp texture keeps the fitted page size. Automatic waits for a real view
+//! width and uses the widest page, so a landscape page stays centered.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
 //! Page sizes for that tile come from the sharp worker. A tile keeps the scroll
 //! position and a page size that is already known. A size read that returns
@@ -852,6 +854,9 @@ impl MediaView {
         } else {
             (0.0, 0.0)
         });
+        if pdf {
+            self.remember_open_pages(bytes, pages);
+        }
         self.raster_factor.set(if kind == PreviewKind::Svg {
             paint::svg_raster_factor_bytes(bytes)
         } else {
@@ -1548,6 +1553,9 @@ impl MediaView {
 
     fn paint_image(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) && self.pdf_mode_tracks_viewport() {
+            if !self.viewport_width_ready() {
+                return;
+            }
             let z = self.scale_for_pdf_mode();
             self.layout.set(MediaLayout::Zoom);
             self.zoom.set(z);
@@ -1682,7 +1690,8 @@ impl MediaView {
         let upper_y = ch.max(vh);
         if reset_scroll {
             let y = offset_for_page(self.page.get(), &self.page_heights(), PAGE_GAP * z);
-            hadj.configure(0.0, 0.0, upper_x, vw * 0.1, vw * 0.9, vw);
+            let x = clamp_scroll((upper_x - vw) * 0.5, upper_x, vw);
+            hadj.configure(x, 0.0, upper_x, vw * 0.1, vw * 0.9, vw);
             vadj.configure(
                 clamp_scroll(y, upper_y, vh),
                 0.0,
@@ -1719,6 +1728,15 @@ impl MediaView {
         self.sync_chrome();
         self.syncing.set(false);
         self.schedule_pdf_sharp();
+        // The adjustment notify during this configure is ignored while syncing.
+        // Flush on the next idle so a sharp texture does not have to resize the
+        // page before the place is kept.
+        if self.pending_scroll.get().is_some() {
+            let view = self.clone();
+            glib::idle_add_local_once(move || {
+                view.flush_pending_scroll();
+            });
+        }
     }
 
     fn flush_pending_scroll(&self) {
@@ -1738,11 +1756,30 @@ impl MediaView {
         let Some((tw, th)) = self.first_tex_size() else {
             return (1.0, 1.0);
         };
+        let width = self.max_tex_width().unwrap_or(tw);
         let n = self.pages.get().max(1);
-        (tw * zoom, content_height(th, n, zoom, PAGE_GAP))
+        (width * zoom, content_height(th, n, zoom, PAGE_GAP))
+    }
+
+    fn max_tex_width(&self) -> Option<f64> {
+        let n = self.pages.get().max(1) as usize;
+        let mut best: Option<f64> = None;
+        for i in 0..n {
+            let Some((w, _)) = self.tex_size_at(i) else {
+                continue;
+            };
+            best = Some(best.map_or(w, |have| have.max(w)));
+        }
+        best
     }
 
     fn apply_page_sizes(&self) {
+        if self.kind.get() == Some(PreviewKind::Pdf)
+            && self.pdf_mode_tracks_viewport()
+            && !self.viewport_width_ready()
+        {
+            return;
+        }
         let z = self.displayed_scale();
         self.pages_box
             .set_spacing((PAGE_GAP * z).round().max(0.0) as i32);
@@ -1756,7 +1793,9 @@ impl MediaView {
                 continue;
             };
             let (w, h) = zoom_request(tw, th, z);
-            picture.set_can_shrink(false);
+            // A sharp texture is larger than the fitted page. Without
+            // shrinking, that texture becomes the minimum and the page grows.
+            picture.set_can_shrink(true);
             picture.set_content_fit(gtk::ContentFit::Fill);
             picture.set_hexpand(false);
             picture.set_vexpand(false);
@@ -1923,13 +1962,61 @@ impl MediaView {
         pdf_zoom_for_percent(tw, pt_w, self.display_scale(), 100.0)
     }
 
+    /// Automatic zoom from the widest page, so a landscape page fits with the rest.
     fn automatic_pdf_scale(&self) -> f64 {
+        if !self.viewport_width_ready() {
+            return self.zoom.get();
+        }
+        let (vw, vh) = self.viewport();
+        let scale = self.display_scale();
+        let n = self.pages.get().max(1) as usize;
+        let mut choice: Option<(f64, f64, f64, f64)> = None;
+        for i in 0..n {
+            let Some((tw, th)) = self.tex_size_at(i) else {
+                continue;
+            };
+            let Some((pt_w, pt_h)) = self.stored_points(i) else {
+                continue;
+            };
+            let take = match choice {
+                None => true,
+                Some((width, _, _, _)) => tw > width,
+            };
+            if take {
+                choice = Some((tw, th, pt_w, pt_h));
+            }
+        }
+        if let Some((tw, th, pt_w, pt_h)) = choice {
+            return pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale);
+        }
         let Some((tw, th)) = self.first_tex_size() else {
             return 1.0;
         };
         let (pt_w, pt_h) = self.page_points();
-        let (vw, vh) = self.viewport();
-        pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, self.display_scale())
+        pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale)
+    }
+
+    fn stored_points(&self, index: usize) -> Option<(f64, f64)> {
+        if let Some(pt) = self.page_pts.borrow().get(index).copied().flatten() {
+            return Some(pt);
+        }
+        if index == 0 {
+            let pt = self.page_pt.get();
+            if pt.0 > 0.0 && pt.1 > 0.0 && pt.0.is_finite() && pt.1.is_finite() {
+                return Some(pt);
+            }
+        }
+        None
+    }
+
+    /// A first paint can report width 1. That is not a real viewport.
+    fn viewport_width_ready(&self) -> bool {
+        let width = if self.is_pdf_stack() {
+            self.scroll.width()
+        } else {
+            self.canvas.width()
+        };
+        width > 1
     }
 
     fn pdf_mode_tracks_viewport(&self) -> bool {
@@ -1958,6 +2045,11 @@ impl MediaView {
 
     fn apply_open_pdf(&self) {
         self.zoom_mode.set(ZoomMode::Automatic);
+        // Width 1 is the unallocated viewport. Automatic there shows 1%.
+        if !self.viewport_width_ready() {
+            self.queue_chrome_sync();
+            return;
+        }
         let z = self.automatic_pdf_scale();
         self.layout.set(MediaLayout::Zoom);
         self.zoom.set(z);
@@ -1976,6 +2068,9 @@ impl MediaView {
             return;
         }
         if self.pdf_mode_tracks_viewport() {
+            if !self.viewport_width_ready() {
+                return;
+            }
             self.reapply_pdf_zoom(false);
             return;
         }
@@ -2217,6 +2312,18 @@ impl MediaView {
     fn note_pdf_zoom_idle(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             self.schedule_pdf_sharp();
+        }
+    }
+
+    fn remember_open_pages(&self, bytes: &[u8], pages: u32) {
+        let Some(sizes) = pdf::page_point_sizes(bytes) else {
+            return;
+        };
+        for (index, (width_pt, height_pt)) in sizes.into_iter().enumerate() {
+            if index as u32 >= pages {
+                break;
+            }
+            self.note_page_layout(index as u32, width_pt, height_pt);
         }
     }
 
@@ -5806,6 +5913,168 @@ mod tests {
             || view.zoom_label.label().as_str() == "100%",
         );
         assert_eq!(view.zoom_label.label().as_str(), "100%");
+    }
+
+    /// Portrait then landscape. The second page is the wide one.
+    fn mixed_pages_pdf() -> Vec<u8> {
+        sized_pages_pdf(&[(200, 480), (720, 200)])
+    }
+
+    fn sized_pages_pdf(sizes: &[(i32, i32)]) -> Vec<u8> {
+        let n = sizes.len();
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let mut offsets = Vec::new();
+        offsets.push(push_pdf_obj(
+            &mut body,
+            1,
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+        ));
+        let mut kids = String::from("<< /Type /Pages /Kids [");
+        for i in 0..n {
+            let obj = 3 + i * 2;
+            kids.push_str(&format!("{obj} 0 R "));
+        }
+        kids.push_str(&format!("] /Count {n} >>"));
+        offsets.push(push_pdf_obj(&mut body, 2, kids.as_bytes()));
+        for (i, (w, h)) in sizes.iter().copied().enumerate() {
+            let page_obj = 3 + i * 2;
+            let content_obj = page_obj + 1;
+            let page = format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents {content_obj} 0 R /Resources << >> >>"
+            );
+            offsets.push(push_pdf_obj(&mut body, page_obj, page.as_bytes()));
+            let stream = format!("1 0 0 rg 0 0 {w} {h} re f\n");
+            let content_off = u32::try_from(body.len()).expect("offset");
+            body.extend_from_slice(format!("{content_obj} 0 obj\n").as_bytes());
+            body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+            body.extend_from_slice(stream.as_bytes());
+            body.extend_from_slice(b"endstream\nendobj\n");
+            offsets.push(content_off);
+        }
+        let xref_start = body.len();
+        let count = offsets.len() + 1;
+        body.extend_from_slice(format!("xref\n0 {count}\n").as_bytes());
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in offsets {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
+    fn run_pdf_fit_at_scale(scale: &str) {
+        let name = "preview::media_view::tests::pdf_sharp_pages_stay_fitted_and_centered";
+        let exe = std::env::current_exe().expect("test executable");
+        let output = std::process::Command::new(exe)
+            .args([name, "--test-threads=1"])
+            .env("GDK_BACKEND", "x11")
+            .env("GDK_SCALE", scale)
+            .env("GIT_MGR_PDF_FIT_CHILD", scale)
+            .output()
+            .expect("scale child");
+        let out = String::from_utf8_lossy(&output.stdout);
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && (out.contains(name) || err.contains(name)),
+            "GDK_SCALE={scale} child failed\n{out}\n{err}"
+        );
+    }
+
+    #[gtk::test]
+    fn pdf_sharp_pages_stay_fitted_and_centered() {
+        if std::env::var_os("GIT_MGR_PDF_FIT_CHILD").is_none() {
+            run_pdf_fit_at_scale("1");
+            run_pdf_fit_at_scale("2");
+            return;
+        }
+        let expect_scale: i32 = std::env::var("GIT_MGR_PDF_FIT_CHILD")
+            .expect("scale")
+            .parse()
+            .expect("scale number");
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let saw_one = Rc::new(Cell::new(false));
+        {
+            let saw = Rc::clone(&saw_one);
+            view.zoom_label
+                .connect_notify_local(Some("label"), move |label, _| {
+                    if label.label().as_str() == "1%" {
+                        saw.set(true);
+                    }
+                });
+        }
+        assert!(view.show(PreviewKind::Pdf, &mixed_pages_pdf()));
+        assert_ne!(view.zoom_label.label().as_str(), "1%", "open before layout");
+        let _win = present(&view, 480, 400);
+        assert_eq!(
+            view.display_scale() as i32,
+            expect_scale,
+            "GDK_SCALE={expect_scale}"
+        );
+        let max_box = Rc::new(Cell::new(0));
+        let wait = view.clone();
+        let box_watch = Rc::clone(&max_box);
+        pump_pdf(&view, 8_000, "sharp pages stay inside the view", || {
+            let view_w = wait.scroll.width();
+            let box_w = wait.pages_box.width();
+            if view_w > 200 && box_w > box_watch.get() {
+                box_watch.set(box_w);
+            }
+            let step = pdf_render_step(wait.displayed_scale(), wait.display_scale());
+            let landscape_wide = wait.pictures.borrow().get(1).is_some_and(|picture| {
+                let (ask, _) = picture.size_request();
+                ask > 20 && picture.width() > 20
+            });
+            view_w > 200
+                && box_w > 0
+                && landscape_wide
+                && wait.sharp_timer.borrow().is_none()
+                && wait.pdf_inflight.get() == 0
+                && wait.shown_step_is(0, step)
+                && wait.zoom_label.label().as_str() != "–%"
+                && wait.zoom_label.label().as_str() != "1%"
+        });
+        let view_w = view.scroll.width();
+        let box_w = view.pages_box.width();
+        assert!(
+            box_w <= view_w,
+            "pages box {box_w} view {view_w} scale {expect_scale}"
+        );
+        assert!(
+            max_box.get() <= view_w,
+            "pages box peaked at {} view {view_w} scale {expect_scale}",
+            max_box.get()
+        );
+        let landscape = view.pictures.borrow().get(1).expect("landscape").clone();
+        let bounds = landscape
+            .compute_bounds(&view.scroll)
+            .expect("landscape bounds");
+        let mid = bounds.x() + bounds.width() * 0.5;
+        let view_mid = view_w as f32 * 0.5;
+        assert!(
+            (mid - view_mid).abs() <= 3.0,
+            "landscape mid {mid} view mid {view_mid} bounds {}x{} at {},{} scale {expect_scale}",
+            bounds.width(),
+            bounds.height(),
+            bounds.x(),
+            bounds.y()
+        );
+        assert!(
+            landscape.width() <= view_w,
+            "landscape width {} view {view_w}",
+            landscape.width()
+        );
+        assert!(
+            !saw_one.get(),
+            "zoom label showed 1% (now {})",
+            view.zoom_label.label()
+        );
+        assert_ne!(view.zoom_label.label().as_str(), "1%");
+        assert_eq!(zoom_state(&view), "auto");
     }
 
     #[gtk::test]
