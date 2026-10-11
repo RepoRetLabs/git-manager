@@ -2218,6 +2218,56 @@ impl EditorPane {
         self.gitignore.undo_last();
     }
 
+    #[cfg(test)]
+    pub(crate) fn tracking_review_open(&self) -> bool {
+        self.gitignore.review_open()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_checked(&self, rel: &str) -> Option<bool> {
+        self.gitignore.review_row_checked(rel)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_subtitle(&self) -> Option<String> {
+        self.gitignore.review_subtitle()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_body(&self) -> Option<String> {
+        self.gitignore.review_body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_select_all_adds(&self) {
+        self.gitignore.review_click_add_select_all();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_cancel(&self) {
+        self.gitignore.review_click_cancel();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_review_apply(&self) {
+        self.gitignore.review_click_apply();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_undo_toast(&self) -> Option<String> {
+        self.gitignore.undo_toast_title()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_undo_button(&self) -> Option<String> {
+        self.gitignore.undo_toast_button()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracking_undo_click(&self) {
+        self.gitignore.click_undo_toast();
+    }
+
     /// Keep the buffer; point Save and the header at a new jailed relative path.
     pub(crate) fn retarget(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());

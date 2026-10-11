@@ -2504,3 +2504,144 @@ fn gitignore_sync_cancel_apply_and_undo() {
         b"new\n"
     );
 }
+
+fn present_editor(pane: &EditorPane) -> crate::test_support::TestWindow {
+    use gtk::prelude::GtkWindowExt;
+
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&pane.stack));
+    let win = gtk::Window::new();
+    win.set_default_size(900, 700);
+    win.set_child(Some(&overlay));
+    win.present();
+    crate::test_support::TestWindow::adopt(win)
+}
+
+#[gtk::test]
+fn gitignore_sync_review_cancel_apply_and_toast_undo() {
+    use super::super::tracking_review::{PUSH_BODY, WHOLE_REPO};
+
+    let Some(dir) = gitignore_repo() else {
+        return;
+    };
+    std::fs::write(dir.path().join(".env"), b"SECRET=1\n").expect("env");
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    let listed = git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]);
+    let before = git_cli(dir.path(), &["status", "--short"]);
+    pane.gitignore_sync_button().emit_clicked();
+    crate::test_support::pump_until_for(
+        || "review dialog".to_string(),
+        10_000,
+        || pane.tracking_review_open(),
+    );
+    assert_eq!(pane.tracking_review_subtitle().as_deref(), Some(WHOLE_REPO));
+    assert_eq!(pane.tracking_review_body().as_deref(), Some(PUSH_BODY));
+    assert_eq!(pane.tracking_review_checked("keep.txt"), Some(true));
+    assert_eq!(pane.tracking_review_checked("new.txt"), Some(false));
+    assert_eq!(pane.tracking_review_checked(".env"), Some(false));
+    pane.tracking_review_select_all_adds();
+    assert_eq!(pane.tracking_review_checked("new.txt"), Some(true));
+    assert_eq!(pane.tracking_review_checked(".env"), Some(false));
+    assert_eq!(pane.tracking_review_checked("keep.txt"), Some(true));
+    pane.tracking_review_cancel();
+    assert!(!pane.tracking_review_open());
+    assert_eq!(git_cli(dir.path(), &["status", "--short"]), before);
+    assert_eq!(git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]), listed);
+    pane.gitignore_sync_button().emit_clicked();
+    crate::test_support::pump_until_for(
+        || "review again".to_string(),
+        10_000,
+        || pane.tracking_review_open(),
+    );
+    pane.tracking_review_apply();
+    crate::test_support::pump_until_for(
+        || format!("toast {:?}", pane.tracking_undo_toast()),
+        10_000,
+        || pane.tracking_undo_toast().is_some(),
+    );
+    assert_eq!(
+        pane.tracking_undo_toast().as_deref(),
+        Some("Stopped tracking 1, started tracking 0")
+    );
+    assert_eq!(pane.tracking_undo_button().as_deref(), Some("Undo"));
+    assert_eq!(
+        std::fs::read(dir.path().join("keep.txt")).expect("disk"),
+        b"changed\n"
+    );
+    let cached = git_cli(dir.path(), &["diff", "--cached", "--name-status"]);
+    assert!(cached.contains("D\tkeep.txt"), "{cached}");
+    assert!(!cached.contains("new.txt"), "{cached}");
+    assert!(!cached.contains(".env"), "{cached}");
+    pane.tracking_undo_click();
+    crate::test_support::pump_until_for(
+        || "undo toast".to_string(),
+        10_000,
+        || git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]) == listed,
+    );
+    assert!(git_cli(dir.path(), &["ls-files", "--", "new.txt"]).is_empty());
+    assert_eq!(
+        std::fs::read(dir.path().join(".env")).expect("env"),
+        b"SECRET=1\n"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn gitignore_sync_review_empty_says_already_matches() {
+    use super::super::tracking_review::{EMPTY_BODY, WHOLE_REPO};
+
+    let Some(dir) = gitignore_repo() else {
+        return;
+    };
+    std::fs::write(dir.path().join(".gitignore"), b"# nothing\n").expect("ignore");
+    git_cli(dir.path(), &["add", ".gitignore"]);
+    git_cli(dir.path(), &["commit", "-q", "-m", "ignore"]);
+    std::fs::remove_file(dir.path().join("new.txt")).expect("new");
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new("nested/.gitignore"),
+        "nested/.gitignore",
+        None,
+        "# nothing\n",
+        Path::new("nested/.gitignore"),
+        Some(dir.path()),
+    );
+    assert!(pane.gitignore_sync_button().is_visible());
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "# nothing\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    pane.gitignore_sync_button().emit_clicked();
+    crate::test_support::pump_until_for(
+        || "empty review".to_string(),
+        10_000,
+        || pane.tracking_review_open(),
+    );
+    assert_eq!(pane.tracking_review_subtitle().as_deref(), Some(WHOLE_REPO));
+    assert_eq!(pane.tracking_review_body().as_deref(), Some(EMPTY_BODY));
+    pane.tracking_review_cancel();
+    assert!(!pane.tracking_review_open());
+    assert!(
+        !git_cli(dir.path(), &["diff", "--cached", "--name-status"]).contains('D'),
+        "cancel wrote the index"
+    );
+    drop(win);
+}

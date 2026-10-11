@@ -2,8 +2,9 @@
 //!
 //! The button is shown only while the open file is named `.gitignore`.
 //! A click builds an [`IgnoreRules`] snapshot on a worker and walks there.
-//! A second click, a file change, or a git job cancels that walk. Apply and
-//! undo write the index on a worker. A lock writes nothing.
+//! A second click, a file change, or a git job cancels that walk. The review
+//! lists what would change. Apply and undo write the index on a worker.
+//! A lock writes nothing. The file is not saved or edited.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -15,9 +16,15 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::glib;
+use gtk::glib::prelude::Cast;
+#[cfg(test)]
+use gtk::glib::prelude::ObjectExt;
+#[cfg(test)]
+use gtk::prelude::CheckButtonExt;
 use gtk::prelude::{ButtonExt, WidgetExt};
 
 use super::ignore::IgnoreRules;
+use super::tracking_review::{self, ReviewDialog};
 use super::tracking_sync::{self, Plan};
 use crate::git::{self, IndexStamp, SyncOutcome, TrackingSyncError, TrackingUndo};
 
@@ -44,6 +51,7 @@ pub(crate) enum TrackingSyncEvent {
 pub(crate) struct ReadyCompare {
     pub(crate) plan: Plan,
     pub(crate) stamp: IndexStamp,
+    review: tracking_review::ReviewModel,
     repo: PathBuf,
 }
 
@@ -64,10 +72,11 @@ pub(crate) struct GitignoreSync {
     open_rel: Rc<RefCell<Option<PathBuf>>>,
     excludes_of: Rc<RefCell<Option<Rc<dyn Fn() -> Option<PathBuf>>>>>,
     ready: Rc<RefCell<Option<ReadyCompare>>>,
-    #[cfg_attr(not(test), allow(dead_code))] // undo_last reads this when the dialog ships
     undo: Rc<RefCell<Option<TrackingUndo>>>,
     on_event: Rc<RefCell<Option<Rc<dyn Fn(TrackingSyncEvent)>>>>,
     wired: Rc<Cell<bool>>,
+    open_review: Rc<RefCell<Option<ReviewDialog>>>,
+    undo_toast: Rc<RefCell<Option<adw::Toast>>>,
 }
 
 impl GitignoreSync {
@@ -114,6 +123,8 @@ impl GitignoreSync {
             undo: Rc::new(RefCell::new(None)),
             on_event: Rc::new(RefCell::new(None)),
             wired: Rc::new(Cell::new(false)),
+            open_review: Rc::new(RefCell::new(None)),
+            undo_toast: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -141,6 +152,9 @@ impl GitignoreSync {
         let next = rel.map(Path::to_path_buf);
         let changed = self.open_rel.borrow().as_ref() != next.as_ref();
         *self.open_rel.borrow_mut() = next;
+        if changed {
+            self.dismiss_review();
+        }
         let name = rel
             .and_then(|path| path.file_name())
             .and_then(|name| name.to_str());
@@ -156,6 +170,9 @@ impl GitignoreSync {
 
     pub(crate) fn set_git_job(&self, running: bool) {
         self.git_job.set(running);
+        if running {
+            self.dismiss_review();
+        }
         if running && self.comparing.get() {
             self.stop_compare();
         }
@@ -184,7 +201,6 @@ impl GitignoreSync {
     }
 
     /// Stage the chosen paths from the last compare, unless the index moved.
-    #[cfg_attr(not(test), allow(dead_code))] // the review dialog applies; tests call this
     pub(crate) fn apply_lists(&self, untrack: Vec<PathBuf>, add: Vec<PathBuf>) {
         if self.git_job.get() || self.applying.get() || self.comparing.get() {
             return;
@@ -205,6 +221,7 @@ impl GitignoreSync {
                 match result {
                     Ok(outcome) => {
                         *sync.undo.borrow_mut() = Some(outcome.undo.clone());
+                        sync.show_undo_toast(outcome.untracked, outcome.added);
                         sync.emit(TrackingSyncEvent::Applied(outcome));
                     }
                     Err(TrackingSyncError::Locked) => sync.emit(TrackingSyncEvent::Locked),
@@ -222,7 +239,6 @@ impl GitignoreSync {
     }
 
     /// Restore the index rows the last apply saved.
-    #[cfg_attr(not(test), allow(dead_code))] // the review dialog undoes; tests call this
     pub(crate) fn undo_last(&self) {
         if self.git_job.get() || self.applying.get() || self.comparing.get() {
             return;
@@ -261,6 +277,7 @@ impl GitignoreSync {
         if self.git_job.get() || self.applying.get() {
             return;
         }
+        self.dismiss_review();
         if self.comparing.get() {
             self.stop_compare();
             self.paint();
@@ -299,8 +316,9 @@ impl GitignoreSync {
                 sync.comparing.set(false);
                 match result {
                     Ok(CompareDone::Ready(ready)) => {
-                        *sync.ready.borrow_mut() = Some(ready);
+                        *sync.ready.borrow_mut() = Some(*ready);
                         sync.retries.set(0);
+                        sync.open_review_dialog();
                         sync.emit(TrackingSyncEvent::Compared);
                     }
                     Ok(CompareDone::Cancelled) => {}
@@ -335,6 +353,158 @@ impl GitignoreSync {
             .update_property(&[gtk::accessible::Property::Label(text)]);
     }
 
+    fn open_review_dialog(&self) {
+        if self.button.root().is_none() || !self.shown.get() {
+            return;
+        }
+        let Some(ready) = self.ready.borrow().clone() else {
+            return;
+        };
+        self.dismiss_review();
+        let review = tracking_review::build_dialog(&ready.review);
+        let dialog = review.dialog.clone();
+        let cancel = review.cancel.clone();
+        let apply_btn = review.apply_btn.clone();
+        let sync = self.clone();
+        cancel.connect_clicked(move |_| sync.dismiss_review());
+        let sync = self.clone();
+        apply_btn.connect_clicked(move |_| {
+            let chosen = {
+                let slot = sync.open_review.borrow();
+                slot.as_ref().map(ReviewDialog::collect)
+            };
+            sync.dismiss_review();
+            if let Some((untrack, add)) = chosen {
+                sync.apply_lists(untrack, add);
+            }
+        });
+        let sync = self.clone();
+        let expected = dialog.clone();
+        dialog.connect_closed(move |_| {
+            let same = {
+                let slot = sync.open_review.borrow();
+                slot.as_ref().is_some_and(|open| open.dialog == expected)
+            };
+            if same {
+                sync.open_review.borrow_mut().take();
+            }
+        });
+        *self.open_review.borrow_mut() = Some(review);
+        dialog.present(Some(&self.button));
+    }
+
+    fn dismiss_review(&self) {
+        let open = self.open_review.borrow_mut().take();
+        if let Some(open) = open {
+            open.dialog.close();
+        }
+    }
+
+    fn show_undo_toast(&self, stopped: usize, started: usize) {
+        let text = format!("Stopped tracking {stopped}, started tracking {started}");
+        let toast = adw::Toast::new(&text);
+        toast.set_button_label(Some("Undo"));
+        toast.set_timeout(30);
+        let sync = self.clone();
+        toast.connect_button_clicked(move |_| sync.undo_last());
+        *self.undo_toast.borrow_mut() = Some(toast.clone());
+        if let Some(overlay) = toast_host(&self.button) {
+            overlay.add_toast(toast);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_open(&self) -> bool {
+        self.open_review.borrow().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_row_checked(&self, rel: &str) -> Option<bool> {
+        self.open_review.borrow().as_ref().and_then(|review| {
+            review
+                .rows
+                .iter()
+                .find(|(path, _)| path == rel)
+                .map(|(_, check)| check.is_active())
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_subtitle(&self) -> Option<String> {
+        self.open_review
+            .borrow()
+            .as_ref()
+            .map(|review| review.titles.subtitle().to_string())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_body(&self) -> Option<String> {
+        self.open_review
+            .borrow()
+            .as_ref()
+            .map(|review| review.body.text().to_string())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_click_add_select_all(&self) {
+        let button = self
+            .open_review
+            .borrow()
+            .as_ref()
+            .map(|review| review.add_select_all.clone());
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_click_cancel(&self) {
+        let button = self
+            .open_review
+            .borrow()
+            .as_ref()
+            .map(|review| review.cancel.clone());
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_click_apply(&self) {
+        let button = self
+            .open_review
+            .borrow()
+            .as_ref()
+            .map(|review| review.apply_btn.clone());
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn undo_toast_title(&self) -> Option<String> {
+        self.undo_toast
+            .borrow()
+            .as_ref()
+            .and_then(|toast| toast.title().map(|text| text.to_string()))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn undo_toast_button(&self) -> Option<String> {
+        self.undo_toast
+            .borrow()
+            .as_ref()
+            .and_then(|toast| toast.button_label().map(|text| text.to_string()))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn click_undo_toast(&self) {
+        let toast = self.undo_toast.borrow().clone();
+        if let Some(toast) = toast {
+            toast.emit_by_name::<()>("button-clicked", &[]);
+        }
+    }
+
     fn emit(&self, event: TrackingSyncEvent) {
         let Some(hook) = self.on_event.borrow().clone() else {
             return;
@@ -344,7 +514,8 @@ impl GitignoreSync {
 }
 
 enum CompareDone {
-    Ready(ReadyCompare),
+    // The review model is large. Keep the other variants small.
+    Ready(Box<ReadyCompare>),
     Cancelled,
     Stale,
 }
@@ -369,11 +540,24 @@ fn run_compare(
     if git::index_stamp(&repo) != stamp {
         return Ok(CompareDone::Stale);
     }
-    Ok(CompareDone::Ready(ReadyCompare {
+    let review = tracking_review::from_plan(&plan, repo_path);
+    Ok(CompareDone::Ready(Box::new(ReadyCompare {
         plan,
         stamp,
+        review,
         repo: repo_path.to_path_buf(),
-    }))
+    })))
+}
+
+fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
+    let mut current = Some(start.clone().upcast::<gtk::Widget>());
+    while let Some(widget) = current {
+        if let Ok(overlay) = widget.clone().downcast::<adw::ToastOverlay>() {
+            return Some(overlay);
+        }
+        current = widget.parent();
+    }
+    None
 }
 
 fn spawn<T, F, H>(work: F, done: H)

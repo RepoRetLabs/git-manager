@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Previewing a .gitignore offers Sync tracking: review which files to stop or start tracking before anything changes.
 - Opening a .gitignore shows Sync tracking. It compares tracked files with the ignore rules, and a second click stops it. The file is not edited.
 - A repository can list tracked files an ignore rule covers and untracked files it leaves out, before the index changes.
 - PDF links show the full address and a scrollbar when it overflows, and stay closed until Open. Text before @ and hidden characters stay copy-only, and Tab leaves after the last link.
