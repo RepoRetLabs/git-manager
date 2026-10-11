@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.455.0"
+version: "1.456.0"
 status: current
 audience:
   - ai-agents
@@ -55,6 +55,7 @@ last_updated: "2026-10-11"
 | P42c | Make tracking undo lock-safe | `done` | `636bc1dd` | Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different |
 | P9 | Correct stale guides and drop unused branch helpers | `done` | `cefefd6b` | Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone in `c88db4af` |
 | P44 | Cap PDF fit width at 100% | `done` | `233a78b3` | Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width |
+| P45 | Refit PDF pages right after a resize | `done` | `6f26e383` | PDF pages refit right away after leaving fullscreen |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -160,6 +161,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P45.** PDF pages refit right away after leaving fullscreen. Status `done`. Commit `6f26e383`.
 - 2026-10-11 **P44.** Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width. Status `done`. Commit `233a78b3`.
 - 2026-10-11 **P9.** The guides match the app. Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone. Status `done`. Commits `cefefd6b` and `c88db4af`.
 - 2026-10-11 **P42c.** Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different. Status `done`. Commit `636bc1dd`.
@@ -174,7 +176,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P41b-fix.** The image drag test uses windowfocus and windowraise and skips with a message if that fails. The X11 re-run stays off unless GIT_MGR_X11_DRAG_TEST=1. The touchscreen note is back on the touch check. Status `done`. Commit `8d07afb`.
 - 2026-10-11 **P41e.** Files watches the folders you have open, so large repositories stay fast and open folders update right away. Status `done`. Commit `7c6de12`.
 - 2026-10-11 **P41c.** PDFs open fitted and centered and no longer jump as sharp pages load. Status `done`. Commit `278aeb8`.
-- 2026-10-10 **P41b.** Click-drag panning works on images again. Status `done`. Commit `d5907da`.
 
 ## Decisions 2026-10-10
 
