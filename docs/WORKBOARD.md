@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.425.0"
+version: "1.426.0"
 status: current
 audience:
   - ai-agents
@@ -123,10 +123,12 @@ None.
 | P35b-fix | Drop the unused ignore prefix check | `done` | `0368525` | The git-less check sets PATH to an empty temp directory on the Command. There is no set_var |
 | P35d | Optional git excludes lookup | `done` | `87b5b4d` | When git is on PATH, a two second config read adds a different excludes file. Failure is ignored. Tests run with and without git |
 | P35c-fix | Ignore paths in one refresh | `done` | `d653c01` | Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory |
+| P35cd-fix | Linked worktree config and a non-blocking excludes lookup | `done` | `21ea9ba` | A linked worktree follows the shared config. The excludes lookup stays off the main thread |
 | P37b2c | PDF page size off the main thread | `done` | `ffb3798` | A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P35cd-fix.** A linked worktree follows the shared config. The excludes lookup stays off the main thread. Status `done`. Commit `21ea9ba`.
 - 2026-10-10 **P37b2c.** A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker. Status `done`. Commit `ffb3798`.
 - 2026-10-10 **P35c-fix.** Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory. Status `done`. Commit `d653c01`.
 - 2026-10-10 **P35d.** When git is on PATH, a two second config read adds a different excludes file. Failure is ignored. Tests run with and without git. Status `done`. Commit `87b5b4d`.
@@ -141,7 +143,6 @@ None.
 - 2026-10-10 **P37c.** Zoom in and out use fixed steps from 25% to 800%. A touchscreen double-tap zooms in a step and returns to fit at 800%. Status `done`. Commit `2e3e3d7`.
 - 2026-10-10 **P37b-fix2.** The scroll test waits until the zoom's sharp pass finishes. Page 4 stays coarse until that scroll. Status `done`. Commit `85c32bd`.
 - 2026-10-10 **P37b-fix.** PDF pages you scroll to after zooming sharpen too. Status `done`. Commit `557dec8`.
-- 2026-10-10 **P37b.** PDF text turns sharp a moment after you stop zooming. The page stays put. Status `done`. Commit `7f2e585`.
 
 ## Decisions 2026-10-10
 
