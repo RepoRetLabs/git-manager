@@ -604,6 +604,9 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 /// [`stage_rel`]. The write takes `index.lock` before it reads the index.
 /// A lock, or a failure before the write, leaves the index file unchanged.
 /// A `.git-mgr` path refuses the whole request before that write.
+///
+/// Product code passes a saved stamp through [`apply_tracking_sync_checked`].
+#[cfg(test)]
 pub fn apply_tracking_sync(
     repo: &git2::Repository,
     untrack: &[PathBuf],
@@ -697,7 +700,7 @@ fn apply_tracking_sync_locked(
     Ok(outcome)
 }
 
-/// Put the index back to the rows [`apply_tracking_sync`] saved.
+/// Put the index back to the rows [`apply_tracking_sync_checked`] saved.
 ///
 /// Added paths are removed. Saved rows are `index.add` with their oids and
 /// modes. Undo creates `index.lock` exclusively, checks the stamp again, writes
@@ -854,10 +857,11 @@ fn path_from_bytes(bytes: &[u8]) -> PathBuf {
 
 /// Bytes for the mutated index, written into the caller's held `index.lock`.
 ///
-/// libgit2 writes the real index, so TREE, REUC, and NAME stay. Extensions it
-/// skips (UNTR, the split-index `link` record, fsmonitor) are copied on.
-/// A split index uses a mandatory `link` record that libgit2 will not open,
-/// so that file is left unchanged.
+/// libgit2 writes the real index, so TREE, REUC, and NAME stay. UNTR and FSMN
+/// are dropped: git invalidates the untracked cache and the fsmonitor bitmap
+/// when entries change, and rebuilds both. The split-index `link` record is
+/// copied when the entry list could be read. A split index uses a mandatory
+/// `link` record that libgit2 will not open, so that file is left unchanged.
 fn mutated_index_bytes(
     index: &git2::Index,
     original: &[u8],
@@ -941,8 +945,9 @@ fn attach_carried(
 /// Optional extensions libgit2 does not write back.
 ///
 /// TREE, REUC, and NAME are rewritten by libgit2. EOIE and IEOT store offsets
-/// into the old entry list, so they are not copied. `link` is copied when the
-/// entry list could be read; libgit2 rejects that mandatory record up front.
+/// into the old entry list, so they are not copied. UNTR and FSMN are not
+/// copied, because both are stale once entries change. `link` is copied when
+/// the entry list could be read; libgit2 rejects that mandatory record up front.
 fn extensions_to_carry(bytes: &[u8], hash_len: usize) -> Vec<u8> {
     let Some(start) = entry_section_end(bytes, hash_len) else {
         return Vec::new();
@@ -964,8 +969,11 @@ fn extensions_to_carry(bytes: &[u8], hash_len: usize) -> Vec<u8> {
         if pos + 8 + size > end {
             return Vec::new();
         }
-        let rewrite = matches!(&sig, b"TREE" | b"REUC" | b"NAME" | b"EOIE" | b"IEOT");
-        if !rewrite {
+        let skip = matches!(
+            &sig,
+            b"TREE" | b"REUC" | b"NAME" | b"EOIE" | b"IEOT" | b"UNTR" | b"FSMN"
+        );
+        if !skip {
             out.extend_from_slice(&bytes[pos..pos + 8 + size]);
         }
         pos += 8 + size;
@@ -1798,8 +1806,11 @@ mod tracking_apply_tests {
         )
         .expect("apply");
         let applied = std::fs::read(&index).expect("applied index");
-        for sig in [b"TREE", b"REUC", b"UNTR", b"FSMN"] {
+        for sig in [b"TREE", b"REUC"] {
             assert!(has_ext(&applied, sig), "missing {sig:?} after apply");
+        }
+        for sig in [b"UNTR", b"FSMN"] {
+            assert!(!has_ext(&applied, sig), "stale {sig:?} stayed after apply");
         }
         let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
         assert!(cached.contains("D\tkeep.txt"), "{cached}");
@@ -1814,8 +1825,11 @@ mod tracking_apply_tests {
         std::fs::write(&index, &applied).expect("restore apply bytes");
         undo_tracking_sync(&git_repo, &outcome.undo).expect("undo");
         let restored = std::fs::read(&index).expect("restored index");
-        for sig in [b"TREE", b"REUC", b"UNTR", b"FSMN"] {
+        for sig in [b"TREE", b"REUC"] {
             assert!(has_ext(&restored, sig), "missing {sig:?} after undo");
+        }
+        for sig in [b"UNTR", b"FSMN"] {
+            assert!(!has_ext(&restored, sig), "stale {sig:?} stayed after undo");
         }
         assert!(git(repo.path(), &["ls-files"]).contains("keep.txt"));
         assert!(git(repo.path(), &["ls-files", "--", "new.txt"]).is_empty());
@@ -1832,5 +1846,38 @@ mod tracking_apply_tests {
         assert!(matches!(err, TrackingSyncError::Git(_)), "{err}");
         assert_eq!(std::fs::read(&index).expect("split stays"), split);
         assert!(!git_repo.path().join("index.lock").exists());
+    }
+
+    #[test]
+    fn untrack_with_untracked_cache_shows_in_porcelain() {
+        if !need_git("untrack_with_untracked_cache_shows_in_porcelain") {
+            return;
+        }
+        let repo = Repo::new();
+        git(repo.path(), &["config", "core.untrackedCache", "true"]);
+        git(repo.path(), &["update-index", "--untracked-cache"]);
+        git(repo.path(), &["status"]);
+        let git_repo = repo.open();
+        let index = git_repo.path().join("index");
+        let before = std::fs::read(&index).expect("index");
+        assert!(has_ext(&before, b"UNTR"), "untracked cache was not written");
+        let outcome =
+            apply_tracking_sync(&git_repo, &[PathBuf::from("keep.txt")], &[]).expect("apply");
+        assert_eq!(outcome.untracked, 1);
+        assert!(repo.path().join("keep.txt").is_file());
+        let applied = std::fs::read(&index).expect("applied index");
+        assert!(
+            !has_ext(&applied, b"UNTR"),
+            "stale untracked cache stayed on the index"
+        );
+        assert!(
+            !has_ext(&applied, b"FSMN"),
+            "stale fsmonitor extension stayed on the index"
+        );
+        let porcelain = git(repo.path(), &["status", "--porcelain"]);
+        assert!(
+            porcelain.lines().any(|line| line == "?? keep.txt"),
+            "{porcelain}"
+        );
     }
 }

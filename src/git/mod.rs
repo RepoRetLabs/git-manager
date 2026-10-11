@@ -37,14 +37,15 @@
 //! branch upstream without connecting. [`remove_named_remotes`] deletes named remotes and their branch
 //! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
-//! [`apply_tracking_sync`] removes the given paths from the index and stages
-//! the others in one write. It takes `index.lock` before that write and, when
-//! a stamp was saved, checks the stamp again while the lock is held. It
-//! refuses `.git-mgr` and writes nothing for that request. The saved stamp is
-//! the checksum of the bytes just written. Cache-tree, resolve-undo, and the
-//! other index extensions stay in that write.
+//! [`apply_tracking_sync_checked`] removes the given paths from the index and
+//! stages the others in one write. It takes `index.lock` before that write and
+//! checks the saved stamp again while the lock is held. It refuses `.git-mgr`
+//! and writes nothing for that request. The saved stamp is the checksum of the
+//! bytes just written. Cache-tree and resolve-undo stay in that write. The
+//! untracked cache and the fsmonitor extension are dropped, because both are
+//! stale once entries change. A split index is left unchanged.
 //! [`undo_tracking_sync`] takes `index.lock`, checks that stamp again, and
-//! renames the lock over the index. Those same extensions stay. An existing
+//! renames the lock over the index. Cache-tree and resolve-undo stay. An existing
 //! lock writes nothing. A different repository writes nothing. A zero checksum
 //! uses a hash of the whole file. On Windows a sharing violation on that
 //! rename is retried for about 500ms.

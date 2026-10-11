@@ -30,7 +30,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Extra index data stays on Apply and Undo.
+- Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Cache-tree and resolve-undo stay on Apply and Undo.
+- Sync tracking drops stale untracked-cache and file-monitor index data, so a file you stop tracking still shows as untracked.
 - A PDF that cannot be read says the file is binary and is not shown as text.
 - PDF pages refit right away after leaving fullscreen.
 - Sync tracking Undo does nothing when the index is locked, the index changed, or the undo is for a different repository.
