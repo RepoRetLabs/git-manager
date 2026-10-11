@@ -54,6 +54,8 @@ struct Pat {
     /// Directory that owns this pattern, without a trailing slash.
     /// Empty for the worktree root, `info/exclude`, and the global file.
     base: Vec<u8>,
+    /// 1-based line in the source file. Comments and blank lines count.
+    line: u32,
 }
 
 impl Pat {
@@ -81,6 +83,59 @@ impl Pat {
             return match_basename(base_name(path), self, ignore_case);
         }
         match_pathname(path, &self.base, self, ignore_case)
+    }
+}
+
+/// The pattern that decided a path, including a negation.
+///
+/// `None` from [`IgnoreRules::deciding_rule`] means no pattern matched.
+/// A parent directory that is already excluded wins, and a later negation
+/// under that directory is not the decider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IgnoreMatch {
+    pub(crate) ignored: bool,
+    pub(crate) source: IgnoreMatchSource,
+}
+
+/// Where the deciding pattern was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IgnoreMatchSource {
+    /// `.gitignore` in `dir`. Empty `dir` is the worktree root.
+    Gitignore { dir: String, line: u32 },
+    /// `core.excludesFile`, or the XDG global ignore file.
+    Global,
+    /// `info/exclude` in the common git directory.
+    InfoExclude { line: u32 },
+}
+
+impl IgnoreMatchSource {
+    /// Short label for a row. Global rules stay the word `global`.
+    ///
+    /// The tracking-sync plan is the caller. The window does not call it yet.
+    #[must_use]
+    #[allow(dead_code)]
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Gitignore { dir, line } => {
+                if dir.is_empty() {
+                    format!(".gitignore:{line}")
+                } else {
+                    format!("{dir}/.gitignore:{line}")
+                }
+            }
+            Self::Global => "global".to_string(),
+            Self::InfoExclude { line } => format!("info/exclude:{line}"),
+        }
+    }
+
+    /// True for the global ignore file and for `info/exclude`.
+    ///
+    /// Those rules are this machine's. A repository `.gitignore` is shared.
+    /// The tracking-sync plan is the caller. The window does not call it yet.
+    #[must_use]
+    #[allow(dead_code)]
+    pub(crate) fn this_machine_only(&self) -> bool {
+        !matches!(self, Self::Gitignore { .. })
     }
 }
 
@@ -143,15 +198,34 @@ impl IgnoreRules {
         }
     }
 
+    /// Whether `core.ignorecase` is set. ASCII letters only, same as matching.
+    ///
+    /// The tracking-sync plan is the caller. The window does not call it yet.
+    #[must_use]
+    #[allow(dead_code)]
+    pub(crate) fn ignores_case(&self) -> bool {
+        self.ignore_case.get()
+    }
+
     /// Whether Git would ignore `rel`.
     #[must_use]
     pub(crate) fn is_ignored(&self, rel: &str, is_dir: bool) -> bool {
+        self.deciding_rule(rel, is_dir)
+            .is_some_and(|hit| hit.ignored)
+    }
+
+    /// The pattern Git would use for `rel`, if any pattern matches.
+    ///
+    /// The last match in the highest source wins. An excluded parent
+    /// directory is that match for everything underneath it.
+    #[must_use]
+    pub(crate) fn deciding_rule(&self, rel: &str, is_dir: bool) -> Option<IgnoreMatch> {
         if !self.usable {
-            return false;
+            return None;
         }
         let path = rel.trim_end_matches('/');
         if path.is_empty() {
-            return false;
+            return None;
         }
         let mut acc = String::new();
         let parts: Vec<&str> = path.split('/').collect();
@@ -164,15 +238,17 @@ impl IgnoreRules {
             }
             acc.push_str(part);
             let parent = parent_of(&acc).unwrap_or_default();
-            if self.excluded(&acc, true, &parent) {
-                return true;
+            if let Some(hit) = self.decision(&acc, true, &parent) {
+                if hit.ignored {
+                    return Some(hit);
+                }
             }
         }
         let parent = parent_of(path).unwrap_or_default();
-        self.excluded(path, is_dir, &parent)
+        self.decision(path, is_dir, &parent)
     }
 
-    fn excluded(&self, path: &str, is_dir: bool, deepest: &str) -> bool {
+    fn decision(&self, path: &str, is_dir: bool, deepest: &str) -> Option<IgnoreMatch> {
         let dirs = chain(deepest);
         for dir in &dirs {
             self.ensure(dir);
@@ -181,19 +257,31 @@ impl IgnoreRules {
         let cache = self.cache.borrow();
         for dir in &dirs {
             if let Some(pats) = cache.get(dir) {
-                if let Some(ignored) = last_hit(pats, path, is_dir, ignore_case) {
-                    return ignored;
+                if let Some(hit) = last_hit(pats, path, is_dir, ignore_case) {
+                    return Some(IgnoreMatch {
+                        ignored: hit.ignored,
+                        source: IgnoreMatchSource::Gitignore {
+                            dir: hit.base,
+                            line: hit.line,
+                        },
+                    });
                 }
             }
         }
         drop(cache);
         let info = self.info.borrow();
-        if let Some(ignored) = last_hit(&info, path, is_dir, ignore_case) {
-            return ignored;
+        if let Some(hit) = last_hit(&info, path, is_dir, ignore_case) {
+            return Some(IgnoreMatch {
+                ignored: hit.ignored,
+                source: IgnoreMatchSource::InfoExclude { line: hit.line },
+            });
         }
         drop(info);
         let global = self.global.borrow();
-        last_hit(&global, path, is_dir, ignore_case).unwrap_or(false)
+        last_hit(&global, path, is_dir, ignore_case).map(|hit| IgnoreMatch {
+            ignored: hit.ignored,
+            source: IgnoreMatchSource::Global,
+        })
     }
 
     /// Drop every shared rule and every directory cache.
@@ -388,11 +476,22 @@ fn index_paths(repo: &git2::Repository) -> (HashSet<String>, HashSet<String>) {
     (tracked, tracked_dirs)
 }
 
-fn last_hit(pats: &[Pat], path: &str, is_dir: bool, ignore_case: bool) -> Option<bool> {
+struct PatHit {
+    ignored: bool,
+    base: String,
+    line: u32,
+}
+
+fn last_hit(pats: &[Pat], path: &str, is_dir: bool, ignore_case: bool) -> Option<PatHit> {
     let bytes = path.as_bytes();
     for pat in pats.iter().rev() {
         if pat.hit(bytes, is_dir, ignore_case) {
-            return Some(!pat.negative());
+            let base = String::from_utf8(pat.base.clone()).unwrap_or_default();
+            return Some(PatHit {
+                ignored: !pat.negative(),
+                base,
+                line: pat.line,
+            });
         }
     }
     None
@@ -737,7 +836,9 @@ fn parse_patterns(bytes: &[u8], base: &str) -> Vec<Pat> {
     let base_bytes = base.as_bytes();
     let mut out = Vec::new();
     let mut index = 0;
+    let mut line_no = 0u32;
     while index < bytes.len() {
+        line_no = line_no.saturating_add(1);
         let start = index;
         while index < bytes.len() && bytes[index] != b'\n' {
             index += 1;
@@ -756,7 +857,7 @@ fn parse_patterns(bytes: &[u8], base: &str) -> Vec<Pat> {
         if !trim_trailing_spaces(&mut line) {
             continue;
         }
-        if let Some(pat) = compile_pattern(&line, base_bytes) {
+        if let Some(pat) = compile_pattern(&line, base_bytes, line_no) {
             out.push(pat);
         }
     }
@@ -796,7 +897,7 @@ fn trim_trailing_spaces(buf: &mut Vec<u8>) -> bool {
     !buf.is_empty()
 }
 
-fn compile_pattern(line: &[u8], base: &[u8]) -> Option<Pat> {
+fn compile_pattern(line: &[u8], base: &[u8], line_no: u32) -> Option<Pat> {
     let mut flags = 0;
     let mut text = line;
     if text.first() == Some(&b'!') {
@@ -822,6 +923,7 @@ fn compile_pattern(line: &[u8], base: &[u8]) -> Option<Pat> {
         flags,
         literal_len,
         base: base.to_vec(),
+        line: line_no,
     })
 }
 

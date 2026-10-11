@@ -9,5 +9,6 @@ pub(crate) mod mgr;
 pub(crate) mod preview_scroll;
 pub(crate) mod scroll_gate;
 pub(crate) mod scroll_sync;
+pub(crate) mod tracking_sync;
 pub(crate) mod undo;
 pub(crate) mod workdir;

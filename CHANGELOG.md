@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A repository can list tracked files an ignore rule covers and untracked files it leaves out, before the index changes.
 - PDF links show the full address and a scrollbar when it overflows, and stay closed until Open. Text before @ and hidden characters stay copy-only, and Tab leaves after the last link.
 - In the image and PDF viewer, the zoom percent is now a menu with Fit Width, Fit Page and preset sizes.
 - The image and PDF viewer shows the zoom level as a percent. Double-click an image to switch between 100% and Fit, or a PDF to Fit Width; Ctrl+0 shows actual size and Ctrl+9 fits.
