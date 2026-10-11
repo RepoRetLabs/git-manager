@@ -72,6 +72,9 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
             &review.url_display,
             &review.registrable,
         ));
+        // A selectable label selects all of its text when it is shown. Clear
+        // that before the popover opens, or GTK paints a grey unfocused selection.
+        url.select_region(0, 0);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -217,6 +220,7 @@ fn ensure_link_css() {
         // minimum height, which opens a gap around a one-line address.
         css.load_from_string(
             ".pdf-link-review { padding: 12px; color: @window_fg_color; }
+.pdf-link-review label > selection { background-color: alpha(@accent_bg_color, 0.35); color: inherit; }
 .pdf-link-popover contents { padding: 0; }
 .pdf-link-url-scroll { min-height: 0; padding: 0; margin: 0; }
 .pdf-link-url-scroll scrollbar slider { min-height: 0; min-width: 0; }
@@ -236,6 +240,15 @@ fn ensure_link_css() {
             );
         }
     });
+}
+
+/// Focus Copy, then open the popover. The address never takes focus on open,
+/// so it does not select itself while a button has focus.
+pub fn popup_review(popover: &gtk::Popover, copy: Option<&gtk::Button>) {
+    if let Some(button) = copy {
+        let _ = button.grab_focus();
+    }
+    popover.popup();
 }
 
 /// Keys while the review is open. Escape closes. Ctrl+C copies the real address.
@@ -443,6 +456,34 @@ mod tests {
             bar.width(),
             scroll.width()
         );
+    }
+
+    #[gtk::test]
+    fn opening_the_review_leaves_the_address_unselected() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let review = review_for("https://example.com/a");
+        let widgets = review_widgets(&review);
+        let copy = widgets.copy.expect("copy");
+        let root = widgets.root;
+        let anchor = gtk::Label::new(Some("page"));
+        let win = gtk::Window::new();
+        win.set_default_size(520, 420);
+        win.set_child(Some(&anchor));
+        let win = crate::test_support::TestWindow::adopt(win);
+        win.present();
+        let popover = gtk::Popover::new();
+        popover.add_css_class("pdf-link-popover");
+        popover.set_child(Some(&root));
+        popover.set_default_widget(Some(&copy));
+        popover.set_parent(&anchor);
+        popup_review(&popover, Some(&copy));
+        assert!(copy.is_focus(), "Copy has focus");
+        let scroll_widget = sibling_with_class(root.upcast_ref(), "pdf-link-url-scroll");
+        let (_scroll, url) = scrolled_url(&scroll_widget);
+        assert!(url.selection_bounds().is_none());
+        popover.popdown();
+        popover.unparent();
     }
 
     fn scrollbar_is_visible(scroll: &gtk::ScrolledWindow) -> bool {

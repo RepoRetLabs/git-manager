@@ -3349,7 +3349,7 @@ impl MediaView {
                 popover.set_parent(&parent);
                 popover.set_pointing_to(Some(&rect));
                 pdf_link_ui::describe(popover.upcast_ref(), &review);
-                popover.popup();
+                pdf_link_ui::popup_review(&popover, copy.as_ref());
                 let view = self.clone();
                 popover.connect_closed(move |_| view.close_link_popup());
                 shell.popover = Some(popover);
@@ -3362,6 +3362,7 @@ impl MediaView {
             dialog.set_child(Some(&widgets.root));
             if let Some(button) = copy.as_ref() {
                 dialog.set_default_widget(Some(button));
+                let _ = button.grab_focus();
             }
             pdf_link_ui::describe(dialog.upcast_ref(), &review);
             dialog.present(Some(&self.root));
@@ -3370,11 +3371,6 @@ impl MediaView {
             shell.dialog = Some(dialog);
         }
         *self.link_shell.borrow_mut() = Some(shell);
-        if let Some(button) = copy {
-            glib::idle_add_local_once(move || {
-                button.grab_focus();
-            });
-        }
     }
 
     fn close_link_popup(&self) {

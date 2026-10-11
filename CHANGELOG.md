@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening a link review no longer leaves the address grey-selected.
 - Scrolling right after a PDF zoom no longer jumps back.
 - A linked worktree follows ignore-case rules from the shared git config, so matching files dim with the main repository.
 - Looking up an extra ignore file no longer pauses the window.
