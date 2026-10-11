@@ -1566,10 +1566,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(apply_one_body.contains("focus_next_stash_after_apply"));
     assert!(apply_one_body.contains("continue_unstash_all_review"));
     let poll = WINDOW
-        .find("Duration::from_secs(1)")
-        .expect("1s worktree poll");
-    let poll_body = &WINDOW[poll..poll + 400];
-    assert!(poll_body.contains("refresh_changes"));
+        .find("fn arm_status_poll")
+        .expect("background status poll");
+    let poll_body = &WINDOW[poll..poll + 1400];
+    assert!(poll_body.contains("request_live_status"));
+    assert!(WINDOW.contains("STATUS_POLL_FOCUSED"));
+    assert!(WINDOW.contains("STATUS_POLL_BLURRED"));
     assert!(WINDOW.contains("Stashed files"));
     assert!(WINDOW.contains(".label(\"Stashed\")"));
     assert!(WINDOW.contains("inner.append(&count)"));

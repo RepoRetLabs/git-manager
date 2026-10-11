@@ -207,6 +207,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     if let Some(id) = reload.files_debounce.borrow_mut().take() {
         id.remove();
     }
+    stop_status_poll(reload);
     reload.refreshing.set(false);
     reload.refresh_pending.set(false);
     *reload.opened_repo.borrow_mut() = None;

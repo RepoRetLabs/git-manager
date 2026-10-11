@@ -5,6 +5,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
@@ -1191,10 +1194,12 @@ impl Drop for RefreshTiming {
 }
 
 pub(crate) fn refresh_changes(reload: &HistoryReload) {
+    invalidate_live_status(reload);
     sync_ignore_index(reload);
     let opened = reload.opened_repo.borrow().clone();
     let _timing = RefreshTiming::start(opened.clone());
     let Some(path) = opened else {
+        clear_changes_fingerprint(reload);
         reload.changes.stack.set_visible_child_name("none");
         reload.changes.commit.set_sensitive(false);
         reload.commit_action.set_enabled(false);
@@ -1229,6 +1234,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
     match git::load_status(&path) {
         Ok(status) => fill_changes(&status, reload),
         Err(err) => {
+            clear_changes_fingerprint(reload);
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
@@ -1256,6 +1262,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
 }
 
 pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    remember_changes_fingerprint(reload, status);
     let opened = reload.opened_repo.borrow().clone();
     paint_commit_placeholders(reload, opened.as_deref(), Some(status));
     let stash_n = fill_stashes(reload, status);
@@ -1282,6 +1289,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
         sync_edited_file_menu(reload);
         return;
     }
+    note_changes_repaint();
     clear_listbox(&reload.changes.unstaged);
     clear_listbox(&reload.changes.staged);
     clear_listbox(&reload.changes.conflicts);
@@ -1391,6 +1399,84 @@ pub(crate) fn unstage_all_staged(reload: &HistoryReload) {
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
     }
+}
+
+fn mix_fingerprint(hash: &mut u64, bytes: &[u8]) {
+    for byte in bytes {
+        *hash ^= u64::from(*byte);
+        *hash = hash.wrapping_mul(0x100000001b3);
+    }
+}
+
+fn mix_fingerprint_str(hash: &mut u64, text: &str) {
+    mix_fingerprint(hash, text.as_bytes());
+    mix_fingerprint(hash, &[0xff]);
+}
+
+/// Cheap identity of one status snapshot. Equal snapshots skip the list rebuild.
+fn status_fingerprint(status: &git::WorktreeStatus) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    mix_fingerprint_str(&mut hash, status.branch.as_deref().unwrap_or(""));
+    mix_fingerprint(
+        &mut hash,
+        &[u8::from(status.detached), u8::from(status.unborn)],
+    );
+    for entry in &status.entries {
+        mix_fingerprint_str(&mut hash, &entry.path);
+        mix_fingerprint(
+            &mut hash,
+            &[kind_tag(entry.staged), kind_tag(entry.unstaged)],
+        );
+        mix_fingerprint_str(&mut hash, entry.renamed_from.as_deref().unwrap_or(""));
+    }
+    hash
+}
+
+fn kind_tag(kind: Option<git::StatusKind>) -> u8 {
+    match kind {
+        None => 0,
+        Some(git::StatusKind::Untracked) => 1,
+        Some(git::StatusKind::Added) => 2,
+        Some(git::StatusKind::Modified) => 3,
+        Some(git::StatusKind::Renamed) => 4,
+        Some(git::StatusKind::Deleted) => 5,
+        Some(git::StatusKind::Conflicted) => 6,
+    }
+}
+
+pub(crate) fn changes_status_unchanged(
+    reload: &HistoryReload,
+    status: &git::WorktreeStatus,
+) -> bool {
+    let next = status_fingerprint(status);
+    reload.status_fingerprint_set.get() && reload.status_fingerprint.get() == next
+}
+
+pub(crate) fn remember_changes_fingerprint(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    reload.status_fingerprint.set(status_fingerprint(status));
+    reload.status_fingerprint_set.set(true);
+}
+
+pub(crate) fn clear_changes_fingerprint(reload: &HistoryReload) {
+    reload.status_fingerprint_set.set(false);
+}
+
+#[cfg(test)]
+static CHANGES_REPAINTS: AtomicU32 = AtomicU32::new(0);
+
+fn note_changes_repaint() {
+    #[cfg(test)]
+    CHANGES_REPAINTS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn changes_repaint_count() -> u32 {
+    CHANGES_REPAINTS.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_changes_repaint_count() {
+    CHANGES_REPAINTS.store(0, Ordering::Relaxed);
 }
 
 pub(crate) fn clear_listbox(list: &gtk::ListBox) {

@@ -29,6 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Edits in a closed folder show in Changes within a few seconds, even in the background, and the list stays put when nothing changed. A minimised or hidden window pauses that check.
 - PDFs open fitted and centered and no longer jump as sharp pages load. Page sizes are measured away from the window.
 - Click-drag panning works on images again.
 - Opening a link review no longer leaves the address grey-selected.

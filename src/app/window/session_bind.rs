@@ -2,10 +2,9 @@
 
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gdk::prelude::SurfaceExt;
+use gtk::gdk::prelude::{SurfaceExt, ToplevelExt};
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
@@ -828,19 +827,6 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             request_file_nav_forward(&reload);
         }
     ));
-    glib::timeout_add_local(
-        Duration::from_secs(1),
-        clone!(
-            #[strong]
-            reload,
-            move || {
-                if reload.opened_repo.borrow().is_some() {
-                    refresh_changes(&reload);
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
     reload.branches.connect_selected_notify(clone!(
         #[strong]
         reload,
@@ -1550,9 +1536,26 @@ pub(crate) fn wire_window(
         reload,
         move |window| {
             sync_path_button_hint(&reload);
-            if window.is_active() && reload.opened_repo.borrow().is_some() {
-                refresh_changes(&reload);
+            let active = window.is_active();
+            let open = reload.opened_repo.borrow().clone();
+            arm_status_poll(&reload);
+            if active && open.is_some() {
+                request_live_status(&reload);
             }
+        }
+    ));
+    window.connect_show(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            arm_status_poll(&reload);
+        }
+    ));
+    window.connect_hide(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            arm_status_poll(&reload);
         }
     ));
     window.connect_fullscreened_notify(clone!(
@@ -1580,6 +1583,16 @@ pub(crate) fn wire_window(
                     }
                 }
             ));
+            let toplevel = surface.clone().downcast::<gtk::gdk::Toplevel>().ok();
+            if let Some(toplevel) = toplevel {
+                toplevel.connect_state_notify(clone!(
+                    #[strong]
+                    reload,
+                    move |_| {
+                        arm_status_poll(&reload);
+                    }
+                ));
+            }
         }
     ));
 }

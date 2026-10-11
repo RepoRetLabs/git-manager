@@ -6,7 +6,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicU32, Ordering};
+#[cfg(test)]
+use std::sync::{Condvar, Mutex};
+
 use adw::prelude::*;
+use gtk::gdk::prelude::ToplevelExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
@@ -35,6 +41,7 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     let Ok(repo) = git::open_repository(repo_path) else {
         reload.git_dirs.borrow_mut().take();
         reload.git_excludes.borrow_mut().take();
+        arm_status_poll(reload);
         return;
     };
     let git_dir = repo.path().to_path_buf();
@@ -67,6 +74,7 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     attach_worktree_watch(repo_path, reload);
     attach_global_excludes_watch(repo_path, reload);
     begin_git_excludes_lookup(reload);
+    arm_status_poll(reload);
 }
 
 /// `.git/info` (or the linked worktree's common git dir). Missing `info/`
@@ -675,6 +683,8 @@ fn remember_files_path(reload: &HistoryReload, path: &Path) {
 /// that wait to 300ms. Every path from that wait is kept. Two different paths
 /// rebuild the whole snapshot. The callback only schedules.
 pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Option<&Path>) {
+    #[cfg(test)]
+    record_files_disk_paths(changed);
     if let Some(path) = changed {
         remember_files_path(reload, path);
     }
@@ -703,8 +713,9 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
                 rebuild_ignore_set(&queued);
             }
         }
+        sync_ignore_index(&queued);
         refresh_open_file_from_disk(&queued);
-        refresh_changes(&queued);
+        request_live_status(&queued);
         let tab = queued.changes.tab.get();
         if tab == workdir::RepoTab::Repository {
             refresh_tree(&queued);
@@ -731,6 +742,44 @@ pub(crate) fn reset_files_disk_refresh_count() {
 #[cfg(test)]
 pub(crate) fn files_disk_refresh_count() -> u32 {
     FILES_DISK_REFRESH_COUNT.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+thread_local! {
+    static RECORD_FILES_DISK_PATHS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FILES_DISK_PATHS: std::cell::RefCell<Vec<PathBuf>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn record_files_disk_paths(path: Option<&Path>) {
+    let recording = RECORD_FILES_DISK_PATHS.with(std::cell::Cell::get);
+    if !recording {
+        return;
+    }
+    FILES_DISK_PATHS.with(|saved| {
+        saved
+            .borrow_mut()
+            .push(path.unwrap_or(Path::new("<none>")).to_path_buf());
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn set_record_files_disk_paths(on: bool) {
+    RECORD_FILES_DISK_PATHS.with(|flag| flag.set(on));
+    if !on {
+        clear_files_disk_paths();
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn files_disk_paths() -> Vec<PathBuf> {
+    FILES_DISK_PATHS.with(|saved| saved.borrow().clone())
+}
+
+#[cfg(test)]
+pub(crate) fn clear_files_disk_paths() {
+    FILES_DISK_PATHS.with(|saved| saved.borrow_mut().clear());
 }
 
 #[derive(Clone, Copy)]
@@ -916,6 +965,229 @@ pub(crate) fn run_local_refresh(reload: &HistoryReload) {
         reload.refresh_pending.set(false);
         schedule_local_refresh(reload);
     }
+    flush_status_pending(reload);
+}
+
+/// Focused window. A hidden or minimised window does not tick.
+pub(crate) const STATUS_POLL_FOCUSED: Duration = Duration::from_secs(2);
+/// Window on screen without focus.
+pub(crate) const STATUS_POLL_BLURRED: Duration = Duration::from_secs(5);
+
+/// How long to wait before the next status read.
+///
+/// `None` pauses the timer. Minimised and hidden both pause. The same rule
+/// is used on every platform from the window's own visible, active, and
+/// toplevel state.
+#[must_use]
+pub(crate) fn status_poll_delay(active: bool, visible: bool, minimized: bool) -> Option<Duration> {
+    if !visible || minimized {
+        return None;
+    }
+    Some(if active {
+        STATUS_POLL_FOCUSED
+    } else {
+        STATUS_POLL_BLURRED
+    })
+}
+
+fn poll_window(reload: &HistoryReload) -> Option<gtk::Window> {
+    let root = reload.overlay.root()?;
+    root.downcast::<gtk::Window>().ok()
+}
+
+fn window_is_minimized(window: &gtk::Window) -> bool {
+    let Some(surface) = window.surface() else {
+        return false;
+    };
+    let Ok(toplevel) = surface.downcast::<gtk::gdk::Toplevel>() else {
+        return false;
+    };
+    toplevel
+        .state()
+        .contains(gtk::gdk::ToplevelState::MINIMIZED)
+}
+
+/// Replace the interval timer from the window's current state.
+pub(crate) fn arm_status_poll(reload: &HistoryReload) {
+    let existing = reload.status_poll.borrow_mut().take();
+    if let Some(id) = existing {
+        id.remove();
+    }
+    let open = reload.opened_repo.borrow().clone();
+    if open.is_none() {
+        return;
+    }
+    let Some(window) = poll_window(reload) else {
+        return;
+    };
+    let active = window.is_active();
+    let visible = window.is_visible();
+    let minimized = window_is_minimized(&window);
+    let Some(delay) = status_poll_delay(active, visible, minimized) else {
+        return;
+    };
+    let queued = reload.clone();
+    let id = glib::timeout_add_local_once(delay, move || {
+        let _slot = queued.status_poll.borrow_mut().take();
+        request_live_status(&queued);
+        arm_status_poll(&queued);
+    });
+    *reload.status_poll.borrow_mut() = Some(id);
+}
+
+/// Drop the timer and any result still in flight. A late result is ignored.
+pub(crate) fn stop_status_poll(reload: &HistoryReload) {
+    let poll = reload.status_poll.borrow_mut().take();
+    if let Some(id) = poll {
+        id.remove();
+    }
+    let apply = reload.status_apply_poll.borrow_mut().take();
+    if let Some(id) = apply {
+        id.remove();
+    }
+    invalidate_live_status(reload);
+    reload.status_inflight.set(false);
+    reload.status_pending.set(false);
+    clear_changes_fingerprint(reload);
+}
+
+/// Drop a background result that started before this direct refresh.
+pub(crate) fn invalidate_live_status(reload: &HistoryReload) {
+    let next = reload.status_gen.get().saturating_add(1);
+    reload.status_gen.set(next);
+}
+
+fn git_operation_running(reload: &HistoryReload, path: &Path) -> bool {
+    reload.repo_busy.is_busy(path)
+}
+
+fn flush_status_pending(reload: &HistoryReload) {
+    if reload.status_pending.get() {
+        request_live_status(reload);
+    }
+}
+
+/// Read status off the main thread. A second caller waits for this one.
+pub(crate) fn request_live_status(reload: &HistoryReload) {
+    let open = reload.opened_repo.borrow().clone();
+    let Some(path) = open else {
+        return;
+    };
+    let busy = reload.status_inflight.get()
+        || reload.refreshing.get()
+        || git_operation_running(reload, &path);
+    if busy {
+        reload.status_pending.set(true);
+        return;
+    }
+    reload.status_pending.set(false);
+    let gen = reload.status_gen.get().saturating_add(1);
+    reload.status_gen.set(gen);
+    reload.status_inflight.set(true);
+    note_status_run();
+    let watched = path.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        wait_out_status_hold();
+        let status = git::load_status(&path).ok();
+        let _ = tx.send(status);
+    });
+    let previous = reload.status_apply_poll.borrow_mut().take();
+    if let Some(id) = previous {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
+        Ok(status) => {
+            let _slot = queued.status_apply_poll.borrow_mut().take();
+            apply_live_status(&queued, gen, &watched, status);
+            glib::ControlFlow::Break
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            let _slot = queued.status_apply_poll.borrow_mut().take();
+            queued.status_inflight.set(false);
+            flush_status_pending(&queued);
+            glib::ControlFlow::Break
+        }
+    });
+    *reload.status_apply_poll.borrow_mut() = Some(id);
+}
+
+fn apply_live_status(
+    reload: &HistoryReload,
+    gen: u64,
+    watched: &Path,
+    status: Option<git::WorktreeStatus>,
+) {
+    reload.status_inflight.set(false);
+    let current = reload.status_gen.get();
+    let open = reload.opened_repo.borrow().clone();
+    let stale = gen != current || open.as_deref() != Some(watched);
+    if stale {
+        flush_status_pending(reload);
+        return;
+    }
+    let Some(status) = status else {
+        flush_status_pending(reload);
+        return;
+    };
+    if changes_status_unchanged(reload, &status) {
+        flush_status_pending(reload);
+        return;
+    }
+    reload.pending_status.replace(Some(status));
+    refresh_changes(reload);
+    flush_status_pending(reload);
+}
+
+fn wait_out_status_hold() {
+    #[cfg(test)]
+    {
+        let mut hold = STATUS_HOLD.lock().expect("status hold");
+        while *hold {
+            hold = STATUS_HOLD_CV.wait(hold).expect("status hold");
+        }
+    }
+}
+
+fn note_status_run() {
+    #[cfg(test)]
+    STATUS_RUNS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+static STATUS_RUNS: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(test)]
+static STATUS_HOLD: Mutex<bool> = Mutex::new(false);
+
+#[cfg(test)]
+static STATUS_HOLD_CV: Condvar = Condvar::new();
+
+#[cfg(test)]
+pub(crate) fn status_run_count() -> u32 {
+    STATUS_RUNS.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_status_run_count() {
+    STATUS_RUNS.store(0, Ordering::Relaxed);
+}
+
+/// Block background status reads. The main thread does not wait here.
+#[cfg(test)]
+pub(crate) fn hold_status_runs(hold: bool) {
+    let mut flag = STATUS_HOLD.lock().expect("status hold");
+    *flag = hold;
+    if !hold {
+        STATUS_HOLD_CV.notify_all();
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn status_poll_armed(reload: &HistoryReload) -> bool {
+    reload.status_poll.borrow().is_some()
 }
 
 pub(crate) fn do_fetch(reload: &HistoryReload) {
@@ -2222,7 +2494,7 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
         let _ = path;
         request_history_refresh(reload);
     }
-    refresh_changes(reload);
+    request_live_status(reload);
     refresh_conflicts(reload);
 }
 
@@ -2370,4 +2642,370 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
         ),
     );
     dialog.present(Some(&reload.changes.commit));
+}
+
+#[cfg(test)]
+mod live_status_tests {
+    use std::path::Path;
+
+    use super::super::files_changes::{
+        change_row_path, changes_repaint_count, reset_changes_repaint_count,
+    };
+    use super::super::repo_busy::BusyKind;
+    use super::*;
+
+    #[test]
+    fn status_poll_delay_follows_focus_and_pauses_when_hidden() {
+        assert_eq!(
+            status_poll_delay(true, true, false),
+            Some(STATUS_POLL_FOCUSED)
+        );
+        assert_eq!(
+            status_poll_delay(false, true, false),
+            Some(STATUS_POLL_BLURRED)
+        );
+        assert_eq!(STATUS_POLL_FOCUSED.as_secs(), 2);
+        assert_eq!(STATUS_POLL_BLURRED.as_secs(), 5);
+        assert!(status_poll_delay(true, false, false).is_none());
+        assert!(status_poll_delay(false, false, false).is_none());
+        assert!(status_poll_delay(true, true, true).is_none());
+        assert!(status_poll_delay(false, true, true).is_none());
+    }
+
+    fn init_repo(dir: &Path) -> git2::Repository {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(dir, &opts).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "tester@invalid")
+            .expect("email");
+        repo
+    }
+
+    fn commit_keep(repo: &git2::Repository) {
+        let work = repo.workdir().expect("worktree");
+        std::fs::create_dir(work.join("nested")).expect("nested");
+        std::fs::write(work.join("nested").join("keep.txt"), "keep\n").expect("keep");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("nested/keep.txt")).expect("add");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@invalid").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "keep", &tree, &[])
+            .expect("commit");
+    }
+
+    fn host_window(reload: &HistoryReload) -> gtk::Window {
+        reload
+            .overlay
+            .root()
+            .expect("root")
+            .downcast::<gtk::Window>()
+            .expect("window")
+    }
+
+    fn blur_window(window: &gtk::Window) -> gtk::Window {
+        let other = gtk::Window::new();
+        other.set_default_size(480, 320);
+        other.present();
+        crate::test_support::track_window(&other);
+        window.set_can_focus(false);
+        let watch = window.clone();
+        let hold = other.clone();
+        crate::test_support::pump_until_for(
+            || "the repository window is not focused".to_string(),
+            2_000,
+            move || {
+                if watch.is_active() {
+                    hold.present();
+                }
+                !watch.is_active()
+            },
+        );
+        other
+    }
+
+    fn unstaged_has(reload: &HistoryReload, rel: &str) -> bool {
+        let mut index = 0;
+        while let Some(row) = reload.changes.unstaged.row_at_index(index) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return true;
+            }
+            index += 1;
+        }
+        false
+    }
+
+    struct ReleaseHold;
+
+    impl Drop for ReleaseHold {
+        fn drop(&mut self) {
+            hold_status_runs(false);
+        }
+    }
+
+    struct StopPathLog;
+
+    impl Drop for StopPathLog {
+        fn drop(&mut self) {
+            set_record_files_disk_paths(false);
+        }
+    }
+
+    #[gtk::test]
+    fn collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        load_history(&work, &reload);
+        let watched = reload
+            .worktree_watches
+            .borrow()
+            .contains_key(Path::new("nested"));
+        assert!(!watched, "a collapsed folder stays off the file watches");
+        reset_changes_repaint_count();
+        reset_status_run_count();
+        let window = host_window(&reload);
+        let blur = blur_window(&window);
+        window.set_visible(true);
+        let watch = window.clone();
+        let hold = blur.clone();
+        crate::test_support::pump_until_for(
+            || "the shown repository window stays unfocused".to_string(),
+            2_000,
+            move || {
+                if watch.is_active() {
+                    hold.present();
+                }
+                watch.is_visible() && !watch.is_active()
+            },
+        );
+        assert!(
+            !window.is_active(),
+            "the live check runs while the window is unfocused"
+        );
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "status poll armed, visible {}, active {}",
+                    window.is_visible(),
+                    window.is_active()
+                )
+            },
+            2_000,
+            || status_poll_armed(&reload),
+        );
+        let runs = status_run_count();
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "an unchanged status read finished, runs {}, repaints {}",
+                    status_run_count(),
+                    changes_repaint_count()
+                )
+            },
+            7_000,
+            || status_run_count() > runs && !reload.status_inflight.get(),
+        );
+        assert_eq!(
+            changes_repaint_count(),
+            0,
+            "an unchanged status does not repaint the Changes list"
+        );
+        let readme = work.join(".git-mgr").join("data").join("README.md");
+        let mut idle_passes = 0u32;
+        crate::test_support::pump_until_for(
+            || {
+                let excludes_pending = reload.git_excludes_poll.borrow().is_some();
+                let excludes_ready = reload.git_excludes.borrow().is_some();
+                format!(
+                    "startup watches settled, readme {}, debounce {}, inflight {}, excludes pending {excludes_pending}, ready {excludes_ready}",
+                    readme.is_file(),
+                    reload.files_debounce.borrow().is_some(),
+                    reload.status_inflight.get()
+                )
+            },
+            4_000,
+            || {
+                let debounce_idle = reload.files_debounce.borrow().is_none();
+                let excludes_idle = reload.git_excludes_poll.borrow().is_none()
+                    && reload.git_excludes.borrow().is_some();
+                let idle = readme.is_file()
+                    && debounce_idle
+                    && excludes_idle
+                    && !reload.status_inflight.get()
+                    && !reload.status_pending.get();
+                if idle {
+                    idle_passes = idle_passes.saturating_add(1);
+                } else {
+                    idle_passes = 0;
+                }
+                idle_passes >= 3
+            },
+        );
+        assert_eq!(
+            changes_repaint_count(),
+            0,
+            "settling watches does not repaint an unchanged Changes list"
+        );
+        clear_files_disk_paths();
+        set_record_files_disk_paths(true);
+        let _stop_path_log = StopPathLog;
+        let runs_before = status_run_count();
+        std::fs::write(work.join("nested").join("live.txt"), "live\n").expect("edit");
+        let watch = window.clone();
+        let hold = blur.clone();
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
+                    watch.is_active(),
+                    status_run_count(),
+                    changes_repaint_count(),
+                    files_disk_paths()
+                )
+            },
+            7_000,
+            || {
+                if watch.is_active() {
+                    hold.present();
+                }
+                !watch.is_active() && unstaged_has(&reload, "nested/live.txt")
+            },
+        );
+        assert!(
+            files_disk_paths().is_empty(),
+            "a collapsed folder edit is not a file watch, paths {:?}",
+            files_disk_paths()
+        );
+        assert!(
+            !window.is_active(),
+            "the edit showed while the window stayed unfocused"
+        );
+        assert!(
+            status_run_count() > runs_before,
+            "the background status read is what lists the edit, runs {} -> {}",
+            runs_before,
+            status_run_count()
+        );
+        unload_repository(&reload);
+    }
+
+    #[gtk::test]
+    fn status_ticks_pause_while_the_window_is_hidden() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        load_history(&work, &reload);
+        let window = host_window(&reload);
+        window.set_visible(true);
+        crate::test_support::pump_until_for(
+            || "the status poll is armed while the window is shown".to_string(),
+            2_000,
+            || status_poll_armed(&reload),
+        );
+        window.set_visible(false);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "status ticks pause while hidden, armed {}, runs {}",
+                    status_poll_armed(&reload),
+                    status_run_count()
+                )
+            },
+            2_000,
+            || !status_poll_armed(&reload) && !window.is_visible(),
+        );
+        let runs = status_run_count();
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "a hidden window does not start another status read, runs {runs}, now {}",
+                    status_run_count()
+                )
+            },
+            2_000,
+            || {
+                !status_poll_armed(&reload)
+                    && status_run_count() == runs
+                    && !reload.status_inflight.get()
+            },
+        );
+        assert!(!status_poll_armed(&reload));
+        unload_repository(&reload);
+    }
+
+    #[gtk::test]
+    fn status_run_in_flight_is_not_duplicated() {
+        let _windows = crate::test_support::window_permit();
+        let _release = ReleaseHold;
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        load_history(&work, &reload);
+        reset_status_run_count();
+        let path = reload.opened_repo.borrow().clone().expect("open");
+        let busy = reload
+            .repo_busy
+            .begin(&path, BusyKind::Pulling)
+            .expect("busy");
+        request_live_status(&reload);
+        assert_eq!(
+            status_run_count(),
+            0,
+            "a git operation skips the status read"
+        );
+        assert!(reload.status_pending.get());
+        drop(busy);
+        reload.status_pending.set(false);
+        hold_status_runs(true);
+        request_live_status(&reload);
+        crate::test_support::pump_until_for(
+            || format!("one status read started, runs {}", status_run_count()),
+            2_000,
+            || status_run_count() == 1 && reload.status_inflight.get(),
+        );
+        request_live_status(&reload);
+        request_live_status(&reload);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the in-flight read stays single, runs {}, pending {}",
+                    status_run_count(),
+                    reload.status_pending.get()
+                )
+            },
+            2_000,
+            || reload.status_pending.get() && status_run_count() == 1,
+        );
+        assert_eq!(status_run_count(), 1);
+        hold_status_runs(false);
+        crate::test_support::pump_until_for(
+            || format!("the held status read finished, runs {}", status_run_count()),
+            7_000,
+            || !reload.status_inflight.get() && !reload.status_pending.get(),
+        );
+        assert!(
+            status_run_count() <= 2,
+            "a waiting tick becomes one more read, not a pile, runs {}",
+            status_run_count()
+        );
+        unload_repository(&reload);
+    }
 }

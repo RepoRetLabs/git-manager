@@ -453,6 +453,19 @@ pub(crate) struct HistoryReload {
     pub(crate) excludes_dirs: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
+    /// One background status read. The timer and file watches share it.
+    pub(crate) status_inflight: Rc<Cell<bool>>,
+    /// A tick or a watch arrived while a read or a git operation was running.
+    pub(crate) status_pending: Rc<Cell<bool>>,
+    /// Bumped when a read starts and when a direct refresh paints.
+    pub(crate) status_gen: Rc<Cell<u64>>,
+    /// Last painted status. The Changes list stays when this still matches.
+    pub(crate) status_fingerprint: Rc<Cell<u64>>,
+    pub(crate) status_fingerprint_set: Rc<Cell<bool>>,
+    /// Interval timer. Absent while the window is minimised or hidden.
+    pub(crate) status_poll: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Applies the worker result. One at a time.
+    pub(crate) status_apply_poll: Rc<RefCell<Option<glib::SourceId>>>,
     /// Files dimming snapshot. Swapped in one assignment. A paint clones the
     /// `Rc` and does not keep this cell borrowed while rows fill.
     pub(crate) ignore_set: Rc<RefCell<Option<Rc<crate::worktree::ignore::IgnoreSet>>>>,
