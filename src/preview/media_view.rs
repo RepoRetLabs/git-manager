@@ -5462,6 +5462,11 @@ mod tests {
             "wide view width {width} should pass 125% of actual {actual}"
         );
         assert!((view.displayed_scale() - actual * 1.25).abs() < 0.04);
+        crate::test_support::pump_until_for(
+            || format!("the zoom label shows 125%, now {}", view.zoom_label.label()),
+            10_000,
+            || view.zoom_label.label().as_str() == "125%",
+        );
         assert_eq!(view.zoom_label.label().as_str(), "125%");
 
         let wide_page = one_page_pdf(360, 90);
@@ -5547,6 +5552,11 @@ mod tests {
             "50% zoom {}",
             view.zoom.get()
         );
+        crate::test_support::pump_until_for(
+            || format!("the zoom label shows 50%, now {}", view.zoom_label.label()),
+            10_000,
+            || view.zoom_label.label().as_str() == "50%",
+        );
         assert_eq!(view.zoom_label.label().as_str(), "50%");
         assert_eq!(zoom_state(&view), "0.5");
         let narrow_w = view.canvas.width();
@@ -5574,6 +5584,11 @@ mod tests {
             (shown - expect).abs() < 1.5,
             "100% shows {shown}px, actual size is {expect} (tex {tw})"
         );
+        crate::test_support::pump_until_for(
+            || format!("the zoom label shows 100%, now {}", view.zoom_label.label()),
+            10_000,
+            || view.zoom_label.label().as_str() == "100%",
+        );
         assert_eq!(view.zoom_label.label().as_str(), "100%");
         assert_eq!(zoom_state(&view), "1");
 
@@ -5583,6 +5598,16 @@ mod tests {
             gdk::ModifierType::CONTROL_MASK
         ));
         assert_eq!(zoom_state(&view), "1");
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the zoom label stays 100% after Ctrl+0, now {}",
+                    view.zoom_label.label()
+                )
+            },
+            10_000,
+            || view.zoom_label.label().as_str() == "100%",
+        );
         assert_eq!(view.zoom_label.label().as_str(), "100%");
     }
 
