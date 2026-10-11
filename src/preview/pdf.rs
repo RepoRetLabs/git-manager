@@ -40,32 +40,6 @@ pub fn page_count(bytes: &[u8]) -> Option<u32> {
     u32::try_from(pdf.pages().len()).ok().filter(|n| *n > 0)
 }
 
-/// Point size of every page from one parse. `None` on oversize, invalid, or an empty file.
-#[must_use]
-pub fn page_point_sizes(bytes: &[u8]) -> Option<Vec<(f64, f64)>> {
-    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
-        return None;
-    }
-    let pdf = Pdf::new(bytes.to_vec()).ok()?;
-    let pages = pdf.pages();
-    if pages.is_empty() {
-        return None;
-    }
-    let mut sizes = Vec::with_capacity(pages.len());
-    for index in 0..pages.len() {
-        let page = pages.get(index)?;
-        let (width_pt, height_pt) = page.render_dimensions();
-        let width_pt = f64::from(width_pt);
-        let height_pt = f64::from(height_pt);
-        if !(width_pt > 0.0 && height_pt > 0.0 && width_pt.is_finite() && height_pt.is_finite()) {
-            return None;
-        }
-        sizes.push((width_pt, height_pt));
-    }
-    Some(sizes)
-}
-
 /// RGBA pixels for one page. No GTK types, so a worker thread can build it.
 #[derive(Clone, Debug)]
 pub struct PageRaster {

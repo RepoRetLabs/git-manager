@@ -29,7 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- PDFs open fitted and centered and no longer jump as sharp pages load.
+- PDFs open fitted and centered and no longer jump as sharp pages load. Page sizes are measured away from the window.
 - Click-drag panning works on images again.
 - Opening a link review no longer leaves the address grey-selected.
 - Scrolling right after a PDF zoom no longer jumps back.
@@ -55,7 +55,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Right-click a non-empty folder for Expand and Collapse. Expand opens it and the folders directly inside it, other open folders stay open, and Collapse closes that folder and everything under it.
+- Right-click a non-empty folder for Expand and Collapse. Expand opens it and the folders inside it. Other open folders stay open, further down too. Collapse closes that folder and everything under it.
 - Files watches the folders you have open, so large repositories stay fast and open folders update right away.
 - PDFs stay sharp at very high zoom. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone.
 - Zoom in and out move through fixed steps from 25% to 800%, and on a touchscreen double-tap zooms in a step, returning to fit at 800%.

@@ -2200,7 +2200,6 @@ pub(crate) fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
         expanded.insert(rel.to_path_buf());
     }
     drop(expanded);
-    sync_worktree_watches(reload);
     apply_tree_rows(reload);
 }
 

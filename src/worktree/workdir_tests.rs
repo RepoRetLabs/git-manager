@@ -2289,6 +2289,50 @@ fn expand_opens_one_level_and_collapse_drops_the_subtree() {
         kept.contains(Path::new("sel/child/grand")),
         "an already open grandchild stays open"
     );
+    let rows = flatten_visible(root, &kept).expect("kept rows");
+    assert!(rows
+        .iter()
+        .any(|row| { row.node.rel == Path::new("sel/child/grand") && row.expanded }));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel/child/grand/g.txt")));
+
+    // The arrow removes only the folder that was closed. Expand on the
+    // ancestor opens that gap again so the grandchild still in the set shows.
+    let mut arrow = HashSet::new();
+    arrow.insert(PathBuf::from("sel/child/grand"));
+    let reopened = expand_folder_level(arrow, Path::new("sel"), &children);
+    assert!(reopened.contains(Path::new("sel/child")));
+    assert!(reopened.contains(Path::new("sel/child/grand")));
+    let rows = flatten_visible(root, &reopened).expect("arrow rows");
+    assert!(rows
+        .iter()
+        .any(|row| { row.node.rel == Path::new("sel/child/grand") && row.expanded }));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel/child/grand/g.txt")));
+
+    fs::create_dir_all(root.join("sel/child/grand/great")).expect("great");
+    fs::write(root.join("sel/child/grand/great/t.txt"), "t\n").expect("great file");
+    let mut gap = HashSet::new();
+    gap.insert(PathBuf::from("sel/child/grand/great"));
+    let chained = expand_folder_level(gap, Path::new("sel"), &children);
+    assert!(
+        chained.contains(Path::new("sel/child/grand")),
+        "a folder closed with the arrow reopens when something under it is still open"
+    );
+    assert!(chained.contains(Path::new("sel/child/grand/great")));
+    let rows = flatten_visible(root, &chained).expect("chained rows");
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel/child/grand") && row.expanded));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel/child/grand/great") && row.expanded));
+    assert!(rows
+        .iter()
+        .any(|row| row.node.rel == Path::new("sel/child/grand/great/t.txt")));
+
     let closed = collapse_folder_tree(kept, Path::new("sel"));
     assert!(!closed.iter().any(|path| path.starts_with("sel")));
     assert!(closed.contains(Path::new("keep")));
@@ -2344,6 +2388,24 @@ fn t10_wire_tree_context_menu_expand_collapse() {
     let expand = &WINDOW[expand_at..collapse_at];
     assert!(expand.contains("expand_folder_level"));
     assert!(expand.contains("apply_tree_rows"));
+    let toggle = WINDOW
+        .find("pub(crate) fn toggle_tree_dir")
+        .expect("toggle_tree_dir");
+    let toggle_body = &WINDOW[toggle..];
+    let toggle_end = toggle_body.find("\npub(crate) fn ").unwrap_or(500);
+    let toggle_body = &toggle_body[..toggle_end];
+    assert!(toggle_body.contains("apply_tree_rows"));
+    assert!(
+        !toggle_body.contains("sync_worktree_watches"),
+        "toggle syncs watches once, from apply_tree_rows"
+    );
+    let apply = WINDOW
+        .find("pub(crate) fn apply_tree_rows")
+        .expect("apply_tree_rows");
+    let apply_body = &WINDOW[apply..];
+    let apply_end = apply_body.find("\npub(crate) fn ").unwrap_or(2500);
+    let apply_body = &apply_body[..apply_end];
+    assert_eq!(apply_body.matches("sync_worktree_watches").count(), 1);
     assert!(!expand.contains("list_all_dirs"));
     assert!(!expand.contains("refresh_tree"));
     let collapse = &WINDOW[collapse_at..];

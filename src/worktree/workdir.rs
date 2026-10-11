@@ -1245,7 +1245,9 @@ pub fn folder_has_children(workdir: &Path, rel: &Path) -> bool {
 
 /// Open `rel` and each immediate child folder.
 ///
-/// Deeper folders stay out of the set. Folders that are already open stay open.
+/// A folder already open under `rel` stays in the set. Closing a folder in
+/// between with the arrow removes only that folder, so Expand opens it again
+/// when something further down is still open.
 #[must_use]
 pub fn expand_folder_level(
     mut open: HashSet<PathBuf>,
@@ -1255,11 +1257,28 @@ pub fn expand_folder_level(
     if children.is_empty() {
         return open;
     }
+    let deeper: Vec<PathBuf> = open
+        .iter()
+        .filter(|path| path.starts_with(rel) && path.as_path() != rel)
+        .cloned()
+        .collect();
     open.insert(rel.to_path_buf());
     for child in children {
         if child.is_dir {
             open.insert(child.rel.clone());
         }
+    }
+    for path in deeper {
+        let mut parent = parent_rel(&path);
+        while let Some(dir) = parent {
+            if !dir.starts_with(rel) || dir == rel {
+                break;
+            }
+            let next = parent_rel(&dir);
+            open.insert(dir);
+            parent = next;
+        }
+        open.insert(path);
     }
     open
 }

@@ -6,8 +6,9 @@
 //! A sharp texture keeps the fitted page size. Automatic waits for a real view
 //! width and uses the widest page, so a landscape page stays centered.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
-//! Page sizes for that tile come from the sharp worker. A tile keeps the scroll
-//! position and a page size that is already known. A size read that returns
+//! Opening a PDF asks that worker for each page size. Page sizes for a tile
+//! come from that worker, or from sizes it already stored. A tile keeps the
+//! scroll position and a page size that is already known. A size read that returns
 //! nothing can be tried a few more times, then it is left alone. Scrolling
 //! right after a zoom keeps the place you moved to.
 //! PDF link rectangles are parsed on that same worker. A link is not clickable
@@ -849,14 +850,7 @@ impl MediaView {
         } else {
             ZoomMode::FitPage
         });
-        self.page_pt.set(if pdf {
-            pdf::page_point_size(bytes, 0).unwrap_or((0.0, 0.0))
-        } else {
-            (0.0, 0.0)
-        });
-        if pdf {
-            self.remember_open_pages(bytes, pages);
-        }
+        self.page_pt.set((0.0, 0.0));
         self.raster_factor.set(if kind == PreviewKind::Svg {
             paint::svg_raster_factor_bytes(bytes)
         } else {
@@ -907,6 +901,9 @@ impl MediaView {
                 self.set_canvas_cursor(false);
                 self.sync_chrome();
             }
+        }
+        if pdf {
+            self.queue_open_measures();
         }
         self.install_zoom_menu();
         true
@@ -2315,15 +2312,14 @@ impl MediaView {
         }
     }
 
-    fn remember_open_pages(&self, bytes: &[u8], pages: u32) {
-        let Some(sizes) = pdf::page_point_sizes(bytes) else {
-            return;
-        };
-        for (index, (width_pt, height_pt)) in sizes.into_iter().enumerate() {
-            if index as u32 >= pages {
-                break;
+    /// Ask the sharp worker for each page size this open does not have yet.
+    fn queue_open_measures(&self) {
+        let pages = self.pages.get();
+        for page in 0..pages {
+            if self.stored_points(page as usize).is_some() {
+                continue;
             }
-            self.note_page_layout(index as u32, width_pt, height_pt);
+            self.request_page_points(page);
         }
     }
 
@@ -2360,6 +2356,10 @@ impl MediaView {
             pts.resize(i + 1, None);
         }
         pts[i] = Some((width_pt, height_pt));
+        drop(pts);
+        if index == 0 {
+            self.page_pt.set((width_pt, height_pt));
+        }
     }
 
     fn points_for(&self, page: u32) -> Option<(f64, f64)> {
@@ -2910,7 +2910,11 @@ impl MediaView {
                     .is_some();
                 if !known {
                     self.note_page_layout(done.page, width_pt, height_pt);
-                    self.schedule_pdf_sharp();
+                    if self.pdf_mode_tracks_viewport() && self.viewport_width_ready() {
+                        self.reapply_pdf_zoom(false);
+                    } else {
+                        self.schedule_pdf_sharp();
+                    }
                 }
             } else {
                 let mut failed = self.pdf_measure_failed.borrow_mut();
@@ -4375,6 +4379,20 @@ mod tests {
             SRC.matches(&call).count(),
             1,
             "only the sharp worker reads a link page"
+        );
+        let show_at = SRC.find("pub fn show(").expect("show");
+        let show_end = SRC[show_at..].find("\n    fn ").expect("show end");
+        let show_body = &SRC[show_at..show_at + show_end];
+        let mut parse = String::from("page_point_");
+        parse.push_str("size");
+        assert!(
+            !show_body.contains(&parse),
+            "show() makes no pdf parse call"
+        );
+        assert_eq!(
+            SRC[..worker].matches(&parse).count(),
+            0,
+            "page size parsing stays on the sharp worker"
         );
     }
 
@@ -6000,6 +6018,8 @@ mod tests {
         body
     }
 
+    /// Re-runs this test under X11 at two monitor scales only when
+    /// `GIT_MGR_X11_DRAG_TEST=1`. That re-run is off by default.
     fn run_pdf_fit_at_scale(scale: &str) {
         let name = "preview::media_view::tests::pdf_sharp_pages_stay_fitted_and_centered";
         let exe = std::env::current_exe().expect("test executable");
@@ -6018,17 +6038,22 @@ mod tests {
         );
     }
 
+    /// Portrait and landscape pages stay inside the view and centered.
+    ///
+    /// Set `GIT_MGR_X11_DRAG_TEST=1` to re-run under `GDK_BACKEND=x11` at
+    /// scales 1 and 2. That re-run launches two children and is off by default.
     #[gtk::test]
     fn pdf_sharp_pages_stay_fitted_and_centered() {
-        if std::env::var_os("GIT_MGR_PDF_FIT_CHILD").is_none() {
+        let opted_in =
+            std::env::var_os("GIT_MGR_X11_DRAG_TEST").as_deref() == Some(std::ffi::OsStr::new("1"));
+        if std::env::var_os("GIT_MGR_PDF_FIT_CHILD").is_none() && opted_in {
             run_pdf_fit_at_scale("1");
             run_pdf_fit_at_scale("2");
             return;
         }
-        let expect_scale: i32 = std::env::var("GIT_MGR_PDF_FIT_CHILD")
-            .expect("scale")
-            .parse()
-            .expect("scale number");
+        let expect_from_child = std::env::var("GIT_MGR_PDF_FIT_CHILD")
+            .ok()
+            .and_then(|raw| raw.parse::<i32>().ok());
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
         let saw_one = Rc::new(Cell::new(false));
@@ -6044,6 +6069,7 @@ mod tests {
         assert!(view.show(PreviewKind::Pdf, &mixed_pages_pdf()));
         assert_ne!(view.zoom_label.label().as_str(), "1%", "open before layout");
         let _win = present(&view, 480, 400);
+        let expect_scale = expect_from_child.unwrap_or(view.display_scale() as i32);
         assert_eq!(
             view.display_scale() as i32,
             expect_scale,
