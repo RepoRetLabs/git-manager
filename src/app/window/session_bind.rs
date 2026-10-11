@@ -22,6 +22,7 @@ use crate::github::{self};
 use crate::pane::{self, ToolsPaneMode};
 use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
+use crate::worktree::gitignore_sync::TrackingSyncEvent;
 
 /// Ctrl+Shift+. on the Files tab pins the open file. The terminal keeps the chord.
 fn files_pin_chord(
@@ -752,6 +753,39 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             open_file_versions(&reload);
         }
     ));
+    {
+        let reload_excludes = reload.clone();
+        reload.editor.set_git_excludes_reader(Rc::new(move || {
+            super::repo_watch::cached_git_excludes_path(&reload_excludes)
+        }));
+        let reload_sync = reload.clone();
+        reload
+            .editor
+            .connect_tracking_sync(Rc::new(move |event| match event {
+                TrackingSyncEvent::Applied(outcome) => {
+                    let _ = (outcome.untracked, outcome.added);
+                    refresh_changes(&reload_sync);
+                    super::files_tree::refresh_tree(&reload_sync);
+                    super::files_tree::sync_ignore_index(&reload_sync);
+                }
+                TrackingSyncEvent::Undone => {
+                    refresh_changes(&reload_sync);
+                    super::files_tree::refresh_tree(&reload_sync);
+                    super::files_tree::sync_ignore_index(&reload_sync);
+                }
+                TrackingSyncEvent::Locked => {
+                    reload_sync
+                        .overlay
+                        .add_toast(adw::Toast::new(crate::git::TRACKING_SYNC_LOCKED));
+                }
+                TrackingSyncEvent::Failed(message) => {
+                    reload_sync.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not update index: {message}"
+                    )));
+                }
+                TrackingSyncEvent::Compared => {}
+            }));
+    }
     {
         let save_file = reload.save_file.clone();
         reload.editor.connect_dirty_changed(clone!(

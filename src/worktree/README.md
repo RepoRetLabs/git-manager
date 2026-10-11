@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
-description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.119"
+description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync button, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
+version: "1.0.120"
 status: current
 audience:
   - developers
@@ -35,7 +35,8 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `editor.rs` | Files editor: auto-save, Undo, Versions, markdown view, and media. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
 | `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, then a cached excludes file from `git config`, then common-dir `info/exclude`, then nested `.gitignore` files. The git lookup runs on a worker and is not called from the main thread. A gitignore drops that directory's rules. The global file, exclude, or git config drops every rule, clears the cache, and rebuilds. The index reloads tracked paths. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. `deciding_rule` names the pattern that decided a path. |
-| `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. |
+| `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
+| `gitignore_sync.rs` | **Sync tracking…** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. Apply and undo write the index on a worker. A lock writes nothing. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A stable block tree updates in place. |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |

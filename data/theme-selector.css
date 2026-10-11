@@ -1464,6 +1464,16 @@ button.flat.circular.md-index-toggle:checked {
   min-height: 38px;
 }
 
+.gitignore-sync-sizer {
+  min-width: 168px;
+  min-height: 34px;
+}
+
+button.flat.gitignore-sync {
+  min-height: 34px;
+  padding: 0 10px;
+}
+
 .file-versions-bar {
   min-width: 0;
 }

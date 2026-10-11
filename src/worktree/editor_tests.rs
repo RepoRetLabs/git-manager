@@ -2309,3 +2309,198 @@ fn restore_undo_history_when_the_file_is_opened_again() {
     assert!(!left.contains_key("note.txt"));
     assert!(left.contains_key("other.txt"));
 }
+
+fn git_cli(dir: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn gitignore_repo() -> Option<tempfile::TempDir> {
+    let probe = std::process::Command::new("git").arg("--version").output();
+    if !probe.is_ok_and(|out| out.status.success()) {
+        eprintln!("gitignore sync button: git is not on PATH; skipping");
+        return None;
+    }
+    let dir = tempfile::tempdir().expect("repo");
+    git_cli(dir.path(), &["init", "-q", "-b", "main"]);
+    git_cli(dir.path(), &["config", "user.email", "t@t.local"]);
+    git_cli(dir.path(), &["config", "user.name", "t"]);
+    let hooks = dir.path().join("no-hooks");
+    std::fs::create_dir_all(&hooks).expect("hooks");
+    git_cli(
+        dir.path(),
+        &[
+            "config",
+            "core.hooksPath",
+            hooks.to_str().expect("hooks path"),
+        ],
+    );
+    std::fs::write(dir.path().join("keep.txt"), b"one\n").expect("keep");
+    git_cli(dir.path(), &["add", "keep.txt"]);
+    git_cli(dir.path(), &["commit", "-q", "-m", "init"]);
+    std::fs::write(dir.path().join("keep.txt"), b"changed\n").expect("edit");
+    git_cli(dir.path(), &["add", "keep.txt"]);
+    std::fs::write(dir.path().join(".gitignore"), b"keep.txt\n").expect("ignore");
+    std::fs::write(dir.path().join("new.txt"), b"new\n").expect("new");
+    Some(dir)
+}
+
+#[gtk::test]
+fn gitignore_sync_button_only_for_gitignore_files() {
+    use gtk::prelude::WidgetExt;
+
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let button = || pane.gitignore_sync_button();
+    assert!(!button().is_visible());
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# hi\n",
+        Path::new("README.md"),
+        None,
+    );
+    assert!(!button().is_visible());
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        None,
+    );
+    assert!(button().is_visible());
+    assert!(button().is_sensitive());
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(
+        button().tooltip_text().as_deref(),
+        Some("Compare tracked files with these ignore rules")
+    );
+    pane.show_file(
+        Path::new("nested/.gitignore"),
+        "nested/.gitignore",
+        None,
+        "x\n",
+        Path::new("nested/.gitignore"),
+        None,
+    );
+    assert!(button().is_visible());
+    pane.show_file(
+        Path::new("nested/keep.toml"),
+        "nested/keep.toml",
+        None,
+        "a = 1\n",
+        Path::new("nested/keep.toml"),
+        None,
+    );
+    assert!(!button().is_visible());
+    pane.show_none("Empty", "none");
+    assert!(!button().is_visible());
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        None,
+    );
+    pane.set_git_job_running(true);
+    assert!(button().is_visible());
+    assert!(!button().is_sensitive());
+    pane.set_git_job_running(false);
+    assert!(button().is_sensitive());
+}
+
+#[gtk::test]
+fn gitignore_sync_cancel_apply_and_undo() {
+    use gtk::prelude::{ButtonExt, WidgetExt};
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    let Some(dir) = gitignore_repo() else {
+        return;
+    };
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let record = events.clone();
+    pane.connect_tracking_sync(Rc::new(move |event| {
+        let name = match event {
+            TrackingSyncEvent::Compared => "compared",
+            TrackingSyncEvent::Applied(_) => "applied",
+            TrackingSyncEvent::Undone => "undone",
+            TrackingSyncEvent::Locked => "locked",
+            TrackingSyncEvent::Failed(message) => {
+                record.borrow_mut().push(format!("failed {message}"));
+                return;
+            }
+        };
+        record.borrow_mut().push(name.to_string());
+    }));
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    let listed = git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]);
+    pane.gitignore_sync_button().emit_clicked();
+    assert_eq!(pane.gitignore_sync_label(), "Comparing…");
+    assert!(pane.gitignore_sync_button().is_sensitive());
+    pane.gitignore_sync_button().emit_clicked();
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    crate::test_support::pump_for(400);
+    assert!(pane.tracking_sync_counts().is_none());
+    pane.gitignore_sync_button().emit_clicked();
+    crate::test_support::pump_until_for(
+        || format!("compare {:?}", pane.tracking_sync_counts()),
+        10_000,
+        || pane.tracking_sync_counts().is_some(),
+    );
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    let plan = pane.tracking_sync_plan().expect("plan");
+    assert!(plan.untrack.iter().any(|row| row.rel == "keep.txt"));
+    assert!(plan.add.iter().any(|row| row.rel == "new.txt"));
+    pane.apply_tracking_selection(
+        vec![PathBuf::from("keep.txt")],
+        vec![PathBuf::from("new.txt")],
+    );
+    crate::test_support::pump_until_for(
+        || format!("apply {events:?}"),
+        10_000,
+        || events.borrow().iter().any(|event| event == "applied"),
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("keep.txt")).expect("disk"),
+        b"changed\n"
+    );
+    let cached = git_cli(dir.path(), &["diff", "--cached", "--name-status"]);
+    assert!(cached.contains("D\tkeep.txt"), "{cached}");
+    assert!(cached.contains("A\tnew.txt"), "{cached}");
+    pane.undo_tracking_selection();
+    crate::test_support::pump_until_for(
+        || format!("undo {events:?}"),
+        10_000,
+        || events.borrow().iter().any(|event| event == "undone"),
+    );
+    assert_eq!(git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]), listed);
+    assert!(git_cli(dir.path(), &["ls-files", "--", "new.txt"]).is_empty());
+    assert_eq!(
+        std::fs::read(dir.path().join("new.txt")).expect("new"),
+        b"new\n"
+    );
+}

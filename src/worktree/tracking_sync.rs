@@ -1,10 +1,6 @@
 //! Which tracked paths an ignore rule now covers, and which untracked
 //! paths no rule covers.
 //!
-//! Nothing in this module is called from the window yet. The preview
-//! button is a later slice, so the binary build allows dead code here.
-#![allow(dead_code)]
-//!
 //! The plan is a diff only. It does not write the index or edit a
 //! `.gitignore`. Matching is [`super::ignore::IgnoreRules`]: the last
 //! match wins, a directory-only pattern does not match a file, and an
@@ -18,6 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::ignore::{IgnoreMatch, IgnoreRules};
 use super::mgr;
@@ -109,12 +106,28 @@ impl LfsSet {
 /// excluded directory are omitted. An untracked nested repository is the
 /// directory itself, not the files inside it.
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // the button uses the cancel form; tests use this
 pub(crate) fn tracking_sync_plan(repo: &git2::Repository, rules: &IgnoreRules) -> Plan {
+    tracking_sync_plan_cancel(repo, rules, &AtomicBool::new(false)).unwrap_or_default()
+}
+
+/// Same as [`tracking_sync_plan`], or `None` when `cancel` is set.
+///
+/// The flag is read between paths. A set flag drops the partial plan.
+#[must_use]
+pub(crate) fn tracking_sync_plan_cancel(
+    repo: &git2::Repository,
+    rules: &IgnoreRules,
+    cancel: &AtomicBool,
+) -> Option<Plan> {
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
     let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
-        return Plan::default();
+        return Some(Plan::default());
     };
     let index = read_index(repo);
-    let lfs = collect_lfs(repo, &workdir, rules, &index.gitlinks);
+    let lfs = collect_lfs(repo, &workdir, rules, &index.gitlinks, cancel)?;
     let ignore_case = rules.ignores_case();
     let mut tracked_keys = HashSet::new();
     let mut untrack = Vec::new();
@@ -123,6 +136,9 @@ pub(crate) fn tracking_sync_plan(repo: &git2::Repository, rules: &IgnoreRules) -
         skipped.insert(link.clone(), SkipReason::Gitlink);
     }
     for path in &index.files {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         if mgr::is_mgr_rel(Path::new(path)) {
             skipped.insert(path.clone(), SkipReason::GitMgr);
             continue;
@@ -139,16 +155,22 @@ pub(crate) fn tracking_sync_plan(repo: &git2::Repository, rules: &IgnoreRules) -
         }
     }
     let mut seen = Vec::new();
-    walk_files(
+    if !walk_files(
         &workdir,
         "",
         &index.gitlinks,
         rules,
+        cancel,
         &mut seen,
         &mut skipped,
-    );
+    ) {
+        return None;
+    }
     let mut add = Vec::new();
     for item in seen {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         if mgr::is_mgr_rel(Path::new(&item.rel)) {
             continue;
         }
@@ -175,11 +197,11 @@ pub(crate) fn tracking_sync_plan(repo: &git2::Repository, rules: &IgnoreRules) -
         .map(|(rel, reason)| SkippedPath { rel, reason })
         .collect();
     skipped.sort_by(|left, right| left.rel.cmp(&right.rel));
-    Plan {
+    Some(Plan {
         untrack,
         add,
         skipped,
-    }
+    })
 }
 
 fn read_index(repo: &git2::Repository) -> IndexSnap {
@@ -210,14 +232,21 @@ fn walk_files(
     rel: &str,
     gitlinks: &HashSet<String>,
     rules: &IgnoreRules,
+    cancel: &AtomicBool,
     out: &mut Vec<Seen>,
     skipped: &mut HashMap<String, SkipReason>,
-) {
+) -> bool {
+    if cancel.load(Ordering::Relaxed) {
+        return false;
+    }
     let abs = abs_rel(workdir, rel);
     let Ok(entries) = std::fs::read_dir(&abs) else {
-        return;
+        return true;
     };
     for entry in entries.flatten() {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
             continue;
@@ -251,10 +280,14 @@ fn walk_files(
                 }
                 continue;
             }
+            // An ignored directory is not listed. That includes `target`
+            // and `node_modules` when a rule already covers them.
             if rules.is_ignored(&child, true) {
                 continue;
             }
-            walk_files(workdir, &child, gitlinks, rules, out, skipped);
+            if !walk_files(workdir, &child, gitlinks, rules, cancel, out, skipped) {
+                return false;
+            }
             continue;
         }
         if kind.is_file() {
@@ -264,6 +297,7 @@ fn walk_files(
             });
         }
     }
+    true
 }
 
 fn record_mgr(abs: &Path, rel: &str, skipped: &mut HashMap<String, SkipReason>) {
@@ -299,7 +333,8 @@ fn collect_lfs(
     workdir: &Path,
     rules: &IgnoreRules,
     gitlinks: &HashSet<String>,
-) -> LfsSet {
+    cancel: &AtomicBool,
+) -> Option<LfsSet> {
     let mut found = Vec::new();
     read_attr_file(
         &repo.commondir().join("info").join("attributes"),
@@ -307,8 +342,10 @@ fn collect_lfs(
         u32::MAX,
         &mut found,
     );
-    walk_attrs(workdir, "", rules, gitlinks, &mut found);
-    LfsSet { rules: found }
+    if !walk_attrs(workdir, "", rules, gitlinks, cancel, &mut found) {
+        return None;
+    }
+    Some(LfsSet { rules: found })
 }
 
 fn walk_attrs(
@@ -316,16 +353,23 @@ fn walk_attrs(
     rel: &str,
     rules: &IgnoreRules,
     gitlinks: &HashSet<String>,
+    cancel: &AtomicBool,
     found: &mut Vec<LfsRule>,
-) {
+) -> bool {
+    if cancel.load(Ordering::Relaxed) {
+        return false;
+    }
     read_attr_file(&dir.join(".gitattributes"), rel, dir_rank(rel), found);
     if !rel.is_empty() && rules.is_ignored(rel, true) {
-        return;
+        return true;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+        return true;
     };
     for entry in entries.flatten() {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
             continue;
@@ -343,8 +387,11 @@ fn walk_attrs(
         if !meta.file_type().is_dir() || nested_git(&entry.path()) {
             continue;
         }
-        walk_attrs(&entry.path(), &child, rules, gitlinks, found);
+        if !walk_attrs(&entry.path(), &child, rules, gitlinks, cancel, found) {
+            return false;
+        }
     }
+    true
 }
 
 fn dir_rank(rel: &str) -> u32 {
@@ -735,6 +782,23 @@ mod tests {
         rows.iter().find(|row| row.rel == rel).unwrap_or_else(|| {
             panic!("missing {rel}");
         })
+    }
+
+    #[test]
+    fn cancel_drops_the_plan() {
+        if !need_git("cancel_drops_the_plan") {
+            return;
+        }
+        let fix = Fixture::new();
+        fix.write("a.txt", b"a\n");
+        fix.commit_all();
+        let repo = git2::Repository::open(fix.path()).expect("open");
+        let rules = IgnoreRules::from_repo(&repo);
+        let cancel = AtomicBool::new(true);
+        assert!(tracking_sync_plan_cancel(&repo, &rules, &cancel).is_none());
+        cancel.store(false, Ordering::Relaxed);
+        let planned = tracking_sync_plan_cancel(&repo, &rules, &cancel).expect("plan");
+        assert_eq!(planned, tracking_sync_plan(&repo, &rules));
     }
 
     #[test]

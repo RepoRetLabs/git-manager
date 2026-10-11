@@ -401,3 +401,428 @@ pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
     }
     Ok(n)
 }
+
+/// Shown when the index lock is held. Nothing was written.
+pub const TRACKING_SYNC_LOCKED: &str = "Another Git process is using this repository. Try again.";
+
+/// Why a tracking-sync index write did not happen.
+#[derive(Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
+pub enum TrackingSyncError {
+    /// `index.lock` is present, or libgit2 reports the index locked.
+    Locked,
+    /// The index changed after the compare. The caller compares again.
+    Stale,
+    /// Any other git2 failure. The index file was not written.
+    Git(git2::Error),
+}
+
+impl std::fmt::Display for TrackingSyncError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Locked => formatter.write_str(TRACKING_SYNC_LOCKED),
+            Self::Stale => formatter.write_str("The index changed. Compare again."),
+            Self::Git(err) => write!(formatter, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for TrackingSyncError {}
+
+/// Modification time and size of the index file at one moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IndexStamp {
+    modified: Option<std::time::SystemTime>,
+    len: u64,
+}
+
+/// One index row saved so Undo can put it back.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // undo reads these when the dialog ships
+pub struct SavedIndexEntry {
+    ctime: git2::IndexTime,
+    mtime: git2::IndexTime,
+    dev: u32,
+    ino: u32,
+    mode: u32,
+    uid: u32,
+    gid: u32,
+    file_size: u32,
+    id: git2::Oid,
+    flags: u16,
+    flags_extended: u16,
+    path: Vec<u8>,
+}
+
+/// Index rows removed by apply, and paths apply staged.
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(not(test), allow(dead_code))] // undo reads these when the dialog ships
+pub struct TrackingUndo {
+    removed: Vec<SavedIndexEntry>,
+    added: Vec<String>,
+}
+
+/// What one apply wrote. `undo` restores that index.
+#[derive(Clone, Debug)]
+pub struct SyncOutcome {
+    pub untracked: usize,
+    pub added: usize,
+    #[cfg_attr(not(test), allow(dead_code))] // undo reads this when the dialog ships
+    pub undo: TrackingUndo,
+}
+
+/// Read the index file's stamp. A missing index is a zero stamp.
+#[must_use]
+pub fn index_stamp(repo: &git2::Repository) -> IndexStamp {
+    match std::fs::metadata(repo.path().join("index")) {
+        Ok(meta) => IndexStamp {
+            modified: meta.modified().ok(),
+            len: meta.len(),
+        },
+        Err(_) => IndexStamp {
+            modified: None,
+            len: 0,
+        },
+    }
+}
+
+/// Stop tracking `untrack` and stage `add`, in one index write.
+///
+/// Untrack is `remove_path` (the worktree file stays). Add goes through
+/// [`stage_rel`]. A lock, or a failure before the write, leaves the index
+/// file unchanged.
+#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
+pub fn apply_tracking_sync(
+    repo: &git2::Repository,
+    untrack: &[PathBuf],
+    add: &[PathBuf],
+) -> Result<SyncOutcome, TrackingSyncError> {
+    let mut index = open_tracking_index(repo)?;
+    let mut removed = Vec::new();
+    let mut untracked = 0usize;
+    for rel in untrack {
+        let rel = reject_escaping(rel)?;
+        let rows = snapshot_stages(&index, rel);
+        if rows.is_empty() {
+            continue;
+        }
+        index.remove_path(rel).map_err(classify_tracking)?;
+        removed.extend(rows);
+        untracked += 1;
+    }
+    let mut added = Vec::new();
+    for rel in add {
+        let rel = reject_escaping(rel)?;
+        stage_rel(repo, &mut index, rel).map_err(classify_tracking)?;
+        let text = rel
+            .to_str()
+            .ok_or_else(|| TrackingSyncError::Git(git2::Error::from_str("path is not UTF-8")))?
+            .replace('\\', "/");
+        added.push(text);
+    }
+    let outcome = SyncOutcome {
+        untracked,
+        added: added.len(),
+        undo: TrackingUndo { removed, added },
+    };
+    if outcome.untracked == 0 && outcome.added == 0 {
+        return Ok(outcome);
+    }
+    index.write().map_err(classify_tracking)?;
+    Ok(outcome)
+}
+
+/// Apply only when `stamp` still matches the index file.
+///
+/// A mismatch returns [`TrackingSyncError::Stale`] and writes nothing.
+#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
+pub fn apply_tracking_sync_checked(
+    repo: &git2::Repository,
+    stamp: IndexStamp,
+    untrack: &[PathBuf],
+    add: &[PathBuf],
+) -> Result<SyncOutcome, TrackingSyncError> {
+    if index_stamp(repo) != stamp {
+        return Err(TrackingSyncError::Stale);
+    }
+    apply_tracking_sync(repo, untrack, add)
+}
+
+/// Put the index back to the rows [`apply_tracking_sync`] saved.
+///
+/// Added paths are removed. Saved rows are `index.add` with their oids and
+/// modes. One write. A lock writes nothing.
+#[cfg_attr(not(test), allow(dead_code))] // review dialog undoes; tests call this
+pub fn undo_tracking_sync(
+    repo: &git2::Repository,
+    undo: &TrackingUndo,
+) -> Result<(), TrackingSyncError> {
+    if undo.removed.is_empty() && undo.added.is_empty() {
+        return Ok(());
+    }
+    let mut index = open_tracking_index(repo)?;
+    for rel in &undo.added {
+        let path = Path::new(rel);
+        reject_escaping(path)?;
+        match index.remove_path(path) {
+            Ok(()) => {}
+            Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+            Err(err) => return Err(classify_tracking(err)),
+        }
+    }
+    for row in &undo.removed {
+        index.add(&row.to_entry()).map_err(classify_tracking)?;
+    }
+    index.write().map_err(classify_tracking)?;
+    Ok(())
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
+fn open_tracking_index(repo: &git2::Repository) -> Result<git2::Index, TrackingSyncError> {
+    if repo.path().join("index.lock").exists() {
+        return Err(TrackingSyncError::Locked);
+    }
+    repo.index().map_err(classify_tracking)
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
+fn classify_tracking(err: git2::Error) -> TrackingSyncError {
+    if err.code() == git2::ErrorCode::Locked || err.message().contains("index.lock") {
+        TrackingSyncError::Locked
+    } else {
+        TrackingSyncError::Git(err)
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
+fn reject_escaping(path: &Path) -> Result<&Path, TrackingSyncError> {
+    if path.is_absolute()
+        || path
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err(TrackingSyncError::Git(git2::Error::from_str(
+            "path escapes the worktree",
+        )));
+    }
+    Ok(path)
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // apply calls this
+fn snapshot_stages(index: &git2::Index, rel: &Path) -> Vec<SavedIndexEntry> {
+    let mut saved = Vec::new();
+    for stage in 0..4 {
+        if let Some(entry) = index.get_path(rel, stage) {
+            saved.push(SavedIndexEntry::from_entry(&entry));
+        }
+    }
+    saved
+}
+
+impl SavedIndexEntry {
+    #[cfg_attr(not(test), allow(dead_code))] // apply calls this
+    fn from_entry(entry: &git2::IndexEntry) -> Self {
+        Self {
+            ctime: entry.ctime,
+            mtime: entry.mtime,
+            dev: entry.dev,
+            ino: entry.ino,
+            mode: entry.mode,
+            uid: entry.uid,
+            gid: entry.gid,
+            file_size: entry.file_size,
+            id: entry.id,
+            flags: entry.flags,
+            flags_extended: entry.flags_extended,
+            path: entry.path.clone(),
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))] // undo calls this
+    fn to_entry(&self) -> git2::IndexEntry {
+        git2::IndexEntry {
+            ctime: self.ctime,
+            mtime: self.mtime,
+            dev: self.dev,
+            ino: self.ino,
+            mode: self.mode,
+            uid: self.uid,
+            gid: self.gid,
+            file_size: self.file_size,
+            id: self.id,
+            flags: self.flags,
+            flags_extended: self.flags_extended,
+            path: self.path.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tracking_apply_tests {
+    use super::*;
+
+    fn git_on_path() -> bool {
+        std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_ok_and(|out| out.status.success())
+    }
+
+    fn need_git(test: &str) -> bool {
+        if git_on_path() {
+            return true;
+        }
+        eprintln!("{test}: git is not on PATH; skipping");
+        false
+    }
+
+    fn git(dir: &std::path::Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .expect("spawn git");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    struct Repo {
+        dir: tempfile::TempDir,
+    }
+
+    impl Repo {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().expect("repo dir");
+            git(dir.path(), &["init", "-q", "-b", "main"]);
+            git(dir.path(), &["config", "user.email", "t@t.local"]);
+            git(dir.path(), &["config", "user.name", "t"]);
+            let hooks = dir.path().join("no-hooks");
+            std::fs::create_dir_all(&hooks).expect("hooks");
+            git(
+                dir.path(),
+                &[
+                    "config",
+                    "core.hooksPath",
+                    hooks.to_str().expect("hooks path"),
+                ],
+            );
+            std::fs::write(dir.path().join("keep.txt"), b"one\n").expect("keep");
+            git(dir.path(), &["add", "keep.txt"]);
+            git(dir.path(), &["commit", "-q", "-m", "init"]);
+            Self { dir }
+        }
+
+        fn path(&self) -> &std::path::Path {
+            self.dir.path()
+        }
+
+        fn open(&self) -> git2::Repository {
+            git2::Repository::open(self.path()).expect("open")
+        }
+    }
+
+    #[test]
+    fn apply_untrack_keeps_the_file_and_stages_a_deletion() {
+        if !need_git("apply_untrack_keeps_the_file_and_stages_a_deletion") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("keep.txt"), b"changed\n").expect("edit");
+        git(repo.path(), &["add", "keep.txt"]);
+        let listed = git(repo.path(), &["ls-files", "-s", "keep.txt"]);
+        std::fs::write(repo.path().join(".gitignore"), b"keep.txt\n").expect("ignore");
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        assert_eq!(outcome.untracked, 1);
+        assert_eq!(outcome.added, 1);
+        assert_eq!(
+            std::fs::read(repo.path().join("keep.txt")).expect("disk"),
+            b"changed\n"
+        );
+        assert_eq!(
+            std::fs::read(repo.path().join("new.txt")).expect("new disk"),
+            b"new\n"
+        );
+        let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
+        assert!(cached.contains("D\tkeep.txt"), "{cached}");
+        assert!(cached.contains("A\tnew.txt"), "{cached}");
+        undo_tracking_sync(&git_repo, &outcome.undo).expect("undo");
+        assert_eq!(git(repo.path(), &["ls-files", "-s", "keep.txt"]), listed);
+        assert!(
+            git(repo.path(), &["ls-files", "--", "new.txt"]).is_empty(),
+            "undo left new.txt in the index"
+        );
+        assert_eq!(
+            std::fs::read(repo.path().join("new.txt")).expect("new still on disk"),
+            b"new\n"
+        );
+    }
+
+    #[test]
+    fn index_lock_apply_and_undo_write_nothing() {
+        if !need_git("index_lock_apply_and_undo_write_nothing") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let before = git(repo.path(), &["ls-files"]);
+        let lock = git_repo.path().join("index.lock");
+        std::fs::write(&lock, b"").expect("lock");
+        let err = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect_err("locked apply");
+        assert!(matches!(err, TrackingSyncError::Locked), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_LOCKED);
+        assert_eq!(git(repo.path(), &["ls-files"]), before);
+        assert_eq!(
+            std::fs::read(repo.path().join("keep.txt")).expect("keep"),
+            b"one\n"
+        );
+        std::fs::remove_file(&lock).expect("unlock");
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        std::fs::write(&lock, b"").expect("lock again");
+        let undo_err = undo_tracking_sync(&git_repo, &outcome.undo).expect_err("locked undo");
+        assert!(matches!(undo_err, TrackingSyncError::Locked));
+        std::fs::remove_file(&lock).expect("unlock again");
+        let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
+        assert!(cached.contains("D\tkeep.txt"), "{cached}");
+        assert!(cached.contains("A\tnew.txt"), "{cached}");
+    }
+
+    #[test]
+    fn stale_stamp_does_not_write() {
+        if !need_git("stale_stamp_does_not_write") {
+            return;
+        }
+        let repo = Repo::new();
+        let git_repo = repo.open();
+        let stamp = index_stamp(&git_repo);
+        std::fs::write(repo.path().join("other.txt"), b"o\n").expect("other");
+        git(repo.path(), &["add", "other.txt"]);
+        let err = apply_tracking_sync_checked(&git_repo, stamp, &[PathBuf::from("keep.txt")], &[])
+            .expect_err("stale");
+        assert!(matches!(err, TrackingSyncError::Stale), "{err}");
+        assert!(git(repo.path(), &["ls-files"]).contains("keep.txt"));
+        assert!(!git(repo.path(), &["diff", "--cached", "--name-status"]).contains('D'));
+    }
+}

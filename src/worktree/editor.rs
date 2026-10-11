@@ -17,6 +17,7 @@ use gtk::prelude::{
 };
 use sourceview5::prelude::*;
 
+use super::gitignore_sync::{GitignoreSync, TrackingSyncEvent};
 use crate::chrome;
 use crate::markdown;
 use crate::pane;
@@ -199,6 +200,7 @@ pub(crate) struct EditorPane {
     pub(crate) versions_index: Rc<Cell<usize>>,
     versions_syncing: Rc<Cell<bool>>,
     versions_sizer: gtk::Box,
+    gitignore: GitignoreSync,
     current_rel: Rc<RefCell<Option<PathBuf>>>,
     search_bar: gtk::SearchBar,
     find_entry: gtk::SearchEntry,
@@ -480,6 +482,7 @@ impl EditorPane {
         versions_sizer.set_valign(gtk::Align::Center);
         versions_sizer.set_margin_start(8);
         versions_sizer.set_visible(false);
+        let gitignore = GitignoreSync::new();
         let viewer_btn = header_mode_toggle(
             "view-reveal-symbolic",
             &chrome::tooltip_with_shortcut("Viewer", "<Control><Alt>1"),
@@ -511,6 +514,7 @@ impl EditorPane {
         md_mode_sizer.set_margin_start(8);
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
+        header_bar.append(&gitignore.sizer);
         // Far right, after the view-mode cluster. The cluster grows toward the
         // path, so Versions stays put. It is file-header chrome, not Tools.
         header_bar.append(&versions_sizer);
@@ -582,10 +586,13 @@ impl EditorPane {
         header_row.set_clip_overlay(&index_btn, false);
         header_row.add_overlay(&versions);
         header_row.set_clip_overlay(&versions, false);
+        header_row.add_overlay(&gitignore.button);
+        header_row.set_clip_overlay(&gitignore.button, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
         let undo_anchor_half = Rc::new(Cell::new(false));
         let undo_anchor = undo_anchor_half.clone();
+        let gitignore_sizer = gitignore.sizer.clone();
         header_row.connect_get_child_position(clone!(
             #[strong]
             md_mode_sizer,
@@ -603,6 +610,8 @@ impl EditorPane {
             redo_sizer,
             #[strong]
             versions_sizer,
+            #[strong]
+            gitignore_sizer,
             move |overlay, child| {
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
@@ -633,6 +642,8 @@ impl EditorPane {
                     (slot, false)
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("gitignore-sync") {
+                    (gitignore_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
                     (versions_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-actions") {
@@ -1101,6 +1112,7 @@ impl EditorPane {
             versions_index: Rc::new(Cell::new(0)),
             versions_syncing: Rc::new(Cell::new(false)),
             versions_sizer,
+            gitignore,
             current_rel,
             search_bar,
             find_entry,
@@ -1301,6 +1313,7 @@ impl EditorPane {
                 pane.choose_md_view(MdViewMode::Editor);
             }
         ));
+        pane.gitignore.wire();
         pane.wire_markdown_scroll(settings);
         pane.wire_open_top_cancel();
         pane.md_index.connect_jump({
@@ -2153,9 +2166,62 @@ impl EditorPane {
         self.current_rel.borrow().clone()
     }
 
+    fn sync_gitignore_button(&self, workdir: Option<&Path>) {
+        let rel = self.current_rel.borrow().clone();
+        self.gitignore.note_open(rel.as_deref(), workdir);
+        self.header_row.queue_allocate();
+    }
+
+    pub(crate) fn set_git_job_running(&self, running: bool) {
+        self.gitignore.set_git_job(running);
+    }
+
+    pub(crate) fn set_git_excludes_reader(&self, read: Rc<dyn Fn() -> Option<PathBuf>>) {
+        self.gitignore.set_excludes_reader(read);
+    }
+
+    pub(crate) fn connect_tracking_sync(&self, hook: Rc<dyn Fn(TrackingSyncEvent)>) {
+        self.gitignore.connect(hook);
+    }
+
+    #[must_use]
+    #[cfg_attr(not(test), allow(dead_code))] // tests read the button
+    pub(crate) fn gitignore_sync_button(&self) -> gtk::Button {
+        self.gitignore.button.clone()
+    }
+
+    #[must_use]
+    #[cfg_attr(not(test), allow(dead_code))] // tests read the label
+    pub(crate) fn gitignore_sync_label(&self) -> String {
+        self.gitignore.caption()
+    }
+
+    #[must_use]
+    #[cfg_attr(not(test), allow(dead_code))] // tests read the counts
+    pub(crate) fn tracking_sync_counts(&self) -> Option<(usize, usize)> {
+        self.gitignore.counts()
+    }
+
+    #[must_use]
+    #[cfg_attr(not(test), allow(dead_code))] // tests read the plan
+    pub(crate) fn tracking_sync_plan(&self) -> Option<super::tracking_sync::Plan> {
+        self.gitignore.plan()
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))] // the review dialog applies; tests call this
+    pub(crate) fn apply_tracking_selection(&self, untrack: Vec<PathBuf>, add: Vec<PathBuf>) {
+        self.gitignore.apply_lists(untrack, add);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))] // the review dialog undoes; tests call this
+    pub(crate) fn undo_tracking_selection(&self) {
+        self.gitignore.undo_last();
+    }
+
     /// Keep the buffer; point Save and the header at a new jailed relative path.
     pub(crate) fn retarget(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.sync_gitignore_button(None);
         self.set_path_header(display_path, abs_tooltip);
         self.refresh_edited_menu();
         let language = sourceview5::LanguageManager::default().guess_language(Some(rel), None);
@@ -3025,6 +3091,9 @@ impl EditorPane {
         if self.versions_sizer.is_visible() {
             right += self.versions_sizer.width().max(38) + 8;
         }
+        if self.gitignore.sizer.is_visible() {
+            right += self.gitignore.sizer.width().max(168);
+        }
         let viewer_half = self.md_mode.is_visible()
             && !self.md_split_layout.stack_full()
             && !self.covering_split.get();
@@ -3746,6 +3815,7 @@ impl EditorPane {
         self.clear_buffer();
         self.set_path_header("", None);
         self.current_rel.borrow_mut().take();
+        self.sync_gitignore_button(None);
         self.refresh_edited_menu();
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
@@ -3778,6 +3848,7 @@ impl EditorPane {
         self.clear_buffer();
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.sync_gitignore_button(None);
         self.refresh_edited_menu();
         self.binary.set_description(Some(message));
         self.set_md_mode_chrome(false);
@@ -3810,6 +3881,7 @@ impl EditorPane {
         self.set_editable_view(false);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.sync_gitignore_button(None);
         self.refresh_edited_menu();
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
@@ -3869,6 +3941,7 @@ impl EditorPane {
         self.media_stamp.set(None);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.sync_gitignore_button(workdir);
         self.refresh_edited_menu();
         self.md_workdir
             .replace(workdir.map(std::path::Path::to_path_buf));
@@ -3939,6 +4012,7 @@ impl EditorPane {
         self.cancel_autosave();
         self.hide_find();
         self.current_rel.borrow_mut().take();
+        self.sync_gitignore_button(None);
         self.clear_buffer();
         self.set_editable_view(false);
         self.embedded_help.set(true);
