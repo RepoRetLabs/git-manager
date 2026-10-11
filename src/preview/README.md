@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.33"
+version: "1.0.34"
 status: current
 audience:
   - developers
@@ -34,7 +34,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
 | `canvas.rs` | Single-image snapshot from the live allocation. A resize refreshes Fit. Contain stays centered and does not upscale |
-| `media_view.rs` | GTK media page: Fit, Fill, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a pdf-sharp worker redraws visible pages into a sharp-texture cache. Page sizes for a tile come from that worker. A sharp tile keeps the scroll position and a known page size. A PDF link shows a hand cursor and a review pop-up. Tab and Shift+Tab move between visible links. Enter or Space opens the review |
+| `media_view.rs` | GTK media page: Fit, Fill, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a pdf-sharp worker redraws visible pages into a sharp-texture cache. Page sizes for a tile come from that worker. A size read that returns nothing can be tried again. A sharp tile keeps the scroll position and a known page size. A PDF link shows a hand cursor and a review pop-up. Tab and Shift+Tab move between visible links. Enter or Space opens the review |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |

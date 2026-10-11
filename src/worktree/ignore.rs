@@ -2419,13 +2419,9 @@ mod tests {
         assert!(rules.is_ignored("other", false));
     }
 
-    #[test]
-    fn fake_git_nonzero_adds_no_excludes_file() {
-        let tmp = tempfile::tempdir().expect("temp");
-        let bin = tmp.path().join("bin");
-        std::fs::create_dir(&bin).expect("bin");
-        let git_bin = bin.join("git");
-        std::fs::write(&git_bin, "#!/bin/sh\nexit 1\n").expect("fake git");
+    fn write_fake_git(dir: &Path, name: &str, script: &str) {
+        let git_bin = dir.join(name);
+        std::fs::write(&git_bin, script).expect("fake git");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -2433,15 +2429,29 @@ mod tests {
             perms.set_mode(0o755);
             std::fs::set_permissions(&git_bin, perms).expect("chmod");
         }
-        #[cfg(not(unix))]
-        {
-            eprintln!("fake_git_nonzero_adds_no_excludes_file: needs a unix mode; skipping");
-            return;
-        }
+    }
+
+    fn fake_git_nonzero_adds_no_excludes_file_with(name: &str, script: &str) {
+        let tmp = tempfile::tempdir().expect("temp");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        write_fake_git(&bin, name, script);
         let work = tmp.path().join("repo");
         std::fs::create_dir(&work).expect("repo");
         let found = read_git_excludes(&work, &owned_env(&[("PATH", bin.as_os_str())]));
         assert!(found.is_none());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn fake_git_nonzero_adds_no_excludes_file() {
+        fake_git_nonzero_adds_no_excludes_file_with("git", "#!/bin/sh\nexit 1\n");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn fake_git_nonzero_adds_no_excludes_file() {
+        fake_git_nonzero_adds_no_excludes_file_with("git.cmd", "@echo off\r\nexit /b 1\r\n");
     }
 
     #[test]

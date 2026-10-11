@@ -2237,7 +2237,8 @@ impl MediaView {
         None
     }
 
-    /// Ask the sharp worker for one page size. A second ask waits for the first.
+    /// Ask the sharp worker for one page size. A second ask waits until that
+    /// read finishes. A read that returns no size can be asked again.
     fn request_page_points(&self, page: u32) {
         if self.pdf_measure.borrow().contains(&page) {
             return;
@@ -2722,12 +2723,10 @@ impl MediaView {
             return;
         }
         if done.measure {
-            if done.points.is_some() {
-                let page = done.page;
-                self.pdf_measure
-                    .borrow_mut()
-                    .retain(|queued| *queued != page);
-            }
+            let page = done.page;
+            self.pdf_measure
+                .borrow_mut()
+                .retain(|queued| *queued != page);
             if let Some((width_pt, height_pt)) = done.points {
                 let known = self
                     .page_pts
@@ -3893,6 +3892,26 @@ mod tests {
         crate::test_support::pump_for(ms);
     }
 
+    /// Wait until a shown PDF has a real allocation and a known page size.
+    /// A stack uses the scroll port. One page uses the canvas.
+    fn wait_pdf_laid_out(view: &MediaView) {
+        if view.pages.get() > 1 {
+            crate::test_support::pump_until("the stack is laid out", || {
+                view.is_pdf_stack() && view.scroll.width() > 200 && view.first_tex_size().is_some()
+            });
+        } else {
+            crate::test_support::pump_until("the page is laid out", || {
+                !view.is_pdf_stack() && view.canvas.width() > 200 && view.first_tex_size().is_some()
+            });
+        }
+    }
+
+    fn wait_image_laid_out(view: &MediaView) {
+        crate::test_support::pump_until("the page is laid out", || {
+            view.first_tex_size().is_some() && view.canvas.width() > 8 && view.canvas.height() > 8
+        });
+    }
+
     fn pdf_sharp_wait(view: &MediaView, why: &str) -> String {
         let timer = if view.sharp_timer.borrow().is_some() {
             "armed"
@@ -4260,7 +4279,7 @@ mod tests {
 
         let win = present(&view, 420, 320);
         assert!(view.show(PreviewKind::Raster, &png(8, 8)));
-        pump_ms(60);
+        wait_pdf_laid_out(&view);
         assert_eq!(view.zoom_label.label().as_str(), "100%");
         assert!(!view.zoom_label.has_css_class("dim-label"));
         assert!((view.displayed_scale() - 1.0).abs() < 1e-6);
@@ -4288,7 +4307,9 @@ mod tests {
 
         set_zoom(&view, 0.25);
         assert_eq!(view.zoom_label.label().as_str(), "25%");
-        pump_ms(40);
+        crate::test_support::pump_until("the zoom label is allocated", || {
+            view.zoom_label.width() > 0
+        });
         let label_w = view.zoom_label.width();
         let menu_w = view.zoom_menu.width();
         let bar = view
@@ -4307,7 +4328,11 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "100%");
         set_zoom(&view, 8.0);
         assert_eq!(view.zoom_label.label().as_str(), "800%");
-        pump_ms(40);
+        crate::test_support::pump_until("the zoom chrome keeps its width", || {
+            view.zoom_label.width() == label_w
+                && view.zoom_menu.width() == menu_w
+                && bar.width() == bar_w
+        });
         assert_eq!(view.zoom_label.width(), label_w);
         assert_eq!(view.zoom_menu.width(), menu_w);
         assert_eq!(bar.width(), bar_w);
@@ -4404,7 +4429,7 @@ mod tests {
 
         let win = present(&view, 360, 240);
         assert!(view.show(PreviewKind::Raster, &png(80, 400)));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert_eq!(view.layout.get(), MediaLayout::Fit);
         assert_eq!(zoom_state(&view), "fit-page");
         let (tw, th) = view.first_tex_size().expect("image");
@@ -4510,7 +4535,7 @@ mod tests {
         let view = MediaView::new();
         let win = present(&view, 200, 160);
         assert!(view.show(PreviewKind::Raster, &png(400, 200)));
-        pump_ms(80);
+        wait_image_laid_out(&view);
         let first = view.displayed_scale();
         assert!(first < 1.0, "a large image fits down, scale {first}");
         assert_eq!(
@@ -4523,7 +4548,11 @@ mod tests {
             view.canvas.width() > narrow
         });
         // The zoom label follows the idle that queue_chrome_sync posts.
-        pump_ms(40);
+        crate::test_support::pump_until("the zoom label follows the new size", || {
+            let second = view.displayed_scale();
+            view.canvas.width() > narrow
+                && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(second, 1.0))
+        });
         let second = view.displayed_scale();
         assert!(
             view.canvas.width() > narrow,
@@ -4550,7 +4579,7 @@ mod tests {
         let _win = present(&view, 480, 360);
         let pdf = crate::preview::paint::tiny_red_pdf();
         assert!(view.show(PreviewKind::Pdf, &pdf));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.canvas.width() > 200, "canvas {}", view.canvas.width());
         let (tw, _) = view.first_tex_size().expect("page");
         assert_eq!(zoom_state(&view), "auto");
@@ -4587,7 +4616,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
-        pump_ms(120);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack(), "two-page pdf uses the stack");
         assert!(view.scroll.width() > 200, "scroll {}", view.scroll.width());
         assert!(view.scroll.is_kinetic_scrolling());
@@ -4662,7 +4691,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 200, 160);
         assert!(view.show(PreviewKind::Raster, &png(400, 200)));
-        pump_ms(80);
+        wait_image_laid_out(&view);
         assert_eq!(view.layout.get(), MediaLayout::Fit);
         let fitted = view.zoom_label.label().to_string();
         assert_ne!(fitted, "100%");
@@ -4690,7 +4719,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 200, 160);
         assert!(view.show(PreviewKind::Raster, &png(400, 200)));
-        pump_ms(80);
+        wait_image_laid_out(&view);
         assert_eq!(view.layout.get(), MediaLayout::Fit);
         let fitted = view.displayed_scale();
 
@@ -4794,7 +4823,7 @@ mod tests {
         let win = present(&view, 480, 360);
         let portrait = one_page_pdf(72, 144);
         assert!(view.show(PreviewKind::Pdf, &portrait));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(!view.is_pdf_stack(), "one page stays on the canvas");
         assert_open_matches_automatic(&view);
         let actual = view.pdf_actual_zoom();
@@ -4808,7 +4837,7 @@ mod tests {
 
         let wide_page = one_page_pdf(360, 90);
         assert!(view.show(PreviewKind::Pdf, &wide_page));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert_open_matches_automatic(&view);
         let (tw, th) = view.first_tex_size().expect("landscape");
         let (vw, vh) = view.viewport();
@@ -4822,7 +4851,7 @@ mod tests {
 
         let tall = two_page_tall_pdf();
         assert!(view.show(PreviewKind::Pdf, &tall));
-        pump_ms(120);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         assert_open_matches_automatic(&view);
         assert!(
@@ -4843,10 +4872,16 @@ mod tests {
             );
         }
 
+        let wide = view.scroll.width();
         let narrow_page = one_page_pdf(500, 700);
         win.set_default_size(420, 320);
         assert!(view.show(PreviewKind::Pdf, &narrow_page));
-        pump_ms(100);
+        crate::test_support::pump_until("the page is laid out", || {
+            !view.is_pdf_stack()
+                && view.first_tex_size().is_some()
+                && view.canvas.width() > 200
+                && view.canvas.width() + 40 < wide
+        });
         assert!(!view.is_pdf_stack());
         assert_open_matches_automatic(&view);
         let actual = view.pdf_actual_zoom();
@@ -4863,7 +4898,11 @@ mod tests {
         crate::test_support::pump_until("the preview gets narrower", || {
             view.canvas.width() + 20 < before
         });
-        pump_ms(40);
+        crate::test_support::pump_until("automatic follows the narrower window", || {
+            !view.chrome_queued.get()
+                && zoom_state(&view) == "auto"
+                && view.displayed_scale() + 0.03 < fitted
+        });
         assert_eq!(zoom_state(&view), "auto");
         assert_open_matches_automatic(&view);
         let shrunk = view.displayed_scale();
@@ -4886,7 +4925,11 @@ mod tests {
         crate::test_support::pump_until("the preview gets wider", || {
             view.canvas.width() > narrow_w + 20
         });
-        pump_ms(40);
+        crate::test_support::pump_until("50% stays after the window grows", || {
+            !view.chrome_queued.get()
+                && zoom_state(&view) == "0.5"
+                && (view.zoom.get() - half).abs() < 0.04
+        });
         assert_eq!(zoom_state(&view), "0.5");
         assert!(
             (view.zoom.get() - half).abs() < 0.04,
@@ -4920,7 +4963,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         choose_zoom(&view, "2");
         let scale = view.display_scale();
@@ -4952,7 +4995,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
         assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         assert_eq!(view.pages.get(), 4);
         choose_zoom(&view, "2");
@@ -4986,14 +5029,41 @@ mod tests {
     }
 
     #[gtk::test]
+    fn pdf_failed_size_read_can_be_asked_again() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        view.request_page_points(3);
+        assert!(
+            view.pdf_measure.borrow().contains(&3),
+            "the missing page is waiting on a size read"
+        );
+        crate::test_support::pump_until("a failed size read is cleared", || {
+            !view.pdf_measure.borrow().contains(&3)
+        });
+        assert!(
+            view.page_pts.borrow().get(3).copied().flatten().is_none(),
+            "a missing page stores no size"
+        );
+        let inflight = view.pdf_inflight.get();
+        view.request_page_points(3);
+        assert!(
+            view.pdf_measure.borrow().contains(&3),
+            "the page can be measured again"
+        );
+        assert!(view.pdf_inflight.get() > inflight);
+    }
+
+    #[gtk::test]
     fn pdf_quick_zooms_keep_only_the_newest() {
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
         let _win = present(&view, 480, 320);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 72)));
-        pump_ms(40);
+        wait_pdf_laid_out(&view);
         choose_zoom(&view, "2");
-        pump_ms(40);
+        wait_pdf_laid_out(&view);
         choose_zoom(&view, "4");
         let scale = view.display_scale();
         let min_w = 72.0 * (4.0 / 3.0) * 4.0 * scale;
@@ -5024,7 +5094,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 360, 280);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
-        pump_ms(40);
+        wait_pdf_laid_out(&view);
         assert_eq!(zoom_state(&view), "auto");
         view.begin_pinch();
         assert_ne!(zoom_state(&view), "auto");
@@ -5032,7 +5102,7 @@ mod tests {
         assert_ne!(zoom_state(&view), "auto");
 
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
-        pump_ms(40);
+        wait_pdf_laid_out(&view);
         assert_eq!(zoom_state(&view), "auto");
         assert!(press_viewer_key(
             &view,
@@ -5069,7 +5139,7 @@ mod tests {
         let _win = present(&view, 480, 360);
         let bytes = one_page_pdf(800, 900);
         assert!(view.show(PreviewKind::Pdf, &bytes));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(!view.is_pdf_stack());
         let (base_w, base_h) = view.shown_texture_px(0).expect("low-res page");
         let px = pdf_px_per_pt(view.pdf_actual_zoom() * 8.0, view.display_scale());
@@ -5128,7 +5198,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 320);
         assert!(view.show(PreviewKind::Pdf, &two_page_box_pdf(800, 900)));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
         let before = Rc::new(RefCell::new(None));
@@ -5170,7 +5240,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 320);
         assert!(view.show(PreviewKind::Pdf, &two_page_box_pdf(800, 900)));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
         pump_pdf(&view, 5_000, "the stacked tile is ready", || {
@@ -5302,7 +5372,7 @@ mod tests {
             Some("Zoom out (Ctrl+−)")
         );
         assert!(view.show(PreviewKind::Raster, &png(1600, 1200)));
-        pump_ms(80);
+        wait_image_laid_out(&view);
         let image_rows = menu_entries(&view.zoom_menu.menu_model().expect("image menu"));
         assert!(image_rows.iter().all(|(label, _)| label != "Automatic"));
 
@@ -5379,7 +5449,7 @@ mod tests {
 
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="64"><rect width="8192" height="64" fill="red"/></svg>"#;
         assert!(view.show(PreviewKind::Svg, svg));
-        pump_ms(80);
+        wait_image_laid_out(&view);
         assert!(
             (view.raster_factor.get() - 2.0).abs() < 1e-6,
             "factor {}",
@@ -5403,7 +5473,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
-        pump_ms(80);
+        wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         assert_eq!(zoom_state(&view), "auto");
         choose_zoom(&view, "1");
@@ -5444,7 +5514,7 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 360, 280);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
-        pump_ms(40);
+        wait_pdf_laid_out(&view);
         assert_eq!(zoom_state(&view), "auto");
         assert_eq!(view.zoom_label.label().as_str(), "125%");
         assert!(press_viewer_key(

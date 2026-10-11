@@ -4254,17 +4254,9 @@ mod open_in_files_tests {
         });
     }
 
-    #[gtk::test]
-    fn slow_git_is_ignored_and_libgit2_rules_stay() {
-        use std::cell::Cell;
-
-        let _windows = crate::test_support::window_permit();
-        let reload = crate::window::center_open::test_reload();
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let bin = tmp.path().join("bin");
-        std::fs::create_dir(&bin).expect("bin");
-        let git_bin = bin.join("git");
-        std::fs::write(&git_bin, "#!/bin/sh\nexec /bin/sleep 30\n").expect("fake git");
+    fn write_fake_git(dir: &Path, name: &str, script: &str) {
+        let git_bin = dir.join(name);
+        std::fs::write(&git_bin, script).expect("fake git");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -4272,11 +4264,32 @@ mod open_in_files_tests {
             perms.set_mode(0o755);
             std::fs::set_permissions(&git_bin, perms).expect("chmod");
         }
-        #[cfg(not(unix))]
-        {
-            eprintln!("slow_git_is_ignored_and_libgit2_rules_stay: needs a unix mode; skipping");
-            return;
-        }
+    }
+
+    #[gtk::test]
+    #[cfg(unix)]
+    fn slow_git_is_ignored_and_libgit2_rules_stay() {
+        slow_git_is_ignored_and_libgit2_rules_stay_with("git", "#!/bin/sh\nexec /bin/sleep 30\n");
+    }
+
+    #[gtk::test]
+    #[cfg(windows)]
+    fn slow_git_is_ignored_and_libgit2_rules_stay() {
+        slow_git_is_ignored_and_libgit2_rules_stay_with(
+            "git.cmd",
+            "@echo off\r\nping -n 31 127.0.0.1 >nul\r\n",
+        );
+    }
+
+    fn slow_git_is_ignored_and_libgit2_rules_stay_with(name: &str, script: &str) {
+        use std::cell::Cell;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        write_fake_git(&bin, name, script);
         let main = tmp.path().join("main");
         std::fs::create_dir(&main).expect("main");
         let repo = init_repo(&main);
