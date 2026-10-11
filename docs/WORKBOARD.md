@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.438.0"
+version: "1.439.0"
 status: current
 audience:
   - ai-agents
@@ -137,9 +137,11 @@ None.
 | P37b2g | Zoom label waits in the automatic size test | `done` | `95813ce` | The open portrait waits for 125%. Half size waits for 50%. Actual size and Ctrl+0 each wait for 100% |
 | P37b2h | Uncloned row waits for the Open button | `done` | `fa7c7b3` | The Open button has a width and keeps its x with the slot across two ticks. Open is as wide as Clone |
 | P41a | PDF link review opens with no grey address selection | `done` | `2a52353` | Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty |
+| P41b | Click-drag panning works on images again | `done` | `d5907da` | Click-drag panning works on images again |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P41b.** Click-drag panning works on images again. Status `done`. Commit `d5907da`.
 - 2026-10-10 **P41a.** Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty. Status `done`. Commit `2a52353`.
 - 2026-10-10 **P37b2h.** The uncloned row waits until Open has a width and the Open x and slot x stay the same across two ticks. Open is as wide as Clone. Status `done`. Commit `fa7c7b3`.
 - 2026-10-10 **P37b2g.** The automatic size test waits until the zoom label shows 125%, 50%, or 100%. Status `done`. Commit `95813ce`.
@@ -154,7 +156,6 @@ None.
 - 2026-10-10 **P40.** PDF links open a review pop-up showing the full address; nothing opens until you choose Open. Status `done`. Commit `5ba6305`.
 - 2026-10-10 **P35cd-fix.** A linked worktree follows the shared config. The excludes lookup stays off the main thread. Status `done`. Commit `21ea9ba`.
 - 2026-10-10 **P37b2c.** A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker. Status `done`. Commit `ffb3798`.
-- 2026-10-10 **P35c-fix.** Several paths in one moment all apply. Moving the global ignore file moves that watch. Config and the index match the repository's own git directory. Status `done`. Commit `d653c01`.
 
 ## Decisions 2026-10-10
 
