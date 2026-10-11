@@ -4,7 +4,9 @@
 //! A click builds an [`IgnoreRules`] snapshot on a worker and walks there.
 //! A second click, a file change, or a git job cancels that walk. The review
 //! lists what would change. Apply and undo write the index on a worker.
-//! A lock writes nothing. The file is not saved or edited.
+//! Undo takes the index lock and writes nothing if that lock is held, the
+//! index changed, or the undo is for a different repository. The file is not
+//! saved or edited.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};

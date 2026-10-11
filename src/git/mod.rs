@@ -39,8 +39,11 @@
 //! (untracked files are unlinked) and does not write the index.
 //! [`apply_tracking_sync`] removes the given paths from the index and stages
 //! the others in one write. It refuses `.git-mgr` and writes nothing for
-//! that request. [`undo_tracking_sync`] puts those index rows back when the
-//! index still matches the stamp saved at Apply. A lock writes nothing.
+//! that request. The saved stamp is the checksum of the bytes just written.
+//! [`undo_tracking_sync`] takes `index.lock`, checks that stamp again, and
+//! renames the lock over the index. An existing lock writes nothing. A
+//! different repository writes nothing. A zero checksum uses a hash of the
+//! whole file.
 //! [`discard_unstaged_all`] does the same for every unstaged path and skips
 //! conflicted paths.
 //! [`restore_path_from_commit`] pastes a blob at a commit over the current

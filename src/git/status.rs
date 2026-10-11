@@ -1,7 +1,9 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
 use super::*;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
@@ -408,6 +410,10 @@ pub const TRACKING_SYNC_LOCKED: &str = "Another Git process is using this reposi
 /// Shown when Undo sees a different index than Apply wrote.
 pub const TRACKING_SYNC_SINCE_APPLY: &str = "The index changed after Apply. Nothing was written.";
 
+/// Shown when Undo is aimed at another repository than Apply. Nothing was written.
+pub const TRACKING_SYNC_DIFFERENT_REPO: &str =
+    "Undo applies to a different repository. Nothing was written.";
+
 /// Shown when Apply is asked to change `.git-mgr`. Nothing was written.
 pub const TRACKING_SYNC_APP_DIR: &str = "Sync tracking does not change .git-mgr.";
 
@@ -420,6 +426,8 @@ pub enum TrackingSyncError {
     Stale,
     /// The index changed after Apply. Undo did not write.
     SinceApply,
+    /// Undo was saved for another repository. Nothing was written.
+    DifferentRepo,
     /// A path is `.git-mgr` or a file inside it.
     AppDir,
     /// Any other git2 failure. The index file was not written.
@@ -432,6 +440,7 @@ impl std::fmt::Display for TrackingSyncError {
             Self::Locked => formatter.write_str(TRACKING_SYNC_LOCKED),
             Self::Stale => formatter.write_str("The index changed. Compare again."),
             Self::SinceApply => formatter.write_str(TRACKING_SYNC_SINCE_APPLY),
+            Self::DifferentRepo => formatter.write_str(TRACKING_SYNC_DIFFERENT_REPO),
             Self::AppDir => formatter.write_str(TRACKING_SYNC_APP_DIR),
             Self::Git(err) => write!(formatter, "{err}"),
         }
@@ -440,12 +449,15 @@ impl std::fmt::Display for TrackingSyncError {
 
 impl std::error::Error for TrackingSyncError {}
 
-/// Modification time, size, and checksum of the index file at one moment.
+/// Trailing index checksum, or a hash of the whole file when that checksum is zero.
+///
+/// `trailer_len` is 20 or 32. A zero trailer is what `index.skipHash` writes, so
+/// `content` is then the FNV-1a hash of every byte. A missing index is the zero stamp.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IndexStamp {
-    modified: Option<std::time::SystemTime>,
-    len: u64,
-    checksum: u64,
+    trailer: [u8; 32],
+    trailer_len: u8,
+    content: u64,
 }
 
 /// One index row saved so Undo can put it back.
@@ -467,12 +479,13 @@ pub struct SavedIndexEntry {
 
 /// Index rows removed by apply, and paths apply staged.
 ///
-/// `stamp` is the index file after that Apply write.
+/// `stamp` is taken from the bytes Apply wrote. `repo` is that repository's git directory.
 #[derive(Clone, Debug, Default)]
 pub struct TrackingUndo {
     removed: Vec<SavedIndexEntry>,
     added: Vec<String>,
     stamp: IndexStamp,
+    repo: PathBuf,
 }
 
 /// What one apply wrote. `undo` restores that index.
@@ -487,17 +500,67 @@ pub struct SyncOutcome {
 #[must_use]
 pub fn index_stamp(repo: &git2::Repository) -> IndexStamp {
     let path = repo.path().join("index");
-    let Ok(meta) = std::fs::metadata(&path) else {
+    let Ok(bytes) = std::fs::read(&path) else {
         return IndexStamp::default();
     };
-    let checksum = std::fs::read(&path)
-        .map(|bytes| fnv1a64(&bytes))
-        .unwrap_or(0);
-    IndexStamp {
-        modified: meta.modified().ok(),
-        len: meta.len(),
-        checksum,
+    stamp_of(&bytes, checksum_len(repo))
+}
+
+fn checksum_len(repo: &git2::Repository) -> usize {
+    if object_format_sha256(repo) {
+        32
+    } else {
+        20
     }
+}
+
+fn object_format_sha256(repo: &git2::Repository) -> bool {
+    if let Ok(config) = repo.config() {
+        if let Ok(value) = config.get_string("extensions.objectFormat") {
+            return value.eq_ignore_ascii_case("sha256");
+        }
+    }
+    let path = repo.commondir().join("config");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    text.lines().any(|line| {
+        let line = line.trim();
+        if line.starts_with('#') || line.starts_with(';') {
+            return false;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return false;
+        };
+        key.trim().eq_ignore_ascii_case("objectformat")
+            && value.trim().eq_ignore_ascii_case("sha256")
+    })
+}
+
+fn stamp_of(bytes: &[u8], hash_len: usize) -> IndexStamp {
+    let hash_len = if hash_len == 32 { 32 } else { 20 };
+    if bytes.len() >= hash_len {
+        let trailer = &bytes[bytes.len() - hash_len..];
+        if trailer.iter().any(|byte| *byte != 0) {
+            let mut raw = [0u8; 32];
+            raw[..hash_len].copy_from_slice(trailer);
+            return IndexStamp {
+                trailer: raw,
+                trailer_len: hash_len as u8,
+                content: 0,
+            };
+        }
+    }
+    IndexStamp {
+        trailer: [0u8; 32],
+        trailer_len: hash_len as u8,
+        content: fnv1a64(bytes),
+    }
+}
+
+fn repo_mark(repo: &git2::Repository) -> PathBuf {
+    let path = repo.path();
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
@@ -553,13 +616,17 @@ pub fn apply_tracking_sync(
             removed,
             added,
             stamp: IndexStamp::default(),
+            repo: PathBuf::new(),
         },
     };
     if outcome.untracked == 0 && outcome.added == 0 {
         return Ok(outcome);
     }
-    index.write().map_err(classify_tracking)?;
-    outcome.undo.stamp = index_stamp(repo);
+    let bytes = snapshot_index_bytes(&index)?;
+    let stamp = stamp_of(&bytes, checksum_len(repo));
+    IndexLock::acquire(repo)?.publish(&bytes)?;
+    outcome.undo.stamp = stamp;
+    outcome.undo.repo = repo_mark(repo);
     Ok(outcome)
 }
 
@@ -581,8 +648,11 @@ pub fn apply_tracking_sync_checked(
 /// Put the index back to the rows [`apply_tracking_sync`] saved.
 ///
 /// Added paths are removed. Saved rows are `index.add` with their oids and
-/// modes. One write. A lock writes nothing. A different index than the one
-/// Apply stamped returns [`TrackingSyncError::SinceApply`] and writes nothing.
+/// modes. Undo creates `index.lock` exclusively, checks the stamp again, writes
+/// those bytes to the lock, and renames it over the index. An existing lock
+/// aborts and writes nothing. A different index than Apply stamped returns
+/// [`TrackingSyncError::SinceApply`]. Another repository returns
+/// [`TrackingSyncError::DifferentRepo`].
 pub fn undo_tracking_sync(
     repo: &git2::Repository,
     undo: &TrackingUndo,
@@ -590,10 +660,14 @@ pub fn undo_tracking_sync(
     if undo.removed.is_empty() && undo.added.is_empty() {
         return Ok(());
     }
+    if repo_mark(repo) != undo.repo {
+        return Err(TrackingSyncError::DifferentRepo);
+    }
+    let lock = IndexLock::acquire(repo)?;
     if index_stamp(repo) != undo.stamp {
         return Err(TrackingSyncError::SinceApply);
     }
-    let mut index = open_tracking_index(repo)?;
+    let mut index = repo.index().map_err(classify_tracking)?;
     for rel in &undo.added {
         let path = Path::new(rel);
         reject_escaping(path)?;
@@ -609,8 +683,101 @@ pub fn undo_tracking_sync(
     if index_stamp(repo) != undo.stamp {
         return Err(TrackingSyncError::SinceApply);
     }
-    index.write().map_err(classify_tracking)?;
-    Ok(())
+    let bytes = snapshot_index_bytes(&index)?;
+    if index_stamp(repo) != undo.stamp {
+        return Err(TrackingSyncError::SinceApply);
+    }
+    lock.publish(&bytes)
+}
+
+/// Exclusive `index.lock`. Drop removes it unless [`IndexLock::publish`] renamed it.
+struct IndexLock {
+    path: PathBuf,
+    file: Option<std::fs::File>,
+    armed: bool,
+}
+
+impl IndexLock {
+    fn acquire(repo: &git2::Repository) -> Result<Self, TrackingSyncError> {
+        let path = repo.path().join("index.lock");
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => Ok(Self {
+                path,
+                file: Some(file),
+                armed: true,
+            }),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(TrackingSyncError::Locked)
+            }
+            Err(err) => Err(io_tracking(err)),
+        }
+    }
+
+    fn publish(mut self, bytes: &[u8]) -> Result<(), TrackingSyncError> {
+        let Some(mut file) = self.file.take() else {
+            return Err(TrackingSyncError::Git(git2::Error::from_str(
+                "index lock is closed",
+            )));
+        };
+        let wrote = file.write_all(bytes).and_then(|()| file.sync_all());
+        drop(file);
+        if let Err(err) = wrote {
+            return Err(io_tracking(err));
+        }
+        let index_path = self.path.with_file_name("index");
+        if let Err(err) = std::fs::rename(&self.path, &index_path) {
+            return Err(io_tracking(err));
+        }
+        self.armed = false;
+        Ok(())
+    }
+}
+
+impl Drop for IndexLock {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        self.file.take();
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn io_tracking(err: std::io::Error) -> TrackingSyncError {
+    TrackingSyncError::Git(git2::Error::from_str(&err.to_string()))
+}
+
+/// Bytes libgit2 would write for `index`, including its trailing checksum.
+fn snapshot_index_bytes(index: &git2::Index) -> Result<Vec<u8>, TrackingSyncError> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("git-mgr-{}-{n}.index", std::process::id()));
+    let _clean = TempIndex(path.clone());
+    let mut bare = git2::Index::open(&path).map_err(classify_tracking)?;
+    let version = index.version();
+    if (2..=4).contains(&version) {
+        bare.set_version(version).map_err(classify_tracking)?;
+    }
+    for entry in index.iter() {
+        bare.add(&entry).map_err(classify_tracking)?;
+    }
+    bare.write().map_err(classify_tracking)?;
+    std::fs::read(&path).map_err(io_tracking)
+}
+
+struct TempIndex(PathBuf);
+
+impl Drop for TempIndex {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let mut lock = self.0.as_os_str().to_os_string();
+        lock.push(".lock");
+        let _ = std::fs::remove_file(lock);
+    }
 }
 
 fn open_tracking_index(repo: &git2::Repository) -> Result<git2::Index, TrackingSyncError> {
@@ -941,5 +1108,215 @@ mod tracking_apply_tests {
             git(repo.path(), &["ls-files"]).contains("other.txt"),
             "undo overwrote the later stage"
         );
+    }
+
+    fn restore_mtime(path: &std::path::Path, mtime: std::time::SystemTime) {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open index");
+        file.set_modified(mtime).expect("restore mtime");
+    }
+
+    #[test]
+    fn undo_refuses_same_size_rewrite_when_mtime_is_restored() {
+        if !need_git("undo_refuses_same_size_rewrite_when_mtime_is_restored") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        let index = git_repo.path().join("index");
+        let written = std::fs::read(&index).expect("index");
+        assert_eq!(index_stamp(&git_repo), outcome.undo.stamp);
+        let mtime = std::fs::metadata(&index)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        let earlier = mtime
+            .checked_sub(std::time::Duration::from_secs(30))
+            .expect("earlier");
+        restore_mtime(&index, earlier);
+        assert_eq!(
+            index_stamp(&git_repo),
+            outcome.undo.stamp,
+            "mtime alone must not change the stamp"
+        );
+        restore_mtime(&index, mtime);
+        let mut rewritten = written.clone();
+        assert!(rewritten.len() > 24);
+        rewritten[16] ^= 0x5a;
+        let last = rewritten.len() - 1;
+        rewritten[last] ^= 0x5a;
+        assert_eq!(rewritten.len(), written.len());
+        std::fs::write(&index, &rewritten).expect("rewrite");
+        restore_mtime(&index, mtime);
+        assert_eq!(
+            std::fs::metadata(&index)
+                .expect("meta")
+                .modified()
+                .expect("mtime"),
+            mtime
+        );
+        let err = undo_tracking_sync(&git_repo, &outcome.undo).expect_err("rewritten");
+        assert!(matches!(err, TrackingSyncError::SinceApply), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_SINCE_APPLY);
+        assert_eq!(std::fs::read(&index).expect("index stays"), rewritten);
+        assert!(!git_repo.path().join("index.lock").exists());
+    }
+
+    #[test]
+    fn existing_index_lock_makes_undo_abort_without_writing() {
+        if !need_git("existing_index_lock_makes_undo_abort_without_writing") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        let index = git_repo.path().join("index");
+        let before = std::fs::read(&index).expect("index");
+        let lock = git_repo.path().join("index.lock");
+        std::fs::write(&lock, b"held").expect("lock");
+        let err = undo_tracking_sync(&git_repo, &outcome.undo).expect_err("locked");
+        assert!(matches!(err, TrackingSyncError::Locked), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_LOCKED);
+        assert_eq!(std::fs::read(&index).expect("index stays"), before);
+        assert_eq!(std::fs::read(&lock).expect("lock stays"), b"held");
+    }
+
+    #[test]
+    fn skip_hash_fallback_refuses_a_same_size_body_change() {
+        if !need_git("skip_hash_fallback_refuses_a_same_size_body_change") {
+            return;
+        }
+        let repo = Repo::new();
+        git(repo.path(), &["config", "index.skipHash", "true"]);
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        let index = git_repo.path().join("index");
+        let mut bytes = std::fs::read(&index).expect("index");
+        assert!(bytes.len() > 40);
+        let trailer = bytes.len() - 20;
+        for byte in &mut bytes[trailer..] {
+            *byte = 0;
+        }
+        std::fs::write(&index, &bytes).expect("zero trailer");
+        let stamp = index_stamp(&git_repo);
+        assert_ne!(stamp, outcome.undo.stamp);
+        let mut undo = outcome.undo.clone();
+        undo.stamp = stamp;
+        let mtime = std::fs::metadata(&index)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        bytes[16] ^= 0x11;
+        assert!(bytes[bytes.len() - 20..].iter().all(|byte| *byte == 0));
+        std::fs::write(&index, &bytes).expect("body");
+        restore_mtime(&index, mtime);
+        assert_ne!(index_stamp(&git_repo), undo.stamp);
+        let err = undo_tracking_sync(&git_repo, &undo).expect_err("skip hash");
+        assert!(matches!(err, TrackingSyncError::SinceApply), "{err}");
+        assert_eq!(std::fs::read(&index).expect("index stays"), bytes);
+        assert!(!git_repo.path().join("index.lock").exists());
+    }
+
+    #[test]
+    fn sha256_stamp_covers_the_full_trailer() {
+        if !need_git("sha256_stamp_covers_the_full_trailer") {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("repo dir");
+        git(
+            dir.path(),
+            &["init", "-q", "--object-format=sha256", "-b", "main"],
+        );
+        git(dir.path(), &["config", "user.email", "t@t.local"]);
+        git(dir.path(), &["config", "user.name", "t"]);
+        let hooks = dir.path().join("no-hooks");
+        std::fs::create_dir_all(&hooks).expect("hooks");
+        git(
+            dir.path(),
+            &[
+                "config",
+                "core.hooksPath",
+                hooks.to_str().expect("hooks path"),
+            ],
+        );
+        std::fs::write(dir.path().join("keep.txt"), b"one\n").expect("keep");
+        git(dir.path(), &["add", "keep.txt"]);
+        let Ok(git_repo) = git2::Repository::open(dir.path()) else {
+            eprintln!("sha256_stamp_covers_the_full_trailer: libgit2 could not open sha256");
+            return;
+        };
+        let index = git_repo.path().join("index");
+        let original = std::fs::read(&index).expect("index");
+        assert!(original.len() > 32);
+        assert!(
+            original[original.len() - 20..]
+                .iter()
+                .any(|byte| *byte != 0),
+            "last 20 bytes are zero, so a short trailer would not be a useful check"
+        );
+        let stamp = index_stamp(&git_repo);
+        let mtime = std::fs::metadata(&index)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        let mut rewritten = original.clone();
+        let at = rewritten.len() - 32;
+        rewritten[at] ^= 0xff;
+        assert_eq!(
+            &rewritten[rewritten.len() - 20..],
+            &original[original.len() - 20..]
+        );
+        std::fs::write(&index, &rewritten).expect("rewrite");
+        restore_mtime(&index, mtime);
+        assert_ne!(index_stamp(&git_repo), stamp);
+    }
+
+    #[test]
+    fn undo_refuses_a_different_repository() {
+        if !need_git("undo_refuses_a_different_repository") {
+            return;
+        }
+        let repo = Repo::new();
+        let other = Repo::new();
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        let other_repo = other.open();
+        let other_index = other_repo.path().join("index");
+        let before = std::fs::read(&other_index).expect("other index");
+        let err = undo_tracking_sync(&other_repo, &outcome.undo).expect_err("other repo");
+        assert!(matches!(err, TrackingSyncError::DifferentRepo), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_DIFFERENT_REPO);
+        assert!(!err.to_string().contains("index changed"));
+        assert_eq!(std::fs::read(&other_index).expect("other stays"), before);
+        assert!(!other_repo.path().join("index.lock").exists());
+        let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
+        assert!(cached.contains("D\tkeep.txt"), "{cached}");
     }
 }
