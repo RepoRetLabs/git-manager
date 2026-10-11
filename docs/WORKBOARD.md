@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.430.0"
+version: "1.431.0"
 status: current
 audience:
   - ai-agents
@@ -129,9 +129,11 @@ None.
 | P37b2d | Retry a failed PDF page-size read | `done` | `a410f51` | A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script |
 | P40-fix | PDF link review off the main thread | `done` | `a3b9dac` | Links parse on the worker. Open is a full web address or a plain mail link. Tab leaves the cycle, Copy is the default, and Escape returns to the link |
 | P40-fix2 | PDF link regression tests | `done` | `da94ae4` | Copy-only samples, fixed link boxes at rotation and crop, Tab mark, Enter review, and a double-tap zoom |
+| P37b2e | PDF place after zoom, and a size-read cap | `done` | `374393d` | Scrolling right after a zoom keeps the place. A missing page size stops after three tries. GTK 4.18 card waits use a stable border box |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2e.** Scrolling right after a PDF zoom keeps the place. A failed size read stops after three tries. On GTK 4.18 should_layout stays true, so card waits use a stable border box. Status `done`. Commit `374393d`.
 - 2026-10-10 **P40-fix2.** Copy-only samples cover mail attach, a bidi mark, a newline, and bare https. Link boxes are fixed at rotation and crop. Tab shows the mark, Enter reviews, and a double-tap zooms. Status `done`. Commit `da94ae4`.
 - 2026-10-10 **P40-fix.** Links parse on the worker. Open is a full web address or a plain mail link. Tab leaves the cycle, Copy is the default, and Escape returns to the link. Status `done`. Commit `a3b9dac`.
 - 2026-10-10 **P37b2d.** A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script. Status `done`. Commit `a410f51`.
@@ -146,7 +148,6 @@ None.
 - 2026-10-10 **P35b.** The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal. Status `done`. Commit `2ca0174`.
 - 2026-10-10 **P35a.** A git-exact gitignore matcher reads global excludes, `info/exclude`, then nested `.gitignore` files. The last match wins. Status `done`. Commit `a656bcd`.
 - 2026-10-10 **P37b2b.** At a very high zoom, the visible part of a PDF stays sharp over the low-resolution page. Status `done`. Commit `2d382a5`.
-- 2026-10-10 **P37b2a-fix.** The hayro patch test skips when git is not on PATH. A re-vendor reads advisories and the changelog. The 0.1.489 history row stays as first written. Status `done`. Commit `eee06ff`.
 
 ## Decisions 2026-10-10
 
