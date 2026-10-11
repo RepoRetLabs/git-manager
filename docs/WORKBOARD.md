@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.449.0"
+version: "1.450.0"
 status: current
 audience:
   - ai-agents
@@ -51,6 +51,7 @@ last_updated: "2026-10-11"
 | P42a | Apply refuses the app folder, and Undo checks the index | `done` | `5b6b033` | Apply writes nothing for .git-mgr. Undo writes nothing if the index changed after Apply |
 | P42b | Measure PDF page sizes off the window and keep deeper folders open | `done` | `1b953b7` | Opening a PDF measures each page size on the worker. Expand keeps a folder already opened further down. The PDF fit test stays off X11 unless asked |
 | P43 | Keep the Changes list live without refocus | `done` | `0fc66d2` | Edits in a closed folder show in Changes within a few seconds, even in the background. The list stays put when nothing changed. A minimised or hidden window pauses that check |
+| P42b-fix | Measure every PDF page in one worker job | `done` | `ada3520` | Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -156,6 +157,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P42b-fix.** Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens. Status `done`. Commit `ada3520`.
 - 2026-10-11 **P43.** Edits in a closed folder show in Changes within a few seconds, even in the background. The list stays put when nothing changed. A minimised or hidden window pauses that check. Status `done`. Commit `0fc66d2`.
 - 2026-10-11 **P42b.** Opening a PDF measures each page size on the worker. Expand keeps a folder already opened further down. The PDF fit test stays off X11 unless asked. Status `done`. Commit `1b953b7`.
 - 2026-10-11 **P42a.** Apply writes nothing for .git-mgr. Undo writes nothing if the index changed after Apply. Status `done`. Commit `5b6b033`.
@@ -170,7 +172,6 @@ last_updated: "2026-10-11"
 - 2026-10-10 **P41a.** Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty. Status `done`. Commit `2a52353`.
 - 2026-10-10 **P37b2h.** The uncloned row waits until Open has a width and the Open x and slot x stay the same across two ticks. Open is as wide as Clone. Status `done`. Commit `fa7c7b3`.
 - 2026-10-10 **P37b2g.** The automatic size test waits until the zoom label shows 125%, 50%, or 100%. Status `done`. Commit `95813ce`.
-- 2026-10-10 **P40-fix5.** Any userinfo stays copy-only, including https://user:secret@example.com/a and https://good.com@evil.com. The warning still names the real host. Status `done`. Commit `f8f3c92`.
 
 ## Decisions 2026-10-10
 
