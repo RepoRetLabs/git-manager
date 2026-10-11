@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.460.0"
+version: "1.461.0"
 status: current
 audience:
   - ai-agents
@@ -60,6 +60,7 @@ last_updated: "2026-10-11"
 | P42b-fix2 | Show the binary message for a corrupt PDF | `done` | `1f47be19` | A corrupt PDF says the file is binary and is not shown as text |
 | P42c-fix | Lock before apply and keep index extensions | `done` | `ad87530c` | Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo |
 | P43-fix2 | Skip live refresh without a window manager | `done` | `d77587ff` | The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window |
+| P46 | PDF settings gear and default zoom | `done` | `dffa317a` | A header gear sets the automatic size. Versions stays visible and does nothing on a PDF |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -165,6 +166,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P46.** A header gear sets the automatic size. Versions stays visible and does nothing on a PDF. Status `done`. Commit `dffa317a`.
 - 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
 - 2026-10-11 **P42c-fix.** Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo. Status `done`. Commit `ad87530c`.
 - 2026-10-11 **P42b-fix2.** A corrupt PDF says the file is binary and is not shown as text. Status `done`. Commit `1f47be19`.
