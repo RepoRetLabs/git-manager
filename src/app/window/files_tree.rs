@@ -3714,6 +3714,7 @@ mod open_in_files_tests {
         drop(repo);
 
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_watch("noise.txt is listed", || {
@@ -3864,6 +3865,7 @@ mod open_in_files_tests {
         }
         std::fs::write(linked.join("secret.txt"), "secret\n").expect("linked file");
         load_history(&linked, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_watch("the linked secret.txt is listed", || {
@@ -3902,6 +3904,7 @@ mod open_in_files_tests {
         let exclude = repo.path().join("info").join("exclude");
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_until("noise.txt is listed", || {
@@ -3940,6 +3943,7 @@ mod open_in_files_tests {
         std::fs::write(work.join("nested").join("secret.txt"), "secret\n").expect("secret");
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         reload
@@ -3993,6 +3997,7 @@ mod open_in_files_tests {
         std::fs::write(&excludes, "# none\n").expect("new excludes");
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_until("noise.txt is listed", || {
@@ -4077,6 +4082,7 @@ mod open_in_files_tests {
         drop(tree);
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         reload
@@ -4239,6 +4245,7 @@ mod open_in_files_tests {
         .expect("icon");
         std::fs::write(work.join(".git-mgr").join("data").join("other.txt"), "x\n").expect("other");
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_cloned_repo_icon(&reload, &work);
         assert!(
@@ -4276,6 +4283,7 @@ mod open_in_files_tests {
         std::fs::write(linked.join("Case.txt"), "case\n").expect("case file");
         std::fs::write(linked.join(".gitignore"), "case.txt\n").expect("gitignore");
         load_history(&linked, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_until("Case.txt is listed", || {
@@ -4353,6 +4361,7 @@ mod open_in_files_tests {
         std::fs::write(work.join("from-git-only"), "git\n").expect("git file");
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
         pump_until("both files are listed", || {
@@ -4418,6 +4427,7 @@ mod open_in_files_tests {
         let work = repo.workdir().expect("work").to_path_buf();
         drop(repo);
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         pump_until("the excludes lookup has settled", || {
             git_excludes_lookup_settled(&reload)
         });
@@ -4480,6 +4490,7 @@ mod open_in_files_tests {
         std::fs::write(work.join("sub").join("deep").join("x.toml"), "x\n").expect("deep x");
         std::fs::write(work.join("sub").join(".gitignore"), "# none\n").expect("gitignore");
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         start_repo_watch(&reload, &work);
         assert!(worktree_dir_watched(&reload, Path::new("")));
@@ -4585,6 +4596,7 @@ mod open_in_files_tests {
         std::fs::create_dir(work.join("sub")).expect("sub");
         std::fs::write(work.join("sub").join("x.toml"), "x\n").expect("x");
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         start_repo_watch(&reload, &work);
         pump_until("the excludes lookup has settled", || {
@@ -4637,6 +4649,7 @@ mod open_in_files_tests {
         std::fs::create_dir_all(work.join("deep").join("a").join("b")).expect("deep");
         std::fs::write(work.join("deep").join("a").join("b").join("x.toml"), "x\n").expect("x");
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         start_repo_watch(&reload, &work);
         toggle_tree_dir(&reload, Path::new("deep"));
@@ -4746,6 +4759,7 @@ mod open_in_files_tests {
         .expect("grand file");
         std::fs::create_dir(work.join("empty")).expect("empty");
         load_history(&work, &reload);
+        stop_status_poll(&reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         start_repo_watch(&reload, &work);
         toggle_tree_dir(&reload, Path::new("keep"));

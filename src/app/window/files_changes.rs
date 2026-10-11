@@ -1414,7 +1414,9 @@ fn mix_fingerprint_str(hash: &mut u64, text: &str) {
 }
 
 /// Cheap identity of one status snapshot. Equal snapshots skip the list rebuild.
-fn status_fingerprint(status: &git::WorktreeStatus) -> u64 {
+/// A modified file also mixes its modification time and size, so a later edit
+/// of that same file refreshes the open diff.
+fn status_fingerprint(root: Option<&Path>, status: &git::WorktreeStatus) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
     mix_fingerprint_str(&mut hash, status.branch.as_deref().unwrap_or(""));
     mix_fingerprint(
@@ -1428,8 +1430,39 @@ fn status_fingerprint(status: &git::WorktreeStatus) -> u64 {
             &[kind_tag(entry.staged), kind_tag(entry.unstaged)],
         );
         mix_fingerprint_str(&mut hash, entry.renamed_from.as_deref().unwrap_or(""));
+        if file_is_modified(entry) {
+            let (mtime_hi, mtime_lo, size) = modified_file_stamp(root, &entry.path);
+            mix_fingerprint(&mut hash, &mtime_hi.to_le_bytes());
+            mix_fingerprint(&mut hash, &mtime_lo.to_le_bytes());
+            mix_fingerprint(&mut hash, &size.to_le_bytes());
+        }
     }
     hash
+}
+
+fn file_is_modified(entry: &git::StatusEntry) -> bool {
+    entry.staged == Some(git::StatusKind::Modified)
+        || entry.unstaged == Some(git::StatusKind::Modified)
+}
+
+fn modified_file_stamp(root: Option<&Path>, rel: &str) -> (u64, u64, u64) {
+    let Some(root) = root else {
+        return (0, 0, 0);
+    };
+    let Ok(abs) = workdir::jail_abs(root, Path::new(rel)) else {
+        return (0, 0, 0);
+    };
+    let Ok(meta) = std::fs::metadata(&abs) else {
+        return (0, 0, 0);
+    };
+    let nanos = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    let hi = u64::try_from(nanos >> 64).unwrap_or(u64::MAX);
+    (hi, nanos as u64, meta.len())
 }
 
 fn kind_tag(kind: Option<git::StatusKind>) -> u8 {
@@ -1448,17 +1481,64 @@ pub(crate) fn changes_status_unchanged(
     reload: &HistoryReload,
     status: &git::WorktreeStatus,
 ) -> bool {
-    let next = status_fingerprint(status);
+    let root = reload.opened_repo.borrow().clone();
+    let next = status_fingerprint(root.as_deref(), status);
     reload.status_fingerprint_set.get() && reload.status_fingerprint.get() == next
 }
 
 pub(crate) fn remember_changes_fingerprint(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    reload.status_fingerprint.set(status_fingerprint(status));
+    let root = reload.opened_repo.borrow().clone();
+    reload
+        .status_fingerprint
+        .set(status_fingerprint(root.as_deref(), status));
     reload.status_fingerprint_set.set(true);
 }
 
 pub(crate) fn clear_changes_fingerprint(reload: &HistoryReload) {
     reload.status_fingerprint_set.set(false);
+}
+
+#[cfg(test)]
+mod fingerprint_tests {
+    use std::fs;
+    use std::time::Duration;
+
+    use super::status_fingerprint;
+    use crate::git::{StatusEntry, StatusKind, WorktreeStatus};
+
+    fn modified(path: &str) -> WorktreeStatus {
+        WorktreeStatus {
+            entries: vec![StatusEntry {
+                path: path.to_string(),
+                staged: None,
+                unstaged: Some(StatusKind::Modified),
+                renamed_from: None,
+            }],
+            branch: Some("main".to_string()),
+            detached: false,
+            unborn: false,
+        }
+    }
+
+    #[test]
+    fn a_later_edit_of_a_modified_file_changes_the_fingerprint() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("note.txt");
+        fs::write(&file, "one\n").expect("write");
+        let status = modified("note.txt");
+        let first = status_fingerprint(Some(tmp.path()), &status);
+        fs::write(&file, "one two\n").expect("rewrite");
+        let opened = fs::File::open(&file).expect("open");
+        let later =
+            opened.metadata().expect("meta").modified().expect("mtime") + Duration::from_secs(2);
+        opened.set_modified(later).expect("mtime");
+        let second = status_fingerprint(Some(tmp.path()), &status);
+        assert_ne!(
+            first, second,
+            "time and size of a modified file are part of the fingerprint"
+        );
+        assert_eq!(second, status_fingerprint(Some(tmp.path()), &status));
+    }
 }
 
 #[cfg(test)]

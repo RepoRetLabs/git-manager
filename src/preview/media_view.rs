@@ -5546,7 +5546,18 @@ mod tests {
         let view = MediaView::new();
         let win = present(&view, 200, 160);
         assert!(view.show(PreviewKind::Raster, &png(400, 200)));
-        wait_image_laid_out(&view);
+        crate::test_support::pump_until_for(
+            || "the image is laid out".to_string(),
+            10_000,
+            || {
+                let scale = view.displayed_scale();
+                view.first_tex_size().is_some()
+                    && view.canvas.width() > 100
+                    && view.canvas.height() > 8
+                    && !view.chrome_queued.get()
+                    && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(scale, 1.0))
+            },
+        );
         let first = view.displayed_scale();
         assert!(first < 1.0, "a large image fits down, scale {first}");
         assert_eq!(
@@ -5555,15 +5566,21 @@ mod tests {
         );
         let narrow = view.canvas.width();
         win.set_default_size(520, 400);
-        crate::test_support::pump_until("the canvas is allocated wider", || {
-            view.canvas.width() > narrow
-        });
+        crate::test_support::pump_until_for(
+            || "the canvas is allocated wider".to_string(),
+            10_000,
+            || view.canvas.width() > narrow,
+        );
         // The zoom label follows the idle that queue_chrome_sync posts.
-        crate::test_support::pump_until("the zoom label follows the new size", || {
-            let second = view.displayed_scale();
-            view.canvas.width() > narrow
-                && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(second, 1.0))
-        });
+        crate::test_support::pump_until_for(
+            || "the zoom label follows the new size".to_string(),
+            10_000,
+            || {
+                let second = view.displayed_scale();
+                view.canvas.width() > narrow
+                    && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(second, 1.0))
+            },
+        );
         let second = view.displayed_scale();
         assert!(
             view.canvas.width() > narrow,

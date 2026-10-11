@@ -6,6 +6,25 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+
+/// Per-window status-read counter and hold. Tests do not share one process flag.
+#[cfg(test)]
+pub(crate) struct StatusGate {
+    pub(crate) runs: std::sync::atomic::AtomicU32,
+    pub(crate) hold: std::sync::Mutex<bool>,
+    pub(crate) cv: std::sync::Condvar,
+}
+
+#[cfg(test)]
+impl StatusGate {
+    pub(crate) fn new() -> Self {
+        Self {
+            runs: std::sync::atomic::AtomicU32::new(0),
+            hold: std::sync::Mutex::new(false),
+            cv: std::sync::Condvar::new(),
+        }
+    }
+}
 use std::time::Instant;
 
 use gtk::gio;
@@ -455,6 +474,9 @@ pub(crate) struct HistoryReload {
     pub(crate) refresh_pending: Rc<Cell<bool>>,
     /// One background status read. The timer and file watches share it.
     pub(crate) status_inflight: Rc<Cell<bool>>,
+    /// Generation that owns [`Self::status_inflight`]. A newer read does not
+    /// lose that flag when an older read finishes.
+    pub(crate) status_inflight_gen: Rc<Cell<u64>>,
     /// A tick or a watch arrived while a read or a git operation was running.
     pub(crate) status_pending: Rc<Cell<bool>>,
     /// Bumped when a read starts and when a direct refresh paints.
@@ -466,6 +488,9 @@ pub(crate) struct HistoryReload {
     pub(crate) status_poll: Rc<RefCell<Option<glib::SourceId>>>,
     /// Applies the worker result. One at a time.
     pub(crate) status_apply_poll: Rc<RefCell<Option<glib::SourceId>>>,
+    /// This window's status-read counter. Other tests cannot move it.
+    #[cfg(test)]
+    pub(crate) status_gate: Arc<StatusGate>,
     /// Files dimming snapshot. Swapped in one assignment. A paint clones the
     /// `Rc` and does not keep this cell borrowed while rows fill.
     pub(crate) ignore_set: Rc<RefCell<Option<Rc<crate::worktree::ignore::IgnoreSet>>>>,

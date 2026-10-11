@@ -285,22 +285,27 @@ pub fn pump_until(why: &str, ready: impl FnMut() -> bool) {
 }
 
 /// Block until `ready`, or until `ms` pass. `why` runs only when the wait ends.
-pub fn pump_until_for(mut why: impl FnMut() -> String, ms: u64, mut ready: impl FnMut() -> bool) {
+pub fn pump_until_for(mut why: impl FnMut() -> String, ms: u64, ready: impl FnMut() -> bool) {
+    if try_pump_until_for(ms, ready) {
+        return;
+    }
+    let message = why();
+    panic!("timed out after {ms}ms: {message}");
+}
+
+/// Same wait as [`pump_until_for`], without panicking when the time runs out.
+pub fn try_pump_until_for(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
     let _pump = enter_pump();
     let ctx = gtk::glib::MainContext::default();
     let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
     let _wake = Wake::arm();
     while std::time::Instant::now() < end {
         if ready() {
-            return;
+            return true;
         }
         let _ = ctx.iteration(true);
     }
-    if ready() {
-        return;
-    }
-    let message = why();
-    panic!("timed out after {ms}ms: {message}");
+    ready()
 }
 
 /// Run the main loop for about `ms` milliseconds.

@@ -7,9 +7,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 #[cfg(test)]
-use std::sync::{Condvar, Mutex};
+use std::sync::Arc;
 
 use adw::prelude::*;
 use gtk::gdk::prelude::ToplevelExt;
@@ -1035,18 +1035,14 @@ pub(crate) fn arm_status_poll(reload: &HistoryReload) {
     *reload.status_poll.borrow_mut() = Some(id);
 }
 
-/// Drop the timer and any result still in flight. A late result is ignored.
+/// Drop the interval timer. A read that already started keeps its flag until
+/// that result arrives, and the bumped generation drops the result.
 pub(crate) fn stop_status_poll(reload: &HistoryReload) {
     let poll = reload.status_poll.borrow_mut().take();
     if let Some(id) = poll {
         id.remove();
     }
-    let apply = reload.status_apply_poll.borrow_mut().take();
-    if let Some(id) = apply {
-        id.remove();
-    }
     invalidate_live_status(reload);
-    reload.status_inflight.set(false);
     reload.status_pending.set(false);
     clear_changes_fingerprint(reload);
 }
@@ -1083,12 +1079,16 @@ pub(crate) fn request_live_status(reload: &HistoryReload) {
     reload.status_pending.set(false);
     let gen = reload.status_gen.get().saturating_add(1);
     reload.status_gen.set(gen);
+    reload.status_inflight_gen.set(gen);
     reload.status_inflight.set(true);
-    note_status_run();
+    note_status_run(reload);
     let watched = path.clone();
     let (tx, rx) = std::sync::mpsc::channel();
+    #[cfg(test)]
+    let gate = Arc::clone(&reload.status_gate);
     std::thread::spawn(move || {
-        wait_out_status_hold();
+        #[cfg(test)]
+        wait_out_status_hold(&gate);
         let status = git::load_status(&path).ok();
         let _ = tx.send(status);
     });
@@ -1106,12 +1106,18 @@ pub(crate) fn request_live_status(reload: &HistoryReload) {
         Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
         Err(std::sync::mpsc::TryRecvError::Disconnected) => {
             let _slot = queued.status_apply_poll.borrow_mut().take();
-            queued.status_inflight.set(false);
+            finish_status_read(&queued, gen);
             flush_status_pending(&queued);
             glib::ControlFlow::Break
         }
     });
     *reload.status_apply_poll.borrow_mut() = Some(id);
+}
+
+fn finish_status_read(reload: &HistoryReload, gen: u64) {
+    if reload.status_inflight_gen.get() == gen {
+        reload.status_inflight.set(false);
+    }
 }
 
 fn apply_live_status(
@@ -1120,7 +1126,7 @@ fn apply_live_status(
     watched: &Path,
     status: Option<git::WorktreeStatus>,
 ) {
-    reload.status_inflight.set(false);
+    finish_status_read(reload, gen);
     let current = reload.status_gen.get();
     let open = reload.opened_repo.borrow().clone();
     let stale = gen != current || open.as_deref() != Some(watched);
@@ -1141,47 +1147,38 @@ fn apply_live_status(
     flush_status_pending(reload);
 }
 
-fn wait_out_status_hold() {
-    #[cfg(test)]
-    {
-        let mut hold = STATUS_HOLD.lock().expect("status hold");
-        while *hold {
-            hold = STATUS_HOLD_CV.wait(hold).expect("status hold");
-        }
+#[cfg(test)]
+fn wait_out_status_hold(gate: &super::session::StatusGate) {
+    let mut hold = gate.hold.lock().expect("status hold");
+    while *hold {
+        hold = gate.cv.wait(hold).expect("status hold");
     }
 }
 
-fn note_status_run() {
+fn note_status_run(reload: &HistoryReload) {
     #[cfg(test)]
-    STATUS_RUNS.fetch_add(1, Ordering::Relaxed);
+    reload.status_gate.runs.fetch_add(1, Ordering::Relaxed);
+    #[cfg(not(test))]
+    let _ = reload;
 }
 
 #[cfg(test)]
-static STATUS_RUNS: AtomicU32 = AtomicU32::new(0);
-
-#[cfg(test)]
-static STATUS_HOLD: Mutex<bool> = Mutex::new(false);
-
-#[cfg(test)]
-static STATUS_HOLD_CV: Condvar = Condvar::new();
-
-#[cfg(test)]
-pub(crate) fn status_run_count() -> u32 {
-    STATUS_RUNS.load(Ordering::Relaxed)
+pub(crate) fn status_run_count(reload: &HistoryReload) -> u32 {
+    reload.status_gate.runs.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]
-pub(crate) fn reset_status_run_count() {
-    STATUS_RUNS.store(0, Ordering::Relaxed);
+pub(crate) fn reset_status_run_count(reload: &HistoryReload) {
+    reload.status_gate.runs.store(0, Ordering::Relaxed);
 }
 
-/// Block background status reads. The main thread does not wait here.
+/// Block this window's background status reads. The main thread does not wait.
 #[cfg(test)]
-pub(crate) fn hold_status_runs(hold: bool) {
-    let mut flag = STATUS_HOLD.lock().expect("status hold");
+pub(crate) fn hold_status_runs(reload: &HistoryReload, hold: bool) {
+    let mut flag = reload.status_gate.hold.lock().expect("status hold");
     *flag = hold;
     if !hold {
-        STATUS_HOLD_CV.notify_all();
+        reload.status_gate.cv.notify_all();
     }
 }
 
@@ -2709,7 +2706,8 @@ mod live_status_tests {
             .expect("window")
     }
 
-    fn blur_window(window: &gtk::Window) -> gtk::Window {
+    /// `None` when no window manager will move focus off `window`.
+    fn blur_window(window: &gtk::Window) -> Option<gtk::Window> {
         let other = gtk::Window::new();
         other.set_default_size(480, 320);
         other.present();
@@ -2717,17 +2715,13 @@ mod live_status_tests {
         window.set_can_focus(false);
         let watch = window.clone();
         let hold = other.clone();
-        crate::test_support::pump_until_for(
-            || "the repository window is not focused".to_string(),
-            2_000,
-            move || {
-                if watch.is_active() {
-                    hold.present();
-                }
-                !watch.is_active()
-            },
-        );
-        other
+        let blurred = crate::test_support::try_pump_until_for(2_000, move || {
+            if watch.is_active() {
+                hold.present();
+            }
+            !watch.is_active()
+        });
+        blurred.then_some(other)
     }
 
     fn unstaged_has(reload: &HistoryReload, rel: &str) -> bool {
@@ -2741,11 +2735,13 @@ mod live_status_tests {
         false
     }
 
-    struct ReleaseHold;
+    struct ReleaseHold(Arc<super::super::session::StatusGate>);
 
     impl Drop for ReleaseHold {
         fn drop(&mut self) {
-            hold_status_runs(false);
+            let mut flag = self.0.hold.lock().expect("status hold");
+            *flag = false;
+            self.0.cv.notify_all();
         }
     }
 
@@ -2773,9 +2769,17 @@ mod live_status_tests {
             .contains_key(Path::new("nested"));
         assert!(!watched, "a collapsed folder stays off the file watches");
         reset_changes_repaint_count();
-        reset_status_run_count();
+        reset_status_run_count(&reload);
         let window = host_window(&reload);
-        let blur = blur_window(&window);
+        let Some(blur) = blur_window(&window) else {
+            eprintln!(
+                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                 no window manager (the repository window stayed focused); skipping"
+            );
+            stop_status_poll(&reload);
+            unload_repository(&reload);
+            return;
+        };
         window.set_visible(true);
         let watch = window.clone();
         let hold = blur.clone();
@@ -2804,17 +2808,17 @@ mod live_status_tests {
             2_000,
             || status_poll_armed(&reload),
         );
-        let runs = status_run_count();
+        let runs = status_run_count(&reload);
         crate::test_support::pump_until_for(
             || {
                 format!(
                     "an unchanged status read finished, runs {}, repaints {}",
-                    status_run_count(),
+                    status_run_count(&reload),
                     changes_repaint_count()
                 )
             },
             7_000,
-            || status_run_count() > runs && !reload.status_inflight.get(),
+            || status_run_count(&reload) > runs && !reload.status_inflight.get(),
         );
         assert_eq!(
             changes_repaint_count(),
@@ -2860,7 +2864,7 @@ mod live_status_tests {
         clear_files_disk_paths();
         set_record_files_disk_paths(true);
         let _stop_path_log = StopPathLog;
-        let runs_before = status_run_count();
+        let runs_before = status_run_count(&reload);
         std::fs::write(work.join("nested").join("live.txt"), "live\n").expect("edit");
         let watch = window.clone();
         let hold = blur.clone();
@@ -2869,7 +2873,7 @@ mod live_status_tests {
                 format!(
                     "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
                     watch.is_active(),
-                    status_run_count(),
+                    status_run_count(&reload),
                     changes_repaint_count(),
                     files_disk_paths()
                 )
@@ -2892,10 +2896,10 @@ mod live_status_tests {
             "the edit showed while the window stayed unfocused"
         );
         assert!(
-            status_run_count() > runs_before,
+            status_run_count(&reload) > runs_before,
             "the background status read is what lists the edit, runs {} -> {}",
             runs_before,
-            status_run_count()
+            status_run_count(&reload)
         );
         unload_repository(&reload);
     }
@@ -2923,24 +2927,24 @@ mod live_status_tests {
                 format!(
                     "status ticks pause while hidden, armed {}, runs {}",
                     status_poll_armed(&reload),
-                    status_run_count()
+                    status_run_count(&reload)
                 )
             },
             2_000,
             || !status_poll_armed(&reload) && !window.is_visible(),
         );
-        let runs = status_run_count();
+        let runs = status_run_count(&reload);
         crate::test_support::pump_until_for(
             || {
                 format!(
                     "a hidden window does not start another status read, runs {runs}, now {}",
-                    status_run_count()
+                    status_run_count(&reload)
                 )
             },
             2_000,
             || {
                 !status_poll_armed(&reload)
-                    && status_run_count() == runs
+                    && status_run_count(&reload) == runs
                     && !reload.status_inflight.get()
             },
         );
@@ -2951,15 +2955,26 @@ mod live_status_tests {
     #[gtk::test]
     fn status_run_in_flight_is_not_duplicated() {
         let _windows = crate::test_support::window_permit();
-        let _release = ReleaseHold;
         let reload = crate::window::center_open::test_reload();
+        let _release = ReleaseHold(Arc::clone(&reload.status_gate));
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = init_repo(tmp.path());
         commit_keep(&repo);
         let work = repo.workdir().expect("work").to_path_buf();
         drop(repo);
         load_history(&work, &reload);
-        reset_status_run_count();
+        stop_status_poll(&reload);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the status read from open finished, inflight {}",
+                    reload.status_inflight.get()
+                )
+            },
+            7_000,
+            || !reload.status_inflight.get(),
+        );
+        reset_status_run_count(&reload);
         let path = reload.opened_repo.borrow().clone().expect("open");
         let busy = reload
             .repo_busy
@@ -2967,19 +2982,24 @@ mod live_status_tests {
             .expect("busy");
         request_live_status(&reload);
         assert_eq!(
-            status_run_count(),
+            status_run_count(&reload),
             0,
             "a git operation skips the status read"
         );
         assert!(reload.status_pending.get());
         drop(busy);
         reload.status_pending.set(false);
-        hold_status_runs(true);
+        hold_status_runs(&reload, true);
         request_live_status(&reload);
         crate::test_support::pump_until_for(
-            || format!("one status read started, runs {}", status_run_count()),
+            || {
+                format!(
+                    "one status read started, runs {}",
+                    status_run_count(&reload)
+                )
+            },
             2_000,
-            || status_run_count() == 1 && reload.status_inflight.get(),
+            || status_run_count(&reload) == 1 && reload.status_inflight.get(),
         );
         request_live_status(&reload);
         request_live_status(&reload);
@@ -2987,24 +3007,29 @@ mod live_status_tests {
             || {
                 format!(
                     "the in-flight read stays single, runs {}, pending {}",
-                    status_run_count(),
+                    status_run_count(&reload),
                     reload.status_pending.get()
                 )
             },
             2_000,
-            || reload.status_pending.get() && status_run_count() == 1,
+            || reload.status_pending.get() && status_run_count(&reload) == 1,
         );
-        assert_eq!(status_run_count(), 1);
-        hold_status_runs(false);
+        assert_eq!(status_run_count(&reload), 1);
+        hold_status_runs(&reload, false);
         crate::test_support::pump_until_for(
-            || format!("the held status read finished, runs {}", status_run_count()),
+            || {
+                format!(
+                    "the held status read finished, runs {}",
+                    status_run_count(&reload)
+                )
+            },
             7_000,
             || !reload.status_inflight.get() && !reload.status_pending.get(),
         );
         assert!(
-            status_run_count() <= 2,
+            status_run_count(&reload) <= 2,
             "a waiting tick becomes one more read, not a pile, runs {}",
-            status_run_count()
+            status_run_count(&reload)
         );
         unload_repository(&reload);
     }
