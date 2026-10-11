@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.452.0"
+version: "1.453.0"
 status: current
 audience:
   - ai-agents
@@ -53,6 +53,7 @@ last_updated: "2026-10-11"
 | P43 | Keep the Changes list live without refocus | `done` | `0fc66d2` | Edits in a closed folder show in Changes within a few seconds, even in the background. The list stays put when nothing changed. A minimised or hidden window pauses that check |
 | P42b-fix | Measure every PDF page in one worker job | `done` | `ada3520` | Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens |
 | P42c | Make tracking undo lock-safe | `done` | `636bc1dd` | Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different |
+| P9 | Correct stale guides and drop unused branch helpers | `done` | `cefefd6b` | Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone in `c88db4af` |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -158,6 +159,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P9.** The guides match the app. Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone. Status `done`. Commits `cefefd6b` and `c88db4af`.
 - 2026-10-11 **P42c.** Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different. Status `done`. Commit `636bc1dd`.
 - 2026-10-11 **P42b-fix.** Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens. Status `done`. Commit `ada3520`.
 - 2026-10-11 **P43.** Edits in a closed folder show in Changes within a few seconds, even in the background. The list stays put when nothing changed. A minimised or hidden window pauses that check. Status `done`. Commit `0fc66d2`.
@@ -172,7 +174,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P41c.** PDFs open fitted and centered and no longer jump as sharp pages load. Status `done`. Commit `278aeb8`.
 - 2026-10-10 **P41b.** Click-drag panning works on images again. Status `done`. Commit `d5907da`.
 - 2026-10-10 **P41a.** Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty. Status `done`. Commit `2a52353`.
-- 2026-10-10 **P37b2h.** The uncloned row waits until Open has a width and the Open x and slot x stay the same across two ticks. Open is as wide as Clone. Status `done`. Commit `fa7c7b3`.
 
 ## Decisions 2026-10-10
 
