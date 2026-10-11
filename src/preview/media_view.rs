@@ -6136,7 +6136,18 @@ mod tests {
             Some("Zoom out (Ctrl+−)")
         );
         assert!(view.show(PreviewKind::Raster, &png(1600, 1200)));
-        wait_image_laid_out(&view);
+        crate::test_support::pump_until_for(
+            || "the image is laid out".to_string(),
+            10_000,
+            || {
+                let scale = view.displayed_scale();
+                view.first_tex_size().is_some()
+                    && view.canvas.width() > 100
+                    && view.canvas.height() > 8
+                    && !view.chrome_queued.get()
+                    && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(scale, 1.0))
+            },
+        );
         let image_rows = menu_entries(&view.zoom_menu.menu_model().expect("image menu"));
         assert!(image_rows.iter().all(|(label, _)| label != "Automatic"));
 
@@ -6213,15 +6224,19 @@ mod tests {
 
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="64"><rect width="8192" height="64" fill="red"/></svg>"#;
         assert!(view.show(PreviewKind::Svg, svg));
-        crate::test_support::pump_until("the svg is laid out", || {
-            let factor = view.raster_factor.get();
-            view.first_tex_size().is_some()
-                && view.canvas.width() > 100
-                && !view.chrome_queued.get()
-                && (factor - 2.0).abs() < 1e-6
-                && view.zoom_label.label().as_str()
-                    == format!("{}%", zoom_percent(view.displayed_scale(), factor))
-        });
+        crate::test_support::pump_until_for(
+            || "the svg is laid out".to_string(),
+            10_000,
+            || {
+                let factor = view.raster_factor.get();
+                view.first_tex_size().is_some()
+                    && view.canvas.width() > 100
+                    && !view.chrome_queued.get()
+                    && (factor - 2.0).abs() < 1e-6
+                    && view.zoom_label.label().as_str()
+                        == format!("{}%", zoom_percent(view.displayed_scale(), factor))
+            },
+        );
         assert!(
             (view.raster_factor.get() - 2.0).abs() < 1e-6,
             "factor {}",
@@ -6245,7 +6260,11 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
         assert!(view.show(PreviewKind::Pdf, &two_page_tall_pdf()));
-        wait_pdf_laid_out(&view);
+        crate::test_support::pump_until_for(
+            || "the stack is laid out".to_string(),
+            10_000,
+            || view.is_pdf_stack() && view.scroll.width() > 200 && view.first_tex_size().is_some(),
+        );
         assert!(view.is_pdf_stack());
         assert_eq!(zoom_state(&view), "auto");
         choose_zoom(&view, "1");
@@ -6286,7 +6305,23 @@ mod tests {
         let view = MediaView::new();
         let _win = present(&view, 360, 280);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
-        wait_pdf_laid_out(&view);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the page is at 125% automatic, state {} label {}",
+                    zoom_state(&view),
+                    view.zoom_label.label()
+                )
+            },
+            10_000,
+            || {
+                !view.is_pdf_stack()
+                    && view.canvas.width() > 200
+                    && view.first_tex_size().is_some()
+                    && zoom_state(&view) == "auto"
+                    && view.zoom_label.label().as_str() == "125%"
+            },
+        );
         assert_eq!(zoom_state(&view), "auto");
         assert_eq!(view.zoom_label.label().as_str(), "125%");
         assert!(press_viewer_key(
@@ -6297,7 +6332,11 @@ mod tests {
         assert_ne!(zoom_state(&view), "auto");
         assert_eq!(view.zoom_label.label().as_str(), "150%");
         let step = pdf_render_step(view.displayed_scale(), view.display_scale());
-        crate::test_support::pump_until("a ladder step sharpens", || view.shown_step_is(0, step));
+        crate::test_support::pump_until_for(
+            || format!("a ladder step sharpens to {step}"),
+            10_000,
+            || view.shown_step_is(0, step),
+        );
         assert!(view.shown_step_is(0, step));
         double_click_canvas(&view);
         assert_eq!(zoom_state(&view), "fit-width");

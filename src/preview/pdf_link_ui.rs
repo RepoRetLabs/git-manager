@@ -82,6 +82,9 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
             .css_classes(["pdf-link-url-scroll"])
             .child(&url)
             .build();
+        // Overlay scrolling fades the bar until the pointer is over it, so a
+        // long address looks like it does not scroll.
+        scroll.set_overlay_scrolling(false);
         scroll.set_margin_top(0);
         scroll.set_margin_bottom(0);
         bind_url_scroll(&url, &scroll);
@@ -400,5 +403,59 @@ mod tests {
             bar.width(),
             bar.height()
         );
+    }
+
+    #[gtk::test]
+    fn long_address_keeps_the_scrollbar_visible() {
+        let _windows = crate::test_support::window_permit();
+        let uri = format!("https://example.com/{}", "abcdefghij/".repeat(40));
+        let review = review_for(&uri);
+        let widgets = review_widgets(&review);
+        let root = widgets.root.clone();
+        let _win = present(root.upcast_ref());
+        let scroll_widget = sibling_with_class(root.upcast_ref(), "pdf-link-url-scroll");
+        let (scroll, url) = scrolled_url(&scroll_widget);
+        assert!(!scroll.is_overlay_scrolling());
+        crate::test_support::pump_until("the long address shows its scrollbar", || {
+            url.height() > 0 && scrollbar_is_visible(&scroll)
+        });
+        assert!(!scroll.is_overlay_scrolling());
+        let bar = vertical_scrollbar(scroll.upcast_ref());
+        assert!(bar.is_visible());
+        assert!(bar.opacity() > 0.9, "scrollbar opacity {}", bar.opacity());
+        assert!(
+            bar.width() > 0 && bar.height() > 0,
+            "scrollbar {}x{}",
+            bar.width(),
+            bar.height()
+        );
+        let vadj = scroll.vadjustment();
+        assert!(
+            vadj.upper() > vadj.page_size() + 1.0,
+            "address overflows: upper {} page {}",
+            vadj.upper(),
+            vadj.page_size()
+        );
+        assert!(
+            url.width() + bar.width() <= scroll.width() + 1,
+            "address {} plus bar {} overlaps the {}px scroller",
+            url.width(),
+            bar.width(),
+            scroll.width()
+        );
+    }
+
+    fn scrollbar_is_visible(scroll: &gtk::ScrolledWindow) -> bool {
+        let mut child = scroll.first_child();
+        while let Some(widget) = child {
+            if widget.has_css_class("vertical") {
+                return widget.is_visible()
+                    && widget.opacity() > 0.9
+                    && widget.width() > 0
+                    && widget.height() > 0;
+            }
+            child = widget.next_sibling();
+        }
+        false
     }
 }

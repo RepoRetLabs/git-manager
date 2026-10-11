@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.37"
+version: "1.0.38"
 status: current
 audience:
   - developers
@@ -39,7 +39,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |
 | `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host and no hidden or control characters in the address that would open. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
-| `pdf_link_ui.rs` | Review pop-up widgets: host, full address, warnings, Copy, and Open. The address uses the theme monospace font and scrolls in whole lines. The review does not paint its own background, so it matches the popover. Colours follow the theme |
+| `pdf_link_ui.rs` | Review pop-up widgets: host, full address, warnings, Copy, and Open. The address uses the theme monospace font and scrolls in whole lines. A long address keeps its scrollbar visible. The review does not paint its own background, so it matches the popover. Colours follow the theme |
 
 ## When to add a sibling
 
