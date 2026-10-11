@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.439.0"
+version: "1.440.0"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-10"
+last_updated: "2026-10-11"
 ---
 
 # Workboard
@@ -138,9 +138,11 @@ None.
 | P37b2h | Uncloned row waits for the Open button | `done` | `fa7c7b3` | The Open button has a width and keeps its x with the slot across two ticks. Open is as wide as Clone |
 | P41a | PDF link review opens with no grey address selection | `done` | `2a52353` | Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty |
 | P41b | Click-drag panning works on images again | `done` | `d5907da` | Click-drag panning works on images again |
+| P41c | PDFs stay fitted and centered as pages sharpen | `done` | `278aeb8` | PDFs open fitted and centered and no longer jump as sharp pages load |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P41c.** PDFs open fitted and centered and no longer jump as sharp pages load. Status `done`. Commit `278aeb8`.
 - 2026-10-10 **P41b.** Click-drag panning works on images again. Status `done`. Commit `d5907da`.
 - 2026-10-10 **P41a.** Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty. Status `done`. Commit `2a52353`.
 - 2026-10-10 **P37b2h.** The uncloned row waits until Open has a width and the Open x and slot x stay the same across two ticks. Open is as wide as Clone. Status `done`. Commit `fa7c7b3`.
@@ -155,7 +157,6 @@ None.
 - 2026-10-10 **P37b2d.** A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script. Status `done`. Commit `a410f51`.
 - 2026-10-10 **P40.** PDF links open a review pop-up showing the full address; nothing opens until you choose Open. Status `done`. Commit `5ba6305`.
 - 2026-10-10 **P35cd-fix.** A linked worktree follows the shared config. The excludes lookup stays off the main thread. Status `done`. Commit `21ea9ba`.
-- 2026-10-10 **P37b2c.** A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker. Status `done`. Commit `ffb3798`.
 
 ## Decisions 2026-10-10
 
