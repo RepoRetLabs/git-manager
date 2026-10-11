@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.160"
+version: "2.7.161"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-10"
+last_updated: "2026-10-11"
 ---
 
 # Repository Maintenance Rules
@@ -173,7 +173,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
-| Gitignore rules | `src/worktree/ignore.rs` — Git's ignore rules for a worktree path. Global excludes, then a different excludes file from `git config` when git is on PATH, then `info/exclude` in the common git directory, then nested `.gitignore` files. The last match wins. An excluded directory stays excluded underneath. Files dimming uses `IgnoreSet`: tracked files and folders stay normal, and `.git-mgr` stays undimmed. A gitignore, the global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the file list. Paths that change in one moment all apply. A config change that points the global ignore file at another folder moves that watch. The index matches that repository's git directory. Config matches that directory or the common git directory, so a linked worktree follows the shared config. The extra excludes path is read on a worker when the repository opens and when git config changes, then cached. The file list does not wait on that command |
+| Gitignore rules | `src/worktree/ignore.rs` — Git's ignore rules for a worktree path. Global excludes, then a different excludes file from `git config` when git is on PATH, then `info/exclude` in the common git directory, then nested `.gitignore` files. The last match wins. An excluded directory stays excluded underneath. Files dimming uses `IgnoreSet`: tracked files and folders stay normal, and `.git-mgr` stays undimmed. A gitignore, the global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the file list. Paths that change in one moment all apply. A config change that points the global ignore file at another folder moves that watch. The index matches that repository's git directory. Config matches that directory or the common git directory, so a linked worktree follows the shared config. The extra excludes path is read on a worker when the repository opens and when git config changes, then cached. The file list does not wait on that command. Files watches each open folder, and always watches the repository root, the git directory (including the common git directory), and the global excludes file. Inside `.git-mgr`, the watch follows `data/` and skips the rest. Collapsing a folder stops its watch until that folder is opened again |
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. Page sizes for that tile come from the worker, or from sizes it already stored. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile does not move the scroll position or change a known page size. The open file keeps one `Arc` of its PDF bytes. PDF link rectangles are parsed on that worker and are not clickable until the parse arrives. The review shows the full address, and a long one keeps its scrollbar visible. Nothing opens until you choose Open. A web link opens only with a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab leaves after the last link, and Shift+Tab leaves before the first. Escape returns to that link. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn |
@@ -368,6 +368,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.161 | Map Files watches to open folders, plus the repository root, the git directory, the global excludes file, and `.git-mgr/data` (2026-10-11) |
 | 2.7.160 | Map a PDF web link with text before @ as copy-only. The warning still names the real host (2026-10-10) |
 | 2.7.159 | Map a visible scrollbar on a long PDF link address (2026-10-10) |
 | 2.7.158 | Map PDF link Open on the launched address, a capped link-parse retry, and a review that uses the popover background (2026-10-10) |

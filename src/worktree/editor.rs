@@ -2196,6 +2196,12 @@ impl EditorPane {
             .to_string()
     }
 
+    /// Replace the open buffer so a test can save it through `save_editor_file`.
+    #[cfg(test)]
+    pub(crate) fn set_buffer_text_for_test(&self, text: &str) {
+        self.live().set_text(text);
+    }
+
     #[must_use]
     pub(crate) fn can_undo(&self) -> bool {
         self.live().can_undo()

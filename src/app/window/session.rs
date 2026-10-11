@@ -436,6 +436,11 @@ pub(crate) struct HistoryReload {
     pub(crate) undo: gio::SimpleAction,
     pub(crate) redo: gio::SimpleAction,
     pub(crate) monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    /// Open worktree folders. The key is relative to the worktree. Empty is the root.
+    /// A folder stays here while it is expanded. The cap does not remove it.
+    pub(crate) worktree_watches: Rc<RefCell<HashMap<PathBuf, gio::FileMonitor>>>,
+    /// The open-folder cap has already been logged for this repository.
+    pub(crate) worktree_watch_capped: Rc<Cell<bool>>,
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
     /// Worktree file saves. Separate from the `.git` refresh timer.
     pub(crate) files_debounce: Rc<RefCell<Option<glib::SourceId>>>,

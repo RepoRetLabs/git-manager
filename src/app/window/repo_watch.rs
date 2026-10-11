@@ -1,6 +1,7 @@
 //! repo watch helpers for the window shell.
 
 use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -23,6 +24,8 @@ use crate::workdir;
 use super::session::{HistoryReload, OpenedGitDirs};
 pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     reload.monitors.borrow_mut().clear();
+    reload.worktree_watches.borrow_mut().clear();
+    reload.worktree_watch_capped.set(false);
     reload.excludes_monitors.borrow_mut().clear();
     reload.excludes_dirs.borrow_mut().clear();
     reload.files_pending.borrow_mut().clear();
@@ -59,8 +62,9 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     }
     attach_info_exclude_watch(repo_path, reload, &mut holders);
     attach_git_config_watch(repo_path, reload, &mut holders);
-    attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
+    // Root, plus folders that are already open. Git metadata stays on `monitors`.
+    attach_worktree_watch(repo_path, reload);
     attach_global_excludes_watch(repo_path, reload);
     begin_git_excludes_lookup(reload);
 }
@@ -304,42 +308,88 @@ pub(crate) fn git_excludes_lookup_settled(reload: &HistoryReload) -> bool {
     })
 }
 
-fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
-    let seen = Rc::new(RefCell::new(std::collections::HashSet::<PathBuf>::new()));
-    watch_worktree_dir(root, root, reload, holders, &seen);
+fn attach_worktree_watch(root: &Path, reload: &HistoryReload) {
+    sync_worktree_watches_at(reload, root);
+}
+
+/// Watch the root and every folder that is open in the Files tree.
+///
+/// A breadth-first walk visits the root first, then open folders. Collapsed
+/// folders are dropped. Open folders that are already watched stay put when
+/// the cap is hit. The cap logs once and then refuses further folders.
+pub(crate) fn sync_worktree_watches(reload: &HistoryReload) {
+    let Some(root) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    sync_worktree_watches_at(reload, &root);
+}
+
+fn sync_worktree_watches_at(reload: &HistoryReload, root: &Path) {
+    let expanded = reload.changes.expanded.borrow().clone();
+    let desired = with_mgr_data_watch(root, visible_watch_dirs(root, &expanded));
+    let desired_set: HashSet<PathBuf> = desired.iter().cloned().collect();
+    let stale: Vec<PathBuf> = reload
+        .worktree_watches
+        .borrow()
+        .keys()
+        .filter(|rel| !desired_set.contains(*rel))
+        .cloned()
+        .collect();
+    for rel in stale {
+        reload.worktree_watches.borrow_mut().remove(&rel);
+    }
+    let mut added = Vec::new();
+    for rel in desired {
+        let watched = reload.worktree_watches.borrow().contains_key(&rel);
+        if watched {
+            continue;
+        }
+        match try_add_worktree_watch(reload, root, &rel) {
+            WatchAdd::Added => added.push(rel),
+            WatchAdd::Capped => break,
+            WatchAdd::Failed => {}
+        }
+    }
+    for rel in added {
+        rescan_ignore_dir(reload, &rel);
+    }
 }
 
 fn worktree_watch_full(reload: &HistoryReload, pending: usize) -> bool {
-    reload.monitors.borrow().len().saturating_add(pending) >= WORKTREE_WATCH_CAP
+    let stored = reload.monitors.borrow().len();
+    let folders = reload.worktree_watches.borrow().len();
+    stored.saturating_add(folders).saturating_add(pending) >= WORKTREE_WATCH_CAP
 }
 
-fn watch_worktree_dir(
-    root: &Path,
-    dir: &Path,
-    reload: &HistoryReload,
-    holders: &mut Vec<gio::FileMonitor>,
-    seen: &Rc<RefCell<std::collections::HashSet<PathBuf>>>,
-) {
-    // `holders` is only the batch still being attached. Directories created
-    // later must count the monitors already stored on the window.
-    if worktree_watch_full(reload, holders.len()) {
+fn note_watch_cap(reload: &HistoryReload) {
+    if reload.worktree_watch_capped.get() {
         return;
     }
-    if !seen.borrow_mut().insert(dir.to_path_buf()) {
-        return;
+    reload.worktree_watch_capped.set(true);
+    eprintln!("git-mgr: folder watch stopped at {WORKTREE_WATCH_CAP} open folders");
+}
+
+enum WatchAdd {
+    Added,
+    Capped,
+    Failed,
+}
+
+fn try_add_worktree_watch(reload: &HistoryReload, root: &Path, rel: &Path) -> WatchAdd {
+    if worktree_watch_full(reload, 0) {
+        note_watch_cap(reload);
+        return WatchAdd::Capped;
     }
-    let Ok(meta) = std::fs::symlink_metadata(dir) else {
-        return;
+    let abs = if rel.as_os_str().is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
     };
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return;
-    }
-    let file = gio::File::for_path(dir);
+    let file = gio::File::for_path(&abs);
     let Ok(monitor) = file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
     else {
-        return;
+        return WatchAdd::Failed;
     };
-    let seen_cb = seen.clone();
     let root_cb = root.to_path_buf();
     monitor.connect_changed(clone!(
         #[strong]
@@ -357,45 +407,147 @@ fn watch_worktree_dir(
             {
                 refresh_cloned_repo_icon(&reload, &root_cb);
             }
-            if path.is_dir() && !path.is_symlink() {
-                let mut extra = Vec::new();
-                watch_worktree_dir(&root_cb, &path, &reload, &mut extra, &seen_cb);
-                reload.monitors.borrow_mut().extend(extra);
+            // `.git-mgr` and `data/` stay watched after they appear, even when
+            // the Files tree has not opened them. The repository mark reads
+            // `data/icon.svg` from that watch.
+            if path.strip_prefix(&root_cb).is_ok_and(|rel| {
+                (rel == Path::new(".git-mgr") || rel == Path::new(".git-mgr/data"))
+                    && path.is_dir()
+                    && !path.is_symlink()
+            }) {
+                sync_worktree_watches(&reload);
             }
             let git_dir = opened_git_dir(&reload);
             let refresh_path = files_refresh_path(&path, other, git_dir.as_ref());
             schedule_files_disk_refresh(&reload, Some(&refresh_path));
         }
     ));
-    holders.push(monitor);
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in read.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        if editor::worktree_watch_skips(name) {
+    reload
+        .worktree_watches
+        .borrow_mut()
+        .insert(rel.to_path_buf(), monitor);
+    WatchAdd::Added
+}
+
+/// Root first, then each open folder whose parent is open. Shallow folders come first.
+fn visible_watch_dirs(root: &Path, expanded: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut queue = VecDeque::new();
+    let mut seen = HashSet::new();
+    queue.push_back(PathBuf::new());
+    while let Some(rel) = queue.pop_front() {
+        if !seen.insert(rel.clone()) {
             continue;
         }
-        let parent_rel = dir.strip_prefix(root).unwrap_or(Path::new(""));
-        let child_rel = if parent_rel.as_os_str().is_empty() {
-            PathBuf::from(name)
+        if !rel.as_os_str().is_empty() && !expanded.contains(&rel) {
+            continue;
+        }
+        if !rel.as_os_str().is_empty() && editor::worktree_watch_skips_rel(&rel) {
+            continue;
+        }
+        let abs = if rel.as_os_str().is_empty() {
+            root.to_path_buf()
         } else {
-            parent_rel.join(name)
+            root.join(&rel)
         };
-        if editor::worktree_watch_skips_rel(&child_rel) {
+        let Ok(meta) = std::fs::symlink_metadata(&abs) else {
+            continue;
+        };
+        if !meta.is_dir() || meta.file_type().is_symlink() {
             continue;
         }
-        let path = entry.path();
-        let Ok(child) = std::fs::symlink_metadata(&path) else {
+        out.push(rel.clone());
+        let Ok(read) = std::fs::read_dir(&abs) else {
             continue;
         };
-        if child.is_dir() && !child.file_type().is_symlink() {
-            watch_worktree_dir(root, &path, reload, holders, seen);
+        for entry in read.flatten() {
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if editor::worktree_watch_skips(&name) {
+                continue;
+            }
+            let child_rel = if rel.as_os_str().is_empty() {
+                PathBuf::from(&name)
+            } else {
+                rel.join(&name)
+            };
+            if editor::worktree_watch_skips_rel(&child_rel) {
+                continue;
+            }
+            if !expanded.contains(&child_rel) {
+                continue;
+            }
+            let Ok(child) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if child.is_dir() && !child.file_type().is_symlink() {
+                queue.push_back(child_rel);
+            }
         }
     }
+    out
+}
+
+/// `.git-mgr` and `.git-mgr/data` stay watched when those folders exist.
+///
+/// The Files tree may leave them collapsed. The repository mark still follows
+/// `data/icon.svg`, and a later create of `data/` is picked up from `.git-mgr`.
+/// These sit just after the root so the cap keeps them.
+fn with_mgr_data_watch(root: &Path, mut desired: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut extra = Vec::new();
+    for rel in [Path::new(".git-mgr"), Path::new(".git-mgr/data")] {
+        if desired.iter().any(|have| have == rel) {
+            continue;
+        }
+        let abs = root.join(rel);
+        let Ok(meta) = std::fs::symlink_metadata(&abs) else {
+            continue;
+        };
+        if meta.is_dir() && !meta.file_type().is_symlink() {
+            extra.push(rel.to_path_buf());
+        }
+    }
+    let at = usize::from(
+        desired
+            .first()
+            .is_some_and(|rel| rel.as_os_str().is_empty()),
+    );
+    for (offset, rel) in extra.into_iter().enumerate() {
+        desired.insert(at + offset, rel);
+    }
+    desired
+}
+
+/// Re-read this folder's `.gitignore` after it was hidden. The file list reads the entries.
+fn rescan_ignore_dir(reload: &HistoryReload, rel: &Path) {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Ok(repo) = git::open_repository(&repo_path) else {
+        return;
+    };
+    let set = reload.ignore_set.borrow().clone();
+    let Some(set) = set else {
+        return;
+    };
+    let key = rel.to_string_lossy().replace('\\', "/");
+    let cached = cached_git_excludes_path(reload);
+    set.note_source(
+        &repo,
+        crate::worktree::ignore::IgnoreSource::Gitignore(key),
+        cached.as_deref(),
+    );
+}
+
+#[cfg(test)]
+pub(crate) fn worktree_dir_watched(reload: &HistoryReload, rel: &Path) -> bool {
+    reload.worktree_watches.borrow().contains_key(rel)
+}
+
+#[cfg(test)]
+pub(crate) fn worktree_watch_len(reload: &HistoryReload) -> usize {
+    reload.worktree_watches.borrow().len()
 }
 
 fn worktree_event_skipped(root: &Path, path: &Path) -> bool {

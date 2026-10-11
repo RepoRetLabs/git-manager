@@ -196,6 +196,8 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
         capture_repo_view(reload, &repo);
     }
     reload.monitors.borrow_mut().clear();
+    reload.worktree_watches.borrow_mut().clear();
+    reload.worktree_watch_capped.set(false);
     reload.excludes_monitors.borrow_mut().clear();
     reload.excludes_dirs.borrow_mut().clear();
     reload.files_pending.borrow_mut().clear();
@@ -1311,6 +1313,11 @@ pub(crate) fn refresh_tree(reload: &HistoryReload) {
 }
 
 pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
+    // Opening a folder watches it. Collapsing stops that watch. The list then
+    // re-reads the folder, so a hidden ignore change is current when it shows.
+    if reload.opened_repo.borrow().is_some() {
+        sync_worktree_watches(reload);
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         clear_listbox(&reload.changes.files);
         reload.changes.tree_rows.replace(Vec::new());
@@ -2199,6 +2206,7 @@ pub(crate) fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
         expanded.insert(rel.to_path_buf());
     }
     drop(expanded);
+    sync_worktree_watches(reload);
     apply_tree_rows(reload);
 }
 
@@ -3720,6 +3728,12 @@ mod open_in_files_tests {
         pump_ms(400);
         reset_files_disk_refresh_count();
         assert!(!row_dimmed(&reload, "noise.txt"));
+        reload
+            .changes
+            .expanded
+            .borrow_mut()
+            .insert(PathBuf::from("nested"));
+        refresh_tree(&reload);
         for i in 0..20 {
             atomic_write(&work.join("nested").join(".gitignore"), &format!("# {i}\n"));
         }
@@ -4433,5 +4447,232 @@ mod open_in_files_tests {
             },
         );
         assert_eq!(reload.git_excludes.borrow().clone(), before);
+    }
+
+    fn vim_backupcopy_no(path: &std::path::Path, body: &str) {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("name");
+        let backup = path.with_file_name(format!("{name}~"));
+        if path.exists() {
+            std::fs::rename(path, &backup).expect("rename aside");
+        }
+        std::fs::write(path, body).expect("vim write");
+        let _ = std::fs::remove_file(backup);
+    }
+
+    fn expect_dim(reload: &HistoryReload, step: &str, rel: &str, dimmed: bool) {
+        let why = format!("{step}: {rel} dimmed is {dimmed}");
+        pump_watch(&why, || listed_dim(reload, rel) == Some(dimmed));
+    }
+
+    #[gtk::test]
+    fn open_folder_toml_rules_follow_live_saves() {
+        use std::path::{Path, PathBuf};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        let exclude = repo.path().join("info").join("exclude");
+        drop(repo);
+        std::fs::create_dir_all(work.join("sub").join("deep")).expect("deep");
+        std::fs::write(work.join("sub").join("x.toml"), "x\n").expect("x");
+        std::fs::write(work.join("sub").join("deep").join("x.toml"), "x\n").expect("deep x");
+        std::fs::write(work.join("sub").join(".gitignore"), "# none\n").expect("gitignore");
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        start_repo_watch(&reload, &work);
+        assert!(worktree_dir_watched(&reload, Path::new("")));
+        toggle_tree_dir(&reload, Path::new("sub"));
+        toggle_tree_dir(&reload, Path::new("sub/deep"));
+        assert!(worktree_dir_watched(&reload, Path::new("sub")));
+        assert!(worktree_dir_watched(&reload, Path::new("sub/deep")));
+        pump_watch("both x.toml rows are listed", || {
+            listed_dim(&reload, "sub/x.toml").is_some()
+                && listed_dim(&reload, "sub/deep/x.toml").is_some()
+        });
+        pump_ms(400);
+        assert!(!row_dimmed(&reload, "sub/x.toml"));
+        assert!(!row_dimmed(&reload, "sub/deep/x.toml"));
+
+        let root_ignore = work.join(".gitignore");
+        std::fs::write(&root_ignore, "*.toml\n").expect("root ignore");
+        expect_dim(&reload, "root in place", "sub/x.toml", true);
+        std::fs::write(&root_ignore, "# none\n").expect("root clear");
+        expect_dim(&reload, "root clear", "sub/x.toml", false);
+
+        let nested = work.join("sub").join(".gitignore");
+        std::fs::write(&nested, "*.toml\n").expect("in place");
+        expect_dim(&reload, "nested in place", "sub/x.toml", true);
+        std::fs::write(&nested, "# none\n").expect("in place clear");
+        expect_dim(&reload, "nested clear", "sub/x.toml", false);
+
+        atomic_write(&nested, "*.toml\n");
+        expect_dim(&reload, "rename", "sub/x.toml", true);
+        atomic_write(&nested, "# none\n");
+        expect_dim(&reload, "rename clear", "sub/x.toml", false);
+        std::fs::write(&nested, "*.toml\n").expect("in place after rename");
+        expect_dim(&reload, "in place after rename", "sub/x.toml", true);
+        std::fs::write(&nested, "# none\n").expect("clear after rename");
+        expect_dim(&reload, "clear after rename", "sub/x.toml", false);
+
+        vim_backupcopy_no(&nested, "*.toml\n");
+        expect_dim(&reload, "vim", "sub/x.toml", true);
+        vim_backupcopy_no(&nested, "# none\n");
+        expect_dim(&reload, "vim clear", "sub/x.toml", false);
+
+        reload
+            .changes
+            .tree_current
+            .replace(Some(PathBuf::from("sub/.gitignore")));
+        reload
+            .changes
+            .tree_picks
+            .replace(vec![PathBuf::from("sub/.gitignore")]);
+        reload.editor.show_file(
+            Path::new("sub/.gitignore"),
+            "sub/.gitignore",
+            None,
+            "# none\n",
+            Path::new("sub/.gitignore"),
+            Some(&work),
+        );
+        reload.editor.set_buffer_text_for_test("*.toml\n");
+        assert!(save_editor_file(&reload));
+        expect_dim(&reload, "editor save", "sub/x.toml", true);
+        reload.editor.set_buffer_text_for_test("# none\n");
+        assert!(save_editor_file(&reload));
+        expect_dim(&reload, "editor clear", "sub/x.toml", false);
+
+        std::fs::remove_file(&nested).expect("remove nested ignore");
+        expect_dim(&reload, "removed", "sub/x.toml", false);
+        atomic_write(&nested, "*.toml\n");
+        expect_dim(&reload, "new nested", "sub/x.toml", true);
+        expect_dim(&reload, "new nested deep", "sub/deep/x.toml", true);
+        atomic_write(&nested, "# none\n");
+        expect_dim(&reload, "new nested clear", "sub/x.toml", false);
+
+        let deep_ignore = work.join("sub").join("deep").join(".gitignore");
+        atomic_write(&deep_ignore, "*.toml\n");
+        expect_dim(&reload, "new deep", "sub/deep/x.toml", true);
+        expect_dim(&reload, "new deep parent", "sub/x.toml", false);
+        atomic_write(&deep_ignore, "# none\n");
+        expect_dim(&reload, "new deep clear", "sub/deep/x.toml", false);
+
+        std::fs::write(&exclude, "*.toml\n").expect("exclude in place");
+        expect_dim(&reload, "exclude in place", "sub/x.toml", true);
+        std::fs::write(&exclude, "# none\n").expect("exclude clear");
+        expect_dim(&reload, "exclude clear", "sub/x.toml", false);
+        atomic_write(&exclude, "*.toml\n");
+        expect_dim(&reload, "exclude rename", "sub/x.toml", true);
+        atomic_write(&exclude, "# none\n");
+        expect_dim(&reload, "exclude rename clear", "sub/x.toml", false);
+    }
+
+    #[gtk::test]
+    fn collapsed_folder_picks_up_ignore_on_expand() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir(work.join("sub")).expect("sub");
+        std::fs::write(work.join("sub").join("x.toml"), "x\n").expect("x");
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        start_repo_watch(&reload, &work);
+        pump_until("the excludes lookup has settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        toggle_tree_dir(&reload, Path::new("sub"));
+        pump_watch("sub/x.toml is listed", || {
+            listed_dim(&reload, "sub/x.toml").is_some()
+        });
+        assert!(!row_dimmed(&reload, "sub/x.toml"));
+        assert!(worktree_dir_watched(&reload, Path::new("sub")));
+        toggle_tree_dir(&reload, Path::new("sub"));
+        assert!(!worktree_dir_watched(&reload, Path::new("sub")));
+        assert!(worktree_dir_watched(&reload, Path::new("")));
+        pump_until("the excludes lookup has settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        pump_ms(400);
+        reset_files_disk_refresh_count();
+        std::fs::write(work.join("sub").join(".gitignore"), "*.toml\n").expect("hidden ignore");
+        std::fs::write(work.join("sub").join("born.txt"), "hi\n").expect("hidden file");
+        pump_ms(500);
+        assert_eq!(files_disk_refresh_count(), 0);
+        toggle_tree_dir(&reload, Path::new("sub"));
+        assert!(worktree_dir_watched(&reload, Path::new("sub")));
+        pump_watch("the hidden edit shows on expand", || {
+            listed_dim(&reload, "sub/x.toml") == Some(true)
+                && listed_dim(&reload, "sub/born.txt") == Some(false)
+        });
+    }
+
+    #[gtk::test]
+    fn expanded_deep_folder_updates_past_the_watch_cap() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let wide = work.join("wide");
+        std::fs::create_dir(&wide).expect("wide");
+        for index in 0..2049 {
+            std::fs::create_dir(wide.join(format!("d{index}"))).expect("wide dir");
+        }
+        std::fs::create_dir_all(work.join("deep").join("a").join("b")).expect("deep");
+        std::fs::write(work.join("deep").join("a").join("b").join("x.toml"), "x\n").expect("x");
+        load_history(&work, &reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        start_repo_watch(&reload, &work);
+        toggle_tree_dir(&reload, Path::new("deep"));
+        toggle_tree_dir(&reload, Path::new("deep/a"));
+        toggle_tree_dir(&reload, Path::new("deep/a/b"));
+        assert!(worktree_dir_watched(&reload, Path::new("deep/a/b")));
+        assert!(!worktree_dir_watched(&reload, Path::new("wide")));
+        assert!(!worktree_dir_watched(&reload, Path::new("wide/d0")));
+        assert!(worktree_watch_len(&reload) < 16);
+        let watch = include_str!("repo_watch.rs");
+        assert!(watch.contains("folder watch stopped at"));
+        assert!(watch.contains("WORKTREE_WATCH_CAP: usize = 2048"));
+        pump_until("the excludes lookup has settled", || {
+            git_excludes_lookup_settled(&reload)
+        });
+        pump_watch("deep x.toml is listed", || {
+            listed_dim(&reload, "deep/a/b/x.toml").is_some()
+        });
+        pump_ms(400);
+        assert!(!row_dimmed(&reload, "deep/a/b/x.toml"));
+        reset_files_disk_refresh_count();
+        std::fs::write(wide.join("d0").join("z.txt"), "z\n").expect("unwatched");
+        pump_ms(500);
+        assert_eq!(files_disk_refresh_count(), 0);
+        atomic_write(
+            &work.join("deep").join("a").join("b").join(".gitignore"),
+            "*.toml\n",
+        );
+        expect_dim(&reload, "deep rename", "deep/a/b/x.toml", true);
+        toggle_tree_dir(&reload, Path::new("deep/a/b"));
+        assert!(!worktree_dir_watched(&reload, Path::new("deep/a/b")));
     }
 }

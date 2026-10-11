@@ -935,6 +935,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         undo: undo.clone(),
         redo: redo.clone(),
         monitors: Rc::new(RefCell::new(Vec::new())),
+        worktree_watches: Rc::new(RefCell::new(HashMap::new())),
+        worktree_watch_capped: Rc::new(Cell::new(false)),
         debounce: Rc::new(RefCell::new(None)),
         files_debounce: Rc::new(RefCell::new(None)),
         files_pending: Rc::new(RefCell::new(Vec::new())),
