@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.433.0"
+version: "1.434.0"
 status: current
 audience:
   - ai-agents
@@ -132,9 +132,11 @@ None.
 | P37b2e | PDF place after zoom, and a size-read cap | `done` | `374393d` | Scrolling right after a zoom keeps the place. A missing page size stops after three tries. GTK 4.18 card waits use a stable border box |
 | P40-fix3 | PDF link review layout and copy-only checks | `done` | `8b8841b` | The review uses the popover background. Gaps stay at the box spacing. A long address scrolls in whole lines. Hidden characters in the address that would open, including those from the PDF base, stay copy-only. A failed link parse stops after three tries |
 | P37b2f | Longer waits for ignore merge, menu tips, and archive-first slots | `done` | `78dd157` | Twenty ignore writes may refresh one to four times. Menu tips wait for the idle. Archive-first slot positions match across two ticks |
+| P40-fix4 | Visible PDF address scrollbar and a longer zoom-ladder wait | `done` | `283df9f` | A long address keeps its scrollbar visible. The zoom ladder test waits on the real condition |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P40-fix4.** A long address keeps its scrollbar visible. The zoom ladder test waits on the image, the SVG, each PDF layout, and the sharp step. Status `done`. Commit `283df9f`.
 - 2026-10-10 **P37b2f.** Twenty ignore writes may refresh one to four times. Menu tips wait for the idle that sets them. The archive-first slot y stays the same across two ticks. Status `done`. Commit `78dd157`.
 - 2026-10-10 **P40-fix3.** The review uses the popover background. Gaps stay at the box spacing. A long address scrolls in whole lines. Hidden characters in the launched address stay copy-only. A failed link parse stops after three tries. Status `done`. Commit `8b8841b`.
 - 2026-10-10 **P37b2e.** Scrolling right after a PDF zoom keeps the place. A failed size read stops after three tries. On GTK 4.18 should_layout stays true, so card waits use a stable border box. Status `done`. Commit `374393d`.
@@ -149,7 +151,6 @@ None.
 - 2026-10-10 **P35b-fix.** The unused ignore prefix check is gone. The git-less check sets PATH to an empty temp directory on the Command. There is no set_var. Status `done`. Commit `0368525`.
 - 2026-10-10 **P35c.** The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked. Status `done`. Commit `65c4f32`.
 - 2026-10-10 **P35a-fix.** The space class matches git. A missing HOME uses USERPROFILE. The oracle and fuzz tests print a skip line when git is absent. Status `done`. Commit `fa7d611`.
-- 2026-10-10 **P35b.** The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal. Status `done`. Commit `2ca0174`.
 
 ## Decisions 2026-10-10
 
