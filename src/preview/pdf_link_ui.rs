@@ -4,7 +4,7 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
 
-use super::pdf_links::{self, LinkReview, OpenChoice, REVIEW_BG, REVIEW_DIM, REVIEW_FG};
+use super::pdf_links::{self, LinkReview, OpenChoice};
 
 pub struct ReviewWidgets {
     pub root: gtk::Box,
@@ -15,30 +15,25 @@ pub struct ReviewWidgets {
 /// The heading, the host, the full address, the warnings, and the buttons.
 pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
     ensure_link_css();
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
     root.add_css_class("pdf-link-review");
-    root.set_margin_top(12);
-    root.set_margin_bottom(12);
-    root.set_margin_start(12);
-    root.set_margin_end(12);
-    root.set_width_request(360);
+    root.set_width_request(420);
 
     let title = gtk::Label::new(Some(review.title));
     title.add_css_class("title-4");
     title.set_xalign(0.0);
+    title.set_margin_top(0);
+    title.set_margin_bottom(0);
     root.append(&title);
 
     if !review.host.is_empty() {
-        let host = gtk::Label::new(None);
-        host.set_use_markup(true);
+        let host = gtk::Label::new(Some(&review.host));
+        host.add_css_class("title-2");
         host.set_xalign(0.0);
         host.set_wrap(true);
         host.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-        let fg = rgb(REVIEW_FG);
-        host.set_markup(&format!(
-            "<span weight=\"bold\" color=\"{fg}\">{}</span>",
-            pango_escape(&review.host)
-        ));
+        host.set_margin_top(0);
+        host.set_margin_bottom(0);
         root.append(&host);
     }
     if let Some(unicode) = review.unicode_host.as_ref() {
@@ -47,6 +42,8 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
             line.set_xalign(0.0);
             line.set_wrap(true);
             line.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            line.set_margin_top(0);
+            line.set_margin_bottom(0);
             line.add_css_class("pdf-link-dim");
             root.append(&line);
         }
@@ -60,6 +57,11 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
         url.set_ellipsize(gtk::pango::EllipsizeMode::None);
         url.set_xalign(0.0);
         url.set_width_chars(42);
+        url.set_max_width_chars(42);
+        url.set_margin_top(0);
+        url.set_margin_bottom(0);
+        url.add_css_class("monospace");
+        url.add_css_class("pdf-link-url");
         url.set_markup(&pdf_links::url_markup(
             &review.url_display,
             &review.registrable,
@@ -68,19 +70,34 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .propagate_natural_height(true)
-            .propagate_natural_width(true)
+            .propagate_natural_width(false)
             .max_content_height(6 * 22)
+            .css_classes(["pdf-link-url-scroll"])
             .child(&url)
             .build();
+        scroll.set_margin_top(0);
+        scroll.set_margin_bottom(0);
         root.append(&scroll);
     }
     for warning in &review.warnings {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.set_margin_top(0);
+        row.set_margin_bottom(0);
+        let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
+        icon.set_valign(gtk::Align::Start);
+        icon.add_css_class("pdf-link-warning");
         let line = gtk::Label::new(Some(warning));
         line.set_xalign(0.0);
+        line.set_hexpand(true);
         line.set_wrap(true);
         line.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-        line.add_css_class("pdf-link-dim");
-        root.append(&line);
+        line.set_max_width_chars(42);
+        line.set_margin_top(0);
+        line.set_margin_bottom(0);
+        line.add_css_class("pdf-link-warning");
+        row.append(&icon);
+        row.append(&line);
+        root.append(&row);
     }
 
     let copy = if review.url_original.is_empty() {
@@ -100,7 +117,7 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
     if copy.is_some() || open.is_some() {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.set_halign(gtk::Align::End);
-        row.set_margin_top(4);
+        row.set_margin_top(0);
         if let Some(button) = copy.as_ref() {
             row.append(button);
         }
@@ -135,31 +152,22 @@ pub fn hand_cursor() -> Option<gdk::Cursor> {
     gdk::Cursor::from_name("pointer", None)
 }
 
-fn rgb(color: (u8, u8, u8)) -> String {
-    format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2)
-}
-
-fn pango_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
 fn ensure_link_css() {
     use std::sync::Once;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        debug_assert!(pdf_links::contrast_ratio(REVIEW_FG, REVIEW_BG) >= 4.5);
-        debug_assert!(pdf_links::contrast_ratio(REVIEW_DIM, REVIEW_BG) >= 4.5);
+        debug_assert!(pdf_links::contrast_ratio((0, 0, 0), (255, 255, 255)) >= 3.0);
+        debug_assert!(pdf_links::contrast_ratio((255, 255, 255), (0, 0, 0)) >= 3.0);
         let css = gtk::CssProvider::new();
-        let fg = rgb(REVIEW_FG);
-        let dim = rgb(REVIEW_DIM);
-        let bg = rgb(REVIEW_BG);
-        css.load_from_string(&format!(
-            ".pdf-link-review {{ background-color: {bg}; color: {fg}; }}
-.pdf-link-dim {{ color: {dim}; }}
-.pdf-link-focus {{ border: 2px solid #1a5fb4; background-color: transparent; }}"
-        ));
+        css.load_from_string(
+            ".pdf-link-review { padding: 12px; background-color: @window_bg_color; color: @window_fg_color; }
+.pdf-link-popover contents { padding: 0; }
+.pdf-link-url-scroll { min-height: 0; padding: 0; margin: 0; }
+.pdf-link-dim { color: alpha(@window_fg_color, 0.7); }
+.pdf-link-url { color: @window_fg_color; }
+.pdf-link-warning { color: @warning_color; }
+.pdf-link-focus { background-color: transparent; box-shadow: inset 0 0 0 2px #000000, inset 0 0 0 4px #ffffff; }",
+        );
         if let Some(display) = gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
                 &display,

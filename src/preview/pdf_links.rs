@@ -17,17 +17,17 @@ pub const LINK_CAP: usize = 1000;
 /// A press closer than this, in pixels, can still be a click.
 pub const CLICK_SLOP_PX: f64 = 4.0;
 
-/// Review text on white. Both pairs are at least 4.5:1.
-pub const REVIEW_FG: (u8, u8, u8) = (0x1c, 0x1c, 0x1c);
-pub const REVIEW_DIM: (u8, u8, u8) = (0x59, 0x59, 0x59);
-pub const REVIEW_BG: (u8, u8, u8) = (0xff, 0xff, 0xff);
-
 const WARN_LOOKALIKE: &str = "This address uses look-alike characters.";
 const WARN_USERINFO: &str = "The text before @ is not the site.";
 const WARN_HTTP: &str = "Not secure (http)";
 const WARN_SCHEME: &str = "This link type can't be opened from a PDF";
 const WARN_UNSUPPORTED: &str = "Unsupported link type";
 const WARN_RELATIVE: &str = "This link is not a full address.";
+const WARN_MAIL_FIELDS: &str = "This mail link has extra fields and can only be copied.";
+const WARN_HIDDEN: &str = "This link contains hidden characters.";
+
+/// Mail query names that may still open. Any other name is copy-only.
+const MAIL_QUERY_KEYS: [&str; 5] = ["to", "cc", "bcc", "subject", "body"];
 
 /// One corner of a quad, in PDF user space.
 pub type UserPoint = (f64, f64);
@@ -179,7 +179,7 @@ pub fn sanitize_display(text: &str) -> String {
 
 fn needs_escape(ch: char) -> bool {
     let c = u32::from(ch);
-    if c < 0x20 || c == 0x7f {
+    if c < 0x20 || c == 0x7f || (0x80..=0x9f).contains(&c) || c == 0x061c {
         return true;
     }
     matches!(
@@ -189,6 +189,18 @@ fn needs_escape(ch: char) -> bool {
             | 0x2060..=0x2064
             | 0x2066..=0x2069
             | 0xfeff
+    )
+}
+
+/// Characters that keep Open from running. The check uses the original string.
+fn open_forbidden_char(ch: char) -> bool {
+    let c = u32::from(ch);
+    if c < 0x21 || c == 0x7f || c == 0x061c {
+        return true;
+    }
+    matches!(
+        c,
+        0x200b..=0x200d | 0x202a..=0x202e | 0x2060 | 0x2066..=0x2069 | 0xfeff
     )
 }
 
@@ -375,7 +387,7 @@ pub fn link_outcome(action: &PdfAction, contents: Option<&str>, base: Option<&st
         PdfAction::GoTo { page: Some(page) } => LinkOutcome::Jump(*page),
         PdfAction::GoTo { page: None } => LinkOutcome::Review(blocked_review("", WARN_UNSUPPORTED)),
         PdfAction::Blocked { detail, .. } => {
-            LinkOutcome::Review(blocked_review(detail, WARN_UNSUPPORTED))
+            LinkOutcome::Review(blocked_review(detail, WARN_SCHEME))
         }
         PdfAction::Uri(uri) => LinkOutcome::Review(review_uri(uri, contents, base)),
     }
@@ -457,7 +469,7 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
             warnings.push(format!("Link text shows {shown}, but opens {target}."));
         }
     }
-    let open = match scheme {
+    let mut open = match scheme {
         "https" => Some(OpenChoice::Browser),
         "http" => {
             warnings.push(WARN_HTTP.to_string());
@@ -474,7 +486,23 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
             None
         }
     };
-    let copy_label = if scheme == "mailto" {
+    if open == Some(OpenChoice::Mail) && !mailto_query_ok(&original) {
+        warnings.push(WARN_MAIL_FIELDS.to_string());
+        open = None;
+    }
+    if open == Some(OpenChoice::Browser) && !web_open_shape(&abs, &parts.host) {
+        if !warnings.iter().any(|w| w == WARN_RELATIVE) {
+            warnings.push(WARN_RELATIVE.to_string());
+        }
+        open = None;
+    }
+    if open.is_some() && uri.chars().any(open_forbidden_char) {
+        warnings.push(WARN_HIDDEN.to_string());
+        open = None;
+    }
+    let copy_label = if scheme == "tel" {
+        "Copy number"
+    } else if scheme == "mailto" {
         "Copy address"
     } else {
         "Copy link"
@@ -509,6 +537,9 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
 }
 
 fn texts_agree(contents: &str, host: &str, url: &str) -> bool {
+    if !looks_like_url_or_domain(contents) {
+        return true;
+    }
     let contents = contents.to_ascii_lowercase();
     let host = host.to_ascii_lowercase();
     let url = url.to_ascii_lowercase();
@@ -516,6 +547,80 @@ fn texts_agree(contents: &str, host: &str, url: &str) -> bool {
         return true;
     }
     contents.contains(&url) || url.contains(&contents)
+}
+
+/// Whole link text that is a URL or a domain. A phrase such as "Click here" is not.
+fn looks_like_url_or_domain(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty() || text.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if split_scheme(text).is_some() {
+        return true;
+    }
+    let host = text.split(['/', '?', '#']).next().unwrap_or(text);
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    let host = host.trim_end_matches('.');
+    let labels: Vec<&str> = host.split('.').filter(|label| !label.is_empty()).collect();
+    if labels.len() < 2 {
+        return false;
+    }
+    labels.iter().all(|label| {
+        let mut chars = label.chars();
+        let Some(first) = chars.next() else {
+            return false;
+        };
+        first.is_alphanumeric()
+            && label.chars().all(|c| c.is_alphanumeric() || c == '-')
+            && !label.ends_with('-')
+    })
+}
+
+fn web_open_shape(abs: &str, host: &str) -> bool {
+    let Some((_, rest)) = split_scheme(abs) else {
+        return false;
+    };
+    rest.starts_with("//") && !host.is_empty()
+}
+
+fn mailto_query_ok(uri: &str) -> bool {
+    let Some((_, rest)) = split_scheme(uri) else {
+        return false;
+    };
+    let Some((_, query)) = rest.split_once('?') else {
+        return true;
+    };
+    let query = query.split('#').next().unwrap_or(query);
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let key = pair.split('=').next().unwrap_or(pair);
+        let key = percent_decode_loose(key).to_ascii_lowercase();
+        if !MAIL_QUERY_KEYS.contains(&key.as_str()) {
+            return false;
+        }
+    }
+    true
+}
+
+fn percent_decode_loose(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(value) = u8::from_str_radix(hex, 16) {
+                out.push(value);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn finish_review(
@@ -544,7 +649,7 @@ fn finish_review(
     }
     desc.extend(warnings.iter().cloned());
     LinkReview {
-        title: "Open link?",
+        title: if open.is_some() { "Open link?" } else { "Link" },
         host,
         unicode_host,
         url_display,
@@ -558,24 +663,20 @@ fn finish_review(
     }
 }
 
-/// Pango markup for the URL. The registrable domain stays at full weight.
+/// Pango markup for the URL. The registrable domain stays at full opacity.
+/// The rest is 70 percent, so the label colour can follow the theme.
 #[must_use]
 pub fn url_markup(display: &str, registrable: &str) -> String {
-    let dim = format!(
-        "#{:02x}{:02x}{:02x}",
-        REVIEW_DIM.0, REVIEW_DIM.1, REVIEW_DIM.2
-    );
-    let fg = format!("#{:02x}{:02x}{:02x}", REVIEW_FG.0, REVIEW_FG.1, REVIEW_FG.2);
     let Some(at) = (!registrable.is_empty())
         .then(|| display.find(registrable))
         .flatten()
     else {
-        return format!("<span color=\"{dim}\">{}</span>", pango_escape(display));
+        return format!("<span alpha=\"70%\">{}</span>", pango_escape(display));
     };
     let (before, rest) = display.split_at(at);
     let (mid, after) = rest.split_at(registrable.len());
     format!(
-        "<span color=\"{dim}\">{}</span><span color=\"{fg}\">{}</span><span color=\"{dim}\">{}</span>",
+        "<span alpha=\"70%\">{}</span><span>{}</span><span alpha=\"70%\">{}</span>",
         pango_escape(before),
         pango_escape(mid),
         pango_escape(after)
@@ -953,6 +1054,13 @@ fn puny_adapt(mut delta: u32, num_points: u32, first: bool) -> Option<u32> {
         k += 36;
     }
     Some(k + ((36 - 1 + 1) * delta) / (delta + 38))
+}
+
+/// Links on one page, for the sharp worker. The media page does not call
+/// [`page_links`] itself.
+#[must_use]
+pub fn read_link_page(bytes: &[u8], index: u32) -> Option<PageLinks> {
+    page_links(bytes, index)
 }
 
 /// Links on one page. `None` when the file is not a readable PDF or the page
@@ -1375,17 +1483,49 @@ mod tests {
 
     #[test]
     fn sanitiser_escapes_control_bidi_and_zero_width() {
-        let raw = "a\u{0007}b\u{202e}c\u{200b}d";
+        let raw = "a\u{0007}b\u{202e}c\u{200b}d\u{061c}e\u{0085}";
         let shown = sanitize_display(raw);
-        assert_eq!(shown, "a\\u{7}b\\u{202e}c\\u{200b}d");
+        assert_eq!(shown, "a\\u{7}b\\u{202e}c\\u{200b}d\\u{61c}e\\u{85}");
         assert!(!shown.contains('\u{202e}'));
-        assert_eq!(raw, "a\u{0007}b\u{202e}c\u{200b}d");
+        assert!(!shown.contains('\u{061c}'));
+        assert!(!shown.contains('\u{0085}'));
+        assert_eq!(raw, "a\u{0007}b\u{202e}c\u{200b}d\u{061c}e\u{0085}");
+    }
+
+    fn composite(fg: (u8, u8, u8), bg: (u8, u8, u8), alpha: f64) -> (u8, u8, u8) {
+        let mix = |front: u8, back: u8| {
+            (f64::from(front) * alpha + f64::from(back) * (1.0 - alpha)).round() as u8
+        };
+        (mix(fg.0, bg.0), mix(fg.1, bg.1), mix(fg.2, bg.2))
     }
 
     #[test]
     fn review_colors_clear_contrast() {
-        assert!(contrast_ratio(REVIEW_FG, REVIEW_BG) >= 4.5);
-        assert!(contrast_ratio(REVIEW_DIM, REVIEW_BG) >= 4.5);
+        // Libadwaita window colours. Dimmed text is the foreground at 70 percent.
+        let light_bg = (0xfa, 0xfa, 0xfb);
+        let light_fg = composite((0, 0, 6), light_bg, 0.8);
+        let light_dim = composite(light_fg, light_bg, 0.7);
+        assert!(contrast_ratio(light_fg, light_bg) >= 4.5);
+        assert!(contrast_ratio(light_dim, light_bg) >= 4.5);
+        let dark_bg = (0x22, 0x22, 0x26);
+        let dark_fg = (0xff, 0xff, 0xff);
+        let dark_dim = composite(dark_fg, dark_bg, 0.7);
+        assert!(contrast_ratio(dark_fg, dark_bg) >= 4.5);
+        assert!(contrast_ratio(dark_dim, dark_bg) >= 4.5, "dark dimmed text");
+        let warn_light = (0x90, 0x54, 0x00);
+        let warn_dark = (0xff, 0xc2, 0x52);
+        assert!(contrast_ratio(warn_light, light_bg) >= 4.5);
+        assert!(contrast_ratio(warn_dark, dark_bg) >= 4.5, "dark warning");
+        let black = (0, 0, 0);
+        let white = (255, 255, 255);
+        assert!(contrast_ratio(black, white) >= 3.0);
+        assert!(contrast_ratio(white, black) >= 3.0);
+        let ui = include_str!("pdf_link_ui.rs");
+        assert!(ui.contains("alpha(@window_fg_color, 0.7)"));
+        assert!(ui.contains("@window_bg_color"));
+        assert!(ui.contains("@warning_color"));
+        assert!(ui.contains("#000000"));
+        assert!(ui.contains("#ffffff"));
     }
 
     #[test]
@@ -1422,15 +1562,70 @@ mod tests {
         assert_eq!(user.url_original, "https://user:secret@example.com/a");
         assert!(user.url_display.contains("user:secret@"));
 
-        let mismatch = review_of(
+        let plain = review_of(
             &PdfAction::Uri("https://example.com/".to_string()),
             Some("Click here"),
             None,
         );
-        assert!(mismatch
+        assert!(
+            !plain.warnings.iter().any(|w| w.contains("Link text")),
+            "ordinary words do not warn: {:?}",
+            plain.warnings
+        );
+        let spoof = review_of(
+            &PdfAction::Uri("https://example.com/".to_string()),
+            Some("https://evil.test/phish"),
+            None,
+        );
+        assert!(spoof
             .warnings
             .iter()
-            .any(|w| w == "Link text shows Click here, but opens example.com."));
+            .any(|w| w == "Link text shows https://evil.test/phish, but opens example.com."));
+        let same = review_of(
+            &PdfAction::Uri("https://example.com/".to_string()),
+            Some("example.com"),
+            None,
+        );
+        assert!(!same.warnings.iter().any(|w| w.contains("Link text")));
+    }
+
+    #[test]
+    fn open_rejects_hidden_characters_and_incomplete_web_links() {
+        let ok = review_of(&PdfAction::Uri("https://example.com/a".into()), None, None);
+        assert_eq!(ok.open, Some(OpenChoice::Browser));
+        let http = review_of(&PdfAction::Uri("http://example.com/a".into()), None, None);
+        assert_eq!(http.open, Some(OpenChoice::Browser));
+        let mail = review_of(
+            &PdfAction::Uri("mailto:a@example.com?subject=Hi&body=There".into()),
+            None,
+            None,
+        );
+        assert_eq!(mail.open, Some(OpenChoice::Mail));
+        let samples = [
+            "https://example.com/\u{0001}",
+            "https://example.com/a b",
+            "https://example.com/\u{7f}",
+            "https://example.com/\u{202a}",
+            "https://example.com/\u{202e}",
+            "https://example.com/\u{2066}",
+            "https://example.com/\u{2069}",
+            "https://example.com/\u{061c}",
+            "https://example.com/\u{200b}",
+            "https://example.com/\u{200c}",
+            "https://example.com/\u{200d}",
+            "https://example.com/\u{2060}",
+            "https://example.com/\u{feff}",
+            "mailto:a@example.com\u{202e}",
+            "https:foo",
+            "https:///x",
+            "http:foo",
+            "https://",
+        ];
+        for uri in samples {
+            let review = review_of(&PdfAction::Uri(uri.into()), None, None);
+            assert!(review.open.is_none(), "{uri:?} opened");
+            assert_eq!(review.title, "Link", "{uri:?}");
+        }
     }
 
     #[test]
@@ -1450,6 +1645,16 @@ mod tests {
                 "mailto",
                 PdfAction::Uri("mailto:a@example.com".into()),
                 "mail",
+            ),
+            (
+                "mailto-attach",
+                PdfAction::Uri("mailto:x@y?attach=/etc/passwd".into()),
+                "mail-extra",
+            ),
+            (
+                "mailto-attachment",
+                PdfAction::Uri("mailto:x@y?attachment=".into()),
+                "mail-extra",
             ),
             ("tel", PdfAction::Uri("tel:+15551212".into()), "copy"),
             ("file", PdfAction::Uri("file:///tmp/x".into()), "scheme"),
@@ -1478,7 +1683,7 @@ mod tests {
                     kind: "Launch",
                     detail: "note.exe".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "gotor",
@@ -1486,7 +1691,7 @@ mod tests {
                     kind: "GoToR",
                     detail: "other.pdf".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "gotoe",
@@ -1494,7 +1699,7 @@ mod tests {
                     kind: "GoToE",
                     detail: String::new(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "js",
@@ -1502,7 +1707,7 @@ mod tests {
                     kind: "JavaScript",
                     detail: "app.alert(1)".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "import",
@@ -1510,7 +1715,7 @@ mod tests {
                     kind: "ImportData",
                     detail: "in.fdf".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "submit",
@@ -1518,7 +1723,7 @@ mod tests {
                     kind: "SubmitForm",
                     detail: "https://example.com/f".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "reset",
@@ -1526,7 +1731,7 @@ mod tests {
                     kind: "ResetForm",
                     detail: String::new(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "rendition",
@@ -1534,7 +1739,7 @@ mod tests {
                     kind: "Rendition",
                     detail: String::new(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "movie",
@@ -1542,7 +1747,7 @@ mod tests {
                     kind: "Movie",
                     detail: String::new(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "sound",
@@ -1550,7 +1755,7 @@ mod tests {
                     kind: "Sound",
                     detail: String::new(),
                 },
-                "unsupported",
+                "blocked",
             ),
             (
                 "named",
@@ -1558,7 +1763,7 @@ mod tests {
                     kind: "Named",
                     detail: "NextPage".into(),
                 },
-                "unsupported",
+                "blocked",
             ),
         ];
         let mut stub = Stub::default();
@@ -1593,8 +1798,23 @@ mod tests {
                     };
                     assert_eq!(review.open, Some(OpenChoice::Mail), "{name}");
                     assert_eq!(review.copy_label, "Copy address");
+                    assert_eq!(review.title, "Open link?");
                     assert_eq!(review.host, "example.com");
                     assert!(perform_open(&mut stub, &review));
+                }
+                "mail-extra" => {
+                    let review = match outcome {
+                        LinkOutcome::Review(r) => r,
+                        LinkOutcome::Jump(_) => panic!("{name}"),
+                    };
+                    assert!(review.open.is_none(), "{name}");
+                    assert!(
+                        review.warnings.iter().any(|w| w == WARN_MAIL_FIELDS),
+                        "{name}"
+                    );
+                    assert_eq!(review.copy_label, "Copy address");
+                    assert_eq!(review.title, "Link");
+                    assert!(!perform_open(&mut stub, &review));
                 }
                 "copy" => {
                     let review = match outcome {
@@ -1603,6 +1823,8 @@ mod tests {
                     };
                     assert!(review.open.is_none(), "{name}");
                     assert!(!review.warnings.iter().any(|w| w == WARN_SCHEME), "{name}");
+                    assert_eq!(review.copy_label, "Copy number");
+                    assert_eq!(review.title, "Link");
                     assert!(!perform_open(&mut stub, &review));
                 }
                 "scheme" => {
@@ -1623,6 +1845,16 @@ mod tests {
                     assert!(bare.warnings.iter().any(|w| w == WARN_RELATIVE));
                     assert!(!perform_open(&mut stub, &bare));
                 }
+                "blocked" => {
+                    let review = match outcome {
+                        LinkOutcome::Review(r) => r,
+                        LinkOutcome::Jump(_) => panic!("{name}"),
+                    };
+                    assert!(review.open.is_none(), "{name}");
+                    assert!(review.warnings.iter().any(|w| w == WARN_SCHEME), "{name}");
+                    assert_eq!(review.title, "Link");
+                    assert!(!perform_open(&mut stub, &review));
+                }
                 "unsupported" => {
                     let review = match outcome {
                         LinkOutcome::Review(r) => r,
@@ -1633,6 +1865,7 @@ mod tests {
                         review.warnings.iter().any(|w| w == WARN_UNSUPPORTED),
                         "{name}"
                     );
+                    assert_eq!(review.title, "Link");
                     assert!(!perform_open(&mut stub, &review));
                 }
                 _ => panic!("unknown expect {expect}"),
@@ -1837,15 +2070,17 @@ mod tests {
         let https = page.links.iter().find(|l| {
             matches!(&l.action, PdfAction::Uri(u) if u.starts_with("https://example.com/a"))
         }).expect("https");
+        assert_eq!(https.contents.as_deref(), Some("Click here"));
         let review = review_of(
             &https.action,
             https.contents.as_deref(),
             page.uri_base.as_deref(),
         );
-        assert!(review
-            .warnings
-            .iter()
-            .any(|w| w.contains("Link text shows")));
+        assert!(
+            !review.warnings.iter().any(|w| w.contains("Link text")),
+            "ordinary link text does not warn: {:?}",
+            review.warnings
+        );
         let rel = page
             .links
             .iter()

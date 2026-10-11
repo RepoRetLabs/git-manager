@@ -6,6 +6,8 @@
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
 //! Page sizes for that tile come from the sharp worker. A tile keeps the scroll
 //! position and a page size that is already known.
+//! PDF link rectangles are parsed on that same worker. A link is not clickable
+//! until the parse is stored.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -68,6 +70,8 @@ struct PdfJob {
     bytes: Arc<[u8]>,
     /// Read the page size only. No pixels.
     measure: bool,
+    /// Parse link rectangles only. No pixels.
+    links: bool,
 }
 
 struct PdfDone {
@@ -78,7 +82,9 @@ struct PdfDone {
     tile: Option<PdfTile>,
     raster: Option<pdf::PageRaster>,
     measure: bool,
+    links: bool,
     points: Option<(f64, f64)>,
+    link_page: Option<PageLinks>,
 }
 
 /// What one sharp pass should draw. Missing page size waits for a measure.
@@ -169,12 +175,14 @@ pub struct MediaView {
     zoom_gen: Arc<AtomicU64>,
     pdf_bridge: Rc<RefCell<Option<PdfBridge>>>,
     pdf_inflight: Rc<Cell<usize>>,
-    /// Render jobs handed to the worker. Measure jobs are not counted.
+    /// Render jobs handed to the worker. Measure and link jobs are not counted.
     #[cfg(test)]
     pdf_jobs_sent: Rc<Cell<u64>>,
     pdf_polling: Rc<Cell<bool>>,
     /// Pages that already have a size read in flight.
     pdf_measure: Rc<RefCell<Vec<u32>>>,
+    /// Pages whose link parse is already in flight.
+    pdf_link_jobs: Rc<RefCell<Vec<u32>>>,
     link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
     link_focus: Rc<Cell<Option<(u32, usize)>>>,
     link_hover: Rc<Cell<bool>>,
@@ -194,6 +202,7 @@ struct LinkShell {
     original: String,
     review: LinkReview,
     timer: Option<glib::SourceId>,
+    anchor_link: Option<(u32, usize)>,
 }
 
 impl MediaView {
@@ -333,6 +342,7 @@ impl MediaView {
             pdf_jobs_sent: Rc::new(Cell::new(0)),
             pdf_polling: Rc::new(Cell::new(false)),
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
+            pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
             link_pages: Rc::new(RefCell::new(Vec::new())),
             link_focus: Rc::new(Cell::new(None)),
             link_hover: Rc::new(Cell::new(false)),
@@ -872,6 +882,7 @@ impl MediaView {
             self.canvas.set_texture(Some(texture));
             if pdf {
                 self.apply_open_pdf();
+                self.ensure_link_page(0);
             } else {
                 self.canvas.set_view(MediaLayout::Fit, 1.0, 0.0, 0.0);
                 self.set_canvas_cursor(false);
@@ -2267,6 +2278,7 @@ impl MediaView {
             tile: None,
             bytes: owned,
             measure: true,
+            links: false,
         };
         if tx.send(job).is_ok() {
             self.pdf_measure.borrow_mut().push(page);
@@ -2315,6 +2327,7 @@ impl MediaView {
         self.page_layout.borrow_mut().clear();
         self.page_pts.borrow_mut().clear();
         self.pdf_measure.borrow_mut().clear();
+        self.pdf_link_jobs.borrow_mut().clear();
         self.canvas.set_content_px(0.0, 0.0);
         self.canvas.clear_tile();
     }
@@ -2408,6 +2421,7 @@ impl MediaView {
                 tile,
                 bytes: Arc::clone(&owned),
                 measure: false,
+                links: false,
             };
             if tx.send(job).is_ok() {
                 self.pdf_inflight
@@ -2719,6 +2733,18 @@ impl MediaView {
     }
 
     fn accept_sharp(&self, done: PdfDone) {
+        if done.links {
+            let page = done.page;
+            self.pdf_link_jobs
+                .borrow_mut()
+                .retain(|queued| *queued != page);
+            if done.gen == self.gen.get() {
+                if let Some(parsed) = done.link_page {
+                    self.store_link_page(page, parsed);
+                }
+            }
+            return;
+        }
         if done.gen != self.gen.get() {
             return;
         }
@@ -2881,6 +2907,7 @@ impl MediaView {
         self.cancel_link_pending();
         self.close_link_popup();
         self.link_pages.borrow_mut().clear();
+        self.pdf_link_jobs.borrow_mut().clear();
         self.link_focus.set(None);
         self.link_hover.set(false);
         self.canvas.set_link_ring(None);
@@ -2896,24 +2923,56 @@ impl MediaView {
         if self.kind.get() != Some(PreviewKind::Pdf) {
             return;
         }
-        {
-            let pages = self.link_pages.borrow();
-            if pages.get(index as usize).is_some_and(Option::is_some) {
-                return;
-            }
-        }
-        let bytes = self.bytes.borrow().clone();
-        let Some(bytes) = bytes else {
+        let loaded = self
+            .link_pages
+            .borrow()
+            .get(index as usize)
+            .is_some_and(Option::is_some);
+        if loaded || self.pdf_link_jobs.borrow().contains(&index) {
             return;
+        }
+        let owned = {
+            let borrowed = self.bytes.borrow();
+            let Some(bytes) = borrowed.as_ref() else {
+                return;
+            };
+            Arc::clone(bytes)
         };
-        let parsed = pdf_links::page_links(bytes.as_ref(), index);
+        self.ensure_pdf_bridge();
+        let tx = {
+            let bridge = self.pdf_bridge.borrow();
+            let Some(bridge) = bridge.as_ref() else {
+                return;
+            };
+            bridge.tx.clone()
+        };
+        let job = PdfJob {
+            gen: self.gen.get(),
+            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
+            page: index,
+            step: 0,
+            px_per_pt: 0.0,
+            tile: None,
+            bytes: owned,
+            measure: false,
+            links: true,
+        };
+        if tx.send(job).is_ok() {
+            self.pdf_link_jobs.borrow_mut().push(index);
+            self.pdf_inflight
+                .set(self.pdf_inflight.get().saturating_add(1));
+            self.ensure_pdf_poll();
+        }
+    }
+
+    fn store_link_page(&self, index: u32, parsed: PageLinks) {
         let mut pages = self.link_pages.borrow_mut();
         let slot = index as usize;
         if pages.len() <= slot {
             pages.resize_with(slot + 1, || None);
         }
         if pages[slot].is_none() {
-            pages[slot] = parsed;
+            pages[slot] = Some(parsed);
         }
     }
 
@@ -3086,7 +3145,7 @@ impl MediaView {
         };
         match outcome {
             LinkOutcome::Jump(next) => self.jump_to_pdf_page(next),
-            LinkOutcome::Review(review) => self.present_review(review, anchor),
+            LinkOutcome::Review(review) => self.present_review(review, anchor, Some((page, index))),
         }
     }
 
@@ -3181,6 +3240,7 @@ impl MediaView {
         &self,
         review: pdf_links::LinkReview,
         anchor: Option<(gtk::Widget, gdk::Rectangle, bool)>,
+        anchor_link: Option<(u32, usize)>,
     ) {
         self.close_link_popup();
         let widgets = pdf_link_ui::review_widgets(&review);
@@ -3220,13 +3280,18 @@ impl MediaView {
             original: review.url_original.clone(),
             review: review.clone(),
             timer: None,
+            anchor_link,
         };
         if on_screen {
             if let Some((parent, rect, _)) = anchor {
                 let popover = gtk::Popover::new();
+                popover.add_css_class("pdf-link-popover");
                 popover.set_autohide(true);
                 popover.set_has_arrow(true);
                 popover.set_child(Some(&widgets.root));
+                if let Some(button) = copy.as_ref() {
+                    popover.set_default_widget(Some(button));
+                }
                 popover.set_parent(&parent);
                 popover.set_pointing_to(Some(&rect));
                 pdf_link_ui::describe(popover.upcast_ref(), &review);
@@ -3272,7 +3337,18 @@ impl MediaView {
         if let Some(dialog) = shell.dialog.take() {
             dialog.close();
         }
-        if self.root.is_visible() {
+        let anchor_link = shell.anchor_link;
+        if let Some(link) = anchor_link {
+            self.link_focus.set(Some(link));
+            self.sync_link_chrome();
+        }
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            if self.is_pdf_stack() {
+                self.scroll.grab_focus();
+            } else {
+                self.canvas.grab_focus();
+            }
+        } else if self.root.is_visible() {
             self.root.grab_focus();
         }
     }
@@ -3418,16 +3494,17 @@ impl MediaView {
         let current = self.link_focus.get();
         let pos = current.and_then(|id| visible.iter().position(|item| *item == id));
         let next = match (pos, backward) {
-            (Some(i), true) => {
-                if i == 0 {
-                    visible.len() - 1
-                } else {
-                    i - 1
-                }
-            }
-            (Some(i), false) => (i + 1) % visible.len(),
-            (None, true) => visible.len() - 1,
-            (None, false) => 0,
+            (None, true) => Some(visible.len() - 1),
+            (None, false) => Some(0),
+            (Some(0), true) => None,
+            (Some(i), true) => Some(i - 1),
+            (Some(i), false) if i + 1 >= visible.len() => None,
+            (Some(i), false) => Some(i + 1),
+        };
+        let Some(next) = next else {
+            self.link_focus.set(None);
+            self.sync_link_chrome();
+            return false;
         };
         self.link_focus.set(Some(visible[next]));
         self.sync_link_chrome();
@@ -3569,7 +3646,25 @@ fn pdf_sharp_worker(
                 tile: None,
                 raster: None,
                 measure: true,
+                links: false,
                 points,
+                link_page: None,
+            });
+            continue;
+        }
+        if job.links {
+            let link_page = pdf_links::read_link_page(&job.bytes, job.page);
+            let _ = tx.send(PdfDone {
+                gen: job.gen,
+                zoom_gen: job.zoom_gen,
+                page: job.page,
+                step: job.step,
+                tile: None,
+                raster: None,
+                measure: false,
+                links: true,
+                points: None,
+                link_page,
             });
             continue;
         }
@@ -3583,7 +3678,9 @@ fn pdf_sharp_worker(
                 tile: job.tile,
                 raster: None,
                 measure: false,
+                links: false,
                 points: None,
+                link_page: None,
             });
             continue;
         }
@@ -3611,7 +3708,9 @@ fn pdf_sharp_worker(
             tile: job.tile,
             raster,
             measure: false,
+            links: false,
             points: None,
+            link_page: None,
         });
     }
 }
@@ -4069,6 +4168,124 @@ mod tests {
         assert!(
             canvas_motion,
             "the single-page canvas listens for the pointer"
+        );
+    }
+
+    #[test]
+    fn media_view_does_not_call_the_link_parser() {
+        const SRC: &str = include_str!("media_view.rs");
+        let mut needle = String::from("page");
+        needle.push('_');
+        needle.push_str("links");
+        needle.push('(');
+        assert!(
+            !SRC.contains(&needle),
+            "link parsing stays on the sharp worker"
+        );
+        assert!(SRC.contains("read_link_page"));
+    }
+
+    fn two_link_pdf() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(
+            &mut body,
+            2,
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        );
+        let page1 = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Resources << >> /Annots [5 0 R 6 0 R] >>";
+        let o3 = push_pdf_obj(&mut body, 3, page1);
+        let page2 = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Resources << >> >>";
+        let o4 = push_pdf_obj(&mut body, 4, page2);
+        let first = b"<< /Type /Annot /Subtype /Link /Rect [20 110 90 145] /Border [0 0 0] /A << /S /URI /URI (https://example.com/a) >> >>";
+        let o5 = push_pdf_obj(&mut body, 5, first);
+        let second = b"<< /Type /Annot /Subtype /Link /Rect [100 110 180 145] /Border [0 0 0] /A << /S /URI /URI (https://example.com/b) >> >>";
+        let o6 = push_pdf_obj(&mut body, 6, second);
+        let xref_start = body.len();
+        body.extend_from_slice(b"xref\n0 7\n");
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in [o1, o2, o3, o4, o5, o6] {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
+    fn focus_ring_shown(view: &MediaView) -> bool {
+        let rings = view.link_rings.borrow();
+        rings.iter().any(|fixed| {
+            let mut child = fixed.first_child();
+            while let Some(widget) = child {
+                if widget.has_css_class("pdf-link-focus") {
+                    return true;
+                }
+                child = widget.next_sibling();
+            }
+            false
+        })
+    }
+
+    #[gtk::test]
+    fn link_tab_leaves_the_cycle_and_escape_restores_the_ring() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 640);
+        assert!(view.show(PreviewKind::Pdf, &two_link_pdf()));
+        wait_pdf_laid_out(&view);
+        pump_pdf(&view, 4_000, "two links are on screen", || {
+            let count = view
+                .link_pages
+                .borrow()
+                .first()
+                .and_then(|slot| slot.as_ref())
+                .map(|set| set.links.len());
+            count == Some(2) && view.visible_links().len() == 2
+        });
+        view.root.grab_focus();
+        let plain = gdk::ModifierType::empty();
+        assert!(view.on_link_key(gdk::Key::Tab, plain));
+        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert!(view.on_link_key(gdk::Key::Tab, plain));
+        assert_eq!(view.link_focus.get(), Some((0, 1)));
+        assert!(
+            !view.on_link_key(gdk::Key::Tab, plain),
+            "Tab past the last link leaves the cycle"
+        );
+        assert!(view.link_focus.get().is_none());
+        assert!(view.on_link_key(gdk::Key::Tab, plain));
+        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert!(
+            !view.on_link_key(gdk::Key::Tab, gdk::ModifierType::SHIFT_MASK),
+            "Shift+Tab past the first link leaves the cycle"
+        );
+        assert!(view.link_focus.get().is_none());
+
+        assert!(view.on_link_key(gdk::Key::Tab, plain));
+        view.activate_link(0, 0);
+        pump_ms(50);
+        let (popover, copy) = {
+            let shell = view.link_shell.borrow();
+            let shell = shell.as_ref().expect("review");
+            (shell.popover.clone(), shell.copy.clone())
+        };
+        let popover = popover.expect("popover");
+        let copy = copy.expect("copy");
+        let copy_widget: gtk::Widget = copy.upcast();
+        assert_eq!(popover.default_widget().as_ref(), Some(&copy_widget));
+        assert!(view.on_link_key(gdk::Key::Escape, plain));
+        assert!(
+            view.link_shell.borrow().is_none(),
+            "Escape closes the review"
+        );
+        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert!(focus_ring_shown(&view), "Escape draws the focus ring");
+        assert!(
+            view.scroll.is_focus() || view.canvas.is_focus() || view.root.is_focus(),
+            "Escape returns focus to the page"
         );
     }
 
@@ -5166,7 +5383,9 @@ mod tests {
             tile: Some((0, 0, 32, 32)),
             raster: Some(solid_raster(32, 32)),
             measure: false,
+            links: false,
             points: None,
+            link_page: None,
         });
         assert!(
             view.canvas.tile_px().is_none(),

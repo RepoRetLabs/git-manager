@@ -123,8 +123,9 @@ mod imp {
 }
 
 fn stroke_rect(snapshot: &gtk::Snapshot, x: f64, y: f64, w: f64, h: f64) {
-    let color = gdk::RGBA::new(0.102, 0.373, 0.706, 1.0);
-    let halo = gdk::RGBA::new(1.0, 1.0, 1.0, 0.9);
+    // Black inside a white ring, so one of the two clears 3:1 on a light or dark page.
+    let color = gdk::RGBA::new(0.0, 0.0, 0.0, 1.0);
+    let halo = gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
     let x = x as f32;
     let y = y as f32;
     let w = w as f32;
