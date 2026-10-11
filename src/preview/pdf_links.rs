@@ -493,8 +493,10 @@ fn review_uri(uri: &str, contents: Option<&str>, base: Option<&str>) -> LinkRevi
         }
         open = None;
     }
-    // `https://@evil` has an empty userinfo. The warning still names the @.
-    if open.is_some() && scheme != "mailto" && parts.userinfo.as_deref() == Some("") {
+    // Any userinfo stays copy-only. That includes an empty one
+    // (`https://@evil`) and a name that looks like a host
+    // (`https://good.com@evil.com`). The warning still names the real host.
+    if open.is_some() && scheme != "mailto" && parts.userinfo.is_some() {
         open = None;
     }
     let copy_label = if scheme == "tel" {
@@ -1670,6 +1672,7 @@ mod tests {
             "mailto:a@b?&amp;",
             "mailto:a@b?=oops",
             "https://@evil",
+            "https://good.com@evil.com",
         ];
         let mut stub = Stub::default();
         for uri in direct {
@@ -1687,6 +1690,9 @@ mod tests {
                     "{uri:?} warnings {:?}",
                     review.warnings
                 );
+            }
+            if uri == "https://good.com@evil.com" {
+                assert_eq!(review.host, "evil.com", "{uri:?} host");
             }
             if uri.contains('\u{85}')
                 || uri.contains('\u{9b}')
@@ -1740,8 +1746,10 @@ mod tests {
             None,
             None,
         );
-        assert_eq!(user.open, Some(OpenChoice::Browser));
+        assert!(user.open.is_none(), "userinfo opened");
+        assert_eq!(user.host, "example.com");
         assert!(user.warnings.iter().any(|w| w == WARN_USERINFO));
+        assert!(!perform_open(&mut stub, &user), "userinfo launched");
         assert!(stub.urls.is_empty(), "copy-only links must not launch");
     }
 

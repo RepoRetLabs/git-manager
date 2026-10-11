@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.38"
+version: "1.0.39"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-10"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. 100% is actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow. A PDF link is parsed on the pdf-sharp worker and opens a review of the full address. Nothing happens until you choose Open. A web link needs a host and no hidden or control characters in the address that would open. A mail link opens only for to, cc, bcc, subject, and body. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn.
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. 100% is actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow. A PDF link is parsed on the pdf-sharp worker and opens a review of the full address. Nothing happens until you choose Open. A web link needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -38,7 +38,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |
-| `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host and no hidden or control characters in the address that would open. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
+| `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
 | `pdf_link_ui.rs` | Review pop-up widgets: host, full address, warnings, Copy, and Open. The address uses the theme monospace font and scrolls in whole lines. A long address keeps its scrollbar visible. The review does not paint its own background, so it matches the popover. Colours follow the theme |
 
 ## When to add a sibling
