@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.442.0"
+version: "1.443.0"
 status: current
 audience:
   - ai-agents
@@ -141,9 +141,11 @@ None.
 | P41c | PDFs stay fitted and centered as pages sharpen | `done` | `278aeb8` | PDFs open fitted and centered and no longer jump as sharp pages load |
 | P41e | Files watches the folders you have open | `done` | `7c6de12` | Files watches the folders you have open, so large repositories stay fast and open folders update right away |
 | P41b-fix | Image drag test focuses without panicking and skips the X11 re-run | `done` | `8d07afb` | windowfocus and windowraise replace windowactivate. The X11 re-run stays off unless GIT_MGR_X11_DRAG_TEST=1. The touchscreen note is back on the touch check |
+| P41f | Files Expand and Collapse replace Expand All | `done` | `22f7813` | Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it, and those watches stop |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P41f.** Right-click Expand and Collapse show only on a folder that contains something. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. Status `done`. Commit `22f7813`.
 - 2026-10-11 **P41b-fix.** The image drag test uses windowfocus and windowraise and skips with a message if that fails. The X11 re-run stays off unless GIT_MGR_X11_DRAG_TEST=1. The touchscreen note is back on the touch check. Status `done`. Commit `8d07afb`.
 - 2026-10-11 **P41e.** Files watches the folders you have open, so large repositories stay fast and open folders update right away. Status `done`. Commit `7c6de12`.
 - 2026-10-11 **P41c.** PDFs open fitted and centered and no longer jump as sharp pages load. Status `done`. Commit `278aeb8`.
@@ -158,7 +160,6 @@ None.
 - 2026-10-10 **P37b2e.** Scrolling right after a PDF zoom keeps the place. A failed size read stops after three tries. On GTK 4.18 should_layout stays true, so card waits use a stable border box. Status `done`. Commit `374393d`.
 - 2026-10-10 **P40-fix2.** Copy-only samples cover mail attach, a bidi mark, a newline, and bare https. Link boxes are fixed at rotation and crop. Tab shows the mark, Enter reviews, and a double-tap zooms. Status `done`. Commit `da94ae4`.
 - 2026-10-10 **P40-fix.** Links parse on the worker. Open is a full web address or a plain mail link. Tab leaves the cycle, Copy is the default, and Escape returns to the link. Status `done`. Commit `a3b9dac`.
-- 2026-10-10 **P37b2d.** A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script. Status `done`. Commit `a410f51`.
 
 ## Decisions 2026-10-10
 
