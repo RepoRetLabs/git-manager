@@ -38,12 +38,16 @@
 //! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
 //! [`apply_tracking_sync`] removes the given paths from the index and stages
-//! the others in one write. It refuses `.git-mgr` and writes nothing for
-//! that request. The saved stamp is the checksum of the bytes just written.
+//! the others in one write. It takes `index.lock` before that write and, when
+//! a stamp was saved, checks the stamp again while the lock is held. It
+//! refuses `.git-mgr` and writes nothing for that request. The saved stamp is
+//! the checksum of the bytes just written. Cache-tree, resolve-undo, and the
+//! other index extensions stay in that write.
 //! [`undo_tracking_sync`] takes `index.lock`, checks that stamp again, and
-//! renames the lock over the index. An existing lock writes nothing. A
-//! different repository writes nothing. A zero checksum uses a hash of the
-//! whole file.
+//! renames the lock over the index. Those same extensions stay. An existing
+//! lock writes nothing. A different repository writes nothing. A zero checksum
+//! uses a hash of the whole file. On Windows a sharing violation on that
+//! rename is retried for about 500ms.
 //! [`discard_unstaged_all`] does the same for every unstaged path and skips
 //! conflicted paths.
 //! [`restore_path_from_commit`] pastes a blob at a commit over the current

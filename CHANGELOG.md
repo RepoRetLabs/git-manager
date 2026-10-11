@@ -29,6 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Extra index data stays on Apply and Undo.
 - A PDF that cannot be read says the file is binary and is not shown as text.
 - PDF pages refit right away after leaving fullscreen.
 - Sync tracking Undo does nothing when the index is locked, the index changed, or the undo is for a different repository.

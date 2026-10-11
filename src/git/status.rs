@@ -4,6 +4,7 @@ use super::*;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
@@ -575,20 +576,54 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 /// Stop tracking `untrack` and stage `add`, in one index write.
 ///
 /// Untrack is `remove_path` (the worktree file stays). Add goes through
-/// [`stage_rel`]. A lock, or a failure before the write, leaves the index
-/// file unchanged. A `.git-mgr` path refuses the whole request before that
-/// write.
+/// [`stage_rel`]. The write takes `index.lock` before it reads the index.
+/// A lock, or a failure before the write, leaves the index file unchanged.
+/// A `.git-mgr` path refuses the whole request before that write.
 pub fn apply_tracking_sync(
     repo: &git2::Repository,
+    untrack: &[PathBuf],
+    add: &[PathBuf],
+) -> Result<SyncOutcome, TrackingSyncError> {
+    apply_tracking_sync_locked(repo, None, untrack, add)
+}
+
+/// Apply only when `stamp` still matches the index file.
+///
+/// The stamp is checked once here, then again after `index.lock` is held.
+/// A mismatch returns [`TrackingSyncError::Stale`] and writes nothing.
+pub fn apply_tracking_sync_checked(
+    repo: &git2::Repository,
+    stamp: IndexStamp,
+    untrack: &[PathBuf],
+    add: &[PathBuf],
+) -> Result<SyncOutcome, TrackingSyncError> {
+    if index_stamp(repo) != stamp {
+        return Err(TrackingSyncError::Stale);
+    }
+    apply_tracking_sync_locked(repo, Some(stamp), untrack, add)
+}
+
+fn apply_tracking_sync_locked(
+    repo: &git2::Repository,
+    expected: Option<IndexStamp>,
     untrack: &[PathBuf],
     add: &[PathBuf],
 ) -> Result<SyncOutcome, TrackingSyncError> {
     for rel in untrack.iter().chain(add.iter()) {
         screen_rel(rel)?;
     }
-    let mut index = open_tracking_index(repo)?;
+    let lock = IndexLock::acquire(repo)?;
+    if let Some(stamp) = expected {
+        if index_stamp(repo) != stamp {
+            return Err(TrackingSyncError::Stale);
+        }
+    }
+    let original = std::fs::read(repo.path().join("index")).unwrap_or_default();
+    let mut index = repo.index().map_err(classify_tracking)?;
+    index.read(true).map_err(classify_tracking)?;
     let mut removed = Vec::new();
     let mut untracked = 0usize;
+    let mut touched = Vec::new();
     for rel in untrack {
         let rel = reject_escaping(rel)?;
         let rows = snapshot_stages(&index, rel);
@@ -598,6 +633,7 @@ pub fn apply_tracking_sync(
         index.remove_path(rel).map_err(classify_tracking)?;
         removed.extend(rows);
         untracked += 1;
+        remember_path(&mut touched, rel);
     }
     let mut added = Vec::new();
     for rel in add {
@@ -608,6 +644,7 @@ pub fn apply_tracking_sync(
             .ok_or_else(|| TrackingSyncError::Git(git2::Error::from_str("path is not UTF-8")))?
             .replace('\\', "/");
         added.push(text);
+        remember_path(&mut touched, rel);
     }
     let mut outcome = SyncOutcome {
         untracked,
@@ -622,27 +659,17 @@ pub fn apply_tracking_sync(
     if outcome.untracked == 0 && outcome.added == 0 {
         return Ok(outcome);
     }
-    let bytes = snapshot_index_bytes(&index)?;
+    if let Some(stamp) = expected {
+        if index_stamp(repo) != stamp {
+            return Err(TrackingSyncError::Stale);
+        }
+    }
+    let bytes = mutated_index_bytes(&index, &original, &touched, checksum_len(repo))?;
     let stamp = stamp_of(&bytes, checksum_len(repo));
-    IndexLock::acquire(repo)?.publish(&bytes)?;
+    lock.publish(&bytes)?;
     outcome.undo.stamp = stamp;
     outcome.undo.repo = repo_mark(repo);
     Ok(outcome)
-}
-
-/// Apply only when `stamp` still matches the index file.
-///
-/// A mismatch returns [`TrackingSyncError::Stale`] and writes nothing.
-pub fn apply_tracking_sync_checked(
-    repo: &git2::Repository,
-    stamp: IndexStamp,
-    untrack: &[PathBuf],
-    add: &[PathBuf],
-) -> Result<SyncOutcome, TrackingSyncError> {
-    if index_stamp(repo) != stamp {
-        return Err(TrackingSyncError::Stale);
-    }
-    apply_tracking_sync(repo, untrack, add)
 }
 
 /// Put the index back to the rows [`apply_tracking_sync`] saved.
@@ -667,7 +694,10 @@ pub fn undo_tracking_sync(
     if index_stamp(repo) != undo.stamp {
         return Err(TrackingSyncError::SinceApply);
     }
+    let original = std::fs::read(repo.path().join("index")).unwrap_or_default();
     let mut index = repo.index().map_err(classify_tracking)?;
+    index.read(true).map_err(classify_tracking)?;
+    let mut touched = Vec::new();
     for rel in &undo.added {
         let path = Path::new(rel);
         reject_escaping(path)?;
@@ -676,14 +706,16 @@ pub fn undo_tracking_sync(
             Err(err) if err.code() == git2::ErrorCode::NotFound => {}
             Err(err) => return Err(classify_tracking(err)),
         }
+        remember_path(&mut touched, path);
     }
     for row in &undo.removed {
         index.add(&row.to_entry()).map_err(classify_tracking)?;
+        remember_path(&mut touched, &path_from_bytes(&row.path));
     }
     if index_stamp(repo) != undo.stamp {
         return Err(TrackingSyncError::SinceApply);
     }
-    let bytes = snapshot_index_bytes(&index)?;
+    let bytes = mutated_index_bytes(&index, &original, &touched, checksum_len(repo))?;
     if index_stamp(repo) != undo.stamp {
         return Err(TrackingSyncError::SinceApply);
     }
@@ -729,12 +761,37 @@ impl IndexLock {
             return Err(io_tracking(err));
         }
         let index_path = self.path.with_file_name("index");
-        if let Err(err) = std::fs::rename(&self.path, &index_path) {
+        if let Err(err) = rename_index_lock(&self.path, &index_path) {
             return Err(io_tracking(err));
         }
         self.armed = false;
         Ok(())
     }
+}
+
+/// Replace the index with the lock file.
+///
+/// Windows can refuse the rename with a sharing violation while a scanner
+/// still has the index open. Those attempts are retried for about 500ms.
+fn rename_index_lock(from: &Path, to: &Path) -> std::io::Result<()> {
+    let started = Instant::now();
+    let mut pause = Duration::from_millis(25);
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err)
+                if sharing_violation(&err) && started.elapsed() < Duration::from_millis(500) =>
+            {
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_millis(100));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+fn sharing_violation(err: &std::io::Error) -> bool {
+    cfg!(windows) && err.raw_os_error() == Some(32)
 }
 
 impl Drop for IndexLock {
@@ -751,11 +808,338 @@ fn io_tracking(err: std::io::Error) -> TrackingSyncError {
     TrackingSyncError::Git(git2::Error::from_str(&err.to_string()))
 }
 
-/// Bytes libgit2 would write for `index`, including its trailing checksum.
-fn snapshot_index_bytes(index: &git2::Index) -> Result<Vec<u8>, TrackingSyncError> {
+fn remember_path(paths: &mut Vec<PathBuf>, rel: &Path) {
+    if paths.iter().any(|have| have == rel) {
+        return;
+    }
+    paths.push(rel.to_path_buf());
+}
+
+fn path_from_bytes(bytes: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(bytes).as_ref())
+    }
+}
+
+/// Bytes for the mutated index, written into the caller's held `index.lock`.
+///
+/// libgit2 writes the real index, so TREE, REUC, and NAME stay. Extensions it
+/// skips (UNTR, the split-index `link` record, fsmonitor) are copied on.
+/// A split index uses a mandatory `link` record that libgit2 will not open,
+/// so that file is left unchanged.
+fn mutated_index_bytes(
+    index: &git2::Index,
+    original: &[u8],
+    touched: &[PathBuf],
+    hash_len: usize,
+) -> Result<Vec<u8>, TrackingSyncError> {
+    if !original.starts_with(b"DIRC") {
+        return snapshot_index_bytes(index);
+    }
+    let mut preserved = PreservedIndex::load(original)?;
+    for rel in touched {
+        mirror_stages(index, &mut preserved.index, rel)?;
+    }
+    let written = preserved.bytes()?;
+    let carried = extensions_to_carry(original, hash_len);
+    attach_carried(written, &carried, hash_len)
+}
+
+fn mirror_stages(
+    from: &git2::Index,
+    to: &mut git2::Index,
+    rel: &Path,
+) -> Result<(), TrackingSyncError> {
+    match to.remove_path(rel) {
+        Ok(()) => {}
+        Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+        Err(err) => return Err(classify_tracking(err)),
+    }
+    for stage in 0..4 {
+        if let Some(entry) = from.get_path(rel, stage) {
+            to.add(&entry).map_err(classify_tracking)?;
+        }
+    }
+    Ok(())
+}
+
+struct PreservedIndex {
+    _clean: TempIndex,
+    index: git2::Index,
+}
+
+impl PreservedIndex {
+    fn load(original: &[u8]) -> Result<Self, TrackingSyncError> {
+        let path = temp_index_path();
+        let clean = TempIndex(path.clone());
+        std::fs::write(&path, original).map_err(io_tracking)?;
+        let index = git2::Index::open(&path).map_err(classify_tracking)?;
+        Ok(Self {
+            _clean: clean,
+            index,
+        })
+    }
+
+    fn bytes(&mut self) -> Result<Vec<u8>, TrackingSyncError> {
+        self.index.write().map_err(classify_tracking)?;
+        let Some(path) = self.index.path() else {
+            return Err(TrackingSyncError::Git(git2::Error::from_str(
+                "index has no path",
+            )));
+        };
+        std::fs::read(path).map_err(io_tracking)
+    }
+}
+
+fn attach_carried(
+    mut bytes: Vec<u8>,
+    carried: &[u8],
+    hash_len: usize,
+) -> Result<Vec<u8>, TrackingSyncError> {
+    if carried.is_empty() || hash_len != 20 || bytes.len() < 20 {
+        return Ok(bytes);
+    }
+    let at = bytes.len() - 20;
+    bytes.splice(at..at, carried.iter().copied());
+    let digest = sha1(&bytes[..bytes.len() - 20]);
+    let end = bytes.len();
+    bytes[end - 20..].copy_from_slice(&digest);
+    Ok(bytes)
+}
+
+/// Optional extensions libgit2 does not write back.
+///
+/// TREE, REUC, and NAME are rewritten by libgit2. EOIE and IEOT store offsets
+/// into the old entry list, so they are not copied. `link` is copied when the
+/// entry list could be read; libgit2 rejects that mandatory record up front.
+fn extensions_to_carry(bytes: &[u8], hash_len: usize) -> Vec<u8> {
+    let Some(start) = entry_section_end(bytes, hash_len) else {
+        return Vec::new();
+    };
+    if hash_len == 0 || bytes.len() < hash_len || start > bytes.len() - hash_len {
+        return Vec::new();
+    }
+    let end = bytes.len() - hash_len;
+    let mut pos = start;
+    let mut out = Vec::new();
+    while pos + 8 <= end {
+        let sig = [bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]];
+        let size = u32::from_be_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
+        if pos + 8 + size > end {
+            return Vec::new();
+        }
+        let rewrite = matches!(&sig, b"TREE" | b"REUC" | b"NAME" | b"EOIE" | b"IEOT");
+        if !rewrite {
+            out.extend_from_slice(&bytes[pos..pos + 8 + size]);
+        }
+        pos += 8 + size;
+    }
+    if pos != end {
+        return Vec::new();
+    }
+    out
+}
+
+#[cfg(test)]
+fn extension_signatures(bytes: &[u8]) -> Vec<[u8; 4]> {
+    let Some(start) = entry_section_end(bytes, 20) else {
+        return Vec::new();
+    };
+    if bytes.len() < 20 || start > bytes.len() - 20 {
+        return Vec::new();
+    }
+    let end = bytes.len() - 20;
+    let mut pos = start;
+    let mut out = Vec::new();
+    while pos + 8 <= end {
+        let sig = [bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]];
+        let size = u32::from_be_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
+        if pos + 8 + size > end {
+            return Vec::new();
+        }
+        out.push(sig);
+        pos += 8 + size;
+    }
+    if pos != end {
+        return Vec::new();
+    }
+    out
+}
+
+fn entry_section_end(bytes: &[u8], hash_len: usize) -> Option<usize> {
+    if bytes.len() < 12 + hash_len || &bytes[0..4] != b"DIRC" {
+        return None;
+    }
+    let version = u32::from_be_bytes(bytes[4..8].try_into().ok()?);
+    if !(2..=4).contains(&version) {
+        return None;
+    }
+    let count = u32::from_be_bytes(bytes[8..12].try_into().ok()?) as usize;
+    let oid_len = if hash_len == 32 { 32 } else { 20 };
+    let mut pos = 12usize;
+    let mut previous = Vec::new();
+    for _ in 0..count {
+        pos = next_index_entry(bytes, pos, version, oid_len, &mut previous)?;
+    }
+    Some(pos)
+}
+
+fn next_index_entry(
+    bytes: &[u8],
+    pos: usize,
+    version: u32,
+    oid_len: usize,
+    previous: &mut Vec<u8>,
+) -> Option<usize> {
+    if pos + 40 + oid_len + 2 > bytes.len() {
+        return None;
+    }
+    let flags = u16::from_be_bytes([bytes[pos + 40 + oid_len], bytes[pos + 41 + oid_len]]);
+    let mut at = pos + 40 + oid_len + 2;
+    if version >= 3 && (flags & 0x4000) != 0 {
+        if at + 2 > bytes.len() {
+            return None;
+        }
+        at += 2;
+    }
+    if version >= 4 {
+        let (strip, used) = decode_varint(&bytes[at..])?;
+        at += used;
+        let nul = bytes[at..].iter().position(|byte| *byte == 0)?;
+        let suffix = bytes[at..at + nul].to_vec();
+        at += nul + 1;
+        if strip > previous.len() {
+            return None;
+        }
+        previous.truncate(previous.len() - strip);
+        previous.extend_from_slice(&suffix);
+        return Some(at);
+    }
+    let name_len = (flags & 0x0fff) as usize;
+    if name_len < 0x0fff {
+        if at + name_len >= bytes.len() || bytes[at + name_len] != 0 {
+            return None;
+        }
+        at += name_len + 1;
+    } else {
+        let nul = bytes[at..].iter().position(|byte| *byte == 0)?;
+        at += nul + 1;
+    }
+    while (at - pos) % 8 != 0 {
+        at += 1;
+    }
+    if at > bytes.len() {
+        return None;
+    }
+    Some(at)
+}
+
+fn decode_varint(bytes: &[u8]) -> Option<(usize, usize)> {
+    let mut value: usize = 0;
+    for (used, byte) in bytes.iter().enumerate() {
+        if used == 8 {
+            return None;
+        }
+        value = (value << 7) | usize::from(byte & 0x7f);
+        if byte & 0x80 == 0 {
+            return Some((value, used + 1));
+        }
+    }
+    None
+}
+
+fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut h0: u32 = 0x6745_2301;
+    let mut h1: u32 = 0xEFCD_AB89;
+    let mut h2: u32 = 0x98BA_DCFE;
+    let mut h3: u32 = 0x1032_5476;
+    let mut h4: u32 = 0xC3D2_E1F0;
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = Vec::with_capacity(data.len() + 72);
+    msg.extend_from_slice(data);
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut words = [0u32; 80];
+        for (slot, item) in words.iter_mut().take(16).enumerate() {
+            let start = slot * 4;
+            *item = u32::from_be_bytes([
+                chunk[start],
+                chunk[start + 1],
+                chunk[start + 2],
+                chunk[start + 3],
+            ]);
+        }
+        for slot in 16..80 {
+            words[slot] = (words[slot - 3] ^ words[slot - 8] ^ words[slot - 14] ^ words[slot - 16])
+                .rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (slot, word) in words.iter().copied().enumerate() {
+            let (f, k) = if slot < 20 {
+                ((b & c) | ((!b) & d), 0x5A82_7999)
+            } else if slot < 40 {
+                (b ^ c ^ d, 0x6ED9_EBA1)
+            } else if slot < 60 {
+                ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC)
+            } else {
+                (b ^ c ^ d, 0xCA62_C1D6)
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+    let mut out = [0u8; 20];
+    out[0..4].copy_from_slice(&h0.to_be_bytes());
+    out[4..8].copy_from_slice(&h1.to_be_bytes());
+    out[8..12].copy_from_slice(&h2.to_be_bytes());
+    out[12..16].copy_from_slice(&h3.to_be_bytes());
+    out[16..20].copy_from_slice(&h4.to_be_bytes());
+    out
+}
+
+fn temp_index_path() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("git-mgr-{}-{n}.index", std::process::id()));
+    std::env::temp_dir().join(format!("git-mgr-{}-{n}.index", std::process::id()))
+}
+
+/// Bytes libgit2 would write for `index`, including its trailing checksum.
+fn snapshot_index_bytes(index: &git2::Index) -> Result<Vec<u8>, TrackingSyncError> {
+    let path = temp_index_path();
     let _clean = TempIndex(path.clone());
     let mut bare = git2::Index::open(&path).map_err(classify_tracking)?;
     let version = index.version();
@@ -778,13 +1162,6 @@ impl Drop for TempIndex {
         lock.push(".lock");
         let _ = std::fs::remove_file(lock);
     }
-}
-
-fn open_tracking_index(repo: &git2::Repository) -> Result<git2::Index, TrackingSyncError> {
-    if repo.path().join("index.lock").exists() {
-        return Err(TrackingSyncError::Locked);
-    }
-    repo.index().map_err(classify_tracking)
 }
 
 fn classify_tracking(err: git2::Error) -> TrackingSyncError {
@@ -1263,6 +1640,7 @@ mod tracking_apply_tests {
         std::fs::write(dir.path().join("keep.txt"), b"one\n").expect("keep");
         git(dir.path(), &["add", "keep.txt"]);
         let Ok(git_repo) = git2::Repository::open(dir.path()) else {
+            // The SHA-1 trailer check below can't be reached because libgit2 can't open SHA-256 repos.
             eprintln!("sha256_stamp_covers_the_full_trailer: libgit2 could not open sha256");
             return;
         };
@@ -1318,5 +1696,116 @@ mod tracking_apply_tests {
         assert!(!other_repo.path().join("index.lock").exists());
         let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
         assert!(cached.contains("D\tkeep.txt"), "{cached}");
+    }
+
+    fn has_ext(bytes: &[u8], sig: &[u8; 4]) -> bool {
+        extension_signatures(bytes).iter().any(|have| have == sig)
+    }
+
+    fn insert_extension(bytes: &mut Vec<u8>, sig: &[u8; 4], body: &[u8]) {
+        let at = bytes.len() - 20;
+        let mut chunk = Vec::new();
+        chunk.extend_from_slice(sig);
+        chunk.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        chunk.extend_from_slice(body);
+        bytes.splice(at..at, chunk);
+        let digest = sha1(&bytes[..bytes.len() - 20]);
+        let end = bytes.len();
+        bytes[end - 20..].copy_from_slice(&digest);
+    }
+
+    #[test]
+    fn sha1_of_abc() {
+        assert_eq!(
+            sha1(b"abc"),
+            [
+                0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e, 0x25, 0x71, 0x78, 0x50,
+                0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d,
+            ]
+        );
+    }
+
+    #[test]
+    fn apply_and_undo_keep_tree_and_reuc() {
+        if !need_git("apply_and_undo_keep_tree_and_reuc") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("side.txt"), b"side\n").expect("side");
+        git(repo.path(), &["add", "side.txt"]);
+        git(repo.path(), &["commit", "-q", "-m", "side"]);
+        git(repo.path(), &["checkout", "-q", "-b", "other"]);
+        std::fs::write(repo.path().join("side.txt"), b"side-b\n").expect("side b");
+        git(repo.path(), &["add", "side.txt"]);
+        git(repo.path(), &["commit", "-q", "-m", "other"]);
+        git(repo.path(), &["checkout", "-q", "main"]);
+        std::fs::write(repo.path().join("side.txt"), b"side-c\n").expect("side c");
+        git(repo.path(), &["add", "side.txt"]);
+        git(repo.path(), &["commit", "-q", "-m", "main side"]);
+        let merged = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["merge", "other"])
+            .output()
+            .expect("merge");
+        assert!(
+            !merged.status.success(),
+            "merge was expected to conflict\n{}",
+            String::from_utf8_lossy(&merged.stderr)
+        );
+        std::fs::write(repo.path().join("side.txt"), b"side-d\n").expect("resolved");
+        git(repo.path(), &["add", "side.txt"]);
+        let git_repo = repo.open();
+        let index = git_repo.path().join("index");
+        let mut before = std::fs::read(&index).expect("index");
+        assert!(has_ext(&before, b"TREE"), "resolve did not write TREE");
+        assert!(has_ext(&before, b"REUC"), "resolve did not write REUC");
+        insert_extension(&mut before, b"UNTR", b"kept-untracked");
+        insert_extension(&mut before, b"FSMN", b"kept-fsmonitor");
+        std::fs::write(&index, &before).expect("extensions");
+        assert!(has_ext(&before, b"UNTR"));
+        assert!(has_ext(&before, b"FSMN"));
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        let applied = std::fs::read(&index).expect("applied index");
+        for sig in [b"TREE", b"REUC", b"UNTR", b"FSMN"] {
+            assert!(has_ext(&applied, sig), "missing {sig:?} after apply");
+        }
+        let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
+        assert!(cached.contains("D\tkeep.txt"), "{cached}");
+        assert!(cached.contains("A\tnew.txt"), "{cached}");
+        let written = git(repo.path(), &["write-tree"]);
+        let head = git(repo.path(), &["rev-parse", "HEAD^{tree}"]);
+        assert_ne!(
+            written.trim(),
+            head.trim(),
+            "stale cache-tree was committed"
+        );
+        std::fs::write(&index, &applied).expect("restore apply bytes");
+        undo_tracking_sync(&git_repo, &outcome.undo).expect("undo");
+        let restored = std::fs::read(&index).expect("restored index");
+        for sig in [b"TREE", b"REUC", b"UNTR", b"FSMN"] {
+            assert!(has_ext(&restored, sig), "missing {sig:?} after undo");
+        }
+        assert!(git(repo.path(), &["ls-files"]).contains("keep.txt"));
+        assert!(git(repo.path(), &["ls-files", "--", "new.txt"]).is_empty());
+        assert!(!git_repo.path().join("index.lock").exists());
+        let mut split = restored.clone();
+        insert_extension(&mut split, b"link", b"kept-split");
+        std::fs::write(&index, &split).expect("split index");
+        let err = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect_err("split index stays closed");
+        assert!(matches!(err, TrackingSyncError::Git(_)), "{err}");
+        assert_eq!(std::fs::read(&index).expect("split stays"), split);
+        assert!(!git_repo.path().join("index.lock").exists());
     }
 }
