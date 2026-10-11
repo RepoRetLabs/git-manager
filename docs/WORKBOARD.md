@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.454.0"
+version: "1.455.0"
 status: current
 audience:
   - ai-agents
@@ -54,6 +54,7 @@ last_updated: "2026-10-11"
 | P42b-fix | Measure every PDF page in one worker job | `done` | `ada3520` | Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens |
 | P42c | Make tracking undo lock-safe | `done` | `636bc1dd` | Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different |
 | P9 | Correct stale guides and drop unused branch helpers | `done` | `cefefd6b` | Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone in `c88db4af` |
+| P44 | Cap PDF fit width at 100% | `done` | `233a78b3` | Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -159,6 +160,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P44.** Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width. Status `done`. Commit `233a78b3`.
 - 2026-10-11 **P9.** The guides match the app. Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone. Status `done`. Commits `cefefd6b` and `c88db4af`.
 - 2026-10-11 **P42c.** Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different. Status `done`. Commit `636bc1dd`.
 - 2026-10-11 **P42b-fix.** Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens. Status `done`. Commit `ada3520`.
@@ -173,7 +175,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P41e.** Files watches the folders you have open, so large repositories stay fast and open folders update right away. Status `done`. Commit `7c6de12`.
 - 2026-10-11 **P41c.** PDFs open fitted and centered and no longer jump as sharp pages load. Status `done`. Commit `278aeb8`.
 - 2026-10-10 **P41b.** Click-drag panning works on images again. Status `done`. Commit `d5907da`.
-- 2026-10-10 **P41a.** Opening a link review no longer leaves the address grey-selected. Copy has focus and the address selection is empty. Status `done`. Commit `2a52353`.
 
 ## Decisions 2026-10-10
 
