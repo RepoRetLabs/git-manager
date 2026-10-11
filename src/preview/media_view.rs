@@ -565,10 +565,11 @@ impl MediaView {
                 }
             }
         ));
-        self.canvas.add_controller(drag.clone());
+        self.canvas.add_controller(drag);
         // Capture, and only claim on the second press, so a drag that can
-        // pan at 100% does not cancel the double-click. Grouped with the
-        // drag, a claim on one keeps the other from being denied.
+        // pan at 100% does not cancel the double-click. This click stays
+        // out of the drag group. Grouped, the click takes the sequence:
+        // the pan never moves, and dragging stays true.
         let canvas_click = gtk::GestureClick::new();
         canvas_click.set_button(gdk::BUTTON_PRIMARY);
         canvas_click.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -576,8 +577,9 @@ impl MediaView {
             #[strong(rename_to = view)]
             self,
             move |gesture, n_press, x, y| {
+                let moved = n_press >= 2 && view.press_moved_past_drag(x, y);
                 view.note_link_press(n_press, x, y);
-                if n_press == 2 {
+                if n_press == 2 && !moved {
                     view.on_canvas_double(gesture, x, y);
                 }
             }
@@ -587,8 +589,7 @@ impl MediaView {
             self,
             move |_gesture, n_press, x, y| view.release_link(false, n_press, x, y)
         ));
-        self.canvas.add_controller(canvas_click.clone());
-        canvas_click.group_with(&drag);
+        self.canvas.add_controller(canvas_click);
         let pdf_wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         pdf_wheel.connect_scroll(clone!(
             #[strong(rename_to = view)]
@@ -3037,6 +3038,16 @@ impl MediaView {
         }
     }
 
+    /// A second press that has already travelled past the drag threshold is a
+    /// pan, not a double-click. No stored press means this event stands alone.
+    fn press_moved_past_drag(&self, x: f64, y: f64) -> bool {
+        self.link_press.get().is_some_and(|(sx, sy)| {
+            let dx = x - sx;
+            let dy = y - sy;
+            dx.hypot(dy) > drag_threshold_px()
+        })
+    }
+
     fn release_link(&self, stacked: bool, n_press: i32, x: f64, y: f64) {
         let (dx, dy) = self
             .link_press
@@ -3918,6 +3929,14 @@ fn set_access_label(widget: &impl IsA<gtk::Accessible>, label: &str) {
 }
 
 /// A touchscreen pointer. A mouse, pen, or touchpad click stays on the mouse path.
+/// GTK's drag threshold, in CSS pixels. Eight matches the settings default.
+fn drag_threshold_px() -> f64 {
+    gtk::Settings::default()
+        .map(|settings| f64::from(settings.gtk_dnd_drag_threshold()))
+        .filter(|px| px.is_finite() && *px >= 1.0)
+        .unwrap_or(8.0)
+}
+
 fn source_is_touch(source: Option<gdk::InputSource>) -> bool {
     matches!(source, Some(gdk::InputSource::Touchscreen))
 }
@@ -4828,8 +4847,8 @@ mod tests {
         assert_eq!(click.button(), gdk::BUTTON_PRIMARY);
         assert_eq!(click.propagation_phase(), gtk::PropagationPhase::Capture);
         assert!(
-            click.is_grouped_with(&drag),
-            "double-click must stay grouped with the drag"
+            !click.is_grouped_with(&drag),
+            "the canvas click stays off the drag"
         );
         click.emit_by_name::<()>("pressed", &[&2i32, &1.0f64, &1.0f64]);
     }
@@ -5336,6 +5355,188 @@ mod tests {
         double_click_canvas(&view);
         assert_eq!(view.layout.get(), MediaLayout::Fit);
         assert_eq!(view.zoom_label.label().as_str(), fitted);
+    }
+
+    /// On Wayland, xdotool cannot reach the window. Re-run this test on X11.
+    fn drag_test_relaunched_on_x11() -> bool {
+        if std::env::var_os("GIT_MGR_PAN_DRAG_CHILD").is_some() {
+            return false;
+        }
+        let wayland =
+            gdk::Display::default().is_some_and(|display| display.name().contains("wayland"));
+        if !wayland {
+            return false;
+        }
+        let name = "preview::media_view::tests::canvas_click_drag_pans_a_zoomed_image";
+        let exe = std::env::current_exe().expect("test executable");
+        let output = std::process::Command::new(exe)
+            .args([name, "--test-threads=1"])
+            .env("GDK_BACKEND", "x11")
+            .env("GIT_MGR_PAN_DRAG_CHILD", "1")
+            .output()
+            .expect("x11 drag test");
+        let out = String::from_utf8_lossy(&output.stdout);
+        let err = String::from_utf8_lossy(&output.stderr);
+        if !err.is_empty() {
+            eprint!("{err}");
+        }
+        assert!(
+            output.status.success() && (out.contains(name) || err.contains(name)),
+            "x11 drag child failed\n{out}\n{err}"
+        );
+        true
+    }
+
+    fn xdotool_output(args: &[&str]) -> std::process::Output {
+        std::process::Command::new("xdotool")
+            .args(args)
+            .output()
+            .unwrap_or_else(|err| panic!("xdotool {args:?}: {err}"))
+    }
+
+    fn xdotool_ok(args: &[&str]) {
+        let output = xdotool_output(args);
+        assert!(
+            output.status.success(),
+            "xdotool {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    fn xdotool_text(args: &[&str]) -> String {
+        let output = xdotool_output(args);
+        assert!(
+            output.status.success(),
+            "xdotool {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    fn window_geometry(id: &str) -> (i32, i32, i32, i32) {
+        let text = xdotool_text(&["getwindowgeometry", "--shell", id]);
+        let mut x = 0;
+        let mut y = 0;
+        let mut width = 0;
+        let mut height = 0;
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let Ok(number) = value.trim().parse::<i32>() else {
+                continue;
+            };
+            match key {
+                "X" => x = number,
+                "Y" => y = number,
+                "WIDTH" => width = number,
+                "HEIGHT" => height = number,
+                _ => {}
+            }
+        }
+        assert!(width > 20 && height > 20, "window geometry {text}");
+        (x, y, width, height)
+    }
+
+    #[gtk::test]
+    fn canvas_click_drag_pans_a_zoomed_image() {
+        if std::process::Command::new("xdotool")
+            .arg("version")
+            .output()
+            .is_err()
+        {
+            eprintln!("canvas_click_drag_pans_a_zoomed_image: xdotool is not on PATH; skipping");
+            return;
+        }
+        // Hold the window permit across the X11 child so other window tests
+        // in this process wait until the pointer drag has finished.
+        let _windows = crate::test_support::window_permit();
+        if drag_test_relaunched_on_x11() {
+            return;
+        }
+        let view = MediaView::new();
+        let win = present(&view, 320, 240);
+        let title = format!("GitManagerPanDrag{}", std::process::id());
+        win.set_title(Some(&title));
+        assert!(view.show(PreviewKind::Raster, &png(800, 600)));
+        wait_image_laid_out(&view);
+        double_click_canvas(&view);
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        assert!(view.can_pan(), "100% of a large image can drag");
+        let (click, drag) = canvas_gestures(&view);
+        assert!(!click.is_grouped_with(&drag));
+        win.present();
+        let title_for_wait = title.clone();
+        let title_for_search = title.clone();
+        let mut window_id = String::new();
+        crate::test_support::pump_until_for(
+            move || format!("xdotool can see {title_for_wait}"),
+            4_000,
+            || {
+                let output =
+                    xdotool_output(&["search", "--onlyvisible", "--name", &title_for_search]);
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Some(found) = text.lines().find(|line| !line.trim().is_empty()) {
+                    window_id = found.trim().to_string();
+                    true
+                } else {
+                    false
+                }
+            },
+        );
+        xdotool_ok(&["windowactivate", "--sync", &window_id]);
+        let (x, y, width, height) = window_geometry(&window_id);
+        let start_x = x + width / 2;
+        let start_y = y + height / 2;
+        let (pan_x, pan_y) = view.canvas.pan();
+        xdotool_ok(&[
+            "mousemove",
+            "--sync",
+            &start_x.to_string(),
+            &start_y.to_string(),
+        ]);
+        xdotool_ok(&["mousedown", "1"]);
+        for step in 1..=6 {
+            let px = start_x + step * 24;
+            let py = start_y + step * 16;
+            xdotool_ok(&["mousemove", "--sync", &px.to_string(), &py.to_string()]);
+        }
+        xdotool_ok(&["mouseup", "1"]);
+        let view_wait = view.clone();
+        crate::test_support::pump_until_for(
+            move || {
+                let (nx, ny) = view_wait.canvas.pan();
+                format!(
+                    "pan {pan_x},{pan_y} -> {nx},{ny} dragging={}",
+                    view_wait.dragging.get()
+                )
+            },
+            3_000,
+            || {
+                let (nx, ny) = view.canvas.pan();
+                !view.dragging.get() && ((nx - pan_x).abs() > 1.0 || (ny - pan_y).abs() > 1.0)
+            },
+        );
+        assert!(!view.dragging.get(), "dragging stays clear after the drag");
+        let (nx, ny) = view.canvas.pan();
+        assert!(
+            (nx - pan_x).abs() > 1.0 || (ny - pan_y).abs() > 1.0,
+            "pan moved from {pan_x},{pan_y} to {nx},{ny}"
+        );
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        xdotool_ok(&[
+            "mousemove",
+            "--sync",
+            &start_x.to_string(),
+            &start_y.to_string(),
+        ]);
+        xdotool_ok(&["click", "--repeat", "2", "--delay", "80", "1"]);
+        pump_ms(double_click_wait());
+        assert_eq!(
+            view.layout.get(),
+            MediaLayout::Fit,
+            "a double-click still returns to Fit"
+        );
     }
 
     #[gtk::test]
