@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.443.0"
+version: "1.444.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-10-11"
 # Workboard
 
 **Updated:** 2026-10-11  
-**Primary program:** none  
+**Primary program:** gitignore-sync-v1  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -37,9 +37,17 @@ last_updated: "2026-10-11"
 
 ## Active program
 
-None.
+**gitignore-sync-v1.** One check compares the index with ignore rules before anything is written.
 
-**Next:** none. repository-panel-unify-v1 is complete. Await the next program.
+**Next:** B1s-b. The preview button, the worker, and the index write.
+
+### Phases — gitignore-sync-v1
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| B1s-a | Compare the index with ignore rules | `done` | `ee38d92` | Lists tracked files a rule covers and untracked files it leaves out. Nothing is written |
+| B1s-b | Preview button, worker, and index write | `open` | — | |
+| B1s-c | Review dialog, warnings, and Undo | `open` | — | |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -145,6 +153,7 @@ None.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **B1s-a.** The index can be compared with ignore rules. Tracked files a rule covers and untracked files it leaves out are listed. Nothing is written. Status `done`. Commit `ee38d92`.
 - 2026-10-11 **P41f.** Right-click Expand and Collapse show only on a folder that contains something. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. Status `done`. Commit `22f7813`.
 - 2026-10-11 **P41b-fix.** The image drag test uses windowfocus and windowraise and skips with a message if that fails. The X11 re-run stays off unless GIT_MGR_X11_DRAG_TEST=1. The touchscreen note is back on the touch check. Status `done`. Commit `8d07afb`.
 - 2026-10-11 **P41e.** Files watches the folders you have open, so large repositories stay fast and open folders update right away. Status `done`. Commit `7c6de12`.
