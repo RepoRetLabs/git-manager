@@ -5,7 +5,9 @@
 //! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
 //! At a very high zoom, the visible part is a sharp tile over the low-resolution page.
 //! Page sizes for that tile come from the sharp worker. A tile keeps the scroll
-//! position and a page size that is already known.
+//! position and a page size that is already known. A size read that returns
+//! nothing can be tried a few more times, then it is left alone. Scrolling
+//! right after a zoom keeps the place you moved to.
 //! PDF link rectangles are parsed on that same worker. A link is not clickable
 //! until the parse is stored.
 
@@ -181,6 +183,8 @@ pub struct MediaView {
     pdf_polling: Rc<Cell<bool>>,
     /// Pages that already have a size read in flight.
     pdf_measure: Rc<RefCell<Vec<u32>>>,
+    /// Failed size reads for one page of this file. The key is page and generation.
+    pdf_measure_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
     /// Pages whose link parse is already in flight.
     pdf_link_jobs: Rc<RefCell<Vec<u32>>>,
     link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
@@ -342,6 +346,7 @@ impl MediaView {
             pdf_jobs_sent: Rc::new(Cell::new(0)),
             pdf_polling: Rc::new(Cell::new(false)),
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
+            pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
             pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
             link_pages: Rc::new(RefCell::new(Vec::new())),
             link_focus: Rc::new(Cell::new(None)),
@@ -1600,6 +1605,10 @@ impl MediaView {
         let z = self.displayed_scale();
         let heights = self.page_heights();
         let y = offset_for_page(index, &heights, PAGE_GAP * z);
+        // A later flush would otherwise restore the place from before this jump.
+        if let Some((x, _)) = self.pending_scroll.take() {
+            self.pending_scroll.set(Some((x, y)));
+        }
         self.scroll.vadjustment().set_value(y);
     }
 
@@ -1621,6 +1630,10 @@ impl MediaView {
     fn on_scroll(&self) {
         if !self.is_pdf_stack() || self.syncing.get() {
             return;
+        }
+        let y = self.scroll.vadjustment().value();
+        if let Some((x, _)) = self.pending_scroll.get() {
+            self.pending_scroll.set(Some((x, y)));
         }
         let heights = self.page_heights();
         let adj = self.scroll.vadjustment();
@@ -2249,9 +2262,19 @@ impl MediaView {
     }
 
     /// Ask the sharp worker for one page size. A second ask waits until that
-    /// read finishes. A read that returns no size can be asked again.
+    /// read finishes. A read that returns no size can be asked again, up to
+    /// three times for this page and this file generation.
     fn request_page_points(&self, page: u32) {
         if self.pdf_measure.borrow().contains(&page) {
+            return;
+        }
+        let failed = self
+            .pdf_measure_failed
+            .borrow()
+            .get(&(page, self.gen.get()))
+            .copied()
+            .unwrap_or(0);
+        if failed >= 3 {
             return;
         }
         let owned = {
@@ -2327,6 +2350,7 @@ impl MediaView {
         self.page_layout.borrow_mut().clear();
         self.page_pts.borrow_mut().clear();
         self.pdf_measure.borrow_mut().clear();
+        self.pdf_measure_failed.borrow_mut().clear();
         self.pdf_link_jobs.borrow_mut().clear();
         self.canvas.set_content_px(0.0, 0.0);
         self.canvas.clear_tile();
@@ -2765,6 +2789,11 @@ impl MediaView {
                     self.note_page_layout(done.page, width_pt, height_pt);
                     self.schedule_pdf_sharp();
                 }
+            } else {
+                let mut failed = self.pdf_measure_failed.borrow_mut();
+                let key = (page, done.gen);
+                let count = failed.get(&key).copied().unwrap_or(0);
+                failed.insert(key, count.saturating_add(1));
             }
             return;
         }
@@ -4006,8 +4035,13 @@ mod tests {
     }
 
     fn wait_image_laid_out(view: &MediaView) {
-        crate::test_support::pump_until("the page is laid out", || {
-            view.first_tex_size().is_some() && view.canvas.width() > 8 && view.canvas.height() > 8
+        crate::test_support::pump_until("the image is laid out", || {
+            let scale = view.displayed_scale();
+            view.first_tex_size().is_some()
+                && view.canvas.width() > 100
+                && view.canvas.height() > 8
+                && !view.chrome_queued.get()
+                && view.zoom_label.label().as_str() == format!("{}%", zoom_percent(scale, 1.0))
         });
     }
 
@@ -4837,7 +4871,7 @@ mod tests {
 
         let win = present(&view, 420, 320);
         assert!(view.show(PreviewKind::Raster, &png(8, 8)));
-        wait_pdf_laid_out(&view);
+        wait_image_laid_out(&view);
         assert_eq!(view.zoom_label.label().as_str(), "100%");
         assert!(!view.zoom_label.has_css_class("dim-label"));
         assert!((view.displayed_scale() - 1.0).abs() < 1e-6);
@@ -4987,7 +5021,7 @@ mod tests {
 
         let win = present(&view, 360, 240);
         assert!(view.show(PreviewKind::Raster, &png(80, 400)));
-        wait_pdf_laid_out(&view);
+        wait_image_laid_out(&view);
         assert_eq!(view.layout.get(), MediaLayout::Fit);
         assert_eq!(zoom_state(&view), "fit-page");
         let (tw, th) = view.first_tex_size().expect("image");
@@ -5611,6 +5645,98 @@ mod tests {
             "the page can be measured again"
         );
         assert!(view.pdf_inflight.get() > inflight);
+        crate::test_support::pump_until("the second failed size read is cleared", || {
+            !view.pdf_measure.borrow().contains(&3)
+        });
+        view.request_page_points(3);
+        assert!(
+            view.pdf_measure.borrow().contains(&3),
+            "the third ask is still sent"
+        );
+        crate::test_support::pump_until("the third failed size read is cleared", || {
+            !view.pdf_measure.borrow().contains(&3)
+        });
+        assert_eq!(
+            view.pdf_measure_failed
+                .borrow()
+                .get(&(3, view.gen.get()))
+                .copied(),
+            Some(3)
+        );
+        let inflight = view.pdf_inflight.get();
+        view.request_page_points(3);
+        assert!(
+            !view.pdf_measure.borrow().contains(&3),
+            "the fourth ask sends no job"
+        );
+        assert_eq!(view.pdf_inflight.get(), inflight);
+    }
+
+    #[gtk::test]
+    fn pdf_page_jump_right_after_zoom_keeps_its_place() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        wait_pdf_laid_out(&view);
+        assert!(view.is_pdf_stack());
+        assert_eq!(view.pages.get(), 4);
+        choose_zoom(&view, "2");
+        assert_eq!(view.zoom_label.label().as_str(), "200%");
+        assert!(
+            view.pending_scroll.get().is_some(),
+            "zoom stores a pending scroll"
+        );
+        view.scroll_to_page(3);
+        crate::test_support::pump_until("the pending scroll is applied", || {
+            view.pending_scroll.get().is_none()
+        });
+        assert_eq!(view.page.get(), 3);
+        assert_eq!(view.page_label.label().as_str(), "4 / 4");
+        let step = pdf_render_step(view.displayed_scale(), view.display_scale());
+        pump_pdf(&view, 5_000, "page 4 is sharp after the jump", || {
+            view.shown_step_is(3, step)
+        });
+        assert!(view.shown_step_is(3, step), "page 4 is sharp");
+        assert_eq!(view.page.get(), 3);
+        assert_eq!(view.page_label.label().as_str(), "4 / 4");
+    }
+
+    #[gtk::test]
+    fn pdf_wheel_scroll_right_after_zoom_stays_put() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 360);
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        wait_pdf_laid_out(&view);
+        choose_zoom(&view, "2");
+        let Some((_, zoom_y)) = view.pending_scroll.get() else {
+            panic!("zoom stores a pending scroll");
+        };
+        let vadj = view.scroll.vadjustment();
+        let room = (vadj.upper() - vadj.page_size()).max(0.0);
+        let wheel = (zoom_y + 90.0).min(room);
+        assert!(
+            (wheel - zoom_y).abs() > 1.0,
+            "the wheel can move; upper {} page {} zoom {zoom_y}",
+            vadj.upper(),
+            vadj.page_size()
+        );
+        vadj.set_value(wheel);
+        let landed = vadj.value();
+        let pending_y = view.pending_scroll.get().map(|(_, y)| y);
+        assert!(
+            pending_y.is_some_and(|y| (y - landed).abs() < 0.5),
+            "the wheel replaces the pending place; pending {pending_y:?} landed {landed}"
+        );
+        crate::test_support::pump_until("the pending scroll is applied", || {
+            view.pending_scroll.get().is_none()
+        });
+        assert!(
+            (vadj.value() - landed).abs() < 1.0,
+            "the view stays at {landed}, now {}",
+            vadj.value()
+        );
     }
 
     #[gtk::test]
@@ -6009,7 +6135,15 @@ mod tests {
 
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="64"><rect width="8192" height="64" fill="red"/></svg>"#;
         assert!(view.show(PreviewKind::Svg, svg));
-        wait_image_laid_out(&view);
+        crate::test_support::pump_until("the svg is laid out", || {
+            let factor = view.raster_factor.get();
+            view.first_tex_size().is_some()
+                && view.canvas.width() > 100
+                && !view.chrome_queued.get()
+                && (factor - 2.0).abs() < 1e-6
+                && view.zoom_label.label().as_str()
+                    == format!("{}%", zoom_percent(view.displayed_scale(), factor))
+        });
         assert!(
             (view.raster_factor.get() - 2.0).abs() < 1e-6,
             "factor {}",

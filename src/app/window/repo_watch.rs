@@ -184,6 +184,27 @@ pub(crate) fn begin_git_excludes_lookup_with_env(
 }
 
 fn begin_git_excludes_lookup_env(reload: &HistoryReload, env: Vec<(String, std::ffi::OsString)>) {
+    begin_git_excludes_lookup_program(reload, env, std::ffi::OsString::from("git"));
+}
+
+#[cfg(test)]
+pub(crate) fn begin_git_excludes_lookup_with_program(
+    reload: &HistoryReload,
+    env: &[(&str, &std::ffi::OsStr)],
+    program: &std::ffi::OsStr,
+) {
+    let owned = env
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), (*value).to_os_string()))
+        .collect();
+    begin_git_excludes_lookup_program(reload, owned, program.to_os_string());
+}
+
+fn begin_git_excludes_lookup_program(
+    reload: &HistoryReload,
+    env: Vec<(String, std::ffi::OsString)>,
+    program: std::ffi::OsString,
+) {
     let Some(repo_path) = reload.opened_repo.borrow().clone() else {
         return;
     };
@@ -194,7 +215,7 @@ fn begin_git_excludes_lookup_env(reload: &HistoryReload, env: Vec<(String, std::
         id.remove();
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    crate::worktree::ignore::spawn_git_excludes_lookup(repo_path, gen, env, tx);
+    crate::worktree::ignore::spawn_git_excludes_lookup(repo_path, gen, env, program, tx);
     let queued = reload.clone();
     let rx = Rc::new(RefCell::new(rx));
     let id = glib::timeout_add_local(Duration::from_millis(20), move || {

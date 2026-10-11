@@ -612,10 +612,11 @@ pub(crate) fn spawn_git_excludes_lookup(
     repo_dir: PathBuf,
     gen: u64,
     env: Vec<(String, std::ffi::OsString)>,
+    program: std::ffi::OsString,
     tx: std::sync::mpsc::Sender<GitExcludesAnswer>,
 ) {
     std::thread::spawn(move || {
-        let path = read_git_excludes(&repo_dir, &env);
+        let path = read_git_excludes(&repo_dir, &env, program.as_os_str());
         let _ = tx.send(GitExcludesAnswer {
             repo: repo_dir,
             gen,
@@ -624,8 +625,14 @@ pub(crate) fn spawn_git_excludes_lookup(
     });
 }
 
-fn read_git_excludes(repo_dir: &Path, env: &[(String, std::ffi::OsString)]) -> Option<PathBuf> {
-    let mut cmd = std::process::Command::new("git");
+/// `program` is `git` on PATH. Tests pass a full path so a Windows `git.cmd`
+/// is the program that actually runs.
+fn read_git_excludes(
+    repo_dir: &Path,
+    env: &[(String, std::ffi::OsString)],
+    program: &std::ffi::OsStr,
+) -> Option<PathBuf> {
+    let mut cmd = std::process::Command::new(program);
     cmd.arg("-C")
         .arg(repo_dir)
         .args(["config", "--path", "--get", "core.excludesFile"])
@@ -2292,7 +2299,11 @@ mod tests {
             .expect("config")
             .set_str("core.excludesFile", local.to_str().expect("path"))
             .expect("excludes");
-        let found = read_git_excludes(&work, &owned_env(&[("PATH", empty.path().as_os_str())]));
+        let found = read_git_excludes(
+            &work,
+            &owned_env(&[("PATH", empty.path().as_os_str())]),
+            std::ffi::OsStr::new("git"),
+        );
         assert!(found.is_none());
         let rules = IgnoreRules::from_parts(&repo, found.as_deref());
         assert!(rules.is_ignored("from-libgit2", false));
@@ -2322,6 +2333,7 @@ mod tests {
                 ("GIT_CONFIG_GLOBAL", cfg.as_os_str()),
                 ("GIT_CONFIG_SYSTEM", devnull),
             ]),
+            std::ffi::OsStr::new("git"),
         );
         let rules = IgnoreRules::from_parts(&repo, found.as_deref());
         assert!(rules.is_ignored("from-git-global", false));
@@ -2351,6 +2363,7 @@ mod tests {
                 ("GIT_CONFIG_SYSTEM", cfg.as_os_str()),
                 ("GIT_CONFIG_GLOBAL", devnull),
             ]),
+            std::ffi::OsStr::new("git"),
         );
         let rules = IgnoreRules::from_parts(&repo, found.as_deref());
         assert!(rules.is_ignored("from-git-system", false));
@@ -2387,6 +2400,7 @@ mod tests {
                 ),
                 ("GIT_CONFIG_VALUE_0", extra.as_os_str()),
             ]),
+            std::ffi::OsStr::new("git"),
         );
         let rules = IgnoreRules::from_parts(&repo, found.as_deref());
         assert!(rules.is_ignored("only-lib", false));
@@ -2438,7 +2452,12 @@ mod tests {
         write_fake_git(&bin, name, script);
         let work = tmp.path().join("repo");
         std::fs::create_dir(&work).expect("repo");
-        let found = read_git_excludes(&work, &owned_env(&[("PATH", bin.as_os_str())]));
+        let program = bin.join(name);
+        let found = read_git_excludes(
+            &work,
+            &owned_env(&[("PATH", bin.as_os_str())]),
+            program.as_os_str(),
+        );
         assert!(found.is_none());
     }
 

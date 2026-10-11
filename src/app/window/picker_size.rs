@@ -3035,8 +3035,18 @@ fn wait_until_size_is_stable(widget: &impl IsA<gtk::Widget>) {
             ticks_tick.set(0);
         }
     });
-    pump_until(
-        "presented child keeps the same size across two after-paint ticks",
+    let watched_wait = watched.clone();
+    // GTK 4.18 `should_layout` stays true for a visible child, so a settled
+    // size is the signal that layout finished.
+    crate::test_support::pump_until_for(
+        move || {
+            format!(
+                "presented child keeps the same size across two after-paint ticks ({}x{})",
+                watched_wait.width(),
+                watched_wait.height()
+            )
+        },
+        10_000,
         || {
             clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
             ticks.get() >= 2
@@ -3082,9 +3092,18 @@ fn present_child(
     window.set_child(Some(child));
     window.present();
     let window = crate::test_support::TestWindow::adopt(window);
-    pump_until("presented child is mapped with a size", || {
-        child.is_mapped() && child.width() > 0 && child.height() > 0
-    });
+    crate::test_support::pump_until_for(
+        || {
+            format!(
+                "presented child is mapped with a size (mapped {} {}x{})",
+                child.is_mapped(),
+                child.width(),
+                child.height()
+            )
+        },
+        10_000,
+        || child.is_mapped() && child.width() > 0 && child.height() > 0,
+    );
     wait_until_size_is_stable(child);
     window
 }
@@ -3578,15 +3597,8 @@ fn idle_primary_keeps_more_contrast() {
     );
 }
 
-/// Every action state keeps the same card height and the same slot positions.
-#[gtk::test]
-fn repo_card_height_is_the_same_in_every_state() {
-    let _windows = crate::test_support::window_permit();
-    // A `#[gtk::test]` waits on the GTK thread. Calling one from another deadlocks.
-    assert_repo_card_slots_keep_their_place();
-}
-
 /// The one slot, the footer, and About stay put, and the card does not scroll.
+/// Every action state keeps that same card height.
 #[gtk::test]
 fn repo_card_slots_keep_their_place() {
     let _windows = crate::test_support::window_permit();
@@ -3656,7 +3668,16 @@ fn assert_repo_card_slots_keep_their_place() {
         heights.push((kind, height));
         if kind == "archive-first" {
             panel.primary.set_width_request(REPO_CARD_CONTENT_WIDTH);
-            pump_layout(40);
+            let primary = panel.primary.clone();
+            // GTK 4 `width()` is the content box. This button's 28px side
+            // padding makes that 219 while the border box is the 275px slot.
+            // `should_layout` stays true for a visible child, so it cannot
+            // be the signal that layout finished.
+            pump_until("Archive locally has its width", move || {
+                primary
+                    .compute_bounds(&primary)
+                    .is_some_and(|rect| rect.width() >= REPO_CARD_CONTENT_WIDTH as f32)
+            });
             let label = panel
                 .primary
                 .child()

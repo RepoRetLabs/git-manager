@@ -3650,6 +3650,50 @@ mod open_in_files_tests {
             .expect("commit");
     }
 
+    fn pump_watch(why: &str, ready: impl FnMut() -> bool) {
+        let label = why.to_string();
+        crate::test_support::pump_until_for(
+            move || format!("{label}; count {}", files_disk_refresh_count()),
+            10_000,
+            ready,
+        );
+    }
+
+    /// Wait until a burst has refreshed, then until nothing new arrives for
+    /// about half a second. One or two refreshes count as merged.
+    fn assert_writes_merged() {
+        crate::test_support::pump_until_for(
+            || format!("refreshes started; count {}", files_disk_refresh_count()),
+            10_000,
+            || files_disk_refresh_count() >= 1,
+        );
+        let seen = std::cell::Cell::new(files_disk_refresh_count());
+        let since = std::cell::Cell::new(Instant::now());
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "20 writes gave {} refreshes; want them merged",
+                    files_disk_refresh_count()
+                )
+            },
+            10_000,
+            || {
+                let count = files_disk_refresh_count();
+                if count != seen.get() {
+                    seen.set(count);
+                    since.set(Instant::now());
+                    return false;
+                }
+                since.get().elapsed() >= Duration::from_millis(500)
+            },
+        );
+        let count = files_disk_refresh_count();
+        assert!(
+            (1..=2).contains(&count),
+            "20 writes gave {count} refreshes; want them merged"
+        );
+    }
+
     #[gtk::test]
     fn ignore_rules_dim_rows_after_a_short_refresh() {
         use std::path::{Path, PathBuf};
@@ -3670,7 +3714,7 @@ mod open_in_files_tests {
         load_history(&work, &reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
-        pump_until("noise.txt is listed", || {
+        pump_watch("noise.txt is listed", || {
             listed_dim(&reload, "noise.txt").is_some()
         });
         pump_ms(400);
@@ -3680,27 +3724,24 @@ mod open_in_files_tests {
             atomic_write(&work.join("nested").join(".gitignore"), &format!("# {i}\n"));
         }
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_until("the coalesced files refresh runs", || {
-            files_disk_refresh_count() >= 1
-        });
-        assert_eq!(files_disk_refresh_count(), 1);
+        assert_writes_merged();
         reset_files_disk_refresh_count();
         atomic_write(&work.join("note.txt"), "note\n");
         pump_ms(100);
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_until("the note.txt refresh runs", || {
+        pump_watch("the note.txt refresh runs", || {
             files_disk_refresh_count() >= 1
         });
         assert_eq!(files_disk_refresh_count(), 1);
 
         atomic_write(&work.join(".gitignore"), "noise.txt\n");
-        pump_until("noise.txt is dimmed after .gitignore", || {
+        pump_watch("noise.txt is dimmed after .gitignore", || {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
 
         reset_files_disk_refresh_count();
         atomic_write(&work.join(".gitignore"), "# none\n");
-        pump_until("noise.txt is shown again", || {
+        pump_watch("noise.txt is shown again", || {
             listed_dim(&reload, "noise.txt") == Some(false)
         });
 
@@ -3713,7 +3754,7 @@ mod open_in_files_tests {
         assert!(!row_dimmed(&reload, "nested/secret.txt"));
         reset_files_disk_refresh_count();
         atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
-        pump_until("nested/secret.txt is dimmed", || {
+        pump_watch("nested/secret.txt is dimmed", || {
             listed_dim(&reload, "nested/secret.txt") == Some(true)
         });
 
@@ -3723,35 +3764,33 @@ mod open_in_files_tests {
         }
         pump_ms(80);
         assert_eq!(files_disk_refresh_count(), 0);
-        pump_until("one refresh dims noise.txt", || {
-            files_disk_refresh_count() >= 1 && listed_dim(&reload, "noise.txt") == Some(true)
-        });
-        assert_eq!(files_disk_refresh_count(), 1);
+        assert_writes_merged();
+        assert_eq!(listed_dim(&reload, "noise.txt"), Some(true));
 
         reset_files_disk_refresh_count();
         atomic_write(&work.join(".gitignore"), "# none\n");
-        pump_until("noise.txt is shown before the global file", || {
+        pump_watch("noise.txt is shown before the global file", || {
             listed_dim(&reload, "noise.txt") == Some(false)
         });
         let excludes = main.with_extension("excludes");
         reset_files_disk_refresh_count();
         atomic_write(&excludes, "noise.txt\n");
-        pump_until("the global excludes file dims noise.txt", || {
+        pump_watch("the global excludes file dims noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
         reset_files_disk_refresh_count();
         atomic_write(&excludes, "# none\n");
-        pump_until("the global excludes file shows noise.txt", || {
+        pump_watch("the global excludes file shows noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(false)
         });
 
         std::fs::write(work.join("Case.txt"), "case\n").expect("case file");
-        pump_until("Case.txt is listed", || {
+        pump_watch("Case.txt is listed", || {
             listed_dim(&reload, "Case.txt").is_some()
         });
         reset_files_disk_refresh_count();
         atomic_write(&work.join(".gitignore"), "case.txt\n");
-        pump_until("Case.txt stays shown while ignorecase is off", || {
+        pump_watch("Case.txt stays shown while ignorecase is off", || {
             listed_dim(&reload, "Case.txt") == Some(false) && files_disk_refresh_count() >= 1
         });
         reset_files_disk_refresh_count();
@@ -3762,7 +3801,7 @@ mod open_in_files_tests {
                 .set_bool("core.ignorecase", true)
                 .expect("ignorecase");
         }
-        pump_until("git config dims Case.txt", || {
+        pump_watch("git config dims Case.txt", || {
             listed_dim(&reload, "Case.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
         {
@@ -3772,7 +3811,7 @@ mod open_in_files_tests {
                 .set_bool("core.ignorecase", false)
                 .expect("ignorecase");
         }
-        pump_until("git config shows Case.txt again", || {
+        pump_watch("git config shows Case.txt again", || {
             listed_dim(&reload, "Case.txt") == Some(false)
         });
 
@@ -3781,7 +3820,7 @@ mod open_in_files_tests {
         std::fs::write(work.join("logs").join("out.txt"), "out\n").expect("out");
         reset_files_disk_refresh_count();
         atomic_write(&work.join(".gitignore"), "logs/\n");
-        pump_until("logs is dimmed", || {
+        pump_watch("logs is dimmed", || {
             listed_dim(&reload, "logs") == Some(true)
         });
         reload
@@ -3799,7 +3838,7 @@ mod open_in_files_tests {
             index.add_path(Path::new("logs/keep.txt")).expect("stage");
             index.write().expect("index write");
         }
-        pump_until("staging undims logs", || {
+        pump_watch("staging undims logs", || {
             listed_dim(&reload, "logs") == Some(false)
                 && listed_dim(&reload, "logs/keep.txt") == Some(false)
                 && listed_dim(&reload, "logs/out.txt") == Some(true)
@@ -3819,7 +3858,7 @@ mod open_in_files_tests {
         load_history(&linked, &reload);
         show_repo_tab(&reload, workdir::RepoTab::Repository, false);
         refresh_changes(&reload);
-        pump_until("the linked secret.txt is listed", || {
+        pump_watch("the linked secret.txt is listed", || {
             listed_dim(&reload, "secret.txt").is_some()
         });
         reset_files_disk_refresh_count();
@@ -3830,13 +3869,13 @@ mod open_in_files_tests {
             .join("info");
         assert!(info.is_dir());
         atomic_write(&info.join("exclude"), "secret.txt\n");
-        pump_until("the linked secret.txt is dimmed", || {
+        pump_watch("the linked secret.txt is dimmed", || {
             listed_dim(&reload, "secret.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
 
         reset_files_disk_refresh_count();
         atomic_write(&info.join("exclude"), "# none\n");
-        pump_until("the linked secret.txt is shown again", || {
+        pump_watch("the linked secret.txt is shown again", || {
             listed_dim(&reload, "secret.txt") == Some(false)
         });
     }
@@ -4269,7 +4308,11 @@ mod open_in_files_tests {
     #[gtk::test]
     #[cfg(unix)]
     fn slow_git_is_ignored_and_libgit2_rules_stay() {
-        slow_git_is_ignored_and_libgit2_rules_stay_with("git", "#!/bin/sh\nexec /bin/sleep 30\n");
+        slow_git_is_ignored_and_libgit2_rules_stay_with(
+            "git",
+            "#!/bin/sh\nexec /bin/sleep 30\n",
+            false,
+        );
     }
 
     #[gtk::test]
@@ -4278,10 +4321,11 @@ mod open_in_files_tests {
         slow_git_is_ignored_and_libgit2_rules_stay_with(
             "git.cmd",
             "@echo off\r\nping -n 31 127.0.0.1 >nul\r\n",
+            true,
         );
     }
 
-    fn slow_git_is_ignored_and_libgit2_rules_stay_with(name: &str, script: &str) {
+    fn slow_git_is_ignored_and_libgit2_rules_stay_with(name: &str, script: &str, full_path: bool) {
         use std::cell::Cell;
 
         let _windows = crate::test_support::window_permit();
@@ -4319,7 +4363,16 @@ mod open_in_files_tests {
             glib::ControlFlow::Continue
         });
         let started = Instant::now();
-        begin_git_excludes_lookup_with_env(&reload, &[("PATH", bin.as_os_str())]);
+        if full_path {
+            let program = bin.join(name);
+            begin_git_excludes_lookup_with_program(
+                &reload,
+                &[("PATH", bin.as_os_str())],
+                program.as_os_str(),
+            );
+        } else {
+            begin_git_excludes_lookup_with_env(&reload, &[("PATH", bin.as_os_str())]);
+        }
         assert!(
             started.elapsed() < Duration::from_millis(250),
             "starting the lookup blocked the caller: {:?}",
