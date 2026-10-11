@@ -1,5 +1,6 @@
 //! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
 //! A PDF opens in Automatic. 100% is actual size. Zoom in and out use fixed steps.
+//! Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away.
 //! A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image.
 //! A touchscreen double-tap zooms in one step and returns to fit at the top step.
 //! After zooming or scrolling stops, PDF text is redrawn sharp and the page stays where it was.
@@ -2083,6 +2084,10 @@ impl MediaView {
                 return;
             }
             self.reapply_pdf_zoom(false);
+            // set_size_request ran inside this page-size notify, so GTK does
+            // not schedule another pass. One idle resize applies the new width.
+            let boxed = self.pages_box.clone();
+            glib::idle_add_local_once(move || boxed.queue_resize());
             return;
         }
         if self.layout.get() == MediaLayout::Zoom {
@@ -5689,6 +5694,65 @@ mod tests {
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
         pinch.emit_by_name::<()>("end", &[&seq]);
         assert!(view.scroll.is_kinetic_scrolling());
+    }
+
+    /// Fit Width must follow the window. The restore does not scroll.
+    /// A viewport that never changes means there is no window manager.
+    #[gtk::test]
+    fn pdf_pages_refit_after_leaving_fullscreen() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let win = gtk::Window::new();
+        win.set_default_size(600, 450);
+        win.set_child(Some(&view.root));
+        win.present();
+        let win = crate::test_support::TestWindow::adopt(win);
+        pump_ms(300);
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        pump_ms(800);
+        view.apply_fit_width();
+        pump_ms(600);
+        let narrow = view.scroll.width();
+
+        win.fullscreen();
+        pump_ms(800);
+        let mut wide = view.scroll.width();
+        let mut restore_size = false;
+        if wide <= narrow {
+            win.unfullscreen();
+            win.set_default_size(1300, 950);
+            pump_ms(800);
+            wide = view.scroll.width();
+            restore_size = true;
+        }
+        if wide <= narrow {
+            eprintln!(
+                "pdf_pages_refit_after_leaving_fullscreen: no window manager \
+                 (scroll width stayed {narrow}); skipping"
+            );
+            return;
+        }
+        if restore_size {
+            win.set_default_size(600, 450);
+        } else {
+            win.unfullscreen();
+        }
+        pump_ms(300);
+        let view_w = view.scroll.width();
+        let box_w = view.pages_box.width();
+        assert!(
+            box_w <= view_w,
+            "pages box {box_w} is wider than the view {view_w}"
+        );
+        let pictures = view.pictures.borrow();
+        let picture = pictures.first().expect("first page");
+        let (ask, _) = picture.size_request();
+        assert_eq!(
+            picture.width(),
+            ask,
+            "first page width {} size request {ask}",
+            picture.width()
+        );
     }
 
     #[gtk::test]
