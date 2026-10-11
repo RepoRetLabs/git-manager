@@ -2342,6 +2342,7 @@ fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) 
         branch: branch.map(str::to_owned),
         detached,
         unborn,
+        disk_stamps: Vec::new(),
     }
 }
 

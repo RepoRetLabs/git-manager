@@ -726,6 +726,7 @@ mod tests {
             branch: None,
             detached,
             unborn,
+            disk_stamps: Vec::new(),
         }
     }
 

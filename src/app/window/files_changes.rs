@@ -1232,7 +1232,10 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         return;
     }
     match git::load_status(&path) {
-        Ok(status) => fill_changes(&status, reload),
+        Ok(mut status) => {
+            stamp_status_disk(&path, &mut status);
+            fill_changes(&status, reload);
+        }
         Err(err) => {
             clear_changes_fingerprint(reload);
             reload
@@ -1414,9 +1417,10 @@ fn mix_fingerprint_str(hash: &mut u64, text: &str) {
 }
 
 /// Cheap identity of one status snapshot. Equal snapshots skip the list rebuild.
-/// A modified file also mixes its modification time and size, so a later edit
-/// of that same file refreshes the open diff.
-fn status_fingerprint(root: Option<&Path>, status: &git::WorktreeStatus) -> u64 {
+/// Modified, added, and untracked rows mix a time and size the status worker
+/// stored on the snapshot, so a later edit refreshes the open diff. This does
+/// not stat those files.
+fn status_fingerprint(status: &git::WorktreeStatus) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
     mix_fingerprint_str(&mut hash, status.branch.as_deref().unwrap_or(""));
     mix_fingerprint(
@@ -1430,25 +1434,46 @@ fn status_fingerprint(root: Option<&Path>, status: &git::WorktreeStatus) -> u64 
             &[kind_tag(entry.staged), kind_tag(entry.unstaged)],
         );
         mix_fingerprint_str(&mut hash, entry.renamed_from.as_deref().unwrap_or(""));
-        if file_is_modified(entry) {
-            let (mtime_hi, mtime_lo, size) = modified_file_stamp(root, &entry.path);
-            mix_fingerprint(&mut hash, &mtime_hi.to_le_bytes());
-            mix_fingerprint(&mut hash, &mtime_lo.to_le_bytes());
-            mix_fingerprint(&mut hash, &size.to_le_bytes());
-        }
+    }
+    for stamp in &status.disk_stamps {
+        mix_fingerprint_str(&mut hash, &stamp.path);
+        mix_fingerprint(&mut hash, &stamp.mtime_hi.to_le_bytes());
+        mix_fingerprint(&mut hash, &stamp.mtime_lo.to_le_bytes());
+        mix_fingerprint(&mut hash, &stamp.size.to_le_bytes());
     }
     hash
 }
 
-fn file_is_modified(entry: &git::StatusEntry) -> bool {
-    entry.staged == Some(git::StatusKind::Modified)
-        || entry.unstaged == Some(git::StatusKind::Modified)
+fn entry_needs_disk_stamp(entry: &git::StatusEntry) -> bool {
+    kind_needs_disk_stamp(entry.staged) || kind_needs_disk_stamp(entry.unstaged)
 }
 
-fn modified_file_stamp(root: Option<&Path>, rel: &str) -> (u64, u64, u64) {
-    let Some(root) = root else {
-        return (0, 0, 0);
-    };
+fn kind_needs_disk_stamp(kind: Option<git::StatusKind>) -> bool {
+    matches!(
+        kind,
+        Some(git::StatusKind::Modified | git::StatusKind::Added | git::StatusKind::Untracked)
+    )
+}
+
+/// Read the time and size of each modified, added, or untracked row.
+/// The status worker calls this. The window thread only mixes the stored numbers.
+pub(crate) fn stamp_status_disk(root: &Path, status: &mut git::WorktreeStatus) {
+    status.disk_stamps.clear();
+    for entry in &status.entries {
+        if !entry_needs_disk_stamp(entry) {
+            continue;
+        }
+        let (mtime_hi, mtime_lo, size) = disk_stamp(root, &entry.path);
+        status.disk_stamps.push(git::DiskStamp {
+            path: entry.path.clone(),
+            mtime_hi,
+            mtime_lo,
+            size,
+        });
+    }
+}
+
+fn disk_stamp(root: &Path, rel: &str) -> (u64, u64, u64) {
     let Ok(abs) = workdir::jail_abs(root, Path::new(rel)) else {
         return (0, 0, 0);
     };
@@ -1481,16 +1506,12 @@ pub(crate) fn changes_status_unchanged(
     reload: &HistoryReload,
     status: &git::WorktreeStatus,
 ) -> bool {
-    let root = reload.opened_repo.borrow().clone();
-    let next = status_fingerprint(root.as_deref(), status);
+    let next = status_fingerprint(status);
     reload.status_fingerprint_set.get() && reload.status_fingerprint.get() == next
 }
 
 pub(crate) fn remember_changes_fingerprint(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    let root = reload.opened_repo.borrow().clone();
-    reload
-        .status_fingerprint
-        .set(status_fingerprint(root.as_deref(), status));
+    reload.status_fingerprint.set(status_fingerprint(status));
     reload.status_fingerprint_set.set(true);
 }
 
@@ -1503,41 +1524,94 @@ mod fingerprint_tests {
     use std::fs;
     use std::time::Duration;
 
-    use super::status_fingerprint;
+    use super::{stamp_status_disk, status_fingerprint};
     use crate::git::{StatusEntry, StatusKind, WorktreeStatus};
 
-    fn modified(path: &str) -> WorktreeStatus {
-        WorktreeStatus {
-            entries: vec![StatusEntry {
-                path: path.to_string(),
-                staged: None,
-                unstaged: Some(StatusKind::Modified),
-                renamed_from: None,
-            }],
-            branch: Some("main".to_string()),
-            detached: false,
-            unborn: false,
+    fn row(path: &str, staged: Option<StatusKind>, unstaged: Option<StatusKind>) -> StatusEntry {
+        StatusEntry {
+            path: path.to_string(),
+            staged,
+            unstaged,
+            renamed_from: None,
         }
     }
 
-    #[test]
-    fn a_later_edit_of_a_modified_file_changes_the_fingerprint() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let file = tmp.path().join("note.txt");
-        fs::write(&file, "one\n").expect("write");
-        let status = modified("note.txt");
-        let first = status_fingerprint(Some(tmp.path()), &status);
-        fs::write(&file, "one two\n").expect("rewrite");
-        let opened = fs::File::open(&file).expect("open");
+    fn status_of(entries: Vec<StatusEntry>) -> WorktreeStatus {
+        WorktreeStatus {
+            entries,
+            branch: Some("main".to_string()),
+            detached: false,
+            unborn: false,
+            disk_stamps: Vec::new(),
+        }
+    }
+
+    fn bump_mtime(path: &std::path::Path) {
+        let opened = fs::File::open(path).expect("open");
         let later =
             opened.metadata().expect("meta").modified().expect("mtime") + Duration::from_secs(2);
         opened.set_modified(later).expect("mtime");
-        let second = status_fingerprint(Some(tmp.path()), &status);
-        assert_ne!(
-            first, second,
-            "time and size of a modified file are part of the fingerprint"
+    }
+
+    #[test]
+    fn the_fingerprint_uses_stamps_and_does_not_stat() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("note.txt");
+        fs::write(&file, "one\n").expect("write");
+        let mut status = status_of(vec![row("note.txt", None, Some(StatusKind::Modified))]);
+        let bare = status_fingerprint(&status);
+        stamp_status_disk(tmp.path(), &mut status);
+        let stamped = status_fingerprint(&status);
+        assert_ne!(bare, stamped, "a stored stamp is part of the fingerprint");
+        fs::write(&file, "one two\n").expect("rewrite");
+        bump_mtime(&file);
+        assert_eq!(
+            stamped,
+            status_fingerprint(&status),
+            "the fingerprint does not stat the file"
         );
-        assert_eq!(second, status_fingerprint(Some(tmp.path()), &status));
+        stamp_status_disk(tmp.path(), &mut status);
+        assert_ne!(
+            stamped,
+            status_fingerprint(&status),
+            "a later stamp sees the edit"
+        );
+        assert_eq!(status.disk_stamps.len(), 1);
+    }
+
+    #[test]
+    fn added_and_untracked_rows_are_stamped_and_deleted_rows_are_not() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        fs::write(tmp.path().join("added.txt"), "add\n").expect("added");
+        fs::write(tmp.path().join("new.txt"), "new\n").expect("new");
+        let mut status = status_of(vec![
+            row("added.txt", Some(StatusKind::Added), None),
+            row("gone.txt", None, Some(StatusKind::Deleted)),
+            row("new.txt", None, Some(StatusKind::Untracked)),
+        ]);
+        stamp_status_disk(tmp.path(), &mut status);
+        let paths: Vec<&str> = status
+            .disk_stamps
+            .iter()
+            .map(|stamp| stamp.path.as_str())
+            .collect();
+        assert_eq!(paths, ["added.txt", "new.txt"]);
+        let first = status_fingerprint(&status);
+        fs::write(tmp.path().join("added.txt"), "add more\n").expect("rewrite added");
+        fs::write(tmp.path().join("new.txt"), "new more\n").expect("rewrite new");
+        bump_mtime(&tmp.path().join("added.txt"));
+        bump_mtime(&tmp.path().join("new.txt"));
+        assert_eq!(
+            first,
+            status_fingerprint(&status),
+            "editing the files does not change a stamp already stored"
+        );
+        stamp_status_disk(tmp.path(), &mut status);
+        assert_ne!(
+            first,
+            status_fingerprint(&status),
+            "added and untracked edits change the fingerprint"
+        );
     }
 }
 

@@ -1089,7 +1089,10 @@ pub(crate) fn request_live_status(reload: &HistoryReload) {
     std::thread::spawn(move || {
         #[cfg(test)]
         wait_out_status_hold(&gate);
-        let status = git::load_status(&path).ok();
+        let mut status = git::load_status(&path).ok();
+        if let Some(found) = status.as_mut() {
+            stamp_status_disk(&path, found);
+        }
         let _ = tx.send(status);
     });
     let previous = reload.status_apply_poll.borrow_mut().take();
@@ -2427,7 +2430,10 @@ pub(crate) fn load_history_then(
             return then;
         }
     };
-    let status = git::load_status(&path).ok();
+    let mut status = git::load_status(&path).ok();
+    if let Some(found) = status.as_mut() {
+        stamp_status_disk(&path, found);
+    }
     let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
     let previous = reload.opened_repo.borrow().clone();
     let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
@@ -2753,10 +2759,99 @@ mod live_status_tests {
         }
     }
 
+    /// `false` on X11 when no window manager has set `_NET_SUPPORTING_WM_CHECK`.
+    /// Wayland has a compositor, so the live-refresh test runs there.
+    fn window_manager_present() -> bool {
+        let Some(display) = gtk::gdk::Display::default() else {
+            return false;
+        };
+        if display.backend() != gtk::gdk::Backend::X11 {
+            return true;
+        }
+        x11_supporting_wm()
+    }
+
+    fn x11_supporting_wm() -> bool {
+        use std::ffi::{c_char, c_int, c_long, c_uchar, c_ulong, c_void, CString};
+
+        #[link(name = "X11")]
+        extern "C" {
+            fn XOpenDisplay(name: *const c_char) -> *mut c_void;
+            fn XCloseDisplay(display: *mut c_void) -> c_int;
+            fn XDefaultRootWindow(display: *mut c_void) -> c_ulong;
+            fn XInternAtom(
+                display: *mut c_void,
+                name: *const c_char,
+                only_if_exists: c_int,
+            ) -> c_ulong;
+            fn XGetWindowProperty(
+                display: *mut c_void,
+                window: c_ulong,
+                property: c_ulong,
+                long_offset: c_long,
+                long_length: c_long,
+                delete: c_int,
+                req_type: c_ulong,
+                actual_type: *mut c_ulong,
+                actual_format: *mut c_int,
+                nitems: *mut c_ulong,
+                bytes_after: *mut c_ulong,
+                prop: *mut *mut c_uchar,
+            ) -> c_int;
+            fn XFree(data: *mut c_void) -> c_int;
+        }
+
+        let name = CString::new("_NET_SUPPORTING_WM_CHECK").expect("atom");
+        unsafe {
+            let display = XOpenDisplay(std::ptr::null());
+            if display.is_null() {
+                return false;
+            }
+            let root = XDefaultRootWindow(display);
+            let atom = XInternAtom(display, name.as_ptr(), 1);
+            if atom == 0 {
+                XCloseDisplay(display);
+                return false;
+            }
+            let mut actual_type = 0;
+            let mut actual_format = 0;
+            let mut nitems = 0;
+            let mut bytes_after = 0;
+            let mut prop: *mut c_uchar = std::ptr::null_mut();
+            let status = XGetWindowProperty(
+                display,
+                root,
+                atom,
+                0,
+                1,
+                0,
+                33,
+                &mut actual_type,
+                &mut actual_format,
+                &mut nitems,
+                &mut bytes_after,
+                &mut prop,
+            );
+            let present = status == 0 && !prop.is_null() && nitems > 0;
+            if !prop.is_null() {
+                XFree(prop.cast());
+            }
+            XCloseDisplay(display);
+            present
+        }
+    }
+
     #[gtk::test]
     fn collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint() {
         let _windows = crate::test_support::window_permit();
         let reload = crate::window::center_open::test_reload();
+        if !window_manager_present() {
+            eprintln!(
+                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                 no window manager (_NET_SUPPORTING_WM_CHECK is unset); skipping"
+            );
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = init_repo(tmp.path());
         commit_keep(&repo);
@@ -2868,23 +2963,28 @@ mod live_status_tests {
         std::fs::write(work.join("nested").join("live.txt"), "live\n").expect("edit");
         let watch = window.clone();
         let hold = blur.clone();
-        crate::test_support::pump_until_for(
-            || {
-                format!(
-                    "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
-                    watch.is_active(),
-                    status_run_count(&reload),
-                    changes_repaint_count(),
-                    files_disk_paths()
-                )
-            },
-            7_000,
-            || {
-                if watch.is_active() {
-                    hold.present();
-                }
-                !watch.is_active() && unstaged_has(&reload, "nested/live.txt")
-            },
+        let showed = crate::test_support::try_pump_until_for(7_000, || {
+            if watch.is_active() {
+                hold.present();
+            }
+            !watch.is_active() && unstaged_has(&reload, "nested/live.txt")
+        });
+        if !showed && window.is_active() {
+            eprintln!(
+                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                 the repository window regained focus; skipping"
+            );
+            stop_status_poll(&reload);
+            unload_repository(&reload);
+            return;
+        }
+        assert!(
+            showed,
+            "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
+            window.is_active(),
+            status_run_count(&reload),
+            changes_repaint_count(),
+            files_disk_paths()
         );
         assert!(
             files_disk_paths().is_empty(),

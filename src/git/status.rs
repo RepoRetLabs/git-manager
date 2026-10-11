@@ -51,14 +51,38 @@ pub struct StatusEntry {
     pub renamed_from: Option<String>,
 }
 
-/// Working-tree status for Changes mode. No remotes.
+/// Time and size of one worktree file. The status worker fills these.
+/// [`WorktreeStatus`] equality ignores them, so the Changes list stays put.
+/// The fingerprint includes them, so a later edit refreshes the open diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DiskStamp {
+    pub(crate) path: String,
+    pub(crate) mtime_hi: u64,
+    pub(crate) mtime_lo: u64,
+    pub(crate) size: u64,
+}
+
+/// Working-tree status for Changes mode. No remotes.
+#[derive(Debug, Clone)]
 pub struct WorktreeStatus {
     pub entries: Vec<StatusEntry>,
     pub branch: Option<String>,
     pub detached: bool,
     pub unborn: bool,
+    /// Modified, added, and untracked rows. Empty until the status worker stamps them.
+    pub(crate) disk_stamps: Vec<DiskStamp>,
 }
+
+impl PartialEq for WorktreeStatus {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries == other.entries
+            && self.branch == other.branch
+            && self.detached == other.detached
+            && self.unborn == other.unborn
+    }
+}
+
+impl Eq for WorktreeStatus {}
 
 impl WorktreeStatus {
     #[must_use]
@@ -163,6 +187,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         branch,
         detached,
         unborn,
+        disk_stamps: Vec::new(),
     })
 }
 

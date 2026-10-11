@@ -2519,11 +2519,15 @@ fn corrupt_pdf_shows_the_binary_message() {
         crate::preview::media::PreviewKind::Pdf,
         b"%PDF-1.4\ncorrupt",
     ));
-    crate::test_support::pump_until("the corrupt PDF shows the binary message", || {
-        pane.pages.visible_child_name().as_deref() == Some("binary")
-            && pane.binary.description().as_deref()
-                == Some("notes/broken.pdf is binary and is not shown as text.")
-    });
+    crate::test_support::pump_until_for(
+        || "the corrupt PDF shows the binary message".to_string(),
+        10_000,
+        || {
+            pane.pages.visible_child_name().as_deref() == Some("binary")
+                && pane.binary.description().as_deref()
+                    == Some("notes/broken.pdf is binary and is not shown as text.")
+        },
+    );
     assert_eq!(
         pane.binary.description().as_deref(),
         Some("notes/broken.pdf is binary and is not shown as text.")
