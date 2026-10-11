@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.432.0"
+version: "1.433.0"
 status: current
 audience:
   - ai-agents
@@ -131,9 +131,11 @@ None.
 | P40-fix2 | PDF link regression tests | `done` | `da94ae4` | Copy-only samples, fixed link boxes at rotation and crop, Tab mark, Enter review, and a double-tap zoom |
 | P37b2e | PDF place after zoom, and a size-read cap | `done` | `374393d` | Scrolling right after a zoom keeps the place. A missing page size stops after three tries. GTK 4.18 card waits use a stable border box |
 | P40-fix3 | PDF link review layout and copy-only checks | `done` | `8b8841b` | The review uses the popover background. Gaps stay at the box spacing. A long address scrolls in whole lines. Hidden characters in the address that would open, including those from the PDF base, stay copy-only. A failed link parse stops after three tries |
+| P37b2f | Longer waits for ignore merge, menu tips, and archive-first slots | `done` | `78dd157` | Twenty ignore writes may refresh one to four times. Menu tips wait for the idle. Archive-first slot positions match across two ticks |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2f.** Twenty ignore writes may refresh one to four times. Menu tips wait for the idle that sets them. The archive-first slot y stays the same across two ticks. Status `done`. Commit `78dd157`.
 - 2026-10-10 **P40-fix3.** The review uses the popover background. Gaps stay at the box spacing. A long address scrolls in whole lines. Hidden characters in the launched address stay copy-only. A failed link parse stops after three tries. Status `done`. Commit `8b8841b`.
 - 2026-10-10 **P37b2e.** Scrolling right after a PDF zoom keeps the place. A failed size read stops after three tries. On GTK 4.18 should_layout stays true, so card waits use a stable border box. Status `done`. Commit `374393d`.
 - 2026-10-10 **P40-fix2.** Copy-only samples cover mail attach, a bidi mark, a newline, and bare https. Link boxes are fixed at rotation and crop. Tab shows the mark, Enter reviews, and a double-tap zooms. Status `done`. Commit `da94ae4`.
@@ -148,7 +150,6 @@ None.
 - 2026-10-10 **P35c.** The global ignore folder, git config, and the index refresh dimming. Staging undims a folder. .git-mgr and data stay locked. Status `done`. Commit `65c4f32`.
 - 2026-10-10 **P35a-fix.** The space class matches git. A missing HOME uses USERPROFILE. The oracle and fuzz tests print a skip line when git is absent. Status `done`. Commit `fa7d611`.
 - 2026-10-10 **P35b.** The Files tab dims exactly what git ignores, including the global ignore file. Folders with tracked files stay normal. Status `done`. Commit `2ca0174`.
-- 2026-10-10 **P35a.** A git-exact gitignore matcher reads global excludes, `info/exclude`, then nested `.gitignore` files. The last match wins. Status `done`. Commit `a656bcd`.
 
 ## Decisions 2026-10-10
 
