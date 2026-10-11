@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.32"
+version: "1.0.33"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-10"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. 100% is actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow.
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. 100% is actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow. A PDF link opens a review of the full address and does nothing until you choose Open. An internal page link jumps. File, script, and unknown links are copy-only. Annotations stay drawn.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -34,10 +34,12 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
 | `canvas.rs` | Single-image snapshot from the live allocation. A resize refreshes Fit. Contain stays centered and does not upscale |
-| `media_view.rs` | GTK media page: Fit, Fill, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a pdf-sharp worker redraws visible pages into a sharp-texture cache. Page sizes for a tile come from that worker. A sharp tile keeps the scroll position and a known page size |
+| `media_view.rs` | GTK media page: Fit, Fill, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a pdf-sharp worker redraws visible pages into a sharp-texture cache. Page sizes for a tile come from that worker. A sharp tile keeps the scroll position and a known page size. A PDF link shows a hand cursor and a review pop-up. Tab and Shift+Tab move between visible links. Enter or Space opens the review |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
-| `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed) |
+| `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |
+| `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Other actions stay in the review and do not run |
+| `pdf_link_ui.rs` | Review pop-up widgets: full address, warnings, Copy, and Open |
 
 ## When to add a sibling
 

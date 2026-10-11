@@ -25,6 +25,8 @@ mod imp {
         /// Sharp tile drawn over the low-resolution page, in content pixels.
         pub tile: RefCell<Option<gdk::Texture>>,
         pub tile_rect: Cell<(f64, f64, f64, f64)>,
+        /// Focus ring in canvas coordinates. `(x, y, width, height)`.
+        pub link_ring: Cell<Option<(f64, f64, f64, f64)>>,
         pub resized: RefCell<Option<Rc<dyn Fn(i32, i32)>>>,
     }
 
@@ -102,6 +104,11 @@ mod imp {
                     );
                 }
             }
+            if let Some((rx, ry, rw, rh)) = self.link_ring.get() {
+                if rw > 0.0 && rh > 0.0 {
+                    stroke_rect(snapshot, rx, ry, rw, rh);
+                }
+            }
             snapshot.pop();
         }
 
@@ -113,6 +120,23 @@ mod imp {
             }
         }
     }
+}
+
+fn stroke_rect(snapshot: &gtk::Snapshot, x: f64, y: f64, w: f64, h: f64) {
+    let color = gdk::RGBA::new(0.102, 0.373, 0.706, 1.0);
+    let halo = gdk::RGBA::new(1.0, 1.0, 1.0, 0.9);
+    let x = x as f32;
+    let y = y as f32;
+    let w = w as f32;
+    let h = h as f32;
+    let draw = |color: gdk::RGBA, t: f32| {
+        snapshot.append_color(&color, &gtk::graphene::Rect::new(x, y, w, t));
+        snapshot.append_color(&color, &gtk::graphene::Rect::new(x, y + h - t, w, t));
+        snapshot.append_color(&color, &gtk::graphene::Rect::new(x, y, t, h));
+        snapshot.append_color(&color, &gtk::graphene::Rect::new(x + w - t, y, t, h));
+    };
+    draw(halo, 4.0);
+    draw(color, 2.0);
 }
 
 glib::wrapper! {
@@ -153,6 +177,18 @@ impl MediaCanvas {
 
     pub fn clear_tile(&self) {
         self.set_tile(None, (0.0, 0.0, 0.0, 0.0));
+    }
+
+    pub fn set_link_ring(&self, rect: Option<(f64, f64, f64, f64)>) {
+        let rect = rect.and_then(|(x, y, w, h)| {
+            if [x, y, w, h].iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 {
+                Some((x, y, w, h))
+            } else {
+                None
+            }
+        });
+        self.imp().link_ring.set(rect);
+        self.queue_draw();
     }
 
     #[cfg(test)]

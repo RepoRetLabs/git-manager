@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
+use adw::prelude::AdwDialogExt;
 use gtk::gdk;
 use gtk::gdk::prelude::{DeviceExt, PaintableExt};
 use gtk::gio;
@@ -25,6 +26,8 @@ use super::canvas::MediaCanvas;
 use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
+use super::pdf_link_ui;
+use super::pdf_links::{self, LinkOutcome, LinkReview, OpenChoice, PageLinks};
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
     fit_displayed_scale, image_center_pan, image_dest_rect, image_drag_pan, image_zoom_for_percent,
@@ -172,6 +175,25 @@ pub struct MediaView {
     pdf_polling: Rc<Cell<bool>>,
     /// Pages that already have a size read in flight.
     pdf_measure: Rc<RefCell<Vec<u32>>>,
+    link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
+    link_focus: Rc<Cell<Option<(u32, usize)>>>,
+    link_hover: Rc<Cell<bool>>,
+    link_press: Rc<Cell<Option<(f64, f64)>>>,
+    link_pending: Rc<RefCell<Option<glib::SourceId>>>,
+    link_shell: Rc<RefCell<Option<LinkShell>>>,
+    link_rings: Rc<RefCell<Vec<gtk::Fixed>>>,
+    #[cfg(test)]
+    link_launches: Rc<RefCell<Vec<String>>>,
+}
+
+struct LinkShell {
+    popover: Option<gtk::Popover>,
+    dialog: Option<adw::Dialog>,
+    copy: Option<gtk::Button>,
+    copy_label: String,
+    original: String,
+    review: LinkReview,
+    timer: Option<glib::SourceId>,
 }
 
 impl MediaView {
@@ -311,6 +333,15 @@ impl MediaView {
             pdf_jobs_sent: Rc::new(Cell::new(0)),
             pdf_polling: Rc::new(Cell::new(false)),
             pdf_measure: Rc::new(RefCell::new(Vec::new())),
+            link_pages: Rc::new(RefCell::new(Vec::new())),
+            link_focus: Rc::new(Cell::new(None)),
+            link_hover: Rc::new(Cell::new(false)),
+            link_press: Rc::new(Cell::new(None)),
+            link_pending: Rc::new(RefCell::new(None)),
+            link_shell: Rc::new(RefCell::new(None)),
+            link_rings: Rc::new(RefCell::new(Vec::new())),
+            #[cfg(test)]
+            link_launches: Rc::new(RefCell::new(Vec::new())),
         };
         view.bind();
         view
@@ -522,10 +553,16 @@ impl MediaView {
             #[strong(rename_to = view)]
             self,
             move |gesture, n_press, x, y| {
+                view.note_link_press(n_press, x, y);
                 if n_press == 2 {
                     view.on_canvas_double(gesture, x, y);
                 }
             }
+        ));
+        canvas_click.connect_released(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_gesture, n_press, x, y| view.release_link(false, n_press, x, y)
         ));
         self.canvas.add_controller(canvas_click.clone());
         canvas_click.group_with(&drag);
@@ -599,50 +636,88 @@ impl MediaView {
             #[strong(rename_to = view)]
             self,
             move |gesture, n_press, x, y| {
+                view.note_link_press(n_press, x, y);
                 if n_press == 2 {
                     view.on_pages_double(gesture, x, y);
                 }
             }
         ));
+        pages_click.connect_released(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_gesture, n_press, x, y| view.release_link(true, n_press, x, y)
+        ));
         self.pages_box.add_controller(pages_click);
+        let page_motion = gtk::EventControllerMotion::new();
+        page_motion.connect_motion(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, x, y| view.hover_link(true, x, y)
+        ));
+        page_motion.connect_leave(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_| view.clear_link_hover(true)
+        ));
+        self.pages_box.add_controller(page_motion);
+        let canvas_motion = gtk::EventControllerMotion::new();
+        canvas_motion.connect_motion(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, x, y| view.hover_link(false, x, y)
+        ));
+        canvas_motion.connect_leave(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_| view.clear_link_hover(false)
+        ));
+        self.canvas.add_controller(canvas_motion);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, key, _, mods| match (shortcut_mods(mods), key) {
-                (_, gdk::Key::Page_Up | gdk::Key::KP_Page_Up) => {
-                    view.turn_page(false);
-                    glib::Propagation::Stop
+            move |_, key, _, mods| {
+                let mods = shortcut_mods(mods);
+                if view.on_link_key(key, mods) {
+                    return glib::Propagation::Stop;
                 }
-                (_, gdk::Key::Page_Down | gdk::Key::KP_Page_Down) => {
-                    view.turn_page(true);
-                    glib::Propagation::Stop
+                match (mods, key) {
+                    (_, gdk::Key::Page_Up | gdk::Key::KP_Page_Up) => {
+                        view.turn_page(false);
+                        glib::Propagation::Stop
+                    }
+                    (_, gdk::Key::Page_Down | gdk::Key::KP_Page_Down) => {
+                        view.turn_page(true);
+                        glib::Propagation::Stop
+                    }
+                    (mods, gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add)
+                        if zoom_chord(mods) =>
+                    {
+                        view.step_zoom(1, None);
+                        glib::Propagation::Stop
+                    }
+                    (mods, gdk::Key::minus | gdk::Key::KP_Subtract) if zoom_chord(mods) => {
+                        view.step_zoom(-1, None);
+                        glib::Propagation::Stop
+                    }
+                    (mods, gdk::Key::_0 | gdk::Key::KP_0)
+                        if mods == gdk::ModifierType::CONTROL_MASK =>
+                    {
+                        view.zoom_to_actual();
+                        glib::Propagation::Stop
+                    }
+                    (mods, gdk::Key::_9 | gdk::Key::KP_9)
+                        if mods == gdk::ModifierType::CONTROL_MASK =>
+                    {
+                        view.apply_fit();
+                        glib::Propagation::Stop
+                    }
+                    (mods, gdk::Key::_0 | gdk::Key::KP_0) if mods.is_empty() => {
+                        view.apply_fit();
+                        glib::Propagation::Stop
+                    }
+                    _ => glib::Propagation::Proceed,
                 }
-                (mods, gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add) if zoom_chord(mods) => {
-                    view.step_zoom(1, None);
-                    glib::Propagation::Stop
-                }
-                (mods, gdk::Key::minus | gdk::Key::KP_Subtract) if zoom_chord(mods) => {
-                    view.step_zoom(-1, None);
-                    glib::Propagation::Stop
-                }
-                (mods, gdk::Key::_0 | gdk::Key::KP_0)
-                    if mods == gdk::ModifierType::CONTROL_MASK =>
-                {
-                    view.zoom_to_actual();
-                    glib::Propagation::Stop
-                }
-                (mods, gdk::Key::_9 | gdk::Key::KP_9)
-                    if mods == gdk::ModifierType::CONTROL_MASK =>
-                {
-                    view.apply_fit();
-                    glib::Propagation::Stop
-                }
-                (mods, gdk::Key::_0 | gdk::Key::KP_0) if mods.is_empty() => {
-                    view.apply_fit();
-                    glib::Propagation::Stop
-                }
-                _ => glib::Propagation::Proceed,
             }
         ));
         self.root.add_controller(keys);
@@ -696,6 +771,7 @@ impl MediaView {
     }
 
     pub fn clear(&self) {
+        self.dismiss_links();
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(None);
@@ -723,6 +799,7 @@ impl MediaView {
     }
 
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
+        self.dismiss_links();
         let pages = if kind == PreviewKind::Pdf {
             pdf::page_count(bytes).unwrap_or(1)
         } else {
@@ -816,6 +893,8 @@ impl MediaView {
         self.page_pts.borrow_mut().clear();
         self.shown_step.borrow_mut().clear();
         self.shown_tile.borrow_mut().clear();
+        self.link_rings.borrow_mut().clear();
+        self.link_focus.set(None);
     }
 
     fn build_pages(&self, count: u32) {
@@ -843,6 +922,10 @@ impl MediaView {
             let overlay = gtk::Overlay::new();
             overlay.set_child(Some(&picture));
             overlay.add_overlay(&tile);
+            let fixed = gtk::Fixed::new();
+            fixed.set_can_target(false);
+            overlay.add_overlay(&fixed);
+            self.link_rings.borrow_mut().push(fixed);
             overlay.set_halign(gtk::Align::Center);
             overlay.set_valign(gtk::Align::Start);
             overlay.set_hexpand(false);
@@ -858,6 +941,9 @@ impl MediaView {
     }
 
     fn raster_page(&self, index: u32) -> bool {
+        if self.kind.get() == Some(PreviewKind::Pdf) {
+            self.ensure_link_page(index);
+        }
         let bytes = self.bytes.borrow();
         let Some(bytes) = bytes.as_deref() else {
             return false;
@@ -1083,6 +1169,7 @@ impl MediaView {
     }
 
     fn begin_pinch(&self) {
+        self.cancel_link_pending();
         self.stop_kinetic();
         self.dragging.set(false);
         self.zoom_mode.set(ZoomMode::Scale);
@@ -1376,6 +1463,10 @@ impl MediaView {
         if self.is_pdf_stack() {
             return;
         }
+        if self.link_hover.get() && !grabbing {
+            self.canvas.set_cursor(pdf_link_ui::hand_cursor().as_ref());
+            return;
+        }
         let name = if grabbing && self.can_pan() {
             "grabbing"
         } else if self.can_pan() {
@@ -1394,6 +1485,7 @@ impl MediaView {
         } else {
             self.apply_image(reset, focus, old_scale);
         }
+        self.sync_link_chrome();
     }
 
     fn apply_image(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
@@ -2786,6 +2878,634 @@ impl MediaView {
             }
         }
     }
+    fn dismiss_links(&self) {
+        self.cancel_link_pending();
+        self.close_link_popup();
+        self.link_pages.borrow_mut().clear();
+        self.link_focus.set(None);
+        self.link_hover.set(false);
+        self.canvas.set_link_ring(None);
+    }
+
+    fn cancel_link_pending(&self) {
+        if let Some(id) = self.link_pending.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
+    fn ensure_link_page(&self, index: u32) {
+        if self.kind.get() != Some(PreviewKind::Pdf) {
+            return;
+        }
+        {
+            let pages = self.link_pages.borrow();
+            if pages.get(index as usize).is_some_and(Option::is_some) {
+                return;
+            }
+        }
+        let bytes = self.bytes.borrow().clone();
+        let Some(bytes) = bytes else {
+            return;
+        };
+        let parsed = pdf_links::page_links(bytes.as_ref(), index);
+        let mut pages = self.link_pages.borrow_mut();
+        let slot = index as usize;
+        if pages.len() <= slot {
+            pages.resize_with(slot + 1, || None);
+        }
+        if pages[slot].is_none() {
+            pages[slot] = parsed;
+        }
+    }
+
+    fn note_link_press(&self, n_press: i32, x: f64, y: f64) {
+        self.link_press.set(Some((x, y)));
+        if n_press >= 2 {
+            self.cancel_link_pending();
+        }
+    }
+
+    fn release_link(&self, stacked: bool, n_press: i32, x: f64, y: f64) {
+        let (dx, dy) = self
+            .link_press
+            .get()
+            .map(|(sx, sy)| (x - sx, y - sy))
+            .unwrap_or((0.0, 0.0));
+        let dragging = self.dragging.get();
+        let pinching = self.pinching.get();
+        if !pdf_links::release_activates_link(n_press, dx, dy, dragging, pinching) {
+            return;
+        }
+        let Some((page, index)) = self.hit_link_at(stacked, x, y) else {
+            return;
+        };
+        self.schedule_link_click(page, index);
+    }
+
+    fn schedule_link_click(&self, page: u32, index: usize) {
+        self.cancel_link_pending();
+        let ms = gtk::Settings::default()
+            .map(|settings| u64::try_from(settings.gtk_double_click_time()).unwrap_or(400))
+            .unwrap_or(400);
+        let view = self.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+            view.link_pending.borrow_mut().take();
+            view.activate_link(page, index);
+        });
+        *self.link_pending.borrow_mut() = Some(id);
+    }
+
+    fn hover_link(&self, stacked: bool, x: f64, y: f64) {
+        let Some((page, index)) = self.hit_link_at(stacked, x, y) else {
+            self.clear_link_hover(stacked);
+            return;
+        };
+        self.link_hover.set(true);
+        let tip = self.link_tooltip(page, index);
+        if stacked {
+            self.pages_box
+                .set_cursor(pdf_link_ui::hand_cursor().as_ref());
+            self.pages_box.set_tooltip_text(tip.as_deref());
+        } else {
+            self.canvas.set_cursor(pdf_link_ui::hand_cursor().as_ref());
+            self.canvas.set_tooltip_text(tip.as_deref());
+        }
+    }
+
+    fn clear_link_hover(&self, stacked: bool) {
+        self.link_hover.set(false);
+        if stacked {
+            self.pages_box.set_cursor(None::<&gdk::Cursor>);
+            self.pages_box.set_tooltip_text(None);
+        } else {
+            self.canvas.set_tooltip_text(None);
+            self.set_canvas_cursor(self.dragging.get());
+        }
+    }
+
+    fn link_tooltip(&self, page: u32, index: usize) -> Option<String> {
+        let pages = self.link_pages.borrow();
+        let set = pages.get(page as usize)?.as_ref()?;
+        let link = set.links.get(index)?;
+        Some(
+            match pdf_links::link_outcome(
+                &link.action,
+                link.contents.as_deref(),
+                set.uri_base.as_deref(),
+            ) {
+                LinkOutcome::Review(review) => review.tooltip,
+                LinkOutcome::Jump(n) => format!("Page {}", n + 1),
+            },
+        )
+    }
+
+    fn hit_link_at(&self, stacked: bool, x: f64, y: f64) -> Option<(u32, usize)> {
+        if self.kind.get() != Some(PreviewKind::Pdf) {
+            return None;
+        }
+        if stacked != self.is_pdf_stack() {
+            return None;
+        }
+        let scale = self.display_scale();
+        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
+        let pages = self.link_pages.borrow();
+        if stacked {
+            let pictures = self.pictures.borrow();
+            for (i, picture) in pictures.iter().enumerate() {
+                let point = gtk::graphene::Point::new(x as f32, y as f32);
+                let Some(local) = self.pages_box.compute_point(picture, &point) else {
+                    continue;
+                };
+                let lx = f64::from(local.x());
+                let ly = f64::from(local.y());
+                let (pw, ph) = widget_size(picture);
+                if pw <= 0.0 || ph <= 0.0 || lx < 0.0 || ly < 0.0 || lx > pw || ly > ph {
+                    continue;
+                }
+                let Some(set) = pages.get(i).and_then(Option::as_ref) else {
+                    continue;
+                };
+                if let Some(index) = hit_set(set, lx, ly, pw, ph, px, scale) {
+                    return Some((i as u32, index));
+                }
+            }
+            None
+        } else {
+            let set = pages.first().and_then(Option::as_ref)?;
+            let (fx, fy) = self.canvas_formula(x, y, set, px, scale)?;
+            hit_set_at(set, fx, fy, px, scale).map(|index| (0, index))
+        }
+    }
+
+    fn canvas_formula(
+        &self,
+        x: f64,
+        y: f64,
+        set: &PageLinks,
+        px: f64,
+        scale: f64,
+    ) -> Option<(f64, f64)> {
+        let (cw, ch) = self.tex_size_at(0)?;
+        let (vw, vh) = self.canvas.viewport();
+        let (pan_x, pan_y) = self.canvas.pan();
+        let (dx, dy, dw, dh) = image_dest_rect(
+            cw,
+            ch,
+            vw,
+            vh,
+            self.layout.get(),
+            self.displayed_scale(),
+            pan_x,
+            pan_y,
+        );
+        if dw <= 0.0 || dh <= 0.0 || x < dx || y < dy || x > dx + dw || y > dy + dh {
+            return None;
+        }
+        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
+        Some((((x - dx) * fw / dw), ((y - dy) * fh / dh)))
+    }
+
+    fn activate_link(&self, page: u32, index: usize) {
+        let (outcome, anchor) = {
+            let pages = self.link_pages.borrow();
+            let Some(set) = pages.get(page as usize).and_then(Option::as_ref) else {
+                return;
+            };
+            let Some(link) = set.links.get(index) else {
+                return;
+            };
+            let outcome = pdf_links::link_outcome(
+                &link.action,
+                link.contents.as_deref(),
+                set.uri_base.as_deref(),
+            );
+            let anchor = match &outcome {
+                LinkOutcome::Review(_) => self.link_anchor(page, &link.geom, set),
+                LinkOutcome::Jump(_) => None,
+            };
+            (outcome, anchor)
+        };
+        match outcome {
+            LinkOutcome::Jump(next) => self.jump_to_pdf_page(next),
+            LinkOutcome::Review(review) => self.present_review(review, anchor),
+        }
+    }
+
+    fn jump_to_pdf_page(&self, index: u32) {
+        if self.kind.get() != Some(PreviewKind::Pdf) || index >= self.pages.get() {
+            return;
+        }
+        self.close_link_popup();
+        self.page.set(index);
+        let _ = self.raster_page(index);
+        if self.is_pdf_stack() {
+            self.scroll_to_page(index);
+        }
+        self.sync_chrome();
+        self.sync_link_chrome();
+    }
+
+    fn link_anchor(
+        &self,
+        page: u32,
+        geom: &pdf_links::LinkGeom,
+        set: &PageLinks,
+    ) -> Option<(gtk::Widget, gdk::Rectangle, bool)> {
+        let scale = self.display_scale();
+        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
+        if self.is_pdf_stack() {
+            let (x, y, w, h) = self.picture_link_rect(page, geom, set)?;
+            let pictures = self.pictures.borrow();
+            let picture = pictures.get(page as usize)?;
+            let on_screen = rect_visible(
+                picture_box_rect(picture, self.pages_box.upcast_ref(), x, y, w, h),
+                self.scroll_viewport(),
+            );
+            let rect = px_rect(x, y, w, h);
+            Some((picture.clone().upcast(), rect, on_screen))
+        } else {
+            let (x, y, w, h) = self.canvas_link_rect(geom, set, px, scale)?;
+            let (vw, vh) = self.canvas.viewport();
+            let on_screen = rect_visible(Some((x, y, w, h)), (0.0, 0.0, vw, vh));
+            Some((self.canvas.clone().upcast(), px_rect(x, y, w, h), on_screen))
+        }
+    }
+
+    fn picture_link_rect(
+        &self,
+        page: u32,
+        geom: &pdf_links::LinkGeom,
+        set: &PageLinks,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let pictures = self.pictures.borrow();
+        let picture = pictures.get(page as usize)?;
+        let (pw, ph) = widget_size(picture);
+        if pw <= 0.0 || ph <= 0.0 {
+            return None;
+        }
+        let scale = self.display_scale();
+        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
+        let (x, y, w, h) = pdf_links::link_css_bounds(geom, set.transform, px, scale)?;
+        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
+        Some((x * pw / fw, y * ph / fh, w * pw / fw, h * ph / fh))
+    }
+
+    fn canvas_link_rect(
+        &self,
+        geom: &pdf_links::LinkGeom,
+        set: &PageLinks,
+        px: f64,
+        scale: f64,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let (x, y, w, h) = pdf_links::link_css_bounds(geom, set.transform, px, scale)?;
+        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
+        let (cw, ch) = self.tex_size_at(0)?;
+        let (vw, vh) = self.canvas.viewport();
+        let (pan_x, pan_y) = self.canvas.pan();
+        let (dx, dy, dw, dh) = image_dest_rect(
+            cw,
+            ch,
+            vw,
+            vh,
+            self.layout.get(),
+            self.displayed_scale(),
+            pan_x,
+            pan_y,
+        );
+        if fw <= 0.0 || fh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
+            return None;
+        }
+        Some((dx + x * dw / fw, dy + y * dh / fh, w * dw / fw, h * dh / fh))
+    }
+
+    fn present_review(
+        &self,
+        review: pdf_links::LinkReview,
+        anchor: Option<(gtk::Widget, gdk::Rectangle, bool)>,
+    ) {
+        self.close_link_popup();
+        let widgets = pdf_link_ui::review_widgets(&review);
+        let copy = widgets.copy.clone();
+        let open = widgets.open.clone();
+        let on_screen = anchor.as_ref().is_some_and(|(_, _, on)| *on);
+        pdf_link_ui::bind_review_keys(
+            widgets.root.upcast_ref(),
+            {
+                let view = self.clone();
+                move || view.close_link_popup()
+            },
+            {
+                let view = self.clone();
+                move || view.copy_reviewed()
+            },
+        );
+        if let Some(button) = copy.as_ref() {
+            button.connect_clicked(clone!(
+                #[strong(rename_to = view)]
+                self,
+                move |_| view.copy_reviewed()
+            ));
+        }
+        if let Some(button) = open.as_ref() {
+            button.connect_clicked(clone!(
+                #[strong(rename_to = view)]
+                self,
+                move |_| view.open_reviewed()
+            ));
+        }
+        let mut shell = LinkShell {
+            popover: None,
+            dialog: None,
+            copy: copy.clone(),
+            copy_label: review.copy_label.to_string(),
+            original: review.url_original.clone(),
+            review: review.clone(),
+            timer: None,
+        };
+        if on_screen {
+            if let Some((parent, rect, _)) = anchor {
+                let popover = gtk::Popover::new();
+                popover.set_autohide(true);
+                popover.set_has_arrow(true);
+                popover.set_child(Some(&widgets.root));
+                popover.set_parent(&parent);
+                popover.set_pointing_to(Some(&rect));
+                pdf_link_ui::describe(popover.upcast_ref(), &review);
+                popover.popup();
+                let view = self.clone();
+                popover.connect_closed(move |_| view.close_link_popup());
+                shell.popover = Some(popover);
+            }
+        } else {
+            let dialog = adw::Dialog::new();
+            dialog.set_title(review.title);
+            dialog.set_content_width(420);
+            dialog.set_follows_content_size(true);
+            dialog.set_child(Some(&widgets.root));
+            if let Some(button) = copy.as_ref() {
+                dialog.set_default_widget(Some(button));
+            }
+            pdf_link_ui::describe(dialog.upcast_ref(), &review);
+            dialog.present(Some(&self.root));
+            let view = self.clone();
+            dialog.connect_closed(move |_| view.close_link_popup());
+            shell.dialog = Some(dialog);
+        }
+        *self.link_shell.borrow_mut() = Some(shell);
+        if let Some(button) = copy {
+            glib::idle_add_local_once(move || {
+                button.grab_focus();
+            });
+        }
+    }
+
+    fn close_link_popup(&self) {
+        let Some(mut shell) = self.link_shell.borrow_mut().take() else {
+            return;
+        };
+        if let Some(id) = shell.timer.take() {
+            id.remove();
+        }
+        if let Some(popover) = shell.popover.take() {
+            popover.popdown();
+            popover.unparent();
+        }
+        if let Some(dialog) = shell.dialog.take() {
+            dialog.close();
+        }
+        if self.root.is_visible() {
+            self.root.grab_focus();
+        }
+    }
+
+    fn link_popup_open(&self) -> bool {
+        self.link_shell.borrow().is_some()
+    }
+
+    fn copy_reviewed(&self) {
+        let (original, button) = {
+            let shell = self.link_shell.borrow();
+            let Some(shell) = shell.as_ref() else {
+                return;
+            };
+            (shell.original.clone(), shell.copy.clone())
+        };
+        self.root.clipboard().set_text(&original);
+        if let Some(button) = button.as_ref() {
+            button.set_label("Copied");
+        }
+        {
+            let mut shell = self.link_shell.borrow_mut();
+            if let Some(shell) = shell.as_mut() {
+                if let Some(id) = shell.timer.take() {
+                    id.remove();
+                }
+            }
+        }
+        let view = self.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+            let label = {
+                let shell = view.link_shell.borrow();
+                shell.as_ref().map(|shell| shell.copy_label.clone())
+            };
+            let button = {
+                let shell = view.link_shell.borrow();
+                shell.as_ref().and_then(|shell| shell.copy.clone())
+            };
+            if let Some(button) = button {
+                if let Some(label) = label {
+                    button.set_label(&label);
+                }
+            }
+            if let Some(shell) = view.link_shell.borrow_mut().as_mut() {
+                shell.timer = None;
+            }
+        });
+        if let Some(shell) = self.link_shell.borrow_mut().as_mut() {
+            shell.timer = Some(id);
+        }
+    }
+
+    fn open_reviewed(&self) {
+        let review = {
+            let shell = self.link_shell.borrow();
+            let Some(shell) = shell.as_ref() else {
+                return;
+            };
+            shell.review.clone()
+        };
+        self.launch_reviewed(&review);
+    }
+
+    fn launch_reviewed(&self, review: &LinkReview) {
+        struct AppLauncher<'a> {
+            view: &'a MediaView,
+        }
+        impl pdf_links::LinkLauncher for AppLauncher<'_> {
+            fn open_browser(&mut self, uri: &str) {
+                self.record(OpenChoice::Browser, uri);
+            }
+            fn open_mail(&mut self, uri: &str) {
+                self.record(OpenChoice::Mail, uri);
+            }
+        }
+        impl AppLauncher<'_> {
+            fn record(&self, choice: OpenChoice, uri: &str) {
+                #[cfg(test)]
+                self.view
+                    .link_launches
+                    .borrow_mut()
+                    .push(format!("{choice:?}:{uri}"));
+                #[cfg(not(test))]
+                {
+                    let _ = choice;
+                    let launcher = gtk::UriLauncher::new(uri);
+                    let parent = self
+                        .view
+                        .root
+                        .root()
+                        .and_then(|root| root.downcast::<gtk::Window>().ok());
+                    launcher.launch(parent.as_ref(), None::<&gio::Cancellable>, |_| {});
+                }
+            }
+        }
+        let mut launcher = AppLauncher { view: self };
+        let _opened = pdf_links::perform_open(&mut launcher, review);
+    }
+
+    fn pdf_link_keys(&self) -> bool {
+        self.kind.get() == Some(PreviewKind::Pdf)
+            && (self.root.is_focus() || self.canvas.is_focus() || self.scroll.is_focus())
+    }
+
+    fn on_link_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+        if self.link_popup_open() {
+            if key == gdk::Key::Escape {
+                self.close_link_popup();
+                return true;
+            }
+            if (key == gdk::Key::c || key == gdk::Key::C) && mods == gdk::ModifierType::CONTROL_MASK
+            {
+                self.copy_reviewed();
+                return true;
+            }
+            return false;
+        }
+        if !self.pdf_link_keys() {
+            return false;
+        }
+        match key {
+            gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::KP_Tab => {
+                let back =
+                    mods.contains(gdk::ModifierType::SHIFT_MASK) || key == gdk::Key::ISO_Left_Tab;
+                self.cycle_links(back)
+            }
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::space | gdk::Key::KP_Space => {
+                let Some((page, index)) = self.link_focus.get() else {
+                    return false;
+                };
+                self.activate_link(page, index);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn cycle_links(&self, backward: bool) -> bool {
+        let visible = self.visible_links();
+        if visible.is_empty() {
+            return false;
+        }
+        let current = self.link_focus.get();
+        let pos = current.and_then(|id| visible.iter().position(|item| *item == id));
+        let next = match (pos, backward) {
+            (Some(i), true) => {
+                if i == 0 {
+                    visible.len() - 1
+                } else {
+                    i - 1
+                }
+            }
+            (Some(i), false) => (i + 1) % visible.len(),
+            (None, true) => visible.len() - 1,
+            (None, false) => 0,
+        };
+        self.link_focus.set(Some(visible[next]));
+        self.sync_link_chrome();
+        true
+    }
+
+    fn visible_links(&self) -> Vec<(u32, usize)> {
+        let pages = self.link_pages.borrow();
+        let mut out = Vec::new();
+        for (i, set) in pages.iter().enumerate() {
+            let Some(set) = set.as_ref() else {
+                continue;
+            };
+            for (index, link) in set.links.iter().enumerate() {
+                let on_screen = self
+                    .link_anchor(i as u32, &link.geom, set)
+                    .is_some_and(|(_, _, on)| on);
+                if on_screen {
+                    out.push((i as u32, index));
+                }
+            }
+        }
+        out
+    }
+
+    fn sync_link_chrome(&self) {
+        {
+            let rings = self.link_rings.borrow();
+            for fixed in rings.iter() {
+                while let Some(child) = fixed.first_child() {
+                    fixed.remove(&child);
+                }
+            }
+        }
+        let Some((page, index)) = self.link_focus.get() else {
+            self.canvas.set_link_ring(None);
+            return;
+        };
+        let pages = self.link_pages.borrow();
+        let Some(set) = pages.get(page as usize).and_then(Option::as_ref) else {
+            drop(pages);
+            self.canvas.set_link_ring(None);
+            return;
+        };
+        let Some(link) = set.links.get(index) else {
+            return;
+        };
+        if self.is_pdf_stack() {
+            self.canvas.set_link_ring(None);
+            if let Some((x, y, w, h)) = self.picture_link_rect(page, &link.geom, set) {
+                let rings = self.link_rings.borrow();
+                if let Some(fixed) = rings.get(page as usize) {
+                    let mark = pdf_link_ui::focus_mark();
+                    let width = w.round().max(1.0) as i32;
+                    let height = h.round().max(1.0) as i32;
+                    mark.set_size_request(width, height);
+                    fixed.put(&mark, x, y);
+                }
+            }
+        } else {
+            let scale = self.display_scale();
+            let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
+            self.canvas
+                .set_link_ring(self.canvas_link_rect(&link.geom, set, px, scale));
+        }
+    }
+
+    fn scroll_viewport(&self) -> (f64, f64, f64, f64) {
+        let hadj = self.scroll.hadjustment();
+        let vadj = self.scroll.vadjustment();
+        (
+            hadj.value(),
+            vadj.value(),
+            hadj.page_size(),
+            vadj.page_size(),
+        )
+    }
 }
 
 fn map_page_view(
@@ -3095,6 +3815,72 @@ fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
     btn
 }
 
+fn hit_set(
+    set: &PageLinks,
+    lx: f64,
+    ly: f64,
+    pw: f64,
+    ph: f64,
+    px: f64,
+    scale: f64,
+) -> Option<usize> {
+    let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
+    if fw <= 0.0 || fh <= 0.0 {
+        return None;
+    }
+    hit_set_at(set, lx * fw / pw, ly * fh / ph, px, scale)
+}
+
+fn hit_set_at(set: &PageLinks, x: f64, y: f64, px: f64, scale: f64) -> Option<usize> {
+    set.links
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, link)| {
+            pdf_links::hit_link(&link.geom, set.transform, px, scale, x, y).then_some(index)
+        })
+}
+
+fn widget_size(widget: &impl IsA<gtk::Widget>) -> (f64, f64) {
+    let widget = widget.as_ref();
+    let width = widget.width();
+    let height = widget.height();
+    if width > 0 && height > 0 {
+        (f64::from(width), f64::from(height))
+    } else {
+        (0.0, 0.0)
+    }
+}
+
+fn px_rect(x: f64, y: f64, w: f64, h: f64) -> gdk::Rectangle {
+    gdk::Rectangle::new(
+        x.round() as i32,
+        y.round() as i32,
+        w.round().max(1.0) as i32,
+        h.round().max(1.0) as i32,
+    )
+}
+
+fn picture_box_rect(
+    picture: &gtk::Picture,
+    pages: &gtk::Widget,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    let origin = picture.compute_point(pages, &gtk::graphene::Point::new(x as f32, y as f32))?;
+    Some((f64::from(origin.x()), f64::from(origin.y()), w, h))
+}
+
+fn rect_visible(rect: Option<(f64, f64, f64, f64)>, view: (f64, f64, f64, f64)) -> bool {
+    let Some((x, y, w, h)) = rect else {
+        return false;
+    };
+    let (vx, vy, vw, vh) = view;
+    x < vx + vw && x + w > vx && y < vy + vh && y + h > vy
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3228,6 +4014,43 @@ mod tests {
         let win = crate::test_support::TestWindow::adopt(win);
         pump_ms(180);
         win
+    }
+
+    #[gtk::test]
+    fn showing_a_pdf_does_not_launch_a_link() {
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
+        pump_ms(200);
+        assert!(
+            view.link_launches.borrow().is_empty(),
+            "opening a PDF must not launch a link"
+        );
+        let model = view.pages_box.observe_controllers();
+        let mut motion = false;
+        for i in 0..model.n_items() {
+            let Some(item) = model.item(i) else {
+                continue;
+            };
+            if item.downcast::<gtk::EventControllerMotion>().is_ok() {
+                motion = true;
+            }
+        }
+        assert!(motion, "stacked pages listen for the pointer");
+        let canvas = view.canvas.observe_controllers();
+        let mut canvas_motion = false;
+        for i in 0..canvas.n_items() {
+            let Some(item) = canvas.item(i) else {
+                continue;
+            };
+            if item.downcast::<gtk::EventControllerMotion>().is_ok() {
+                canvas_motion = true;
+            }
+        }
+        assert!(
+            canvas_motion,
+            "the single-page canvas listens for the pointer"
+        );
     }
 
     fn accessible_matches(widget: &impl IsA<gtk::Widget>, expected: &str) -> bool {

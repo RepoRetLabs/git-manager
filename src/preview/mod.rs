@@ -7,5 +7,7 @@ pub(crate) mod media;
 pub(crate) mod media_view;
 pub(crate) mod paint;
 pub(crate) mod pdf;
+pub(crate) mod pdf_link_ui;
+pub(crate) mod pdf_links;
 pub(crate) mod preview_view;
 pub(crate) mod view;

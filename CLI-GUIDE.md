@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.496"
+version: "0.1.497"
 status: current
 audience:
   - developers
@@ -156,7 +156,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
 | PageUp / PageDown | PDF previous / next page |
-| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. Zoom in and out move through fixed steps from 25% to 800%. At 25% or 800% that control does nothing. Ctrl+scroll and pinch stay smooth. The zoom percent opens a menu: Automatic for a PDF, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, and 800%. Images leave Automatic out. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. On a touchscreen, double-tap zooms in one step and returns to fit at the largest step. A PDF opens at an automatic size: page width up to 125%, or the whole page when the page is wide. Resizing the window keeps that size until you zoom. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was. A page you scroll to after that turns sharp too. At a very high zoom, the part of the PDF on screen stays sharp. A sharp tile leaves the scroll position and the page size unchanged |
+| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. Zoom in and out move through fixed steps from 25% to 800%. At 25% or 800% that control does nothing. Ctrl+scroll and pinch stay smooth. The zoom percent opens a menu: Automatic for a PDF, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, and 800%. Images leave Automatic out. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. On a touchscreen, double-tap zooms in one step and returns to fit at the largest step. A PDF opens at an automatic size: page width up to 125%, or the whole page when the page is wide. Resizing the window keeps that size until you zoom. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was. A page you scroll to after that turns sharp too. At a very high zoom, the part of the PDF on screen stays sharp. A sharp tile leaves the scroll position and the page size unchanged. PDF links open a review pop-up showing the full address; nothing opens until you choose Open. Tab and Shift+Tab move between links on the page. Enter or Space opens that review. Escape closes it. Copy is the default |
 | F11 | Fullscreen |
 | Esc | Close picker, hide Tools, or deselect in the active tab. In Repository Center, Esc clears a search first. On **Archived Repositories**, Esc returns to **Repository Center** |
 
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.497 | PDF links open a review pop-up showing the full address; nothing opens until you choose Open (2026-10-10) |
 | 0.1.496 | A linked worktree follows ignore rules from the shared git config. Looking up an extra ignore file does not pause the window (2026-10-10) |
 | 0.1.495 | A sharp PDF tile leaves the scroll position and the page size unchanged (2026-10-10) |
 | 0.1.494 | A gitignore edit and a stage in the same moment both apply. Moving the global ignore file keeps that watch, including when the git directory sits outside the work tree (2026-10-10) |

@@ -151,6 +151,7 @@ pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageR
     };
     let interp = InterpreterSettings::default();
     let cache = RenderCache::new();
+    // Annotations stay drawn. Link actions are not run from this raster.
     let pixmap = render(page, &cache, &interp, &settings);
     raster_from_pixmap(pixmap, width_pt, height_pt)
 }
