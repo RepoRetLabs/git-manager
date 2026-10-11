@@ -248,6 +248,9 @@ fn count_phrase(n: usize, one: &str, many: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
     use crate::github;
     use crate::library::NeedsWorkHint;
@@ -359,7 +362,7 @@ mod tests {
         window
     }
 
-    fn button_with<'a>(row: &'a adw::ActionRow, class: &str) -> gtk::Button {
+    fn find_button(row: &adw::ActionRow, class: &str) -> Option<gtk::Button> {
         fn walk(widget: &gtk::Widget, class: &str) -> Option<gtk::Button> {
             if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
                 if button.has_css_class(class) {
@@ -375,7 +378,58 @@ mod tests {
             }
             None
         }
-        walk(row.upcast_ref(), class).expect(class)
+        walk(row.upcast_ref(), class)
+    }
+
+    fn button_with(row: &adw::ActionRow, class: &str) -> gtk::Button {
+        find_button(row, class).expect(class)
+    }
+
+    /// Open x and the status slot x. Open x is absent until that button has a width.
+    fn open_and_slot_x(row: &adw::ActionRow) -> (Option<f32>, Option<f32>) {
+        let open_x = find_button(row, "repo-row-open").and_then(|open| {
+            if open.width() <= 0 {
+                None
+            } else {
+                open.compute_bounds(row).map(|bounds| bounds.x())
+            }
+        });
+        let slot_x =
+            row_status(row).and_then(|slot| slot.root.compute_bounds(row).map(|bounds| bounds.x()));
+        (open_x, slot_x)
+    }
+
+    /// Open width above zero, then the same Open x and slot x on two after-paint ticks.
+    fn wait_until_open_and_slot_x_match(row: &adw::ActionRow) {
+        let row = row.clone();
+        let clock = row.frame_clock().expect("presented row has no frame clock");
+        let ticks = Rc::new(Cell::new(0u8));
+        let last = Rc::new(Cell::new(open_and_slot_x(&row)));
+        let ticks_tick = Rc::clone(&ticks);
+        let last_tick = Rc::clone(&last);
+        let row_tick = row.clone();
+        let handler = clock.connect_after_paint(move |_| {
+            let next = open_and_slot_x(&row_tick);
+            if matches!(next, (Some(_), Some(_))) && next == last_tick.get() {
+                ticks_tick.set(ticks_tick.get().saturating_add(1));
+            } else {
+                last_tick.set(next);
+                ticks_tick.set(0);
+            }
+        });
+        let row_wait = row.clone();
+        crate::test_support::pump_until_for(
+            move || {
+                let (open_x, slot_x) = open_and_slot_x(&row_wait);
+                format!("Open x {open_x:?} and slot x {slot_x:?} stay the same across two ticks")
+            },
+            10_000,
+            || {
+                clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
+                ticks.get() >= 2
+            },
+        );
+        clock.disconnect(handler);
     }
 
     #[gtk::test]
@@ -404,27 +458,25 @@ mod tests {
         assert_eq!(cloned_status.root.width(), CENTER_ROW_STATUS_PX);
         let before = cloud_status.root.clone();
         let x = before.compute_bounds(&cloud).expect("x").x();
-        let clone_x = button_with(&cloud, "repo-row-clone")
-            .compute_bounds(&cloud)
-            .expect("clone")
-            .x();
+        let clone = button_with(&cloud, "repo-row-clone");
+        let clone_x = clone.compute_bounds(&cloud).expect("clone").x();
+        let clone_width = clone.width();
         reload
             .github_catalog_locals
             .borrow_mut()
             .insert("acme/notes".to_string(), repo);
         super::super::library_picker::paint_github_catalog_row_cloned(&reload, &list, "acme/notes");
-        crate::test_support::pump_for(50);
+        wait_until_open_and_slot_x_match(&cloud);
         let after = row_status(&cloud).expect("slot kept");
         assert_eq!(before, after.root);
         assert_eq!(after.root.compute_bounds(&cloud).expect("x").x(), x);
+        let open = button_with(&cloud, "repo-row-open");
         assert_eq!(
-            button_with(&cloud, "repo-row-open")
-                .compute_bounds(&cloud)
-                .expect("open")
-                .x(),
+            open.compute_bounds(&cloud).expect("open").x(),
             clone_x,
             "open button stays where Clone was"
         );
+        assert_eq!(open.width(), clone_width);
         window.close();
     }
 
