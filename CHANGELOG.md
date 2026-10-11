@@ -61,7 +61,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files watches the folders you have open, so large repositories stay fast and open folders update right away.
 - PDFs stay sharp at very high zoom. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone.
 - Zoom in and out move through fixed steps from 25% to 800%, and on a touchscreen double-tap zooms in a step, returning to fit at 800%.
-- PDFs open at a readable automatic size, page width up to 125% or the whole page if it's wide, and 100% now means actual size.
+- PDFs open at a readable automatic size. Fit-to-width now stops at 100% in large windows. A wide page shows the whole page, and 100% means actual size.
 - PDF text turns sharp a moment after you stop zooming, and pages you scroll to sharpen too.
 - In Archived Repositories, Restore shows progress and then becomes Open; restoring no longer opens the repository on its own.
 - Escape on Archived Repositories returns to Repository Center.

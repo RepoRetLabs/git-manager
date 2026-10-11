@@ -573,8 +573,8 @@ pub fn pdf_zoom_for_percent(tex_px: f64, points: f64, display_scale: f64, percen
     }
 }
 
-/// Portrait automatic zoom stops at 125% of actual size.
-pub const PDF_AUTOMATIC_CAP: f64 = 1.25;
+/// Portrait automatic zoom stops at 100% of actual size.
+pub const PDF_AUTOMATIC_CAP: f64 = 1.0;
 
 /// Automatic size from page 1.
 ///

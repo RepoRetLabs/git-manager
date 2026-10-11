@@ -5629,7 +5629,7 @@ mod tests {
         assert_eq!(zoom_state(&view), "auto");
         assert_eq!(view.layout.get(), MediaLayout::Zoom);
         let opened = view.zoom_label.label().to_string();
-        assert_ne!(opened, "100%");
+        assert_eq!(opened, "100%");
         let (tw, th) = view.first_tex_size().expect("page");
 
         let (click, pinch) = pages_gestures(&view);
@@ -6052,15 +6052,16 @@ mod tests {
         let width = view.pdf_width_scale();
         assert!(
             width > actual * 1.25 + 0.05,
-            "wide view width {width} should pass 125% of actual {actual}"
+            "wide view width {width} would pass 125% of actual {actual}"
         );
-        assert!((view.displayed_scale() - actual * 1.25).abs() < 0.04);
+        assert!((view.displayed_scale() - actual).abs() < 0.04);
+        assert!((view.displayed_scale() - actual * 1.25).abs() > 0.05);
         crate::test_support::pump_until_for(
-            || format!("the zoom label shows 125%, now {}", view.zoom_label.label()),
+            || format!("the zoom label shows 100%, now {}", view.zoom_label.label()),
             10_000,
-            || view.zoom_label.label().as_str() == "125%",
+            || view.zoom_label.label().as_str() == "100%",
         );
-        assert_eq!(view.zoom_label.label().as_str(), "125%");
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
 
         let wide_page = one_page_pdf(360, 90);
         assert!(view.show(PreviewKind::Pdf, &wide_page));
@@ -6114,8 +6115,8 @@ mod tests {
         let actual = view.pdf_actual_zoom();
         let width = view.pdf_width_scale();
         assert!(
-            width + 0.05 < actual * 1.25,
-            "narrow view width {width} stays under 125% of actual {actual}"
+            width + 0.05 < actual,
+            "narrow view width {width} stays under 100% of actual {actual}"
         );
         assert!((view.displayed_scale() - width).abs() < 0.04);
         let fitted = view.displayed_scale();
@@ -7098,7 +7099,7 @@ mod tests {
         crate::test_support::pump_until_for(
             || {
                 format!(
-                    "the page is at 125% automatic, state {} label {}",
+                    "the page is at 100% automatic, state {} label {}",
                     zoom_state(&view),
                     view.zoom_label.label()
                 )
@@ -7109,18 +7110,18 @@ mod tests {
                     && view.canvas.width() > 200
                     && view.first_tex_size().is_some()
                     && zoom_state(&view) == "auto"
-                    && view.zoom_label.label().as_str() == "125%"
+                    && view.zoom_label.label().as_str() == "100%"
             },
         );
         assert_eq!(zoom_state(&view), "auto");
-        assert_eq!(view.zoom_label.label().as_str(), "125%");
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
         assert!(press_viewer_key(
             &view,
             gdk::Key::equal,
             gdk::ModifierType::empty()
         ));
         assert_ne!(zoom_state(&view), "auto");
-        assert_eq!(view.zoom_label.label().as_str(), "150%");
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
         let step = pdf_render_step(view.displayed_scale(), view.display_scale());
         crate::test_support::pump_until_for(
             || format!("a ladder step sharpens to {step}"),
