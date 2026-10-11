@@ -1629,6 +1629,26 @@ mod tests {
     }
 
     #[test]
+    fn copy_only_for_attach_bidi_newline_and_bare_https() {
+        let samples = [
+            "mailto:a@b?attach=/etc/passwd",
+            "https://good.com/\u{202E}gro.evil",
+            "https://a.com/x\ny",
+            "https:foo",
+            "https:///x",
+        ];
+        let mut stub = Stub::default();
+        for uri in samples {
+            let review = review_of(&PdfAction::Uri(uri.into()), None, None);
+            assert!(review.open.is_none(), "{uri:?} opened");
+            assert_eq!(review.title, "Link", "{uri:?}");
+            assert_eq!(review.url_original, uri, "{uri:?} copy text");
+            assert!(!perform_open(&mut stub, &review), "{uri:?} launched");
+        }
+        assert!(stub.urls.is_empty(), "copy-only links must not launch");
+    }
+
+    #[test]
     fn policy_table_for_every_action() {
         let cases = [
             (
@@ -2092,16 +2112,17 @@ mod tests {
         assert!(page_links(b"not a pdf", 0).is_none());
     }
 
-    fn oriented_pdf(rotate: i32, crop: bool) -> Vec<u8> {
+    /// Letter page. The link is user rect `[72 100 180 160]`.
+    fn letter_link_pdf(rotate: i32, crop: bool) -> Vec<u8> {
         let mut body = Vec::new();
         body.extend_from_slice(b"%PDF-1.4\n");
         let crop = if crop {
-            "/CropBox [15 25 200 400] "
+            "/CropBox [36 48 540 720] "
         } else {
             ""
         };
         let page = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 400] {crop}/Rotate {rotate} /Resources << >> /Annots [4 0 R] >>"
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] {crop}/Rotate {rotate} /Resources << >> /Annots [4 0 R] >>"
         );
         let o1 = push_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
         let o2 = push_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
@@ -2110,7 +2131,7 @@ mod tests {
             &mut body,
             4,
             link_annot(
-                "40 60 90 100",
+                "72 100 180 160",
                 "/A << /S /URI /URI (https://example.com/) >>",
             )
             .as_bytes(),
@@ -2119,44 +2140,91 @@ mod tests {
         body
     }
 
-    #[test]
-    fn hit_tests_zoom_scale_rotation_and_crop() {
-        let zooms = [0.5_f64, 1.0, 2.37];
-        let scales = [1.0_f64, 2.0];
-        for rotate in [0, 90, 180, 270] {
-            let page = page_links(&oriented_pdf(rotate, false), 0).expect("page");
-            let link = &page.links[0];
-            let cx = (link.geom.rect.x0 + link.geom.rect.x1) * 0.5;
-            let cy = (link.geom.rect.y0 + link.geom.rect.y1) * 0.5;
-            for zoom in zooms {
-                for scale in scales {
-                    let px = px_per_pt_for(zoom, scale);
-                    let (x, y) = map_user_point(page.transform, px, scale, cx, cy).expect("map");
-                    assert!(
-                        hit_link(&link.geom, page.transform, px, scale, x, y),
-                        "rotate {rotate} zoom {zoom} scale {scale}"
-                    );
-                    assert!(
-                        !hit_link(&link.geom, page.transform, px, scale, x + 10_000.0, y),
-                        "outside rotate {rotate}"
-                    );
-                }
-            }
-        }
-        let cropped = page_links(&oriented_pdf(0, true), 0).expect("crop");
-        let plain = page_links(&oriented_pdf(0, false), 0).expect("plain");
-        assert_ne!(
-            cropped.transform, plain.transform,
-            "crop box shifts the transform"
+    /// CSS pixels per point at zoom 2.37 and widget scale 2.
+    /// The render step is `1.25^7 * 96/72`, then divided by the scale.
+    const LETTER_CSS: f64 = 3.178914388020833;
+
+    fn assert_css_box(got: (f64, f64, f64, f64), expect: (f64, f64, f64, f64), label: &str) {
+        let delta = [
+            got.0 - expect.0,
+            got.1 - expect.1,
+            got.2 - expect.2,
+            got.3 - expect.3,
+        ];
+        assert!(
+            delta.iter().all(|d| d.abs() < 1e-4),
+            "{label}: got {got:?} expect {expect:?}"
         );
-        let link = &cropped.links[0];
-        let cx = (link.geom.rect.x0 + link.geom.rect.x1) * 0.5;
-        let cy = (link.geom.rect.y0 + link.geom.rect.y1) * 0.5;
-        let px = px_per_pt_for(1.0, 1.0);
-        let (x, y) = map_user_point(cropped.transform, px, 1.0, cx, cy).expect("crop map");
-        assert!(hit_link(&link.geom, cropped.transform, px, 1.0, x, y));
-        let (px0, py0) = map_user_point(plain.transform, px, 1.0, cx, cy).expect("plain map");
-        assert!((x - px0).abs() > 0.5 || (y - py0).abs() > 0.5);
+    }
+
+    /// `dev` is the link box in y-down render points: `(x, y, w, h)`.
+    fn expect_letter_box(dev: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+        (
+            dev.0 * LETTER_CSS,
+            dev.1 * LETTER_CSS,
+            dev.2 * LETTER_CSS,
+            dev.3 * LETTER_CSS,
+        )
+    }
+
+    fn check_letter_box(rotate: i32, crop: bool, dev: (f64, f64, f64, f64), page_pt: (f64, f64)) {
+        let page = page_links(&letter_link_pdf(rotate, crop), 0).expect("page");
+        assert!(
+            (page.width_pt - page_pt.0).abs() < 1e-6 && (page.height_pt - page_pt.1).abs() < 1e-6,
+            "rotate {rotate} crop {crop}: {}x{}",
+            page.width_pt,
+            page.height_pt
+        );
+        let link = &page.links[0];
+        assert_eq!(
+            (
+                link.geom.rect.x0,
+                link.geom.rect.y0,
+                link.geom.rect.x1,
+                link.geom.rect.y1
+            ),
+            (72.0, 100.0, 180.0, 160.0)
+        );
+        let px = px_per_pt_for(2.37, 2.0);
+        let got = link_css_bounds(&link.geom, page.transform, px, 2.0).expect("bounds");
+        let expect = expect_letter_box(dev);
+        let label = format!("rotate {rotate} crop {crop}");
+        assert_css_box(got, expect, &label);
+        let (x, y, w, h) = expect;
+        assert!(
+            hit_link(
+                &link.geom,
+                page.transform,
+                px,
+                2.0,
+                x + w * 0.5,
+                y + h * 0.5
+            ),
+            "{label} center"
+        );
+        assert!(
+            !hit_link(&link.geom, page.transform, px, 2.0, x - 2.0, y + h * 0.5),
+            "{label} outside"
+        );
+    }
+
+    #[test]
+    fn letter_link_boxes_are_fixed_at_rotation_crop_zoom_and_scale() {
+        // Device boxes for rect [72 100 180 160] on a 612x792 page.
+        // Rotation 90/180/270, then the same rotations with CropBox [36 48 540 720].
+        check_letter_box(90, false, (100.0, 72.0, 60.0, 108.0), (792.0, 612.0));
+        check_letter_box(180, false, (432.0, 100.0, 108.0, 60.0), (612.0, 792.0));
+        check_letter_box(270, false, (632.0, 432.0, 60.0, 108.0), (792.0, 612.0));
+        check_letter_box(90, true, (52.0, 36.0, 60.0, 108.0), (672.0, 504.0));
+        check_letter_box(180, true, (360.0, 52.0, 108.0, 60.0), (504.0, 672.0));
+        check_letter_box(270, true, (560.0, 360.0, 60.0, 108.0), (672.0, 504.0));
+        let plain = page_links(&letter_link_pdf(90, false), 0).expect("plain");
+        let cropped = page_links(&letter_link_pdf(90, true), 0).expect("crop");
+        assert_eq!(plain.transform, [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+        assert_ne!(
+            plain.transform, cropped.transform,
+            "a crop box combined with rotation shifts the transform"
+        );
     }
 
     #[test]

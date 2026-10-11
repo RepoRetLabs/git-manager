@@ -4185,6 +4185,55 @@ mod tests {
         assert!(SRC.contains("read_link_page"));
     }
 
+    fn one_link_pdf() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let o2 = push_pdf_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        let page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Resources << >> /Annots [4 0 R] >>";
+        let o3 = push_pdf_obj(&mut body, 3, page);
+        let annot = b"<< /Type /Annot /Subtype /Link /Rect [20 110 90 145] /Border [0 0 0] /A << /S /URI /URI (https://example.com/a) >> >>";
+        let o4 = push_pdf_obj(&mut body, 4, annot);
+        finish_pdf_objects(&mut body, &[o1, o2, o3, o4]);
+        body
+    }
+
+    fn letter_rotated_pdf(count: u32) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let kids: &[u8] = if count == 1 {
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+        } else {
+            b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"
+        };
+        let o2 = push_pdf_obj(&mut body, 2, kids);
+        let page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /Resources << >> /Annots [4 0 R] >>";
+        let o3 = push_pdf_obj(&mut body, 3, page);
+        let annot = b"<< /Type /Annot /Subtype /Link /Rect [72 100 180 160] /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>";
+        let o4 = push_pdf_obj(&mut body, 4, annot);
+        let mut offs = vec![o1, o2, o3, o4];
+        if count > 1 {
+            offs.push(push_pdf_obj(&mut body, 5, page));
+        }
+        finish_pdf_objects(&mut body, &offs);
+        body
+    }
+
+    fn finish_pdf_objects(body: &mut Vec<u8>, offsets: &[u32]) {
+        let xref_start = body.len();
+        let size = offsets.len() + 1;
+        body.extend_from_slice(format!("xref\n0 {size}\n").as_bytes());
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in offsets {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+    }
+
     fn two_link_pdf() -> Vec<u8> {
         let mut body = Vec::new();
         body.extend_from_slice(b"%PDF-1.4\n");
@@ -4247,26 +4296,40 @@ mod tests {
         });
         view.root.grab_focus();
         let plain = gdk::ModifierType::empty();
+        assert!(view.link_launches.borrow().is_empty());
         assert!(view.on_link_key(gdk::Key::Tab, plain));
         assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert!(focus_ring_shown(&view), "Tab shows the focus mark");
         assert!(view.on_link_key(gdk::Key::Tab, plain));
         assert_eq!(view.link_focus.get(), Some((0, 1)));
+        assert!(focus_ring_shown(&view), "the next link keeps the mark");
         assert!(
             !view.on_link_key(gdk::Key::Tab, plain),
             "Tab past the last link leaves the cycle"
         );
         assert!(view.link_focus.get().is_none());
+        assert!(
+            !focus_ring_shown(&view),
+            "leaving the cycle clears the mark"
+        );
         assert!(view.on_link_key(gdk::Key::Tab, plain));
         assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert!(focus_ring_shown(&view));
         assert!(
             !view.on_link_key(gdk::Key::Tab, gdk::ModifierType::SHIFT_MASK),
             "Shift+Tab past the first link leaves the cycle"
         );
         assert!(view.link_focus.get().is_none());
+        assert!(!focus_ring_shown(&view));
 
         assert!(view.on_link_key(gdk::Key::Tab, plain));
-        view.activate_link(0, 0);
+        assert!(focus_ring_shown(&view));
+        assert!(view.on_link_key(gdk::Key::Return, plain));
         pump_ms(50);
+        assert!(
+            view.link_launches.borrow().is_empty(),
+            "Enter opens the review and does not launch"
+        );
         let (popover, copy) = {
             let shell = view.link_shell.borrow();
             let shell = shell.as_ref().expect("review");
@@ -4287,6 +4350,284 @@ mod tests {
             view.scroll.is_focus() || view.canvas.is_focus() || view.root.is_focus(),
             "Escape returns focus to the page"
         );
+        assert!(
+            view.link_launches.borrow().is_empty(),
+            "closing the review does not launch"
+        );
+    }
+
+    fn wait_stored_links(view: &MediaView, count: usize) {
+        pump_pdf(view, 4_000, "links are stored", || {
+            view.link_pages
+                .borrow()
+                .first()
+                .and_then(|slot| slot.as_ref())
+                .is_some_and(|set| set.links.len() == count)
+        });
+    }
+
+    fn canvas_link_point(view: &MediaView, index: usize) -> (f64, f64) {
+        let set = view
+            .link_pages
+            .borrow()
+            .first()
+            .and_then(|slot| slot.clone())
+            .expect("canvas links");
+        let scale = view.display_scale();
+        let px = pdf_links::px_per_pt_for(view.displayed_scale(), scale);
+        let (x, y, w, h) = view
+            .canvas_link_rect(&set.links[index].geom, &set, px, scale)
+            .expect("canvas link rect");
+        (x + w * 0.5, y + h * 0.5)
+    }
+
+    fn pages_link_point(view: &MediaView, page: u32, index: usize) -> (f64, f64) {
+        let set = view
+            .link_pages
+            .borrow()
+            .get(page as usize)
+            .and_then(|slot| slot.clone())
+            .expect("page links");
+        let (x, y, w, h) = view
+            .picture_link_rect(page, &set.links[index].geom, &set)
+            .expect("picture link rect");
+        let pictures = view.pictures.borrow();
+        let picture = pictures.get(page as usize).expect("picture");
+        let local = gtk::graphene::Point::new((x + w * 0.5) as f32, (y + h * 0.5) as f32);
+        let origin = picture
+            .compute_point(&view.pages_box, &local)
+            .expect("link on the page");
+        (f64::from(origin.x()), f64::from(origin.y()))
+    }
+
+    fn emit_click(gesture: &gtk::GestureClick, presses: i32, x: f64, y: f64) {
+        gesture.emit_by_name::<()>("pressed", &[&presses, &x, &y]);
+        gesture.emit_by_name::<()>("released", &[&presses, &x, &y]);
+    }
+
+    fn review_original(view: &MediaView) -> String {
+        view.link_shell
+            .borrow()
+            .as_ref()
+            .expect("review")
+            .original
+            .clone()
+    }
+
+    /// A touchscreen double-tap. `emit_by_name` does not attach a device, so
+    /// this runs the calls the gesture makes when the source is a touchscreen.
+    fn touch_double_tap(view: &MediaView, stacked: bool, x: f64, y: f64) {
+        view.note_link_press(1, x, y);
+        view.release_link(stacked, 1, x, y);
+        view.note_link_press(2, x, y);
+        let at = if stacked {
+            Some(view.pages_double_focus(x, y))
+        } else {
+            Some((x, y))
+        };
+        view.on_double(true, at);
+        view.release_link(stacked, 2, x, y);
+    }
+
+    fn assert_tap_opens_review(view: &MediaView, gesture: &gtk::GestureClick, at: (f64, f64)) {
+        assert!(view.link_launches.borrow().is_empty());
+        emit_click(gesture, 1, at.0, at.1);
+        let wait = view.clone();
+        crate::test_support::pump_until_for(
+            move || format!("tap review; launches {:?}", wait.link_launches.borrow()),
+            2_000,
+            || view.link_shell.borrow().is_some(),
+        );
+        assert_eq!(review_original(view), "https://example.com/a");
+        assert_eq!(
+            view.link_shell
+                .borrow()
+                .as_ref()
+                .expect("review")
+                .review
+                .open,
+            Some(super::OpenChoice::Browser)
+        );
+        assert!(
+            view.link_launches.borrow().is_empty(),
+            "a tap opens the review and does not launch"
+        );
+        assert!(view.on_link_key(gdk::Key::Escape, gdk::ModifierType::empty()));
+        assert!(view.link_shell.borrow().is_none());
+    }
+
+    #[gtk::test]
+    fn tap_opens_the_review_and_double_tap_zooms() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 640);
+        assert!(view.show(PreviewKind::Pdf, &one_link_pdf()));
+        wait_pdf_laid_out(&view);
+        wait_stored_links(&view, 1);
+        let (click, _) = canvas_gestures(&view);
+        assert_tap_opens_review(&view, &click, canvas_link_point(&view, 0));
+
+        set_zoom(&view, view.pdf_actual_zoom());
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        let at = canvas_link_point(&view, 0);
+        touch_double_tap(&view, false, at.0, at.1);
+        pump_ms(double_click_wait());
+        assert!(
+            view.link_shell.borrow().is_none(),
+            "a double-tap stays closed"
+        );
+        assert!(view.link_launches.borrow().is_empty());
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
+
+        assert!(view.show(PreviewKind::Pdf, &two_link_pdf()));
+        wait_pdf_laid_out(&view);
+        pump_pdf(&view, 4_000, "two links are on screen", || {
+            view.link_pages
+                .borrow()
+                .first()
+                .and_then(|slot| slot.as_ref())
+                .is_some_and(|set| set.links.len() == 2)
+                && view.visible_links().len() == 2
+        });
+        let (click, _) = pages_gestures(&view);
+        assert_tap_opens_review(&view, &click, pages_link_point(&view, 0, 0));
+        set_zoom(&view, view.pdf_actual_zoom());
+        assert_eq!(view.zoom_label.label().as_str(), "100%");
+        let at = pages_link_point(&view, 0, 0);
+        touch_double_tap(&view, true, at.0, at.1);
+        pump_ms(double_click_wait());
+        assert!(
+            view.link_shell.borrow().is_none(),
+            "a stacked double-tap stays closed"
+        );
+        assert!(view.link_launches.borrow().is_empty());
+        assert_eq!(view.zoom_label.label().as_str(), "125%");
+    }
+
+    fn double_click_wait() -> u64 {
+        gtk::Settings::default()
+            .map(|settings| u64::try_from(settings.gtk_double_click_time()).unwrap_or(400))
+            .unwrap_or(400)
+            .saturating_add(80)
+    }
+
+    /// Device box for rect `[72 100 180 160]` on a 612×792 page at rotation 90.
+    const ROT90_LINK_DEV: (f64, f64, f64, f64) = (100.0, 72.0, 60.0, 108.0);
+    const ROT90_PAGE_PT: (f64, f64) = (792.0, 612.0);
+
+    fn rot90_letter_links() -> pdf_links::PageLinks {
+        pdf_links::PageLinks {
+            links: vec![pdf_links::Link {
+                geom: pdf_links::LinkGeom {
+                    rect: pdf_links::UserRect {
+                        x0: 72.0,
+                        y0: 100.0,
+                        x1: 180.0,
+                        y1: 160.0,
+                    },
+                    quads: Vec::new(),
+                },
+                action: pdf_links::PdfAction::Uri("https://example.com/".into()),
+                contents: None,
+            }],
+            transform: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+            width_pt: ROT90_PAGE_PT.0,
+            height_pt: ROT90_PAGE_PT.1,
+            uri_base: None,
+        }
+    }
+
+    fn css_per_point(view: &MediaView) -> f64 {
+        let scale = view.display_scale();
+        pdf_links::px_per_pt_for(view.displayed_scale(), scale) / scale
+    }
+
+    fn dev_css(view: &MediaView, dev: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+        let css = css_per_point(view);
+        (dev.0 * css, dev.1 * css, dev.2 * css, dev.3 * css)
+    }
+
+    fn assert_widget_box(got: (f64, f64, f64, f64), expect: (f64, f64, f64, f64), label: &str) {
+        let delta = [
+            got.0 - expect.0,
+            got.1 - expect.1,
+            got.2 - expect.2,
+            got.3 - expect.3,
+        ];
+        assert!(
+            delta.iter().all(|d| d.abs() < 1e-3),
+            "{label}: got {got:?} expect {expect:?}"
+        );
+    }
+
+    #[gtk::test]
+    fn canvas_and_picture_map_the_rotated_letter_link() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 480, 640);
+        let one = letter_rotated_pdf(1);
+        let parsed = rot90_letter_links();
+        assert!(view.show(PreviewKind::Pdf, &one));
+        wait_pdf_laid_out(&view);
+        set_zoom(&view, 2.37);
+        assert!((view.displayed_scale() - 2.37).abs() < 1e-9);
+        assert!((view.zoom.get() - 2.37).abs() < 1e-9);
+        let scale = view.display_scale();
+        let px = pdf_links::px_per_pt_for(view.displayed_scale(), scale);
+        let (lx, ly, lw, lh) = dev_css(&view, ROT90_LINK_DEV);
+        let (fw, fh) = (
+            ROT90_PAGE_PT.0 * css_per_point(&view),
+            ROT90_PAGE_PT.1 * css_per_point(&view),
+        );
+        let (cw, ch) = view.tex_size_at(0).expect("texture");
+        let (vw, vh) = view.canvas.viewport();
+        let (pan_x, pan_y) = view.canvas.pan();
+        let (dx, dy, dw, dh) = image_dest_rect(
+            cw,
+            ch,
+            vw,
+            vh,
+            view.layout.get(),
+            view.displayed_scale(),
+            pan_x,
+            pan_y,
+        );
+        let expect = (
+            dx + lx * dw / fw,
+            dy + ly * dh / fh,
+            lw * dw / fw,
+            lh * dh / fh,
+        );
+        let got = view
+            .canvas_link_rect(&parsed.links[0].geom, &parsed, px, scale)
+            .expect("canvas link");
+        assert_widget_box(got, expect, "canvas_link_rect");
+
+        let two = letter_rotated_pdf(2);
+        let parsed = rot90_letter_links();
+        assert!(view.show(PreviewKind::Pdf, &two));
+        wait_pdf_laid_out(&view);
+        set_zoom(&view, 2.37);
+        crate::test_support::pump_until("the stacked page has a size", || {
+            view.pictures
+                .borrow()
+                .first()
+                .is_some_and(|picture| picture.width() > 20)
+        });
+        let (lx, ly, lw, lh) = dev_css(&view, ROT90_LINK_DEV);
+        let (fw, fh) = (
+            ROT90_PAGE_PT.0 * css_per_point(&view),
+            ROT90_PAGE_PT.1 * css_per_point(&view),
+        );
+        let (pw, ph) = {
+            let pictures = view.pictures.borrow();
+            widget_size(pictures.first().expect("picture"))
+        };
+        let expect = (lx * pw / fw, ly * ph / fh, lw * pw / fw, lh * ph / fh);
+        let got = view
+            .picture_link_rect(0, &parsed.links[0].geom, &parsed)
+            .expect("picture link");
+        assert_widget_box(got, expect, "picture_link_rect");
     }
 
     fn accessible_matches(widget: &impl IsA<gtk::Widget>, expected: &str) -> bool {
