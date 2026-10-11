@@ -106,7 +106,7 @@ impl LfsSet {
 /// excluded directory are omitted. An untracked nested repository is the
 /// directory itself, not the files inside it.
 #[must_use]
-#[cfg_attr(not(test), allow(dead_code))] // the button uses the cancel form; tests use this
+#[cfg(test)]
 pub(crate) fn tracking_sync_plan(repo: &git2::Repository, rules: &IgnoreRules) -> Plan {
     tracking_sync_plan_cancel(repo, rules, &AtomicBool::new(false)).unwrap_or_default()
 }

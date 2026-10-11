@@ -405,14 +405,23 @@ pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
 /// Shown when the index lock is held. Nothing was written.
 pub const TRACKING_SYNC_LOCKED: &str = "Another Git process is using this repository. Try again.";
 
+/// Shown when Undo sees a different index than Apply wrote.
+pub const TRACKING_SYNC_SINCE_APPLY: &str = "The index changed after Apply. Nothing was written.";
+
+/// Shown when Apply is asked to change `.git-mgr`. Nothing was written.
+pub const TRACKING_SYNC_APP_DIR: &str = "Sync tracking does not change .git-mgr.";
+
 /// Why a tracking-sync index write did not happen.
 #[derive(Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
 pub enum TrackingSyncError {
     /// `index.lock` is present, or libgit2 reports the index locked.
     Locked,
     /// The index changed after the compare. The caller compares again.
     Stale,
+    /// The index changed after Apply. Undo did not write.
+    SinceApply,
+    /// A path is `.git-mgr` or a file inside it.
+    AppDir,
     /// Any other git2 failure. The index file was not written.
     Git(git2::Error),
 }
@@ -422,6 +431,8 @@ impl std::fmt::Display for TrackingSyncError {
         match self {
             Self::Locked => formatter.write_str(TRACKING_SYNC_LOCKED),
             Self::Stale => formatter.write_str("The index changed. Compare again."),
+            Self::SinceApply => formatter.write_str(TRACKING_SYNC_SINCE_APPLY),
+            Self::AppDir => formatter.write_str(TRACKING_SYNC_APP_DIR),
             Self::Git(err) => write!(formatter, "{err}"),
         }
     }
@@ -429,16 +440,16 @@ impl std::fmt::Display for TrackingSyncError {
 
 impl std::error::Error for TrackingSyncError {}
 
-/// Modification time and size of the index file at one moment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Modification time, size, and checksum of the index file at one moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IndexStamp {
     modified: Option<std::time::SystemTime>,
     len: u64,
+    checksum: u64,
 }
 
 /// One index row saved so Undo can put it back.
 #[derive(Clone, Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // undo reads these when the dialog ships
 pub struct SavedIndexEntry {
     ctime: git2::IndexTime,
     mtime: git2::IndexTime,
@@ -455,11 +466,13 @@ pub struct SavedIndexEntry {
 }
 
 /// Index rows removed by apply, and paths apply staged.
+///
+/// `stamp` is the index file after that Apply write.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(not(test), allow(dead_code))] // undo reads these when the dialog ships
 pub struct TrackingUndo {
     removed: Vec<SavedIndexEntry>,
     added: Vec<String>,
+    stamp: IndexStamp,
 }
 
 /// What one apply wrote. `undo` restores that index.
@@ -467,36 +480,49 @@ pub struct TrackingUndo {
 pub struct SyncOutcome {
     pub untracked: usize,
     pub added: usize,
-    #[cfg_attr(not(test), allow(dead_code))] // undo reads this when the dialog ships
     pub undo: TrackingUndo,
 }
 
 /// Read the index file's stamp. A missing index is a zero stamp.
 #[must_use]
 pub fn index_stamp(repo: &git2::Repository) -> IndexStamp {
-    match std::fs::metadata(repo.path().join("index")) {
-        Ok(meta) => IndexStamp {
-            modified: meta.modified().ok(),
-            len: meta.len(),
-        },
-        Err(_) => IndexStamp {
-            modified: None,
-            len: 0,
-        },
+    let path = repo.path().join("index");
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return IndexStamp::default();
+    };
+    let checksum = std::fs::read(&path)
+        .map(|bytes| fnv1a64(&bytes))
+        .unwrap_or(0);
+    IndexStamp {
+        modified: meta.modified().ok(),
+        len: meta.len(),
+        checksum,
     }
+}
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 /// Stop tracking `untrack` and stage `add`, in one index write.
 ///
 /// Untrack is `remove_path` (the worktree file stays). Add goes through
 /// [`stage_rel`]. A lock, or a failure before the write, leaves the index
-/// file unchanged.
-#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
+/// file unchanged. A `.git-mgr` path refuses the whole request before that
+/// write.
 pub fn apply_tracking_sync(
     repo: &git2::Repository,
     untrack: &[PathBuf],
     add: &[PathBuf],
 ) -> Result<SyncOutcome, TrackingSyncError> {
+    for rel in untrack.iter().chain(add.iter()) {
+        screen_rel(rel)?;
+    }
     let mut index = open_tracking_index(repo)?;
     let mut removed = Vec::new();
     let mut untracked = 0usize;
@@ -520,22 +546,26 @@ pub fn apply_tracking_sync(
             .replace('\\', "/");
         added.push(text);
     }
-    let outcome = SyncOutcome {
+    let mut outcome = SyncOutcome {
         untracked,
         added: added.len(),
-        undo: TrackingUndo { removed, added },
+        undo: TrackingUndo {
+            removed,
+            added,
+            stamp: IndexStamp::default(),
+        },
     };
     if outcome.untracked == 0 && outcome.added == 0 {
         return Ok(outcome);
     }
     index.write().map_err(classify_tracking)?;
+    outcome.undo.stamp = index_stamp(repo);
     Ok(outcome)
 }
 
 /// Apply only when `stamp` still matches the index file.
 ///
 /// A mismatch returns [`TrackingSyncError::Stale`] and writes nothing.
-#[cfg_attr(not(test), allow(dead_code))] // review dialog applies; tests call this
 pub fn apply_tracking_sync_checked(
     repo: &git2::Repository,
     stamp: IndexStamp,
@@ -551,14 +581,17 @@ pub fn apply_tracking_sync_checked(
 /// Put the index back to the rows [`apply_tracking_sync`] saved.
 ///
 /// Added paths are removed. Saved rows are `index.add` with their oids and
-/// modes. One write. A lock writes nothing.
-#[cfg_attr(not(test), allow(dead_code))] // review dialog undoes; tests call this
+/// modes. One write. A lock writes nothing. A different index than the one
+/// Apply stamped returns [`TrackingSyncError::SinceApply`] and writes nothing.
 pub fn undo_tracking_sync(
     repo: &git2::Repository,
     undo: &TrackingUndo,
 ) -> Result<(), TrackingSyncError> {
     if undo.removed.is_empty() && undo.added.is_empty() {
         return Ok(());
+    }
+    if index_stamp(repo) != undo.stamp {
+        return Err(TrackingSyncError::SinceApply);
     }
     let mut index = open_tracking_index(repo)?;
     for rel in &undo.added {
@@ -573,11 +606,13 @@ pub fn undo_tracking_sync(
     for row in &undo.removed {
         index.add(&row.to_entry()).map_err(classify_tracking)?;
     }
+    if index_stamp(repo) != undo.stamp {
+        return Err(TrackingSyncError::SinceApply);
+    }
     index.write().map_err(classify_tracking)?;
     Ok(())
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
 fn open_tracking_index(repo: &git2::Repository) -> Result<git2::Index, TrackingSyncError> {
     if repo.path().join("index.lock").exists() {
         return Err(TrackingSyncError::Locked);
@@ -585,7 +620,6 @@ fn open_tracking_index(repo: &git2::Repository) -> Result<git2::Index, TrackingS
     repo.index().map_err(classify_tracking)
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
 fn classify_tracking(err: git2::Error) -> TrackingSyncError {
     if err.code() == git2::ErrorCode::Locked || err.message().contains("index.lock") {
         TrackingSyncError::Locked
@@ -594,7 +628,6 @@ fn classify_tracking(err: git2::Error) -> TrackingSyncError {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // apply and undo call this
 fn reject_escaping(path: &Path) -> Result<&Path, TrackingSyncError> {
     if path.is_absolute()
         || path
@@ -608,7 +641,26 @@ fn reject_escaping(path: &Path) -> Result<&Path, TrackingSyncError> {
     Ok(path)
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // apply calls this
+/// `.git-mgr` at the worktree root, including paths inside it.
+fn is_app_dir(path: &Path) -> bool {
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::Normal(name) => return name == ".git-mgr",
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn screen_rel(path: &Path) -> Result<&Path, TrackingSyncError> {
+    let path = reject_escaping(path)?;
+    if is_app_dir(path) {
+        return Err(TrackingSyncError::AppDir);
+    }
+    Ok(path)
+}
+
 fn snapshot_stages(index: &git2::Index, rel: &Path) -> Vec<SavedIndexEntry> {
     let mut saved = Vec::new();
     for stage in 0..4 {
@@ -620,7 +672,6 @@ fn snapshot_stages(index: &git2::Index, rel: &Path) -> Vec<SavedIndexEntry> {
 }
 
 impl SavedIndexEntry {
-    #[cfg_attr(not(test), allow(dead_code))] // apply calls this
     fn from_entry(entry: &git2::IndexEntry) -> Self {
         Self {
             ctime: entry.ctime,
@@ -638,7 +689,6 @@ impl SavedIndexEntry {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // undo calls this
     fn to_entry(&self) -> git2::IndexEntry {
         git2::IndexEntry {
             ctime: self.ctime,
@@ -824,5 +874,72 @@ mod tracking_apply_tests {
         assert!(matches!(err, TrackingSyncError::Stale), "{err}");
         assert!(git(repo.path(), &["ls-files"]).contains("keep.txt"));
         assert!(!git(repo.path(), &["diff", "--cached", "--name-status"]).contains('D'));
+    }
+
+    #[test]
+    fn apply_refuses_git_mgr_and_writes_nothing() {
+        if !need_git("apply_refuses_git_mgr_and_writes_nothing") {
+            return;
+        }
+        let repo = Repo::new();
+        let mgr = repo.path().join(".git-mgr").join("data");
+        std::fs::create_dir_all(&mgr).expect("mgr");
+        std::fs::write(mgr.join("icon.svg"), b"<svg/>").expect("icon");
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let before = git(repo.path(), &["ls-files"]);
+        let err = apply_tracking_sync(
+            &git_repo,
+            &[
+                PathBuf::from("keep.txt"),
+                PathBuf::from(".git-mgr/data/icon.svg"),
+            ],
+            &[PathBuf::from("new.txt"), PathBuf::from(".git-mgr")],
+        )
+        .expect_err("app dir");
+        assert!(matches!(err, TrackingSyncError::AppDir), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_APP_DIR);
+        assert_eq!(git(repo.path(), &["ls-files"]), before);
+        assert!(
+            !git(repo.path(), &["diff", "--cached", "--name-status"]).contains('D'),
+            "refused apply still staged a deletion"
+        );
+        assert_eq!(
+            std::fs::read(mgr.join("icon.svg")).expect("icon stays"),
+            b"<svg/>"
+        );
+        let alone =
+            apply_tracking_sync(&git_repo, &[], &[PathBuf::from("./.git-mgr/data/icon.svg")])
+                .expect_err("dotted app dir");
+        assert!(matches!(alone, TrackingSyncError::AppDir), "{alone}");
+        assert_eq!(git(repo.path(), &["ls-files"]), before);
+    }
+
+    #[test]
+    fn undo_refuses_when_the_index_changed_after_apply() {
+        if !need_git("undo_refuses_when_the_index_changed_after_apply") {
+            return;
+        }
+        let repo = Repo::new();
+        std::fs::write(repo.path().join("new.txt"), b"new\n").expect("new");
+        let git_repo = repo.open();
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt")],
+            &[PathBuf::from("new.txt")],
+        )
+        .expect("apply");
+        std::fs::write(repo.path().join("other.txt"), b"o\n").expect("other");
+        git(repo.path(), &["add", "other.txt"]);
+        let err = undo_tracking_sync(&git_repo, &outcome.undo).expect_err("stale undo");
+        assert!(matches!(err, TrackingSyncError::SinceApply), "{err}");
+        assert_eq!(err.to_string(), TRACKING_SYNC_SINCE_APPLY);
+        let cached = git(repo.path(), &["diff", "--cached", "--name-status"]);
+        assert!(cached.contains("D\tkeep.txt"), "{cached}");
+        assert!(cached.contains("A\tnew.txt"), "{cached}");
+        assert!(
+            git(repo.path(), &["ls-files"]).contains("other.txt"),
+            "undo overwrote the later stage"
+        );
     }
 }

@@ -25,7 +25,9 @@ use gtk::prelude::{ButtonExt, WidgetExt};
 
 use super::ignore::IgnoreRules;
 use super::tracking_review::{self, ReviewDialog};
-use super::tracking_sync::{self, Plan};
+use super::tracking_sync;
+#[cfg(test)]
+use super::tracking_sync::Plan;
 use crate::git::{self, IndexStamp, SyncOutcome, TrackingSyncError, TrackingUndo};
 
 const SYNC_LABEL: &str = "Sync tracking…";
@@ -36,7 +38,6 @@ const STALE_RETRIES: u8 = 2;
 
 /// What the window paints after a worker finishes.
 #[derive(Clone, Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // apply and undo emit these; the dialog calls them
 pub(crate) enum TrackingSyncEvent {
     Compared,
     Applied(SyncOutcome),
@@ -47,8 +48,8 @@ pub(crate) enum TrackingSyncEvent {
 
 /// One finished compare. Apply refuses it when the stamp no longer matches.
 #[derive(Clone, Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // the dialog reads the plan; tests read it now
 pub(crate) struct ReadyCompare {
+    #[cfg(test)]
     pub(crate) plan: Plan,
     pub(crate) stamp: IndexStamp,
     review: tracking_review::ReviewModel,
@@ -179,14 +180,14 @@ impl GitignoreSync {
         self.paint();
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the label text
     pub(crate) fn caption(&self) -> String {
         self.label.text().to_string()
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests and the dialog read the counts
     pub(crate) fn counts(&self) -> Option<(usize, usize)> {
         self.ready
             .borrow()
@@ -194,8 +195,8 @@ impl GitignoreSync {
             .map(|ready| (ready.plan.untrack.len(), ready.plan.add.len()))
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests and the dialog read the plan
     pub(crate) fn plan(&self) -> Option<Plan> {
         self.ready.borrow().as_ref().map(|ready| ready.plan.clone())
     }
@@ -229,9 +230,7 @@ impl GitignoreSync {
                         sync.retries.set(0);
                         sync.start_compare();
                     }
-                    Err(TrackingSyncError::Git(err)) => {
-                        sync.emit(TrackingSyncEvent::Failed(err.to_string()));
-                    }
+                    Err(err) => sync.emit(TrackingSyncEvent::Failed(err.to_string())),
                 }
                 sync.paint();
             },
@@ -542,6 +541,7 @@ fn run_compare(
     }
     let review = tracking_review::from_plan(&plan, repo_path);
     Ok(CompareDone::Ready(Box::new(ReadyCompare {
+        #[cfg(test)]
         plan,
         stamp,
         review,

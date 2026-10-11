@@ -2184,36 +2184,36 @@ impl EditorPane {
         self.gitignore.connect(hook);
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the button
     pub(crate) fn gitignore_sync_button(&self) -> gtk::Button {
         self.gitignore.button.clone()
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the label
     pub(crate) fn gitignore_sync_label(&self) -> String {
         self.gitignore.caption()
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the counts
     pub(crate) fn tracking_sync_counts(&self) -> Option<(usize, usize)> {
         self.gitignore.counts()
     }
 
+    #[cfg(test)]
     #[must_use]
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the plan
     pub(crate) fn tracking_sync_plan(&self) -> Option<super::tracking_sync::Plan> {
         self.gitignore.plan()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // the review dialog applies; tests call this
+    #[cfg(test)]
     pub(crate) fn apply_tracking_selection(&self, untrack: Vec<PathBuf>, add: Vec<PathBuf>) {
         self.gitignore.apply_lists(untrack, add);
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // the review dialog undoes; tests call this
+    #[cfg(test)]
     pub(crate) fn undo_tracking_selection(&self) {
         self.gitignore.undo_last();
     }

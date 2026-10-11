@@ -110,10 +110,7 @@ pub(crate) enum IgnoreMatchSource {
 
 impl IgnoreMatchSource {
     /// Short label for a row. Global rules stay the word `global`.
-    ///
-    /// The tracking-sync plan is the caller. The window does not call it yet.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn label(&self) -> String {
         match self {
             Self::Gitignore { dir, line } => {
@@ -131,9 +128,7 @@ impl IgnoreMatchSource {
     /// True for the global ignore file and for `info/exclude`.
     ///
     /// Those rules are this machine's. A repository `.gitignore` is shared.
-    /// The tracking-sync plan is the caller. The window does not call it yet.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn this_machine_only(&self) -> bool {
         !matches!(self, Self::Gitignore { .. })
     }
@@ -199,10 +194,7 @@ impl IgnoreRules {
     }
 
     /// Whether `core.ignorecase` is set. ASCII letters only, same as matching.
-    ///
-    /// The tracking-sync plan is the caller. The window does not call it yet.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn ignores_case(&self) -> bool {
         self.ignore_case.get()
     }

@@ -322,13 +322,13 @@ fn is_build_name(part: &str) -> bool {
 /// Widgets for one open review. Apply reads the checks. It does not edit a file.
 pub(crate) struct ReviewDialog {
     pub(crate) dialog: adw::Dialog,
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the subtitle
+    #[cfg(test)]
     pub(crate) titles: adw::WindowTitle,
-    #[cfg_attr(not(test), allow(dead_code))] // tests read the body
+    #[cfg(test)]
     pub(crate) body: gtk::Label,
-    #[cfg_attr(not(test), allow(dead_code))] // tests read each row
+    #[cfg(test)]
     pub(crate) rows: Vec<(String, gtk::CheckButton)>,
-    #[cfg_attr(not(test), allow(dead_code))] // tests press Select all
+    #[cfg(test)]
     pub(crate) add_select_all: gtk::Button,
     pub(crate) cancel: gtk::Button,
     pub(crate) apply_btn: gtk::Button,
@@ -403,13 +403,19 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     refresh_apply(&apply_btn, &untrack_live, &add_live);
     wire_apply_refresh(&apply_btn, &untrack_live, &add_live);
     let collect = Rc::new(move || (collect_live(&untrack_live), collect_live(&add_live)));
+    #[cfg(test)]
     let mut rows = untrack.rows;
+    #[cfg(test)]
     rows.extend(add.rows);
     ReviewDialog {
         dialog,
+        #[cfg(test)]
         titles,
+        #[cfg(test)]
         body,
+        #[cfg(test)]
         rows,
+        #[cfg(test)]
         add_select_all: add.select_all,
         cancel,
         apply_btn,
@@ -419,7 +425,9 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
 
 struct SectionWidgets {
     widget: gtk::Box,
+    #[cfg(test)]
     rows: Vec<(String, gtk::CheckButton)>,
+    #[cfg(test)]
     select_all: gtk::Button,
     live: Rc<LiveSection>,
 }
@@ -497,7 +505,9 @@ fn build_section(model: &SectionModel) -> SectionWidgets {
     wire_section(&header, &select_all, &live);
     SectionWidgets {
         widget,
+        #[cfg(test)]
         rows: row_widgets,
+        #[cfg(test)]
         select_all,
         live,
     }

@@ -38,8 +38,9 @@
 //! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
 //! [`apply_tracking_sync`] removes the given paths from the index and stages
-//! the others in one write. [`undo_tracking_sync`] puts those index rows
-//! back. A lock writes nothing.
+//! the others in one write. It refuses `.git-mgr` and writes nothing for
+//! that request. [`undo_tracking_sync`] puts those index rows back when the
+//! index still matches the stamp saved at Apply. A lock writes nothing.
 //! [`discard_unstaged_all`] does the same for every unstaged path and skips
 //! conflicted paths.
 //! [`restore_path_from_commit`] pastes a blob at a commit over the current
