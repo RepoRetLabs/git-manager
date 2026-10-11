@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.427.0"
+version: "1.428.0"
 status: current
 audience:
   - ai-agents
@@ -126,9 +126,11 @@ None.
 | P35cd-fix | Linked worktree config and a non-blocking excludes lookup | `done` | `21ea9ba` | A linked worktree follows the shared config. The excludes lookup stays off the main thread |
 | P40 | PDF link review before open | `done` | `5ba6305` | PDF links open a review pop-up showing the full address; nothing opens until you choose Open |
 | P37b2c | PDF page size off the main thread | `done` | `ffb3798` | A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker |
+| P37b2d | Retry a failed PDF page-size read | `done` | `a410f51` | A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-10 **P37b2d.** A page whose size could not be read is measured again. Viewer tests wait for layout. Fake git tests have a Windows script. Status `done`. Commit `a410f51`.
 - 2026-10-10 **P40.** PDF links open a review pop-up showing the full address; nothing opens until you choose Open. Status `done`. Commit `5ba6305`.
 - 2026-10-10 **P35cd-fix.** A linked worktree follows the shared config. The excludes lookup stays off the main thread. Status `done`. Commit `21ea9ba`.
 - 2026-10-10 **P37b2c.** A sharp tile keeps the scroll position and a known page size. Page sizes come from the worker. Status `done`. Commit `ffb3798`.
@@ -143,7 +145,6 @@ None.
 - 2026-10-10 **P37b2a-fix.** The hayro patch test skips when git is not on PATH. A re-vendor reads advisories and the changelog. The 0.1.489 history row stays as first written. Status `done`. Commit `eee06ff`.
 - 2026-10-10 **P37b2a.** Vendored hayro 0.7.1 can render one region of a page. Pages still paint through render. Status `done`. Commit `85d02fc`.
 - 2026-10-10 **P37c.** Zoom in and out use fixed steps from 25% to 800%. A touchscreen double-tap zooms in a step and returns to fit at 800%. Status `done`. Commit `2e3e3d7`.
-- 2026-10-10 **P37b-fix2.** The scroll test waits until the zoom's sharp pass finishes. Page 4 stays coarse until that scroll. Status `done`. Commit `85c32bd`.
 
 ## Decisions 2026-10-10
 
