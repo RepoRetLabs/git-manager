@@ -1329,6 +1329,23 @@ pub(crate) fn wire_window(
             move |_, _| reload.preview.toggle_version_message()
         ));
         window.add_action(&version_message);
+        reload.editor.versions.connect_notify_local(
+            Some("sensitive"),
+            clone!(
+                #[strong]
+                window,
+                move |versions, _| {
+                    let versions_sensitive = versions.is_sensitive();
+                    let focus = gtk::prelude::RootExt::focus(&window);
+                    let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
+                    sync_sidebar_accels_for_tools_focus(&window, in_tools, versions_sensitive);
+                }
+            ),
+        );
+        let versions_sensitive = reload.editor.versions.is_sensitive();
+        let focus = gtk::prelude::RootExt::focus(window);
+        let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
+        sync_sidebar_accels_for_tools_focus(window, in_tools, versions_sensitive);
     }
     {
         debug_assert_eq!(
@@ -1468,8 +1485,9 @@ pub(crate) fn wire_window(
                 let focus = gtk::prelude::RootExt::focus(window);
                 let terminal = focus.as_ref().is_some_and(focus_is_tools_terminal);
                 let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
+                let versions_sensitive = reload.editor.versions.is_sensitive();
                 sync_terminal_capture_accels(window, terminal);
-                sync_sidebar_accels_for_tools_focus(window, in_tools);
+                sync_sidebar_accels_for_tools_focus(window, in_tools, versions_sensitive);
                 sync_version_step_accels(window, reload.preview.version_bar.is_visible());
                 sync_worklist_copy_accel(window, reload.editor.edited_menu_is_open());
             }

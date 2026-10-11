@@ -1565,6 +1565,14 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(!file_versions_sensitive(false, false));
     assert!(!file_versions_sensitive(true, true));
     assert!(!file_versions_sensitive(false, true));
+    assert!(file_versions_offered(true, false, false));
+    assert!(!file_versions_offered(true, false, true));
+    assert!(!file_versions_offered(false, false, false));
+    assert!(!file_versions_offered(true, true, false));
+    assert_eq!(versions_pdf_tooltip(), "Versions aren't available for PDFs");
+    assert!(versions_actions_enabled(true, false));
+    assert!(!versions_actions_enabled(true, true));
+    assert!(!versions_actions_enabled(false, false));
     assert!(versions_stays_open(true, true));
     assert!(!versions_stays_open(false, true));
     assert!(!versions_stays_open(true, false));
@@ -1672,6 +1680,21 @@ fn file_versions_sensitive_only_for_real_files() {
     );
     assert!(include_str!("../app/chrome.rs").contains("\"Commit message\", \"<Ctrl>i\""));
     assert!(CSS.contains(".file-versions-sizer {"));
+    let gear = CSS
+        .find(".file-pdf-settings-sizer {")
+        .expect("pdf settings sizer");
+    let gear_end = CSS[gear..].find('}').expect("sizer end") + gear;
+    let gear_rule = &CSS[gear..=gear_end];
+    assert!(gear_rule.contains("min-width: 38px"));
+    assert!(gear_rule.contains("min-height: 38px"));
+    assert!(gear_rule.contains("margin-left: 6px"));
+    assert!(CSS.contains("popover.file-pdf-settings contents"));
+    assert!(CSS.contains("button.flat.file-pdf-settings"));
+    assert!(EDITOR.contains("applications-system-symbolic"));
+    assert!(EDITOR.contains("\"PDF settings\""));
+    assert!(!EDITOR.contains("pdf_settings_sizer.set_margin_start"));
+    assert!(EDITOR.contains("file_versions_offered"));
+    assert!(EDITOR.contains("versions_pdf_tooltip"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
     assert!(CSS.contains(".file-versions-bar"));
     assert!(CSS.contains("button.file-versions-menu"));
@@ -2675,4 +2698,367 @@ fn gitignore_sync_review_empty_says_already_matches() {
         "cancel wrote the index"
     );
     drop(win);
+}
+
+#[gtk::test]
+fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
+    use gtk::prelude::{ButtonExt, CheckButtonExt, PopoverExt, WidgetExt};
+
+    let Some(settings) = crate::settings::load() else {
+        eprintln!("skipping pdf settings gear: schema dir unset");
+        return;
+    };
+    let _keep_default = ResetPdfZoom(settings.clone());
+    let _ = crate::settings::set_pdf_default_zoom(&settings, "100");
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(crate::theme::THEME_CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+    let pane = EditorPane::new(Some(&settings));
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        None,
+    );
+    pump_header(&pane);
+    assert!(!pane.pdf_settings.is_visible());
+    assert!(!pane.pdf_settings_sizer.is_visible());
+    assert!(pane.versions.is_visible());
+    assert!(pane.versions.is_sensitive());
+    let text_tip = pane.versions.tooltip_text().map(|text| text.to_string());
+    assert_ne!(text_tip.as_deref(), Some(versions_pdf_tooltip()));
+    let text_x = versions_x(&pane);
+    let text_limit = pane.path_limit_px();
+    assert!(text_limit > 0, "path budget {text_limit}");
+
+    let pdf_bytes = one_page_pdf(72, 144);
+    assert!(pane.show_media(
+        Path::new("notes/page.pdf"),
+        "notes/page.pdf",
+        None,
+        crate::preview::media::PreviewKind::Pdf,
+        &pdf_bytes,
+    ));
+    pump_header(&pane);
+    crate::test_support::pump_until_for(
+        || {
+            format!(
+                "pdf layout width {} scale {}",
+                pane.media.viewport_width_for_test(),
+                pane.media.displayed_scale_for_test()
+            )
+        },
+        10_000,
+        || {
+            pane.media.viewport_width_for_test() > 400
+                && (pane.media.displayed_scale_for_test() - 1.0).abs() < 0.08
+        },
+    );
+    assert!(pane.pdf_settings.is_visible());
+    assert!(pane.pdf_settings_sizer.is_visible());
+    assert!(pane.versions.is_visible());
+    assert!(!pane.versions.is_sensitive());
+    assert_eq!(
+        pane.versions.tooltip_text().as_deref(),
+        Some(versions_pdf_tooltip())
+    );
+    let pdf_x = versions_x(&pane);
+    assert!(
+        (pdf_x - text_x).abs() <= 1,
+        "Versions moved from {text_x} to {pdf_x}"
+    );
+    let pdf_limit = pane.path_limit_px();
+    let (min_w, nat_w, _, _) = pane
+        .pdf_settings_sizer
+        .measure(gtk::Orientation::Horizontal, -1);
+    let reserve = nat_w
+        .max(min_w)
+        .max(pane.pdf_settings_sizer.width())
+        .max(38);
+    assert!(
+        reserve >= 44,
+        "slot reserve {reserve} content {} min {min_w} nat {nat_w}",
+        pane.pdf_settings_sizer.width()
+    );
+    assert_eq!(
+        text_limit - pdf_limit,
+        reserve,
+        "path budget text {text_limit} pdf {pdf_limit} reserve {reserve}"
+    );
+
+    let popover = pane.pdf_settings.popover().expect("popover");
+    pane.pdf_settings.popup();
+    crate::test_support::pump_until_for(
+        || format!("popover {}", popover.width()),
+        10_000,
+        || popover.is_visible() && popover.width() >= 160,
+    );
+    let column = popover.child().expect("column");
+    let bubble = column
+        .parent()
+        .and_then(|content| content.compute_bounds(&popover))
+        .map(|bounds| bounds.width().round() as i32)
+        .unwrap_or(0);
+    assert_eq!(bubble, 160, "popover bubble {bubble}");
+    assert_eq!(column.width_request(), PDF_SETTINGS_POPOVER_PX);
+    for (token, label) in [
+        ("fit-width", "Fit width"),
+        ("fit-page", "Fit page"),
+        ("100", "100%"),
+        ("125", "125%"),
+        ("150", "150%"),
+        ("200", "200%"),
+    ] {
+        let row = find_named(&column, token).expect(token);
+        let (min_h, _, _, _) = row.measure(gtk::Orientation::Vertical, -1);
+        assert!(min_h >= 34, "{label} row is {min_h}px");
+        let text = check_label(&row).unwrap_or_else(|| panic!("{label} text"));
+        let (_, nat, _, _) = text.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            text.width() + 1 >= nat,
+            "{label} wraps or clips: natural {nat} allocated {}",
+            text.width()
+        );
+        assert_eq!(text.label().as_str(), label);
+    }
+    let reset = find_named(&column, "pdf-zoom-reset")
+        .expect("reset")
+        .downcast::<gtk::Button>()
+        .expect("reset button");
+    assert!(!reset.is_sensitive());
+    assert_eq!(
+        reset.tooltip_text().as_deref(),
+        Some("Already the default (100%)")
+    );
+    let hundred = find_named(&column, "100")
+        .expect("100")
+        .downcast::<gtk::CheckButton>()
+        .expect("100 row");
+    assert!(hundred.is_active());
+
+    let expect = [("125", 1.25), ("150", 1.5), ("200", 2.0)];
+    for (token, scale) in expect {
+        activate_pdf_zoom(&column, token);
+        crate::test_support::pump_until_for(
+            || format!("{token} {}", pane.media.displayed_scale_for_test()),
+            10_000,
+            || (pane.media.displayed_scale_for_test() - scale).abs() < 0.08,
+        );
+        assert_eq!(crate::settings::pdf_default_zoom(Some(&settings)), token);
+        assert!(reset.is_sensitive());
+        assert!(reset.tooltip_text().is_none());
+    }
+    activate_pdf_zoom(&column, "fit-width");
+    crate::test_support::pump_until_for(
+        || format!("fit-width {}", pane.media.displayed_scale_for_test()),
+        10_000,
+        || pane.media.displayed_scale_for_test() > 2.5,
+    );
+    assert_eq!(
+        crate::settings::pdf_default_zoom(Some(&settings)),
+        "fit-width"
+    );
+    let wide = pane.media.displayed_scale_for_test();
+    activate_pdf_zoom(&column, "fit-page");
+    crate::test_support::pump_until_for(
+        || format!("fit-page {}", pane.media.displayed_scale_for_test()),
+        10_000,
+        || {
+            let scale = pane.media.displayed_scale_for_test();
+            scale > 1.5 && scale + 0.2 < wide
+        },
+    );
+    assert_eq!(
+        crate::settings::pdf_default_zoom(Some(&settings)),
+        "fit-page"
+    );
+    reset.emit_clicked();
+    crate::test_support::pump_until_for(
+        || format!("reset {}", pane.media.displayed_scale_for_test()),
+        10_000,
+        || {
+            crate::settings::pdf_default_zoom(Some(&settings)) == "100"
+                && (pane.media.displayed_scale_for_test() - 1.0).abs() < 0.08
+                && !reset.is_sensitive()
+        },
+    );
+    assert_eq!(
+        reset.tooltip_text().as_deref(),
+        Some("Already the default (100%)")
+    );
+    pane.pdf_settings.popdown();
+
+    let png = png_bytes(1, 1);
+    assert!(pane.show_media(
+        Path::new("notes/dot.png"),
+        "notes/dot.png",
+        None,
+        crate::preview::media::PreviewKind::Raster,
+        &png,
+    ));
+    pump_header(&pane);
+    assert!(!pane.pdf_settings.is_visible());
+    assert!(!pane.pdf_settings_sizer.is_visible());
+    assert!(pane.versions.is_sensitive());
+    assert_ne!(
+        pane.versions.tooltip_text().as_deref(),
+        Some(versions_pdf_tooltip())
+    );
+    let png_limit = pane.path_limit_px();
+    assert_eq!(png_limit, text_limit, "png {png_limit} text {text_limit}");
+    assert!((versions_x(&pane) - text_x).abs() <= 1);
+
+    assert!(pane.show_media(
+        Path::new("notes/broken.pdf"),
+        "notes/broken.pdf",
+        None,
+        crate::preview::media::PreviewKind::Pdf,
+        b"%PDF-1.4\ncorrupt",
+    ));
+    crate::test_support::pump_until_for(
+        || "corrupt pdf".to_string(),
+        10_000,
+        || pane.pages.visible_child_name().as_deref() == Some("binary"),
+    );
+    pump_header(&pane);
+    assert!(!pane.pdf_settings.is_visible());
+    assert!(!pane.pdf_open());
+    assert!(!pane.versions.is_sensitive());
+    assert_ne!(
+        pane.versions.tooltip_text().as_deref(),
+        Some(versions_pdf_tooltip())
+    );
+
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        None,
+    );
+    pump_header(&pane);
+    assert!(!pane.pdf_settings.is_visible());
+    assert!(pane.versions.is_sensitive());
+    assert!((versions_x(&pane) - text_x).abs() <= 1);
+    assert_eq!(pane.path_limit_px(), text_limit);
+    drop(win);
+}
+
+struct ResetPdfZoom(gtk::gio::Settings);
+
+impl Drop for ResetPdfZoom {
+    fn drop(&mut self) {
+        let _ = crate::settings::set_pdf_default_zoom(&self.0, "100");
+    }
+}
+
+fn pump_header(pane: &EditorPane) {
+    crate::test_support::pump_until_for(
+        || format!("header {}", pane.header_row.width()),
+        10_000,
+        || pane.header_row.width() > 200 && pane.versions.is_visible(),
+    );
+}
+
+fn versions_x(pane: &EditorPane) -> i32 {
+    use gtk::prelude::WidgetExt;
+    pane.versions_sizer
+        .compute_bounds(&pane.header_row)
+        .expect("versions bounds")
+        .x()
+        .round() as i32
+}
+
+fn activate_pdf_zoom(column: &gtk::Widget, token: &str) {
+    use gtk::prelude::CheckButtonExt;
+    let row = find_named(column, token).unwrap_or_else(|| panic!("{token}"));
+    row.downcast::<gtk::CheckButton>()
+        .expect("zoom row")
+        .set_active(true);
+}
+
+fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    use gtk::prelude::WidgetExt;
+    if root.widget_name().as_str() == name {
+        return Some(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = find_named(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn check_label(root: &gtk::Widget) -> Option<gtk::Label> {
+    use gtk::prelude::WidgetExt;
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
+            return Some(label);
+        }
+        if let Some(found) = check_label(&widget) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(width, height, image::Rgb([0xE2, 0x1B, 0x24]));
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .expect("png");
+    out
+}
+
+fn one_page_pdf(width: i32, height: i32) -> Vec<u8> {
+    let page = format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Contents 4 0 R /Resources << >> >>"
+    );
+    let stream = format!("1 0 0 rg 0 0 {width} {height} re f\n");
+    let mut body = Vec::new();
+    body.extend_from_slice(b"%PDF-1.4\n");
+    let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let o2 = push_pdf_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    let o3 = push_pdf_obj(&mut body, 3, page.as_bytes());
+    let o4 = u32::try_from(body.len()).expect("stream offset");
+    body.extend_from_slice(b"4 0 obj\n");
+    body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+    body.extend_from_slice(stream.as_bytes());
+    body.extend_from_slice(b"endstream\nendobj\n");
+    let xref_start = body.len();
+    body.extend_from_slice(b"xref\n0 5\n");
+    body.extend_from_slice(b"0000000000 65535 f \n");
+    for off in [o1, o2, o3, o4] {
+        body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    body.extend_from_slice(
+        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n").as_bytes(),
+    );
+    body
+}
+
+fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+    let offset = u32::try_from(body.len()).expect("offset");
+    body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+    body.extend_from_slice(payload);
+    body.extend_from_slice(b"\nendobj\n");
+    offset
 }

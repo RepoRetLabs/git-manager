@@ -573,13 +573,51 @@ pub fn pdf_zoom_for_percent(tex_px: f64, points: f64, display_scale: f64, percen
     }
 }
 
-/// Portrait automatic zoom stops at 100% of actual size.
-pub const PDF_AUTOMATIC_CAP: f64 = 1.0;
+/// How Automatic sizes a PDF. Stored as `pdf-default-zoom`. Default is 100%.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PdfAutomaticChoice {
+    /// Fit the width, and never pass this percent of actual size.
+    Percent(u16),
+    /// Fit the width with no cap.
+    FitWidth,
+    /// Always show the whole page.
+    FitPage,
+}
 
-/// Automatic size from page 1.
+impl PdfAutomaticChoice {
+    /// GSettings token. Unknown values are 100%.
+    #[must_use]
+    pub fn from_token(raw: &str) -> Self {
+        match raw {
+            "fit-width" => Self::FitWidth,
+            "fit-page" => Self::FitPage,
+            "125" => Self::Percent(125),
+            "150" => Self::Percent(150),
+            "200" => Self::Percent(200),
+            _ => Self::Percent(100),
+        }
+    }
+
+    /// Token written to `pdf-default-zoom`.
+    #[must_use]
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::FitWidth => "fit-width",
+            Self::FitPage => "fit-page",
+            Self::Percent(125) => "125",
+            Self::Percent(150) => "150",
+            Self::Percent(200) => "200",
+            Self::Percent(_) => "100",
+        }
+    }
+}
+
+/// Automatic size for one page.
 ///
-/// Landscape (`points_w > points_h`) fits the whole page. Any other page
-/// uses the width, and never more than [`PDF_AUTOMATIC_CAP`] of actual size.
+/// [`PdfAutomaticChoice::FitPage`] always contains the page. A landscape page
+/// (`points_w > points_h`) also contains the page. Any other page uses the
+/// width. [`PdfAutomaticChoice::FitWidth`] has no cap. A percent caps that
+/// width at that much of actual size. The default percent is 100.
 #[must_use]
 pub fn pdf_automatic_zoom(
     tex_w: f64,
@@ -589,12 +627,21 @@ pub fn pdf_automatic_zoom(
     view_w: f64,
     view_h: f64,
     display_scale: f64,
+    choice: PdfAutomaticChoice,
 ) -> f64 {
-    if points_w > points_h {
-        return contain_scale(tex_w, tex_h, view_w, view_h);
+    let contain = contain_scale(tex_w, tex_h, view_w, view_h);
+    if matches!(choice, PdfAutomaticChoice::FitPage) || points_w > points_h {
+        return contain;
     }
     let fit_w = stack_fit_scale(tex_w, view_w);
-    let cap = pdf_zoom_for_percent(tex_w, points_w, display_scale, 100.0) * PDF_AUTOMATIC_CAP;
+    if matches!(choice, PdfAutomaticChoice::FitWidth) {
+        return if fit_w.is_finite() { fit_w } else { 1.0 };
+    }
+    let percent = match choice {
+        PdfAutomaticChoice::Percent(pct) if pct > 0 => f64::from(pct),
+        _ => 100.0,
+    };
+    let cap = pdf_zoom_for_percent(tex_w, points_w, display_scale, percent);
     if fit_w.is_finite() && cap.is_finite() {
         fit_w.min(cap)
     } else if fit_w.is_finite() {

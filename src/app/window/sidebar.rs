@@ -1763,42 +1763,63 @@ pub(crate) fn sync_terminal_capture_accels(window: &adw::ApplicationWindow, term
     }
 }
 
-pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools: bool) {
-    let Some(app) = window.application() else {
+pub(crate) fn sync_sidebar_accels_for_tools_focus(
+    window: &adw::ApplicationWindow,
+    in_tools: bool,
+    versions_sensitive: bool,
+) {
+    if let Some(app) = window.application() {
+        if in_tools {
+            app.set_accels_for_action("win.commit", &[]);
+            app.set_accels_for_action("win.stage-all", &[]);
+            app.set_accels_for_action("win.unstage-all", &[]);
+            app.set_accels_for_action("win.save-file", &[]);
+            app.set_accels_for_action("win.undo", &[]);
+            app.set_accels_for_action("win.redo", &[]);
+            app.set_accels_for_action("win.find", &[]);
+            app.set_accels_for_action("win.replace", &[]);
+            app.set_accels_for_action("win.find-next", &[]);
+            app.set_accels_for_action("win.find-prev", &[]);
+            app.set_accels_for_action("win.toggle-versions", &[]);
+            app.set_accels_for_action("win.toggle-line-changes", &[]);
+            app.set_accels_for_action("win.worklist-pin", &[]);
+        } else {
+            app.set_accels_for_action("win.commit", &["<Control>Return"]);
+            app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
+            app.set_accels_for_action(
+                "win.unstage-all",
+                &["<Control>minus", "<Control>KP_Subtract"],
+            );
+            app.set_accels_for_action("win.save-file", &["<Control>s"]);
+            app.set_accels_for_action("win.undo", &["<Control>z"]);
+            app.set_accels_for_action("win.redo", &["<Control><Shift>z", "<Control>y"]);
+            app.set_accels_for_action("win.find", &["<Control>f"]);
+            app.set_accels_for_action("win.replace", &["<Control>h"]);
+            app.set_accels_for_action("win.find-next", &["F3"]);
+            app.set_accels_for_action("win.find-prev", &["<Shift>F3"]);
+            app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
+            if !versions_sensitive {
+                app.set_accels_for_action("win.toggle-versions", &[]);
+            }
+            app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
+            app.set_accels_for_action("win.worklist-pin", crate::editor::worklist_pin_accels());
+        }
+    }
+    let versions_on = editor::versions_actions_enabled(versions_sensitive, in_tools);
+    set_simple_enabled(window, "toggle-versions", versions_on);
+    set_simple_enabled(window, "version-older", versions_sensitive);
+    set_simple_enabled(window, "version-newer", versions_sensitive);
+    set_simple_enabled(window, "version-message", versions_sensitive);
+}
+
+fn set_simple_enabled(window: &adw::ApplicationWindow, name: &str, on: bool) {
+    let Some(action) = window.lookup_action(name) else {
         return;
     };
-    if in_tools {
-        app.set_accels_for_action("win.commit", &[]);
-        app.set_accels_for_action("win.stage-all", &[]);
-        app.set_accels_for_action("win.unstage-all", &[]);
-        app.set_accels_for_action("win.save-file", &[]);
-        app.set_accels_for_action("win.undo", &[]);
-        app.set_accels_for_action("win.redo", &[]);
-        app.set_accels_for_action("win.find", &[]);
-        app.set_accels_for_action("win.replace", &[]);
-        app.set_accels_for_action("win.find-next", &[]);
-        app.set_accels_for_action("win.find-prev", &[]);
-        app.set_accels_for_action("win.toggle-versions", &[]);
-        app.set_accels_for_action("win.toggle-line-changes", &[]);
-        app.set_accels_for_action("win.worklist-pin", &[]);
-    } else {
-        app.set_accels_for_action("win.commit", &["<Control>Return"]);
-        app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
-        app.set_accels_for_action(
-            "win.unstage-all",
-            &["<Control>minus", "<Control>KP_Subtract"],
-        );
-        app.set_accels_for_action("win.save-file", &["<Control>s"]);
-        app.set_accels_for_action("win.undo", &["<Control>z"]);
-        app.set_accels_for_action("win.redo", &["<Control><Shift>z", "<Control>y"]);
-        app.set_accels_for_action("win.find", &["<Control>f"]);
-        app.set_accels_for_action("win.replace", &["<Control>h"]);
-        app.set_accels_for_action("win.find-next", &["F3"]);
-        app.set_accels_for_action("win.find-prev", &["<Shift>F3"]);
-        app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
-        app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
-        app.set_accels_for_action("win.worklist-pin", crate::editor::worklist_pin_accels());
-    }
+    let Ok(simple) = action.downcast::<gio::SimpleAction>() else {
+        return;
+    };
+    simple.set_enabled(on);
 }
 
 /// Drop the GitHub-tab file preview. The row is no longer selected.

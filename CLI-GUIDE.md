@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.519"
+version: "0.1.520"
 status: current
 audience:
   - developers
@@ -134,7 +134,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+Shift+T | New Tools tab |
 | Ctrl+Shift+W | Close selected Tools tab |
 | Ctrl+Shift+C / Ctrl+Shift+A | Tools Copy / Select All |
-| Ctrl+Shift+V | Toggle **Versions** for the open file. While the Tools terminal is focused, this pastes |
+| Ctrl+Shift+V | Toggle **Versions** for the open file. While a PDF is open the button stays visible and the chord does nothing. While the Tools terminal is focused, this pastes |
 | Shift+Insert | Tools Paste |
 | Ctrl+= | Cycle Tools sessions (completed tasks first). With three or more, keep Ctrl held and press = to move in the list; release Ctrl to switch |
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
@@ -156,7 +156,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
 | PageUp / PageDown | PDF previous / next page |
-| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. Zoom in and out move through fixed steps from 25% to 800%. At 25% or 800% that control does nothing. Ctrl+scroll and pinch stay smooth. The zoom percent opens a menu: Automatic for a PDF, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, and 800%. Images leave Automatic out. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. On a touchscreen, double-tap zooms in one step and returns to fit at the largest step. A PDF opens at an automatic size: page width up to 100%, or the whole page when the page is wide. Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was. A page you scroll to after that turns sharp too. At a very high zoom, the part of the PDF on screen stays sharp. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone. Scrolling right after a zoom keeps the place you moved to. PDF links open a review pop-up showing the full address; nothing opens until you choose Open. A web link opens only when it has a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab and Shift+Tab move between links on the page and leave after the last or before the first. Enter or Space opens that review. Escape closes it and returns to that link. Copy is the default. A long address scrolls in whole lines and keeps its scrollbar visible. The review uses the popover background. A PDF that cannot be read says the file is binary and is not shown as text |
+| + / − / 0 | Zoom in / out / Fit while the image or PDF preview is focused. Ctrl plus and Ctrl minus still zoom. Ctrl+0 shows actual size and Ctrl+9 fits. Plain 0 still fits. Zoom in and out move through fixed steps from 25% to 800%. At 25% or 800% that control does nothing. Ctrl+scroll and pinch stay smooth. The zoom percent opens a menu: Automatic for a PDF, Fit Width, Fit Page, and 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, and 800%. Images leave Automatic out. Automatic is checked while a PDF is using it. For a PDF, 100% is actual size. A zoom that is not in the menu shows that percent with nothing checked. Double-click an image to switch between 100% and Fit. Double-click a PDF to choose Fit Width. On a touchscreen, double-tap zooms in one step and returns to fit at the largest step. A PDF opens at an automatic size from the header gear: fit the width, fit the page, or page width capped at 100%, 125%, 150%, or 200%. The default is 100%, and Reset returns to that. A wide page still shows the whole page. Versions stays visible and does nothing while a PDF is open. Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away. After you stop zooming or pinching, PDF text turns sharp a moment later, and the page stays where it was. A page you scroll to after that turns sharp too. At a very high zoom, the part of the PDF on screen stays sharp. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone. Scrolling right after a zoom keeps the place you moved to. PDF links open a review pop-up showing the full address; nothing opens until you choose Open. A web link opens only when it has a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab and Shift+Tab move between links on the page and leave after the last or before the first. Enter or Space opens that review. Escape closes it and returns to that link. Copy is the default. A long address scrolls in whole lines and keeps its scrollbar visible. The review uses the popover background. A PDF that cannot be read says the file is binary and is not shown as text |
 | F11 | Fullscreen |
 | Esc | Close picker, hide Tools, or deselect in the active tab. In Repository Center, Esc clears a search first. On **Archived Repositories**, Esc returns to **Repository Center** |
 
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.520 | A PDF header gear sets the automatic size, and Versions stays visible but inactive on a PDF (2026-10-11) |
 | 0.1.519 | Automatic zoom now stops at 100% in large windows (2026-10-11) |
 | 0.1.518 | Editing a changed, added, or new file refreshes the open diff (2026-10-11) |
 | 0.1.517 | Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Extra index data stays on Apply and Undo (2026-10-11) |

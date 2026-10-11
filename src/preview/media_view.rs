@@ -1,5 +1,7 @@
 //! Files/GitHub/History media page: Fit/Fill/Zoom, a zoom menu, pinch, stacked PDF scroll.
-//! A PDF opens in Automatic. 100% is actual size. Zoom in and out use fixed steps.
+//! A PDF opens in Automatic. The default cap is 100% of actual size. The
+//! PDF settings gear can cap that at 125%, 150%, or 200%, fit the width
+//! with no cap, or fit the page. 100% is actual size. Zoom in and out use fixed steps.
 //! Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away.
 //! A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image.
 //! A touchscreen double-tap zooms in one step and returns to fit at the top step.
@@ -48,8 +50,8 @@ use super::view::{
     pdf_chrome_visible, pdf_px_per_pt, pdf_render_step, pdf_sharp_pages, pdf_zoom_for_percent,
     pinch_apply_clamped, prev_page, snap_layout_px, stack_fill_scale, stack_fit_scale,
     tile_covers_view, tile_rect, wheel_zoom_multiplier, zoom_about, zoom_percent, zoom_request,
-    MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN, ZOOM_MENU_PRESETS,
-    ZOOM_MIN,
+    MediaLayout, PdfAutomaticChoice, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN,
+    ZOOM_MENU_PRESETS, ZOOM_MIN,
 };
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
@@ -179,6 +181,8 @@ pub struct MediaView {
     chrome_queued: Rc<Cell<bool>>,
     syncing: Rc<Cell<bool>>,
     zoom_mode: Rc<Cell<ZoomMode>>,
+    /// Automatic cap from PDF settings. Default 100% until a gear choice arrives.
+    pdf_auto: Rc<Cell<PdfAutomaticChoice>>,
     /// Page 1 size in PDF points. `(0, 0)` when the open file is not a PDF.
     page_pt: Rc<Cell<(f64, f64)>>,
     /// Logical CSS pixels per page, from the page's point size at 96 dpi.
@@ -359,6 +363,7 @@ impl MediaView {
             chrome_queued: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
             zoom_mode: Rc::new(Cell::new(ZoomMode::Scale)),
+            pdf_auto: Rc::new(Cell::new(PdfAutomaticChoice::Percent(100))),
             page_pt: Rc::new(Cell::new((0.0, 0.0))),
             page_layout: Rc::new(RefCell::new(Vec::new())),
             page_pts: Rc::new(RefCell::new(Vec::new())),
@@ -2003,13 +2008,55 @@ impl MediaView {
             }
         }
         if let Some((tw, th, pt_w, pt_h)) = choice {
-            return pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale);
+            return pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale, self.pdf_auto.get());
         }
         let Some((tw, th)) = self.first_tex_size() else {
             return 1.0;
         };
         let (pt_w, pt_h) = self.page_points();
-        pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale)
+        pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale, self.pdf_auto.get())
+    }
+
+    /// Store the PDF settings choice. An open PDF in Automatic refits now.
+    pub(crate) fn set_pdf_automatic_choice(&self, choice: PdfAutomaticChoice) {
+        self.pdf_auto.set(choice);
+        if self.kind.get() != Some(PreviewKind::Pdf) {
+            return;
+        }
+        if self.zoom_mode.get() != ZoomMode::Automatic {
+            return;
+        }
+        if !self.viewport_width_ready() {
+            return;
+        }
+        self.reapply_pdf_zoom(false);
+    }
+
+    /// Shown scale. Tests compare it with [`Self::automatic_pdf_scale`].
+    #[cfg(test)]
+    pub(crate) fn displayed_scale_for_test(&self) -> f64 {
+        self.displayed_scale()
+    }
+
+    /// Viewport width the automatic size uses. Zero before the first allocate.
+    #[cfg(test)]
+    pub(crate) fn viewport_width_for_test(&self) -> i32 {
+        if self.is_pdf_stack() {
+            self.scroll.width()
+        } else {
+            self.canvas.width()
+        }
+    }
+
+    /// True while the PDF zoom menu is on Automatic.
+    #[cfg(test)]
+    pub(crate) fn automatic_for_test(&self) -> bool {
+        self.zoom_mode.get() == ZoomMode::Automatic
+    }
+
+    /// Open file is a PDF. The header gear uses this.
+    pub(crate) fn is_open_pdf(&self) -> bool {
+        self.kind.get() == Some(PreviewKind::Pdf)
     }
 
     fn stored_points(&self, index: usize) -> Option<(f64, f64)> {
@@ -4334,7 +4381,7 @@ mod tests {
     use super::*;
     use crate::preview::view::{
         contain_scale, content_height, image_axis_origin, image_dest_rect, pdf_automatic_zoom,
-        pdf_render_step, PAGE_GAP,
+        pdf_render_step, PdfAutomaticChoice, PAGE_GAP,
     };
 
     fn pump_ms(ms: u64) {
@@ -5526,7 +5573,16 @@ mod tests {
         let (tw, th) = view.first_tex_size().expect("page");
         let (vw, vh) = view.viewport();
         let (pt_w, pt_h) = view.page_points();
-        let automatic = pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, view.display_scale());
+        let automatic = pdf_automatic_zoom(
+            tw,
+            th,
+            pt_w,
+            pt_h,
+            vw,
+            vh,
+            view.display_scale(),
+            view.pdf_auto.get(),
+        );
         assert!(
             (view.displayed_scale() - automatic).abs() < 0.04,
             "open scale {} automatic {automatic}",
@@ -6132,7 +6188,16 @@ mod tests {
         let (tw, th) = view.first_tex_size().expect("page");
         let (pt_w, pt_h) = view.page_points();
         let (vw, vh) = view.viewport();
-        let expect = pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, view.display_scale());
+        let expect = pdf_automatic_zoom(
+            tw,
+            th,
+            pt_w,
+            pt_h,
+            vw,
+            vh,
+            view.display_scale(),
+            view.pdf_auto.get(),
+        );
         assert_eq!(zoom_state(view), "auto");
         assert!(
             (view.displayed_scale() - expect).abs() < 0.04,
@@ -7234,5 +7299,46 @@ mod tests {
         assert!(view.shown_step_is(0, step));
         double_click_canvas(&view);
         assert_eq!(zoom_state(&view), "fit-width");
+    }
+
+    #[gtk::test]
+    fn pdf_setting_changes_automatic_and_leaves_a_chosen_zoom() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let win = present(&view, 900, 700);
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        wait_pdf_laid_out(&view);
+        assert!(view.automatic_for_test());
+        let capped = view.displayed_scale_for_test();
+        view.set_pdf_automatic_choice(PdfAutomaticChoice::Percent(200));
+        let wider = view.displayed_scale_for_test();
+        assert!(
+            wider > capped + 0.05,
+            "200% cap {wider} should pass the 100% cap {capped}"
+        );
+        assert!(view.automatic_for_test());
+        view.set_pdf_automatic_choice(PdfAutomaticChoice::FitWidth);
+        let fit_w = view.displayed_scale_for_test();
+        assert!(
+            fit_w + 0.02 >= wider,
+            "fit width {fit_w} should be at least the 200% cap {wider}"
+        );
+        view.set_pdf_automatic_choice(PdfAutomaticChoice::FitPage);
+        let page = view.displayed_scale_for_test();
+        assert!(view.automatic_for_test());
+        assert!(
+            (page - view.page_contain_scale()).abs() < 0.05,
+            "fit page {page} should contain the page"
+        );
+        choose_zoom(&view, "fit-width");
+        assert!(!view.automatic_for_test());
+        let chosen = view.displayed_scale_for_test();
+        view.set_pdf_automatic_choice(PdfAutomaticChoice::Percent(100));
+        assert!(!view.automatic_for_test());
+        assert!(
+            (view.displayed_scale_for_test() - chosen).abs() < 0.04,
+            "a chosen zoom stays put when the setting changes"
+        );
+        drop(win);
     }
 }

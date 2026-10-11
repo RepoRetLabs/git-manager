@@ -43,6 +43,10 @@ pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
 /// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
 pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
+/// Automatic PDF size. `fit-width`, `fit-page`, `100`, `125`, `150`, or `200`.
+pub const KEY_PDF_DEFAULT_ZOOM: &str = "pdf-default-zoom";
+/// Built-in automatic PDF size when the key is missing or the value is unknown.
+pub const PDF_DEFAULT_ZOOM: &str = "100";
 /// When true, the Preferences default for background archive rewrites is off.
 /// The preferences row shows the inverse as “Update archives automatically”.
 /// Close still updates a stale zip. Default true.
@@ -86,6 +90,7 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_GITHUB_CLIENT_ID,
     KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
     KEY_GITHUB_ACCOUNT,
+    KEY_PDF_DEFAULT_ZOOM,
 ];
 
 /// Compile a local schema when `GSETTINGS_SCHEMA_DIR` is unset so an
@@ -271,6 +276,43 @@ pub fn set_show_index(settings: &gio::Settings, on: bool) -> Result<(), Settings
 /// Store the GitHub Account switch.
 pub fn set_github_account(settings: &gio::Settings, on: bool) -> Result<(), SettingsWriteError> {
     write_bool(settings, KEY_GITHUB_ACCOUNT, on)
+}
+
+/// Known `pdf-default-zoom` tokens. Anything else, including a missing key, is 100.
+#[must_use]
+pub fn normalize_pdf_default_zoom(raw: Option<&str>) -> &'static str {
+    match raw.unwrap_or(PDF_DEFAULT_ZOOM) {
+        "fit-width" => "fit-width",
+        "fit-page" => "fit-page",
+        "100" => "100",
+        "125" => "125",
+        "150" => "150",
+        "200" => "200",
+        _ => PDF_DEFAULT_ZOOM,
+    }
+}
+
+/// Automatic PDF size. A missing settings object or a missing key reads as 100.
+#[must_use]
+pub fn pdf_default_zoom(settings: Option<&gio::Settings>) -> String {
+    normalize_pdf_default_zoom(read_string(settings, KEY_PDF_DEFAULT_ZOOM).as_deref()).to_string()
+}
+
+/// Store one automatic PDF size. An unknown token is not written.
+pub fn set_pdf_default_zoom(
+    settings: &gio::Settings,
+    value: &str,
+) -> Result<(), SettingsWriteError> {
+    let stored = normalize_pdf_default_zoom(Some(value));
+    if stored != value {
+        return Err(SettingsWriteError::NotStored);
+    }
+    write_string(settings, KEY_PDF_DEFAULT_ZOOM, stored)
+}
+
+/// Clear every PDF option. Today that is the automatic size, back to 100%.
+pub fn reset_pdf_options(settings: &gio::Settings) -> Result<(), SettingsWriteError> {
+    set_pdf_default_zoom(settings, PDF_DEFAULT_ZOOM)
 }
 
 /// Store the stop-automatic-archive-updates flag.
@@ -873,6 +915,9 @@ mod tests {
         );
         assert!(set_github_account(&settings, false).is_err());
         assert!(github_account_enabled(Some(&settings)));
+        assert_eq!(pdf_default_zoom(Some(&settings)), "100");
+        assert!(set_pdf_default_zoom(&settings, "125").is_err());
+        assert_eq!(pdf_default_zoom(Some(&settings)), "100");
         assert!(load().is_some(), "compiled test schema");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1012,6 +1057,32 @@ mod tests {
             .status()
             .expect("glib-compile-schemas");
         assert!(status.success(), "compile {}", dir.display());
+    }
+
+    #[test]
+    fn pdf_default_zoom_missing_or_unknown_is_100() {
+        assert_eq!(pdf_default_zoom(None), "100");
+        assert_eq!(normalize_pdf_default_zoom(None), "100");
+        assert_eq!(normalize_pdf_default_zoom(Some("nope")), "100");
+        assert_eq!(normalize_pdf_default_zoom(Some("50")), "100");
+        assert_eq!(normalize_pdf_default_zoom(Some("fit-width")), "fit-width");
+        assert_eq!(normalize_pdf_default_zoom(Some("fit-page")), "fit-page");
+        assert_eq!(normalize_pdf_default_zoom(Some("100")), "100");
+        assert_eq!(normalize_pdf_default_zoom(Some("125")), "125");
+        assert_eq!(normalize_pdf_default_zoom(Some("150")), "150");
+        assert_eq!(normalize_pdf_default_zoom(Some("200")), "200");
+        let xml = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+        let key = xml
+            .split("<key name=\"pdf-default-zoom\"")
+            .nth(1)
+            .expect("pdf-default-zoom");
+        assert!(key.contains("<default>'100'</default>"));
+        for token in ["fit-width", "fit-page", "100", "125", "150", "200"] {
+            assert!(
+                key.contains(&format!("<choice value=\"{token}\"/>")),
+                "missing choice {token}"
+            );
+        }
     }
 
     #[test]

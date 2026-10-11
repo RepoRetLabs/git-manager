@@ -82,5 +82,18 @@
       <summary>GitHub Account</summary>
       <description>When false, GitHub sign-in is blocked. Turning it off while signed in clears the session. Default true.</description>
     </key>
+    <key name="pdf-default-zoom" type="s">
+      <choices>
+        <choice value="fit-width"/>
+        <choice value="fit-page"/>
+        <choice value="100"/>
+        <choice value="125"/>
+        <choice value="150"/>
+        <choice value="200"/>
+      </choices>
+      <default>'100'</default>
+      <summary>Default PDF zoom</summary>
+      <description>Automatic size for a PDF. 100, 125, 150, and 200 fit the page width up to that percent of actual size. fit-width has no cap. fit-page shows the whole page. A wide page still shows the whole page. Default 100.</description>
+    </key>
   </schema>
 </schemalist>

@@ -929,6 +929,24 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
     has_file && !is_dir
 }
 
+/// Versions does nothing for a PDF. The button stays visible.
+#[must_use]
+pub fn file_versions_offered(has_file: bool, is_dir: bool, pdf: bool) -> bool {
+    file_versions_sensitive(has_file, is_dir) && !pdf
+}
+
+/// Header tooltip while a PDF is open.
+#[must_use]
+pub fn versions_pdf_tooltip() -> &'static str {
+    "Versions aren't available for PDFs"
+}
+
+/// Window Versions actions stay on only for a live, non-PDF file outside Tools.
+#[must_use]
+pub fn versions_actions_enabled(sensitive: bool, tools_focused: bool) -> bool {
+    sensitive && !tools_focused
+}
+
 /// Versions stays on only while that same sole file remains selected.
 #[must_use]
 pub fn versions_stays_open(same_file: bool, sole_file: bool) -> bool {

@@ -9,11 +9,12 @@ use std::time::{Duration, Instant, SystemTime};
 use adw::prelude::*;
 use gtk::gio;
 
+use gtk::gio::prelude::SettingsExt;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
-    PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, CheckButtonExt, EditableExt, EventControllerExt, GestureExt,
+    LayoutManagerExt, PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -23,7 +24,10 @@ use crate::markdown;
 use crate::pane;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
-use crate::settings::{self, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::preview::view::PdfAutomaticChoice;
+use crate::settings::{
+    self, KEY_PDF_DEFAULT_ZOOM, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
+};
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
@@ -200,6 +204,8 @@ pub(crate) struct EditorPane {
     pub(crate) versions_index: Rc<Cell<usize>>,
     versions_syncing: Rc<Cell<bool>>,
     versions_sizer: gtk::Box,
+    pdf_settings: gtk::MenuButton,
+    pdf_settings_sizer: gtk::Box,
     gitignore: GitignoreSync,
     current_rel: Rc<RefCell<Option<PathBuf>>>,
     search_bar: gtk::SearchBar,
@@ -482,6 +488,11 @@ impl EditorPane {
         versions_sizer.set_valign(gtk::Align::Center);
         versions_sizer.set_margin_start(8);
         versions_sizer.set_visible(false);
+        let pdf_settings = header_pdf_settings_button();
+        let pdf_settings_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        pdf_settings_sizer.add_css_class("file-pdf-settings-sizer");
+        pdf_settings_sizer.set_valign(gtk::Align::Center);
+        pdf_settings_sizer.set_visible(false);
         let gitignore = GitignoreSync::new();
         let viewer_btn = header_mode_toggle(
             "view-reveal-symbolic",
@@ -516,7 +527,9 @@ impl EditorPane {
         header_bar.append(&md_mode_sizer);
         header_bar.append(&gitignore.sizer);
         // Far right, after the view-mode cluster. The cluster grows toward the
-        // path, so Versions stays put. It is file-header chrome, not Tools.
+        // path, so Versions stays put. The PDF gear sits immediately left of
+        // Versions and is hidden for every other file. It is file-header chrome.
+        header_bar.append(&pdf_settings_sizer);
         header_bar.append(&versions_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         file_actions.add_css_class("file-actions");
@@ -584,6 +597,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&nav_forward, false);
         header_row.add_overlay(&index_btn);
         header_row.set_clip_overlay(&index_btn, false);
+        header_row.add_overlay(&pdf_settings);
+        header_row.set_clip_overlay(&pdf_settings, false);
         header_row.add_overlay(&versions);
         header_row.set_clip_overlay(&versions, false);
         header_row.add_overlay(&gitignore.button);
@@ -610,6 +625,8 @@ impl EditorPane {
             redo_sizer,
             #[strong]
             versions_sizer,
+            #[strong]
+            pdf_settings_sizer,
             #[strong]
             gitignore_sizer,
             move |overlay, child| {
@@ -644,6 +661,8 @@ impl EditorPane {
                     (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("gitignore-sync") {
                     (gitignore_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-pdf-settings") {
+                    (pdf_settings_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
                     (versions_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-actions") {
@@ -1112,6 +1131,8 @@ impl EditorPane {
             versions_index: Rc::new(Cell::new(0)),
             versions_syncing: Rc::new(Cell::new(false)),
             versions_sizer,
+            pdf_settings,
+            pdf_settings_sizer,
             gitignore,
             current_rel,
             search_bar,
@@ -1314,6 +1335,7 @@ impl EditorPane {
             }
         ));
         pane.gitignore.wire();
+        pane.wire_pdf_settings(settings);
         pane.wire_markdown_scroll(settings);
         pane.wire_open_top_cancel();
         pane.md_index.connect_jump({
@@ -1382,6 +1404,116 @@ impl EditorPane {
             preview.add_controller(doc_motion);
         }
         pane
+    }
+
+    fn wire_pdf_settings(&self, settings: Option<&gio::Settings>) {
+        let token = settings::pdf_default_zoom(settings);
+        self.media
+            .set_pdf_automatic_choice(PdfAutomaticChoice::from_token(&token));
+        let popover = gtk::Popover::new();
+        popover.add_css_class("file-pdf-settings");
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.set_width_request(PDF_SETTINGS_POPOVER_PX);
+        let title = gtk::Label::new(Some("Default zoom"));
+        title.add_css_class("dim-label");
+        title.add_css_class("file-pdf-settings-title");
+        title.set_halign(gtk::Align::Start);
+        title.set_xalign(0.0);
+        column.append(&title);
+        let choices = [
+            ("fit-width", "Fit width"),
+            ("fit-page", "Fit page"),
+            ("100", "100%"),
+            ("125", "125%"),
+            ("150", "150%"),
+            ("200", "200%"),
+        ];
+        let mut rows: Vec<(String, gtk::CheckButton)> = Vec::new();
+        let mut group: Option<gtk::CheckButton> = None;
+        for (name, label) in choices {
+            let row = gtk::CheckButton::with_label(label);
+            row.add_css_class("file-pdf-settings-row");
+            row.set_widget_name(name);
+            if let Some(first) = group.as_ref() {
+                row.set_group(Some(first));
+            } else {
+                group = Some(row.clone());
+            }
+            column.append(&row);
+            rows.push((name.to_string(), row));
+        }
+        let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
+        column.append(&rule);
+        let reset = gtk::Button::with_label("Reset to default");
+        reset.add_css_class("flat");
+        reset.add_css_class("file-pdf-settings-reset");
+        reset.set_widget_name("pdf-zoom-reset");
+        column.append(&reset);
+        popover.set_child(Some(&column));
+        self.pdf_settings.set_popover(Some(&popover));
+        let syncing = Rc::new(Cell::new(false));
+        let rows_paint = rows.clone();
+        let reset_paint = reset.clone();
+        let media = self.media.clone();
+        let syncing_paint = syncing.clone();
+        let paint = Rc::new(move |token: String| {
+            syncing_paint.set(true);
+            for (name, row) in &rows_paint {
+                if name == &token && !row.is_active() {
+                    row.set_active(true);
+                }
+            }
+            let at_default = token == "100";
+            reset_paint.set_sensitive(!at_default);
+            if at_default {
+                reset_paint.set_tooltip_text(Some("Already the default (100%)"));
+            } else {
+                reset_paint.set_tooltip_text(None);
+            }
+            syncing_paint.set(false);
+            media.set_pdf_automatic_choice(PdfAutomaticChoice::from_token(&token));
+        });
+        (*paint)(token);
+        let watched = settings.cloned().or_else(settings::load);
+        for (name, row) in &rows {
+            let paint = paint.clone();
+            let name = name.clone();
+            let syncing = syncing.clone();
+            let watched = watched.clone();
+            row.connect_toggled(move |btn| {
+                if syncing.get() || !btn.is_active() {
+                    return;
+                }
+                let Some(settings) = watched.clone() else {
+                    (*paint)(settings::pdf_default_zoom(None));
+                    return;
+                };
+                if settings::set_pdf_default_zoom(&settings, &name).is_err() {
+                    let current = settings::pdf_default_zoom(Some(&settings));
+                    (*paint)(current);
+                }
+            });
+        }
+        let syncing_reset = syncing.clone();
+        let watched_reset = watched.clone();
+        reset.connect_clicked(move |_| {
+            if syncing_reset.get() {
+                return;
+            }
+            let Some(settings) = watched_reset.clone() else {
+                return;
+            };
+            let _ = settings::reset_pdf_options(&settings);
+        });
+        if let Some(settings) = watched {
+            if settings::key_ready(&settings, KEY_PDF_DEFAULT_ZOOM) {
+                let paint = paint.clone();
+                settings.connect_changed(Some(KEY_PDF_DEFAULT_ZOOM), move |settings, _| {
+                    let token = settings::pdf_default_zoom(Some(settings));
+                    (*paint)(token);
+                });
+            }
+        }
     }
 
     fn wire_markdown_scroll(&self, settings: Option<&gio::Settings>) {
@@ -1767,7 +1899,8 @@ impl EditorPane {
     }
 
     fn sync_file_versions(&self, has_file: bool, is_dir: bool) {
-        let on = file_versions_sensitive(has_file, is_dir);
+        let pdf = has_file && !is_dir && self.media.is_open_pdf();
+        let on = file_versions_offered(has_file, is_dir, pdf);
         self.versions.set_sensitive(on);
         let header_open = !self.header_path.borrow().is_empty();
         let chrome = versions_header_shown(
@@ -1778,10 +1911,23 @@ impl EditorPane {
         );
         self.versions.set_visible(chrome);
         self.versions_sizer.set_visible(chrome);
+        let versions_tip = if pdf && chrome {
+            versions_pdf_tooltip().to_string()
+        } else {
+            chrome::tooltip_with_shortcut("Versions", "<Control><Shift>v")
+        };
+        self.versions.set_tooltip_text(Some(&versions_tip));
+        let gear = pdf && chrome;
+        self.pdf_settings.set_visible(gear);
+        self.pdf_settings_sizer.set_visible(gear);
+        if !gear {
+            self.pdf_settings.popdown();
+        }
         if !on || !chrome {
             self.set_versions_active(false);
         }
         self.header_row.queue_allocate();
+        self.sync_path_cap();
     }
 
     /// Viewer is the mode on screen, including Tools covering Split as Viewer.
@@ -2164,6 +2310,12 @@ impl EditorPane {
     #[must_use]
     pub(crate) fn current_rel(&self) -> Option<PathBuf> {
         self.current_rel.borrow().clone()
+    }
+
+    /// The open preview is a PDF. A corrupt PDF that fell back to binary is not.
+    #[must_use]
+    pub(crate) fn pdf_open(&self) -> bool {
+        self.media.is_open_pdf()
     }
 
     fn sync_gitignore_button(&self, workdir: Option<&Path>) {
@@ -3137,6 +3289,14 @@ impl EditorPane {
         let mut right = 0;
         if self.md_mode_sizer.is_visible() {
             right += self.md_mode_sizer.width().max(54);
+        }
+        if self.pdf_settings_sizer.is_visible() {
+            // Measured size includes the theme margin. The content width does not.
+            let (min_w, nat_w, _, _) = self
+                .pdf_settings_sizer
+                .measure(gtk::Orientation::Horizontal, -1);
+            let slot = self.pdf_settings_sizer.width().max(38);
+            right += nat_w.max(min_w).max(slot);
         }
         if self.versions_sizer.is_visible() {
             right += self.versions_sizer.width().max(38) + 8;
@@ -4962,6 +5122,23 @@ fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
         .visible(false)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    btn
+}
+
+/// Content width. With the theme padding the bubble measures 160.
+const PDF_SETTINGS_POPOVER_PX: i32 = 146;
+
+fn header_pdf_settings_button() -> gtk::MenuButton {
+    let image = gtk::Image::from_icon_name("applications-system-symbolic");
+    image.set_pixel_size(16);
+    let btn = gtk::MenuButton::builder()
+        .child(&image)
+        .has_frame(false)
+        .css_classes(["flat", "file-pdf-settings"])
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("PDF settings".into())]);
     btn
 }
 

@@ -512,7 +512,8 @@ pub(crate) fn open_tree_file_versions(reload: &HistoryReload) {
         return;
     };
     let is_dir = current_tree_is_dir(reload, &rel);
-    if !editor::file_versions_sensitive(true, is_dir) {
+    let pdf = media::preview_kind(&rel, None) == Some(media::PreviewKind::Pdf);
+    if !editor::file_versions_offered(true, is_dir, pdf) {
         return;
     }
     if editor_needs_leave(reload) && reload.editor.current_rel().as_deref() != Some(rel.as_path()) {
@@ -2301,6 +2302,12 @@ fn enter_file_versions(reload: &HistoryReload) {
         reload.editor.set_versions_active(false);
         return;
     };
+    let pdf = media::preview_kind(&rel, None) == Some(media::PreviewKind::Pdf)
+        || reload.editor.pdf_open();
+    if !editor::file_versions_offered(true, false, pdf) {
+        reload.editor.set_versions_active(false);
+        return;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         reload.editor.set_versions_active(false);
         return;

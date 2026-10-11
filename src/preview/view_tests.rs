@@ -139,8 +139,22 @@ fn t5_pinch_and_stack_scroll() {
     assert!((pdf_actual_px(72.0, 2.0) - 96.0).abs() < 1e-9);
     assert!((pdf_zoom_for_percent(96.0, 72.0, 1.0, 100.0) - 1.0).abs() < 1e-9);
     assert!((pdf_zoom_for_percent(96.0, 72.0, 2.0, 100.0) - 1.0).abs() < 1e-9);
-    assert!((PDF_AUTOMATIC_CAP - 1.0).abs() < 1e-9);
-    let wide = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 1.0);
+    assert_eq!(
+        PdfAutomaticChoice::from_token("100"),
+        PdfAutomaticChoice::Percent(100)
+    );
+    assert_eq!(PdfAutomaticChoice::from_token("nope").token(), "100");
+    assert_eq!(PdfAutomaticChoice::from_token("").token(), "100");
+    let wide = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        800.0,
+        600.0,
+        1.0,
+        PdfAutomaticChoice::Percent(100),
+    );
     assert!(
         (wide - 1.0).abs() < 1e-9,
         "portrait in a wide view stays at 100%, got {wide}"
@@ -149,7 +163,16 @@ fn t5_pinch_and_stack_scroll() {
         (wide - 1.25).abs() > 0.01,
         "portrait in a wide view is not 125%, got {wide}"
     );
-    let narrow = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 100.0, 400.0, 1.0);
+    let narrow = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        100.0,
+        400.0,
+        1.0,
+        PdfAutomaticChoice::Percent(100),
+    );
     assert!(
         (narrow - 100.0 / 120.0).abs() < 1e-9,
         "portrait in a narrow view uses the width, got {narrow}"
@@ -158,13 +181,90 @@ fn t5_pinch_and_stack_scroll() {
         narrow < 1.0,
         "portrait in a narrow view stays under 100%, got {narrow}"
     );
-    let landscape = pdf_automatic_zoom(480.0, 120.0, 360.0, 90.0, 200.0, 200.0, 1.0);
+    let landscape = pdf_automatic_zoom(
+        480.0,
+        120.0,
+        360.0,
+        90.0,
+        200.0,
+        200.0,
+        1.0,
+        PdfAutomaticChoice::Percent(100),
+    );
     assert!((landscape - contain_scale(480.0, 120.0, 200.0, 200.0)).abs() < 1e-9);
-    let hidpi = pdf_automatic_zoom(120.0, 480.0, 90.0, 360.0, 800.0, 600.0, 2.0);
+    let hidpi = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        800.0,
+        600.0,
+        2.0,
+        PdfAutomaticChoice::Percent(100),
+    );
     assert!(
         (hidpi - 1.0).abs() < 1e-9,
         "HiDPI Automatic stays at 100%, got {hidpi}"
     );
+    let cap_200 = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        800.0,
+        600.0,
+        1.0,
+        PdfAutomaticChoice::Percent(200),
+    );
+    assert!(
+        (cap_200 - 2.0).abs() < 1e-9,
+        "200% cap in a wide view is 200% of actual size, got {cap_200}"
+    );
+    let uncapped = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        800.0,
+        600.0,
+        1.0,
+        PdfAutomaticChoice::FitWidth,
+    );
+    assert!(
+        (uncapped - stack_fit_scale(120.0, 800.0)).abs() < 1e-9,
+        "fit width has no cap, got {uncapped}"
+    );
+    let page = pdf_automatic_zoom(
+        120.0,
+        480.0,
+        90.0,
+        360.0,
+        800.0,
+        600.0,
+        1.0,
+        PdfAutomaticChoice::FitPage,
+    );
+    assert!(
+        (page - contain_scale(120.0, 480.0, 800.0, 600.0)).abs() < 1e-9,
+        "fit page contains a portrait page, got {page}"
+    );
+    let wide_land = pdf_automatic_zoom(
+        200.0,
+        100.0,
+        200.0,
+        100.0,
+        400.0,
+        150.0,
+        1.0,
+        PdfAutomaticChoice::FitWidth,
+    );
+    assert!(
+        (wide_land - contain_scale(200.0, 100.0, 400.0, 150.0)).abs() < 1e-9,
+        "a landscape page still fits the page, got {wide_land}"
+    );
+    for token in ["fit-width", "fit-page", "100", "125", "150", "200"] {
+        assert_eq!(PdfAutomaticChoice::from_token(token).token(), token);
+    }
     assert_eq!(lazy_range(0, 10, 2), (0, 3));
     assert_eq!(lazy_range(5, 10, 2), (3, 8));
     assert_eq!(lazy_range(9, 10, 2), (7, 10));
