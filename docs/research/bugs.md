@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.10"
+version: "1.0.11"
 status: current
 audience:
   - ai-agents
@@ -45,7 +45,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
 | BUG-1 | F2 / rename: select basename only | `2e34e21d` | F2 focuses the name. A file selects the name before the extension. A folder or a dotfile selects the whole name. Letters, Delete, and Enter reach that field. `fc524d52` leaves the caret where you put it after you leave that field. |
-| BUG-4 | GitHub tab empty-click preview flicker | `a00606ad` | Empty space on Repository Management names the local changes. One change reads "1 local change". More than one reads "N local changes". A clean tree stays "No local changes". |
+| BUG-4 | GitHub tab empty-click preview flicker | `a00606ad`, `08272d10`, `237df710` | Empty space on Repository Management names the local changes. One change reads "1 local change". More than one reads "N local changes". A clean tree stays "No local changes". A matching title still replaces a stale description. |
 | BUG-2 | Esc closes GitHub Center | `c0595f3f` | Esc dismisses GitHub Center (2026-09-26). Refined by `6b8d9fe3`. |
 | BUG-5 | Expand/Collapse all: selection-scoped + freeze guard | `22f78131` | Expand and Collapse act on the selected folder. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. |
 | BUG-10 | Release binary embeds build path for GSettings schema lookup | `057a7441` | Release builds use an installed schema and do not compile one at startup. Debug builds still search the crate data directory and the current directory. A macOS bundle looks in Contents/Resources/share/glib-2.0/schemas beside the executable. |
@@ -68,6 +68,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | Version | Notes |
 |---------|--------|
+| 1.0.11 | BUG-4 credits `08272d10`. A matching title still replaces a stale description (2026-10-12) |
 | 1.0.10 | BUG-4 names the local changes on Repository Management. A clean tree stays on no local changes (2026-10-12) |
 | 1.0.9 | BUG-4 done. Empty space on Repository Management keeps no local changes (2026-10-12) |
 | 1.0.8 | BUG-1 done. BUG-2 is `c0595f3f` (2026-09-26), refined by `6b8d9fe3`. `22f78131` is BUG-5 only (2026-10-12) |
