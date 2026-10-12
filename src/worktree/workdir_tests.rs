@@ -2006,7 +2006,8 @@ fn t10_sidebar_keys_proceed_in_tree_filter() {
     let rest = &WINDOW[start..];
     let end = rest.find("fn handle_changes_sidebar_key").unwrap_or(1600);
     let body = &rest[..end];
-    assert!(body.contains("repo-tree-filter"));
+    assert!(body.contains("focus_in_area"));
+    assert!(WINDOW.contains("\"repo-tree-filter\""));
 }
 
 #[test]

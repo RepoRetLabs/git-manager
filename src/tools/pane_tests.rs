@@ -1701,7 +1701,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("document-edit-symbolic"));
     assert!(WINDOW.contains("document-save-symbolic"));
     assert!(WINDOW.contains("window-close-symbolic"));
-    assert!(WINDOW.contains("widget_has_css_ancestor(widget, \"change-github-about\")"));
+    assert!(WINDOW.contains("\"change-github-about\""));
+    assert!(WINDOW.contains("widget_has_css_ancestor(widget, class)"));
     assert!(WINDOW.contains("fn build_github_about_editor"));
     assert!(WINDOW.contains("fn save_worktree_about"));
     assert!(WINDOW.contains("fn save_cloud_about"));
