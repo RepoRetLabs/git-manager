@@ -5040,7 +5040,7 @@ impl PreviewSlot for EditorPane {
     }
 
     fn mount_markdown(&self, bytes: &[u8]) -> bool {
-        if !registry::len_allowed(registry::MARKDOWN_PREVIEW_BYTES_MAX, bytes.len()) {
+        if !registry::len_allowed(crate::workdir::EDITOR_TEXT_MAX, bytes.len()) {
             return false;
         }
         self.paint_markdown_preview();

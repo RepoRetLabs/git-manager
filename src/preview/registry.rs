@@ -14,9 +14,6 @@ use gtk::glib::prelude::ObjectExt;
 use super::markdown;
 use super::media::{self, PreviewKind, IMAGE_BYTES_MAX, PDF_BYTES_MAX};
 
-/// Read-only Markdown preview uses the same ceiling as editor text.
-pub const MARKDOWN_PREVIEW_BYTES_MAX: u64 = 2 * 1024 * 1024;
-
 /// Kind a row in [`REGISTRY`] can mount.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RegisteredKind {
@@ -145,7 +142,7 @@ impl Previewer for MarkdownPreviewer {
     }
 
     fn byte_cap(&self) -> u64 {
-        MARKDOWN_PREVIEW_BYTES_MAX
+        crate::workdir::EDITOR_TEXT_MAX
     }
 
     fn mount(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool {

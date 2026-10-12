@@ -66,21 +66,45 @@ fn kind_from_extension(rel: &Path) -> Option<PreviewKind> {
 }
 
 /// Header prefixes only. Do not decode, script, or follow refs.
+///
+/// A BMP header is a disagreement only at offset 0 when the file-header
+/// length is real. `%PDF` anywhere in the first 1024 bytes is a PDF, so
+/// leading junk that starts with `BM` does not take a PDF away.
 pub fn magic_kind(bytes: &[u8]) -> Option<PreviewKind> {
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return Some(PreviewKind::Raster);
     }
-    if bytes.starts_with(b"BM") {
-        return Some(PreviewKind::Raster);
-    }
-    if bytes.starts_with(b"%PDF") {
+    if pdf_marker_within(bytes) {
         return Some(PreviewKind::Pdf);
+    }
+    if bmp_header_at_start(bytes) {
+        return Some(PreviewKind::Raster);
     }
     let trimmed = bytes.trim_ascii_start();
     if trimmed.starts_with(b"<svg") || trimmed.starts_with(b"<SVG") {
         return Some(PreviewKind::Svg);
     }
     None
+}
+
+/// BITMAPFILEHEADER is 14 bytes. The size at offset 2 is the file length,
+/// and the pixel offset at 10 has to sit inside that length.
+fn bmp_header_at_start(bytes: &[u8]) -> bool {
+    if bytes.len() < 14 || !bytes.starts_with(b"BM") {
+        return false;
+    }
+    let mut size_bytes = [0u8; 4];
+    let mut offset_bytes = [0u8; 4];
+    size_bytes.copy_from_slice(&bytes[2..6]);
+    offset_bytes.copy_from_slice(&bytes[10..14]);
+    let size = u32::from_le_bytes(size_bytes);
+    let offset = u32::from_le_bytes(offset_bytes);
+    size >= 14 && offset >= 14 && offset <= size
+}
+
+fn pdf_marker_within(bytes: &[u8]) -> bool {
+    let window = bytes.get(..1024).unwrap_or(bytes);
+    window.windows(4).any(|chunk| chunk == b"%PDF")
 }
 
 #[must_use]

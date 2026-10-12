@@ -6,8 +6,9 @@ use gtk::prelude::Cast;
 
 use super::{
     byte_cap_for_media, find, len_allowed, Opened, PreviewHost, PreviewSlot, RegisteredKind,
-    MARKDOWN_PREVIEW_BYTES_MAX, REGISTRY,
+    REGISTRY,
 };
+use crate::workdir::EDITOR_TEXT_MAX;
 use crate::preview::media::{self, PreviewKind, IMAGE_BYTES_MAX, PDF_BYTES_MAX};
 
 struct Row<'a> {
@@ -148,8 +149,7 @@ fn registry_matches_preview_kind_and_refuses_a_disagreement() {
     assert_eq!(media::media_byte_cap(PreviewKind::Raster), IMAGE_BYTES_MAX);
     assert_eq!(media::media_byte_cap(PreviewKind::Pdf), PDF_BYTES_MAX);
     let markdown = find(Path::new("README.md"), Some(b"# title\n")).expect("markdown");
-    assert_eq!(markdown.byte_cap(), MARKDOWN_PREVIEW_BYTES_MAX);
-    assert_eq!(MARKDOWN_PREVIEW_BYTES_MAX, crate::workdir::EDITOR_TEXT_MAX);
+    assert_eq!(markdown.byte_cap(), EDITOR_TEXT_MAX);
     assert!(REGISTRY.iter().all(|item| !item.supports_sides()));
     assert!(!len_allowed(
         IMAGE_BYTES_MAX,
@@ -237,7 +237,7 @@ fn init_gtk() {
 fn over_cap_markdown_does_not_mount() {
     let host = PreviewHost::new();
     let slot = Rec::new();
-    let big = vec![b'a'; (MARKDOWN_PREVIEW_BYTES_MAX as usize).saturating_add(1)];
+    let big = vec![b'a'; (EDITOR_TEXT_MAX as usize).saturating_add(1)];
     let opened = host.open(&slot, Path::new("README.md"), Some(&big), &big, false);
     assert_eq!(
         opened,
@@ -290,4 +290,143 @@ fn show_mounts_once_and_a_closed_preview_is_freed() {
     let pdf_png = host.open(&slot, Path::new("a.pdf"), Some(&png), &png, false);
     assert!(!pdf_png.shown);
     assert_eq!(host.mount_count(), 2);
+}
+
+fn bmp_file_header(size: u32, offset: u32) -> [u8; 14] {
+    let mut bytes = [0u8; 14];
+    bytes[0] = b'B';
+    bytes[1] = b'M';
+    bytes[2..6].copy_from_slice(&size.to_le_bytes());
+    bytes[10..14].copy_from_slice(&offset.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn a_pdf_whose_junk_starts_with_bm_stays_a_pdf() {
+    let short = *b"BM";
+    assert_eq!(
+        media::preview_kind(Path::new("notes.pdf"), Some(&short)),
+        Some(PreviewKind::Pdf)
+    );
+    assert!(find(Path::new("notes.pdf"), Some(&short)).is_some());
+    assert_eq!(
+        media::magic_kind(&short),
+        None,
+        "two bytes are not a BMP header"
+    );
+
+    let mut junk = b"BMjunk".to_vec();
+    junk.extend_from_slice(b"%PDF-1.7\n");
+    assert_eq!(
+        media::preview_kind(Path::new("notes.pdf"), Some(&junk)),
+        Some(PreviewKind::Pdf)
+    );
+    assert_eq!(media::magic_kind(&junk), Some(PreviewKind::Pdf));
+
+    let header = bmp_file_header(64, 14);
+    assert_eq!(
+        media::preview_kind(Path::new("a.bmp"), Some(&header)),
+        Some(PreviewKind::Raster)
+    );
+    assert_eq!(
+        media::preview_kind(Path::new("notes.pdf"), Some(&header)),
+        None,
+        "a real BMP header still disagrees with a PDF name"
+    );
+    let mut both = header.to_vec();
+    both.extend_from_slice(b"%PDF-1.7\n");
+    assert_eq!(
+        media::preview_kind(Path::new("notes.pdf"), Some(&both)),
+        Some(PreviewKind::Pdf),
+        "%PDF inside 1024 bytes wins over a BMP header"
+    );
+    assert_eq!(
+        media::preview_kind(Path::new("shot.bmp"), Some(&both)),
+        None
+    );
+}
+
+struct Kept {
+    mounts: Cell<u32>,
+    teardowns: Cell<u32>,
+    current: RefCell<Option<gtk::Box>>,
+    kept: RefCell<Vec<gtk::Box>>,
+}
+
+impl Kept {
+    fn new() -> Self {
+        Self {
+            mounts: Cell::new(0),
+            teardowns: Cell::new(0),
+            current: RefCell::new(None),
+            kept: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn weak_current(&self) -> gtk::glib::WeakRef<gtk::Box> {
+        self.current
+            .borrow()
+            .as_ref()
+            .expect("mounted widget")
+            .downgrade()
+    }
+}
+
+impl PreviewSlot for Kept {
+    fn mount_media(&self, _kind: PreviewKind, _bytes: &[u8]) -> bool {
+        let previous = self.current.borrow().clone();
+        if let Some(old) = previous {
+            self.kept.borrow_mut().push(old);
+        }
+        self.mounts.set(self.mounts.get().saturating_add(1));
+        let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        *self.current.borrow_mut() = Some(widget);
+        true
+    }
+
+    fn refresh_media(&self, _kind: PreviewKind, _bytes: &[u8]) -> bool {
+        true
+    }
+
+    fn resize_media(&self, _kind: PreviewKind) {}
+
+    fn teardown_media(&self, _kind: PreviewKind) {
+        self.teardowns.set(self.teardowns.get().saturating_add(1));
+        self.current.borrow_mut().take();
+        self.kept.borrow_mut().clear();
+    }
+
+    fn widget_for(&self, _kind: RegisteredKind) -> Option<gtk::Widget> {
+        self.current.borrow().clone().map(|widget| widget.upcast())
+    }
+}
+
+#[gtk::test]
+fn opening_another_preview_tears_the_old_one_down_once() {
+    let _windows = crate::test_support::window_permit();
+    init_gtk();
+    let host = PreviewHost::new();
+    let slot = Kept::new();
+    let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let first = host.open(&slot, Path::new("shot.png"), Some(&png), &png, false);
+    assert!(first.shown);
+    assert_eq!(slot.teardowns.get(), 0);
+    let weak = slot.weak_current();
+    assert!(weak.upgrade().is_some());
+
+    let pdf = *b"%PDF-1.7";
+    let second = host.open(&slot, Path::new("notes.pdf"), Some(&pdf), &pdf, false);
+    assert!(second.shown);
+    assert_eq!(slot.mounts.get(), 2);
+    assert_eq!(
+        slot.teardowns.get(),
+        1,
+        "the old previewer tears down once"
+    );
+    assert_eq!(host.teardown_count(), 1);
+    crate::test_support::drain_pending();
+    assert!(
+        weak.upgrade().is_none(),
+        "the old slot stays until that teardown"
+    );
 }
