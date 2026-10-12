@@ -1520,7 +1520,8 @@ fn t9_tree_menu_maps_to_existing_actions() {
             .find("fn tree_delete_body")
             .expect("tree_delete_body")
             + create];
-    assert!(create_fn.contains("activates_default(true)"));
+    assert!(create_fn.contains("connect_name_entry_activate"));
+    assert!(create_fn.contains("\"create\""));
     assert!(create_fn.contains("set_default_response(Some(\"create\"))"));
     assert!(create_fn.contains("entry.grab_focus()"));
     assert!(body.contains("tree_copy"));

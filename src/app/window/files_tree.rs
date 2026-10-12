@@ -1,6 +1,6 @@
 //! files tree helpers for the window shell.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -13,8 +13,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::{IsA, StaticType, ToValue};
 use gtk::prelude::{
-    ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, GtkWindowExt, PopoverExt,
-    WidgetExt,
+    ButtonExt, Cast, EditableExt, EntryExt, EventControllerExt, GestureExt, GtkWindowExt,
+    PopoverExt, WidgetExt, WidgetExtManual,
 };
 
 use super::history_list::format_commit_time;
@@ -3159,10 +3159,7 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
     }
     let folder = current_tree_is_dir(reload, &rel);
     let bounds = rename_basename_bounds(&current, folder);
-    let entry = gtk::Entry::builder()
-        .text(&current)
-        .activates_default(true)
-        .build();
+    let entry = gtk::Entry::builder().text(&current).build();
     let dialog = adw::AlertDialog::builder()
         .heading("Rename")
         .body("The new name stays in the same folder. Paths outside the worktree and .git are refused.")
@@ -3173,6 +3170,7 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
     dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("rename"));
     dialog.set_close_response("cancel");
+    connect_name_entry_activate(&entry, &dialog, "rename");
     dialog.connect_response(
         None,
         clone!(
@@ -3274,7 +3272,7 @@ pub(crate) fn retarget_tree_paths(reload: &HistoryReload, from: &Path, to: &Path
 pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
     let dest = current_paste_dest(reload);
     let heading = if folder { "New folder" } else { "New file" };
-    let entry = gtk::Entry::builder().activates_default(true).build();
+    let entry = gtk::Entry::new();
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body("The name is created in the selected folder.")
@@ -3285,6 +3283,7 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
     dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("create"));
     dialog.set_close_response("cancel");
+    connect_name_entry_activate(&entry, &dialog, "create");
     dialog.connect_response(
         None,
         clone!(
@@ -3325,16 +3324,84 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
     focus_tree_name_entry(&entry, None);
 }
 
+/// Enter runs the dialog's primary response. The text field does not reach
+/// the alert's default button on its own.
+fn connect_name_entry_activate(
+    entry: &gtk::Entry,
+    dialog: &adw::AlertDialog,
+    response: &'static str,
+) {
+    entry.connect_activate(clone!(
+        #[weak]
+        dialog,
+        move |_| respond_name_dialog(&dialog, response)
+    ));
+}
+
+fn respond_name_dialog(dialog: &adw::AlertDialog, response: &str) {
+    if dialog.default_response().as_deref() == Some(response) {
+        if let Some(button) = dialog
+            .default_widget()
+            .and_then(|widget| widget.downcast::<gtk::Button>().ok())
+        {
+            button.emit_clicked();
+            return;
+        }
+    }
+    dialog.emit_by_name::<()>("response", &[&response]);
+}
+
+/// Keep `bounds` selected after focus settles.
+///
+/// The dialog grabs focus again on a later frame and selects the whole field.
+/// Focus-in applies the basename after that synchronous pass. The next frames
+/// apply it again, after the dialog's own delayed grab.
+fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
+    let entry_widget = entry.clone().upcast::<gtk::Widget>();
+    let mut targets = vec![entry_widget.clone()];
+    if let Some(inner) = entry.delegate() {
+        let inner = inner.upcast::<gtk::Widget>();
+        if inner != entry_widget {
+            targets.push(inner);
+        }
+    }
+    for target in targets {
+        let focus = gtk::EventControllerFocus::new();
+        let entry = entry.downgrade();
+        focus.connect_enter(move |_| {
+            let entry = entry.clone();
+            glib::idle_add_local_once(move || {
+                let Some(entry) = entry.upgrade() else {
+                    return;
+                };
+                entry.select_region(start, end);
+            });
+        });
+        target.add_controller(focus);
+    }
+    let frames = Cell::new(0u8);
+    entry.add_tick_callback(move |widget, _| {
+        let n = frames.get().saturating_add(1);
+        frames.set(n);
+        widget.select_region(start, end);
+        if n >= 4 {
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
 fn focus_tree_name_entry(entry: &gtk::Entry, bounds: Option<(i32, i32)>) {
+    if let Some((start, end)) = bounds {
+        select_basename_after_focus(entry, start, end);
+    }
     let entry = entry.downgrade();
     glib::idle_add_local_once(move || {
         let Some(entry) = entry.upgrade() else {
             return;
         };
         let _ = entry.grab_focus();
-        if let Some((start, end)) = bounds {
-            entry.select_region(start, end);
-        }
     });
 }
 
@@ -3433,7 +3500,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
 #[cfg(test)]
 mod open_in_files_tests {
     use adw::prelude::AlertDialogExt;
-    use gtk::prelude::{ButtonExt, Cast, EditableExt, WidgetExt};
+    use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, WidgetExt};
 
     use super::*;
 
@@ -3486,11 +3553,21 @@ mod open_in_files_tests {
         let rename_body = &src[rename..create];
         assert!(rename_body.contains("rename_basename_bounds"));
         assert!(rename_body.contains("focus_tree_name_entry"));
+        assert!(rename_body.contains("connect_name_entry_activate"));
+        assert!(rename_body.contains("\"rename\""));
         assert!(rename_body.contains("#[weak]"));
         assert!(!rename_body.contains("select_region(0, -1)"));
-        let helper = src.find("fn focus_tree_name_entry").expect("focus");
+        let create_body = &src[create
+            ..src
+                .find("fn connect_name_entry_activate")
+                .expect("activate")];
+        assert!(create_body.contains("connect_name_entry_activate"));
+        assert!(create_body.contains("\"create\""));
+        assert!(create_body.contains("#[weak]"));
+        let helper = src.find("fn select_basename_after_focus").expect("focus");
         let helper_body = &src[helper..src.find("fn tree_delete_body").expect("delete")];
         assert!(helper_body.contains("downgrade()"));
+        assert!(helper_body.contains("connect_enter"));
         assert!(helper_body.contains("entry.grab_focus()"));
         assert!(helper_body.contains("select_region"));
         let sidebar = include_str!("sidebar.rs");
@@ -3947,6 +4024,12 @@ mod open_in_files_tests {
             })
         });
         let entry = focused_entry(&window).expect("rename entry");
+        pump_ms(300);
+        assert_eq!(
+            entry.selection_bounds(),
+            Some((0, 5)),
+            "the basename stays selected"
+        );
         assert!(super::super::sidebar::sidebar_focus_yields(
             entry.upcast_ref()
         ));
@@ -3982,11 +4065,8 @@ mod open_in_files_tests {
             gtk::gdk::ModifierType::empty(),
         );
         assert_eq!(ret, glib::Propagation::Proceed);
-        assert!(
-            click_dialog_button(window.upcast_ref(), "Rename", "Rename"),
-            "Return reaches Rename"
-        );
-        assert!(work.join("renamed.txt").is_file(), "Return renames");
+        entry.emit_activate();
+        assert!(work.join("renamed.txt").is_file(), "Enter renames");
         assert!(!work.join("notes.txt").exists());
         pump_watch("notes.dir is listed", || {
             listed_dim(&reload, "notes.dir").is_some()
@@ -4020,9 +4100,12 @@ mod open_in_files_tests {
         pump_until("new file focuses an empty name", || {
             focused_entry(&win).is_some_and(|entry| entry.text().is_empty())
         });
+        let entry = focused_entry(&window).expect("new file entry");
+        entry.set_text("made.txt");
+        entry.emit_activate();
         assert!(
-            click_dialog_button(window.upcast_ref(), "New file", "Cancel"),
-            "cancel the new file"
+            work.join("notes.dir").join("made.txt").is_file(),
+            "Enter creates"
         );
     }
 
