@@ -1124,7 +1124,7 @@ fn t38_preview_links_are_in_flow_anchors() {
     assert!(EDITOR.contains("fn md_jump_fragment"));
     assert!(EDITOR.contains("MdLinkTarget::Fragment"));
     assert!(EDITOR.contains("MdLinkTarget::Worktree"));
-    assert!(EDITOR.contains("UriLauncher"));
+    assert!(EDITOR.contains("launch_allowed_uri"));
     let handle = EDITOR.find("fn md_handle_link").expect("handle");
     let handle_body = &EDITOR[handle..EDITOR.find("fn md_jump_fragment").expect("jump")];
     assert!(!handle_body.contains("write_file"));

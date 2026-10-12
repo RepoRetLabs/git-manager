@@ -639,8 +639,8 @@ fn sign_out_session_with_no_settings_clears_the_token() {
 
 #[test]
 fn t14_verification_uri_to_open_allowlist_only() {
-    // Window code must call gtk::UriLauncher only after this helper returns
-    // Ok. This test does not construct UriLauncher or open a socket.
+    // Window code must open the browser only after this helper returns Ok.
+    // This test does not open a socket.
     assert_eq!(
         verification_uri_to_open(ALLOWED_VERIFICATION_URI),
         Ok(ALLOWED_VERIFICATION_URI)

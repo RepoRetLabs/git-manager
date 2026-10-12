@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::gdk::prelude::{DisplayExt, PaintableExt};
-use gtk::gio;
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
 use gtk::prelude::{Cast, GridExt, TextViewExt, WidgetExt};
@@ -1327,7 +1326,7 @@ fn md_open_external(widget: &impl gtk::prelude::IsA<gtk::Widget>, uri: &str) {
     let window = widget
         .root()
         .and_then(|root| root.downcast::<gtk::Window>().ok());
-    gtk::UriLauncher::new(uri).launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
+    crate::preview::safety::launch_allowed_uri(window.as_ref(), uri);
 }
 
 fn md_label_shell() -> gtk::Label {

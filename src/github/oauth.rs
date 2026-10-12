@@ -355,7 +355,7 @@ pub fn is_allowed_verification_uri(uri: &str) -> bool {
     uri == ALLOWED_VERIFICATION_URI
 }
 
-/// `Ok` only for the allowlisted device page. Does not invoke `UriLauncher` (T14).
+/// `Ok` only for the allowlisted device page. Does not open a browser (T14).
 pub fn verification_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
     if is_allowed_verification_uri(uri) {
         Ok(ALLOWED_VERIFICATION_URI)

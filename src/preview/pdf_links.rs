@@ -2360,7 +2360,7 @@ mod tests {
         let ui = include_str!("pdf_link_ui.rs");
         let links = include_str!("pdf_links.rs");
         assert!(view.contains("EventControllerMotion"));
-        assert!(view.contains("UriLauncher"));
+        assert!(view.contains("launch_allowed_uri"));
         assert!(view.contains("release_activates_link"));
         assert!(view.contains("Copied"));
         assert!(links.contains("Open link?"));

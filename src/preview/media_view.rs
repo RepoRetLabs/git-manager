@@ -3794,13 +3794,12 @@ impl MediaView {
                 #[cfg(not(test))]
                 {
                     let _ = choice;
-                    let launcher = gtk::UriLauncher::new(uri);
                     let parent = self
                         .view
                         .root
                         .root()
                         .and_then(|root| root.downcast::<gtk::Window>().ok());
-                    launcher.launch(parent.as_ref(), None::<&gio::Cancellable>, |_| {});
+                    super::safety::launch_allowed_uri(parent.as_ref(), uri);
                 }
             }
         }

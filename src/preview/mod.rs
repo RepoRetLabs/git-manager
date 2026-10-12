@@ -10,4 +10,5 @@ pub(crate) mod pdf;
 pub(crate) mod pdf_link_ui;
 pub(crate) mod pdf_links;
 pub(crate) mod preview_view;
+pub(crate) mod safety;
 pub(crate) mod view;
