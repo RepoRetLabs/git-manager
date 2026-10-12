@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.45"
+description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
+version: "1.0.46"
 status: current
 audience:
   - developers
@@ -29,7 +29,9 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `line_gutter.rs` | Line numbers for source views, plus conflict hunk and merge-order marks. |
 | `markdown.rs` | GTK-free markdown parse and the jailed image path. |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
-| `media.rs` | GTK-free `preview_kind`, caps, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64). Jail and SVG external-href checks are re-exported from `safety.rs` |
+| `media.rs` | GTK-free `preview_kind`, caps, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64). Jail and SVG external-href checks are re-exported from `safety.rs`. Extension picks the kind. Header bytes that name a different kind refuse it |
+| `registry.rs` | One table for raster, SVG, PDF, and read-only Markdown, and the host Files, History, and the Markdown preview mount through. Each row names its byte cap. A row can say it draws both sides; none do yet. The editor keeps editing, undo, and scroll |
+| `registry_tests.rs` | Kind agreement with `preview_kind`, a header that disagrees, one mount and one teardown per show, and a closed preview freed (`#[cfg(test)]`) |
 | `safety.rs` | The only preview opener for a URI or a file. Scheme checks, the repo jail (`allow_files_rel`: `.git-mgr/data/**` only), and SVG external-href checks live here. A Markdown link outside the repository opens only after the review, and that Open call comes through here. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths. Tests can record a launch instead of asking the system to open it |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |

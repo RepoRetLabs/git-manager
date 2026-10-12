@@ -31,7 +31,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 | [git/](./git/README.md) | Local git2 walk, status, restore, commit, conflicts, discard, hunk, stash, reset, fetch/push |
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
 | [worktree/](./worktree/README.md) | Jailed file tree and single-pane Files editor |
-| [preview/](./preview/README.md) | Before/After SourceView, safety opener and jail, media kind, markdown IR, line gutter |
+| [preview/](./preview/README.md) | Before/After SourceView, safety opener and jail, media kind, preview registry and host, markdown IR, line gutter |
 | [tools/](./tools/README.md) | Tools overlay, VTE tabs, slide layout |
 | [library/](./library/README.md) | Projects-folder listing, recents, clone dest |
 | [pack/](./pack/README.md) | Zip export engine (membership, sanitized `.git/`, atomic write) |

@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.17"
+version: "1.1.18"
 status: current
 audience:
   - ai-agents
@@ -54,6 +54,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/worktree/preview_scroll.rs` | Preview heading Y cache and apply |
 | `src/worktree/md_index.rs` | Markdown heading Index (not Files tree) |
 | `src/preview/markdown.rs` | pulldown-cmark IR (not WebKit) |
+| `src/preview/registry.rs` | Preview registry and host. Raster, SVG, PDF, and read-only Markdown mount through one table |
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
 | `src/tools/pane.rs` | Tools overlay model |
@@ -88,6 +89,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.18 | `src/preview/registry.rs` preview host for raster, SVG, PDF, and read-only Markdown (2026-10-12) |
 | 1.1.16 | `src/pack/` zip export engine (2026-10-05) |
 | 1.1.15 | chrome.rs Files/GitHub/History tab accels (2026-09-19) |
 | 1.1.14 | `mgr.rs` + GitHub About cache leaf (2026-09-19) |

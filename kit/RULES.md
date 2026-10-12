@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.187"
+version: "2.7.188"
 status: current
 audience:
   - developers
@@ -180,6 +180,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Preview safety | `src/preview/safety.rs` — the only preview code that opens a URI or a file. Scheme checks, the repo jail, and SVG external-ref checks live here and stay re-exported from `media.rs`. A Markdown link outside the repository opens only after the review, and that Open call comes through here. GitHub sign-in, GitHub home, Repository Center, Local Folder, and Show in Files still open on their own |
+| Preview registry | `src/preview/registry.rs` — one table for raster, SVG, PDF, and read-only Markdown. Extension picks the decoder. Header bytes that name a different kind refuse it, and magic alone never selects one. Files, History, and the Markdown preview mount, resize, refresh, and close through one host. The editor keeps editing, undo, and scroll. Each row names its byte cap. A row can say it draws both sides; none do yet |
 | Link review | `src/preview/link_review.rs` — the review pop-up for a PDF link and a Markdown link. It shows the host, the full address, and the warnings. Copy stays in the app. Open is a separate button. A script or file link has Copy only |
 | Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a `pdf-sharp` worker redraws the visible pages into a sharp-texture cache. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. Opening a PDF asks that worker once for the page count and every page size, and does not parse the file on the window. When that measure fails, the file is shown as binary and is not shown as text. Page sizes for that tile come from the worker, or from sizes it already stored. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile does not move the scroll position or change a known page size. The open file keeps one `Arc` of its PDF bytes. PDF link rectangles are parsed on that worker and are not clickable until the parse arrives. The review shows the full address, and a long one keeps its scrollbar visible. Nothing opens until you choose Open. A web link opens only with a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab leaves after the last link, and Shift+Tab leaves before the first. Escape returns to that link. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn. A header gear sets the automatic size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. Versions stays visible and does nothing while a PDF is open |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
@@ -373,6 +374,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.188 | Map the preview registry. One host mounts raster, SVG, PDF, and read-only Markdown (2026-10-12) |
 | 2.7.187 | Map the shared background job. Sync tracking's compare and its quiet probe cancel and replace on one key (2026-10-12) |
 | 2.7.186 | Map the shared link review. A Markdown link outside the repository opens only after that review, through preview safety (2026-10-12) |
 | 2.7.185 | Map preview safety (`safety.rs`): scheme checks, the repo jail, SVG external-ref checks, and the preview opener (2026-10-12) |
