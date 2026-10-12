@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.466.0"
+version: "1.467.0"
 status: current
 audience:
   - ai-agents
@@ -66,6 +66,7 @@ last_updated: "2026-10-11"
 | P46-tidy | Tidy the PDF settings gear | `done` | `ef6b0b92` | The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked |
 | P47a | Put Sync tracking beside Versions | `done` | `7cd649e7` | Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put |
 | P47b | Highlight Sync tracking when tracking is stale | `done` | `99c6d5b2` | Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it |
+| P47c | Review stop and start tracking side by side | `done` | `6b0b1126` | Sync tracking lists files to stop and start side by side. Each row shows the file and its folder. An empty list says there is nothing to change |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -171,6 +172,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P47c.** Sync tracking lists files to stop and start side by side. Each row shows the file and its folder. An empty list says there is nothing to change. Status `done`. Commit `6b0b1126`.
 - 2026-10-11 **P47b.** Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it. Status `done`. Commit `99c6d5b2`.
 - 2026-10-11 **P47a.** Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put. Status `done`. Commit `7cd649e7`.
 - 2026-10-11 **P46-tidy.** The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked. Status `done`. Commit `ef6b0b92`.
@@ -185,7 +187,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P44.** Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width. Status `done`. Commit `233a78b3`.
 - 2026-10-11 **P9.** The guides match the app. Ctrl+O opens the repository list. PDF pages are drawn one at a time. The idle button reads All commits Pushed. Unused branch helpers are gone. Status `done`. Commits `cefefd6b` and `c88db4af`.
 - 2026-10-11 **P42c.** Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different. Status `done`. Commit `636bc1dd`.
-- 2026-10-11 **P42b-fix.** Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens. Status `done`. Commit `ada3520`.
 
 ## Decisions 2026-10-10
 
