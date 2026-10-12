@@ -892,8 +892,9 @@ mod tests {
     use crate::worktree::tracking_sync::SyncPath;
     use gtk::prelude::{ObjectExt, WidgetExt};
 
-    /// Return on a shown button. GTK clicks on key release, and only once the
-    /// button is realized. An unrealized activate schedules nothing.
+    /// Return on a shown button. The dialog's Return binding activates the
+    /// default widget through the window. GTK emits clicked when that key is
+    /// released, and only once the button is realized.
     fn release_return(button: &gtk::Button) {
         use gtk::glib::translate::IntoGlib;
 
@@ -903,10 +904,11 @@ mod tests {
             5_000,
             || button.is_realized(),
         );
-        let _ = button.activate();
-        let controllers = button.observe_controllers();
         let keyval = gtk::gdk::Key::Return.into_glib();
         let state = gtk::gdk::ModifierType::empty();
+        let root = button.root().expect("dialog root");
+        root.emit_by_name::<()>("activate-default", &[]);
+        let controllers = button.observe_controllers();
         let mut released = false;
         for index in 0..controllers.n_items() {
             let Some(item) = controllers.item(index) else {
@@ -915,6 +917,7 @@ mod tests {
             let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
                 continue;
             };
+            let _ = controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0u32, &state]);
             controller.emit_by_name::<()>("key-released", &[&keyval, &0u32, &state]);
             released = true;
         }

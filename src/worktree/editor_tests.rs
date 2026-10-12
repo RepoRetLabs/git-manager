@@ -2737,25 +2737,163 @@ fn gitignore_sync_review_empty_says_already_matches() {
     drop(win);
 }
 
-#[test]
+/// Most common opaque pixel, and whether the drawing is mostly clear.
+fn drawn_button(button: &gtk::Button) -> ([u8; 3], bool) {
+    use gtk::gdk::prelude::{PaintableExt, TextureExt};
+
+    let widget = button.upcast_ref::<gtk::Widget>();
+    let width = widget.width();
+    let height = widget.height();
+    assert!(width > 8 && height > 8, "button is {width}x{height}");
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+    let node = snapshot.to_node().expect("drawn button");
+    let renderer = widget
+        .native()
+        .and_then(|native| native.renderer())
+        .expect("renderer");
+    let viewport = gtk::graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
+    let texture = renderer.render_texture(&node, Some(&viewport));
+    let mut downloader = gtk::gdk::TextureDownloader::new(&texture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let data = bytes.as_ref();
+    let stride = stride as usize;
+    let tex_w = usize::try_from(texture.width()).unwrap_or(0);
+    let tex_h = usize::try_from(texture.height()).unwrap_or(0);
+    let mut counts = std::collections::BTreeMap::<[u8; 3], u32>::new();
+    let mut clear = 0u32;
+    let mut total = 0u32;
+    for y in 0..tex_h {
+        for x in 0..tex_w {
+            let i = y * stride + x * 4;
+            let Some(alpha) = data.get(i + 3).copied() else {
+                continue;
+            };
+            total = total.saturating_add(1);
+            if alpha == 0 {
+                clear = clear.saturating_add(1);
+                continue;
+            }
+            if alpha < 250 {
+                continue;
+            }
+            let Some(red) = data.get(i).copied() else {
+                continue;
+            };
+            let Some(green) = data.get(i + 1).copied() else {
+                continue;
+            };
+            let Some(blue) = data.get(i + 2).copied() else {
+                continue;
+            };
+            *counts.entry([red, green, blue]).or_insert(0) += 1;
+        }
+    }
+    let fill = counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(color, _)| color)
+        .unwrap_or([0, 0, 0]);
+    (fill, total > 0 && clear.saturating_mul(2) > total)
+}
+
+#[gtk::test]
 fn tracking_stale_highlight_is_wired_to_save_and_the_status_tick() {
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+
     const SYNC: &str = include_str!("gitignore_sync.rs");
     assert!(SYNC.contains("add_css_class(\"suggested-action\")"));
     assert!(SYNC.contains("Sync tracking, changes pending"));
     assert!(SYNC.contains("to stop, "));
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let accent = CSS
-        .find("button.flat.gitignore-sync.suggested-action")
-        .expect("accent rule");
-    let rule = &CSS[accent..accent + 420];
-    assert!(
-        rule.contains("background-color: @accent_bg_color"),
-        "flat must not hide the theme accent"
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(crate::theme::THEME_CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+    let stale = gtk::Button::with_label("Sync tracking");
+    stale.set_has_frame(false);
+    stale.add_css_class("gitignore-sync");
+    stale.add_css_class("suggested-action");
+    stale.set_focusable(false);
+    stale.set_valign(gtk::Align::Center);
+    stale.set_halign(gtk::Align::Center);
+    let clean = gtk::Button::with_label("Sync tracking");
+    clean.set_has_frame(false);
+    clean.add_css_class("gitignore-sync");
+    clean.set_focusable(false);
+    clean.set_valign(gtk::Align::Center);
+    clean.set_halign(gtk::Align::Center);
+    let reference = gtk::Button::with_label("Apply");
+    reference.add_css_class("suggested-action");
+    reference.set_focusable(false);
+    reference.set_valign(gtk::Align::Center);
+    reference.set_halign(gtk::Align::Center);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.set_margin_top(12);
+    row.set_margin_bottom(12);
+    row.set_margin_start(12);
+    row.set_margin_end(12);
+    row.append(&stale);
+    row.append(&clean);
+    row.append(&reference);
+    let win = gtk::Window::new();
+    win.set_default_size(640, 160);
+    win.set_child(Some(&row));
+    win.present();
+    let _guard = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::pump_until_for(
+        || {
+            format!(
+                "buttons {}x{} {}x{} {}x{}",
+                stale.width(),
+                stale.height(),
+                clean.width(),
+                clean.height(),
+                reference.width(),
+                reference.height()
+            )
+        },
+        10_000,
+        || {
+            stale.is_mapped()
+                && clean.is_mapped()
+                && reference.is_mapped()
+                && stale.width() > 24
+                && clean.width() > 24
+                && reference.width() > 24
+                && stale.height() > 16
+                && reference.height() > 16
+        },
     );
-    assert!(rule.contains("color: @accent_fg_color"));
+    let stale_root = stale.root().expect("stale window");
+    let reference_root = reference.root().expect("reference window");
+    assert_eq!(
+        stale_root.upcast::<gtk::Widget>(),
+        reference_root.upcast::<gtk::Widget>()
+    );
+    let (stale_fill, stale_clear) = drawn_button(&stale);
+    let (reference_fill, reference_clear) = drawn_button(&reference);
+    let (_, clean_clear) = drawn_button(&clean);
+    assert!(!stale_clear, "stale button has no fill {stale_fill:?}");
     assert!(
-        !rule.contains('#'),
-        "accent uses the theme, not a fixed colour"
+        !reference_clear,
+        "reference button has no fill {reference_fill:?}"
+    );
+    assert!(clean_clear, "clean Sync tracking button is not transparent");
+    assert!(
+        stale_fill
+            .iter()
+            .zip(reference_fill)
+            .all(|(left, right)| left.abs_diff(right) <= 2),
+        "stale fill {stale_fill:?} suggested fill {reference_fill:?}"
     );
     const EDITOR: &str = include_str!("editor.rs");
     let saved = EDITOR.find("fn mark_saved").expect("mark_saved");
