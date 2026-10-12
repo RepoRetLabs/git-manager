@@ -1623,6 +1623,17 @@ scrolledwindow.tracking-review-list {
   background-color: alpha(@theme_fg_color, 0.04);
 }
 
+/* The scrollbar's own minimum is taller than one row. A short list would
+   then show part of the next row, so the bar can be as short as the list. */
+scrolledwindow.tracking-review-list scrollbar {
+  min-width: 8px;
+  min-height: 1px;
+}
+scrolledwindow.tracking-review-list slider {
+  min-width: 8px;
+  min-height: 1px;
+}
+
 box.tracking-review-row {
   padding-top: 3px;
   padding-bottom: 3px;

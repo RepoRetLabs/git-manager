@@ -5,8 +5,10 @@
 //! a build path, and an LFS add. A personal ignore rule starts unchecked.
 //! Each list shows at most 500 rows. The rest still follow that section.
 //! The two lists sit side by side. A window that cannot hold that width
-//! stacks them, Stop tracking first. The dialog stays inside the window,
-//! and the header and buttons stay on screen.
+//! stacks them, Stop tracking first. The host window's size sets that
+//! width before the sheet is laid out, including when the window shrinks.
+//! Each list's height is a whole number of rows. The dialog stays inside
+//! the window, and the header and buttons stay on screen.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -15,7 +17,6 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::gio;
-use gtk::glib;
 
 use super::tracking_sync::{Plan, SyncPath};
 
@@ -516,7 +517,14 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
         .child(&view)
         .build();
     dialog.set_default_widget(Some(&cancel));
-    bind_dialog_size(&dialog, &columns);
+    bind_dialog_size(
+        &dialog,
+        &columns,
+        &content_scroll,
+        &page,
+        &untrack.scroll,
+        &add.scroll,
+    );
     let untrack_live = untrack.live;
     let add_live = add.live;
     refresh_apply(&apply_btn, &untrack_live, &add_live);
@@ -542,32 +550,158 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     }
 }
 
-fn bind_dialog_size(dialog: &adw::Dialog, columns: &gtk::Box) {
+fn bind_dialog_size(
+    dialog: &adw::Dialog,
+    columns: &gtk::Box,
+    content_scroll: &gtk::ScrolledWindow,
+    page: &gtk::Box,
+    stop: &gtk::ScrolledWindow,
+    start: &gtk::ScrolledWindow,
+) {
     let last = Rc::new(Cell::new((0, 0)));
+    let armed = Rc::new(Cell::new(false));
+    let snap_lock = Rc::new(Cell::new(false));
+    let snap_queued = Rc::new(Cell::new(false));
+    let dialog = dialog.clone();
     let columns = columns.clone();
-    let last_for_map = Rc::clone(&last);
-    dialog.connect_map(move |dialog| {
-        refresh_dialog_chrome(dialog, &columns, &last_for_map);
+    let content_scroll = content_scroll.clone();
+    let page = page.clone();
+    let stop = stop.clone();
+    let start = start.clone();
+    // Row caps are applied after this allocation, from an idle. Setting
+    // them inside the size notify is too early: the viewport height is
+    // still zero, and the list stays on its minimum.
+    let queue_snap: Rc<dyn Fn()> = {
+        let queued = Rc::clone(&snap_queued);
+        let viewport = content_scroll.clone();
+        let page = page.clone();
         let columns = columns.clone();
-        let last = Rc::clone(&last_for_map);
-        dialog.add_tick_callback(move |dialog, _| {
-            if !dialog.is_mapped() {
-                return glib::ControlFlow::Break;
+        let stop = stop.clone();
+        let start = start.clone();
+        let lock = Rc::clone(&snap_lock);
+        Rc::new(move || {
+            if queued.replace(true) {
+                return;
             }
-            refresh_dialog_chrome(dialog, &columns, &last);
-            glib::ControlFlow::Continue
+            let queued = Rc::clone(&queued);
+            let viewport = viewport.clone();
+            let page = page.clone();
+            let columns = columns.clone();
+            let stop = stop.clone();
+            let start = start.clone();
+            let lock = Rc::clone(&lock);
+            gtk::glib::idle_add_local_once(move || {
+                queued.set(false);
+                snap_list_heights(&viewport, &page, &columns, &stop, &start, &lock);
+            });
+        })
+    };
+    let dialog_apply = dialog.clone();
+    let columns_apply = columns.clone();
+    let last_apply = Rc::clone(&last);
+    let queue_for_apply = Rc::clone(&queue_snap);
+    let apply: Rc<dyn Fn(i32, i32)> = Rc::new(move |width, height| {
+        refresh_dialog_chrome(&dialog_apply, &columns_apply, &last_apply, width, height);
+        queue_for_apply();
+    });
+    // Width and height are notified before the host lays out its children.
+    // The sheet must already be stacked and capped by then.
+    let apply_scroll = Rc::clone(&apply);
+    let dialog_scroll = dialog.clone();
+    content_scroll.connect_notify_local(Some("width"), move |_, _| {
+        let (width, height) = host_span(&dialog_scroll);
+        apply_scroll(width, height);
+    });
+    let apply_scroll = Rc::clone(&apply);
+    let dialog_scroll = dialog.clone();
+    content_scroll.connect_notify_local(Some("height"), move |_, _| {
+        let (width, height) = host_span(&dialog_scroll);
+        apply_scroll(width, height);
+    });
+    let queue_page = Rc::clone(&queue_snap);
+    content_scroll
+        .vadjustment()
+        .connect_notify_local(Some("page-size"), move |_, _| {
+            queue_page();
         });
+    let queue_page = Rc::clone(&queue_snap);
+    stop.vadjustment()
+        .connect_notify_local(Some("page-size"), move |_, _| {
+            queue_page();
+        });
+    let queue_page = Rc::clone(&queue_snap);
+    start
+        .vadjustment()
+        .connect_notify_local(Some("page-size"), move |_, _| {
+            queue_page();
+        });
+    // Default size is notified before the next measure. The allocated width
+    // is notified before the host lays out its children. Either one runs
+    // before the sheet asks for the previous wide size.
+    let apply_host = Rc::clone(&apply);
+    dialog.connect_map(move |dialog| {
+        let Some(root) = dialog.root() else {
+            return;
+        };
+        if !armed.replace(true) {
+            let root_alloc = root.clone();
+            let apply_alloc = Rc::clone(&apply_host);
+            root.connect_notify_local(Some("width"), move |_, _| {
+                apply_alloc(root_alloc.width(), root_alloc.height());
+            });
+            let root_alloc = root.clone();
+            let apply_alloc = Rc::clone(&apply_host);
+            root.connect_notify_local(Some("height"), move |_, _| {
+                apply_alloc(root_alloc.width(), root_alloc.height());
+            });
+            let root_req = root.clone();
+            let apply_req = Rc::clone(&apply_host);
+            root.connect_notify_local(Some("default-width"), move |_, _| {
+                if let Some((width, height)) = requested_size(&root_req) {
+                    apply_req(width, height);
+                }
+            });
+            let root_req = root.clone();
+            let apply_req = Rc::clone(&apply_host);
+            root.connect_notify_local(Some("default-height"), move |_, _| {
+                if let Some((width, height)) = requested_size(&root_req) {
+                    apply_req(width, height);
+                }
+            });
+        }
+        if let Some((width, height)) = requested_size(&root) {
+            apply_host(width, height);
+        } else {
+            apply_host(root.width(), root.height());
+        }
     });
 }
 
-fn refresh_dialog_chrome(dialog: &adw::Dialog, columns: &gtk::Box, last: &Cell<(i32, i32)>) {
-    let Some(root) = dialog.root() else {
-        return;
-    };
-    // The host window's allocation, not the sheet. The sheet's own width is
-    // the content width, so reading it never shrinks the dialog.
-    let width = root.width();
-    let height = root.height();
+fn host_span(dialog: &adw::Dialog) -> (i32, i32) {
+    dialog
+        .root()
+        .map(|root| (root.width(), root.height()))
+        .unwrap_or((0, 0))
+}
+
+fn requested_size(root: &impl IsA<gtk::Widget>) -> Option<(i32, i32)> {
+    let window = root
+        .upcast_ref::<gtk::Widget>()
+        .downcast_ref::<gtk::Window>()?;
+    let width = window.default_width();
+    let height = window.default_height();
+    (width > 0 && height > 0).then_some((width, height))
+}
+
+fn refresh_dialog_chrome(
+    dialog: &adw::Dialog,
+    columns: &gtk::Box,
+    last: &Cell<(i32, i32)>,
+    width: i32,
+    height: i32,
+) {
+    // The host window's size, not the sheet. The sheet's own width is the
+    // content width, so reading it never shrinks the dialog.
     if width <= 0 || height <= 0 || (width, height) == last.get() {
         return;
     }
@@ -593,8 +727,223 @@ fn refresh_dialog_chrome(dialog: &adw::Dialog, columns: &gtk::Box, last: &Cell<(
     last.set((width, height));
 }
 
+/// Whole rows only. The viewport is what the list can show after the body,
+/// the section headers, and the list border. Anything past six rows scrolls
+/// inside the list.
+fn snap_list_heights(
+    viewport: &gtk::ScrolledWindow,
+    page: &gtk::Box,
+    columns: &gtk::Box,
+    stop: &gtk::ScrolledWindow,
+    start: &gtk::ScrolledWindow,
+    lock: &Cell<bool>,
+) {
+    if lock.replace(true) {
+        return;
+    }
+    let width = viewport.width();
+    let height = viewport
+        .height()
+        .max(viewport.vadjustment().page_size().round() as i32);
+    if width <= 0 || height <= 0 || !list_page_ready(stop) || !list_page_ready(start) {
+        lock.set(false);
+        return;
+    }
+    // A wide window already shows whole rows at the six-row cap. Leave
+    // that cap alone so the list can still grow to it.
+    if !(list_is_whole(stop, viewport) && list_is_whole(start, viewport)) {
+        let (stop_cap, start_cap) = list_caps(width, height, page, columns, stop, start);
+        apply_list_cap(stop, stop_cap);
+        apply_list_cap(start, start_cap);
+    }
+    // A short window can fit one whole list and cut the next one. Pull the
+    // viewport up to that next list so the cut is not through a row.
+    clip_viewport_to_whole_lists(viewport, stop, start);
+    lock.set(false);
+}
+
+fn list_page_ready(scroll: &gtk::ScrolledWindow) -> bool {
+    if !has_tracking_row(scroll.upcast_ref()) {
+        return true;
+    }
+    scroll.height() > 0 && scroll.vadjustment().page_size() >= 1.0
+}
+
+fn list_is_whole(scroll: &gtk::ScrolledWindow, viewport: &gtk::ScrolledWindow) -> bool {
+    if !has_tracking_row(scroll.upcast_ref()) {
+        return true;
+    }
+    let page = scroll.vadjustment().page_size().round() as i32;
+    if page < ROW_H || page % ROW_H != 0 {
+        return false;
+    }
+    let Some(bounds) = scroll.compute_bounds(viewport.upcast_ref::<gtk::Widget>()) else {
+        return false;
+    };
+    // Fully on screen, or fully past the viewport. A slice of a list would
+    // show part of a row.
+    let top = bounds.y();
+    let bottom = bounds.y() + bounds.height();
+    let visible_bottom = viewport.height() as f32;
+    let shown_top = top.max(0.0);
+    let shown_bottom = bottom.min(visible_bottom);
+    if shown_bottom - shown_top <= 1.0 {
+        return true;
+    }
+    (top - shown_top).abs() <= 1.0 && (bottom - shown_bottom).abs() <= 1.0
+}
+
+fn clip_viewport_to_whole_lists(
+    viewport: &gtk::ScrolledWindow,
+    stop: &gtk::ScrolledWindow,
+    start: &gtk::ScrolledWindow,
+) {
+    let margin = viewport.margin_bottom();
+    let height = viewport.height();
+    if height <= 0 {
+        return;
+    }
+    let avail = height.saturating_add(margin);
+    let mut clip = avail;
+    for scroll in [stop, start] {
+        if !has_tracking_row(scroll.upcast_ref()) {
+            continue;
+        }
+        let Some(bounds) = scroll.compute_bounds(viewport.upcast_ref::<gtk::Widget>()) else {
+            continue;
+        };
+        let top = bounds.y().round() as i32;
+        let bottom = (bounds.y() + bounds.height()).round() as i32;
+        if top < clip && bottom > avail {
+            clip = top;
+        }
+    }
+    let next = (avail - clip).max(0);
+    if margin != next {
+        viewport.set_margin_bottom(next);
+    }
+}
+
+fn has_tracking_row(widget: &gtk::Widget) -> bool {
+    if widget.widget_name().as_str() == "tracking-row" && widget.is_visible() {
+        return true;
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        if has_tracking_row(&widget) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
+}
+
+fn list_caps(
+    width: i32,
+    height: i32,
+    page: &gtk::Box,
+    columns: &gtk::Box,
+    stop: &gtk::ScrolledWindow,
+    start: &gtk::ScrolledWindow,
+) -> (i32, i32) {
+    let lead = lead_height(page, width);
+    let room = height - lead;
+    let stop_chrome = beside_height(stop);
+    let start_chrome = beside_height(start);
+    let frame = scroll_frame(stop).max(scroll_frame(start));
+    if columns.orientation() == gtk::Orientation::Horizontal {
+        let cap = snap_row(room - stop_chrome.max(start_chrome) - frame);
+        return (cap, cap);
+    }
+    let chrome = stop_chrome + start_chrome + columns.spacing() + frame * 2;
+    let rows = ((room - chrome) / ROW_H).max(0);
+    if rows >= BOX_ROWS * 2 {
+        return (BOX_MAX_H, BOX_MAX_H);
+    }
+    let stop_rows = ((rows + 1) / 2).clamp(1, BOX_ROWS);
+    let start_rows = (rows / 2).clamp(1, BOX_ROWS);
+    (stop_rows * ROW_H, start_rows * ROW_H)
+}
+
+fn snap_row(height: i32) -> i32 {
+    let rows = (height / ROW_H).clamp(1, BOX_ROWS);
+    rows * ROW_H
+}
+
+fn lead_height(page: &gtk::Box, width: i32) -> i32 {
+    let Some(body) = page.first_child() else {
+        return 0;
+    };
+    if !body.is_visible() {
+        return 0;
+    }
+    let (_, nat, _, _) = body.measure(gtk::Orientation::Vertical, width.max(1));
+    nat + page.spacing()
+}
+
+fn beside_height(scroll: &gtk::ScrolledWindow) -> i32 {
+    let Some(section) = scroll
+        .parent()
+        .and_then(|widget| widget.downcast::<gtk::Box>().ok())
+    else {
+        return 0;
+    };
+    let spacing = section.spacing();
+    let mut total = 0;
+    let mut slots = 0i32;
+    let mut child = section.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        if widget.is_visible() {
+            slots += 1;
+            if widget != scroll.clone().upcast::<gtk::Widget>() {
+                let (_, nat, _, _) =
+                    widget.measure(gtk::Orientation::Vertical, widget.width().max(BOX_W));
+                total += nat;
+            }
+        }
+        child = next;
+    }
+    total + spacing * slots.saturating_sub(1)
+}
+
+fn scroll_frame(scroll: &gtk::ScrolledWindow) -> i32 {
+    let (_, nat, _, _) = scroll.measure(gtk::Orientation::Vertical, BOX_W);
+    // The 1px border sits outside the content height. Keep at least that
+    // pair of edges even when the content is already clamped to the cap.
+    (nat - scroll.max_content_height()).max(2)
+}
+
+fn apply_list_cap(scroll: &gtk::ScrolledWindow, cap: i32) {
+    let cap = snap_row(cap);
+    // Below six rows the minimum and the maximum are the same multiple, so
+    // the box cannot stop between them and leave a partial row. At six
+    // rows the minimum stays lower and the list still tops out on a row.
+    let (min, max) = if cap >= BOX_MAX_H {
+        (BOX_MIN_H, BOX_MAX_H)
+    } else {
+        (cap, cap)
+    };
+    if max >= scroll.min_content_height() {
+        if scroll.max_content_height() != max {
+            scroll.set_max_content_height(max);
+        }
+        if scroll.min_content_height() != min {
+            scroll.set_min_content_height(min);
+        }
+    } else if scroll.min_content_height() != min {
+        scroll.set_min_content_height(min);
+        if scroll.max_content_height() != max {
+            scroll.set_max_content_height(max);
+        }
+    } else if scroll.max_content_height() != max {
+        scroll.set_max_content_height(max);
+    }
+}
+
 struct SectionWidgets {
     widget: gtk::Box,
+    scroll: gtk::ScrolledWindow,
     #[cfg(test)]
     rows: Vec<(String, gtk::CheckButton)>,
     #[cfg(test)]
@@ -665,6 +1014,8 @@ fn build_section(
         .width_request(BOX_W)
         .build();
     scroll.add_css_class("tracking-review-list");
+    scroll.set_vexpand(false);
+    scroll.set_valign(gtk::Align::Start);
     scroll.set_widget_name(match model.kind {
         Kind::Untrack => "tracking-stop-scroll",
         Kind::Add => "tracking-start-scroll",
@@ -715,6 +1066,7 @@ fn build_section(
     wire_section(&select_all, &live);
     SectionWidgets {
         widget,
+        scroll,
         #[cfg(test)]
         rows: row_widgets,
         #[cfg(test)]
@@ -891,7 +1243,7 @@ mod tests {
     use super::*;
     use crate::worktree::ignore::{IgnoreMatch, IgnoreMatchSource};
     use crate::worktree::tracking_sync::SyncPath;
-    use gtk::prelude::WidgetExt;
+    use gtk::prelude::{IsA, WidgetExt};
 
     fn path_row(rel: &str, source: Option<IgnoreMatch>, lfs: bool) -> SyncPath {
         SyncPath {
@@ -1204,6 +1556,60 @@ mod tests {
             "Adwaita warning: {}",
             warnings.join("; ")
         );
+        assert!(
+            button_inside(&review.cancel, win, window_w, window_h),
+            "Cancel is outside {window_w}x{window_h}"
+        );
+        assert!(
+            button_inside(&review.apply_btn, win, window_w, window_h),
+            "Apply is outside {window_w}x{window_h}"
+        );
+    }
+
+    fn button_inside(
+        widget: &impl IsA<gtk::Widget>,
+        win: &adw::Window,
+        width: i32,
+        height: i32,
+    ) -> bool {
+        let widget = widget.upcast_ref::<gtk::Widget>();
+        if !widget.is_visible() {
+            return false;
+        }
+        let Some(at) = widget.compute_bounds(win.upcast_ref::<gtk::Widget>()) else {
+            return false;
+        };
+        at.width() > 1.0
+            && at.height() > 1.0
+            && at.x() >= -1.0
+            && at.y() >= -1.0
+            && at.x() + at.width() <= width as f32 + 1.0
+            && at.y() + at.height() <= height as f32 + 1.0
+    }
+
+    fn lists_show_whole_rows(root: &gtk::Widget) -> bool {
+        let Some(viewport) = find_named(root, "tracking-content-scroll") else {
+            return false;
+        };
+        let Ok(viewport) = viewport.downcast::<gtk::ScrolledWindow>() else {
+            return false;
+        };
+        for name in ["tracking-stop-scroll", "tracking-start-scroll"] {
+            let Some(scroll) = find_named(root, name) else {
+                return false;
+            };
+            let Ok(scroll) = scroll.downcast::<gtk::ScrolledWindow>() else {
+                return false;
+            };
+            if !super::list_is_whole(&scroll, &viewport) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn assert_lists_show_whole_rows(root: &gtk::Widget) {
+        assert!(lists_show_whole_rows(root), "a list shows part of a row");
     }
 
     fn load_theme() {
@@ -1328,6 +1734,9 @@ mod tests {
         assert_eq!(stop.min_content_height(), BOX_MIN_H);
         assert_eq!(stop.max_content_height(), BOX_MAX_H);
         assert_eq!(BOX_MAX_H % ROW_H, 0);
+        assert_eq!(stop.max_content_height() % ROW_H, 0);
+        assert!(stop.max_content_height() <= BOX_MAX_H);
+        assert_lists_show_whole_rows(review.dialog.upcast_ref());
         assert!(!stop.is_overlay_scrolling());
         assert!(!start.is_overlay_scrolling());
         let stop_title = find_named(review.dialog.upcast_ref(), "tracking-stop-title")
@@ -1556,7 +1965,17 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
         load_theme();
-        let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        let mut plan = sample_plan();
+        for index in 0..10 {
+            plan.untrack.push(path_row(
+                &format!("extra-u{index}.txt"),
+                Some(gitignore(4)),
+                false,
+            ));
+            plan.add
+                .push(path_row(&format!("extra-a{index}.txt"), None, false));
+        }
+        let model = from_plan(&plan, Path::new("/no/such/worktree"));
         for (width, height) in [(620, 500), (560, 600), (420, 380)] {
             sheet_warnings().lock().expect("warnings").clear();
             let review = build_dialog(&model);
@@ -1564,17 +1983,15 @@ mod tests {
             let (expect_w, expect_h) = fitted_content(width, height);
             crate::test_support::pump_until_for(
                 || {
-                    let bounds = review
-                        .dialog
-                        .compute_bounds(win.upcast_ref::<gtk::Widget>());
-                    let close = find_close(review.dialog.upcast_ref())
-                        .and_then(|widget| widget.compute_bounds(win.upcast_ref::<gtk::Widget>()));
                     format!(
-                        "{width}x{height} host {}x{} content {}x{} dialog {bounds:?} close {close:?}",
+                        "{width}x{height} host {}x{} content {}x{} rows {} buttons {} {}",
                         win.width(),
                         win.height(),
                         review.dialog.content_width(),
-                        review.dialog.content_height()
+                        review.dialog.content_height(),
+                        lists_show_whole_rows(review.dialog.upcast_ref()),
+                        button_inside(&review.cancel, &win, width, height),
+                        button_inside(&review.apply_btn, &win, width, height)
                     )
                 },
                 10_000,
@@ -1610,9 +2027,13 @@ mod tests {
                         && close_at.x() >= -1.0
                         && close_at.y() + close_at.height() <= height as f32 + 1.0
                         && close_at.x() + close_at.width() <= width as f32 + 1.0
+                        && lists_show_whole_rows(review.dialog.upcast_ref())
+                        && button_inside(&review.cancel, &win, width, height)
+                        && button_inside(&review.apply_btn, &win, width, height)
                 },
             );
             assert_review_fits(&review, &win, width, height);
+            assert_lists_show_whole_rows(review.dialog.upcast_ref());
             let columns = find_named(review.dialog.upcast_ref(), "tracking-columns")
                 .expect("columns")
                 .downcast::<gtk::Box>()
@@ -1630,6 +2051,71 @@ mod tests {
             drop(win);
             crate::test_support::drain_pending();
         }
+
+        sheet_warnings().lock().expect("warnings").clear();
+        let review = build_dialog(&model);
+        let win = present_review(&review, 960, 760);
+        let (wide_w, wide_h) = fitted_content(960, 760);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "wide host {}x{} content {}x{}",
+                    win.width(),
+                    win.height(),
+                    review.dialog.content_width(),
+                    review.dialog.content_height()
+                )
+            },
+            10_000,
+            || {
+                win.width() == 960
+                    && win.height() == 760
+                    && review.dialog.content_width() == wide_w
+                    && review.dialog.content_height() == wide_h
+                    && lists_show_whole_rows(review.dialog.upcast_ref())
+                    && button_inside(&review.cancel, &win, 960, 760)
+                    && button_inside(&review.apply_btn, &win, 960, 760)
+            },
+        );
+        assert_review_fits(&review, &win, 960, 760);
+        assert_lists_show_whole_rows(review.dialog.upcast_ref());
+        sheet_warnings().lock().expect("warnings").clear();
+        win.set_default_size(560, 760);
+        let (narrow_w, narrow_h) = fitted_content(560, 760);
+        crate::test_support::pump_until_for(
+            || {
+                let warnings = sheet_warnings().lock().expect("warnings").clone();
+                format!(
+                    "shrink host {}x{} content {}x{} warnings {}",
+                    win.width(),
+                    win.height(),
+                    review.dialog.content_width(),
+                    review.dialog.content_height(),
+                    warnings.join("; ")
+                )
+            },
+            10_000,
+            || {
+                win.width() == 560
+                    && win.height() == 760
+                    && review.dialog.content_width() == narrow_w
+                    && review.dialog.content_height() == narrow_h
+                    && lists_show_whole_rows(review.dialog.upcast_ref())
+                    && button_inside(&review.cancel, &win, 560, 760)
+                    && button_inside(&review.apply_btn, &win, 560, 760)
+                    && sheet_warnings().lock().expect("warnings").is_empty()
+            },
+        );
+        assert_review_fits(&review, &win, 560, 760);
+        assert_lists_show_whole_rows(review.dialog.upcast_ref());
+        let columns = find_named(review.dialog.upcast_ref(), "tracking-columns")
+            .expect("columns")
+            .downcast::<gtk::Box>()
+            .expect("columns box");
+        assert_eq!(columns.orientation(), gtk::Orientation::Vertical);
+        review.dialog.close();
+        drop(win);
+        crate::test_support::drain_pending();
     }
 
     #[gtk::test]

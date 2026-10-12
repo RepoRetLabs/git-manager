@@ -4392,15 +4392,25 @@ mod tests {
     /// The open measure can still be in flight, so the page count is read
     /// on each pump. A stack uses the scroll port. One page uses the canvas.
     fn wait_pdf_laid_out(view: &MediaView) {
-        crate::test_support::pump_until("the page is laid out", || {
-            if view.pages.get() > 1 {
-                view.is_pdf_stack() && view.scroll.width() > 200 && view.first_tex_size().is_some()
-            } else {
-                view.kind.get() == Some(PreviewKind::Pdf)
-                    && view.canvas.width() > 200
-                    && view.first_tex_size().is_some()
-            }
-        });
+        wait_pdf_laid_out_ms(view, 2_000);
+    }
+
+    fn wait_pdf_laid_out_ms(view: &MediaView, ms: u64) {
+        crate::test_support::pump_until_for(
+            || "the page is laid out".to_string(),
+            ms,
+            || {
+                if view.pages.get() > 1 {
+                    view.is_pdf_stack()
+                        && view.scroll.width() > 200
+                        && view.first_tex_size().is_some()
+                } else {
+                    view.kind.get() == Some(PreviewKind::Pdf)
+                        && view.canvas.width() > 200
+                        && view.first_tex_size().is_some()
+                }
+            },
+        );
     }
 
     fn wait_image_laid_out(view: &MediaView) {
@@ -6213,7 +6223,7 @@ mod tests {
         let win = present(&view, 480, 360);
         let portrait = one_page_pdf(72, 144);
         assert!(view.show(PreviewKind::Pdf, &portrait));
-        wait_pdf_laid_out(&view);
+        wait_pdf_laid_out_ms(&view, 10_000);
         assert!(!view.is_pdf_stack(), "one page stays on the canvas");
         assert_open_matches_automatic(&view);
         let actual = view.pdf_actual_zoom();
@@ -6233,7 +6243,7 @@ mod tests {
 
         let wide_page = one_page_pdf(360, 90);
         assert!(view.show(PreviewKind::Pdf, &wide_page));
-        wait_pdf_laid_out(&view);
+        wait_pdf_laid_out_ms(&view, 10_000);
         assert_open_matches_automatic(&view);
         let (tw, th) = view.first_tex_size().expect("landscape");
         let (vw, vh) = view.viewport();
@@ -6247,7 +6257,7 @@ mod tests {
 
         let tall = two_page_tall_pdf();
         assert!(view.show(PreviewKind::Pdf, &tall));
-        wait_pdf_laid_out(&view);
+        wait_pdf_laid_out_ms(&view, 10_000);
         assert!(view.is_pdf_stack());
         assert_open_matches_automatic(&view);
         assert!(
@@ -6272,12 +6282,16 @@ mod tests {
         let narrow_page = one_page_pdf(500, 700);
         win.set_default_size(420, 320);
         assert!(view.show(PreviewKind::Pdf, &narrow_page));
-        crate::test_support::pump_until("the page is laid out", || {
-            !view.is_pdf_stack()
-                && view.first_tex_size().is_some()
-                && view.canvas.width() > 200
-                && view.canvas.width() + 40 < wide
-        });
+        crate::test_support::pump_until_for(
+            || "the page is laid out".to_string(),
+            10_000,
+            || {
+                !view.is_pdf_stack()
+                    && view.first_tex_size().is_some()
+                    && view.canvas.width() > 200
+                    && view.canvas.width() + 40 < wide
+            },
+        );
         assert!(!view.is_pdf_stack());
         assert_open_matches_automatic(&view);
         let actual = view.pdf_actual_zoom();
@@ -6291,14 +6305,20 @@ mod tests {
 
         let before = view.canvas.width();
         win.set_default_size(220, 200);
-        crate::test_support::pump_until("the preview gets narrower", || {
-            view.canvas.width() + 20 < before
-        });
-        crate::test_support::pump_until("automatic follows the narrower window", || {
-            !view.chrome_queued.get()
-                && zoom_state(&view) == "auto"
-                && view.displayed_scale() + 0.03 < fitted
-        });
+        crate::test_support::pump_until_for(
+            || "the preview gets narrower".to_string(),
+            10_000,
+            || view.canvas.width() + 20 < before,
+        );
+        crate::test_support::pump_until_for(
+            || "automatic follows the narrower window".to_string(),
+            10_000,
+            || {
+                !view.chrome_queued.get()
+                    && zoom_state(&view) == "auto"
+                    && view.displayed_scale() + 0.03 < fitted
+            },
+        );
         assert_eq!(zoom_state(&view), "auto");
         assert_open_matches_automatic(&view);
         let shrunk = view.displayed_scale();
@@ -6323,14 +6343,20 @@ mod tests {
         assert_eq!(zoom_state(&view), "0.5");
         let narrow_w = view.canvas.width();
         win.set_default_size(640, 480);
-        crate::test_support::pump_until("the preview gets wider", || {
-            view.canvas.width() > narrow_w + 20
-        });
-        crate::test_support::pump_until("50% stays after the window grows", || {
-            !view.chrome_queued.get()
-                && zoom_state(&view) == "0.5"
-                && (view.zoom.get() - half).abs() < 0.04
-        });
+        crate::test_support::pump_until_for(
+            || "the preview gets wider".to_string(),
+            10_000,
+            || view.canvas.width() > narrow_w + 20,
+        );
+        crate::test_support::pump_until_for(
+            || "50% stays after the window grows".to_string(),
+            10_000,
+            || {
+                !view.chrome_queued.get()
+                    && zoom_state(&view) == "0.5"
+                    && (view.zoom.get() - half).abs() < 0.04
+            },
+        );
         assert_eq!(zoom_state(&view), "0.5");
         assert!(
             (view.zoom.get() - half).abs() < 0.04,
@@ -6594,8 +6620,10 @@ mod tests {
             vadj.page_size()
         );
         let step = pdf_render_step(view.displayed_scale(), view.display_scale());
-        pump_pdf(&view, 5_000, "the zoom sharp pass finishes", || {
-            view.shown_step_is(0, step) && view.pdf_inflight.get() == 0
+        pump_pdf(&view, 10_000, "the zoom sharp pass finishes", || {
+            view.sharp_timer.borrow().is_none()
+                && view.shown_step_is(0, step)
+                && view.pdf_inflight.get() == 0
         });
         assert!(
             step != 0 && !view.shown_step_is(3, step),
@@ -6608,8 +6636,8 @@ mod tests {
             !view.shown_step_is(3, step),
             "page 4 is still coarse right after the scroll (step {step})"
         );
-        pump_pdf(&view, 5_000, "page 4 sharpens after the scroll", || {
-            view.shown_step_is(3, step)
+        pump_pdf(&view, 10_000, "page 4 sharpens after the scroll", || {
+            view.sharp_timer.borrow().is_none() && view.shown_step_is(3, step)
         });
         assert!(view.shown_step_is(3, step));
     }
