@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.20"
+version: "1.1.21"
 status: current
 audience:
   - ai-agents
@@ -57,6 +57,10 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/preview/registry.rs` | Preview registry and host. Raster, SVG, PDF, and read-only Markdown mount through one table |
 | `src/preview/previewers/raster.rs` | Raster preview. Pixels decode off the window, one job per slot. A file past the cap shows the too-large page |
 | `src/preview/previewers/svg.rs` | SVG preview. Pictures rasterize off the window. External references are refused before parse and are not fetched |
+| `src/preview/previewers/pdf.rs` | PDF preview state. The sharp worker, the open measure, and link review live here |
+| `src/preview/previewers/pdf/sharp.rs` | PDF sharp worker. The worker body is unchanged |
+| `src/preview/previewers/pdf/measure.rs` | PDF open measure and the read-fail cap |
+| `src/preview/previewers/pdf/links.rs` | PDF link rectangles and the review pop-up |
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
 | `src/tools/pane.rs` | Tools overlay model |
@@ -91,6 +95,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.21 | `src/preview/previewers/pdf.rs` owns PDF state, the sharp worker, the measure, and link review (2026-10-12) |
 | 1.1.20 | `src/preview/previewers/svg.rs` rasterizes SVG pictures off the window (2026-10-12) |
 | 1.1.19 | `src/preview/previewers/raster.rs` decodes raster pixels off the window (2026-10-12) |
 | 1.1.18 | `src/preview/registry.rs` preview host for raster, SVG, PDF, and read-only Markdown (2026-10-12) |
