@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.478.0"
+version: "1.479.0"
 status: current
 audience:
   - ai-agents
@@ -46,6 +46,7 @@ last_updated: "2026-10-12"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | PR1 | One place that opens URIs and files | `done` | `55ab1142` | Scheme, jail, and SVG checks live in safety.rs and stay available from media.rs. Markdown still opens a link directly. GitHub and Files launchers stay where they are |
+| PR1-fix | Drop unused link and path openers | `done` | `df2c4260` | Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way |
 
 ### Shipped program — gitignore-sync-v1
 
@@ -192,6 +193,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **PR1-fix.** Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way. Status `done`. Commit `df2c4260`.
 - 2026-10-12 **PR1.** Scheme, jail, and SVG checks live in one module, and preview opens go through it. Markdown still opens a link directly. Status `done`. Commit `55ab1142`.
 - 2026-10-12 **P50b.** Enter on the review uses the dialog Return path. The stale Sync tracking button matches a suggested button, and a clean one stays clear. Status `done`. Commit `93f34ef4`.
 - 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
@@ -206,7 +208,6 @@ last_updated: "2026-10-12"
 - 2026-10-11 **P47c.** Sync tracking lists files to stop and start side by side. Each row shows the file and its folder. An empty list says there is nothing to change. Status `done`. Commit `6b0b1126`.
 - 2026-10-11 **P47b.** Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it. Status `done`. Commit `99c6d5b2`.
 - 2026-10-11 **P47a.** Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put. Status `done`. Commit `7cd649e7`.
-- 2026-10-11 **P46-tidy.** The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked. Status `done`. Commit `ef6b0b92`.
 
 ## Decisions 2026-10-10
 
