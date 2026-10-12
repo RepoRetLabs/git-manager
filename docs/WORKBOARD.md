@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.474.0"
+version: "1.475.0"
 status: current
 audience:
   - ai-agents
@@ -74,6 +74,7 @@ last_updated: "2026-10-11"
 | P48-fix2 | Free a closed Sync tracking review | `done` | `ddba1f7e` | Closing the Sync tracking review frees it |
 | P48-fix3 | Free a closed Sync tracking review's lists | `done` | `063ed0f2` | Closing the Sync tracking review frees its lists and checks |
 | P49 | Keep the Sync tracking review a fixed size | `done` | `a96b41b1` | The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows |
+| P50 | Clear the Sync tracking description and show the accent | `done` | `59e8fd14` | Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -179,6 +180,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
 - 2026-10-11 **P49.** The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows. Status `done`. Commit `a96b41b1`.
 - 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
 - 2026-10-11 **P48-fix2.** Closing the Sync tracking review frees it. Status `done`. Commit `ddba1f7e`.
@@ -193,7 +195,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P43-fix3.** The live-refresh probe links libX11 only on Unix other than macOS. Windows and macOS return false. Status `done`. Commit `06934b41`.
 - 2026-10-11 **P42c-fix2.** Untracked-cache and fsmonitor extensions are dropped on Apply and Undo. TREE and REUC stay. A stopped file still shows as untracked. Status `done`. Commit `8e247445`.
 - 2026-10-11 **P46.** A header gear sets the automatic size. Versions stays visible and does nothing on a PDF. Status `done`. Commit `dffa317a`.
-- 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
 
 ## Decisions 2026-10-10
 
