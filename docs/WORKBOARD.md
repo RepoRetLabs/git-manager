@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.484.0"
+version: "1.485.0"
 status: current
 audience:
   - ai-agents
@@ -37,9 +37,9 @@ last_updated: "2026-10-12"
 
 ## Active program
 
-**preview-registry.** One contract for preview types. Step 5 decodes raster images off the window. Switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app.
+**preview-registry.** One contract for preview types. Step 6 rasterizes SVG pictures off the window. An external reference is refused before the picture is read, and it is not fetched. The long edge stays within 4096 pixels. Closing the preview frees it while that raster is still running.
 
-**Next:** step 6 of 8.
+**Next:** step 7 of 8.
 
 ### Phases — preview-registry
 
@@ -52,6 +52,7 @@ last_updated: "2026-10-12"
 | PR4 | One host for Files, History, and Markdown | `done` | `304563df` | Raster, SVG, PDF, and read-only Markdown register in one table. A header that names a different kind is not decoded as the extension. The editor still owns editing, undo, and scroll |
 | PR5 | Raster images preview off the window | `done` | `3754b0cf` | Pixels decode on a background job. Switching files cancels the older decode. A file past the cap says it is too large and can be opened outside the app |
 | PR5-fix | Free a closed raster preview during decode | `done` | `c0271777` | Closing the preview frees it before the decode finishes. A late result paints only for the current file. Switching files cancels the older decode |
+| PR6 | SVG pictures preview off the window | `done` | `01d4ce29` | External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Closing the preview frees it while that raster is still running |
 
 ### Shipped program — gitignore-sync-v1
 
@@ -198,6 +199,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **PR6.** SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Status `done`. Commit `01d4ce29`.
 - 2026-10-12 **PR5-fix.** Closing a raster preview frees it while the decode is still running. A late result paints only for the current file, and switching files cancels the older decode. Status `done`. Commit `c0271777`.
 - 2026-10-12 **PR5.** Raster images decode off the window. Switching files cancels the older decode. A file past the cap says it is too large and can be opened outside the app. Status `done`. Commit `3754b0cf`.
 - 2026-10-12 **PR4.** Files, History, and Markdown mount and close through one preview host. A header that names a different kind is not decoded as the extension. Status `done`. Commit `304563df`.
@@ -212,7 +214,6 @@ last_updated: "2026-10-12"
 - 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
 - 2026-10-11 **P48-fix2.** Closing the Sync tracking review frees it. Status `done`. Commit `ddba1f7e`.
 - 2026-10-11 **P48-fix.** Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize. Status `done`. Commit `bcbb019b`.
-- 2026-10-11 **P48.** Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass. Status `done`. Commit `78829cb4`.
 
 ## Decisions 2026-10-10
 
@@ -238,7 +239,7 @@ last_updated: "2026-10-12"
 
 | ID | Note |
 |----|------|
-| preview-registry | Active program, step 5 of 8 shipped. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. Raster, SVG, PDF, and read-only Markdown are registered. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) register the same way. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
+| preview-registry | Active program, step 6 of 8 shipped. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. Raster, SVG, PDF, and read-only Markdown are registered. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) register the same way. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
 | image-video-security | After video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | B3 | PDF text selection and search (on hayro). PARKED / EXPLORING, NOT APPROVED FOR BUILD. Six steps, 9-13 days: worker text, cache, size caps (2-3d); I-beam, cross-page highlights (2-3d); copy, Select All, clicks and keys (1-2d); right-click links via safety pop-up (0.5d); find outward (~2d); screen reader (~1d). Nothing is queued until Shaine approves.<br>- unicode-bidi: a possible small add for right-to-left text (Arabic, Hebrew) so the stored character order matches the visual order for selection and highlighting. Shaine decides yes or no later; it is not required for the base build.<br>- UI/UX Bot's selection-box questions: (1) Is it okay for outlines on tightly spaced lines to touch? (2) Is a 1px outline okay at 150% display scale? Both use UI/UX Bot's defaults unless Shaine says otherwise. |
