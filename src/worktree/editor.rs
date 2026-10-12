@@ -4145,10 +4145,10 @@ impl EditorPane {
         self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
-        self.preview_host.close(self);
         self.media.clear();
         self.media_stamp.set(None);
         self.pages.set_visible_child_name("binary");
+        let _opened = self.preview_host.open_fallback(self, rel);
         self.sync_file_versions(false, false);
         self.sync_file_nav();
         self.sync_undo_redo();
@@ -4333,6 +4333,11 @@ impl EditorPane {
             if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
                 schedule_scrolled_place(self.file_scroll.clone(), editor);
             }
+            let shown = self.buffer_text();
+            let bytes = shown.into_bytes();
+            let _opened = self
+                .preview_host
+                .open(self, rel, Some(&bytes), &bytes, false);
         }
         self.sync_dirty();
         self.sync_file_versions(true, false);
@@ -5101,9 +5106,40 @@ impl PreviewSlot for EditorPane {
         self.clear_markdown_widgets();
     }
 
+    fn mount_text(&self, bytes: &[u8]) -> bool {
+        crate::preview::previewers::text::is_text_bytes(bytes)
+    }
+
+    fn refresh_text(&self, bytes: &[u8]) -> bool {
+        self.mount_text(bytes)
+    }
+
+    fn resize_text(&self) {
+        self.file_scroll.queue_allocate();
+    }
+
+    fn teardown_text(&self) {}
+
+    fn mount_binary(&self, _bytes: &[u8]) -> bool {
+        self.pages.set_visible_child_name("binary");
+        true
+    }
+
+    fn refresh_binary(&self, bytes: &[u8]) -> bool {
+        self.mount_binary(bytes)
+    }
+
+    fn resize_binary(&self) {
+        self.binary.queue_allocate();
+    }
+
+    fn teardown_binary(&self) {}
+
     fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {
         match kind {
             RegisteredKind::Markdown => Some(self.md_box.clone().upcast()),
+            RegisteredKind::Text => Some(self.view.clone().upcast()),
+            RegisteredKind::Binary => Some(self.binary.clone().upcast()),
             RegisteredKind::Raster | RegisteredKind::Svg | RegisteredKind::Pdf => {
                 Some(self.media.root.clone().upcast())
             }

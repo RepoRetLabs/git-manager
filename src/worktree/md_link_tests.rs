@@ -239,3 +239,61 @@ fn markdown_in_repo_links_still_open_inside_the_app() {
     assert!(nav.link_popover.borrow().is_none());
     assert!(sink.borrow().is_empty(), "a heading link launched");
 }
+
+fn has_picture(root: &gtk::Widget) -> bool {
+    if root.clone().downcast::<gtk::Picture>().is_ok() {
+        return true;
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if has_picture(&widget) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
+}
+
+fn button_with_class(root: &gtk::Widget, class: &str) -> Option<gtk::Button> {
+    if let Ok(button) = root.clone().downcast::<gtk::Button>() {
+        if button.has_css_class(class) {
+            return Some(button);
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = button_with_class(&widget, class) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+#[gtk::test]
+fn remote_image_shows_a_placeholder_and_fetches_nothing() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let _guard = crate::preview::safety::install_launch_sink(sink.clone());
+    let mut src = web_uri();
+    src.push_str(".png");
+    let text = format!("![shore]({src})\n");
+    let (_win, nav) = present(&text);
+    let button = button_with_class(nav.md_box.upcast_ref(), "repo-md-remote").expect("placeholder");
+    assert_eq!(button.label().as_deref(), Some("Remote image: shore"));
+    assert!(!has_picture(nav.md_box.upcast_ref()));
+    button.emit_clicked();
+    crate::test_support::drain_pending();
+    assert!(!has_picture(nav.md_box.upcast_ref()));
+    assert!(widget_count_class(nav.md_box.upcast_ref(), "repo-md-img") == 0);
+    assert!(sink.borrow().is_empty(), "a remote image launched");
+}
+
+fn widget_count_class(root: &gtk::Widget, class: &str) -> u32 {
+    let mut count = u32::from(root.has_css_class(class));
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        count = count.saturating_add(widget_count_class(&widget, class));
+        child = widget.next_sibling();
+    }
+    count
+}

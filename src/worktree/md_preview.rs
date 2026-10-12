@@ -10,7 +10,11 @@ use std::time::Duration;
 use gtk::gdk::prelude::{DisplayExt, PaintableExt};
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
-use gtk::prelude::{ButtonExt, Cast, GridExt, PopoverExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, GridExt, TextViewExt, WidgetExt};
+
+#[path = "md_link_review.rs"]
+mod md_link_review;
+use md_link_review::{close_md_link_review, present_md_link_review};
 use sourceview5::prelude::*;
 
 use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
@@ -969,6 +973,10 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
                     box_.append(&md_flow_label(&run, nav));
                     run.clear();
                 }
+                if markdown::remote_md_image(src) {
+                    box_.append(&md_remote_image_placeholder(alt));
+                    continue;
+                }
                 let workdir = nav.workdir.borrow().clone();
                 let file_rel = nav.file_rel.borrow().clone();
                 if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
@@ -1026,8 +1034,24 @@ fn md_jailed_image_path(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
     let abs = markdown::resolve_md_image(workdir, file_rel, src)?;
     let root = crate::workdir::jail_abs(workdir, Path::new("")).ok()?;
     let rel = abs.strip_prefix(&root).ok()?;
-    media::jail_preview_src(workdir, rel.to_str()?).ok()
+    crate::preview::safety::jail_preview_src(workdir, rel.to_str()?).ok()
 }
+
+/// Remote images stay unloaded. The button is only a placeholder.
+fn md_remote_image_placeholder(alt: &str) -> gtk::Button {
+    let label = if alt.is_empty() {
+        String::from("Remote image")
+    } else {
+        format!("Remote image: {alt}")
+    };
+    let button = gtk::Button::with_label(&label);
+    button.add_css_class("repo-md-remote");
+    button.set_halign(gtk::Align::Start);
+    button.connect_clicked(|_| md_remote_image_stays_unloaded());
+    button
+}
+
+fn md_remote_image_stays_unloaded() {}
 
 fn md_read_capped_image_bytes(abs: &Path) -> Option<Vec<u8>> {
     let len = fs::metadata(abs).ok()?.len();
@@ -1317,151 +1341,6 @@ fn denied_scheme_is_reviewable(uri: &str) -> bool {
     };
     first.is_ascii_alphabetic()
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'-' || b == b'.')
-}
-
-fn present_md_link_review(anchor: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
-    close_md_link_review(nav);
-    let review = crate::preview::pdf_links::external_link_review(uri);
-    let widgets = crate::preview::link_review::review_widgets(&review);
-    let copy = widgets.copy.clone();
-    let open = widgets.open.clone();
-    let popover = gtk::Popover::new();
-    popover.add_css_class("pdf-link-popover");
-    popover.set_autohide(true);
-    popover.set_has_arrow(true);
-    popover.set_child(Some(&widgets.root));
-    if let Some(button) = copy.as_ref() {
-        popover.set_default_widget(Some(button));
-    }
-    let width = anchor.width().max(1);
-    let height = anchor.height().max(1);
-    popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(0, 0, width, height)));
-    popover.set_parent(anchor);
-    let original = review.url_original.clone();
-    let copy_label = review.copy_label;
-    crate::preview::link_review::bind_review_keys(
-        widgets.root.upcast_ref(),
-        glib::clone!(
-            #[weak]
-            popover,
-            move || popover.popdown()
-        ),
-        glib::clone!(
-            #[weak]
-            popover,
-            move || copy_md_review(&popover, &original, copy_label)
-        ),
-    );
-    if let Some(button) = copy.clone() {
-        let original = review.url_original.clone();
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            popover,
-            move |_| copy_md_review(&popover, &original, copy_label)
-        ));
-    }
-    if let Some(button) = open {
-        let review = review.clone();
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            popover,
-            #[weak]
-            anchor,
-            move |_| {
-                launch_md_review(&anchor, &review);
-                popover.popdown();
-            }
-        ));
-    }
-    let slot = Rc::downgrade(&nav.link_popover);
-    popover.connect_closed(move |popover| {
-        let Some(slot) = slot.upgrade() else {
-            popover.unparent();
-            return;
-        };
-        let current = slot.borrow_mut().take();
-        let same = current.as_ref().is_some_and(|open| open == popover);
-        if !same {
-            *slot.borrow_mut() = current;
-            return;
-        }
-        popover.unparent();
-    });
-    crate::preview::link_review::describe(popover.upcast_ref(), &review);
-    crate::preview::link_review::popup_review(&popover, copy.as_ref());
-    *nav.link_popover.borrow_mut() = Some(popover);
-}
-
-fn close_md_link_review(nav: &MdPreviewNav) {
-    let popover = nav.link_popover.borrow_mut().take();
-    if let Some(popover) = popover {
-        popover.popdown();
-        popover.unparent();
-    }
-}
-
-fn copy_md_review(popover: &gtk::Popover, original: &str, copy_label: &'static str) {
-    let Some(root) = popover.root() else {
-        return;
-    };
-    root.clipboard().set_text(original);
-    let Some(button) =
-        review_button(popover, copy_label).or_else(|| review_button(popover, "Copied"))
-    else {
-        return;
-    };
-    button.set_label("Copied");
-    let label = copy_label.to_string();
-    glib::timeout_add_local_once(
-        Duration::from_millis(1500),
-        glib::clone!(
-            #[weak]
-            button,
-            move || button.set_label(&label)
-        ),
-    );
-}
-
-fn review_button(popover: &gtk::Popover, label: &str) -> Option<gtk::Button> {
-    let child = popover.child()?;
-    find_button(&child, label)
-}
-
-fn find_button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
-    if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
-        if button.label().as_deref() == Some(label) {
-            return Some(button);
-        }
-    }
-    let mut child = widget.first_child();
-    while let Some(widget) = child {
-        if let Some(found) = find_button(&widget, label) {
-            return Some(found);
-        }
-        child = widget.next_sibling();
-    }
-    None
-}
-
-fn launch_md_review(anchor: &gtk::Widget, review: &crate::preview::pdf_links::LinkReview) {
-    let window = anchor
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok());
-    struct Launcher<'a> {
-        parent: Option<&'a gtk::Window>,
-    }
-    impl crate::preview::pdf_links::LinkLauncher for Launcher<'_> {
-        fn open_browser(&mut self, uri: &str) {
-            crate::preview::safety::launch_allowed_uri(self.parent, uri);
-        }
-        fn open_mail(&mut self, uri: &str) {
-            crate::preview::safety::launch_allowed_uri(self.parent, uri);
-        }
-    }
-    let mut launcher = Launcher {
-        parent: window.as_ref(),
-    };
-    let _opened = crate::preview::pdf_links::perform_open(&mut launcher, review);
 }
 
 pub(crate) fn md_jump_fragment(nav: &MdPreviewNav, slug: &str) -> bool {

@@ -11,7 +11,6 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
 
-use super::markdown;
 use super::media::PreviewKind;
 
 /// Kind a row in [`REGISTRY`] can mount.
@@ -21,6 +20,8 @@ pub enum RegisteredKind {
     Svg,
     Pdf,
     Markdown,
+    Text,
+    Binary,
 }
 
 impl RegisteredKind {
@@ -30,7 +31,7 @@ impl RegisteredKind {
             Self::Raster => Some(PreviewKind::Raster),
             Self::Svg => Some(PreviewKind::Svg),
             Self::Pdf => Some(PreviewKind::Pdf),
-            Self::Markdown => None,
+            Self::Markdown | Self::Text | Self::Binary => None,
         }
     }
 }
@@ -68,6 +69,26 @@ pub trait PreviewSlot {
     }
     fn resize_markdown(&self) {}
     fn teardown_markdown(&self) {}
+    fn mount_text(&self, bytes: &[u8]) -> bool {
+        let _ = bytes;
+        false
+    }
+    fn refresh_text(&self, bytes: &[u8]) -> bool {
+        let _ = bytes;
+        false
+    }
+    fn resize_text(&self) {}
+    fn teardown_text(&self) {}
+    fn mount_binary(&self, bytes: &[u8]) -> bool {
+        let _ = bytes;
+        false
+    }
+    fn refresh_binary(&self, bytes: &[u8]) -> bool {
+        let _ = bytes;
+        false
+    }
+    fn resize_binary(&self) {}
+    fn teardown_binary(&self) {}
     fn show_over_limit(&self, kind: RegisteredKind) -> bool {
         let _ = kind;
         false
@@ -96,53 +117,16 @@ pub trait Previewer: Sync {
     }
 }
 
-struct MarkdownPreviewer;
-
-impl Previewer for MarkdownPreviewer {
-    fn kinds(&self) -> &'static [RegisteredKind] {
-        MARKDOWN_KINDS
-    }
-
-    fn matches(&self, rel: &Path, sniff: Option<&[u8]>) -> bool {
-        if !markdown::is_markdown_path(rel) {
-            return false;
-        }
-        match sniff {
-            None => true,
-            Some(bytes) => !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok(),
-        }
-    }
-
-    fn byte_cap(&self) -> u64 {
-        crate::workdir::EDITOR_TEXT_MAX
-    }
-
-    fn mount(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool {
-        slot.mount_markdown(bytes)
-    }
-
-    fn resize(&self, slot: &dyn PreviewSlot) {
-        slot.resize_markdown();
-    }
-
-    fn refresh(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool {
-        slot.refresh_markdown(bytes)
-    }
-
-    fn teardown(&self, slot: &dyn PreviewSlot) {
-        slot.teardown_markdown();
-    }
-}
-
-const MARKDOWN_KINDS: &[RegisteredKind] = &[RegisteredKind::Markdown];
-
 static RASTER: super::previewers::RasterPreviewer = super::previewers::RasterPreviewer;
 static SVG: super::previewers::SvgPreviewer = super::previewers::SvgPreviewer;
 static PDF: super::previewers::PdfPreviewer = super::previewers::PdfPreviewer;
-static MARKDOWN: MarkdownPreviewer = MarkdownPreviewer;
+static MARKDOWN: super::previewers::MarkdownPreviewer = super::previewers::MarkdownPreviewer;
+static TEXT: super::previewers::TextPreviewer = super::previewers::TextPreviewer;
+static BINARY: super::previewers::BinaryPreviewer = super::previewers::BinaryPreviewer;
 
-/// Raster, SVG, PDF, then read-only Markdown. The first match wins.
-pub static REGISTRY: &[&dyn Previewer] = &[&RASTER, &SVG, &PDF, &MARKDOWN];
+/// Raster, SVG, PDF, read-only Markdown, then text. The first match wins.
+/// The binary row matches nothing. The host mounts it only as a fallback.
+pub static REGISTRY: &[&dyn Previewer] = &[&RASTER, &SVG, &PDF, &MARKDOWN, &TEXT, &BINARY];
 
 /// The first row that matches `rel`, or `None`.
 #[must_use]
@@ -245,6 +229,26 @@ impl PreviewHost {
             return Opened::hidden();
         }
         self.remember(slot, index, rel);
+        Opened {
+            shown: true,
+            sides: false,
+        }
+    }
+
+    /// Mount the binary page. A header that disagrees with the name does not.
+    pub fn open_fallback(&self, slot: &dyn PreviewSlot, rel: &Path) -> Opened {
+        let Some(index) = index_of(RegisteredKind::Binary) else {
+            return Opened::hidden();
+        };
+        let Some(previewer) = REGISTRY.get(usize::from(index)) else {
+            return Opened::hidden();
+        };
+        self.teardown_current(slot);
+        if !previewer.mount(slot, &[]) {
+            return Opened::hidden();
+        }
+        self.remember(slot, index, rel);
+        previewer.resize(slot);
         Opened {
             shown: true,
             sides: false,

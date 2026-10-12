@@ -3498,6 +3498,59 @@ fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
     drop(win);
 }
 
+#[gtk::test]
+fn unknown_file_shows_the_fallback_page() {
+    use crate::preview::registry::RegisteredKind;
+
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_binary(
+        Path::new("blob.bin"),
+        "blob.bin",
+        None,
+        "blob.bin is binary and is not shown as text.",
+    );
+    assert_eq!(pane.pages.visible_child_name().as_deref(), Some("binary"));
+    assert!(pane.preview_host.is_mounted(RegisteredKind::Binary));
+    pane.show_file(
+        Path::new("notes.txt"),
+        "notes.txt",
+        None,
+        "hello\n",
+        Path::new("notes.txt"),
+        None,
+    );
+    assert_eq!(pane.pages.visible_child_name().as_deref(), Some("work"));
+    assert!(pane.preview_host.is_mounted(RegisteredKind::Text));
+    assert!(!pane.preview_host.is_mounted(RegisteredKind::Binary));
+}
+
+#[gtk::test]
+fn editing_markdown_still_undoes() {
+    use gtk::prelude::TextBufferExt;
+
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        "hello\n",
+        Path::new("a.md"),
+        None,
+    );
+    assert!(!pane.can_undo());
+    let buf = pane.live();
+    buf.begin_user_action();
+    buf.insert_at_cursor("x");
+    buf.end_user_action();
+    assert!(pane.can_undo());
+    assert_eq!(pane.buffer_text(), "xhello\n");
+    pane.edit_undo();
+    assert_eq!(pane.buffer_text(), "hello\n");
+    assert!(!pane.can_undo());
+}
+
 struct ResetPdfZoom(gtk::gio::Settings);
 
 impl Drop for ResetPdfZoom {

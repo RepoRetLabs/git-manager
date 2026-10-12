@@ -55,11 +55,11 @@ impl PreviewPane {
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
-        self.preview_host.close(self);
         self.media.clear();
         self.binary
             .set_description(Some(&format!("{path} is binary and is not shown as text.")));
         self.stack.set_visible_child_name("binary");
+        let _opened = self.preview_host.open_fallback(self, Path::new(path));
     }
 
     pub(crate) fn stage_media_blob(&self, blob: Option<Vec<u8>>) {
@@ -240,8 +240,29 @@ impl PreviewSlot for PreviewPane {
         true
     }
 
+    fn mount_binary(&self, _bytes: &[u8]) -> bool {
+        self.stack.set_visible_child_name("binary");
+        true
+    }
+
+    fn refresh_binary(&self, bytes: &[u8]) -> bool {
+        self.mount_binary(bytes)
+    }
+
+    fn resize_binary(&self) {
+        self.binary.queue_allocate();
+    }
+
+    fn teardown_binary(&self) {}
+
     fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {
-        kind.as_media().map(|_| self.media.root.clone().upcast())
+        match kind {
+            RegisteredKind::Raster | RegisteredKind::Svg | RegisteredKind::Pdf => {
+                Some(self.media.root.clone().upcast())
+            }
+            RegisteredKind::Binary => Some(self.binary.clone().upcast()),
+            RegisteredKind::Markdown | RegisteredKind::Text => None,
+        }
     }
 }
 

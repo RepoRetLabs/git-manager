@@ -363,6 +363,18 @@ pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
         .filter(|path| path.is_file())
 }
 
+/// An http or https image address. Nothing is fetched. Loading stays off.
+#[must_use]
+pub fn remote_md_image(src: &str) -> bool {
+    let Some(src) = sanitize_md_image_src(src) else {
+        return false;
+    };
+    let Some(scheme) = md_href_scheme(src) else {
+        return false;
+    };
+    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+}
+
 fn code_span_from_src(src: &str, range: Range<usize>) -> &str {
     let raw = src.get(range).unwrap_or("");
     let bytes = raw.as_bytes();

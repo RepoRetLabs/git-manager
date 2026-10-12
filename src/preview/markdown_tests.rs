@@ -1118,6 +1118,7 @@ fn t38_preview_links_are_in_flow_anchors() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_link_review.rs"),
         include_str!("../worktree/md_split.rs"),
         include_str!("../worktree/policy.rs"),
     );
@@ -2135,6 +2136,31 @@ fn t19_image_src_dotdot_absolute_git_http_omitted() {
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "http://ex/a.png").is_none());
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "https://ex/a.png").is_none());
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "../../escape.png").is_none());
+}
+
+#[test]
+fn image_outside_the_repo_is_refused() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let repo = tmp.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    fs::write(repo.join("note.md"), b"#\n").expect("note");
+    let outside = tmp.path().join("outside.png");
+    fs::write(&outside, b"png").expect("outside");
+    assert!(resolve_md_image(&repo, Path::new("note.md"), "../outside.png").is_none());
+    assert!(crate::preview::safety::jail_preview_src(&repo, "../outside.png").is_err());
+    let abs = outside.to_str().expect("utf8 path");
+    assert!(resolve_md_image(&repo, Path::new("note.md"), abs).is_none());
+    assert!(crate::preview::safety::jail_preview_src(&repo, abs).is_err());
+}
+
+#[test]
+fn remote_image_address_is_not_a_local_file() {
+    let mut src = String::from("https");
+    src.push_str("://");
+    src.push_str("md.invalid/a.png");
+    assert!(remote_md_image(&src));
+    assert!(!remote_md_image("pic.png"));
+    assert!(resolve_md_image(Path::new("repo"), Path::new("note.md"), &src).is_none());
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
