@@ -7,10 +7,12 @@
 //! The two lists sit side by side. A window that cannot hold that width
 //! stacks them, Stop tracking first. The host window's size sets that
 //! width before the sheet is laid out, including when the window shrinks.
-//! Each list's height is a whole number of rows. The dialog stays inside
-//! the window, and the header and buttons stay on screen.
+//! Each list's height is a whole number of rows, and at least three.
+//! A shorter window scrolls the page. The dialog stays inside the
+//! window, and the header and buttons stay on screen. Closing the
+//! dialog disconnects the host window's size handlers.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -44,6 +46,9 @@ const BOX_MIN_H: i32 = 96;
 /// name line, and 13px caption land at 39px: the content box is 33px and
 /// the padding makes the rest. Rows stay at this pitch so nothing clips.
 const ROW_H: i32 = 39;
+/// Short windows stay on three rows (117px), above the 96px spec floor.
+/// The page scrolls instead of clipping a row down to one line.
+const LIST_MIN_ROWS: i32 = 3;
 const BOX_ROWS: i32 = 6;
 const BOX_MAX_H: i32 = ROW_H * BOX_ROWS;
 const ICON_PX: i32 = 16;
@@ -559,9 +564,9 @@ fn bind_dialog_size(
     start: &gtk::ScrolledWindow,
 ) {
     let last = Rc::new(Cell::new((0, 0)));
-    let armed = Rc::new(Cell::new(false));
     let snap_lock = Rc::new(Cell::new(false));
     let snap_queued = Rc::new(Cell::new(false));
+    let host_hooks = Rc::new(RefCell::new(HostHooks::default()));
     let dialog = dialog.clone();
     let columns = columns.clone();
     let content_scroll = content_scroll.clone();
@@ -592,6 +597,8 @@ fn bind_dialog_size(
             let lock = Rc::clone(&lock);
             gtk::glib::idle_add_local_once(move || {
                 queued.set(false);
+                #[cfg(test)]
+                note_list_snap();
                 snap_list_heights(&viewport, &page, &columns, &stop, &start, &lock);
             });
         })
@@ -601,6 +608,8 @@ fn bind_dialog_size(
     let last_apply = Rc::clone(&last);
     let queue_for_apply = Rc::clone(&queue_snap);
     let apply: Rc<dyn Fn(i32, i32)> = Rc::new(move |width, height| {
+        #[cfg(test)]
+        note_size_update();
         refresh_dialog_chrome(&dialog_apply, &columns_apply, &last_apply, width, height);
         queue_for_apply();
     });
@@ -639,35 +648,18 @@ fn bind_dialog_size(
     // is notified before the host lays out its children. Either one runs
     // before the sheet asks for the previous wide size.
     let apply_host = Rc::clone(&apply);
+    let hooks_map = Rc::clone(&host_hooks);
     dialog.connect_map(move |dialog| {
         let Some(root) = dialog.root() else {
             return;
         };
-        if !armed.replace(true) {
-            let root_alloc = root.clone();
-            let apply_alloc = Rc::clone(&apply_host);
-            root.connect_notify_local(Some("width"), move |_, _| {
-                apply_alloc(root_alloc.width(), root_alloc.height());
-            });
-            let root_alloc = root.clone();
-            let apply_alloc = Rc::clone(&apply_host);
-            root.connect_notify_local(Some("height"), move |_, _| {
-                apply_alloc(root_alloc.width(), root_alloc.height());
-            });
-            let root_req = root.clone();
-            let apply_req = Rc::clone(&apply_host);
-            root.connect_notify_local(Some("default-width"), move |_, _| {
-                if let Some((width, height)) = requested_size(&root_req) {
-                    apply_req(width, height);
-                }
-            });
-            let root_req = root.clone();
-            let apply_req = Rc::clone(&apply_host);
-            root.connect_notify_local(Some("default-height"), move |_, _| {
-                if let Some((width, height)) = requested_size(&root_req) {
-                    apply_req(width, height);
-                }
-            });
+        let connected = {
+            let slot = hooks_map.borrow();
+            !slot.ids.is_empty()
+        };
+        if !connected {
+            let root_widget = root.clone().upcast::<gtk::Widget>();
+            attach_host_size_hooks(&hooks_map, &root_widget, &apply_host);
         }
         if let Some((width, height)) = requested_size(&root) {
             apply_host(width, height);
@@ -675,6 +667,66 @@ fn bind_dialog_size(
             apply_host(root.width(), root.height());
         }
     });
+    let hooks_unmap = Rc::clone(&host_hooks);
+    dialog.connect_unmap(move |_| {
+        release_host_hooks(&hooks_unmap);
+    });
+    let hooks_closed = Rc::clone(&host_hooks);
+    dialog.connect_closed(move |_| {
+        release_host_hooks(&hooks_closed);
+    });
+}
+
+#[derive(Default)]
+struct HostHooks {
+    root: Option<gtk::Widget>,
+    ids: Vec<gtk::glib::SignalHandlerId>,
+}
+
+fn attach_host_size_hooks(
+    hooks: &RefCell<HostHooks>,
+    root: &gtk::Widget,
+    apply: &Rc<dyn Fn(i32, i32)>,
+) {
+    let root_alloc = root.clone();
+    let apply_alloc = Rc::clone(apply);
+    let width_id = root.connect_notify_local(Some("width"), move |_, _| {
+        apply_alloc(root_alloc.width(), root_alloc.height());
+    });
+    let root_alloc = root.clone();
+    let apply_alloc = Rc::clone(apply);
+    let height_id = root.connect_notify_local(Some("height"), move |_, _| {
+        apply_alloc(root_alloc.width(), root_alloc.height());
+    });
+    let root_req = root.clone();
+    let apply_req = Rc::clone(apply);
+    let default_width_id = root.connect_notify_local(Some("default-width"), move |_, _| {
+        if let Some((width, height)) = requested_size(&root_req) {
+            apply_req(width, height);
+        }
+    });
+    let root_req = root.clone();
+    let apply_req = Rc::clone(apply);
+    let default_height_id = root.connect_notify_local(Some("default-height"), move |_, _| {
+        if let Some((width, height)) = requested_size(&root_req) {
+            apply_req(width, height);
+        }
+    });
+    let mut slot = hooks.borrow_mut();
+    slot.root = Some(root.clone());
+    slot.ids = vec![width_id, height_id, default_width_id, default_height_id];
+}
+
+fn release_host_hooks(hooks: &RefCell<HostHooks>) {
+    let (root, ids) = {
+        let mut slot = hooks.borrow_mut();
+        (slot.root.take(), std::mem::take(&mut slot.ids))
+    };
+    if let Some(root) = root {
+        for id in ids {
+            root.disconnect(id);
+        }
+    }
 }
 
 fn host_span(dialog: &adw::Dialog) -> (i32, i32) {
@@ -749,10 +801,13 @@ fn snap_list_heights(
         lock.set(false);
         return;
     }
-    // A wide window already shows whole rows at the six-row cap. Leave
-    // that cap alone so the list can still grow to it.
-    if !(list_is_whole(stop, viewport) && list_is_whole(start, viewport)) {
-        let (stop_cap, start_cap) = list_caps(width, height, page, columns, stop, start);
+    // A wide window that already shows whole rows keeps the six-row cap,
+    // so the list can still grow up to it. Any shorter cap is applied,
+    // including when this window was shrunk onto a size it could have
+    // opened at. The floor inside that cap is three rows.
+    let (stop_cap, start_cap) = list_caps(width, height, page, columns, stop, start);
+    let at_full = stop_cap >= BOX_MAX_H && start_cap >= BOX_MAX_H;
+    if !(at_full && list_is_whole(stop, viewport) && list_is_whole(start, viewport)) {
         apply_list_cap(stop, stop_cap);
         apply_list_cap(start, start_cap);
     }
@@ -860,13 +915,13 @@ fn list_caps(
     if rows >= BOX_ROWS * 2 {
         return (BOX_MAX_H, BOX_MAX_H);
     }
-    let stop_rows = ((rows + 1) / 2).clamp(1, BOX_ROWS);
-    let start_rows = (rows / 2).clamp(1, BOX_ROWS);
+    let stop_rows = ((rows + 1) / 2).clamp(LIST_MIN_ROWS, BOX_ROWS);
+    let start_rows = (rows / 2).clamp(LIST_MIN_ROWS, BOX_ROWS);
     (stop_rows * ROW_H, start_rows * ROW_H)
 }
 
 fn snap_row(height: i32) -> i32 {
-    let rows = (height / ROW_H).clamp(1, BOX_ROWS);
+    let rows = (height / ROW_H).clamp(LIST_MIN_ROWS, BOX_ROWS);
     rows * ROW_H
 }
 
@@ -1224,6 +1279,32 @@ fn collect_live(live: &LiveSection) -> Vec<PathBuf> {
 fn refresh_apply(apply_btn: &gtk::Button, untrack: &LiveSection, add: &LiveSection) {
     let any = !collect_live(untrack).is_empty() || !collect_live(add).is_empty();
     apply_btn.set_sensitive(any);
+}
+
+#[cfg(test)]
+thread_local! {
+    static SIZE_UPDATES: Cell<u32> = const { Cell::new(0) };
+    static LIST_SNAPS: Cell<u32> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_size_update() {
+    SIZE_UPDATES.with(|cell| cell.set(cell.get().saturating_add(1)));
+}
+
+#[cfg(test)]
+fn note_list_snap() {
+    LIST_SNAPS.with(|cell| cell.set(cell.get().saturating_add(1)));
+}
+
+#[cfg(test)]
+fn size_updates() -> u32 {
+    SIZE_UPDATES.with(Cell::get)
+}
+
+#[cfg(test)]
+fn list_snaps() -> u32 {
+    LIST_SNAPS.with(Cell::get)
 }
 
 fn wire_apply_refresh(apply_btn: &gtk::Button, untrack: &Rc<LiveSection>, add: &Rc<LiveSection>) {
@@ -2114,6 +2195,206 @@ mod tests {
             .expect("columns box");
         assert_eq!(columns.orientation(), gtk::Orientation::Vertical);
         review.dialog.close();
+        drop(win);
+        crate::test_support::drain_pending();
+    }
+
+    fn tall_plan() -> Plan {
+        let mut plan = sample_plan();
+        for index in 0..12 {
+            plan.untrack.push(path_row(
+                &format!("extra-u{index}.txt"),
+                Some(gitignore(4)),
+                false,
+            ));
+            plan.add
+                .push(path_row(&format!("extra-a{index}.txt"), None, false));
+        }
+        plan
+    }
+
+    fn list_heights(root: &gtk::Widget) -> Option<(i32, i32)> {
+        let stop = find_named(root, "tracking-stop-scroll")?;
+        let start = find_named(root, "tracking-start-scroll")?;
+        Some((stop.height(), start.height()))
+    }
+
+    fn wait_for_stacked_lists(review: &ReviewDialog, win: &adw::Window, width: i32, height: i32) {
+        use gtk::prelude::OrientableExt;
+        let (expect_w, expect_h) = fitted_content(width, height);
+        let seen = std::cell::Cell::new((0, 0));
+        let stable = std::cell::Cell::new(0u8);
+        crate::test_support::pump_until_for(
+            || {
+                let heights = list_heights(review.dialog.upcast_ref());
+                format!(
+                    "{width}x{height} host {}x{} content {}x{} lists {heights:?} rows {} stable {}",
+                    win.width(),
+                    win.height(),
+                    review.dialog.content_width(),
+                    review.dialog.content_height(),
+                    lists_show_whole_rows(review.dialog.upcast_ref()),
+                    stable.get()
+                )
+            },
+            10_000,
+            || {
+                if win.width() != width
+                    || win.height() != height
+                    || review.dialog.content_width() != expect_w
+                    || review.dialog.content_height() != expect_h
+                {
+                    stable.set(0);
+                    return false;
+                }
+                let Some(heights) = list_heights(review.dialog.upcast_ref()) else {
+                    stable.set(0);
+                    return false;
+                };
+                if heights.0 < BOX_MIN_H || heights.1 < BOX_MIN_H {
+                    stable.set(0);
+                    return false;
+                }
+                let Some(columns) = find_named(review.dialog.upcast_ref(), "tracking-columns")
+                else {
+                    stable.set(0);
+                    return false;
+                };
+                let Ok(columns) = columns.downcast::<gtk::Box>() else {
+                    stable.set(0);
+                    return false;
+                };
+                if columns.orientation() != gtk::Orientation::Vertical {
+                    stable.set(0);
+                    return false;
+                }
+                if !lists_show_whole_rows(review.dialog.upcast_ref())
+                    || !button_inside(&review.cancel, win, width, height)
+                    || !button_inside(&review.apply_btn, win, width, height)
+                    || !sheet_warnings().lock().expect("warnings").is_empty()
+                {
+                    stable.set(0);
+                    return false;
+                }
+                if seen.get() != heights {
+                    seen.set(heights);
+                    stable.set(0);
+                    return false;
+                }
+                stable.set(stable.get().saturating_add(1));
+                stable.get() >= 4
+            },
+        );
+    }
+
+    #[gtk::test]
+    fn stacked_lists_keep_the_minimum_height() {
+        use gtk::prelude::WidgetExt;
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        load_theme();
+        let model = from_plan(&tall_plan(), Path::new("/no/such/worktree"));
+        for (width, height) in [(560, 600), (420, 380)] {
+            sheet_warnings().lock().expect("warnings").clear();
+            let opened = build_dialog(&model);
+            let opened_win = present_review(&opened, width, height);
+            wait_for_stacked_lists(&opened, &opened_win, width, height);
+            let opened_heights = list_heights(opened.dialog.upcast_ref()).expect("opened lists");
+            assert!(
+                opened_heights.0 >= BOX_MIN_H && opened_heights.1 >= BOX_MIN_H,
+                "opened lists {opened_heights:?} below {BOX_MIN_H}"
+            );
+            assert_lists_show_whole_rows(opened.dialog.upcast_ref());
+            assert_review_fits(&opened, &opened_win, width, height);
+            opened.dialog.close();
+            drop(opened_win);
+            drop(opened);
+            crate::test_support::drain_pending();
+
+            sheet_warnings().lock().expect("warnings").clear();
+            let shrunk = build_dialog(&model);
+            let shrunk_win = present_review(&shrunk, 960, 760);
+            let (wide_w, wide_h) = fitted_content(960, 760);
+            crate::test_support::pump_until_for(
+                || {
+                    format!(
+                        "wide host {}x{} content {}x{}",
+                        shrunk_win.width(),
+                        shrunk_win.height(),
+                        shrunk.dialog.content_width(),
+                        shrunk.dialog.content_height()
+                    )
+                },
+                10_000,
+                || {
+                    shrunk_win.width() == 960
+                        && shrunk_win.height() == 760
+                        && shrunk.dialog.content_width() == wide_w
+                        && shrunk.dialog.content_height() == wide_h
+                        && lists_show_whole_rows(shrunk.dialog.upcast_ref())
+                },
+            );
+            sheet_warnings().lock().expect("warnings").clear();
+            shrunk_win.set_default_size(width, height);
+            wait_for_stacked_lists(&shrunk, &shrunk_win, width, height);
+            let shrunk_heights = list_heights(shrunk.dialog.upcast_ref()).expect("shrunk lists");
+            assert_eq!(
+                shrunk_heights, opened_heights,
+                "shrink {width}x{height} lists {shrunk_heights:?} opened {opened_heights:?}"
+            );
+            assert!(
+                shrunk_heights.0 >= BOX_MIN_H && shrunk_heights.1 >= BOX_MIN_H,
+                "shrunk lists {shrunk_heights:?} below {BOX_MIN_H}"
+            );
+            assert_lists_show_whole_rows(shrunk.dialog.upcast_ref());
+            assert_review_fits(&shrunk, &shrunk_win, width, height);
+            shrunk.dialog.close();
+            drop(shrunk_win);
+            drop(shrunk);
+            crate::test_support::drain_pending();
+        }
+    }
+
+    #[gtk::test]
+    fn closed_reviews_ignore_a_later_resize() {
+        use gtk::prelude::WidgetExt;
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        load_theme();
+        let win = adw::Window::new();
+        win.set_default_size(960, 760);
+        win.present();
+        crate::test_support::pump_until_for(
+            || format!("host {}x{}", win.width(), win.height()),
+            10_000,
+            || win.width() == 960 && win.height() == 760,
+        );
+        let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        for _ in 0..4 {
+            let review = build_dialog(&model);
+            review.dialog.present(Some(&win));
+            crate::test_support::pump_until_for(
+                || format!("content {}", review.dialog.content_width()),
+                10_000,
+                || review.dialog.content_width() == DIALOG_W && review.dialog.is_mapped(),
+            );
+            review.dialog.close();
+            drop(review);
+            crate::test_support::drain_pending();
+        }
+        crate::test_support::pump_for(400);
+        crate::test_support::drain_pending();
+        let sizes = size_updates();
+        let snaps = list_snaps();
+        win.set_default_size(700, 640);
+        crate::test_support::pump_for(400);
+        crate::test_support::drain_pending();
+        assert_eq!(win.default_width(), 700);
+        assert_eq!(win.default_height(), 640);
+        assert_eq!(size_updates(), sizes, "a closed review updated its size");
+        assert_eq!(list_snaps(), snaps, "a closed review snapped its lists");
         drop(win);
         crate::test_support::drain_pending();
     }

@@ -31,6 +31,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Sync tracking lists stay at least three rows tall in a short window, and the page scrolls instead. Closing the review stops it from following later window resizes.
 - Stopping Sync tracking and starting it again cancels the compare already running, so only one walk runs at a time.
 - Sync tracking sits beside Versions on a .gitignore preview. The gap matches the other header buttons, and Versions stays put.
 - The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it.
