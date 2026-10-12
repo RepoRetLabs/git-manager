@@ -2336,6 +2336,16 @@ impl EditorPane {
         self.gitignore.set_git_job(running);
     }
 
+    /// The open `.gitignore` was written.
+    pub(crate) fn note_tracking_saved(&self) {
+        self.gitignore.note_saved();
+    }
+
+    /// The live status tick saw a new index fingerprint.
+    pub(crate) fn note_tracking_index_changed(&self) {
+        self.gitignore.note_index_changed();
+    }
+
     pub(crate) fn set_git_excludes_reader(&self, read: Rc<dyn Fn() -> Option<PathBuf>>) {
         self.gitignore.set_excludes_reader(read);
     }
@@ -2354,6 +2364,30 @@ impl EditorPane {
     #[must_use]
     pub(crate) fn gitignore_sync_label(&self) -> String {
         self.gitignore.caption()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn tracking_access_label(&self) -> String {
+        self.gitignore.access_label()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn tracking_suggested(&self) -> bool {
+        self.gitignore.button.has_css_class("suggested-action")
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn tracking_probe_runs(&self) -> u32 {
+        self.gitignore.probe_runs()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn tracking_probe_busy(&self) -> bool {
+        self.gitignore.probe_busy()
     }
 
     #[cfg(test)]
@@ -2639,6 +2673,7 @@ impl EditorPane {
             }
         }
         self.sync_dirty();
+        self.note_tracking_saved();
     }
 
     #[must_use]

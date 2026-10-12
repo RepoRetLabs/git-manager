@@ -2737,6 +2737,202 @@ fn gitignore_sync_review_empty_says_already_matches() {
     drop(win);
 }
 
+#[test]
+fn tracking_stale_highlight_is_wired_to_save_and_the_status_tick() {
+    const SYNC: &str = include_str!("gitignore_sync.rs");
+    assert!(SYNC.contains("add_css_class(\"suggested-action\")"));
+    assert!(SYNC.contains("Sync tracking, changes pending"));
+    assert!(SYNC.contains("to stop, "));
+    const EDITOR: &str = include_str!("editor.rs");
+    let saved = EDITOR.find("fn mark_saved").expect("mark_saved");
+    let saved_body = &EDITOR[saved..EDITOR[saved..].find("fn saved_text").expect("saved") + saved];
+    assert!(saved_body.contains("note_tracking_saved"));
+    const WATCH: &str = include_str!("../app/window/repo_watch.rs");
+    assert!(WATCH.contains("note_tracking_index_changed"));
+}
+
+#[gtk::test]
+fn gitignore_sync_stale_highlight_clears_on_apply_and_when_empty() {
+    use gtk::prelude::WidgetExt;
+
+    let Some(dir) = gitignore_repo() else {
+        return;
+    };
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    crate::test_support::pump_until_for(
+        || format!("stale {:?}", pane.tracking_sync_counts()),
+        10_000,
+        || pane.tracking_suggested() && pane.tracking_sync_counts().is_some(),
+    );
+    let plan = pane.tracking_sync_plan().expect("plan");
+    assert!(plan.untrack.iter().any(|row| row.rel == "keep.txt"));
+    assert!(plan.add.iter().any(|row| row.rel == "new.txt"));
+    assert!(!pane.tracking_review_open());
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(
+        pane.tracking_access_label(),
+        "Sync tracking, changes pending"
+    );
+    let tip = format!(
+        "{} to stop, {} to start",
+        plan.untrack.len(),
+        plan.add.len()
+    );
+    assert_eq!(
+        pane.gitignore_sync_button().tooltip_text().as_deref(),
+        Some(tip.as_str())
+    );
+    pane.apply_tracking_selection(vec![std::path::PathBuf::from("keep.txt")], vec![]);
+    crate::test_support::pump_until_for(
+        || format!("cleared {}", pane.tracking_suggested()),
+        10_000,
+        || !pane.tracking_suggested(),
+    );
+    assert!(!pane.tracking_suggested());
+    assert_eq!(pane.tracking_access_label(), "Sync tracking…");
+    assert_eq!(
+        pane.gitignore_sync_button().tooltip_text().as_deref(),
+        Some("Compare tracked files with these ignore rules")
+    );
+    let cached = git_cli(dir.path(), &["diff", "--cached", "--name-status"]);
+    assert!(cached.contains("D\tkeep.txt"), "{cached}");
+    assert!(
+        git_cli(dir.path(), &["ls-files", "--", "new.txt"]).is_empty(),
+        "apply staged the file that was left unchecked"
+    );
+    crate::test_support::pump_for(500);
+    assert!(!pane.tracking_suggested(), "apply started another compare");
+
+    git_cli(dir.path(), &["reset", "-q", "HEAD"]);
+    std::fs::write(dir.path().join(".gitignore"), b"# nothing\n").expect("ignore");
+    git_cli(dir.path(), &["add", ".gitignore"]);
+    git_cli(dir.path(), &["commit", "-q", "-m", "ignore"]);
+    std::fs::remove_file(dir.path().join("new.txt")).expect("new");
+    let runs = pane.tracking_probe_runs();
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        Some(dir.path()),
+    );
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "# nothing\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    crate::test_support::pump_until_for(
+        || format!("empty runs {}", pane.tracking_probe_runs()),
+        10_000,
+        || pane.tracking_probe_runs() > runs && !pane.tracking_probe_busy(),
+    );
+    assert_eq!(pane.tracking_sync_counts(), Some((0, 0)));
+    assert!(!pane.tracking_suggested());
+    assert!(!pane.tracking_review_open());
+    assert_eq!(pane.tracking_access_label(), "Sync tracking…");
+    assert_eq!(
+        pane.gitignore_sync_button().tooltip_text().as_deref(),
+        Some("Compare tracked files with these ignore rules")
+    );
+    assert!(pane.gitignore_sync_button().is_visible());
+}
+
+#[gtk::test]
+fn gitignore_sync_probe_does_not_storm_and_stops_when_closed() {
+    use gtk::prelude::WidgetExt;
+
+    let Some(dir) = gitignore_repo() else {
+        return;
+    };
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    for _ in 0..40 {
+        pane.note_tracking_index_changed();
+    }
+    crate::test_support::pump_until_for(
+        || format!("first {}", pane.tracking_probe_runs()),
+        10_000,
+        || pane.tracking_probe_runs() == 1 && !pane.tracking_probe_busy(),
+    );
+    assert_eq!(pane.tracking_probe_runs(), 1);
+    for _ in 0..40 {
+        pane.note_tracking_index_changed();
+    }
+    crate::test_support::pump_until_for(
+        || format!("second {}", pane.tracking_probe_runs()),
+        10_000,
+        || pane.tracking_probe_runs() == 2 && !pane.tracking_probe_busy(),
+    );
+    crate::test_support::pump_for(400);
+    assert_eq!(pane.tracking_probe_runs(), 2);
+    pane.note_tracking_saved();
+    crate::test_support::pump_until_for(
+        || format!("save {}", pane.tracking_probe_runs()),
+        10_000,
+        || pane.tracking_probe_runs() == 3 && !pane.tracking_probe_busy(),
+    );
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        Some(dir.path()),
+    );
+    assert!(!pane.gitignore_sync_button().is_visible());
+    assert!(!pane.tracking_suggested());
+    let closed = pane.tracking_probe_runs();
+    crate::test_support::pump_for(500);
+    for _ in 0..10 {
+        pane.note_tracking_index_changed();
+        pane.note_tracking_saved();
+    }
+    crate::test_support::pump_for(500);
+    assert_eq!(pane.tracking_probe_runs(), closed);
+    assert!(!pane.tracking_suggested());
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        Some(dir.path()),
+    );
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        Some(dir.path()),
+    );
+    crate::test_support::pump_for(500);
+    assert_eq!(pane.tracking_probe_runs(), closed);
+    assert!(!pane.gitignore_sync_button().is_visible());
+    assert!(!pane.tracking_suggested());
+}
+
 #[gtk::test]
 fn gitignore_sync_button_sits_beside_versions() {
     use gtk::prelude::WidgetExt;

@@ -1147,6 +1147,7 @@ fn apply_live_status(
     }
     reload.pending_status.replace(Some(status));
     refresh_changes(reload);
+    reload.editor.note_tracking_index_changed();
     flush_status_pending(reload);
 }
 

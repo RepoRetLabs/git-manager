@@ -7,6 +7,10 @@
 //! Undo takes the index lock and writes nothing if that lock is held, the
 //! index changed, or the undo is for a different repository. The file is not
 //! saved or edited.
+//!
+//! Opening or saving that file, and an index change from the live status
+//! tick, runs one quiet compare. Pending stop or start rows mark the button.
+//! Apply or an empty plan clears the mark. Closing the file stops the walk.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -35,8 +39,11 @@ use crate::git::{self, IndexStamp, SyncOutcome, TrackingSyncError, TrackingUndo}
 const SYNC_LABEL: &str = "Sync tracking…";
 const COMPARE_LABEL: &str = "Comparing…";
 const SYNC_TIP: &str = "Compare tracked files with these ignore rules";
+const STALE_ACCESS: &str = "Sync tracking, changes pending";
 /// Automatic recomputes when the index moves during a compare.
 const STALE_RETRIES: u8 = 2;
+/// Collapse a burst of open, save, and status ticks into one walk.
+const PROBE_DEBOUNCE: Duration = Duration::from_millis(200);
 
 /// What the window paints after a worker finishes.
 #[derive(Clone, Debug)]
@@ -80,6 +87,17 @@ pub(crate) struct GitignoreSync {
     wired: Rc<Cell<bool>>,
     open_review: Rc<RefCell<Option<ReviewDialog>>>,
     undo_toast: Rc<RefCell<Option<adw::Toast>>>,
+    pending_stop: Rc<Cell<usize>>,
+    pending_start: Rc<Cell<usize>>,
+    access: Rc<RefCell<String>>,
+    probe_timer: Rc<RefCell<Option<glib::SourceId>>>,
+    probe_busy: Rc<Cell<bool>>,
+    probe_again: Rc<Cell<bool>>,
+    probe_force: Rc<Cell<bool>>,
+    probe_gen: Rc<Cell<u64>>,
+    probe_cancel: Arc<AtomicBool>,
+    probe_runs: Rc<Cell<u32>>,
+    probed_stamp: Rc<RefCell<Option<IndexStamp>>>,
 }
 
 impl GitignoreSync {
@@ -127,6 +145,17 @@ impl GitignoreSync {
             wired: Rc::new(Cell::new(false)),
             open_review: Rc::new(RefCell::new(None)),
             undo_toast: Rc::new(RefCell::new(None)),
+            pending_stop: Rc::new(Cell::new(0)),
+            pending_start: Rc::new(Cell::new(0)),
+            access: Rc::new(RefCell::new(SYNC_LABEL.to_string())),
+            probe_timer: Rc::new(RefCell::new(None)),
+            probe_busy: Rc::new(Cell::new(false)),
+            probe_again: Rc::new(Cell::new(false)),
+            probe_force: Rc::new(Cell::new(false)),
+            probe_gen: Rc::new(Cell::new(0)),
+            probe_cancel: Arc::new(AtomicBool::new(false)),
+            probe_runs: Rc::new(Cell::new(0)),
+            probed_stamp: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -148,9 +177,14 @@ impl GitignoreSync {
 
     /// `rel` is the open file. `workdir` updates the repository when set.
     pub(crate) fn note_open(&self, rel: Option<&Path>, workdir: Option<&Path>) {
-        if let Some(dir) = workdir {
-            *self.workdir.borrow_mut() = Some(dir.to_path_buf());
-        }
+        let workdir_changed = if let Some(dir) = workdir {
+            let next = dir.to_path_buf();
+            let changed = self.workdir.borrow().as_ref() != Some(&next);
+            *self.workdir.borrow_mut() = Some(next);
+            changed
+        } else {
+            false
+        };
         let next = rel.map(Path::to_path_buf);
         let changed = self.open_rel.borrow().as_ref() != next.as_ref();
         *self.open_rel.borrow_mut() = next;
@@ -161,22 +195,51 @@ impl GitignoreSync {
             .and_then(|path| path.file_name())
             .and_then(|name| name.to_str());
         let show = name == Some(".gitignore");
+        let was = self.shown.get();
         if changed && self.comparing.get() {
             self.stop_compare();
+        }
+        if !show || changed {
+            self.stop_probe();
+            let _stamp = self.probed_stamp.borrow_mut().take();
+        }
+        if !show {
+            self.clear_pending();
         }
         self.shown.set(show);
         self.button.set_visible(show);
         self.sizer.set_visible(show);
+        if show && (!was || changed || workdir_changed) {
+            self.schedule_probe(true);
+        }
         self.paint();
     }
 
+    /// The open `.gitignore` was written. One quiet compare follows.
+    pub(crate) fn note_saved(&self) {
+        if self.shown.get() {
+            self.schedule_probe(true);
+        }
+    }
+
+    /// The live status tick saw an index change. Skip the walk when the stamp matches.
+    pub(crate) fn note_index_changed(&self) {
+        if self.shown.get() {
+            self.schedule_probe(false);
+        }
+    }
+
     pub(crate) fn set_git_job(&self, running: bool) {
-        self.git_job.set(running);
+        let was = self.git_job.replace(running);
         if running {
             self.dismiss_review();
+            self.stop_probe();
         }
         if running && self.comparing.get() {
             self.stop_compare();
+        }
+        if was && !running {
+            self.schedule_probe(true);
         }
         self.paint();
     }
@@ -185,6 +248,24 @@ impl GitignoreSync {
     #[must_use]
     pub(crate) fn caption(&self) -> String {
         self.label.text().to_string()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn access_label(&self) -> String {
+        self.access.borrow().clone()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn probe_runs(&self) -> u32 {
+        self.probe_runs.get()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn probe_busy(&self) -> bool {
+        self.probe_busy.get()
     }
 
     #[cfg(test)]
@@ -222,6 +303,8 @@ impl GitignoreSync {
                 sync.applying.set(false);
                 match result {
                     Ok(outcome) => {
+                        sync.clear_pending();
+                        sync.stop_probe();
                         *sync.undo.borrow_mut() = Some(outcome.undo.clone());
                         sync.show_undo_toast(outcome.untracked, outcome.added);
                         sync.emit(TrackingSyncEvent::Applied(outcome));
@@ -278,6 +361,7 @@ impl GitignoreSync {
             return;
         }
         self.dismiss_review();
+        self.stop_probe();
         if self.comparing.get() {
             self.stop_compare();
             self.paint();
@@ -294,6 +378,7 @@ impl GitignoreSync {
     }
 
     fn start_compare(&self) {
+        self.stop_probe();
         let Some(repo) = self.workdir.borrow().clone() else {
             return;
         };
@@ -316,6 +401,7 @@ impl GitignoreSync {
                 sync.comparing.set(false);
                 match result {
                     Ok(CompareDone::Ready(ready)) => {
+                        sync.remember_ready(&ready);
                         *sync.ready.borrow_mut() = Some(*ready);
                         sync.retries.set(0);
                         sync.open_review_dialog();
@@ -349,8 +435,128 @@ impl GitignoreSync {
         let enabled =
             self.shown.get() && !self.git_job.get() && (comparing || !self.applying.get());
         self.button.set_sensitive(enabled);
+        let stop = self.pending_stop.get();
+        let start = self.pending_start.get();
+        let pending = self.shown.get() && (stop > 0 || start > 0);
+        if pending {
+            self.button.add_css_class("suggested-action");
+        } else {
+            self.button.remove_css_class("suggested-action");
+        }
+        let access = if comparing {
+            COMPARE_LABEL
+        } else if pending {
+            STALE_ACCESS
+        } else {
+            SYNC_LABEL
+        };
+        *self.access.borrow_mut() = access.to_string();
         self.button
-            .update_property(&[gtk::accessible::Property::Label(text)]);
+            .update_property(&[gtk::accessible::Property::Label(access)]);
+        if pending {
+            self.button
+                .set_tooltip_text(Some(&pending_tip(stop, start)));
+        } else {
+            self.button.set_tooltip_text(Some(SYNC_TIP));
+        }
+    }
+
+    fn remember_ready(&self, ready: &ReadyCompare) {
+        self.pending_stop.set(ready.review.untrack.total());
+        self.pending_start.set(ready.review.add.total());
+        *self.probed_stamp.borrow_mut() = Some(ready.stamp);
+    }
+
+    fn clear_pending(&self) {
+        self.pending_stop.set(0);
+        self.pending_start.set(0);
+    }
+
+    /// `force` walks even when the index stamp is unchanged (open or save).
+    fn schedule_probe(&self, force: bool) {
+        if !self.shown.get() || self.workdir.borrow().is_none() {
+            return;
+        }
+        if self.comparing.get() || self.applying.get() || self.git_job.get() {
+            return;
+        }
+        if force {
+            self.probe_force.set(true);
+        }
+        if self.probe_busy.get() {
+            self.probe_again.set(true);
+            return;
+        }
+        let pending = self.probe_timer.borrow_mut().take();
+        if let Some(id) = pending {
+            id.remove();
+        }
+        let sync = self.clone();
+        let id = glib::timeout_add_local_once(PROBE_DEBOUNCE, move || {
+            let _slot = sync.probe_timer.borrow_mut().take();
+            sync.start_probe();
+        });
+        *self.probe_timer.borrow_mut() = Some(id);
+    }
+
+    fn stop_probe(&self) {
+        let pending = self.probe_timer.borrow_mut().take();
+        if let Some(id) = pending {
+            id.remove();
+        }
+        self.probe_again.set(false);
+        self.probe_force.set(false);
+        if self.probe_busy.get() {
+            self.probe_cancel.store(true, Ordering::SeqCst);
+            self.probe_gen.set(self.probe_gen.get().wrapping_add(1));
+            self.probe_busy.set(false);
+        }
+    }
+
+    fn start_probe(&self) {
+        if !self.shown.get() || self.comparing.get() || self.applying.get() || self.git_job.get() {
+            self.probe_force.set(false);
+            return;
+        }
+        let Some(repo) = self.workdir.borrow().clone() else {
+            return;
+        };
+        let read = self.excludes_of.borrow().clone();
+        let excludes = read.as_ref().and_then(|read| read());
+        let force = self.probe_force.replace(false);
+        let known = *self.probed_stamp.borrow();
+        let gen = self.probe_gen.get().wrapping_add(1);
+        self.probe_gen.set(gen);
+        self.probe_cancel.store(false, Ordering::SeqCst);
+        self.probe_busy.set(true);
+        self.probe_runs.set(self.probe_runs.get().saturating_add(1));
+        let cancel = Arc::clone(&self.probe_cancel);
+        let sync = self.clone();
+        spawn(
+            move || run_probe(&repo, excludes.as_deref(), &cancel, force, known),
+            move |result| {
+                if gen != sync.probe_gen.get() {
+                    return;
+                }
+                sync.probe_busy.set(false);
+                if let Ok(ProbeDone::Ready(ready)) = result {
+                    if sync.shown.get() {
+                        sync.remember_ready(&ready);
+                        *sync.ready.borrow_mut() = Some(*ready);
+                    }
+                }
+                sync.paint();
+                let again = sync.probe_again.replace(false);
+                let follow = again
+                    && sync.shown.get()
+                    && !sync.comparing.get()
+                    && !sync.applying.get()
+                    && !sync.git_job.get();
+                if follow {
+                    sync.schedule_probe(false);
+                }
+            },
+        );
     }
 
     fn open_review_dialog(&self) {
@@ -548,6 +754,54 @@ fn run_compare(
         review,
         repo: repo_path.to_path_buf(),
     })))
+}
+
+fn pending_tip(stop: usize, start: usize) -> String {
+    format!("{stop} to stop, {start} to start")
+}
+
+enum ProbeDone {
+    // The review model is large. Keep the other variants small.
+    Ready(Box<ReadyCompare>),
+    Unchanged,
+    Cancelled,
+    Stale,
+}
+
+fn run_probe(
+    repo_path: &Path,
+    excludes: Option<&Path>,
+    cancel: &AtomicBool,
+    force: bool,
+    known: Option<IndexStamp>,
+) -> Result<ProbeDone, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(ProbeDone::Cancelled);
+    }
+    if !force {
+        if let Some(known) = known {
+            let repo = git::open_repository(repo_path).map_err(|err| err.to_string())?;
+            if git::index_stamp(&repo) == known {
+                return Ok(ProbeDone::Unchanged);
+            }
+        }
+    }
+    let mut retries = 0u8;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(ProbeDone::Cancelled);
+        }
+        match run_compare(repo_path, excludes, cancel)? {
+            CompareDone::Ready(ready) => return Ok(ProbeDone::Ready(ready)),
+            CompareDone::Cancelled => return Ok(ProbeDone::Cancelled),
+            CompareDone::Stale => {
+                if retries >= STALE_RETRIES {
+                    return Ok(ProbeDone::Stale);
+                }
+                retries = retries.saturating_add(1);
+            }
+        }
+    }
 }
 
 fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it.
 - A PDF header gear sets the automatic size: fit the width, fit the page, or cap at 100%, 125%, 150%, or 200%. Reset returns to 100%. Versions stays visible but does nothing on a PDF.
 - Previewing a .gitignore offers Sync tracking: review which files to stop or start tracking. Apply skips the app folder. Undo does nothing if the index changed after that.
 - Opening a .gitignore shows Sync tracking. It compares tracked files with the ignore rules, and a second click stops it. The file is not edited.
