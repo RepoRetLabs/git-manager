@@ -23,9 +23,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
 use super::pdf_links::{self, LinkOutcome, LinkReview, OpenChoice, PageLinks};
-use super::safety;
+use super::previewers::raster::{LimitPage, RasterJobs};
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
     fit_displayed_scale, image_center_pan, image_dest_rect, image_drag_pan, image_zoom_for_percent,
@@ -55,7 +55,6 @@ use super::view::{
     MediaLayout, PdfAutomaticChoice, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN,
     ZOOM_MENU_PRESETS, ZOOM_MIN,
 };
-use crate::jobs::{JobHandle, JobRunner};
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
 const ZOOM_IN_TIP: &str = "Zoom in (Ctrl++)";
@@ -70,8 +69,6 @@ const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
 const PDF_READ_FAIL_CAP: u8 = 3;
 /// Sharp textures, counted by their RGBA bytes.
 const PDF_SHARP_CACHE_MAX: usize = 256 * 1024 * 1024;
-
-static NEXT_RASTER_SLOT: AtomicU64 = AtomicU64::new(1);
 
 struct SharpSlot {
     texture: gdk::Texture,
@@ -236,16 +233,8 @@ pub struct MediaBody {
     #[cfg(test)]
     link_launches: Rc<RefCell<Vec<String>>>,
     chrome: gtk::Box,
-    raster_runner: JobRunner,
-    raster_job: Rc<RefCell<Option<JobHandle>>>,
-    raster_slot: u64,
-    limit_open: gtk::Button,
-    external_root: Rc<RefCell<Option<PathBuf>>>,
-    external_rel: Rc<RefCell<Option<PathBuf>>>,
-    #[cfg(test)]
-    raster_gate: Rc<RefCell<Option<Arc<AtomicBool>>>>,
-    #[cfg(test)]
-    raster_gens: Rc<RefCell<Vec<u32>>>,
+    pub(crate) jobs: RasterJobs,
+    pub(crate) limit: LimitPage,
 }
 
 /// Image and PDF page. Clones share one [`MediaBody`].
@@ -339,27 +328,8 @@ impl MediaView {
         stack.set_transition_type(gtk::StackTransitionType::None);
         stack.add_named(&canvas, Some("image"));
         stack.add_named(&scroll, Some("pdf"));
-        let limit_page = adw::StatusPage::new();
-        limit_page.set_title("Too large");
-        limit_page.set_description(Some(safety::RASTER_TOO_LARGE));
-        let limit_open = gtk::Button::with_label("Open externally");
-        limit_open.set_sensitive(false);
-        limit_open.add_css_class("pill");
-        let external_root: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
-        let external_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
-        {
-            let root_slot = Rc::clone(&external_root);
-            let rel_slot = Rc::clone(&external_rel);
-            limit_open.connect_clicked(move |_| {
-                let root = root_slot.borrow().clone();
-                let rel = rel_slot.borrow().clone();
-                if let (Some(root), Some(rel)) = (root, rel) {
-                    safety::launch_jailed_file(None, &root, &rel);
-                }
-            });
-        }
-        limit_page.set_child(Some(&limit_open));
-        stack.add_named(&limit_page, Some("limit"));
+        let limit = LimitPage::new();
+        stack.add_named(limit.widget(), Some("limit"));
         let fit = chrome_toggle("zoom-fit-best-symbolic", "Fit to window", "Fit");
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
         let zoom_out = chrome_button("zoom-out-symbolic", ZOOM_OUT_TIP, "Zoom out");
@@ -495,16 +465,8 @@ impl MediaView {
                 #[cfg(test)]
                 link_launches: Rc::new(RefCell::new(Vec::new())),
                 chrome,
-                raster_runner: JobRunner::new(),
-                raster_job: Rc::new(RefCell::new(None)),
-                raster_slot: NEXT_RASTER_SLOT.fetch_add(1, Ordering::Relaxed),
-                limit_open,
-                external_root,
-                external_rel,
-                #[cfg(test)]
-                raster_gate: Rc::new(RefCell::new(None)),
-                #[cfg(test)]
-                raster_gens: Rc::new(RefCell::new(Vec::new())),
+                jobs: RasterJobs::new(),
+                limit,
             }),
         };
         view.bind();
@@ -1051,8 +1013,11 @@ impl MediaView {
     }
 
     pub(crate) fn present_raster_limit(&self) {
-        super::previewers::raster::cancel(self);
-        super::previewers::svg::cancel(self);
+        self.limit.present(self);
+    }
+
+    /// Shared chrome for the too-large page. Stack, canvas, and zoom stay here.
+    pub(crate) fn show_raster_limit(&self) {
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(None);
@@ -1102,16 +1067,12 @@ impl MediaView {
             return;
         };
         #[cfg(test)]
-        self.raster_gens.borrow_mut().push(gen);
+        self.jobs.record(gen);
         self.finish_still_image(texture);
     }
 
     pub(crate) fn note_raster_target(&self, root: Option<&Path>, rel: Option<&Path>) {
-        *self.external_root.borrow_mut() = root.map(Path::to_path_buf);
-        *self.external_rel.borrow_mut() = rel.map(Path::to_path_buf);
-        let has_root = self.external_root.borrow().is_some();
-        let has_rel = self.external_rel.borrow().is_some();
-        self.limit_open.set_sensitive(has_root && has_rel);
+        self.limit.note(root, rel);
     }
 
     #[must_use]
@@ -1125,72 +1086,10 @@ impl MediaView {
         self.raster_factor.get()
     }
 
-    #[must_use]
-    pub(crate) fn raster_runner(&self) -> &JobRunner {
-        &self.raster_runner
-    }
-
-    pub(crate) fn replace_raster_job(&self, job: Option<JobHandle>) {
-        *self.raster_job.borrow_mut() = job;
-    }
-
-    #[must_use]
-    pub(crate) fn raster_job_key(&self) -> String {
-        format!("raster-{}", self.raster_slot)
-    }
-
-    #[must_use]
-    pub(crate) fn raster_gate(&self) -> Option<Arc<AtomicBool>> {
-        #[cfg(test)]
-        {
-            return self.raster_gate.borrow().clone();
-        }
-        #[cfg(not(test))]
-        {
-            None
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_raster_gate(&self, gate: Option<Arc<AtomicBool>>) {
-        *self.raster_gate.borrow_mut() = gate;
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn painted_raster_gens(&self) -> Vec<u32> {
-        self.raster_gens.borrow().clone()
-    }
-
     #[cfg(test)]
     #[must_use]
     pub(crate) fn raster_limit_visible(&self) -> bool {
         self.stack.visible_child_name().as_deref() == Some("limit")
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn raster_limit_text(&self) -> String {
-        let Some(child) = self.stack.child_by_name("limit") else {
-            return String::new();
-        };
-        let Ok(page) = child.downcast::<adw::StatusPage>() else {
-            return String::new();
-        };
-        page.description()
-            .map(|text| text.to_string())
-            .unwrap_or_default()
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn limit_open_sensitive(&self) -> bool {
-        self.limit_open.is_sensitive()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn activate_limit_open(&self) {
-        self.limit_open.emit_clicked();
     }
 
     #[cfg(test)]

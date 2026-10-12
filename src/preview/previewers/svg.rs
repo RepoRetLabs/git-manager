@@ -111,7 +111,7 @@ pub(crate) fn open(view: &MediaView, bytes: &[u8]) -> bool {
 
 /// Drop the slot's image job so a file switch cancels an SVG raster.
 pub(crate) fn cancel(view: &MediaView) {
-    view.replace_raster_job(None);
+    view.jobs.replace(None);
 }
 
 /// Source pixels per texture pixel. 1 when the SVG is missing or unscaled.
@@ -240,11 +240,11 @@ fn factor_of(tree: &resvg::usvg::Tree) -> f64 {
 
 fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
     let cancel = Arc::new(AtomicBool::new(false));
-    let gate = view.raster_gate();
+    let gate = view.jobs.gate();
     let owned: Arc<[u8]> = Arc::from(bytes);
-    let runner = view.raster_runner().clone();
-    let key = view.raster_job_key();
-    view.replace_raster_job(None);
+    let runner = view.jobs.runner().clone();
+    let key = view.jobs.key();
+    view.jobs.replace(None);
     let paint_on = view.downgrade();
     let fetch = SvgFetcher::noop();
     let handle = runner.spawn(
@@ -258,7 +258,7 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
         },
         move |decoded| apply(paint_on, gen, decoded),
     );
-    view.replace_raster_job(Some(handle));
+    view.jobs.replace(Some(handle));
 }
 
 fn apply(paint_on: WeakMediaView, gen: u32, decoded: SvgRaster) {
@@ -413,14 +413,14 @@ mod tests {
         let external = br#"<svg width="8" height="8"><image href="file:///picture.png" width="8" height="8"/></svg>"#;
         assert!(!view.show(PreviewKind::Svg, external));
         assert_eq!(jobs::live_workers(), 0);
-        assert!(view.painted_raster_gens().is_empty());
+        assert!(view.jobs.painted().is_empty());
 
         let local = local_rect(8, 8);
         assert!(view.show(PreviewKind::Svg, local.as_bytes()));
         let expected = view.raster_generation();
         let wait = view.clone();
         crate::test_support::pump_until("the svg is painted", move || {
-            wait.painted_raster_gens().last().copied() == Some(expected)
+            wait.jobs.painted().last().copied() == Some(expected)
         });
         let pixel = view.raster_pixel0().expect("pixel");
         assert!(
@@ -438,7 +438,7 @@ mod tests {
         let weak = view.root.downgrade();
         let hold = Arc::new(AtomicBool::new(true));
         let release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let local = local_rect(8, 8);
         assert!(view.show(PreviewKind::Svg, local.as_bytes()));
         crate::test_support::pump_until("svg raster is waiting on the gate", || {
@@ -463,7 +463,7 @@ mod tests {
         let view = MediaView::new();
         let hold = Arc::new(AtomicBool::new(true));
         let release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let first_svg = local_rect(8, 8);
         let second_svg = local_rect(9, 9);
         assert!(view.show(PreviewKind::Svg, first_svg.as_bytes()));
@@ -483,8 +483,8 @@ mod tests {
         drop(release);
         let expected = view.raster_generation();
         crate::test_support::pump_until("the newer svg is painted", || {
-            view.painted_raster_gens().last().copied() == Some(expected)
+            view.jobs.painted().last().copied() == Some(expected)
         });
-        assert_eq!(view.painted_raster_gens(), vec![expected]);
+        assert_eq!(view.jobs.painted(), vec![expected]);
     }
 }

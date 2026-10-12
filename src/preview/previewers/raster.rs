@@ -4,19 +4,211 @@
 //! The callback holds a weak page, so a closed preview is freed while the
 //! decode is still running.
 
-#[cfg(test)]
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
 static GATE_ENTRIES: AtomicU64 = AtomicU64::new(0);
 
+static NEXT_SLOT: AtomicU64 = AtomicU64::new(1);
+
+use gtk::prelude::*;
+
 use super::super::media::{self, PreviewKind};
 use super::super::media_view::{MediaView, WeakMediaView};
 use super::super::paint::{self, RasterDecode};
 use super::super::registry::{PreviewSlot, Previewer, RegisteredKind};
+use super::super::safety;
+use crate::jobs::{JobHandle, JobRunner};
+
+/// One decode at a time for this preview slot.
+/// The runner, the handle, and the slot key live here.
+pub(crate) struct RasterJobs {
+    runner: JobRunner,
+    job: Rc<RefCell<Option<JobHandle>>>,
+    slot: u64,
+    #[cfg(test)]
+    probe: jobs_probe::Probe,
+}
+
+impl RasterJobs {
+    pub(crate) fn new() -> Self {
+        Self {
+            runner: JobRunner::new(),
+            job: Rc::new(RefCell::new(None)),
+            slot: NEXT_SLOT.fetch_add(1, Ordering::Relaxed),
+            #[cfg(test)]
+            probe: jobs_probe::Probe::new(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn runner(&self) -> &JobRunner {
+        &self.runner
+    }
+
+    pub(crate) fn replace(&self, job: Option<JobHandle>) {
+        *self.job.borrow_mut() = job;
+    }
+
+    #[must_use]
+    pub(crate) fn key(&self) -> String {
+        format!("raster-{}", self.slot)
+    }
+
+    #[must_use]
+    pub(crate) fn gate(&self) -> Option<Arc<AtomicBool>> {
+        #[cfg(test)]
+        {
+            self.probe.gate()
+        }
+        #[cfg(not(test))]
+        {
+            None
+        }
+    }
+}
+
+/// Test-only gate and painted generations. Release builds omit them.
+#[cfg(test)]
+mod jobs_probe {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    pub(super) struct Probe {
+        gate: Rc<RefCell<Option<Arc<AtomicBool>>>>,
+        gens: Rc<RefCell<Vec<u32>>>,
+    }
+
+    impl Probe {
+        pub(super) fn new() -> Self {
+            Self {
+                gate: Rc::new(RefCell::new(None)),
+                gens: Rc::new(RefCell::new(Vec::new())),
+            }
+        }
+
+        pub(super) fn gate(&self) -> Option<Arc<AtomicBool>> {
+            self.gate.borrow().clone()
+        }
+
+        fn set_gate(&self, gate: Option<Arc<AtomicBool>>) {
+            *self.gate.borrow_mut() = gate;
+        }
+
+        fn record(&self, gen: u32) {
+            self.gens.borrow_mut().push(gen);
+        }
+
+        fn painted(&self) -> Vec<u32> {
+            self.gens.borrow().clone()
+        }
+    }
+
+    impl super::RasterJobs {
+        pub(crate) fn set_gate(&self, gate: Option<Arc<AtomicBool>>) {
+            self.probe.set_gate(gate);
+        }
+
+        pub(crate) fn record(&self, gen: u32) {
+            self.probe.record(gen);
+        }
+
+        #[must_use]
+        pub(crate) fn painted(&self) -> Vec<u32> {
+            self.probe.painted()
+        }
+    }
+}
+
+/// Too-large page. Open externally goes through preview safety.
+pub(crate) struct LimitPage {
+    page: adw::StatusPage,
+    open: gtk::Button,
+    root: Rc<RefCell<Option<PathBuf>>>,
+    rel: Rc<RefCell<Option<PathBuf>>>,
+}
+
+impl LimitPage {
+    pub(crate) fn new() -> Self {
+        let page = adw::StatusPage::new();
+        page.set_title("Too large");
+        page.set_description(Some(safety::RASTER_TOO_LARGE));
+        let open = gtk::Button::with_label("Open externally");
+        open.set_sensitive(false);
+        open.add_css_class("pill");
+        let root: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        {
+            let root_slot = Rc::clone(&root);
+            let rel_slot = Rc::clone(&rel);
+            open.connect_clicked(move |_| {
+                let root = root_slot.borrow().clone();
+                let rel = rel_slot.borrow().clone();
+                if let (Some(root), Some(rel)) = (root, rel) {
+                    safety::launch_jailed_file(None, &root, &rel);
+                }
+            });
+        }
+        page.set_child(Some(&open));
+        Self {
+            page,
+            open,
+            root,
+            rel,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn widget(&self) -> &adw::StatusPage {
+        &self.page
+    }
+
+    pub(crate) fn note(&self, root: Option<&Path>, rel: Option<&Path>) {
+        *self.root.borrow_mut() = root.map(Path::to_path_buf);
+        *self.rel.borrow_mut() = rel.map(Path::to_path_buf);
+        let has_root = self.root.borrow().is_some();
+        let has_rel = self.rel.borrow().is_some();
+        self.open.set_sensitive(has_root && has_rel);
+    }
+
+    /// Show the too-large page. The view still owns stack, canvas, and chrome.
+    pub(crate) fn present(&self, view: &MediaView) {
+        cancel(view);
+        super::svg::cancel(view);
+        view.show_raster_limit();
+    }
+}
+
+#[cfg(test)]
+mod limit_probe {
+    use gtk::prelude::*;
+
+    impl super::LimitPage {
+        #[must_use]
+        pub(crate) fn text(&self) -> String {
+            self.page
+                .description()
+                .map(|text| text.to_string())
+                .unwrap_or_default()
+        }
+
+        #[must_use]
+        pub(crate) fn open_sensitive(&self) -> bool {
+            self.open.is_sensitive()
+        }
+
+        pub(crate) fn activate_open(&self) {
+            self.open.emit_clicked();
+        }
+    }
+}
 
 const KINDS: &[RegisteredKind] = &[RegisteredKind::Raster];
 const JOB_WAIT: Duration = Duration::from_secs(5);
@@ -63,7 +255,7 @@ impl Previewer for RasterPreviewer {
 pub(crate) fn open(view: &MediaView, bytes: &[u8]) -> bool {
     match paint::raster_header(bytes) {
         paint::RasterHeader::OverLimit => {
-            view.present_raster_limit();
+            view.limit.present(view);
             true
         }
         paint::RasterHeader::Unreadable => false,
@@ -77,11 +269,11 @@ pub(crate) fn open(view: &MediaView, bytes: &[u8]) -> bool {
 
 fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
     let cancel = Arc::new(AtomicBool::new(false));
-    let gate = view.raster_gate();
+    let gate = view.jobs.gate();
     let owned: Arc<[u8]> = Arc::from(bytes);
-    let runner = view.raster_runner().clone();
-    let key = view.raster_job_key();
-    view.replace_raster_job(None);
+    let runner = view.jobs.runner().clone();
+    let key = view.jobs.key();
+    view.jobs.replace(None);
     let paint_on = view.downgrade();
     let handle = runner.spawn(
         key.as_str(),
@@ -94,7 +286,7 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
         },
         move |decoded| apply(paint_on, gen, decoded),
     );
-    view.replace_raster_job(Some(handle));
+    view.jobs.replace(Some(handle));
 }
 
 fn apply(paint_on: WeakMediaView, gen: u32, decoded: RasterDecode) {
@@ -110,7 +302,7 @@ fn apply(paint_on: WeakMediaView, gen: u32, decoded: RasterDecode) {
             height,
             rgba,
         } => view.paint_raster_image(gen, width, height, &rgba),
-        RasterDecode::OverLimit => view.present_raster_limit(),
+        RasterDecode::OverLimit => view.limit.present(&view),
         RasterDecode::Unreadable => view.clear(),
     }
 }
@@ -135,7 +327,7 @@ fn wait_for_gate(gate: Option<&Arc<AtomicBool>>, cancel: &AtomicBool) -> bool {
 
 /// Drop the slot's raster job so a file switch cancels it.
 pub(crate) fn cancel(view: &MediaView) {
-    view.replace_raster_job(None);
+    view.jobs.replace(None);
 }
 
 #[cfg(test)]
@@ -145,7 +337,6 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
 
-    use gtk::prelude::*;
     use image::{DynamicImage, Rgb, RgbImage};
 
     use super::*;
@@ -221,16 +412,16 @@ mod tests {
         let wide = png(media::DECODE_PIXEL_MAX + 1, 1, [0x11, 0x22, 0x33]);
         assert!(view.show(PreviewKind::Raster, &wide));
         assert!(view.raster_limit_visible());
-        assert_eq!(view.raster_limit_text(), RASTER_TOO_LARGE);
-        assert!(!view.limit_open_sensitive());
+        assert_eq!(view.limit.text(), RASTER_TOO_LARGE);
+        assert!(!view.limit.open_sensitive());
 
         let tmp = tempfile::tempdir().expect("temp");
         fs::write(tmp.path().join("photo.png"), &wide).expect("photo");
         view.note_raster_target(Some(tmp.path()), Some(Path::new("photo.png")));
-        assert!(view.limit_open_sensitive());
+        assert!(view.limit.open_sensitive());
         let sink = Rc::new(RefCell::new(Vec::new()));
         let _guard = safety::install_launch_sink(sink.clone());
-        view.activate_limit_open();
+        view.limit.activate_open();
         let recorded = sink.borrow().clone();
         assert_eq!(recorded.len(), 1);
         assert!(recorded[0].contains("photo.png"), "opened {}", recorded[0]);
@@ -239,7 +430,7 @@ mod tests {
         let huge = vec![0u8; (IMAGE_BYTES_MAX as usize).saturating_add(1)];
         assert!(view.show(PreviewKind::Raster, &huge));
         assert!(view.raster_limit_visible());
-        assert_eq!(view.raster_limit_text(), RASTER_TOO_LARGE);
+        assert_eq!(view.limit.text(), RASTER_TOO_LARGE);
     }
 
     #[gtk::test]
@@ -249,7 +440,7 @@ mod tests {
         let view = MediaView::new();
         let hold = Arc::new(AtomicBool::new(true));
         let _release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let red = png(2, 2, [0xE2, 0x1B, 0x24]);
         let blue = png(2, 2, [0x20, 0x40, 0xC0]);
         assert!(view.show(PreviewKind::Raster, &red));
@@ -259,9 +450,9 @@ mod tests {
         hold.store(false, Ordering::SeqCst);
         let wait = view.clone();
         crate::test_support::pump_until("the latest raster is painted", move || {
-            wait.painted_raster_gens().last().copied() == Some(expected)
+            wait.jobs.painted().last().copied() == Some(expected)
         });
-        assert_eq!(view.painted_raster_gens(), vec![expected]);
+        assert_eq!(view.jobs.painted(), vec![expected]);
         let pixel = view.raster_pixel0().expect("pixel");
         assert_eq!(pixel, [0xE2, 0x1B, 0x24, 0xFF]);
     }
@@ -290,7 +481,7 @@ mod tests {
         let weak = view.root.downgrade();
         let hold = Arc::new(AtomicBool::new(true));
         let release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let red = png(2, 2, [0xE2, 0x1B, 0x24]);
         assert!(view.show(PreviewKind::Raster, &red));
         crate::test_support::pump_until("raster decode is waiting on the gate", || {
@@ -321,7 +512,7 @@ mod tests {
         let view = MediaView::new();
         let hold = Arc::new(AtomicBool::new(true));
         let release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let bad = corrupt_png_pixels(png(2, 2, [0x11, 0x22, 0x33]));
         assert_eq!(paint::raster_header(&bad), paint::RasterHeader::Ready);
         assert!(matches!(
@@ -342,9 +533,9 @@ mod tests {
         assert_eq!(view.raster_generation(), gen);
         assert!(view.same_bytes(&good));
         assert!(
-            view.painted_raster_gens().is_empty(),
+            view.jobs.painted().is_empty(),
             "a stale decode painted {:?}",
-            view.painted_raster_gens()
+            view.jobs.painted()
         );
         assert!(!view.raster_limit_visible());
         drop(release);
@@ -357,7 +548,7 @@ mod tests {
         let view = MediaView::new();
         let hold = Arc::new(AtomicBool::new(true));
         let release = Release(Arc::clone(&hold));
-        view.set_raster_gate(Some(Arc::clone(&hold)));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
         let red = png(2, 2, [0xE2, 0x1B, 0x24]);
         let blue = png(2, 2, [0x20, 0x40, 0xC0]);
         assert!(view.show(PreviewKind::Raster, &red));
@@ -381,8 +572,8 @@ mod tests {
         drop(release);
         let expected = view.raster_generation();
         crate::test_support::pump_until("the newer raster is painted", || {
-            view.painted_raster_gens().last().copied() == Some(expected)
+            view.jobs.painted().last().copied() == Some(expected)
         });
-        assert_eq!(view.painted_raster_gens(), vec![expected]);
+        assert_eq!(view.jobs.painted(), vec![expected]);
     }
 }
