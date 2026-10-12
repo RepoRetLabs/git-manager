@@ -3351,12 +3351,19 @@ fn respond_name_dialog(dialog: &adw::AlertDialog, response: &str) {
     dialog.emit_by_name::<()>("response", &[&response]);
 }
 
-/// Keep `bounds` selected after focus settles.
-///
-/// The dialog grabs focus again on a later frame and selects the whole field.
-/// Focus-in applies the basename after that synchronous pass. The next frames
-/// apply it again, after the dialog's own delayed grab.
-fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
+/// One focus watch. The widget is weak so a closed dialog does not stay alive.
+struct BasenameFocusWatch {
+    widget: glib::WeakRef<gtk::Widget>,
+    controller: gtk::EventControllerFocus,
+}
+
+struct BasenameFocusState {
+    watches: RefCell<Vec<BasenameFocusWatch>>,
+    entry: glib::WeakRef<gtk::Entry>,
+    keeper: Cell<bool>,
+}
+
+fn entry_focus_targets(entry: &gtk::Entry) -> Vec<gtk::Widget> {
     let entry_widget = entry.clone().upcast::<gtk::Widget>();
     let mut targets = vec![entry_widget.clone()];
     if let Some(inner) = entry.delegate() {
@@ -3365,26 +3372,103 @@ fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
             targets.push(inner);
         }
     }
-    for target in targets {
+    targets
+}
+
+/// Remember the caret when focus leaves and put it back after focus selects all.
+fn arm_rename_caret_keeper(entry: &gtk::Entry) {
+    let saved = Rc::new(Cell::new(None::<(i32, i32)>));
+    let Some(text) = entry.delegate() else {
+        return;
+    };
+    let entry_notify = entry.downgrade();
+    text.connect_notify_local(Some("has-focus"), move |widget, _| {
+        let Some(entry) = entry_notify.upgrade() else {
+            return;
+        };
+        if !widget.has_focus() {
+            let bounds = entry.selection_bounds().unwrap_or_else(|| {
+                let pos = entry.position();
+                (pos, pos)
+            });
+            saved.set(Some(bounds));
+            return;
+        }
+        let entry = entry.downgrade();
+        let saved_enter = Rc::clone(&saved);
+        glib::idle_add_local_once(move || {
+            let Some(entry) = entry.upgrade() else {
+                return;
+            };
+            let Some((start, end)) = saved_enter.get() else {
+                return;
+            };
+            entry.select_region(start, end);
+        });
+    });
+}
+
+fn release_basename_focus(state: &BasenameFocusState) {
+    let held = std::mem::take(&mut *state.watches.borrow_mut());
+    if held.is_empty() {
+        return;
+    }
+    for watch in held {
+        let Some(widget) = watch.widget.upgrade() else {
+            continue;
+        };
+        widget.remove_controller(&watch.controller);
+    }
+    if state.keeper.replace(true) {
+        return;
+    }
+    let Some(entry) = state.entry.upgrade() else {
+        return;
+    };
+    arm_rename_caret_keeper(&entry);
+}
+
+/// Keep `bounds` selected after focus settles.
+///
+/// The dialog grabs focus again on a later frame and selects the whole field.
+/// Focus-in applies the basename after that synchronous pass. The next frames
+/// apply it again, after the dialog's own delayed grab. That watch is removed
+/// after the first reapply, and when the four-frame tick ends. A later refocus
+/// puts back the caret the user left, instead of the basename.
+fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
+    let state = Rc::new(BasenameFocusState {
+        watches: RefCell::new(Vec::new()),
+        entry: entry.downgrade(),
+        keeper: Cell::new(false),
+    });
+    for target in entry_focus_targets(entry) {
         let focus = gtk::EventControllerFocus::new();
         let entry = entry.downgrade();
+        let state_enter = Rc::clone(&state);
         focus.connect_enter(move |_| {
             let entry = entry.clone();
+            let state_enter = Rc::clone(&state_enter);
             glib::idle_add_local_once(move || {
-                let Some(entry) = entry.upgrade() else {
-                    return;
-                };
-                entry.select_region(start, end);
+                if let Some(entry) = entry.upgrade() {
+                    entry.select_region(start, end);
+                }
+                release_basename_focus(&state_enter);
             });
         });
-        target.add_controller(focus);
+        target.add_controller(focus.clone());
+        state.watches.borrow_mut().push(BasenameFocusWatch {
+            widget: target.downgrade(),
+            controller: focus,
+        });
     }
     let frames = Cell::new(0u8);
+    let state_tick = Rc::clone(&state);
     entry.add_tick_callback(move |widget, _| {
         let n = frames.get().saturating_add(1);
         frames.set(n);
         widget.select_region(start, end);
         if n >= 4 {
+            release_basename_focus(&state_tick);
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
@@ -3500,7 +3584,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
 #[cfg(test)]
 mod open_in_files_tests {
     use adw::prelude::AlertDialogExt;
-    use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, WidgetExt};
+    use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, GtkWindowExt, WidgetExt};
 
     use super::*;
 
@@ -3557,6 +3641,7 @@ mod open_in_files_tests {
         assert!(rename_body.contains("\"rename\""));
         assert!(rename_body.contains("#[weak]"));
         assert!(!rename_body.contains("select_region(0, -1)"));
+        assert!(src.contains("fn select_basename_after_focus"));
         let create_body = &src[create
             ..src
                 .find("fn connect_name_entry_activate")
@@ -3564,18 +3649,61 @@ mod open_in_files_tests {
         assert!(create_body.contains("connect_name_entry_activate"));
         assert!(create_body.contains("\"create\""));
         assert!(create_body.contains("#[weak]"));
-        let helper = src.find("fn select_basename_after_focus").expect("focus");
+        let helper = src.find("struct BasenameFocusWatch").expect("watch");
         let helper_body = &src[helper..src.find("fn tree_delete_body").expect("delete")];
         assert!(helper_body.contains("downgrade()"));
         assert!(helper_body.contains("connect_enter"));
         assert!(helper_body.contains("entry.grab_focus()"));
         assert!(helper_body.contains("select_region"));
+        assert!(helper_body.contains("remove_controller"));
         let sidebar = include_str!("sidebar.rs");
         let keys = sidebar.find("fn handle_sidebar_key").expect("keys");
         let keys_body = &sidebar[keys..];
         let yield_at = keys_body.find("sidebar_focus_yields").expect("yield");
         let terminal_at = keys_body.find("ToolsTerminalKey::Yield").expect("terminal");
         assert!(yield_at < terminal_at);
+    }
+
+    #[gtk::test]
+    fn refocus_after_end_keeps_the_caret() {
+        let _ = adw::init();
+        let _permit = crate::test_support::window_permit();
+        let entry = gtk::Entry::new();
+        entry.set_text("notes.txt");
+        let other = gtk::Button::with_label("Cancel");
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.append(&entry);
+        row.append(&other);
+        let window = gtk::Window::new();
+        window.set_child(Some(&row));
+        let window = crate::test_support::TestWindow::adopt(window);
+        window.present();
+        let mapped = entry.clone();
+        crate::test_support::pump_until("rename entry is mapped", move || mapped.is_mapped());
+        select_basename_after_focus(&entry, 0, 5);
+        assert!(entry.grab_focus(), "entry takes focus");
+        let selected = entry.clone();
+        crate::test_support::pump_until("basename is selected", move || {
+            selected.selection_bounds() == Some((0, 5))
+        });
+        crate::test_support::pump_for(400);
+        let text = entry
+            .delegate()
+            .and_then(|widget| widget.downcast::<gtk::Text>().ok())
+            .expect("entry text");
+        let end = i32::try_from(entry.text().chars().count()).expect("len");
+        text.emit_move_cursor(gtk::MovementStep::BufferEnds, 1, false);
+        // Plain End drops the selection. The signal leaves the anchor, so
+        // collapse it the way that key does.
+        entry.select_region(end, end);
+        assert_eq!(entry.position(), end);
+        assert_eq!(entry.selection_bounds(), None);
+        assert!(other.grab_focus(), "Cancel takes focus");
+        crate::test_support::drain_pending();
+        assert!(entry.grab_focus(), "entry is focused again");
+        crate::test_support::pump_for(200);
+        assert_eq!(entry.position(), end, "caret stays at the end");
+        assert_eq!(entry.selection_bounds(), None);
     }
 
     #[test]
