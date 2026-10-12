@@ -1531,6 +1531,21 @@ button.flat.gitignore-sync {
   padding: 0 10px;
 }
 
+/* Libadwaita paints button.flat after button.suggested-action, at the
+   same weight, so the accent fill never shows on this header button. */
+button.flat.gitignore-sync.suggested-action,
+button.flat.gitignore-sync.suggested-action:hover,
+button.flat.gitignore-sync.suggested-action:active {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+button.flat.gitignore-sync.suggested-action > box,
+button.flat.gitignore-sync.suggested-action:hover > box,
+button.flat.gitignore-sync.suggested-action:active > box {
+  color: @accent_fg_color;
+}
+
 .file-versions-bar {
   min-width: 0;
 }

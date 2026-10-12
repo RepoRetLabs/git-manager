@@ -41,7 +41,7 @@ use super::tracking_sync;
 use super::tracking_sync::Plan;
 use crate::git::{self, IndexStamp, SyncOutcome, TrackingSyncError, TrackingUndo};
 
-const SYNC_LABEL: &str = "Sync tracking…";
+const SYNC_LABEL: &str = "Sync tracking";
 const COMPARE_LABEL: &str = "Comparing…";
 const SYNC_TIP: &str = "Compare tracked files with these ignore rules";
 const STALE_ACCESS: &str = "Sync tracking, changes pending";

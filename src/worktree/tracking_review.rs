@@ -464,7 +464,8 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
         .xalign(0.0)
         .hexpand(true)
         .halign(gtk::Align::Fill)
-        .selectable(true)
+        .selectable(false)
+        .focusable(false)
         .build();
     body.set_widget_name("tracking-body");
     let counts = collision_counts(&peer_rels(model));
@@ -504,11 +505,22 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
         .follows_content_size(false)
         .child(&view)
         .build();
-    dialog.set_default_widget(Some(&cancel));
     let untrack_live = untrack.live;
     let add_live = add.live;
     refresh_apply(&apply_btn, &untrack_live, &add_live);
-    wire_apply_refresh(&apply_btn, &untrack_live, &add_live);
+    // Enter follows Apply only while a checked row would change the index.
+    arm_apply_default(&dialog, &apply_btn, &cancel);
+    if apply_btn.is_sensitive() {
+        dialog.set_focus(Some(&apply_btn));
+    }
+    let apply_focus = apply_btn.clone();
+    dialog.connect_map(move |dialog| {
+        if apply_focus.is_sensitive() {
+            dialog.set_focus(Some(&apply_focus));
+            let _ = apply_focus.grab_focus();
+        }
+    });
+    wire_apply_refresh(&dialog, &apply_btn, &cancel, &untrack_live, &add_live);
     let collect = Rc::new(move || (collect_live(&untrack_live), collect_live(&add_live)));
     #[cfg(test)]
     let mut rows = untrack.rows;
@@ -813,16 +825,46 @@ fn refresh_apply(apply_btn: &gtk::Button, untrack: &LiveSection, add: &LiveSecti
     apply_btn.set_sensitive(any);
 }
 
-fn wire_apply_refresh(apply_btn: &gtk::Button, untrack: &Rc<LiveSection>, add: &Rc<LiveSection>) {
+/// Enter activates the focused button. Keep that on Apply only while it can run.
+///
+/// A focused button can still activate after it turns insensitive, so move the
+/// keyboard to Cancel when Apply keeps it.
+fn arm_apply_default(dialog: &adw::Dialog, apply_btn: &gtk::Button, cancel: &gtk::Button) {
+    if apply_btn.is_sensitive() {
+        dialog.set_default_widget(Some(apply_btn));
+        return;
+    }
+    let armed = dialog
+        .default_widget()
+        .is_some_and(|widget| widget == apply_btn.clone().upcast::<gtk::Widget>());
+    if armed {
+        dialog.set_default_widget(None::<&gtk::Widget>);
+    }
+    if apply_btn.is_focus() {
+        let _ = cancel.grab_focus();
+    }
+}
+
+fn wire_apply_refresh(
+    dialog: &adw::Dialog,
+    apply_btn: &gtk::Button,
+    cancel: &gtk::Button,
+    untrack: &Rc<LiveSection>,
+    add: &Rc<LiveSection>,
+) {
     // Each check owns this callback, and the section owns the check.
-    // A strong section would keep the check after the review closes.
+    // A strong section or dialog would keep the review after it closes.
     let untrack_weak = Rc::downgrade(untrack);
     let add_weak = Rc::downgrade(add);
+    let dialog_weak = dialog.downgrade();
+    let cancel_weak = cancel.downgrade();
     for live in [Rc::clone(untrack), Rc::clone(add)] {
         for row in &live.rows {
             let apply = apply_btn.clone();
             let untrack = untrack_weak.clone();
             let add = add_weak.clone();
+            let dialog_weak = dialog_weak.clone();
+            let cancel_weak = cancel_weak.clone();
             row.check.connect_toggled(move |_| {
                 let Some(untrack) = untrack.upgrade() else {
                     return;
@@ -831,6 +873,13 @@ fn wire_apply_refresh(apply_btn: &gtk::Button, untrack: &Rc<LiveSection>, add: &
                     return;
                 };
                 refresh_apply(&apply, &untrack, &add);
+                let Some(dialog) = dialog_weak.upgrade() else {
+                    return;
+                };
+                let Some(cancel) = cancel_weak.upgrade() else {
+                    return;
+                };
+                arm_apply_default(&dialog, &apply, &cancel);
             });
         }
     }
@@ -842,6 +891,35 @@ mod tests {
     use crate::worktree::ignore::{IgnoreMatch, IgnoreMatchSource};
     use crate::worktree::tracking_sync::SyncPath;
     use gtk::prelude::{ObjectExt, WidgetExt};
+
+    /// Return on a shown button. GTK clicks on key release, and only once the
+    /// button is realized. An unrealized activate schedules nothing.
+    fn release_return(button: &gtk::Button) {
+        use gtk::glib::translate::IntoGlib;
+
+        let button = button.clone();
+        crate::test_support::pump_until_for(
+            || "Apply is on screen".to_string(),
+            5_000,
+            || button.is_realized(),
+        );
+        let _ = button.activate();
+        let controllers = button.observe_controllers();
+        let keyval = gtk::gdk::Key::Return.into_glib();
+        let state = gtk::gdk::ModifierType::empty();
+        let mut released = false;
+        for index in 0..controllers.n_items() {
+            let Some(item) = controllers.item(index) else {
+                continue;
+            };
+            let Ok(controller) = item.downcast::<gtk::EventControllerKey>() else {
+                continue;
+            };
+            controller.emit_by_name::<()>("key-released", &[&keyval, &0u32, &state]);
+            released = true;
+        }
+        assert!(released, "button key controller");
+    }
 
     fn path_row(rel: &str, source: Option<IgnoreMatch>, lfs: bool) -> SyncPath {
         SyncPath {
@@ -1105,7 +1183,7 @@ mod tests {
 
     #[gtk::test]
     fn review_layout_rows_root_and_empty() {
-        use gtk::prelude::{BoxExt, ButtonExt, OrientableExt, WidgetExt};
+        use gtk::prelude::{BoxExt, ButtonExt, CheckButtonExt, OrientableExt, WidgetExt};
 
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
@@ -1200,6 +1278,43 @@ mod tests {
         assert!(review.add_select_all.is_sensitive());
         assert!(review.apply_btn.has_css_class("suggested-action"));
         assert_eq!(review.cancel.label().as_deref(), Some("Cancel"));
+        assert!(!review.body.is_selectable());
+        assert!(!review.body.is_focusable());
+        assert!(review.body.selection_bounds().is_none());
+        assert!(!review.body.is_focus());
+        crate::test_support::pump_until_for(
+            || "apply focus".to_string(),
+            5_000,
+            || review.apply_btn.is_focus(),
+        );
+        assert!(review.apply_btn.is_focus());
+        assert!(review
+            .dialog
+            .default_widget()
+            .is_some_and(|widget| widget == review.apply_btn.clone().upcast::<gtk::Widget>()));
+        let presses = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = std::rc::Rc::clone(&presses);
+        review
+            .apply_btn
+            .connect_clicked(move |_| count.set(count.get().saturating_add(1)));
+        // Enter starts the button press. GTK emits clicked when that key
+        // is released, while Apply can run.
+        release_return(&review.apply_btn);
+        assert_eq!(presses.get(), 1, "Enter applies");
+        for (_, check) in &review.rows {
+            check.set_active(false);
+        }
+        assert!(!review.apply_btn.is_sensitive());
+        assert!(review.dialog.default_widget().is_none());
+        assert!(!review.apply_btn.is_focus());
+        if review.cancel.is_focus() {
+            release_return(&review.cancel);
+        } else if let Some(root) = review.dialog.root() {
+            root.emit_by_name::<()>("activate-default", &[]);
+        }
+        let _ = review.dialog.activate_action("default.activate", None);
+        crate::test_support::pump_for(400);
+        assert_eq!(presses.get(), 1, "Enter skips an unavailable Apply");
         let mut rows = Vec::new();
         find_all(review.dialog.upcast_ref(), "tracking-row", &mut rows);
         assert_eq!(rows.len(), model.untrack.rows.len() + model.add.rows.len());
@@ -1397,6 +1512,22 @@ mod tests {
         assert!(!stop_select.is_sensitive());
         assert!(!empty.add_select_all.is_sensitive());
         assert!(!empty.apply_btn.is_sensitive());
+        assert!(empty.dialog.default_widget().is_none());
+        assert!(!empty.body.is_selectable());
+        assert!(empty.body.selection_bounds().is_none());
+        assert!(!empty.body.is_focus());
+        assert!(!empty.apply_btn.is_focus());
+        let empty_presses = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let empty_count = std::rc::Rc::clone(&empty_presses);
+        empty
+            .apply_btn
+            .connect_clicked(move |_| empty_count.set(empty_count.get().saturating_add(1)));
+        let _ = empty.dialog.activate_action("default.activate", None);
+        if empty.cancel.is_focus() {
+            release_return(&empty.cancel);
+        }
+        crate::test_support::pump_for(400);
+        assert_eq!(empty_presses.get(), 0, "Enter does not apply");
         assert_eq!(empty.body.text().as_str(), EMPTY_BODY);
         drop(empty_win);
         empty.dialog.close();

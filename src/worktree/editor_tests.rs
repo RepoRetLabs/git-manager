@@ -2442,7 +2442,7 @@ fn gitignore_sync_button_only_for_gitignore_files() {
     );
     assert!(button().is_visible());
     assert!(button().is_sensitive());
-    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     assert_eq!(
         button().tooltip_text().as_deref(),
         Some("Compare tracked files with these ignore rules")
@@ -2522,7 +2522,7 @@ fn gitignore_sync_cancel_apply_and_undo() {
     assert_eq!(pane.gitignore_sync_label(), "Comparing…");
     assert!(pane.gitignore_sync_button().is_sensitive());
     pane.gitignore_sync_button().emit_clicked();
-    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     crate::test_support::pump_for(400);
     assert!(pane.tracking_sync_counts().is_none());
     pane.gitignore_sync_button().emit_clicked();
@@ -2531,7 +2531,7 @@ fn gitignore_sync_cancel_apply_and_undo() {
         10_000,
         || pane.tracking_sync_counts().is_some(),
     );
-    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     let plan = pane.tracking_sync_plan().expect("plan");
     assert!(plan.untrack.iter().any(|row| row.rel == "keep.txt"));
     assert!(plan.add.iter().any(|row| row.rel == "new.txt"));
@@ -2743,6 +2743,20 @@ fn tracking_stale_highlight_is_wired_to_save_and_the_status_tick() {
     assert!(SYNC.contains("add_css_class(\"suggested-action\")"));
     assert!(SYNC.contains("Sync tracking, changes pending"));
     assert!(SYNC.contains("to stop, "));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let accent = CSS
+        .find("button.flat.gitignore-sync.suggested-action")
+        .expect("accent rule");
+    let rule = &CSS[accent..accent + 420];
+    assert!(
+        rule.contains("background-color: @accent_bg_color"),
+        "flat must not hide the theme accent"
+    );
+    assert!(rule.contains("color: @accent_fg_color"));
+    assert!(
+        !rule.contains('#'),
+        "accent uses the theme, not a fixed colour"
+    );
     const EDITOR: &str = include_str!("editor.rs");
     let saved = EDITOR.find("fn mark_saved").expect("mark_saved");
     let saved_body = &EDITOR[saved..EDITOR[saved..].find("fn saved_text").expect("saved") + saved];
@@ -2777,7 +2791,7 @@ fn gitignore_sync_stale_highlight_clears_on_apply_and_when_empty() {
     assert!(plan.untrack.iter().any(|row| row.rel == "keep.txt"));
     assert!(plan.add.iter().any(|row| row.rel == "new.txt"));
     assert!(!pane.tracking_review_open());
-    assert_eq!(pane.gitignore_sync_label(), "Sync tracking…");
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     assert_eq!(
         pane.tracking_access_label(),
         "Sync tracking, changes pending"
@@ -2798,7 +2812,7 @@ fn gitignore_sync_stale_highlight_clears_on_apply_and_when_empty() {
         || !pane.tracking_suggested(),
     );
     assert!(!pane.tracking_suggested());
-    assert_eq!(pane.tracking_access_label(), "Sync tracking…");
+    assert_eq!(pane.tracking_access_label(), "Sync tracking");
     assert_eq!(
         pane.gitignore_sync_button().tooltip_text().as_deref(),
         Some("Compare tracked files with these ignore rules")
@@ -2842,7 +2856,7 @@ fn gitignore_sync_stale_highlight_clears_on_apply_and_when_empty() {
     assert_eq!(pane.tracking_sync_counts(), Some((0, 0)));
     assert!(!pane.tracking_suggested());
     assert!(!pane.tracking_review_open());
-    assert_eq!(pane.tracking_access_label(), "Sync tracking…");
+    assert_eq!(pane.tracking_access_label(), "Sync tracking");
     assert_eq!(
         pane.gitignore_sync_button().tooltip_text().as_deref(),
         Some("Compare tracked files with these ignore rules")
