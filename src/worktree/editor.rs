@@ -278,6 +278,13 @@ pub(crate) struct EditorPane {
     preview_slide: PreviewSlideLayout,
 }
 
+/// Width a header slot reserves. The allocated width is the content box.
+/// `measure` includes the theme margin, so the path stops before that gap.
+fn header_slot_px(widget: &impl gtk::prelude::WidgetExt, floor: i32) -> i32 {
+    let (min_w, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+    nat_w.max(min_w).max(widget.width()).max(floor)
+}
+
 impl EditorPane {
     pub(crate) fn new(settings: Option<&gio::Settings>) -> Self {
         let buf = sourceview5::Buffer::builder().enable_undo(true).build();
@@ -486,7 +493,6 @@ impl EditorPane {
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
         versions_sizer.set_valign(gtk::Align::Center);
-        versions_sizer.set_margin_start(8);
         versions_sizer.set_visible(false);
         let pdf_settings = header_pdf_settings_button();
         let pdf_settings_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -522,13 +528,13 @@ impl EditorPane {
         let md_mode_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         md_mode_sizer.add_css_class("md-mode-sizer");
         md_mode_sizer.set_valign(gtk::Align::Center);
-        md_mode_sizer.set_margin_start(8);
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
         header_bar.append(&gitignore.sizer);
         // Far right, after the view-mode cluster. The cluster grows toward the
         // path, so Versions stays put. The PDF gear sits immediately left of
-        // Versions and is hidden for every other file. It is file-header chrome.
+        // Versions and is hidden for every other file. Sync tracking shows
+        // only for a .gitignore, so that slot and the gear are never both up.
         header_bar.append(&pdf_settings_sizer);
         header_bar.append(&versions_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
@@ -660,7 +666,9 @@ impl EditorPane {
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("gitignore-sync") {
-                    (gitignore_sizer.compute_bounds(overlay)?, false)
+                    // Right edge of the 168px slot, beside Versions. The spare
+                    // width stays toward the path, so Comparing… does not jump.
+                    (gitignore_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-pdf-settings") {
                     (pdf_settings_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
@@ -3288,21 +3296,16 @@ impl EditorPane {
             .unwrap_or(0);
         let mut right = 0;
         if self.md_mode_sizer.is_visible() {
-            right += self.md_mode_sizer.width().max(54);
+            right += header_slot_px(&self.md_mode_sizer, 54);
         }
         if self.pdf_settings_sizer.is_visible() {
-            // Measured size includes the theme margin. The content width does not.
-            let (min_w, nat_w, _, _) = self
-                .pdf_settings_sizer
-                .measure(gtk::Orientation::Horizontal, -1);
-            let slot = self.pdf_settings_sizer.width().max(38);
-            right += nat_w.max(min_w).max(slot);
+            right += header_slot_px(&self.pdf_settings_sizer, 38);
         }
         if self.versions_sizer.is_visible() {
-            right += self.versions_sizer.width().max(38) + 8;
+            right += header_slot_px(&self.versions_sizer, 38);
         }
         if self.gitignore.sizer.is_visible() {
-            right += self.gitignore.sizer.width().max(168);
+            right += header_slot_px(&self.gitignore.sizer, 168);
         }
         let viewer_half = self.md_mode.is_visible()
             && !self.md_split_layout.stack_full()

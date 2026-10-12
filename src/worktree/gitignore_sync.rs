@@ -105,7 +105,6 @@ impl GitignoreSync {
         let sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         sizer.add_css_class("gitignore-sync-sizer");
         sizer.set_valign(gtk::Align::Center);
-        sizer.set_margin_start(8);
         sizer.set_visible(false);
         Self {
             button,

@@ -1962,7 +1962,11 @@ fn t69_versions_sits_at_the_far_right_outside_view_modes() {
     assert!(!built.contains("md_mode.append(&versions)"));
     assert!(built.contains("header_bar.prepend(&file_actions_sizer)"));
     assert!(!built.contains("prepend(&versions_sizer)"));
-    assert!(built.contains("versions_sizer.set_margin_start(8)"));
+    assert!(!built.contains("set_margin_start"));
+    let versions_sizer = css_rule(CSS, ".file-versions-sizer {");
+    assert!(versions_sizer.contains("margin-left: 6px"));
+    let mode_gap = css_rule(CSS, ".md-mode-sizer {");
+    assert!(mode_gap.contains("margin-left: 6px"));
     let pos = EDITOR.find("connect_get_child_position").expect("position");
     let pos_body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
     assert!(pos_body.contains("has_css_class(\"file-versions\")"));

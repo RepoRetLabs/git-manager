@@ -1479,6 +1479,8 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     let cap_body = &EDITOR[cap..EDITOR.find("fn clear_pins_width").expect("clear")];
     assert!(cap_body.contains("covering_split"));
     assert!(cap_body.contains("file_path_max_px"));
+    assert!(cap_body.contains("header_slot_px"));
+    assert!(!cap_body.contains("+ 8"));
     let sync_cap = EDITOR.find("fn sync_path_cap").expect("sync cap");
     let sync_body = &EDITOR[sync_cap
         ..EDITOR
@@ -1680,6 +1682,33 @@ fn file_versions_sensitive_only_for_real_files() {
     );
     assert!(include_str!("../app/chrome.rs").contains("\"Commit message\", \"<Ctrl>i\""));
     assert!(CSS.contains(".file-versions-sizer {"));
+    let versions_rule = {
+        let start = CSS.find(".file-versions-sizer {").expect("versions sizer");
+        let end = CSS[start..].find('}').expect("sizer end") + start;
+        &CSS[start..=end]
+    };
+    assert!(versions_rule.contains("margin-left: 6px"));
+    let sync_rule = {
+        let start = CSS.find(".gitignore-sync-sizer {").expect("sync sizer");
+        let end = CSS[start..].find('}').expect("sizer end") + start;
+        &CSS[start..=end]
+    };
+    assert!(sync_rule.contains("min-width: 168px"));
+    assert!(sync_rule.contains("margin-left: 6px"));
+    let mode_rule = {
+        let start = CSS.find(".md-mode-sizer {").expect("mode sizer");
+        let end = CSS[start..].find('}').expect("sizer end") + start;
+        &CSS[start..=end]
+    };
+    assert!(mode_rule.contains("margin-left: 6px"));
+    assert!(!EDITOR.contains("versions_sizer.set_margin_start"));
+    assert!(!EDITOR.contains("md_mode_sizer.set_margin_start"));
+    assert!(!include_str!("gitignore_sync.rs").contains("set_margin_start"));
+    let placed = EDITOR.find("connect_get_child_position").expect("position");
+    let placed_body = &EDITOR[placed..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
+    assert!(placed_body.contains("(gitignore_sizer.compute_bounds(overlay)?, true)"));
+    assert!(placed_body.contains("(versions_sizer.compute_bounds(overlay)?, false)"));
+    assert!(placed_body.contains("(pdf_settings_sizer.compute_bounds(overlay)?, false)"));
     let gear = CSS
         .find(".file-pdf-settings-sizer {")
         .expect("pdf settings sizer");
@@ -2709,6 +2738,131 @@ fn gitignore_sync_review_empty_says_already_matches() {
 }
 
 #[gtk::test]
+fn gitignore_sync_button_sits_beside_versions() {
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(crate::theme::THEME_CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new("notes/readme.txt"),
+        "notes/readme.txt",
+        None,
+        "hello\n",
+        Path::new("notes/readme.txt"),
+        None,
+    );
+    pump_header(&pane);
+    assert!(!pane.gitignore_sync_button().is_visible());
+    assert!(!pane.pdf_settings.is_visible());
+    let text_x = versions_x(&pane);
+    let text_limit = pane.path_limit_px();
+
+    pane.show_file(
+        Path::new(".gitignore"),
+        ".gitignore",
+        None,
+        "keep.txt\n",
+        Path::new(".gitignore"),
+        None,
+    );
+    crate::test_support::pump_until_for(
+        || {
+            format!(
+                "sync slot {} button {}",
+                pane.gitignore.sizer.width(),
+                pane.gitignore_sync_button().width()
+            )
+        },
+        10_000,
+        || {
+            pane.header_row.width() > 200
+                && pane.versions.is_visible()
+                && pane.gitignore.sizer.is_visible()
+                && pane.gitignore.sizer.width() >= 168
+                && pane.gitignore_sync_button().is_visible()
+                && pane.gitignore_sync_button().width() > 20
+        },
+    );
+    assert!(!pane.pdf_settings.is_visible());
+    assert!(!pane.pdf_settings_sizer.is_visible());
+    let ignore_x = versions_x(&pane);
+    assert!(
+        (ignore_x - text_x).abs() <= 1,
+        "Versions moved from {text_x} to {ignore_x}"
+    );
+    let (button_right, slot_right) = sync_edges(&pane);
+    assert!(
+        (button_right - slot_right).abs() <= 1,
+        "button right {button_right} slot right {slot_right}"
+    );
+    assert!(
+        button_right <= ignore_x + 1,
+        "button {button_right} overlaps Versions {ignore_x}"
+    );
+    let (min_w, nat_w, _, _) = pane
+        .gitignore
+        .sizer
+        .measure(gtk::Orientation::Horizontal, -1);
+    let reserve = nat_w.max(min_w).max(pane.gitignore.sizer.width()).max(168);
+    assert!(
+        reserve > 168,
+        "slot reserve {reserve} missed the theme margin (min {min_w} nat {nat_w})"
+    );
+    let ignore_limit = pane.path_limit_px();
+    assert_eq!(
+        text_limit - ignore_limit,
+        reserve,
+        "path budget text {text_limit} gitignore {ignore_limit} reserve {reserve}"
+    );
+
+    let slot_width = pane.gitignore.sizer.width();
+    show_comparing(&pane);
+    crate::test_support::pump_until_for(
+        || {
+            let (right, slot) = sync_edges(&pane);
+            format!(
+                "comparing {} label {} right {right} slot {slot}",
+                pane.gitignore_sync_button().width(),
+                pane.gitignore_sync_label()
+            )
+        },
+        10_000,
+        || {
+            let (right, slot) = sync_edges(&pane);
+            pane.gitignore_sync_label() == "Comparing…"
+                && (right - slot).abs() <= 1
+                && (right - button_right).abs() <= 1
+                && pane.gitignore.sizer.width() == slot_width
+        },
+    );
+    let (comparing_right, comparing_slot) = sync_edges(&pane);
+    assert!(
+        (comparing_right - comparing_slot).abs() <= 1,
+        "Comparing right {comparing_right} slot {comparing_slot}"
+    );
+    assert!(
+        (comparing_right - button_right).abs() <= 1,
+        "Comparing moved the button from {button_right} to {comparing_right}"
+    );
+    assert!((versions_x(&pane) - text_x).abs() <= 1);
+    assert_eq!(pane.gitignore.sizer.width(), slot_width);
+    assert!(pane.gitignore_sync_button().width() <= slot_width);
+    assert_eq!(pane.path_limit_px(), ignore_limit);
+    drop(win);
+}
+
+#[gtk::test]
 fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
     use gtk::prelude::{ButtonExt, CheckButtonExt, PopoverExt, WidgetExt};
 
@@ -2987,6 +3141,38 @@ fn versions_x(pane: &EditorPane) -> i32 {
         .expect("versions bounds")
         .x()
         .round() as i32
+}
+
+fn sync_edges(pane: &EditorPane) -> (i32, i32) {
+    use gtk::prelude::WidgetExt;
+    let slot = pane
+        .gitignore
+        .sizer
+        .compute_bounds(&pane.header_row)
+        .expect("sync slot");
+    let button = pane
+        .gitignore_sync_button()
+        .compute_bounds(&pane.header_row)
+        .expect("sync button");
+    let slot_right = (slot.x() + slot.width()).round() as i32;
+    let button_right = (button.x() + button.width()).round() as i32;
+    (button_right, slot_right)
+}
+
+fn show_comparing(pane: &EditorPane) {
+    use gtk::prelude::WidgetExt;
+    let row = pane.gitignore_sync_button().child().expect("sync row");
+    let mut child = row.first_child();
+    while let Some(widget) = child {
+        if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
+            label.set_text("Comparing…");
+        }
+        if let Ok(spinner) = widget.clone().downcast::<gtk::Spinner>() {
+            spinner.set_visible(true);
+        }
+        child = widget.next_sibling();
+    }
+    pane.header_row.queue_allocate();
 }
 
 fn activate_pdf_zoom(column: &gtk::Widget, token: &str) {

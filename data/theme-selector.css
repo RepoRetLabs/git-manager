@@ -1144,6 +1144,7 @@ popover.version-commit button.commit-history {
 .md-mode-sizer {
   min-width: 54px;
   min-height: 38px;
+  margin-left: 6px;
   transition: min-width 160ms ease;
 }
 
@@ -1462,6 +1463,7 @@ button.flat.circular.md-index-toggle:checked {
 .file-versions-sizer {
   min-width: 38px;
   min-height: 38px;
+  margin-left: 6px;
 }
 
 .file-pdf-settings-sizer {
@@ -1521,6 +1523,7 @@ popover.file-pdf-settings button.flat.file-pdf-settings-reset:disabled:active {
 .gitignore-sync-sizer {
   min-width: 168px;
   min-height: 34px;
+  margin-left: 6px;
 }
 
 button.flat.gitignore-sync {
