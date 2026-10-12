@@ -4152,12 +4152,23 @@ mod open_in_files_tests {
             })
         });
         let entry = focused_entry(&window).expect("rename entry");
-        pump_ms(300);
-        assert_eq!(
-            entry.selection_bounds(),
-            Some((0, 5)),
-            "the basename stays selected"
-        );
+        // Select-on-focus selects the whole name for a moment. Wait until
+        // the basename has held, instead of looking once after a fixed delay.
+        let watched = entry.clone();
+        let quiet_since = std::cell::Cell::new(None);
+        pump_until("the basename stays selected", || {
+            if watched.selection_bounds() == Some((0, 5)) {
+                let start = quiet_since.get().unwrap_or_else(|| {
+                    let now = std::time::Instant::now();
+                    quiet_since.set(Some(now));
+                    now
+                });
+                start.elapsed() >= std::time::Duration::from_millis(80)
+            } else {
+                quiet_since.set(None);
+                false
+            }
+        });
         assert!(super::super::sidebar::sidebar_focus_yields(
             entry.upcast_ref()
         ));
