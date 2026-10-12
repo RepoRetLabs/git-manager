@@ -1,13 +1,13 @@
 //! GTK-free media kind and caps for Files/GitHub/History preview.
-//! Jail, scheme denial, and SVG external-ref checks live in [`super::safety`]
-//! and are re-exported here. Paint lives in `paint.rs`; PDF hayro in `pdf.rs`.
-//! Untrusted bytes are data.
+//! Jail and SVG external-ref checks live in [`super::safety`] and are
+//! re-exported here. Scheme denial is re-exported for tests. Paint lives in
+//! `paint.rs`; PDF hayro in `pdf.rs`. Untrusted bytes are data.
 
 #![allow(dead_code)]
 
 use std::path::Path;
 
-#[cfg_attr(not(test), allow(unused_imports))]
+#[cfg(test)]
 pub use super::safety::preview_scheme_denied;
 pub use super::safety::{jail_preview_src, svg_external_denied, MediaDeny};
 

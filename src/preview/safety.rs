@@ -22,52 +22,10 @@ pub enum MediaDeny {
     Oversize,
 }
 
-/// Whether a link's scheme may be handed to the system opener.
-/// This does not open anything. Markdown still opens without this check.
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LinkScheme {
-    /// `http`, `https`, or `mailto`.
-    Openable,
-    /// `javascript:`, `file:`, `data:`, or any other scheme.
-    CopyOnly,
-}
-
-/// `http`, `https`, and `mailto` are openable. Everything else is copy-only.
-#[cfg_attr(not(test), allow(dead_code))]
-#[must_use]
-pub fn classify_link_scheme(uri: &str) -> LinkScheme {
-    match link_scheme_name(uri.trim()) {
-        Some(scheme)
-            if scheme.eq_ignore_ascii_case("http")
-                || scheme.eq_ignore_ascii_case("https")
-                || scheme.eq_ignore_ascii_case("mailto") =>
-        {
-            LinkScheme::Openable
-        }
-        _ => LinkScheme::CopyOnly,
-    }
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn link_scheme_name(uri: &str) -> Option<&str> {
-    let colon = uri.find(':')?;
-    let scheme = &uri[..colon];
-    if scheme.is_empty() {
-        return None;
-    }
-    let valid = scheme.bytes().enumerate().all(|(i, byte)| {
-        if i == 0 {
-            byte.is_ascii_alphabetic()
-        } else {
-            byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'-' || byte == b'.'
-        }
-    });
-    valid.then_some(scheme)
-}
-
 /// Preview bytes must not be fetched. `http:`, `https:`, `file:`, `data:`,
 /// and `javascript:` are denied as a media src.
+/// Tests call this. Product code goes through [`jail_preview_src`].
+#[cfg(test)]
 #[must_use]
 pub fn preview_scheme_denied(src: &str) -> bool {
     scheme_denied(src.trim())
@@ -237,14 +195,6 @@ fn url_inner(s: &str) -> Option<(String, usize)> {
 /// Open `uri` with the system handler. Callers already decided it may open.
 pub(crate) fn launch_allowed_uri(parent: Option<&gtk::Window>, uri: &str) {
     gtk::UriLauncher::new(uri).launch(parent, gio::Cancellable::NONE, |_| {});
-}
-
-/// Open `path` with the system file handler.
-/// Local Folder and Show in Files still call the toolkit directly.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn launch_allowed_path(parent: Option<&gtk::Window>, path: &Path) {
-    let file = gio::File::for_path(path);
-    gtk::FileLauncher::new(Some(&file)).launch(parent, gio::Cancellable::NONE, |_| {});
 }
 
 #[cfg(test)]

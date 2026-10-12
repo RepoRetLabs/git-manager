@@ -1,10 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{
-    classify_link_scheme, jail_preview_src, launch_allowed_path, launch_allowed_uri, LinkScheme,
-    MediaDeny,
-};
+use super::{jail_preview_src, MediaDeny};
 
 fn joined(parts: &[&str]) -> String {
     let mut out = String::new();
@@ -12,43 +9,6 @@ fn joined(parts: &[&str]) -> String {
         out.push_str(part);
     }
     out
-}
-
-#[test]
-fn link_schemes_are_openable_or_copy_only() {
-    assert_eq!(classify_link_scheme("http:local"), LinkScheme::Openable);
-    assert_eq!(classify_link_scheme("https:local"), LinkScheme::Openable);
-    assert_eq!(
-        classify_link_scheme("mailto:person@localhost"),
-        LinkScheme::Openable
-    );
-    assert_eq!(classify_link_scheme("HTTPS:local"), LinkScheme::Openable);
-    assert_eq!(
-        classify_link_scheme("  MailTo:person@localhost"),
-        LinkScheme::Openable
-    );
-    assert_eq!(
-        classify_link_scheme("javascript:alert(1)"),
-        LinkScheme::CopyOnly
-    );
-    assert_eq!(
-        classify_link_scheme("JAVASCRIPT:alert(1)"),
-        LinkScheme::CopyOnly
-    );
-    assert_eq!(classify_link_scheme("file:local"), LinkScheme::CopyOnly);
-    assert_eq!(classify_link_scheme("FILE:local"), LinkScheme::CopyOnly);
-    assert_eq!(
-        classify_link_scheme("data:text/plain,hi"),
-        LinkScheme::CopyOnly
-    );
-    assert_eq!(
-        classify_link_scheme("DATA:text/plain,hi"),
-        LinkScheme::CopyOnly
-    );
-    assert_eq!(classify_link_scheme("ftp:local"), LinkScheme::CopyOnly);
-    assert_eq!(classify_link_scheme("notes.md"), LinkScheme::CopyOnly);
-    assert_eq!(classify_link_scheme(""), LinkScheme::CopyOnly);
-    assert_eq!(classify_link_scheme("   "), LinkScheme::CopyOnly);
 }
 
 #[test]
@@ -75,23 +35,24 @@ fn jail_refuses_dotdot_and_absolute_paths() {
 }
 
 #[test]
-fn launchers_are_callable_without_opening() {
-    let uri_launch: fn(Option<&gtk::Window>, &str) = launch_allowed_uri;
-    let path_launch: fn(Option<&gtk::Window>, &Path) = launch_allowed_path;
-    assert_eq!(
-        std::mem::size_of_val(&uri_launch),
-        std::mem::size_of_val(&path_launch)
-    );
-}
-
-#[test]
 fn launchers_stay_in_safety_or_the_allowlist() {
+    let app_info = joined(&["App", "Info"]);
+    let command_new = joined(&["Command", "::new"]);
+    let openers = [
+        joined(&["xdg-", "open"]),
+        joined(&["expl", "orer"]),
+        joined(&["\"", "open", "\""]),
+        joined(&["'", "open", "'"]),
+    ];
     let needles = [
         joined(&["Uri", "Launcher"]),
         joined(&["File", "Launcher"]),
         joined(&["open_", "uri"]),
         joined(&["show_", "uri"]),
+        joined(&["launch_default_", "for_uri"]),
+        joined(&["launch_", "uris"]),
     ];
+    assert_scan_shapes(&command_new, &openers, &app_info);
     let allowed = [
         (
             "preview/safety.rs",
@@ -141,6 +102,12 @@ fn launchers_stay_in_safety_or_the_allowlist() {
                 hits.push(format!("{rel} contains {needle}"));
             }
         }
+        if token_hit(&bytes, app_info.as_bytes(), true) {
+            hits.push(format!("{rel} contains {app_info}"));
+        }
+        if let Some(opener) = command_shell_hit(&bytes, command_new.as_bytes(), &openers) {
+            hits.push(format!("{rel} contains {command_new} {opener}"));
+        }
     }
     assert!(
         hits.is_empty(),
@@ -149,7 +116,123 @@ fn launchers_stay_in_safety_or_the_allowlist() {
     );
     let safety = fs::read(src.join("preview/safety.rs")).expect("safety");
     assert!(bytes_contain(&safety, &needles[0]));
-    assert!(bytes_contain(&safety, &needles[1]));
+    let links = fs::read(src.join("app/window/card_open_links.rs")).expect("links");
+    assert!(bytes_contain(&links, &needles[1]));
+}
+
+fn assert_scan_shapes(marker: &str, openers: &[String], app_info: &str) {
+    let call = |arg: &str| format!("{marker}({arg})");
+    let xdg = joined(&["\"", "xdg-", "open", "\""]);
+    let open = joined(&["\"", "open", "\""]);
+    let expl = joined(&["'", "expl", "orer", "'"]);
+    let git = joined(&["\"", "git", "\""]);
+    assert!(command_shell_hit(call(&xdg).as_bytes(), marker.as_bytes(), openers).is_some());
+    assert!(command_shell_hit(call(&open).as_bytes(), marker.as_bytes(), openers).is_some());
+    assert!(command_shell_hit(call(&expl).as_bytes(), marker.as_bytes(), openers).is_some());
+    assert!(command_shell_hit(call(&git).as_bytes(), marker.as_bytes(), openers).is_none());
+    let later = format!("{}.arg({open})", call(&git));
+    assert!(command_shell_hit(later.as_bytes(), marker.as_bytes(), openers).is_none());
+    let dotted = format!("Gio.{app_info}");
+    let desktop = format!("Desktop{app_info}");
+    let flags = format!("{app_info}CreateFlags");
+    let rust = format!("::{app_info}");
+    assert!(!token_hit(dotted.as_bytes(), app_info.as_bytes(), true));
+    assert!(!token_hit(desktop.as_bytes(), app_info.as_bytes(), true));
+    assert!(!token_hit(flags.as_bytes(), app_info.as_bytes(), true));
+    assert!(token_hit(rust.as_bytes(), app_info.as_bytes(), true));
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// A preceding dot glues the name. The Nautilus desktop launch of this app is
+/// not a system opener. A path separator before the name still matches.
+fn token_hit(bytes: &[u8], needle: &[u8], dot_glues: bool) -> bool {
+    if needle.is_empty() || bytes.len() < needle.len() {
+        return false;
+    }
+    let mut from = 0;
+    while let Some(rel) = bytes[from..]
+        .windows(needle.len())
+        .position(|window| window == needle)
+    {
+        let idx = from + rel;
+        let prev = idx.checked_sub(1).map(|pos| bytes[pos]);
+        let next = bytes.get(idx + needle.len()).copied();
+        let prev_glues =
+            prev.is_some_and(|byte| is_ident_byte(byte) || (dot_glues && byte == b'.'));
+        let next_glues = next.is_some_and(is_ident_byte);
+        if !prev_glues && !next_glues {
+            return true;
+        }
+        from = idx + 1;
+    }
+    false
+}
+
+fn command_shell_hit<'a>(bytes: &[u8], marker: &[u8], openers: &'a [String]) -> Option<&'a str> {
+    if marker.is_empty() || bytes.len() < marker.len() {
+        return None;
+    }
+    let mut from = 0;
+    while let Some(rel) = bytes[from..]
+        .windows(marker.len())
+        .position(|window| window == marker)
+    {
+        let idx = from + rel;
+        let next = bytes.get(idx + marker.len()).copied();
+        if next.is_some_and(is_ident_byte) {
+            from = idx + 1;
+            continue;
+        }
+        if let Some(arg) = command_arg(bytes, idx + marker.len()) {
+            if let Some(opener) = openers.iter().find(|opener| bytes_contain(arg, opener)) {
+                return Some(opener.as_str());
+            }
+        }
+        from = idx + marker.len();
+    }
+    None
+}
+
+fn command_arg(bytes: &[u8], mut index: usize) -> Option<&[u8]> {
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    if bytes.get(index) != Some(&b'(') {
+        return None;
+    }
+    let start = index;
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    while index < bytes.len() && index - start < 512 {
+        let byte = bytes[index];
+        if let Some(mark) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == mark {
+                quote = None;
+            }
+        } else {
+            match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(&bytes[start..=index]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    None
 }
 
 fn bytes_contain(haystack: &[u8], needle: &str) -> bool {
