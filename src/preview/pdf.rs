@@ -74,6 +74,9 @@ fn finite_page_points(dim: (f32, f32)) -> Option<(f64, f64)> {
 }
 
 /// Page count after a successful parse. `None` on oversize or invalid PDF.
+///
+/// Tests compare this with [`measure_pages`]. Release builds omit it.
+#[cfg(test)]
 #[must_use]
 pub fn page_count(bytes: &[u8]) -> Option<u32> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
