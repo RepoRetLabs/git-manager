@@ -209,11 +209,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Enter in the file editor no longer copies the open version.
 - **Enter** on a folder in the Files list no longer closes the application.
 - Opening an empty repository shows **Empty Repository** on Files. The previous repository's files do not stay on screen.
 - The **Before** header in **Versions** uses the window background. The diff paper stays on the text.
 - **Versions** and the editor share one line-number gutter, so opening Versions does not reflow the text. A short file opened after a long one starts at the top.
-- While the Tools terminal has the keyboard, other shortcuts wait. **Ctrl+]** closes the pane. Clicking outside gives the keyboard back. **Esc** on the pane chrome still hides the pane.
+- Shortcuts wait in the Tools terminal. **Ctrl+]** closes it. Clicking the preview, left pane, or toolbar gives the keyboard back. Clicking the terminal returns it. **Esc** on chrome hides the pane.
 - Files does not report "changed on disk" when the time changed but the bytes are still the last write. A different byte string is still kept.
 - Undoing back to the opened text turns Undo off and leaves Redo. Typing does not flash a Save icon, or turn Undo off, before the save finishes.
 - **Paste** is enabled when the file manager copied files, not only after an in-app copy. With nothing selected, paste lands in the worktree root.

@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.235"
+version: "1.1.236"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-11"
+last_updated: "2026-10-12"
 ---
 
 # src/app/window/
@@ -33,7 +33,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_archive_menu.rs` | Archive popover rows: status, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Painted with the kind-row icon from the same freshness and busy state |
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
-| `sidebar.rs` | Files, GitHub, and History tabs, and how each tab keeps its preview. |
+| `sidebar.rs` | Files, GitHub, and History tabs. One focus-area list and one text-field check. A click on the preview, left pane, or toolbar leaves the terminal. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims what Git ignores, including the global ignore file and one git reads from another config. Folders with tracked files stay normal. Staging a file undims its folder. `.git-mgr` stays undimmed. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |

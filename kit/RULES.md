@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.193"
+version: "2.7.194"
 status: current
 audience:
   - developers
@@ -194,6 +194,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
 | Tools terminal | `src/tools/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
+| Keyboard focus | `src/app/window/sidebar.rs` — one focus-area list and one text-field check |
 | Overlay slide | `src/tools/slide.rs` — shared clip/translate layout, span-row remainder, clamped spring |
 | Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Worktree discard leaf | `src/git/discard.rs` — unstaged worktree restore from the index (no index write) |
@@ -381,6 +382,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.194 | Name sidebar.rs as the one owner of the focus-area list and the text-field check (2026-10-12) |
 | 2.7.193 | Map the text row, the read-only Markdown row, the binary fallback, and the Markdown link review (2026-10-12) |
 | 2.7.192 | Map PDF draws on the keyed job runner. A newer zoom drops the older draw, and switching files cancels it (2026-10-12) |
 | 2.7.191 | Map the PDF previewer. PDF state, the sharp worker, the measure, and link review live there. The worker body is unchanged (2026-10-12) |
