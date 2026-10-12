@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.471.0"
+version: "1.472.0"
 status: current
 audience:
   - ai-agents
@@ -71,6 +71,7 @@ last_updated: "2026-10-11"
 | P47c-fix | Fit the Sync tracking review in a narrow window | `done` | `954b73f8` | The review stays on screen in a narrow window. The header and buttons stay visible |
 | P48 | Settle the Sync tracking review before layout | `done` | `78829cb4` | Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass |
 | P48-fix | Keep Sync tracking lists at three rows | `done` | `bcbb019b` | Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize |
+| P48-fix2 | Free a closed Sync tracking review | `done` | `ddba1f7e` | Closing the Sync tracking review frees it |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -176,6 +177,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P48-fix2.** Closing the Sync tracking review frees it. Status `done`. Commit `ddba1f7e`.
 - 2026-10-11 **P48-fix.** Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize. Status `done`. Commit `bcbb019b`.
 - 2026-10-11 **P48.** Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass. Status `done`. Commit `78829cb4`.
 - 2026-10-11 **P47c-fix.** The review stays on screen in a narrow window. The header and buttons stay visible. Status `done`. Commit `954b73f8`.
@@ -190,7 +192,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
 - 2026-10-11 **P42c-fix.** Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo. Status `done`. Commit `ad87530c`.
 - 2026-10-11 **P42b-fix2.** A corrupt PDF says the file is binary and is not shown as text. Status `done`. Commit `1f47be19`.
-- 2026-10-11 **P43-fix.** Editing a file that is already modified refreshes the open diff. A status read already running is left to finish, and its result is dropped. Status `done`. Commit `375ec5c0`.
 
 ## Decisions 2026-10-10
 
