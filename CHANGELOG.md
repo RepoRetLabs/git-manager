@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- F2 on the Files tab focuses the name. A file leaves its extension unselected. Letters, Delete, and Enter reach that field.
 - Release builds read installed settings, including a macOS app bundle, and leave schema compilation to the package.
 - Sync tracking leaves Comparing when a compare stops before it finishes, and shows Sync tracking again.
 - Closing a page while a PDF link review is open frees that page.

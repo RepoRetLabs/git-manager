@@ -5,7 +5,8 @@ use std::path::Path;
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
-use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
+use gtk::glib::prelude::StaticType;
+use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, EditableExt, WidgetExt};
 
 use super::*;
 use crate::editor;
@@ -696,6 +697,66 @@ fn focus_is_text_input(widget: &gtk::Widget) -> bool {
     false
 }
 
+/// The window captures keys before a dialog sees them. Yield for a dialog or a
+/// text field. Find, the file filter, and the editor keep the path below, so
+/// Escape there still closes Find and still returns from the editor.
+#[must_use]
+pub(crate) fn sidebar_capture_yields(in_dialog: bool, editable_text: bool) -> bool {
+    in_dialog || editable_text
+}
+
+fn sidebar_text_keeps_policy(widget: &gtk::Widget) -> bool {
+    const OWNED: &[&str] = &[
+        "repo-find",
+        "repo-tree-filter",
+        "repo-editor",
+        "changes-composer",
+        "history-branch",
+        "picker-dropdown",
+        "tools-session-list",
+        "change-github-about",
+    ];
+    OWNED
+        .iter()
+        .any(|class| widget_has_css_ancestor(widget, class))
+        || focus_is_tools_widget(widget)
+}
+
+fn node_is_yielded_text(widget: &gtk::Widget) -> bool {
+    if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+        return entry.is_editable();
+    }
+    if let Some(entry) = widget.downcast_ref::<gtk::Entry>() {
+        return entry.is_editable();
+    }
+    if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+        return text.is_editable();
+    }
+    if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
+        return view.is_editable();
+    }
+    false
+}
+
+fn focus_is_yielded_text(widget: &gtk::Widget) -> bool {
+    if sidebar_text_keeps_policy(widget) {
+        return false;
+    }
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        if node_is_yielded_text(&node) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+pub(crate) fn sidebar_focus_yields(widget: &gtk::Widget) -> bool {
+    let in_dialog = widget.ancestor(adw::Dialog::static_type()).is_some();
+    sidebar_capture_yields(in_dialog, focus_is_yielded_text(widget))
+}
+
 pub(crate) fn handle_sidebar_key(
     window: &adw::ApplicationWindow,
     reload: &HistoryReload,
@@ -703,6 +764,9 @@ pub(crate) fn handle_sidebar_key(
     mods: gtk::gdk::ModifierType,
 ) -> glib::Propagation {
     let focus = gtk::prelude::RootExt::focus(window);
+    if focus.as_ref().is_some_and(sidebar_focus_yields) {
+        return glib::Propagation::Proceed;
+    }
     let terminal = focus.as_ref().is_some_and(focus_is_tools_terminal);
     match pane::tools_terminal_key(terminal) {
         pane::ToolsTerminalKey::Yield => return glib::Propagation::Proceed,
@@ -1920,8 +1984,16 @@ pub(crate) fn append_picker_list_nav_targets(list: &gtk::ListBox, out: &mut Vec<
 mod tests {
     use super::{
         conflict_already_open, conflict_row_highlight, github_conflict_preview,
-        GithubConflictPreview,
+        sidebar_capture_yields, GithubConflictPreview,
     };
+
+    #[test]
+    fn capture_yields_for_a_dialog_or_a_text_field() {
+        assert!(sidebar_capture_yields(true, false));
+        assert!(sidebar_capture_yields(false, true));
+        assert!(sidebar_capture_yields(true, true));
+        assert!(!sidebar_capture_yields(false, false));
+    }
 
     #[test]
     fn selected_file_keeps_the_github_preview() {

@@ -3119,6 +3119,26 @@ fn widget_is_list_row(widget: gtk::Widget) -> bool {
     widget.is::<gtk::ListBoxRow>() || widget.ancestor(gtk::ListBoxRow::static_type()).is_some()
 }
 
+/// Character range selected in the rename field.
+///
+/// A file selects the name before the last dot. A folder or a dotfile selects
+/// the whole name. Offsets are characters, matching `Entry::select_region`.
+#[must_use]
+pub(crate) fn rename_basename_bounds(name: &str, folder: bool) -> (i32, i32) {
+    let len = i32::try_from(name.chars().count()).unwrap_or(i32::MAX);
+    if folder || name.starts_with('.') {
+        return (0, len);
+    }
+    let Some(dot) = name.rfind('.') else {
+        return (0, len);
+    };
+    let end = i32::try_from(name[..dot].chars().count()).unwrap_or(len);
+    if end <= 0 {
+        return (0, len);
+    }
+    (0, end)
+}
+
 pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
     let Some(rel) = current_tree_rel(reload) else {
         return;
@@ -3137,11 +3157,12 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
     if current.is_empty() {
         return;
     }
+    let folder = current_tree_is_dir(reload, &rel);
+    let bounds = rename_basename_bounds(&current, folder);
     let entry = gtk::Entry::builder()
         .text(&current)
         .activates_default(true)
         .build();
-    entry.select_region(0, -1);
     let dialog = adw::AlertDialog::builder()
         .heading("Rename")
         .body("The new name stays in the same folder. Paths outside the worktree and .git are refused.")
@@ -3157,7 +3178,7 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
         clone!(
             #[strong]
             reload,
-            #[strong]
+            #[weak]
             entry,
             move |_, response| {
                 if response != "rename" {
@@ -3168,6 +3189,7 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
         ),
     );
     dialog.present(Some(&reload.changes.files));
+    focus_tree_name_entry(&entry, Some(bounds));
 }
 
 pub(crate) fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &str) {
@@ -3268,7 +3290,7 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
         clone!(
             #[strong]
             reload,
-            #[strong]
+            #[weak]
             entry,
             move |_, response| {
                 if response != "create" {
@@ -3300,9 +3322,19 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
         ),
     );
     dialog.present(Some(&reload.changes.files));
-    // The dialog focuses Create. Put the caret in the name field so typing starts immediately.
+    focus_tree_name_entry(&entry, None);
+}
+
+fn focus_tree_name_entry(entry: &gtk::Entry, bounds: Option<(i32, i32)>) {
+    let entry = entry.downgrade();
     glib::idle_add_local_once(move || {
+        let Some(entry) = entry.upgrade() else {
+            return;
+        };
         let _ = entry.grab_focus();
+        if let Some((start, end)) = bounds {
+            entry.select_region(start, end);
+        }
     });
 }
 
@@ -3400,6 +3432,9 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
 
 #[cfg(test)]
 mod open_in_files_tests {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{ButtonExt, Cast, EditableExt, WidgetExt};
+
     use super::*;
 
     #[test]
@@ -3432,6 +3467,38 @@ mod open_in_files_tests {
             "Choose a path in the repository tree."
         );
         assert_eq!(tree_picks_empty_body(2), "Select one file to open.");
+    }
+
+    #[test]
+    fn rename_selects_the_basename_only() {
+        assert_eq!(rename_basename_bounds("notes.txt", false), (0, 5));
+        assert_eq!(rename_basename_bounds("archive.tar.gz", false), (0, 11));
+        assert_eq!(rename_basename_bounds("README", false), (0, 6));
+        assert_eq!(rename_basename_bounds("café.txt", false), (0, 4));
+        assert_eq!(rename_basename_bounds(".gitignore", false), (0, 10));
+        assert_eq!(rename_basename_bounds(".env.local", false), (0, 10));
+        assert_eq!(rename_basename_bounds("notes.dir", true), (0, 9));
+        assert_eq!(rename_basename_bounds("docs", true), (0, 4));
+        assert_eq!(rename_basename_bounds("", false), (0, 0));
+        let src = include_str!("files_tree.rs");
+        let rename = src.find("fn prompt_tree_rename").expect("rename");
+        let create = src.find("fn prompt_tree_create").expect("create");
+        let rename_body = &src[rename..create];
+        assert!(rename_body.contains("rename_basename_bounds"));
+        assert!(rename_body.contains("focus_tree_name_entry"));
+        assert!(rename_body.contains("#[weak]"));
+        assert!(!rename_body.contains("select_region(0, -1)"));
+        let helper = src.find("fn focus_tree_name_entry").expect("focus");
+        let helper_body = &src[helper..src.find("fn tree_delete_body").expect("delete")];
+        assert!(helper_body.contains("downgrade()"));
+        assert!(helper_body.contains("entry.grab_focus()"));
+        assert!(helper_body.contains("select_region"));
+        let sidebar = include_str!("sidebar.rs");
+        let keys = sidebar.find("fn handle_sidebar_key").expect("keys");
+        let keys_body = &sidebar[keys..];
+        let yield_at = keys_body.find("sidebar_focus_yields").expect("yield");
+        let terminal_at = keys_body.find("ToolsTerminalKey::Yield").expect("terminal");
+        assert!(yield_at < terminal_at);
     }
 
     #[test]
@@ -3726,6 +3793,236 @@ mod open_in_files_tests {
         assert!(
             (1..=4).contains(&count),
             "20 writes gave {count} refreshes; want them merged"
+        );
+    }
+
+    fn app_window(reload: &HistoryReload) -> adw::ApplicationWindow {
+        reload
+            .overlay
+            .root()
+            .expect("root")
+            .downcast::<adw::ApplicationWindow>()
+            .expect("application window")
+    }
+
+    fn focus_is_tree_row(window: &adw::ApplicationWindow) -> bool {
+        let mut current = gtk::prelude::RootExt::focus(window);
+        while let Some(widget) = current {
+            if widget.downcast_ref::<gtk::ListBoxRow>().is_some() {
+                return true;
+            }
+            current = widget.parent();
+        }
+        false
+    }
+
+    fn focused_entry(window: &adw::ApplicationWindow) -> Option<gtk::Entry> {
+        let mut current = gtk::prelude::RootExt::focus(window);
+        while let Some(widget) = current {
+            if let Ok(entry) = widget.clone().downcast::<gtk::Entry>() {
+                return Some(entry);
+            }
+            current = widget.parent();
+        }
+        None
+    }
+
+    fn alert_headings(root: &gtk::Widget) -> Vec<String> {
+        let mut out = Vec::new();
+        fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+            if let Some(dialog) = widget.downcast_ref::<adw::AlertDialog>() {
+                if dialog.is_visible() {
+                    out.push(dialog.heading().unwrap_or_default().to_string());
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                walk(&node, out);
+                child = node.next_sibling();
+            }
+        }
+        walk(root, &mut out);
+        out
+    }
+
+    fn click_dialog_button(root: &gtk::Widget, heading: &str, label: &str) -> bool {
+        fn buttons(widget: &gtk::Widget, label: &str) -> bool {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                if button.is_visible() && button.label().as_deref() == Some(label) {
+                    button.emit_clicked();
+                    return true;
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if buttons(&node, label) {
+                    return true;
+                }
+                child = node.next_sibling();
+            }
+            false
+        }
+        fn dialogs(widget: &gtk::Widget, heading: &str, label: &str) -> bool {
+            if let Some(dialog) = widget.downcast_ref::<adw::AlertDialog>() {
+                if dialog.is_visible() && dialog.heading().as_deref() == Some(heading) {
+                    return buttons(dialog.upcast_ref(), label);
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if dialogs(&node, heading, label) {
+                    return true;
+                }
+                child = node.next_sibling();
+            }
+            false
+        }
+        dialogs(root, heading, label)
+    }
+
+    /// A proceeded key reaches the entry. Printable text replaces the selection.
+    fn type_over_selection(entry: &gtk::Entry, ch: char) {
+        let mut chars: Vec<char> = entry.text().chars().collect();
+        let len = i32::try_from(chars.len()).unwrap_or(i32::MAX);
+        let (start, end) = entry.selection_bounds().unwrap_or_else(|| {
+            let pos = entry.position();
+            let pos = if pos < 0 { len } else { pos };
+            (pos, pos)
+        });
+        let start = if start < 0 { len } else { start };
+        let end = if end < 0 { len } else { end };
+        let lo = usize::try_from(start.min(end).max(0)).unwrap_or(0);
+        let hi = usize::try_from(start.max(end).max(0)).unwrap_or(chars.len());
+        let hi = hi.min(chars.len());
+        let lo = lo.min(hi);
+        chars.drain(lo..hi);
+        chars.insert(lo, ch);
+        entry.set_text(&chars.into_iter().collect::<String>());
+        entry.set_position(i32::try_from(lo).unwrap_or(0).saturating_add(1));
+    }
+
+    #[gtk::test]
+    fn f2_rename_selects_the_basename_and_keeps_typing() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        std::fs::write(work.join("notes.txt"), "notes\n").expect("notes");
+        std::fs::create_dir(work.join("notes.dir")).expect("dir");
+        std::fs::write(work.join("notes.dir").join("inside.txt"), "in\n").expect("inside");
+        drop(repo);
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        refresh_changes(&reload);
+        pump_watch("notes.txt is listed", || {
+            listed_dim(&reload, "notes.txt").is_some()
+        });
+        assert!(
+            super::super::sidebar::tree_files_active(&reload),
+            "F2 rename runs on the Files tab"
+        );
+        let window = app_window(&reload);
+        window.present();
+        select_tree_path(&reload, Path::new("notes.txt"), false);
+        let win = window.clone();
+        let files = reload.clone();
+        pump_until("the file row has the keyboard", || {
+            focus_files_tree(&files);
+            focus_is_tree_row(&win)
+        });
+        let opened = super::super::sidebar::handle_sidebar_key(
+            &window,
+            &reload,
+            gtk::gdk::Key::F2,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert_eq!(opened, glib::Propagation::Stop);
+        let win = window.clone();
+        pump_until("F2 focuses the name and selects the basename", || {
+            focused_entry(&win).is_some_and(|entry| {
+                entry.text().as_str() == "notes.txt" && entry.selection_bounds() == Some((0, 5))
+            })
+        });
+        let entry = focused_entry(&window).expect("rename entry");
+        assert!(super::super::sidebar::sidebar_focus_yields(
+            entry.upcast_ref()
+        ));
+        let letter = super::super::sidebar::handle_sidebar_key(
+            &window,
+            &reload,
+            gtk::gdk::Key::a,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert_eq!(letter, glib::Propagation::Proceed);
+        type_over_selection(&entry, 'a');
+        assert_eq!(entry.text().as_str(), "a.txt");
+        let delete = super::super::sidebar::handle_sidebar_key(
+            &window,
+            &reload,
+            gtk::gdk::Key::Delete,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert_eq!(delete, glib::Propagation::Proceed);
+        pump_ms(50);
+        let headings = alert_headings(window.upcast_ref());
+        assert!(
+            !headings.iter().any(|heading| heading == "Delete"),
+            "Delete must not open the delete dialog: {headings:?}"
+        );
+        assert!(work.join("notes.txt").is_file(), "the file stays");
+        entry.set_text("renamed.txt");
+        entry.set_position(-1);
+        let ret = super::super::sidebar::handle_sidebar_key(
+            &window,
+            &reload,
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert_eq!(ret, glib::Propagation::Proceed);
+        assert!(
+            click_dialog_button(window.upcast_ref(), "Rename", "Rename"),
+            "Return reaches Rename"
+        );
+        assert!(work.join("renamed.txt").is_file(), "Return renames");
+        assert!(!work.join("notes.txt").exists());
+        pump_watch("notes.dir is listed", || {
+            listed_dim(&reload, "notes.dir").is_some()
+        });
+        select_tree_path(&reload, Path::new("notes.dir"), false);
+        let win = window.clone();
+        let files = reload.clone();
+        pump_until("the folder row has the keyboard", || {
+            focus_files_tree(&files);
+            focus_is_tree_row(&win)
+        });
+        let folder = super::super::sidebar::handle_sidebar_key(
+            &window,
+            &reload,
+            gtk::gdk::Key::F2,
+            gtk::gdk::ModifierType::empty(),
+        );
+        assert_eq!(folder, glib::Propagation::Stop);
+        let win = window.clone();
+        pump_until("a folder selects the whole name", || {
+            focused_entry(&win).is_some_and(|entry| {
+                entry.text().as_str() == "notes.dir" && entry.selection_bounds() == Some((0, 9))
+            })
+        });
+        assert!(
+            click_dialog_button(window.upcast_ref(), "Rename", "Cancel"),
+            "cancel the folder rename"
+        );
+        prompt_tree_create(&reload, false);
+        let win = window.clone();
+        pump_until("new file focuses an empty name", || {
+            focused_entry(&win).is_some_and(|entry| entry.text().is_empty())
+        });
+        assert!(
+            click_dialog_button(window.upcast_ref(), "New file", "Cancel"),
+            "cancel the new file"
         );
     }
 
