@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.492.0"
+version: "1.493.0"
 status: current
 audience:
   - ai-agents
@@ -203,6 +203,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **bug-fix.** BUG-4 is done. Empty space on Repository Management keeps no local changes. Rename leaves the caret after you leave the field. Commits `a00606ad` and `fc524d52`.
 - 2026-10-12 **bug-fix.** BUG-1 is done. F2 rename selects the file name, and letters, Delete, and Enter reach that field. Commit `2e34e21d`.
 - 2026-10-12 **bug-fix.** BUG-10, BUG-2, and BUG-5 are done. BUG-9 is closed and will not be fixed. The list is [bugs.md](./research/bugs.md). BUG-10 is `057a7441`. BUG-2 is `c0595f3f`, refined by `6b8d9fe3`. BUG-5 is `22f78131`.
 - 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.
@@ -217,7 +218,6 @@ last_updated: "2026-10-12"
 - 2026-10-12 **PR1-fix.** Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way. Status `done`. Commit `df2c4260`.
 - 2026-10-12 **PR1.** Scheme, jail, and SVG checks live in one module, and preview opens go through it. Markdown still opens a link directly. Status `done`. Commit `55ab1142`.
 - 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
-- 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
 
 ## Decisions 2026-10-10
 
