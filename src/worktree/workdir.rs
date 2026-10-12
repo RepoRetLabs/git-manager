@@ -1629,7 +1629,7 @@ pub struct WorktreeFile {
 }
 
 /// Files larger than this are not loaded into the editor.
-const EDITOR_TEXT_MAX: u64 = 2 * 1024 * 1024;
+pub(crate) const EDITOR_TEXT_MAX: u64 = 2 * 1024 * 1024;
 
 pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirError> {
     let abs = jail_abs(workdir, rel)?;

@@ -38,12 +38,21 @@ pub enum PreviewKind {
     Pdf,
 }
 
-/// Extension-first kind. `sniff` is optional header bytes and is never executed.
+/// Extension first. Header bytes confirm that kind and are never executed.
+/// Magic that names a different kind refuses the heavy decoder. Magic that
+/// names nothing leaves the extension, so a silent header is not a veto.
+/// Magic without a matching extension never selects a decoder.
 #[must_use]
 pub fn preview_kind(rel: &Path, sniff: Option<&[u8]>) -> Option<PreviewKind> {
-    let kind = kind_from_extension(rel)?;
-    let _ = sniff.and_then(magic_kind);
-    Some(kind)
+    let ext = kind_from_extension(rel)?;
+    let Some(bytes) = sniff else {
+        return Some(ext);
+    };
+    match magic_kind(bytes) {
+        Some(found) if found == ext => Some(ext),
+        Some(_) => None,
+        None => Some(ext),
+    }
 }
 
 fn kind_from_extension(rel: &Path) -> Option<PreviewKind> {
@@ -76,10 +85,7 @@ pub fn magic_kind(bytes: &[u8]) -> Option<PreviewKind> {
 
 #[must_use]
 pub fn media_byte_cap(kind: PreviewKind) -> u64 {
-    match kind {
-        PreviewKind::Raster | PreviewKind::Svg => IMAGE_BYTES_MAX,
-        PreviewKind::Pdf => PDF_BYTES_MAX,
-    }
+    super::registry::byte_cap_for_media(kind)
 }
 
 #[must_use]

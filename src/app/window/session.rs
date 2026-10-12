@@ -58,6 +58,7 @@ pub(crate) struct PreviewPane {
     pub(crate) after_view: PreviewDiffView,
     pub(crate) binary: adw::StatusPage,
     pub(crate) media: MediaView,
+    pub(crate) preview_host: crate::preview::registry::PreviewHost,
     pub(crate) align: Rc<PreviewAlign>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) open_button: gtk::Button,

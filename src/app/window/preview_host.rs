@@ -20,6 +20,7 @@ use crate::editor;
 use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
 use crate::preview::media;
+use crate::preview::registry::{self, PreviewSlot, RegisteredKind};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
@@ -41,6 +42,7 @@ impl PreviewPane {
         self.media.clear();
         self.current_path.borrow_mut().take();
         self.last_sides.borrow_mut().take();
+        self.preview_host.close(self);
         self.open_button.set_sensitive(false);
         self.align.change_only.set(false);
         self.align.hunk_ends.borrow_mut().clear();
@@ -53,6 +55,7 @@ impl PreviewPane {
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
+        self.preview_host.close(self);
         self.media.clear();
         self.binary
             .set_description(Some(&format!("{path} is binary and is not shown as text.")));
@@ -79,6 +82,7 @@ impl PreviewPane {
         {
             return;
         }
+        self.preview_host.close(self);
         if sides.binary {
             self.show_binary(&sides.path);
             return;
@@ -151,23 +155,32 @@ impl PreviewPane {
             None => return false,
         };
         let cap = media::media_byte_cap(kind);
+        let loaded;
         let bytes = if let Some(blob) = blob {
-            if u64::try_from(blob.len()).unwrap_or(u64::MAX) > cap {
+            if !registry::len_allowed(cap, blob.len()) {
                 return false;
             }
-            blob.to_vec()
+            blob
         } else {
-            let repo = self.opened_repo.borrow();
+            let repo = self.opened_repo.borrow().clone();
             let Some(workdir) = repo.as_deref() else {
                 return false;
             };
             match workdir::load_capped_bytes(workdir, rel, cap) {
-                Ok(Some(bytes)) => bytes,
+                Ok(Some(bytes)) => loaded = bytes,
                 _ => return false,
             }
+            if media::preview_kind(rel, Some(&loaded)) != Some(kind) {
+                return false;
+            }
+            loaded.as_slice()
         };
-        if !self.media.show(kind, &bytes) {
+        let opened = self.preview_host.open(self, rel, Some(bytes), bytes, false);
+        if !opened.shown {
             return false;
+        }
+        if opened.sides {
+            self.align.pair_lines.set(true);
         }
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
@@ -175,7 +188,34 @@ impl PreviewPane {
         self.stack.set_visible_child_name("media");
         true
     }
+}
 
+impl PreviewSlot for PreviewPane {
+    fn mount_media(&self, kind: media::PreviewKind, bytes: &[u8]) -> bool {
+        self.media.show(kind, bytes)
+    }
+
+    fn refresh_media(&self, kind: media::PreviewKind, bytes: &[u8]) -> bool {
+        if self.media.same_bytes(bytes) {
+            return true;
+        }
+        self.media.show(kind, bytes)
+    }
+
+    fn resize_media(&self, _kind: media::PreviewKind) {
+        self.media.root.queue_allocate();
+    }
+
+    fn teardown_media(&self, _kind: media::PreviewKind) {
+        self.media.clear();
+    }
+
+    fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {
+        kind.as_media().map(|_| self.media.root.clone().upcast())
+    }
+}
+
+impl PreviewPane {
     /// History paints A/B on file click. Changes idle refresh must not
     /// `set_text` when sides are unchanged — that resets GtkTextView scroll.
     pub(crate) fn show_sides_if_changed(&self, sides: &FileSides) {
@@ -1491,6 +1531,7 @@ pub(crate) fn build_preview_pane(
         after_view,
         binary,
         media,
+        preview_host: registry::PreviewHost::new(),
         align,
         opened_repo,
         open_button,

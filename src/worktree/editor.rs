@@ -24,6 +24,7 @@ use crate::markdown;
 use crate::pane;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
+use crate::preview::registry::{self, PreviewSlot, RegisteredKind};
 use crate::preview::view::PdfAutomaticChoice;
 use crate::settings::{
     self, KEY_PDF_DEFAULT_ZOOM, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
@@ -114,6 +115,7 @@ pub(crate) struct EditorPane {
     empty: adw::StatusPage,
     binary: adw::StatusPage,
     media: MediaView,
+    preview_host: registry::PreviewHost,
     header: gtk::Label,
     menu_label: gtk::Label,
     path_menu: gtk::Button,
@@ -1065,6 +1067,7 @@ impl EditorPane {
             empty,
             binary,
             media,
+            preview_host: registry::PreviewHost::new(),
             header,
             menu_label,
             path_menu,
@@ -2777,6 +2780,16 @@ impl EditorPane {
         self.media.show(kind, bytes)
     }
 
+    /// Refresh the open picture through the preview host. Same bytes stay put.
+    pub(crate) fn refresh_shown_media(&self, rel: &Path, bytes: &[u8]) {
+        let opened = self
+            .preview_host
+            .refresh(self, rel, Some(bytes), bytes, false);
+        if opened.sides {
+            self.md_split.queue_allocate();
+        }
+    }
+
     pub(crate) fn clear_file_mtime(&self) {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return;
@@ -4018,6 +4031,11 @@ impl EditorPane {
     }
 
     fn drop_markdown_preview(&self) {
+        self.preview_host.close_if(self, RegisteredKind::Markdown);
+        self.clear_markdown_widgets();
+    }
+
+    fn clear_markdown_widgets(&self) {
         self.md_nav
             .fill_gen
             .set(self.md_nav.fill_gen.get().wrapping_add(1));
@@ -4076,6 +4094,7 @@ impl EditorPane {
         self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
+        self.preview_host.close(self);
         self.media.clear();
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
@@ -4126,6 +4145,7 @@ impl EditorPane {
         self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
+        self.preview_host.close(self);
         self.media.clear();
         self.media_stamp.set(None);
         self.pages.set_visible_child_name("binary");
@@ -4143,8 +4163,12 @@ impl EditorPane {
         bytes: &[u8],
     ) -> bool {
         self.release_embedded_help();
-        if !self.media.show(kind, bytes) {
+        let opened = self.preview_host.open(self, rel, Some(bytes), bytes, false);
+        if !opened.shown {
             return false;
+        }
+        if opened.sides {
+            self.md_split.queue_allocate();
         }
         self.hide_find();
         self.clear_buffer();
@@ -4212,6 +4236,7 @@ impl EditorPane {
         } else {
             self.set_editable_view(true);
         }
+        self.preview_host.close(self);
         self.media.clear();
         self.media_stamp.set(None);
         self.set_path_header(display_path, abs_tooltip);
@@ -4291,6 +4316,7 @@ impl EditorPane {
         self.clear_buffer();
         self.set_editable_view(false);
         self.embedded_help.set(true);
+        self.preview_host.close(self);
         self.media.clear();
         self.media_stamp.set(None);
         self.md_workdir.replace(None);
@@ -4331,6 +4357,23 @@ impl EditorPane {
     }
 
     fn rebuild_markdown_preview(&self) {
+        if self.embedded_help.get() {
+            return;
+        }
+        let Some(rel) = self.current_rel.borrow().clone() else {
+            return;
+        };
+        let text = self.buffer_text();
+        let opened =
+            self.preview_host
+                .refresh(self, &rel, Some(text.as_bytes()), text.as_bytes(), false);
+        if opened.sides {
+            self.md_split.queue_allocate();
+        }
+    }
+
+    /// Read-only Markdown paint. Undo, scroll, and the source buffer stay here.
+    fn paint_markdown_preview(&self) {
         if self.embedded_help.get() {
             return;
         }
@@ -4973,6 +5016,56 @@ impl EditorPane {
         let ctx = sourceview5::SearchContext::new(buf, Some(&self.search_settings));
         ctx.set_highlight(self.search_bar.is_search_mode());
         *self.search_ctx.borrow_mut() = ctx;
+    }
+}
+
+impl PreviewSlot for EditorPane {
+    fn mount_media(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
+        self.media.show(kind, bytes)
+    }
+
+    fn refresh_media(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
+        if self.media.same_bytes(bytes) {
+            return true;
+        }
+        self.replace_media_if_changed(kind, bytes)
+    }
+
+    fn resize_media(&self, _kind: PreviewKind) {
+        self.media.root.queue_allocate();
+    }
+
+    fn teardown_media(&self, _kind: PreviewKind) {
+        self.media.clear();
+    }
+
+    fn mount_markdown(&self, bytes: &[u8]) -> bool {
+        if !registry::len_allowed(registry::MARKDOWN_PREVIEW_BYTES_MAX, bytes.len()) {
+            return false;
+        }
+        self.paint_markdown_preview();
+        true
+    }
+
+    fn refresh_markdown(&self, bytes: &[u8]) -> bool {
+        self.mount_markdown(bytes)
+    }
+
+    fn resize_markdown(&self) {
+        self.md_nav.md_scroll.queue_allocate();
+    }
+
+    fn teardown_markdown(&self) {
+        self.clear_markdown_widgets();
+    }
+
+    fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {
+        match kind {
+            RegisteredKind::Markdown => Some(self.md_box.clone().upcast()),
+            RegisteredKind::Raster | RegisteredKind::Svg | RegisteredKind::Pdf => {
+                Some(self.media.root.clone().upcast())
+            }
+        }
     }
 }
 

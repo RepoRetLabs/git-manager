@@ -1295,7 +1295,10 @@ fn refresh_open_media_from_disk(reload: &HistoryReload, repo: &Path, rel: &Path)
     let Ok(Some(bytes)) = workdir::load_capped_bytes(repo, rel, cap) else {
         return;
     };
-    let _ = reload.editor.replace_media_if_changed(kind, &bytes);
+    if media::preview_kind(rel, Some(&bytes)) != Some(kind) {
+        return;
+    }
+    reload.editor.refresh_shown_media(rel, &bytes);
     reload.editor.note_media_stamp(mtime);
 }
 
@@ -2243,19 +2246,29 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
     let tooltip = files_header_tooltip(repo, &file.rel);
     if let Some(kind) = media::preview_kind(&file.rel, None) {
         let cap = media::media_byte_cap(kind);
-        if let Ok(Some(bytes)) = workdir::load_capped_bytes(repo, &file.rel, cap) {
-            if reload
-                .editor
-                .show_media(&file.rel, &display, tooltip.as_deref(), kind, &bytes)
-            {
+        match workdir::load_capped_bytes(repo, &file.rel, cap) {
+            Ok(Some(bytes)) if media::preview_kind(&file.rel, Some(&bytes)) == Some(kind) => {
+                if reload
+                    .editor
+                    .show_media(&file.rel, &display, tooltip.as_deref(), kind, &bytes)
+                {
+                    return;
+                }
+                let message = format!("{display} is binary and is not shown as text.");
+                reload
+                    .editor
+                    .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+                return;
+            }
+            Ok(Some(_)) => {}
+            _ => {
+                let message = format!("{display} is binary and is not shown as text.");
+                reload
+                    .editor
+                    .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
                 return;
             }
         }
-        let message = format!("{display} is binary and is not shown as text.");
-        reload
-            .editor
-            .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
-        return;
     }
     if let Some(text) = file.text.as_deref() {
         reload.editor.show_file(
