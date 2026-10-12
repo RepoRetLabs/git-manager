@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.477.0"
+version: "1.478.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-10-12"
 # Workboard
 
 **Updated:** 2026-10-12  
-**Primary program:** gitignore-sync-v1  
+**Primary program:** preview-registry  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -37,9 +37,19 @@ last_updated: "2026-10-12"
 
 ## Active program
 
-**gitignore-sync-v1.** One check compares the index with ignore rules before anything is written.
+**preview-registry.** One contract for preview types. Step 1 keeps every preview open, and the shared scheme, jail, and SVG checks, in one module.
 
-**Next:** none. gitignore-sync-v1 is shipped.
+**Next:** step 2 of 8.
+
+### Phases — preview-registry
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| PR1 | One place that opens URIs and files | `done` | `55ab1142` | Scheme, jail, and SVG checks live in safety.rs and stay available from media.rs. Markdown still opens a link directly. GitHub and Files launchers stay where they are |
+
+### Shipped program — gitignore-sync-v1
+
+**gitignore-sync-v1.** One check compares the index with ignore rules before anything is written. Shipped.
 
 ### Phases — gitignore-sync-v1
 
@@ -182,6 +192,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **PR1.** Scheme, jail, and SVG checks live in one module, and preview opens go through it. Markdown still opens a link directly. Status `done`. Commit `55ab1142`.
 - 2026-10-12 **P50b.** Enter on the review uses the dialog Return path. The stale Sync tracking button matches a suggested button, and a clean one stays clear. Status `done`. Commit `93f34ef4`.
 - 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
 - 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
@@ -196,7 +207,6 @@ last_updated: "2026-10-12"
 - 2026-10-11 **P47b.** Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it. Status `done`. Commit `99c6d5b2`.
 - 2026-10-11 **P47a.** Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put. Status `done`. Commit `7cd649e7`.
 - 2026-10-11 **P46-tidy.** The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked. Status `done`. Commit `ef6b0b92`.
-- 2026-10-11 **P43-fix3.** The live-refresh probe links libX11 only on Unix other than macOS. Windows and macOS return false. Status `done`. Commit `06934b41`.
 
 ## Decisions 2026-10-10
 
@@ -222,7 +232,7 @@ last_updated: "2026-10-12"
 
 | ID | Note |
 |----|------|
-| preview-registry | Phase, before video support. Today each preview file type has its own wiring. One contract: a type registers a handler that draws in the preview pane, so CSV grids, Office previews, notebooks, zip and 7z, and video become modules. Open, close, resize, and refresh stay consistent, tests get easier, and new types land faster. It is also where preview-wide rules live, including never executing embedded content (PDFs, Office, notebooks). Not yet scoped. Coding Bot evaluates it before any build. |
+| preview-registry | Active program, step 1 of 8 shipped. Today each preview file type has its own wiring. One contract: a type registers a handler that draws in the preview pane, so CSV grids, Office previews, notebooks, zip and 7z, and video become modules. Open, close, resize, and refresh stay consistent, tests get easier, and new types land faster. It is also where preview-wide rules live, including never executing embedded content (PDFs, Office, notebooks). |
 | image-video-security | After video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | B3 | PDF text selection and search (on hayro). PARKED / EXPLORING, NOT APPROVED FOR BUILD. Six steps, 9-13 days: worker text, cache, size caps (2-3d); I-beam, cross-page highlights (2-3d); copy, Select All, clicks and keys (1-2d); right-click links via safety pop-up (0.5d); find outward (~2d); screen reader (~1d). Nothing is queued until Shaine approves.<br>- unicode-bidi: a possible small add for right-to-left text (Arabic, Hebrew) so the stored character order matches the visual order for selection and highlighting. Shaine decides yes or no later; it is not required for the base build.<br>- UI/UX Bot's selection-box questions: (1) Is it okay for outlines on tightly spaced lines to touch? (2) Is a 1px outline okay at 150% display scale? Both use UI/UX Bot's defaults unless Shaine says otherwise. |

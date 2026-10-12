@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.43"
+description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
+version: "1.0.44"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-11"
+last_updated: "2026-10-12"
 ---
 
 # src/preview/
@@ -29,7 +29,8 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `line_gutter.rs` | Line numbers for source views, plus conflict hunk and merge-order marks. |
 | `markdown.rs` | GTK-free markdown parse and the jailed image path. |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
-| `media.rs` | GTK-free `preview_kind`, jail (`allow_files_rel`: `.git-mgr/data/**` only), caps, SVG external-href deny, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64) |
+| `media.rs` | GTK-free `preview_kind`, caps, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64). Jail and SVG external-href checks are re-exported from `safety.rs` |
+| `safety.rs` | The only preview opener for a URI or a file. Scheme checks, the repo jail (`allow_files_rel`: `.git-mgr/data/**` only), and SVG external-href checks live here. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
