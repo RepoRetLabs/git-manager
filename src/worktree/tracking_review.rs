@@ -10,8 +10,9 @@
 //! Each list's height is a whole number of rows, and at least three.
 //! A shorter window scrolls the page. The dialog stays inside the
 //! window, and the header and buttons stay on screen. Closing the
-//! dialog disconnects the host window's size handlers. Those callbacks
-//! hold the dialog weakly, so a closed review is freed.
+//! dialog disconnects the host window's size handlers. The dialog, the
+//! page, and the lists are held weakly, and each check holds its section
+//! weakly, so a closed review is freed.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -568,21 +569,24 @@ fn bind_dialog_size(
     let snap_lock = Rc::new(Cell::new(false));
     let snap_queued = Rc::new(Cell::new(false));
     let host_hooks = Rc::new(RefCell::new(HostHooks::default()));
-    let columns = columns.clone();
-    let content_scroll = content_scroll.clone();
-    let page = page.clone();
-    let stop = stop.clone();
-    let start = start.clone();
+    // The idle runs from the content scroll and from both list
+    // adjustments. A strong page or list there would keep that widget
+    // alive after the review closes.
+    let columns_weak = columns.downgrade();
+    let content_weak = content_scroll.downgrade();
+    let page_weak = page.downgrade();
+    let stop_weak = stop.downgrade();
+    let start_weak = start.downgrade();
     // Row caps are applied after this allocation, from an idle. Setting
     // them inside the size notify is too early: the viewport height is
     // still zero, and the list stays on its minimum.
     let queue_snap: Rc<dyn Fn()> = {
         let queued = Rc::clone(&snap_queued);
-        let viewport = content_scroll.clone();
-        let page = page.clone();
-        let columns = columns.clone();
-        let stop = stop.clone();
-        let start = start.clone();
+        let viewport = content_weak.clone();
+        let page = page_weak.clone();
+        let columns = columns_weak.clone();
+        let stop = stop_weak.clone();
+        let start = start_weak.clone();
         let lock = Rc::clone(&snap_lock);
         Rc::new(move || {
             if queued.replace(true) {
@@ -597,6 +601,21 @@ fn bind_dialog_size(
             let lock = Rc::clone(&lock);
             gtk::glib::idle_add_local_once(move || {
                 queued.set(false);
+                let Some(viewport) = viewport.upgrade() else {
+                    return;
+                };
+                let Some(page) = page.upgrade() else {
+                    return;
+                };
+                let Some(columns) = columns.upgrade() else {
+                    return;
+                };
+                let Some(stop) = stop.upgrade() else {
+                    return;
+                };
+                let Some(start) = start.upgrade() else {
+                    return;
+                };
                 #[cfg(test)]
                 note_list_snap();
                 snap_list_heights(&viewport, &page, &columns, &stop, &start, &lock);
@@ -1323,13 +1342,24 @@ fn list_snaps() -> u32 {
 }
 
 fn wire_apply_refresh(apply_btn: &gtk::Button, untrack: &Rc<LiveSection>, add: &Rc<LiveSection>) {
+    // Each check owns this callback, and the section owns the check.
+    // A strong section would keep the check after the review closes.
+    let untrack_weak = Rc::downgrade(untrack);
+    let add_weak = Rc::downgrade(add);
     for live in [Rc::clone(untrack), Rc::clone(add)] {
         for row in &live.rows {
             let apply = apply_btn.clone();
-            let untrack = Rc::clone(untrack);
-            let add = Rc::clone(add);
-            row.check
-                .connect_toggled(move |_| refresh_apply(&apply, &untrack, &add));
+            let untrack = untrack_weak.clone();
+            let add = add_weak.clone();
+            row.check.connect_toggled(move |_| {
+                let Some(untrack) = untrack.upgrade() else {
+                    return;
+                };
+                let Some(add) = add.upgrade() else {
+                    return;
+                };
+                refresh_apply(&apply, &untrack, &add);
+            });
         }
     }
 }
@@ -2429,34 +2459,78 @@ mod tests {
             || win.width() == 960 && win.height() == 760,
         );
         let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        struct Closed {
+            dialog: gtk::glib::WeakRef<adw::Dialog>,
+            content: gtk::glib::WeakRef<gtk::ScrolledWindow>,
+            stop: gtk::glib::WeakRef<gtk::ScrolledWindow>,
+            start: gtk::glib::WeakRef<gtk::ScrolledWindow>,
+            check: gtk::glib::WeakRef<gtk::CheckButton>,
+        }
+        let scroll = |root: &gtk::Widget, name: &str| {
+            find_named(root, name)
+                .unwrap_or_else(|| panic!("{name} missing"))
+                .downcast::<gtk::ScrolledWindow>()
+                .unwrap_or_else(|_| panic!("{name} is not a scroll"))
+                .downgrade()
+        };
         let mut closed = Vec::with_capacity(CLOSED_REVIEWS);
         for _ in 0..CLOSED_REVIEWS {
             let review = build_dialog(&model);
-            let weak = review.dialog.downgrade();
             review.dialog.present(Some(&win));
             crate::test_support::pump_until_for(
                 || format!("content {}", review.dialog.content_width()),
                 10_000,
                 || review.dialog.content_width() == DIALOG_W && review.dialog.is_mapped(),
             );
+            let root = review.dialog.upcast_ref::<gtk::Widget>();
+            let parts = Closed {
+                dialog: review.dialog.downgrade(),
+                content: scroll(root, "tracking-content-scroll"),
+                stop: scroll(root, "tracking-stop-scroll"),
+                start: scroll(root, "tracking-start-scroll"),
+                check: review.rows.first().expect("review row").1.downgrade(),
+            };
             review.dialog.close();
             drop(review);
-            closed.push(weak);
+            closed.push(parts);
             crate::test_support::drain_pending();
         }
+        let lingering = |parts: &Closed| {
+            parts.dialog.upgrade().is_some()
+                || parts.content.upgrade().is_some()
+                || parts.stop.upgrade().is_some()
+                || parts.start.upgrade().is_some()
+                || parts.check.upgrade().is_some()
+        };
         crate::test_support::pump_until_for(
             || {
-                let alive = closed
-                    .iter()
-                    .filter(|dialog| dialog.upgrade().is_some())
-                    .count();
+                let alive = closed.iter().filter(|parts| lingering(parts)).count();
                 format!("{alive} closed reviews still alive")
             },
             2_000,
-            || closed.iter().all(|dialog| dialog.upgrade().is_none()),
+            || closed.iter().all(|parts| !lingering(parts)),
         );
-        for dialog in &closed {
-            assert!(dialog.upgrade().is_none(), "a closed review was not freed");
+        for parts in &closed {
+            assert!(
+                parts.dialog.upgrade().is_none(),
+                "a closed review was not freed"
+            );
+            assert!(
+                parts.content.upgrade().is_none(),
+                "a closed review page was not freed"
+            );
+            assert!(
+                parts.stop.upgrade().is_none(),
+                "a closed review list was not freed"
+            );
+            assert!(
+                parts.start.upgrade().is_none(),
+                "a closed review list was not freed"
+            );
+            assert!(
+                parts.check.upgrade().is_none(),
+                "a closed review check was not freed"
+            );
         }
         drop(win);
         crate::test_support::drain_pending();

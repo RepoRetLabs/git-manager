@@ -31,6 +31,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Closing Sync tracking frees the page and both file lists, including their checkboxes.
 - Closing Sync tracking frees the review, so it does not stay in memory.
 - Sync tracking lists stay at least three rows tall in a short window, and the page scrolls instead. Closing the review stops it from following later window resizes.
 - Stopping Sync tracking and starting it again cancels the compare already running, so only one walk runs at a time.
