@@ -1,7 +1,7 @@
 ---
 title: "src/preview/previewers/pdf/"
-description: "PDF preview state. The sharp worker, the open measure, and link review live here. The worker body is unchanged."
-version: "1.0.0"
+description: "PDF preview state. The sharp draw, the open measure, and link review live here. Each draw is a keyed job."
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ PDF state for one open file. The registry row is `pdf.rs` beside this folder. Fi
 
 | File | Function |
 |------|----------|
-| `sharp.rs` | Sharp PDF pages. The pdf-sharp worker body is unchanged |
+| `sharp.rs` | Sharp PDF pages. One keyed job per draw. The generation is the zoom |
 | `measure.rs` | Open measure and the read-fail cap. A failed open falls back to the binary page |
 | `links.rs` | Link rectangles, focus, and the review pop-up. A link opens only through preview safety |
 
