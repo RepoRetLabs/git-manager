@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.464.0"
+version: "1.465.0"
 status: current
 audience:
   - ai-agents
@@ -64,6 +64,7 @@ last_updated: "2026-10-11"
 | P42c-fix2 | Drop stale untracked and fsmonitor extensions | `done` | `8e247445` | Untracked-cache and fsmonitor extensions are dropped on Apply and Undo. TREE and REUC stay. A stopped file still shows as untracked. A split index is left unchanged |
 | P43-fix3 | Gate the X11 window-manager probe | `done` | `06934b41` | The live-refresh probe links libX11 only on Unix other than macOS. Windows and macOS return false |
 | P46-tidy | Tidy the PDF settings gear | `done` | `ef6b0b92` | The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked |
+| P47a | Put Sync tracking beside Versions | `done` | `7cd649e7` | Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -169,6 +170,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P47a.** Sync tracking sits beside Versions. The header gap follows the theme. Versions stays put. Status `done`. Commit `7cd649e7`.
 - 2026-10-11 **P46-tidy.** The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked. Status `done`. Commit `ef6b0b92`.
 - 2026-10-11 **P43-fix3.** The live-refresh probe links libX11 only on Unix other than macOS. Windows and macOS return false. Status `done`. Commit `06934b41`.
 - 2026-10-11 **P42c-fix2.** Untracked-cache and fsmonitor extensions are dropped on Apply and Undo. TREE and REUC stay. A stopped file still shows as untracked. Status `done`. Commit `8e247445`.
@@ -183,7 +185,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P42c.** Undo takes the index lock and writes nothing if that lock is held, the index changed, or the repository is different. Status `done`. Commit `636bc1dd`.
 - 2026-10-11 **P42b-fix.** Opening a PDF asks once for the page count and every page size. The window does not parse the file while it opens. Status `done`. Commit `ada3520`.
 - 2026-10-11 **P43.** Edits in a closed folder show in Changes within a few seconds, even in the background. The list stays put when nothing changed. A minimised or hidden window pauses that check. Status `done`. Commit `0fc66d2`.
-- 2026-10-11 **P42b.** Opening a PDF measures each page size on the worker. Expand keeps a folder already opened further down. The PDF fit test stays off X11 unless asked. Status `done`. Commit `1b953b7`.
 
 ## Decisions 2026-10-10
 
