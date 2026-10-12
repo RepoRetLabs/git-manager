@@ -203,7 +203,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-12 **bug-fix.** BUG-4 is done. Empty space on Repository Management keeps no local changes. Rename leaves the caret after you leave the field. Commits `a00606ad` and `fc524d52`.
+- 2026-10-12 **bug-fix.** BUG-4 is done. Empty space on Repository Management names the local changes. A clean tree stays on no local changes. Rename leaves the caret after you leave the field. Commits `a00606ad` and `fc524d52`.
 - 2026-10-12 **bug-fix.** BUG-1 is done. F2 rename selects the file name, and letters, Delete, and Enter reach that field. Commit `2e34e21d`.
 - 2026-10-12 **bug-fix.** BUG-10, BUG-2, and BUG-5 are done. BUG-9 is closed and will not be fixed. The list is [bugs.md](./research/bugs.md). BUG-10 is `057a7441`. BUG-2 is `c0595f3f`, refined by `6b8d9fe3`. BUG-5 is `22f78131`.
 - 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.

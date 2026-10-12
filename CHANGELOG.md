@@ -38,7 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - F2 on the Files tab focuses the name and leaves a file's extension unselected. Letters, Delete, and Enter reach that field, and coming back leaves the caret where you put it.
-- Clicking empty space on **Repository Management** keeps the preview on no local changes, including when the repository has edits.
+- Clicking empty space on **Repository Management** names the local changes. A clean tree stays on no local changes.
 - Release builds read installed settings, including a macOS app bundle, and leave schema compilation to the package.
 - Sync tracking leaves Comparing when a compare stops before it finishes, and shows Sync tracking again.
 - Closing a page while a PDF link review is open frees that page.

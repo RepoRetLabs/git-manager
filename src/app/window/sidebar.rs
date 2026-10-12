@@ -1623,13 +1623,8 @@ pub(crate) fn sync_changes_layout(reload: &HistoryReload, status: &git::Worktree
     reload.content_host.set_visible_child_name("preview");
     sync_composer_visible(reload, Some(status));
     if stash_files_view_open(reload) || github_account_view_open(reload) {
-        if github_account_view_open(reload) && status.is_clean() {
-            reload.changes.current.replace(None);
-            reload.preview.set_empty_copy(
-                "No local changes",
-                "The working tree matches the current commit.",
-            );
-            reload.preview.show_none();
+        if github_account_view_open(reload) {
+            paint_account_empty(reload, status);
         }
         sync_changes_file_actions(reload);
         return;
@@ -1741,28 +1736,73 @@ pub(crate) fn conflict_already_open(showing: bool, open: Option<&str>, path: &st
 }
 
 /// Empty GitHub-tab preview. Repository Management is not a file list, so it
-/// never asks to select a file. A clean worktree says there is nothing to commit.
+/// never asks to select a file. A clean worktree uses the Changes clean page
+/// wording. A dirty one names the count the refresh already has.
 #[must_use]
 pub(crate) fn github_tab_empty_copy(
     account_open: bool,
-    clean: bool,
-) -> (&'static str, &'static str) {
-    if account_open || clean {
-        (
-            "No local changes",
-            "The working tree matches the current commit.",
-        )
+    changes: Option<usize>,
+) -> (String, &'static str) {
+    if account_open {
+        if let Some(count) = changes.filter(|count| *count > 0) {
+            return (local_change_title(count), DIRTY_EMPTY_BODY);
+        }
+        return ("No local changes".to_string(), CLEAN_EMPTY_BODY);
+    }
+    if changes == Some(0) {
+        return ("No local changes".to_string(), CLEAN_EMPTY_BODY);
+    }
+    (
+        "Select a file".to_string(),
+        "Choose a path in the sidebar to compare before and after.",
+    )
+}
+
+/// Description on the Changes clean page (`files_changes.rs`).
+const CLEAN_EMPTY_BODY: &str = "The working tree matches the current commit.";
+/// Repository Management is open and the refresh counted changes.
+const DIRTY_EMPTY_BODY: &str = "The working tree has changes since the current commit.";
+
+#[must_use]
+fn local_change_title(count: usize) -> String {
+    if count == 1 {
+        "1 local change".to_string()
     } else {
-        (
-            "Select a file",
-            "Choose a path in the sidebar to compare before and after.",
-        )
+        format!("{count} local changes")
     }
 }
 
-fn apply_github_tab_empty(reload: &HistoryReload, account_open: bool, clean: bool) {
-    let (title, body) = github_tab_empty_copy(account_open, clean);
-    reload.preview.set_empty_copy(title, body);
+/// `false` when the title is already showing, so a later refresh does not
+/// repaint that page.
+fn apply_github_tab_empty(
+    reload: &HistoryReload,
+    account_open: bool,
+    changes: Option<usize>,
+) -> bool {
+    let (title, body) = github_tab_empty_copy(account_open, changes);
+    if reload.preview.empty.title().as_str() == title {
+        return false;
+    }
+    reload.preview.set_empty_copy(&title, body);
+    true
+}
+
+fn refreshed_change_count(reload: &HistoryReload) -> Option<usize> {
+    let last = reload.changes.last.borrow();
+    last.as_ref().map(|status| status.entries.len())
+}
+
+/// Repository Management empty preview. Same title skips the repaint.
+fn paint_account_empty(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let changed = apply_github_tab_empty(reload, true, Some(status.entries.len()));
+    if !status.is_clean() {
+        return;
+    }
+    reload.changes.current.replace(None);
+    let already_clear = reload.preview.stack.visible_child_name().as_deref() == Some("none");
+    if changed || !already_clear {
+        reload.preview.show_none();
+    }
 }
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
@@ -1772,22 +1812,18 @@ pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::Wor
     }
     let account_open = github_account_view_open(reload);
     if account_open {
-        apply_github_tab_empty(reload, true, status.is_clean());
-        if status.is_clean() {
-            reload.changes.current.replace(None);
-            reload.preview.show_none();
-        }
+        paint_account_empty(reload, status);
         return;
     }
     if status.is_clean() {
         reload.changes.current.replace(None);
-        apply_github_tab_empty(reload, false, true);
+        apply_github_tab_empty(reload, false, Some(0));
         reload.preview.show_none();
         return;
     }
     restore_change_preview(reload, status);
     if reload.preview.stack.visible_child_name().as_deref() == Some("none") {
-        apply_github_tab_empty(reload, false, false);
+        apply_github_tab_empty(reload, false, Some(status.entries.len()));
     }
 }
 
@@ -1915,13 +1951,8 @@ pub(crate) fn deselect_change_file_preview(reload: &HistoryReload) {
     reload.preview.clear_stash_compare_chrome();
     reload.preview.clear_hunk_chrome();
     let account_open = github_account_view_open(reload);
-    let clean = reload
-        .changes
-        .last
-        .borrow()
-        .as_ref()
-        .is_some_and(git::WorktreeStatus::is_clean);
-    apply_github_tab_empty(reload, account_open, clean);
+    let changes = refreshed_change_count(reload);
+    apply_github_tab_empty(reload, account_open, changes);
     reload.preview.show_none();
 }
 
@@ -1952,13 +1983,8 @@ pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {
             paint_change_picks(reload);
             reload.preview.clear_stash_compare_chrome();
             let account_open = github_account_view_open(reload);
-            let clean = reload
-                .changes
-                .last
-                .borrow()
-                .as_ref()
-                .is_some_and(git::WorktreeStatus::is_clean);
-            apply_github_tab_empty(reload, account_open, clean);
+            let changes = refreshed_change_count(reload);
+            apply_github_tab_empty(reload, account_open, changes);
             reload.preview.show_none();
             park_changes_cursor(reload);
         }
@@ -2047,18 +2073,17 @@ mod tests {
         assert!(!conflict_already_open(false, Some("notes.md"), "notes.md"));
     }
 
-    fn worktree_status(dirty: bool) -> git::WorktreeStatus {
+    fn worktree_status(count: usize) -> git::WorktreeStatus {
+        let entries = (0..count)
+            .map(|index| git::StatusEntry {
+                path: format!("note{index}.txt"),
+                staged: None,
+                unstaged: Some(git::StatusKind::Modified),
+                renamed_from: None,
+            })
+            .collect();
         git::WorktreeStatus {
-            entries: if dirty {
-                vec![git::StatusEntry {
-                    path: "note.txt".to_string(),
-                    staged: None,
-                    unstaged: Some(git::StatusKind::Modified),
-                    renamed_from: None,
-                }]
-            } else {
-                Vec::new()
-            },
+            entries,
             branch: Some("main".to_string()),
             detached: false,
             unborn: false,
@@ -2068,20 +2093,44 @@ mod tests {
 
     fn open_account(
         reload: &super::super::session::HistoryReload,
-        dirty: bool,
+        count: usize,
     ) -> git::WorktreeStatus {
-        let status = worktree_status(dirty);
+        let status = worktree_status(count);
         reload.sidebar_mode.set(git::SidebarMode::Changes);
+        reload.changes.tab.set(crate::workdir::RepoTab::Commits);
         reload.changes.last.replace(Some(status.clone()));
         reload.changes.github_account_open.set(true);
         status
+    }
+
+    #[test]
+    fn account_empty_copy_names_the_refresh_count() {
+        assert_eq!(
+            super::github_tab_empty_copy(true, Some(1)).0,
+            "1 local change"
+        );
+        assert_eq!(
+            super::github_tab_empty_copy(true, Some(4)).0,
+            "4 local changes"
+        );
+        let (clean_title, clean_body) = super::github_tab_empty_copy(true, Some(0));
+        assert_eq!(clean_title, "No local changes");
+        assert_eq!(clean_body, "The working tree matches the current commit.");
+        assert_ne!(
+            super::github_tab_empty_copy(true, Some(2)).0,
+            "Select a file"
+        );
+        assert_eq!(
+            super::github_tab_empty_copy(false, Some(2)).0,
+            "Select a file"
+        );
     }
 
     #[gtk::test]
     fn account_view_clear_keeps_no_local_changes() {
         let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
-        let _status = open_account(&reload, false);
+        let _status = open_account(&reload, 0);
         reload.preview.set_empty_copy(
             "No local changes",
             "The working tree matches the current commit.",
@@ -2095,27 +2144,69 @@ mod tests {
     }
 
     #[gtk::test]
-    fn account_view_dirty_never_says_select_a_file() {
+    fn account_view_dirty_names_the_change_count() {
         let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
-        let status = open_account(&reload, true);
+        let one = open_account(&reload, 1);
         reload.preview.set_empty_copy(
             "Select a file",
             "Choose a path in the sidebar to compare before and after.",
         );
         super::clear_sidebar_file_preview(&reload);
-        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
+        assert_eq!(reload.preview.empty.title().as_str(), "1 local change");
         reload.preview.set_empty_copy(
             "Select a file",
             "Choose a path in the sidebar to compare before and after.",
         );
         super::deselect_change_file_preview(&reload);
-        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
+        assert_eq!(reload.preview.empty.title().as_str(), "1 local change");
         reload.preview.set_empty_copy(
             "Select a file",
             "Choose a path in the sidebar to compare before and after.",
         );
+        super::paint_github_tab_preview(&reload, &one);
+        assert_eq!(reload.preview.empty.title().as_str(), "1 local change");
+
+        let many = open_account(&reload, 4);
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+        super::sync_changes_layout(&reload, &many);
+        assert_eq!(reload.preview.empty.title().as_str(), "4 local changes");
+        super::clear_sidebar_file_preview(&reload);
+        assert_eq!(reload.preview.empty.title().as_str(), "4 local changes");
+        super::deselect_change_file_preview(&reload);
+        assert_eq!(reload.preview.empty.title().as_str(), "4 local changes");
+        super::paint_github_tab_preview(&reload, &many);
+        assert_eq!(reload.preview.empty.title().as_str(), "4 local changes");
+    }
+
+    #[gtk::test]
+    fn unchanged_account_title_does_not_repaint() {
+        use gtk::prelude::ObjectExt;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let status = open_account(&reload, 2);
+        reload
+            .preview
+            .set_empty_copy("2 local changes", "leave this description");
+        let paints = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = std::rc::Rc::clone(&paints);
+        reload
+            .preview
+            .empty
+            .connect_notify_local(Some("title"), move |_, _| {
+                count.set(count.get().saturating_add(1));
+            });
+        super::sync_changes_layout(&reload, &status);
         super::paint_github_tab_preview(&reload, &status);
-        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
+        assert_eq!(paints.get(), 0);
+        assert_eq!(reload.preview.empty.title().as_str(), "2 local changes");
+        assert_eq!(
+            reload.preview.empty.description().as_deref(),
+            Some("leave this description")
+        );
     }
 }
