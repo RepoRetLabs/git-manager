@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.469.0"
+version: "1.470.0"
 status: current
 audience:
   - ai-agents
@@ -69,6 +69,7 @@ last_updated: "2026-10-11"
 | P47c | Review stop and start tracking side by side | `done` | `6b0b1126` | Sync tracking lists files to stop and start side by side. Each row shows the file and its folder. An empty list says there is nothing to change |
 | P47b-fix | Cancel a tracking walk on its own | `done` | `03ddaa74` | Stopping Sync tracking and starting it again cancels the compare already running |
 | P47c-fix | Fit the Sync tracking review in a narrow window | `done` | `954b73f8` | The review stays on screen in a narrow window. The header and buttons stay visible |
+| P48 | Settle the Sync tracking review before layout | `done` | `78829cb4` | Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -174,6 +175,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P48.** Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass. Status `done`. Commit `78829cb4`.
 - 2026-10-11 **P47c-fix.** The review stays on screen in a narrow window. The header and buttons stay visible. Status `done`. Commit `954b73f8`.
 - 2026-10-11 **P47b-fix.** Stopping Sync tracking and starting it again cancels the compare already running. Status `done`. Commit `03ddaa74`.
 - 2026-10-11 **P47c.** Sync tracking lists files to stop and start side by side. Each row shows the file and its folder. An empty list says there is nothing to change. Status `done`. Commit `6b0b1126`.
@@ -188,7 +190,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P42b-fix2.** A corrupt PDF says the file is binary and is not shown as text. Status `done`. Commit `1f47be19`.
 - 2026-10-11 **P43-fix.** Editing a file that is already modified refreshes the open diff. A status read already running is left to finish, and its result is dropped. Status `done`. Commit `375ec5c0`.
 - 2026-10-11 **P45.** PDF pages refit right away after leaving fullscreen. Status `done`. Commit `6f26e383`.
-- 2026-10-11 **P44.** Fit-to-width now stops at 100% in large windows. A narrow window still fits the page width. Status `done`. Commit `233a78b3`.
 
 ## Decisions 2026-10-10
 
