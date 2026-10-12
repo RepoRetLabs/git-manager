@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.473.0"
+version: "1.474.0"
 status: current
 audience:
   - ai-agents
@@ -73,6 +73,7 @@ last_updated: "2026-10-11"
 | P48-fix | Keep Sync tracking lists at three rows | `done` | `bcbb019b` | Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize |
 | P48-fix2 | Free a closed Sync tracking review | `done` | `ddba1f7e` | Closing the Sync tracking review frees it |
 | P48-fix3 | Free a closed Sync tracking review's lists | `done` | `063ed0f2` | Closing the Sync tracking review frees its lists and checks |
+| P49 | Keep the Sync tracking review a fixed size | `done` | `a96b41b1` | The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -178,6 +179,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P49.** The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows. Status `done`. Commit `a96b41b1`.
 - 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
 - 2026-10-11 **P48-fix2.** Closing the Sync tracking review frees it. Status `done`. Commit `ddba1f7e`.
 - 2026-10-11 **P48-fix.** Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize. Status `done`. Commit `bcbb019b`.
@@ -192,7 +194,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P42c-fix2.** Untracked-cache and fsmonitor extensions are dropped on Apply and Undo. TREE and REUC stay. A stopped file still shows as untracked. Status `done`. Commit `8e247445`.
 - 2026-10-11 **P46.** A header gear sets the automatic size. Versions stays visible and does nothing on a PDF. Status `done`. Commit `dffa317a`.
 - 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
-- 2026-10-11 **P42c-fix.** Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo. Status `done`. Commit `ad87530c`.
 
 ## Decisions 2026-10-10
 
