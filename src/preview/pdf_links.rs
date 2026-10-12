@@ -374,6 +374,12 @@ fn point_on_segment(x: f64, y: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> bool 
     dot <= len + 1e-6
 }
 
+/// Review text for one absolute link. Markdown uses the same rules as a PDF URI.
+#[must_use]
+pub fn external_link_review(uri: &str) -> LinkReview {
+    review_uri(uri, None, None)
+}
+
 /// Decide the pop-up, or a page jump, for one action.
 ///
 /// `base` is the catalog `/URI /Base`. Relative URIs use it. Without it they
@@ -1528,7 +1534,7 @@ mod tests {
         let white = (255, 255, 255);
         assert!(contrast_ratio(black, white) >= 3.0);
         assert!(contrast_ratio(white, black) >= 3.0);
-        let ui = include_str!("pdf_link_ui.rs");
+        let ui = include_str!("link_review.rs");
         assert!(ui.contains("alpha(@window_fg_color, 0.7)"));
         assert!(ui.contains(".pdf-link-review { padding: 12px; color: @window_fg_color; }"));
         assert!(
@@ -2357,7 +2363,7 @@ mod tests {
         assert!(markup.contains(">example.com<"));
         assert!(markup.contains("https://www."));
         let view = include_str!("media_view.rs");
-        let ui = include_str!("pdf_link_ui.rs");
+        let ui = include_str!("link_review.rs");
         let links = include_str!("pdf_links.rs");
         assert!(view.contains("EventControllerMotion"));
         assert!(view.contains("launch_allowed_uri"));

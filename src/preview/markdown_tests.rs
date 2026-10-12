@@ -286,9 +286,12 @@ fn t6_html_is_dropped_from_ir() {
 }
 
 #[test]
-fn t7_sanitize_rejects_script_data_empty_keeps_relative() {
-    assert!(sanitize_md_ref("javascript:alert(1)").is_none());
-    assert!(sanitize_md_ref("JAVASCRIPT:foo").is_none());
+fn t7_sanitize_keeps_script_link_drops_data_and_empty() {
+    assert_eq!(
+        sanitize_md_ref("javascript:alert(1)"),
+        Some("javascript:alert(1)")
+    );
+    assert_eq!(sanitize_md_ref("JAVASCRIPT:foo"), Some("JAVASCRIPT:foo"));
     assert!(sanitize_md_ref("data:text/html,x").is_none());
     assert!(sanitize_md_ref("").is_none());
     assert!(sanitize_md_ref("   ").is_none());
@@ -298,10 +301,13 @@ fn t7_sanitize_rejects_script_data_empty_keeps_relative() {
     let MdBlock::Paragraph(children) = &blocks[0] else {
         panic!("paragraph");
     };
-    assert!(children
+    assert!(children.iter().any(|n| matches!(
+        n,
+        MdInline::Link { href, .. } if href == "javascript:alert(1)"
+    )));
+    assert!(!children
         .iter()
         .any(|n| matches!(n, MdInline::Text(t) if t == "x")));
-    assert!(!children.iter().any(|n| matches!(n, MdInline::Link { .. })));
     assert!(!children
         .iter()
         .any(|n| matches!(n, MdInline::Image { src, .. } if src.starts_with("data:"))));

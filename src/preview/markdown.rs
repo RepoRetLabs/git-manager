@@ -81,7 +81,9 @@ pub fn is_markdown_path(rel: &Path) -> bool {
         })
 }
 
-/// Keep relative (and other non-script) refs. Empty, `javascript:`, and `data:` drop.
+/// Keep relative refs, web and mail links, and file or script links.
+/// Empty, `data:`, `blob:`, and `vbscript:` drop. A script link is copy-only
+/// in the review and is not opened.
 #[must_use]
 pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
@@ -89,11 +91,7 @@ pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
         return None;
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("javascript:")
-        || lower.starts_with("data:")
-        || lower.starts_with("blob:")
-        || lower.starts_with("vbscript:")
-    {
+    if lower.starts_with("data:") || lower.starts_with("blob:") || lower.starts_with("vbscript:") {
         return None;
     }
     Some(trimmed)
@@ -105,10 +103,13 @@ pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
 fn sanitize_md_image_src(raw: &str) -> Option<&str> {
     let src = strip_md_image_title(sanitize_md_ref(raw)?);
     if src.is_empty() {
-        None
-    } else {
-        Some(src)
+        return None;
     }
+    // A script address is a link the review can copy. It is not an image.
+    if src.to_ascii_lowercase().starts_with("javascript:") {
+        return None;
+    }
+    Some(src)
 }
 
 fn strip_md_image_title(src: &str) -> &str {

@@ -37,10 +37,10 @@ use gtk::glib::clone;
 use gtk::prelude::*;
 
 use super::canvas::MediaCanvas;
+use super::link_review;
 use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
-use super::pdf_link_ui;
 use super::pdf_links::{self, LinkOutcome, LinkReview, OpenChoice, PageLinks};
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
@@ -1508,7 +1508,7 @@ impl MediaView {
             return;
         }
         if self.link_hover.get() && !grabbing {
-            self.canvas.set_cursor(pdf_link_ui::hand_cursor().as_ref());
+            self.canvas.set_cursor(link_review::hand_cursor().as_ref());
             return;
         }
         let name = if grabbing && self.can_pan() {
@@ -3386,10 +3386,10 @@ impl MediaView {
         let tip = self.link_tooltip(page, index);
         if stacked {
             self.pages_box
-                .set_cursor(pdf_link_ui::hand_cursor().as_ref());
+                .set_cursor(link_review::hand_cursor().as_ref());
             self.pages_box.set_tooltip_text(tip.as_deref());
         } else {
-            self.canvas.set_cursor(pdf_link_ui::hand_cursor().as_ref());
+            self.canvas.set_cursor(link_review::hand_cursor().as_ref());
             self.canvas.set_tooltip_text(tip.as_deref());
         }
     }
@@ -3607,11 +3607,11 @@ impl MediaView {
         anchor_link: Option<(u32, usize)>,
     ) {
         self.close_link_popup();
-        let widgets = pdf_link_ui::review_widgets(&review);
+        let widgets = link_review::review_widgets(&review);
         let copy = widgets.copy.clone();
         let open = widgets.open.clone();
         let on_screen = anchor.as_ref().is_some_and(|(_, _, on)| *on);
-        pdf_link_ui::bind_review_keys(
+        link_review::bind_review_keys(
             widgets.root.upcast_ref(),
             {
                 let view = self.clone();
@@ -3658,8 +3658,8 @@ impl MediaView {
                 }
                 popover.set_parent(&parent);
                 popover.set_pointing_to(Some(&rect));
-                pdf_link_ui::describe(popover.upcast_ref(), &review);
-                pdf_link_ui::popup_review(&popover, copy.as_ref());
+                link_review::describe(popover.upcast_ref(), &review);
+                link_review::popup_review(&popover, copy.as_ref());
                 let view = self.clone();
                 popover.connect_closed(move |_| view.close_link_popup());
                 shell.popover = Some(popover);
@@ -3674,7 +3674,7 @@ impl MediaView {
                 dialog.set_default_widget(Some(button));
                 let _ = button.grab_focus();
             }
-            pdf_link_ui::describe(dialog.upcast_ref(), &review);
+            link_review::describe(dialog.upcast_ref(), &review);
             dialog.present(Some(&self.root));
             let view = self.clone();
             dialog.connect_closed(move |_| view.close_link_popup());
@@ -3916,7 +3916,7 @@ impl MediaView {
             if let Some((x, y, w, h)) = self.picture_link_rect(page, &link.geom, set) {
                 let rings = self.link_rings.borrow();
                 if let Some(fixed) = rings.get(page as usize) {
-                    let mark = pdf_link_ui::focus_mark();
+                    let mark = link_review::focus_mark();
                     let width = w.round().max(1.0) as i32;
                     let height = h.round().max(1.0) as i32;
                     mark.set_size_request(width, height);

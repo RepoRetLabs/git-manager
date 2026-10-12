@@ -7,6 +7,11 @@
 
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(test)]
+use std::cell::RefCell;
+#[cfg(test)]
+use std::rc::Rc;
+
 use gtk::gio;
 
 use crate::workdir::{self, WorkdirError};
@@ -193,8 +198,53 @@ fn url_inner(s: &str) -> Option<(String, usize)> {
 }
 
 /// Open `uri` with the system handler. Callers already decided it may open.
+///
+/// Tests inject [`install_launch_sink`]. While that sink is set, this records
+/// the address and does not ask the system to open it.
 pub(crate) fn launch_allowed_uri(parent: Option<&gtk::Window>, uri: &str) {
+    #[cfg(test)]
+    {
+        let recorded = LAUNCH_SINK.with(|slot| {
+            let slot = slot.borrow();
+            let Some(sink) = slot.as_ref() else {
+                return false;
+            };
+            sink.borrow_mut().push(uri.to_string());
+            true
+        });
+        if recorded {
+            return;
+        }
+    }
     gtk::UriLauncher::new(uri).launch(parent, gio::Cancellable::NONE, |_| {});
+}
+
+#[cfg(test)]
+thread_local! {
+    static LAUNCH_SINK: RefCell<Option<Rc<RefCell<Vec<String>>>>> = const { RefCell::new(None) };
+}
+
+/// Records every [`launch_allowed_uri`] until dropped. The previous sink is restored.
+#[cfg(test)]
+#[must_use]
+pub(crate) struct LaunchSinkGuard {
+    previous: Option<Rc<RefCell<Vec<String>>>>,
+}
+
+#[cfg(test)]
+pub(crate) fn install_launch_sink(sink: Rc<RefCell<Vec<String>>>) -> LaunchSinkGuard {
+    let previous = LAUNCH_SINK.with(|slot| slot.replace(Some(sink)));
+    LaunchSinkGuard { previous }
+}
+
+#[cfg(test)]
+impl Drop for LaunchSinkGuard {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        LAUNCH_SINK.with(|slot| {
+            *slot.borrow_mut() = previous;
+        });
+    }
 }
 
 #[cfg(test)]

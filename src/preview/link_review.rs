@@ -1,4 +1,4 @@
-//! Review pop-up for one PDF link. Copy stays in the app. Open is a separate button.
+//! Review pop-up for one PDF or Markdown link. Copy stays in the app. Open is a separate button.
 
 use gtk::gdk;
 use gtk::glib;

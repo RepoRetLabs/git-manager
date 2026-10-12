@@ -1056,6 +1056,7 @@ impl EditorPane {
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
             scroll_hold: Rc::new(Cell::new(false)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
+            link_popover: Rc::new(RefCell::new(None)),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {

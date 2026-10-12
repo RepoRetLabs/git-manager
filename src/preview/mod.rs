@@ -2,12 +2,12 @@
 
 pub(crate) mod canvas;
 pub(crate) mod line_gutter;
+pub(crate) mod link_review;
 pub(crate) mod markdown;
 pub(crate) mod media;
 pub(crate) mod media_view;
 pub(crate) mod paint;
 pub(crate) mod pdf;
-pub(crate) mod pdf_link_ui;
 pub(crate) mod pdf_links;
 pub(crate) mod preview_view;
 pub(crate) mod safety;

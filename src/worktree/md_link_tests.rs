@@ -1,0 +1,241 @@
+//! Markdown link clicks: external links review, and in-repo links stay in the app.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gtk::prelude::*;
+
+use super::super::PreviewFillScroll;
+use super::{fill_markdown_preview, MdPreviewNav};
+
+fn web_uri() -> String {
+    let mut uri = String::from("https");
+    uri.push_str("://");
+    uri.push_str("md");
+    uri.push('.');
+    uri.push_str("invalid");
+    uri.push_str("/a");
+    uri
+}
+
+fn script_uri() -> String {
+    let mut uri = String::from("javascript");
+    uri.push(':');
+    uri.push_str("alert(1)");
+    uri
+}
+
+fn file_uri() -> String {
+    let mut uri = String::from("file");
+    uri.push_str(":///tmp/git-manager-md-link");
+    uri
+}
+
+fn empty_nav() -> MdPreviewNav {
+    MdPreviewNav {
+        workdir: Rc::new(RefCell::new(None)),
+        file_rel: Rc::new(RefCell::new(None)),
+        md_box: gtk::Box::new(gtk::Orientation::Vertical, 0),
+        md_scroll: gtk::ScrolledWindow::new(),
+        headings: Rc::new(RefCell::new(HashMap::new())),
+        heading_at: Rc::new(RefCell::new(Vec::new())),
+        y_cache: Rc::new(RefCell::new(None)),
+        on_open_path: Rc::new(RefCell::new(None)),
+        pending_fragment: Rc::new(RefCell::new(None)),
+        fill_gen: Rc::new(Cell::new(0)),
+        painted_blocks: Rc::new(RefCell::new(Vec::new())),
+        scroll_hold: Rc::new(Cell::new(false)),
+        fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
+        link_popover: Rc::new(RefCell::new(None)),
+    }
+}
+
+fn present(text: &str) -> (crate::test_support::TestWindow, MdPreviewNav) {
+    let _ = adw::init();
+    let nav = empty_nav();
+    fill_markdown_preview(&nav.md_box, text, &nav);
+    let win = gtk::Window::new();
+    win.set_default_size(480, 320);
+    win.set_child(Some(&nav.md_box));
+    let win = crate::test_support::TestWindow::adopt(win);
+    win.present();
+    let mapped = nav.md_box.clone();
+    crate::test_support::pump_until("the markdown preview is mapped", move || {
+        mapped.is_mapped() && mapped.width() > 0
+    });
+    (win, nav)
+}
+
+fn link_label(root: &gtk::Widget) -> gtk::Label {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Label> {
+        if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
+            if label.label().contains("href=") {
+                return Some(label);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            if let Some(found) = walk(&widget) {
+                return Some(found);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+    walk(root).expect("a markdown link label")
+}
+
+fn activate(nav: &MdPreviewNav, uri: &str) {
+    let label = link_label(nav.md_box.upcast_ref());
+    assert!(
+        label.label().contains(uri),
+        "markup missing {uri}: {}",
+        label.label()
+    );
+    let _stopped = label.emit_by_name::<bool>("activate-link", &[&uri]);
+}
+
+fn button_labels(popover: &gtk::Popover) -> Vec<String> {
+    fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+        if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
+            if let Some(label) = button.label() {
+                out.push(label.to_string());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            walk(&widget, out);
+            child = widget.next_sibling();
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(child) = popover.child() {
+        walk(&child, &mut out);
+    }
+    out
+}
+
+fn open_button(popover: &gtk::Popover) -> Option<gtk::Button> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+        if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
+            if button.label().as_deref() == Some("Open in browser") {
+                return Some(button);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            if let Some(found) = walk(&widget) {
+                return Some(found);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+    popover.child().and_then(|child| walk(&child))
+}
+
+#[gtk::test]
+fn markdown_web_link_launches_only_after_open() {
+    let _windows = crate::test_support::window_permit();
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let _guard = crate::preview::safety::install_launch_sink(sink.clone());
+    let uri = web_uri();
+    let (_win, nav) = present(&format!("[go]({uri})\n"));
+    activate(&nav, &uri);
+    assert!(
+        nav.link_popover.borrow().is_some(),
+        "clicking the link did not open a review"
+    );
+    assert!(
+        sink.borrow().is_empty(),
+        "clicking the link launched {:?}",
+        sink.borrow()
+    );
+    let popover = nav.link_popover.borrow().clone().expect("review");
+    let open = open_button(&popover).expect("Open");
+    open.emit_clicked();
+    assert_eq!(sink.borrow().as_slice(), &[uri]);
+}
+
+#[gtk::test]
+fn markdown_script_and_file_links_are_copy_only() {
+    let _windows = crate::test_support::window_permit();
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let _guard = crate::preview::safety::install_launch_sink(sink.clone());
+    for uri in [script_uri(), file_uri()] {
+        let (_win, nav) = present(&format!("[go]({uri})\n"));
+        activate(&nav, &uri);
+        assert!(
+            nav.link_popover.borrow().is_some(),
+            "{uri} did not open a review"
+        );
+        let popover = nav.link_popover.borrow().clone().expect("review");
+        let labels = button_labels(&popover);
+        assert!(
+            labels.iter().any(|label| label == "Copy link"),
+            "{uri} buttons {labels:?}"
+        );
+        assert!(
+            labels.iter().all(|label| !label.starts_with("Open")),
+            "{uri} offered Open: {labels:?}"
+        );
+        assert!(
+            sink.borrow().is_empty(),
+            "{uri} launched {:?}",
+            sink.borrow()
+        );
+    }
+}
+
+#[gtk::test]
+fn markdown_in_repo_links_still_open_inside_the_app() {
+    let _windows = crate::test_support::window_permit();
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let _guard = crate::preview::safety::install_launch_sink(sink.clone());
+    let tmp = tempfile::tempdir().expect("temp");
+    std::fs::write(tmp.path().join("note.md"), "note").expect("note");
+    std::fs::write(tmp.path().join("other.md"), "other").expect("other");
+
+    let (_win, nav) = present("[go](other.md)\n\n[up](#hello)\n");
+    *nav.workdir.borrow_mut() = Some(tmp.path().to_path_buf());
+    *nav.file_rel.borrow_mut() = Some(PathBuf::from("note.md"));
+    let opened = Rc::new(RefCell::new(None));
+    {
+        let opened = opened.clone();
+        *nav.on_open_path.borrow_mut() = Some(Rc::new(move |path, fragment| {
+            *opened.borrow_mut() = Some((path.to_path_buf(), fragment.map(str::to_string)));
+        }));
+    }
+    activate(&nav, "other.md");
+    let wait = opened.clone();
+    crate::test_support::pump_until("the in-repo link opens the file", || {
+        wait.borrow().is_some()
+    });
+    let (path, fragment) = opened.borrow().clone().expect("opened");
+    assert_eq!(path, PathBuf::from("other.md"));
+    assert_eq!(fragment, None);
+    assert!(nav.link_popover.borrow().is_none());
+    assert!(sink.borrow().is_empty(), "in-repo link launched");
+
+    let (_win, nav) = present("# Hello\n\n[up](#hello)\n");
+    *nav.workdir.borrow_mut() = Some(tmp.path().to_path_buf());
+    *nav.file_rel.borrow_mut() = Some(PathBuf::from("note.md"));
+    let jumped = Rc::new(Cell::new(false));
+    {
+        let jumped = jumped.clone();
+        *nav.on_open_path.borrow_mut() = Some(Rc::new(move |_, _| jumped.set(true)));
+    }
+    activate(&nav, "#hello");
+    let idle_done = Rc::new(Cell::new(false));
+    {
+        let idle_done = idle_done.clone();
+        gtk::glib::idle_add_local_once(move || idle_done.set(true));
+    }
+    let idle_done = idle_done.clone();
+    crate::test_support::pump_until("the fragment idle runs", move || idle_done.get());
+    assert!(!jumped.get(), "a heading link opened a file");
+    assert!(nav.link_popover.borrow().is_none());
+    assert!(sink.borrow().is_empty(), "a heading link launched");
+}
