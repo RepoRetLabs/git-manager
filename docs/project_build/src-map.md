@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.16"
+version: "1.1.17"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-12"
 ---
 
 # git-manager — as-built src map
@@ -31,6 +31,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | Path | Role |
 |------|------|
 | `src/main.rs` | AdwApplication entry |
+| `src/jobs/` | Keyed background jobs. The same key cancels the older job. Sync tracking's compare and quiet probe use it |
 | `src/app/identity.rs` | Lockstep application ID |
 | `src/app/about.rs` | About dialog |
 | `src/app/chrome.rs` | Tooltips, accels, shortcuts overlay (Files/GitHub/History tabs) |

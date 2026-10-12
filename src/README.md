@@ -1,7 +1,7 @@
 ---
 title: "src/ (git-manager)"
 description: Directory index of programming source under src/ (one README per navigable child). Open when adding a segment or module.
-version: "1.1.4"
+version: "1.1.5"
 status: current
 audience:
   - developers
@@ -26,6 +26,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 | File | Function |
 |------|----------|
 | `main.rs` | AdwApplication entry; `git-mgr` binary (`HANDLES_OPEN`) |
+| [jobs/](./jobs/README.md) | Keyed background jobs. The same key cancels the older job. Sync tracking's compare and quiet probe use it |
 | [app/](./app/README.md) | Identity, chrome, settings, theme, window shell |
 | [git/](./git/README.md) | Local git2 walk, status, restore, commit, conflicts, discard, hunk, stash, reset, fetch/push |
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
