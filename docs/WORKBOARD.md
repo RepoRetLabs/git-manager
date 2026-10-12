@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.472.0"
+version: "1.473.0"
 status: current
 audience:
   - ai-agents
@@ -72,6 +72,7 @@ last_updated: "2026-10-11"
 | P48 | Settle the Sync tracking review before layout | `done` | `78829cb4` | Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass |
 | P48-fix | Keep Sync tracking lists at three rows | `done` | `bcbb019b` | Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize |
 | P48-fix2 | Free a closed Sync tracking review | `done` | `ddba1f7e` | Closing the Sync tracking review frees it |
+| P48-fix3 | Free a closed Sync tracking review's lists | `done` | `063ed0f2` | Closing the Sync tracking review frees its lists and checks |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -177,6 +178,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
 - 2026-10-11 **P48-fix2.** Closing the Sync tracking review frees it. Status `done`. Commit `ddba1f7e`.
 - 2026-10-11 **P48-fix.** Each list stays at least three rows tall in a short window, and the page scrolls. A closed review does not follow a later resize. Status `done`. Commit `bcbb019b`.
 - 2026-10-11 **P48.** Shrinking the window keeps the Sync tracking review inside it. Each list shows whole rows. PDF tests wait for the sharp pass. Status `done`. Commit `78829cb4`.
@@ -191,7 +193,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P46.** A header gear sets the automatic size. Versions stays visible and does nothing on a PDF. Status `done`. Commit `dffa317a`.
 - 2026-10-11 **P43-fix2.** The live refresh test skips when X11 has no window manager. Changed, added, and new file times are read off the window. Status `done`. Commit `d77587ff`.
 - 2026-10-11 **P42c-fix.** Apply takes the index lock first and checks the stamp again while that lock is held. TREE and REUC stay on Apply and Undo. Status `done`. Commit `ad87530c`.
-- 2026-10-11 **P42b-fix2.** A corrupt PDF says the file is binary and is not shown as text. Status `done`. Commit `1f47be19`.
 
 ## Decisions 2026-10-10
 
