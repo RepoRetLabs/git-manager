@@ -2363,12 +2363,13 @@ mod tests {
         assert!(markup.contains(">example.com<"));
         assert!(markup.contains("https://www."));
         let view = include_str!("media_view.rs");
+        let review = include_str!("previewers/pdf/links.rs");
         let ui = include_str!("link_review.rs");
         let links = include_str!("pdf_links.rs");
         assert!(view.contains("EventControllerMotion"));
-        assert!(view.contains("launch_allowed_uri"));
-        assert!(view.contains("release_activates_link"));
-        assert!(view.contains("Copied"));
+        assert!(review.contains("launch_allowed_uri"));
+        assert!(review.contains("release_activates_link"));
+        assert!(review.contains("Copied"));
         assert!(links.contains("Open link?"));
         assert!(links.contains("Copy link"));
         assert!(ui.contains("Open in browser"));

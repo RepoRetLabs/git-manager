@@ -12,7 +12,7 @@ use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
 
 use super::markdown;
-use super::media::{self, PreviewKind, PDF_BYTES_MAX};
+use super::media::PreviewKind;
 
 /// Kind a row in [`REGISTRY`] can mount.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,42 +96,6 @@ pub trait Previewer: Sync {
     }
 }
 
-struct MediaKindPreviewer {
-    kind: PreviewKind,
-    registered: &'static [RegisteredKind],
-    cap: u64,
-}
-
-impl Previewer for MediaKindPreviewer {
-    fn kinds(&self) -> &'static [RegisteredKind] {
-        self.registered
-    }
-
-    fn matches(&self, rel: &Path, sniff: Option<&[u8]>) -> bool {
-        media::preview_kind(rel, sniff) == Some(self.kind)
-    }
-
-    fn byte_cap(&self) -> u64 {
-        self.cap
-    }
-
-    fn mount(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool {
-        slot.mount_media(self.kind, bytes)
-    }
-
-    fn resize(&self, slot: &dyn PreviewSlot) {
-        slot.resize_media(self.kind);
-    }
-
-    fn refresh(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool {
-        slot.refresh_media(self.kind, bytes)
-    }
-
-    fn teardown(&self, slot: &dyn PreviewSlot) {
-        slot.teardown_media(self.kind);
-    }
-}
-
 struct MarkdownPreviewer;
 
 impl Previewer for MarkdownPreviewer {
@@ -170,16 +134,11 @@ impl Previewer for MarkdownPreviewer {
     }
 }
 
-const PDF_KINDS: &[RegisteredKind] = &[RegisteredKind::Pdf];
 const MARKDOWN_KINDS: &[RegisteredKind] = &[RegisteredKind::Markdown];
 
 static RASTER: super::previewers::RasterPreviewer = super::previewers::RasterPreviewer;
 static SVG: super::previewers::SvgPreviewer = super::previewers::SvgPreviewer;
-static PDF: MediaKindPreviewer = MediaKindPreviewer {
-    kind: PreviewKind::Pdf,
-    registered: PDF_KINDS,
-    cap: PDF_BYTES_MAX,
-};
+static PDF: super::previewers::PdfPreviewer = super::previewers::PdfPreviewer;
 static MARKDOWN: MarkdownPreviewer = MarkdownPreviewer;
 
 /// Raster, SVG, PDF, then read-only Markdown. The first match wins.

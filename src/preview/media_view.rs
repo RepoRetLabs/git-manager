@@ -22,14 +22,10 @@
 //! more times, then it is left alone.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::sync::Arc;
 
-use adw::prelude::AdwDialogExt;
 use gtk::gdk;
 use gtk::gdk::prelude::{DeviceExt, PaintableExt};
 use gtk::gio;
@@ -42,18 +38,15 @@ use super::link_review;
 use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
-use super::pdf_links::{self, LinkOutcome, LinkReview, OpenChoice, PageLinks};
+use super::previewers::pdf::PdfSession;
 use super::previewers::raster::{LimitPage, RasterJobs};
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
-    fit_displayed_scale, image_center_pan, image_dest_rect, image_drag_pan, image_zoom_for_percent,
-    image_zoom_pan, kinetic_clamp_vel, kinetic_step, ladder_step, lazy_range, next_page,
-    offset_for_page, page_at_center, page_can_next, page_can_prev, page_label, pdf_automatic_zoom,
-    pdf_chrome_visible, pdf_px_per_pt, pdf_render_step, pdf_sharp_pages, pdf_zoom_for_percent,
-    pinch_apply_clamped, prev_page, snap_layout_px, stack_fill_scale, stack_fit_scale,
-    tile_covers_view, tile_rect, wheel_zoom_multiplier, zoom_about, zoom_percent, zoom_request,
-    MediaLayout, PdfAutomaticChoice, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN,
-    ZOOM_MENU_PRESETS, ZOOM_MIN,
+    fit_displayed_scale, image_center_pan, image_drag_pan, image_zoom_for_percent, image_zoom_pan,
+    kinetic_clamp_vel, kinetic_step, ladder_step, page_can_next, page_can_prev, page_label,
+    pdf_chrome_visible, pdf_zoom_for_percent, pinch_apply_clamped, stack_fill_scale,
+    stack_fit_scale, wheel_zoom_multiplier, zoom_percent, MediaLayout, PAGE_GAP, ZOOM_MENU_PRESETS,
+    ZOOM_MIN,
 };
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
@@ -61,72 +54,10 @@ const ZOOM_IN_TIP: &str = "Zoom in (Ctrl++)";
 /// Tooltip on Zoom out. The minus is U+2212, matching the shortcut label.
 const ZOOM_OUT_TIP: &str = "Zoom out (Ctrl+−)";
 
-/// Quiet time after a zoom before a sharp PDF raster starts.
-const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
-
-/// Failed size or link reads for one page of this file. After this many,
-/// that page is not asked again until the file changes.
-const PDF_READ_FAIL_CAP: u8 = 3;
-/// Sharp textures, counted by their RGBA bytes.
-const PDF_SHARP_CACHE_MAX: usize = 256 * 1024 * 1024;
-
-struct SharpSlot {
-    texture: gdk::Texture,
-    bytes: usize,
-    used: u64,
-}
-
-/// Origin and size of one sharp tile, in full-resolution page pixels.
-type PdfTile = (i32, i32, u16, u16);
-
-struct PdfJob {
-    gen: u32,
-    zoom_gen: u64,
-    page: u32,
-    step: i32,
-    px_per_pt: f64,
-    tile: Option<PdfTile>,
-    bytes: Arc<[u8]>,
-    /// Read the page count and every page size. No second parse.
-    measure_all: bool,
-    /// Read one page size only. No pixels.
-    measure: bool,
-    /// Parse link rectangles only. No pixels.
-    links: bool,
-}
-
-struct PdfDone {
-    gen: u32,
-    zoom_gen: u64,
-    page: u32,
-    step: i32,
-    tile: Option<PdfTile>,
-    raster: Option<pdf::PageRaster>,
-    /// The open job's page count and sizes. Empty for every other job.
-    measure_all: bool,
-    measured: Option<pdf::OpenMeasure>,
-    measure: bool,
-    links: bool,
-    points: Option<(f64, f64)>,
-    link_page: Option<PageLinks>,
-}
-
-/// What one sharp pass should draw. Missing page size waits for a measure.
-enum SharpRegion {
-    Wait,
-    Page,
-    Tile(PdfTile),
-}
-
-struct PdfBridge {
-    tx: mpsc::Sender<PdfJob>,
-    rx: mpsc::Receiver<PdfDone>,
-}
-
 /// What the zoom menu checks. A free zoom uses [`ZoomMode::Scale`].
 /// [`ZoomMode::Automatic`] is the size a PDF uses until the user zooms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ZoomMode {
+pub(crate) enum ZoomMode {
     Scale,
     FitWidth,
     FitPage,
@@ -137,102 +68,55 @@ enum ZoomMode {
 /// [`WeakMediaView`] so a closed page can be freed while work is still running.
 pub struct MediaBody {
     pub root: gtk::Overlay,
-    stack: gtk::Stack,
-    canvas: MediaCanvas,
-    pages_box: gtk::Box,
-    scroll: gtk::ScrolledWindow,
-    fit: gtk::ToggleButton,
-    fill: gtk::ToggleButton,
-    zoom_out: gtk::Button,
-    zoom_label: gtk::Label,
-    zoom_menu: gtk::MenuButton,
-    zoom_action: gio::SimpleAction,
-    zoom_in: gtk::Button,
-    page_prev: gtk::Button,
-    page_next: gtk::Button,
-    page_label: gtk::Label,
-    page_box: gtk::Box,
+    pub(crate) stack: gtk::Stack,
+    pub(crate) canvas: MediaCanvas,
+    pub(crate) pages_box: gtk::Box,
+    pub(crate) scroll: gtk::ScrolledWindow,
+    pub(crate) fit: gtk::ToggleButton,
+    pub(crate) fill: gtk::ToggleButton,
+    pub(crate) zoom_out: gtk::Button,
+    pub(crate) zoom_label: gtk::Label,
+    pub(crate) zoom_menu: gtk::MenuButton,
+    pub(crate) zoom_action: gio::SimpleAction,
+    pub(crate) zoom_in: gtk::Button,
+    pub(crate) page_prev: gtk::Button,
+    pub(crate) page_next: gtk::Button,
+    pub(crate) page_label: gtk::Label,
+    pub(crate) page_box: gtk::Box,
     /// One `Arc` of the open file. Sharp jobs clone it instead of copying.
-    bytes: Rc<RefCell<Option<Arc<[u8]>>>>,
-    kind: Rc<Cell<Option<PreviewKind>>>,
-    page: Rc<Cell<u32>>,
-    pages: Rc<Cell<u32>>,
-    layout: Rc<Cell<MediaLayout>>,
-    zoom: Rc<Cell<f64>>,
-    raster_factor: Rc<Cell<f64>>,
-    pinch_base: Rc<Cell<f64>>,
-    pinching: Rc<Cell<bool>>,
-    pending_scroll: Rc<Cell<Option<(f64, f64)>>>,
-    kinetic_vx: Rc<Cell<f64>>,
-    kinetic_vy: Rc<Cell<f64>>,
-    kinetic_t: Rc<Cell<i64>>,
-    kinetic_ticking: Rc<Cell<bool>>,
-    dragging: Rc<Cell<bool>>,
-    drag_start_x: Rc<Cell<f64>>,
-    drag_start_y: Rc<Cell<f64>>,
-    drag_last_t: Rc<Cell<i64>>,
-    drag_last_x: Rc<Cell<f64>>,
-    drag_last_y: Rc<Cell<f64>>,
-    last_scroll_surface: Rc<Cell<bool>>,
-    scroll_panning: Rc<Cell<bool>>,
-    pictures: Rc<RefCell<Vec<gtk::Picture>>>,
+    pub(crate) bytes: Rc<RefCell<Option<Arc<[u8]>>>>,
+    pub(crate) kind: Rc<Cell<Option<PreviewKind>>>,
+    pub(crate) page: Rc<Cell<u32>>,
+    pub(crate) pages: Rc<Cell<u32>>,
+    pub(crate) layout: Rc<Cell<MediaLayout>>,
+    pub(crate) zoom: Rc<Cell<f64>>,
+    pub(crate) raster_factor: Rc<Cell<f64>>,
+    pub(crate) pinch_base: Rc<Cell<f64>>,
+    pub(crate) pinching: Rc<Cell<bool>>,
+    pub(crate) pending_scroll: Rc<Cell<Option<(f64, f64)>>>,
+    pub(crate) kinetic_vx: Rc<Cell<f64>>,
+    pub(crate) kinetic_vy: Rc<Cell<f64>>,
+    pub(crate) kinetic_t: Rc<Cell<i64>>,
+    pub(crate) kinetic_ticking: Rc<Cell<bool>>,
+    pub(crate) dragging: Rc<Cell<bool>>,
+    pub(crate) drag_start_x: Rc<Cell<f64>>,
+    pub(crate) drag_start_y: Rc<Cell<f64>>,
+    pub(crate) drag_last_t: Rc<Cell<i64>>,
+    pub(crate) drag_last_x: Rc<Cell<f64>>,
+    pub(crate) drag_last_y: Rc<Cell<f64>>,
+    pub(crate) last_scroll_surface: Rc<Cell<bool>>,
+    pub(crate) scroll_panning: Rc<Cell<bool>>,
+    pub(crate) pictures: Rc<RefCell<Vec<gtk::Picture>>>,
     /// Sharp tile laid over each stacked page. Empty for a single page.
-    tiles: Rc<RefCell<Vec<gtk::Picture>>>,
-    textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
-    gen: Rc<Cell<u32>>,
-    idle_queued: Rc<Cell<bool>>,
-    chrome_queued: Rc<Cell<bool>>,
-    syncing: Rc<Cell<bool>>,
-    zoom_mode: Rc<Cell<ZoomMode>>,
-    /// Automatic cap from PDF settings. Default 100% until a gear choice arrives.
-    pdf_auto: Rc<Cell<PdfAutomaticChoice>>,
-    /// Page 1 size in PDF points. `(0, 0)` when the open file is not a PDF.
-    page_pt: Rc<Cell<(f64, f64)>>,
-    /// Logical CSS pixels per page, from the page's point size at 96 dpi.
-    page_layout: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
-    /// Page size in PDF points. Page 1 also lives in [`Self::page_pt`].
-    page_pts: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
-    sharp_timer: Rc<RefCell<Option<glib::SourceId>>>,
-    /// Cache key: page, zoom step, and the tile rect. `None` is a full page.
-    sharp_cache: Rc<RefCell<HashMap<(u32, i32, Option<PdfTile>), SharpSlot>>>,
-    sharp_bytes: Rc<Cell<usize>>,
-    sharp_clock: Rc<Cell<u64>>,
-    shown_step: Rc<RefCell<Vec<Option<i32>>>>,
-    shown_tile: Rc<RefCell<Vec<Option<PdfTile>>>>,
-    zoom_gen: Arc<AtomicU64>,
-    pdf_bridge: Rc<RefCell<Option<PdfBridge>>>,
-    pdf_inflight: Rc<Cell<usize>>,
-    /// Render jobs handed to the worker. Measure and link jobs are not counted.
-    #[cfg(test)]
-    pdf_jobs_sent: Rc<Cell<u64>>,
-    pdf_polling: Rc<Cell<bool>>,
-    /// The open-file measure is already in flight.
-    pdf_open_measure: Rc<Cell<bool>>,
-    /// Failed open measures for this file. Cleared when the file changes.
-    pdf_open_fails: Rc<Cell<u8>>,
-    /// Last open-measure failure. The editor shows the binary page.
-    on_unreadable: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
-    /// Open measures handed to the worker. One per open, not per page.
-    #[cfg(test)]
-    pdf_measure_sent: Rc<Cell<u64>>,
-    /// Pages that already have a size read in flight.
-    pdf_measure: Rc<RefCell<Vec<u32>>>,
-    /// Failed size reads for one page of this file. The key is page and generation.
-    pdf_measure_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
-    /// Pages whose link parse is already in flight.
-    pdf_link_jobs: Rc<RefCell<Vec<u32>>>,
-    /// Failed link parses for one page of this file. The key is page and generation.
-    pdf_link_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
-    link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
-    link_focus: Rc<Cell<Option<(u32, usize)>>>,
-    link_hover: Rc<Cell<bool>>,
-    link_press: Rc<Cell<Option<(f64, f64)>>>,
-    link_pending: Rc<RefCell<Option<glib::SourceId>>>,
-    link_shell: Rc<RefCell<Option<LinkShell>>>,
-    link_rings: Rc<RefCell<Vec<gtk::Fixed>>>,
-    #[cfg(test)]
-    link_launches: Rc<RefCell<Vec<String>>>,
-    chrome: gtk::Box,
+    pub(crate) tiles: Rc<RefCell<Vec<gtk::Picture>>>,
+    pub(crate) textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
+    pub(crate) gen: Rc<Cell<u32>>,
+    pub(crate) idle_queued: Rc<Cell<bool>>,
+    pub(crate) chrome_queued: Rc<Cell<bool>>,
+    pub(crate) syncing: Rc<Cell<bool>>,
+    pub(crate) zoom_mode: Rc<Cell<ZoomMode>>,
+    pub(crate) pdf: PdfSession,
+    pub(crate) chrome: gtk::Box,
     pub(crate) jobs: RasterJobs,
     pub(crate) limit: LimitPage,
 }
@@ -267,7 +151,7 @@ impl WeakMediaView {
     }
 }
 
-fn upgrade_media(body: &std::rc::Weak<MediaBody>) -> Option<MediaView> {
+pub(crate) fn upgrade_media(body: &std::rc::Weak<MediaBody>) -> Option<MediaView> {
     body.upgrade().map(|body| MediaView { body })
 }
 
@@ -293,17 +177,6 @@ impl glib::clone::Upgrade for WeakMediaView {
     fn upgrade(&self) -> Option<Self::Strong> {
         upgrade_media(&self.body)
     }
-}
-
-struct LinkShell {
-    popover: Option<gtk::Popover>,
-    dialog: Option<adw::Dialog>,
-    copy: Option<gtk::Button>,
-    copy_label: String,
-    original: String,
-    review: LinkReview,
-    timer: Option<glib::SourceId>,
-    anchor_link: Option<(u32, usize)>,
 }
 
 impl MediaView {
@@ -430,40 +303,7 @@ impl MediaView {
                 chrome_queued: Rc::new(Cell::new(false)),
                 syncing: Rc::new(Cell::new(false)),
                 zoom_mode: Rc::new(Cell::new(ZoomMode::Scale)),
-                pdf_auto: Rc::new(Cell::new(PdfAutomaticChoice::Percent(100))),
-                page_pt: Rc::new(Cell::new((0.0, 0.0))),
-                page_layout: Rc::new(RefCell::new(Vec::new())),
-                page_pts: Rc::new(RefCell::new(Vec::new())),
-                sharp_timer: Rc::new(RefCell::new(None)),
-                sharp_cache: Rc::new(RefCell::new(HashMap::new())),
-                sharp_bytes: Rc::new(Cell::new(0)),
-                sharp_clock: Rc::new(Cell::new(0)),
-                shown_step: Rc::new(RefCell::new(Vec::new())),
-                shown_tile: Rc::new(RefCell::new(Vec::new())),
-                zoom_gen: Arc::new(AtomicU64::new(0)),
-                pdf_bridge: Rc::new(RefCell::new(None)),
-                pdf_inflight: Rc::new(Cell::new(0)),
-                #[cfg(test)]
-                pdf_jobs_sent: Rc::new(Cell::new(0)),
-                pdf_polling: Rc::new(Cell::new(false)),
-                pdf_open_measure: Rc::new(Cell::new(false)),
-                pdf_open_fails: Rc::new(Cell::new(0)),
-                on_unreadable: Rc::new(RefCell::new(None)),
-                #[cfg(test)]
-                pdf_measure_sent: Rc::new(Cell::new(0)),
-                pdf_measure: Rc::new(RefCell::new(Vec::new())),
-                pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
-                pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
-                pdf_link_failed: Rc::new(RefCell::new(HashMap::new())),
-                link_pages: Rc::new(RefCell::new(Vec::new())),
-                link_focus: Rc::new(Cell::new(None)),
-                link_hover: Rc::new(Cell::new(false)),
-                link_press: Rc::new(Cell::new(None)),
-                link_pending: Rc::new(RefCell::new(None)),
-                link_shell: Rc::new(RefCell::new(None)),
-                link_rings: Rc::new(RefCell::new(Vec::new())),
-                #[cfg(test)]
-                link_launches: Rc::new(RefCell::new(Vec::new())),
+                pdf: PdfSession::new(),
                 chrome,
                 jobs: RasterJobs::new(),
                 limit,
@@ -473,7 +313,7 @@ impl MediaView {
         view
     }
 
-    fn bind(&self) {
+    pub(crate) fn bind(&self) {
         let seen_scale = Rc::new(Cell::new(self.root.scale_factor()));
         self.root.connect_notify_local(
             Some("scale-factor"),
@@ -921,7 +761,7 @@ impl MediaView {
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
         self.zoom_mode.set(ZoomMode::Scale);
-        self.page_pt.set((0.0, 0.0));
+        self.pdf.page_pt.set((0.0, 0.0));
         self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
@@ -949,37 +789,6 @@ impl MediaView {
         }
     }
 
-    /// One page, no pixels, until the open measure answers.
-    fn show_pdf(&self, bytes: &[u8]) -> bool {
-        let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        if byte_len > media::PDF_BYTES_MAX {
-            self.clear();
-            return false;
-        }
-        self.chrome.set_visible(true);
-        self.gen.set(self.gen.get().wrapping_add(1));
-        self.reset_pdf_sharp();
-        self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
-        self.kind.set(Some(PreviewKind::Pdf));
-        self.page.set(0);
-        self.pages.set(1);
-        self.layout.set(MediaLayout::Zoom);
-        self.zoom.set(1.0);
-        self.zoom_mode.set(ZoomMode::Automatic);
-        self.page_pt.set((0.0, 0.0));
-        self.raster_factor.set(1.0);
-        self.stop_kinetic();
-        self.dragging.set(false);
-        self.stack.set_visible_child_name("image");
-        self.canvas.set_texture(None);
-        self.clear_pages();
-        self.sync_pdf_canvas_content();
-        self.queue_measure_all();
-        self.install_zoom_menu();
-        self.sync_chrome();
-        true
-    }
-
     pub(crate) fn begin_still_image(&self, kind: PreviewKind, bytes: &[u8]) -> u32 {
         self.chrome.set_visible(true);
         let gen = self.gen.get().wrapping_add(1);
@@ -992,7 +801,7 @@ impl MediaView {
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
         self.zoom_mode.set(ZoomMode::FitPage);
-        self.page_pt.set((0.0, 0.0));
+        self.pdf.page_pt.set((0.0, 0.0));
         self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
@@ -1002,7 +811,7 @@ impl MediaView {
         gen
     }
 
-    fn finish_still_image(&self, texture: gdk::Texture) {
+    pub(crate) fn finish_still_image(&self, texture: gdk::Texture) {
         self.sync_pdf_canvas_content();
         self.textures.replace(vec![Some(texture.clone())]);
         self.canvas.set_texture(Some(texture));
@@ -1027,7 +836,7 @@ impl MediaView {
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
         self.zoom_mode.set(ZoomMode::FitPage);
-        self.page_pt.set((0.0, 0.0));
+        self.pdf.page_pt.set((0.0, 0.0));
         self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
@@ -1103,22 +912,22 @@ impl MediaView {
         Some([pixel[0], pixel[1], pixel[2], pixel[3]])
     }
 
-    fn clear_pages(&self) {
+    pub(crate) fn clear_pages(&self) {
         while let Some(child) = self.pages_box.first_child() {
             self.pages_box.remove(&child);
         }
         self.pictures.borrow_mut().clear();
         self.tiles.borrow_mut().clear();
         self.textures.borrow_mut().clear();
-        self.page_layout.borrow_mut().clear();
-        self.page_pts.borrow_mut().clear();
-        self.shown_step.borrow_mut().clear();
-        self.shown_tile.borrow_mut().clear();
-        self.link_rings.borrow_mut().clear();
-        self.link_focus.set(None);
+        self.pdf.page_layout.borrow_mut().clear();
+        self.pdf.page_pts.borrow_mut().clear();
+        self.pdf.shown_step.borrow_mut().clear();
+        self.pdf.shown_tile.borrow_mut().clear();
+        self.pdf.link_rings.borrow_mut().clear();
+        self.pdf.link_focus.set(None);
     }
 
-    fn build_pages(&self, count: u32) {
+    pub(crate) fn build_pages(&self, count: u32) {
         self.clear_pages();
         let n = count.max(1) as usize;
         let mut pictures = Vec::with_capacity(n);
@@ -1146,7 +955,7 @@ impl MediaView {
             let fixed = gtk::Fixed::new();
             fixed.set_can_target(false);
             overlay.add_overlay(&fixed);
-            self.link_rings.borrow_mut().push(fixed);
+            self.pdf.link_rings.borrow_mut().push(fixed);
             overlay.set_halign(gtk::Align::Center);
             overlay.set_valign(gtk::Align::Start);
             overlay.set_hexpand(false);
@@ -1161,7 +970,7 @@ impl MediaView {
         self.textures.replace(textures);
     }
 
-    fn raster_page(&self, index: u32) -> bool {
+    pub(crate) fn raster_page(&self, index: u32) -> bool {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             self.ensure_link_page(index);
         }
@@ -1184,7 +993,15 @@ impl MediaView {
                 return false;
             };
             self.note_page_layout(index, raster.width_pt, raster.height_pt);
-            if self.shown_step.borrow().get(i).copied().flatten().is_none() {
+            if self
+                .pdf
+                .shown_step
+                .borrow()
+                .get(i)
+                .copied()
+                .flatten()
+                .is_none()
+            {
                 self.set_shown_step(index, Some(0));
             }
             let Some(texture) = pdf::texture_from_raster(&raster) else {
@@ -1208,58 +1025,7 @@ impl MediaView {
         true
     }
 
-    fn queue_neighbors(&self) {
-        if self.pinching.get() || self.idle_queued.get() || !self.is_pdf_stack() {
-            return;
-        }
-        self.idle_queued.set(true);
-        let gen = self.gen.get();
-        let current = self.page.get();
-        let count = self.pages.get();
-        let (lo, hi) = lazy_range(current, count, LAZY_PAGE_RADIUS);
-        let view = self.clone();
-        glib::idle_add_local(move || {
-            view.idle_queued.set(false);
-            if view.gen.get() != gen {
-                return glib::ControlFlow::Break;
-            }
-            for i in lo..hi {
-                if i == current {
-                    continue;
-                }
-                let _ = view.raster_page(i);
-            }
-            view.drop_far_pages(lo, hi);
-            view.apply_page_sizes();
-            glib::ControlFlow::Break
-        });
-    }
-
-    fn drop_far_pages(&self, lo: u32, hi: u32) {
-        let pictures = self.pictures.borrow();
-        let mut textures = self.textures.borrow_mut();
-        let mut dropped = Vec::new();
-        for (i, slot) in textures.iter_mut().enumerate() {
-            let idx = i as u32;
-            if (idx < lo || idx >= hi) && slot.take().is_some() {
-                if let Some(picture) = pictures.get(i) {
-                    paint::clear_media_picture(picture);
-                }
-                dropped.push(i);
-            }
-        }
-        drop(textures);
-        drop(pictures);
-        for i in dropped {
-            if let Some(tile) = self.tiles.borrow().get(i).cloned() {
-                paint::clear_media_picture(&tile);
-                tile.set_visible(false);
-            }
-        }
-        self.drop_far_sharp(lo, hi);
-    }
-
-    fn viewport(&self) -> (f64, f64) {
+    pub(crate) fn viewport(&self) -> (f64, f64) {
         if self.is_pdf_stack() {
             (
                 f64::from(self.scroll.width().max(1)),
@@ -1270,7 +1036,7 @@ impl MediaView {
         }
     }
 
-    fn first_tex_size(&self) -> Option<(f64, f64)> {
+    pub(crate) fn first_tex_size(&self) -> Option<(f64, f64)> {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             if let Some(size) = self.tex_size_at(0) {
                 return Some(size);
@@ -1279,14 +1045,14 @@ impl MediaView {
         self.texture_px_any()
     }
 
-    fn tex_size_at(&self, index: usize) -> Option<(f64, f64)> {
+    pub(crate) fn tex_size_at(&self, index: usize) -> Option<(f64, f64)> {
         if self.kind.get() == Some(PreviewKind::Pdf) {
-            let known = self.page_layout.borrow().get(index).copied().flatten();
+            let known = self.pdf.page_layout.borrow().get(index).copied().flatten();
             if let Some(size) = known {
                 return Some(size);
             }
             if index == 0 {
-                let (w, h) = self.page_pt.get();
+                let (w, h) = self.pdf.page_pt.get();
                 if let Some((pw, ph)) = media::pdf_page_pixel_size(w, h) {
                     return Some((f64::from(pw), f64::from(ph)));
                 }
@@ -1295,7 +1061,7 @@ impl MediaView {
         self.texture_px(index)
     }
 
-    fn texture_px(&self, index: usize) -> Option<(f64, f64)> {
+    pub(crate) fn texture_px(&self, index: usize) -> Option<(f64, f64)> {
         let textures = self.textures.borrow();
         let tex = textures.get(index)?.as_ref()?;
         let w = f64::from(tex.intrinsic_width());
@@ -1307,7 +1073,7 @@ impl MediaView {
         }
     }
 
-    fn texture_px_any(&self) -> Option<(f64, f64)> {
+    pub(crate) fn texture_px_any(&self) -> Option<(f64, f64)> {
         let textures = self.textures.borrow();
         let tex = textures.iter().flatten().next()?;
         let w = f64::from(tex.intrinsic_width());
@@ -1321,7 +1087,7 @@ impl MediaView {
 
     /// Pixel size of the texture on screen, not the logical page size.
     #[cfg(test)]
-    fn shown_texture_px(&self, index: usize) -> Option<(i32, i32)> {
+    pub(crate) fn shown_texture_px(&self, index: usize) -> Option<(i32, i32)> {
         let textures = self.textures.borrow();
         let tex = textures.get(index)?.as_ref()?;
         let w = tex.intrinsic_width();
@@ -1333,11 +1099,7 @@ impl MediaView {
         }
     }
 
-    fn is_pdf_stack(&self) -> bool {
-        self.kind.get() == Some(PreviewKind::Pdf) && self.pages.get() > 1
-    }
-
-    fn fit_scale(&self) -> f64 {
+    pub(crate) fn fit_scale(&self) -> f64 {
         let Some((tw, th)) = self.first_tex_size() else {
             return 1.0;
         };
@@ -1349,7 +1111,7 @@ impl MediaView {
         }
     }
 
-    fn displayed_scale(&self) -> f64 {
+    pub(crate) fn displayed_scale(&self) -> f64 {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             match self.zoom_mode.get() {
                 ZoomMode::Automatic => return self.automatic_pdf_scale(),
@@ -1375,7 +1137,7 @@ impl MediaView {
         }
     }
 
-    fn pointer_focus(&self, ctl: &impl IsA<gtk::EventController>) -> Option<(f64, f64)> {
+    pub(crate) fn pointer_focus(&self, ctl: &impl IsA<gtk::EventController>) -> Option<(f64, f64)> {
         let widget = ctl.widget()?;
         let event = ctl.current_event()?;
         let (x, y) = event.position()?;
@@ -1389,7 +1151,7 @@ impl MediaView {
         Some((f64::from(out.x()), f64::from(out.y())))
     }
 
-    fn begin_pinch(&self) {
+    pub(crate) fn begin_pinch(&self) {
         self.cancel_link_pending();
         self.stop_kinetic();
         self.dragging.set(false);
@@ -1421,7 +1183,7 @@ impl MediaView {
         self.sync_chrome();
     }
 
-    fn pinch_scale(&self, focus: Option<(f64, f64)>, delta: f64) {
+    pub(crate) fn pinch_scale(&self, focus: Option<(f64, f64)>, delta: f64) {
         let old = self.displayed_scale();
         let min = self.zoom_min_scale();
         let z = pinch_apply_clamped(self.pinch_base.get(), delta, min);
@@ -1430,7 +1192,7 @@ impl MediaView {
         self.refresh_view(false, focus, old);
     }
 
-    fn end_pinch(&self, focus: Option<(f64, f64)>) {
+    pub(crate) fn end_pinch(&self, focus: Option<(f64, f64)>) {
         self.pinching.set(false);
         if self.is_pdf_stack() {
             self.scroll.set_kinetic_scrolling(true);
@@ -1460,7 +1222,7 @@ impl MediaView {
         self.schedule_pdf_sharp();
     }
 
-    fn multiply_zoom(&self, multiplier: f64, focus: Option<(f64, f64)>) {
+    pub(crate) fn multiply_zoom(&self, multiplier: f64, focus: Option<(f64, f64)>) {
         if !multiplier.is_finite() || (multiplier - 1.0).abs() < 1e-9 {
             return;
         }
@@ -1477,7 +1239,7 @@ impl MediaView {
     /// scale: it leaves Automatic and the fit modes, and asks for a sharp pass.
     /// At either end, or when the next step would leave the zoom range, it
     /// does nothing.
-    fn step_zoom(&self, dir: i32, focus: Option<(f64, f64)>) {
+    pub(crate) fn step_zoom(&self, dir: i32, focus: Option<(f64, f64)>) {
         if self.first_tex_size().is_none() {
             return;
         }
@@ -1496,7 +1258,7 @@ impl MediaView {
         self.refresh_view(false, focus, old);
     }
 
-    fn on_canvas_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
+    pub(crate) fn on_canvas_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
         if self.pinching.get() {
             return;
         }
@@ -1507,7 +1269,7 @@ impl MediaView {
 
     /// Pages-box coordinates are inside the scrolled child. The focus point
     /// adds the scroll offset so the tap stays put in the viewport.
-    fn on_pages_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
+    pub(crate) fn on_pages_double(&self, gesture: &gtk::GestureClick, x: f64, y: f64) {
         if self.pinching.get() {
             return;
         }
@@ -1515,7 +1277,7 @@ impl MediaView {
         self.on_double(touch, Some(self.pages_double_focus(x, y)));
     }
 
-    fn pages_double_focus(&self, x: f64, y: f64) -> (f64, f64) {
+    pub(crate) fn pages_double_focus(&self, x: f64, y: f64) -> (f64, f64) {
         (
             x + self.scroll.hadjustment().value(),
             y + self.scroll.vadjustment().value(),
@@ -1524,7 +1286,7 @@ impl MediaView {
 
     /// Touch zooms in one step about `at`, or returns to fit at the top.
     /// A mouse double-click keeps the image toggle and the PDF Fit Width.
-    fn on_double(&self, touch: bool, at: Option<(f64, f64)>) {
+    pub(crate) fn on_double(&self, touch: bool, at: Option<(f64, f64)>) {
         if self.pinching.get() {
             return;
         }
@@ -1544,7 +1306,7 @@ impl MediaView {
         self.step_zoom(1, at);
     }
 
-    fn pan_max(&self) -> Option<(f64, f64)> {
+    pub(crate) fn pan_max(&self) -> Option<(f64, f64)> {
         if self.layout.get() != MediaLayout::Zoom {
             return None;
         }
@@ -1554,11 +1316,11 @@ impl MediaView {
         Some(((tw * z - vw).max(0.0), (th * z - vh).max(0.0)))
     }
 
-    fn can_pan(&self) -> bool {
+    pub(crate) fn can_pan(&self) -> bool {
         self.pan_max().is_some_and(|(mx, my)| mx > 0.0 || my > 0.0)
     }
 
-    fn set_pan(&self, px: f64, py: f64) {
+    pub(crate) fn set_pan(&self, px: f64, py: f64) {
         let Some((max_x, max_y)) = self.pan_max() else {
             return;
         };
@@ -1571,13 +1333,13 @@ impl MediaView {
         );
     }
 
-    fn pan_image(&self, dx: f64, dy: f64) {
+    pub(crate) fn pan_image(&self, dx: f64, dy: f64) {
         self.stop_kinetic();
         let (px, py) = self.canvas.pan();
         self.set_pan(px + dx, py + dy);
     }
 
-    fn pan_surface(&self, dx: f64, dy: f64) {
+    pub(crate) fn pan_surface(&self, dx: f64, dy: f64) {
         let now = glib::monotonic_time();
         if !self.scroll_panning.get() {
             self.stop_kinetic();
@@ -1603,7 +1365,7 @@ impl MediaView {
         self.drag_last_t.set(now);
     }
 
-    fn finish_surface_pan(&self) {
+    pub(crate) fn finish_surface_pan(&self) {
         if !self.scroll_panning.get() && !self.last_scroll_surface.get() {
             return;
         }
@@ -1615,7 +1377,7 @@ impl MediaView {
         }
     }
 
-    fn stop_kinetic(&self) {
+    pub(crate) fn stop_kinetic(&self) {
         self.kinetic_ticking.set(false);
         self.kinetic_vx.set(0.0);
         self.kinetic_vy.set(0.0);
@@ -1624,7 +1386,7 @@ impl MediaView {
         self.last_scroll_surface.set(false);
     }
 
-    fn start_kinetic(&self, vx: f64, vy: f64) {
+    pub(crate) fn start_kinetic(&self, vx: f64, vy: f64) {
         if self.pinching.get() || self.dragging.get() || !self.can_pan() {
             return;
         }
@@ -1653,7 +1415,7 @@ impl MediaView {
         ));
     }
 
-    fn on_kinetic_tick(&self, clock: &gdk::FrameClock) -> glib::ControlFlow {
+    pub(crate) fn on_kinetic_tick(&self, clock: &gdk::FrameClock) -> glib::ControlFlow {
         if !self.kinetic_ticking.get() || self.pinching.get() || self.dragging.get() {
             self.stop_kinetic();
             return glib::ControlFlow::Break;
@@ -1684,11 +1446,11 @@ impl MediaView {
         }
     }
 
-    fn set_canvas_cursor(&self, grabbing: bool) {
+    pub(crate) fn set_canvas_cursor(&self, grabbing: bool) {
         if self.is_pdf_stack() {
             return;
         }
-        if self.link_hover.get() && !grabbing {
+        if self.pdf.link_hover.get() && !grabbing {
             self.canvas.set_cursor(link_review::hand_cursor().as_ref());
             return;
         }
@@ -1704,7 +1466,7 @@ impl MediaView {
             .set_cursor(gdk::Cursor::from_name(name, None).as_ref());
     }
 
-    fn refresh_view(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
+    pub(crate) fn refresh_view(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
         if self.is_pdf_stack() {
             self.apply_pdf_layout(reset, focus, old_scale);
         } else {
@@ -1713,7 +1475,7 @@ impl MediaView {
         self.sync_link_chrome();
     }
 
-    fn apply_image(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
+    pub(crate) fn apply_image(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
         self.stop_kinetic();
         let layout = self.layout.get();
         let z = self.displayed_scale();
@@ -1746,7 +1508,7 @@ impl MediaView {
         self.note_pdf_zoom_idle();
     }
 
-    fn paint_image(&self) {
+    pub(crate) fn paint_image(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) && self.pdf_mode_tracks_viewport() {
             if !self.viewport_width_ready() {
                 return;
@@ -1792,151 +1554,7 @@ impl MediaView {
         }
     }
 
-    fn turn_page(&self, forward: bool) {
-        if !self.is_pdf_stack() {
-            return;
-        }
-        let count = self.pages.get();
-        let index = self.page.get();
-        let next = if forward {
-            next_page(index, count)
-        } else {
-            prev_page(index)
-        };
-        if next == index {
-            return;
-        }
-        self.page.set(next);
-        let _ = self.raster_page(next);
-        self.scroll_to_page(next);
-        self.queue_neighbors();
-        self.sync_chrome();
-    }
-
-    fn scroll_to_page(&self, index: u32) {
-        let z = self.displayed_scale();
-        let heights = self.page_heights();
-        let y = offset_for_page(index, &heights, PAGE_GAP * z);
-        // A later flush would otherwise restore the place from before this jump.
-        if let Some((x, _)) = self.pending_scroll.take() {
-            self.pending_scroll.set(Some((x, y)));
-        }
-        self.scroll.vadjustment().set_value(y);
-    }
-
-    fn page_heights(&self) -> Vec<f64> {
-        let z = self.displayed_scale();
-        let n = self.pictures.borrow().len();
-        let mut out = Vec::with_capacity(n);
-        let fallback = self.first_tex_size().map(|(_, th)| th * z).unwrap_or(1.0);
-        for i in 0..n {
-            let h = self
-                .tex_size_at(i)
-                .map(|(_, th)| th * z)
-                .unwrap_or(fallback);
-            out.push(h.max(1.0));
-        }
-        out
-    }
-
-    fn on_scroll(&self) {
-        if !self.is_pdf_stack() || self.syncing.get() {
-            return;
-        }
-        let y = self.scroll.vadjustment().value();
-        if let Some((x, _)) = self.pending_scroll.get() {
-            self.pending_scroll.set(Some((x, y)));
-        }
-        let heights = self.page_heights();
-        let adj = self.scroll.vadjustment();
-        let z = self.displayed_scale();
-        let next = page_at_center(adj.value(), adj.page_size(), &heights, PAGE_GAP * z);
-        if next != self.page.get() {
-            self.page.set(next);
-            let _ = self.raster_page(next);
-            self.queue_neighbors();
-            self.sync_chrome();
-        }
-        self.schedule_pdf_sharp();
-    }
-
-    fn apply_pdf_layout(&self, reset_scroll: bool, focus: Option<(f64, f64)>, old_scale: f64) {
-        self.syncing.set(true);
-        let z = self.displayed_scale();
-        let hadj = self.scroll.hadjustment();
-        let vadj = self.scroll.vadjustment();
-        let (vw, vh) = self.viewport();
-        let (fx, fy) = focus.unwrap_or_else(|| (hadj.value() + vw * 0.5, vadj.value() + vh * 0.5));
-        let view_x = fx - hadj.value();
-        let view_y = fy - vadj.value();
-        let old_scale = if old_scale.is_finite() && old_scale > 0.0 {
-            old_scale
-        } else {
-            z
-        };
-        self.scroll
-            .set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
-        self.pages_box.set_hexpand(false);
-        self.pages_box.set_vexpand(false);
-        self.pages_box.set_halign(gtk::Align::Center);
-        self.apply_page_sizes();
-        let (cw, ch) = self.content_size(z);
-        let cw = snap_layout_px(cw);
-        let ch = snap_layout_px(ch);
-        let upper_x = cw.max(vw);
-        let upper_y = ch.max(vh);
-        if reset_scroll {
-            let y = offset_for_page(self.page.get(), &self.page_heights(), PAGE_GAP * z);
-            let x = clamp_scroll((upper_x - vw) * 0.5, upper_x, vw);
-            hadj.configure(x, 0.0, upper_x, vw * 0.1, vw * 0.9, vw);
-            vadj.configure(
-                clamp_scroll(y, upper_y, vh),
-                0.0,
-                upper_y,
-                vh * 0.1,
-                vh * 0.9,
-                vh,
-            );
-            self.pending_scroll.set(None);
-        } else {
-            let x = zoom_about(hadj.value(), view_x, old_scale, z);
-            let y = zoom_about(vadj.value(), view_y, old_scale, z);
-            hadj.configure(
-                clamp_scroll(x, upper_x, vw),
-                0.0,
-                upper_x,
-                vw * 0.1,
-                vw * 0.9,
-                vw,
-            );
-            vadj.configure(
-                clamp_scroll(y, upper_y, vh),
-                0.0,
-                upper_y,
-                vh * 0.1,
-                vh * 0.9,
-                vh,
-            );
-            self.pending_scroll.set(Some((
-                clamp_scroll(x, upper_x, vw),
-                clamp_scroll(y, upper_y, vh),
-            )));
-        }
-        self.sync_chrome();
-        self.syncing.set(false);
-        self.schedule_pdf_sharp();
-        // The adjustment notify during this configure is ignored while syncing.
-        // Flush on the next idle so a sharp texture does not have to resize the
-        // page before the place is kept.
-        if self.pending_scroll.get().is_some() {
-            let view = self.clone();
-            glib::idle_add_local_once(move || {
-                view.flush_pending_scroll();
-            });
-        }
-    }
-
-    fn flush_pending_scroll(&self) {
+    pub(crate) fn flush_pending_scroll(&self) {
         if self.syncing.get() || !self.is_pdf_stack() {
             return;
         }
@@ -1949,7 +1567,7 @@ impl MediaView {
         vadj.set_value(clamp_scroll(y, vadj.upper(), vadj.page_size()));
     }
 
-    fn content_size(&self, zoom: f64) -> (f64, f64) {
+    pub(crate) fn content_size(&self, zoom: f64) -> (f64, f64) {
         let Some((tw, th)) = self.first_tex_size() else {
             return (1.0, 1.0);
         };
@@ -1958,7 +1576,7 @@ impl MediaView {
         (width * zoom, content_height(th, n, zoom, PAGE_GAP))
     }
 
-    fn max_tex_width(&self) -> Option<f64> {
+    pub(crate) fn max_tex_width(&self) -> Option<f64> {
         let n = self.pages.get().max(1) as usize;
         let mut best: Option<f64> = None;
         for i in 0..n {
@@ -1970,46 +1588,9 @@ impl MediaView {
         best
     }
 
-    fn apply_page_sizes(&self) {
-        if self.kind.get() == Some(PreviewKind::Pdf)
-            && self.pdf_mode_tracks_viewport()
-            && !self.viewport_width_ready()
-        {
-            return;
-        }
-        let z = self.displayed_scale();
-        self.pages_box
-            .set_spacing((PAGE_GAP * z).round().max(0.0) as i32);
-        let pictures = self.pictures.borrow();
-        let n = pictures.len();
-        for i in 0..n {
-            let Some(picture) = pictures.get(i) else {
-                continue;
-            };
-            let Some((tw, th)) = self.tex_size_at(i).or_else(|| self.first_tex_size()) else {
-                continue;
-            };
-            let (w, h) = zoom_request(tw, th, z);
-            // A sharp texture is larger than the fitted page. Without
-            // shrinking, that texture becomes the minimum and the page grows.
-            picture.set_can_shrink(true);
-            picture.set_content_fit(gtk::ContentFit::Fill);
-            picture.set_hexpand(false);
-            picture.set_vexpand(false);
-            picture.set_halign(gtk::Align::Center);
-            picture.set_valign(gtk::Align::Start);
-            picture.set_size_request(w, h);
-        }
-        let (cw, ch) = self.content_size(z);
-        let cw = snap_layout_px(cw);
-        let ch = snap_layout_px(ch);
-        self.pages_box
-            .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
-    }
-
     /// Width notifies can run before the allocation settles. One idle read
     /// picks up the size Fit and the PDF percent actually use.
-    fn queue_chrome_sync(&self) {
+    pub(crate) fn queue_chrome_sync(&self) {
         if self.chrome_queued.get() {
             return;
         }
@@ -2025,12 +1606,12 @@ impl MediaView {
         });
     }
 
-    fn install_zoom_menu(&self) {
+    pub(crate) fn install_zoom_menu(&self) {
         let pdf = self.kind.get() == Some(PreviewKind::Pdf);
         self.zoom_menu.set_menu_model(Some(&zoom_preset_menu(pdf)));
     }
 
-    fn sync_chrome(&self) {
+    pub(crate) fn sync_chrome(&self) {
         let layout = self.layout.get();
         let pdf = self.kind.get() == Some(PreviewKind::Pdf);
         self.fit.set_active(if pdf {
@@ -2089,7 +1670,7 @@ impl MediaView {
         }
     }
 
-    fn zoom_menu_state(&self, has: bool) -> String {
+    pub(crate) fn zoom_menu_state(&self, has: bool) -> String {
         if !has {
             return String::new();
         }
@@ -2101,7 +1682,7 @@ impl MediaView {
         }
     }
 
-    fn today_fit_mode(&self) -> ZoomMode {
+    pub(crate) fn today_fit_mode(&self) -> ZoomMode {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             ZoomMode::FitWidth
         } else {
@@ -2110,7 +1691,7 @@ impl MediaView {
     }
 
     /// Whole page in the viewport. May be larger than actual size.
-    fn page_contain_scale(&self) -> f64 {
+    pub(crate) fn page_contain_scale(&self) -> f64 {
         let Some((tw, th)) = self.first_tex_size() else {
             return 1.0;
         };
@@ -2119,7 +1700,7 @@ impl MediaView {
     }
 
     /// Image width fits the viewport. Does not upscale.
-    fn image_width_scale(&self) -> f64 {
+    pub(crate) fn image_width_scale(&self) -> f64 {
         let Some((tw, _)) = self.first_tex_size() else {
             return 1.0;
         };
@@ -2127,90 +1708,13 @@ impl MediaView {
         stack_fit_scale(tw, vw).min(1.0)
     }
 
-    /// Fit Width scale: view width / page width. May exceed actual size.
-    fn pdf_width_scale(&self) -> f64 {
-        let Some((tw, _)) = self.first_tex_size() else {
-            return 1.0;
-        };
-        let (vw, _) = self.viewport();
-        stack_fit_scale(tw, vw)
-    }
-
-    fn display_scale(&self) -> f64 {
+    pub(crate) fn display_scale(&self) -> f64 {
         let factor = self.root.scale_factor();
         if factor > 0 {
             f64::from(factor)
         } else {
             1.0
         }
-    }
-
-    fn page_points(&self) -> (f64, f64) {
-        let pt = self.page_pt.get();
-        if pt.0 > 0.0 && pt.1 > 0.0 && pt.0.is_finite() && pt.1.is_finite() {
-            return pt;
-        }
-        self.first_tex_size()
-            .map(|(tw, th)| (tw * 72.0 / 96.0, th * 72.0 / 96.0))
-            .unwrap_or((72.0, 72.0))
-    }
-
-    /// Zoom that shows the page at actual size.
-    fn pdf_actual_zoom(&self) -> f64 {
-        let Some((tw, _)) = self.first_tex_size() else {
-            return 1.0;
-        };
-        let (pt_w, _) = self.page_points();
-        pdf_zoom_for_percent(tw, pt_w, self.display_scale(), 100.0)
-    }
-
-    /// Automatic zoom from the widest page, so a landscape page fits with the rest.
-    fn automatic_pdf_scale(&self) -> f64 {
-        if !self.viewport_width_ready() {
-            return self.zoom.get();
-        }
-        let (vw, vh) = self.viewport();
-        let scale = self.display_scale();
-        let n = self.pages.get().max(1) as usize;
-        let mut choice: Option<(f64, f64, f64, f64)> = None;
-        for i in 0..n {
-            let Some((tw, th)) = self.tex_size_at(i) else {
-                continue;
-            };
-            let Some((pt_w, pt_h)) = self.stored_points(i) else {
-                continue;
-            };
-            let take = match choice {
-                None => true,
-                Some((width, _, _, _)) => tw > width,
-            };
-            if take {
-                choice = Some((tw, th, pt_w, pt_h));
-            }
-        }
-        if let Some((tw, th, pt_w, pt_h)) = choice {
-            return pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale, self.pdf_auto.get());
-        }
-        let Some((tw, th)) = self.first_tex_size() else {
-            return 1.0;
-        };
-        let (pt_w, pt_h) = self.page_points();
-        pdf_automatic_zoom(tw, th, pt_w, pt_h, vw, vh, scale, self.pdf_auto.get())
-    }
-
-    /// Store the PDF settings choice. An open PDF in Automatic refits now.
-    pub(crate) fn set_pdf_automatic_choice(&self, choice: PdfAutomaticChoice) {
-        self.pdf_auto.set(choice);
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            return;
-        }
-        if self.zoom_mode.get() != ZoomMode::Automatic {
-            return;
-        }
-        if !self.viewport_width_ready() {
-            return;
-        }
-        self.reapply_pdf_zoom(false);
     }
 
     /// Shown scale. Tests compare it with [`Self::automatic_pdf_scale`].
@@ -2240,21 +1744,8 @@ impl MediaView {
         self.kind.get() == Some(PreviewKind::Pdf)
     }
 
-    fn stored_points(&self, index: usize) -> Option<(f64, f64)> {
-        if let Some(pt) = self.page_pts.borrow().get(index).copied().flatten() {
-            return Some(pt);
-        }
-        if index == 0 {
-            let pt = self.page_pt.get();
-            if pt.0 > 0.0 && pt.1 > 0.0 && pt.0.is_finite() && pt.1.is_finite() {
-                return Some(pt);
-            }
-        }
-        None
-    }
-
     /// A first paint can report width 1. That is not a real viewport.
-    fn viewport_width_ready(&self) -> bool {
+    pub(crate) fn viewport_width_ready(&self) -> bool {
         let width = if self.is_pdf_stack() {
             self.scroll.width()
         } else {
@@ -2263,23 +1754,7 @@ impl MediaView {
         width > 1
     }
 
-    fn pdf_mode_tracks_viewport(&self) -> bool {
-        matches!(
-            self.zoom_mode.get(),
-            ZoomMode::Automatic | ZoomMode::FitWidth | ZoomMode::FitPage
-        )
-    }
-
-    fn scale_for_pdf_mode(&self) -> f64 {
-        match self.zoom_mode.get() {
-            ZoomMode::Automatic => self.automatic_pdf_scale(),
-            ZoomMode::FitWidth => self.pdf_width_scale(),
-            ZoomMode::FitPage => self.page_contain_scale(),
-            ZoomMode::Scale => self.zoom.get(),
-        }
-    }
-
-    fn zoom_min_scale(&self) -> f64 {
+    pub(crate) fn zoom_min_scale(&self) -> f64 {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             ZOOM_MIN
         } else {
@@ -2287,64 +1762,7 @@ impl MediaView {
         }
     }
 
-    fn apply_open_pdf(&self) {
-        self.zoom_mode.set(ZoomMode::Automatic);
-        // Width 1 is the unallocated viewport. Automatic there shows 1%.
-        if !self.viewport_width_ready() {
-            self.queue_chrome_sync();
-            return;
-        }
-        let z = self.automatic_pdf_scale();
-        self.layout.set(MediaLayout::Zoom);
-        self.zoom.set(z);
-        if self.is_pdf_stack() {
-            self.apply_pdf_layout(true, None, z);
-        } else {
-            self.canvas.set_view(MediaLayout::Zoom, z, 0.0, 0.0);
-            self.set_canvas_cursor(false);
-            self.sync_chrome();
-        }
-        self.schedule_pdf_sharp();
-    }
-
-    fn on_pdf_viewport(&self) {
-        if !self.is_pdf_stack() || self.syncing.get() {
-            return;
-        }
-        if self.pdf_mode_tracks_viewport() {
-            if !self.viewport_width_ready() {
-                return;
-            }
-            self.reapply_pdf_zoom(false);
-            // set_size_request ran inside this page-size notify, so GTK does
-            // not schedule another pass. One idle resize applies the new width.
-            let boxed = self.pages_box.clone();
-            glib::idle_add_local_once(move || boxed.queue_resize());
-            return;
-        }
-        if self.layout.get() == MediaLayout::Zoom {
-            self.sync_chrome();
-            return;
-        }
-        let scale = self.displayed_scale();
-        self.apply_pdf_layout(false, None, scale);
-    }
-
-    fn reapply_pdf_zoom(&self, force_reset: bool) {
-        let old = self.displayed_scale();
-        let z = self.scale_for_pdf_mode();
-        self.layout.set(MediaLayout::Zoom);
-        self.zoom.set(z);
-        if self.is_pdf_stack() {
-            let at_top = self.scroll.vadjustment().value().abs() < 1.0;
-            let reset = force_reset || (self.zoom_mode.get() == ZoomMode::Automatic && at_top);
-            self.apply_pdf_layout(reset, None, old);
-        } else {
-            self.refresh_view(force_reset, None, old);
-        }
-    }
-
-    fn center_image_pan(&self) {
+    pub(crate) fn center_image_pan(&self) {
         let Some((tw, th)) = self.first_tex_size() else {
             return;
         };
@@ -2358,7 +1776,7 @@ impl MediaView {
         );
     }
 
-    fn apply_zoom_menu(&self, choice: &str) {
+    pub(crate) fn apply_zoom_menu(&self, choice: &str) {
         if choice == "1" {
             self.zoom_to_actual();
             return;
@@ -2375,20 +1793,7 @@ impl MediaView {
         }
     }
 
-    fn apply_automatic(&self) {
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            self.sync_chrome();
-            return;
-        }
-        let old = self.displayed_scale();
-        self.zoom_mode.set(ZoomMode::Automatic);
-        let z = self.automatic_pdf_scale();
-        self.layout.set(MediaLayout::Zoom);
-        self.zoom.set(z);
-        self.refresh_view(true, None, old);
-    }
-
-    fn apply_preset_zoom(&self, factor: f64) {
+    pub(crate) fn apply_preset_zoom(&self, factor: f64) {
         if self.first_tex_size().is_none() {
             return;
         }
@@ -2410,7 +1815,7 @@ impl MediaView {
         self.refresh_view(false, None, old);
     }
 
-    fn apply_fit_width(&self) {
+    pub(crate) fn apply_fit_width(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             self.apply_pdf_page_width();
             return;
@@ -2423,25 +1828,7 @@ impl MediaView {
         self.center_image_pan();
     }
 
-    /// Fit Width for a PDF: view width / page width. May exceed actual size.
-    /// A double-click and the Fit Width menu item both use this.
-    fn apply_pdf_page_width(&self) {
-        if self.kind.get() != Some(PreviewKind::Pdf) || self.first_tex_size().is_none() {
-            return;
-        }
-        let old = self.displayed_scale();
-        self.zoom_mode.set(ZoomMode::FitWidth);
-        let z = self.pdf_width_scale();
-        self.layout.set(MediaLayout::Zoom);
-        self.zoom.set(z);
-        if self.is_pdf_stack() {
-            self.apply_pdf_layout(false, None, old);
-        } else {
-            self.refresh_view(true, None, old);
-        }
-    }
-
-    fn apply_fit_page(&self) {
+    pub(crate) fn apply_fit_page(&self) {
         let old = self.displayed_scale();
         self.zoom_mode.set(ZoomMode::FitPage);
         if self.kind.get() == Some(PreviewKind::Pdf) {
@@ -2460,12 +1847,12 @@ impl MediaView {
         self.refresh_view(true, None, old);
     }
 
-    fn current_zoom_percent(&self) -> u32 {
+    pub(crate) fn current_zoom_percent(&self) -> u32 {
         zoom_percent(self.displayed_scale(), self.percent_factor())
     }
 
     /// Unrounded shown percent. The ladder tolerance needs the fraction.
-    fn shown_zoom_percent(&self) -> f64 {
+    pub(crate) fn shown_zoom_percent(&self) -> f64 {
         let factor = self.percent_factor();
         let shown = self.displayed_scale();
         if !shown.is_finite() || shown <= 0.0 || factor <= 0.0 {
@@ -2475,7 +1862,7 @@ impl MediaView {
     }
 
     /// Zoom that shows 100%. Images use the raster factor. A PDF uses actual size.
-    fn percent_factor(&self) -> f64 {
+    pub(crate) fn percent_factor(&self) -> f64 {
         let factor = if self.kind.get() == Some(PreviewKind::Pdf) {
             self.pdf_actual_zoom()
         } else {
@@ -2490,7 +1877,7 @@ impl MediaView {
 
     /// A PDF percent goes through [`pdf_zoom_for_percent`]. An image is
     /// `percent * raster_factor / 100`, then clamped.
-    fn zoom_for_percent(&self, percent: f64) -> f64 {
+    pub(crate) fn zoom_for_percent(&self, percent: f64) -> f64 {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             let Some((tw, _)) = self.first_tex_size() else {
                 return 1.0;
@@ -2506,7 +1893,7 @@ impl MediaView {
         image_zoom_for_percent(percent, self.raster_factor.get())
     }
 
-    fn apply_fit(&self) {
+    pub(crate) fn apply_fit(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             self.apply_pdf_page_width();
             return;
@@ -2519,7 +1906,7 @@ impl MediaView {
 
     /// Images at 100% (the raster factor, Zoom layout) toggle back to Fit.
     /// Anything else, including Fit, goes to the 100% preset. A PDF chooses Fit Width.
-    fn on_canvas_double_click(&self) {
+    pub(crate) fn on_canvas_double_click(&self) {
         if self.kind.get() == Some(PreviewKind::Pdf) {
             self.apply_pdf_page_width();
             return;
@@ -2531,7 +1918,7 @@ impl MediaView {
         self.apply_zoom_menu("1");
     }
 
-    fn at_raster_actual(&self) -> bool {
+    pub(crate) fn at_raster_actual(&self) -> bool {
         if self.layout.get() != MediaLayout::Zoom {
             return false;
         }
@@ -2540,7 +1927,7 @@ impl MediaView {
     }
 
     /// Ctrl+0 and the 100% preset. A PDF shows actual size; an image uses its raster factor.
-    fn zoom_to_actual(&self) {
+    pub(crate) fn zoom_to_actual(&self) {
         if self.first_tex_size().is_none() {
             return;
         }
@@ -2556,1753 +1943,11 @@ impl MediaView {
         self.zoom.set(z);
         self.refresh_view(false, None, old);
     }
-
-    fn note_pdf_zoom_idle(&self) {
-        if self.kind.get() == Some(PreviewKind::Pdf) {
-            self.schedule_pdf_sharp();
-        }
-    }
-
-    /// One worker job reads the page count and every page size.
-    fn queue_measure_all(&self) {
-        if self.pdf_open_measure.get() || self.pdf_open_fails.get() >= PDF_READ_FAIL_CAP {
-            return;
-        }
-        let owned = {
-            let borrowed = self.bytes.borrow();
-            let Some(bytes) = borrowed.as_ref() else {
-                return;
-            };
-            Arc::clone(bytes)
-        };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf_bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
-        let job = PdfJob {
-            gen: self.gen.get(),
-            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
-            page: 0,
-            step: 0,
-            px_per_pt: 0.0,
-            tile: None,
-            bytes: owned,
-            measure_all: true,
-            measure: false,
-            links: false,
-        };
-        if tx.send(job).is_ok() {
-            self.pdf_open_measure.set(true);
-            self.pdf_inflight
-                .set(self.pdf_inflight.get().saturating_add(1));
-            #[cfg(test)]
-            self.pdf_measure_sent
-                .set(self.pdf_measure_sent.get().saturating_add(1));
-            self.ensure_pdf_poll();
-        }
-    }
-
-    /// Replace the hook the editor uses when the open measure fails for the last time.
-    pub(crate) fn connect_unreadable(&self, hook: impl Fn() + 'static) {
-        *self.on_unreadable.borrow_mut() = Some(Rc::new(hook));
-    }
-
-    pub(crate) fn clear_unreadable(&self) {
-        self.on_unreadable.borrow_mut().take();
-    }
-
-    fn signal_unreadable(&self) {
-        let hook = self.on_unreadable.borrow().clone();
-        if let Some(hook) = hook {
-            hook();
-        } else {
-            self.clear();
-        }
-    }
-
-    fn apply_open_measure(&self, measured: pdf::OpenMeasure, raster: Option<pdf::PageRaster>) {
-        let count = measured.pages.max(1);
-        self.pages.set(count);
-        if count > 1 {
-            self.stack.set_visible_child_name("pdf");
-            self.canvas.set_texture(None);
-            self.build_pages(count);
-        } else {
-            self.stack.set_visible_child_name("image");
-            self.clear_pages();
-        }
-        for (index, size) in measured.sizes.iter().enumerate() {
-            if let Some((width_pt, height_pt)) = *size {
-                self.note_page_layout(index as u32, width_pt, height_pt);
-            }
-        }
-        if let Some(texture) = raster.and_then(|raster| pdf::texture_from_raster(&raster)) {
-            self.store_base_texture(0, texture);
-        }
-        for (index, size) in measured.sizes.iter().enumerate() {
-            if size.is_none() {
-                self.request_page_points(index as u32);
-            }
-        }
-        self.sync_pdf_canvas_content();
-        self.apply_open_pdf();
-        self.ensure_link_page(0);
-    }
-
-    fn store_base_texture(&self, index: u32, texture: gdk::Texture) {
-        let i = index as usize;
-        if self.is_pdf_stack() {
-            if let Some(picture) = self.pictures.borrow().get(i) {
-                paint::set_media_texture(picture, &texture);
-            }
-        } else if index == 0 {
-            self.canvas.set_texture(Some(texture.clone()));
-        }
-        let mut textures = self.textures.borrow_mut();
-        if textures.len() <= i {
-            textures.resize(i + 1, None);
-        }
-        textures[i] = Some(texture);
-        drop(textures);
-        self.set_shown_step(index, Some(0));
-    }
-
-    fn note_page_layout(&self, index: u32, width_pt: f64, height_pt: f64) {
-        if self
-            .page_pts
-            .borrow()
-            .get(index as usize)
-            .copied()
-            .flatten()
-            .is_some()
-        {
-            return;
-        }
-        self.remember_points(index, width_pt, height_pt);
-        let Some((w, h)) = media::pdf_page_pixel_size(width_pt, height_pt) else {
-            return;
-        };
-        let i = index as usize;
-        let mut layout = self.page_layout.borrow_mut();
-        if layout.len() <= i {
-            layout.resize(i + 1, None);
-        }
-        layout[i] = Some((f64::from(w), f64::from(h)));
-    }
-
-    fn remember_points(&self, index: u32, width_pt: f64, height_pt: f64) {
-        if !(width_pt > 0.0 && height_pt > 0.0) || !width_pt.is_finite() || !height_pt.is_finite() {
-            return;
-        }
-        let i = index as usize;
-        let mut pts = self.page_pts.borrow_mut();
-        if pts.len() <= i {
-            pts.resize(i + 1, None);
-        }
-        pts[i] = Some((width_pt, height_pt));
-        drop(pts);
-        if index == 0 {
-            self.page_pt.set((width_pt, height_pt));
-        }
-    }
-
-    fn points_for(&self, page: u32) -> Option<(f64, f64)> {
-        if let Some(pt) = self.page_pts.borrow().get(page as usize).copied().flatten() {
-            return Some(pt);
-        }
-        if page == 0 {
-            let pt = self.page_pt.get();
-            if pt.0 > 0.0 && pt.1 > 0.0 && pt.0.is_finite() && pt.1.is_finite() {
-                self.remember_points(page, pt.0, pt.1);
-                return Some(pt);
-            }
-        }
-        self.request_page_points(page);
-        None
-    }
-
-    /// Ask the sharp worker for one page size. A second ask waits until that
-    /// read finishes. A read that returns no size can be asked again, up to
-    /// three times for this page and this file generation.
-    fn request_page_points(&self, page: u32) {
-        if self.pdf_measure.borrow().contains(&page) {
-            return;
-        }
-        let failed = self
-            .pdf_measure_failed
-            .borrow()
-            .get(&(page, self.gen.get()))
-            .copied()
-            .unwrap_or(0);
-        if failed >= PDF_READ_FAIL_CAP {
-            return;
-        }
-        let owned = {
-            let borrowed = self.bytes.borrow();
-            let Some(bytes) = borrowed.as_ref() else {
-                return;
-            };
-            Arc::clone(bytes)
-        };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf_bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
-        let job = PdfJob {
-            gen: self.gen.get(),
-            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
-            page,
-            step: 0,
-            px_per_pt: 0.0,
-            tile: None,
-            bytes: owned,
-            measure_all: false,
-            measure: true,
-            links: false,
-        };
-        if tx.send(job).is_ok() {
-            self.pdf_measure.borrow_mut().push(page);
-            self.pdf_inflight
-                .set(self.pdf_inflight.get().saturating_add(1));
-            self.ensure_pdf_poll();
-        }
-    }
-
-    fn set_shown_step(&self, index: u32, step: Option<i32>) {
-        let i = index as usize;
-        let mut steps = self.shown_step.borrow_mut();
-        if steps.len() <= i {
-            steps.resize(i + 1, None);
-        }
-        steps[i] = step;
-    }
-
-    fn shown_step_is(&self, index: u32, step: i32) -> bool {
-        self.shown_step
-            .borrow()
-            .get(index as usize)
-            .copied()
-            .flatten()
-            == Some(step)
-    }
-
-    fn sync_pdf_canvas_content(&self) {
-        if self.kind.get() == Some(PreviewKind::Pdf) && !self.is_pdf_stack() {
-            if let Some((w, h)) = self.tex_size_at(0) {
-                self.canvas.set_content_px(w, h);
-                return;
-            }
-        }
-        self.canvas.set_content_px(0.0, 0.0);
-    }
-
-    fn reset_pdf_sharp(&self) {
-        self.cancel_pdf_sharp();
-        self.zoom_gen.fetch_add(1, Ordering::AcqRel);
-        self.sharp_cache.borrow_mut().clear();
-        self.sharp_bytes.set(0);
-        self.sharp_clock.set(0);
-        self.shown_step.borrow_mut().clear();
-        self.shown_tile.borrow_mut().clear();
-        self.page_layout.borrow_mut().clear();
-        self.page_pts.borrow_mut().clear();
-        self.pdf_measure.borrow_mut().clear();
-        self.pdf_measure_failed.borrow_mut().clear();
-        self.pdf_open_measure.set(false);
-        self.pdf_open_fails.set(0);
-        self.pdf_link_jobs.borrow_mut().clear();
-        self.pdf_link_failed.borrow_mut().clear();
-        self.canvas.set_content_px(0.0, 0.0);
-        self.canvas.clear_tile();
-    }
-
-    fn cancel_pdf_sharp(&self) {
-        if let Some(id) = self.sharp_timer.borrow_mut().take() {
-            id.remove();
-        }
-    }
-
-    fn schedule_pdf_sharp(&self) {
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            return;
-        }
-        self.cancel_pdf_sharp();
-        if self.pinching.get() {
-            return;
-        }
-        self.drop_stale_tiles();
-        let view = self.clone();
-        let id = glib::timeout_add_local_once(PDF_SHARP_WAIT, move || {
-            view.sharp_timer.borrow_mut().take();
-            view.sharpen_visible();
-        });
-        *self.sharp_timer.borrow_mut() = Some(id);
-    }
-
-    fn sharpen_visible(&self) {
-        if self.kind.get() != Some(PreviewKind::Pdf) || self.pinching.get() {
-            return;
-        }
-        let scale = self.display_scale();
-        let zoom = self.displayed_scale();
-        let step = pdf_render_step(zoom, scale);
-        let px = pdf_px_per_pt(zoom, scale);
-        let pages = self.sharp_page_order();
-        let zoom_gen = self.zoom_gen.fetch_add(1, Ordering::AcqRel) + 1;
-        self.enqueue_sharp(&pages, step, px, zoom_gen);
-    }
-
-    fn sharp_page_order(&self) -> Vec<u32> {
-        if !self.is_pdf_stack() {
-            return vec![0];
-        }
-        let heights = self.page_heights();
-        let adj = self.scroll.vadjustment();
-        let gap = PAGE_GAP * self.displayed_scale();
-        pdf_sharp_pages(adj.value(), adj.page_size(), &heights, gap)
-    }
-
-    fn enqueue_sharp(&self, pages: &[u32], step: i32, px: f64, zoom_gen: u64) {
-        let owned = {
-            let borrowed = self.bytes.borrow();
-            let Some(bytes) = borrowed.as_ref() else {
-                return;
-            };
-            Arc::clone(bytes)
-        };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf_bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
-        let gen = self.gen.get();
-        let count = self.pages.get();
-        for page in pages {
-            if *page >= count && count > 0 {
-                continue;
-            }
-            let tile = match self.sharp_region(*page, px) {
-                SharpRegion::Wait => continue,
-                SharpRegion::Page => None,
-                SharpRegion::Tile(rect) => Some(rect),
-            };
-            if self.sharp_covers(*page, step, tile, px) {
-                continue;
-            }
-            if let Some(texture) = self.take_cached_sharp(*page, step, tile) {
-                self.show_sharp(*page, step, tile, &texture, px);
-                continue;
-            }
-            let job = PdfJob {
-                gen,
-                zoom_gen,
-                page: *page,
-                step,
-                px_per_pt: px,
-                tile,
-                bytes: Arc::clone(&owned),
-                measure_all: false,
-                measure: false,
-                links: false,
-            };
-            if tx.send(job).is_ok() {
-                self.pdf_inflight
-                    .set(self.pdf_inflight.get().saturating_add(1));
-                #[cfg(test)]
-                self.pdf_jobs_sent
-                    .set(self.pdf_jobs_sent.get().saturating_add(1));
-            }
-        }
-        if self.pdf_inflight.get() > 0 {
-            self.ensure_pdf_poll();
-        }
-    }
-
-    fn drop_stale_tiles(&self) {
-        let step = pdf_render_step(self.displayed_scale(), self.display_scale());
-        let stale: Vec<u32> = {
-            let tiles = self.shown_tile.borrow();
-            tiles
-                .iter()
-                .enumerate()
-                .filter_map(|(i, tile)| {
-                    if tile.is_some() && !self.shown_step_is(i as u32, step) {
-                        Some(i as u32)
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        };
-        if stale.is_empty() {
-            return;
-        }
-        self.zoom_gen.fetch_add(1, Ordering::AcqRel);
-        for page in stale {
-            self.clear_page_tile(page);
-        }
-    }
-
-    fn sharp_region(&self, page: u32, px: f64) -> SharpRegion {
-        let Some((width_pt, height_pt)) = self.points_for(page) else {
-            return SharpRegion::Wait;
-        };
-        if !pdf::pdf_needs_tile(width_pt, height_pt, px) {
-            return SharpRegion::Page;
-        }
-        let full = (width_pt * px, height_pt * px);
-        let Some(view) = self.page_view_rect(page, full) else {
-            return SharpRegion::Page;
-        };
-        SharpRegion::Tile(tile_rect(view, full, PDF_TILE_GRID, PDF_TILE_MARGIN))
-    }
-
-    fn sharp_covers(&self, page: u32, step: i32, tile: Option<PdfTile>, px: f64) -> bool {
-        if !self.shown_step_is(page, step) {
-            return false;
-        }
-        match (tile, self.shown_tile_at(page)) {
-            (None, None) => true,
-            (Some(wanted), Some(shown)) => {
-                if wanted == shown {
-                    return true;
-                }
-                let Some((width_pt, height_pt)) = self.points_for(page) else {
-                    return false;
-                };
-                let full = (width_pt * px, height_pt * px);
-                self.page_view_rect(page, full)
-                    .is_some_and(|view| tile_covers_view(view, shown))
-            }
-            _ => false,
-        }
-    }
-
-    fn page_view_rect(&self, page: u32, full: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
-        if !self.is_pdf_stack() {
-            return self.canvas_view_rect(full);
-        }
-        let heights = self.page_heights();
-        let page_h = *heights.get(page as usize)?;
-        let z = self.displayed_scale();
-        let gap = PAGE_GAP * z;
-        let page_top = offset_for_page(page, &heights, gap);
-        let layout_w = self
-            .tex_size_at(page as usize)
-            .or_else(|| self.first_tex_size())
-            .map(|(w, _)| w * z)
-            .filter(|w| *w > 0.0)?;
-        let hadj = self.scroll.hadjustment();
-        let vadj = self.scroll.vadjustment();
-        let vx = hadj.value();
-        let vy = vadj.value();
-        let vw = hadj.page_size().max(1.0);
-        let vh = vadj.page_size().max(1.0);
-        let local_x = vx.clamp(0.0, (layout_w - 1.0).max(0.0));
-        let vis_w = vw.min(layout_w);
-        let vis_h = vh.min(page_h).max(1.0);
-        let (local_y, local_h) = if vy + vh <= page_top {
-            (0.0, vis_h)
-        } else if vy >= page_top + page_h {
-            ((page_h - vis_h).max(0.0), vis_h)
-        } else {
-            let y0 = vy.max(page_top);
-            let y1 = (vy + vh).min(page_top + page_h);
-            (y0 - page_top, (y1 - y0).max(1.0))
-        };
-        Some(map_page_view(
-            local_x,
-            local_y,
-            vis_w.min((layout_w - local_x).max(1.0)),
-            local_h,
-            layout_w,
-            page_h,
-            full,
-        ))
-    }
-
-    fn canvas_view_rect(&self, full: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
-        let (cw, ch) = self.tex_size_at(0)?;
-        let (vw, vh) = self.canvas.viewport();
-        let (pan_x, pan_y) = self.canvas.pan();
-        let (dx, dy, dw, dh) = image_dest_rect(
-            cw,
-            ch,
-            vw,
-            vh,
-            self.layout.get(),
-            self.displayed_scale(),
-            pan_x,
-            pan_y,
-        );
-        if dw <= 0.0 || dh <= 0.0 {
-            return None;
-        }
-        let ix0 = dx.max(0.0);
-        let iy0 = dy.max(0.0);
-        let ix1 = (dx + dw).min(vw);
-        let iy1 = (dy + dh).min(vh);
-        if ix1 <= ix0 || iy1 <= iy0 {
-            return Some((0.0, 0.0, full.0.max(1.0), full.1.max(1.0)));
-        }
-        let lx = (ix0 - dx) / dw * cw;
-        let ly = (iy0 - dy) / dh * ch;
-        let lw = (ix1 - ix0) / dw * cw;
-        let lh = (iy1 - iy0) / dh * ch;
-        Some(map_page_view(lx, ly, lw, lh, cw, ch, full))
-    }
-
-    fn show_sharp(
-        &self,
-        page: u32,
-        step: i32,
-        tile: Option<PdfTile>,
-        texture: &gdk::Texture,
-        px: f64,
-    ) {
-        if let Some(rect) = tile {
-            self.place_tile(page, texture, rect, px);
-            self.set_shown_tile(page, Some(rect));
-        } else {
-            self.clear_page_tile(page);
-            self.swap_sharp_texture(page, texture);
-        }
-        self.set_shown_step(page, Some(step));
-    }
-
-    fn place_tile(&self, page: u32, texture: &gdk::Texture, tile: PdfTile, px: f64) {
-        if self.is_pdf_stack() {
-            self.place_stack_tile(page, texture, tile, px);
-        } else if page == 0 {
-            self.place_canvas_tile(texture, tile, px);
-        }
-    }
-
-    fn place_canvas_tile(&self, texture: &gdk::Texture, tile: PdfTile, px: f64) {
-        let (cw, ch) = self.tex_size_at(0).unwrap_or((1.0, 1.0));
-        let (full_w, full_h) = self.page_full_px(0, px).unwrap_or((cw, ch));
-        let rect = content_tile_rect(tile, (full_w, full_h), (cw, ch));
-        self.canvas.set_tile(Some(texture.clone()), rect);
-    }
-
-    fn place_stack_tile(&self, page: u32, texture: &gdk::Texture, tile: PdfTile, px: f64) {
-        let tile_pic = self.tiles.borrow().get(page as usize).cloned();
-        let page_pic = self.pictures.borrow().get(page as usize).cloned();
-        let Some(tile_pic) = tile_pic else {
-            return;
-        };
-        let Some(page_pic) = page_pic else {
-            return;
-        };
-        let (pw, ph) = page_pic.size_request();
-        let (pw, ph) = if pw > 0 && ph > 0 {
-            (f64::from(pw), f64::from(ph))
-        } else {
-            self.tex_size_at(page as usize)
-                .map(|(w, h)| {
-                    let z = self.displayed_scale();
-                    (w * z, h * z)
-                })
-                .unwrap_or((1.0, 1.0))
-        };
-        let (full_w, full_h) = self.page_full_px(page, px).unwrap_or((pw, ph));
-        let (x, y, w, h) = content_tile_rect(tile, (full_w, full_h), (pw, ph));
-        tile_pic.set_margin_start(x.round().max(0.0) as i32);
-        tile_pic.set_margin_top(y.round().max(0.0) as i32);
-        tile_pic.set_size_request(w.round().max(1.0) as i32, h.round().max(1.0) as i32);
-        paint::set_media_texture(&tile_pic, texture);
-        tile_pic.set_visible(true);
-    }
-
-    fn page_full_px(&self, page: u32, px: f64) -> Option<(f64, f64)> {
-        let (width_pt, height_pt) = self.points_for(page)?;
-        let w = width_pt * px;
-        let h = height_pt * px;
-        if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
-            Some((w, h))
-        } else {
-            None
-        }
-    }
-
-    fn clear_page_tile(&self, page: u32) {
-        if let Some(pic) = self.tiles.borrow().get(page as usize).cloned() {
-            paint::clear_media_picture(&pic);
-            pic.set_visible(false);
-        }
-        if page == 0 {
-            self.canvas.clear_tile();
-        }
-        self.set_shown_tile(page, None);
-    }
-
-    fn set_shown_tile(&self, index: u32, tile: Option<PdfTile>) {
-        let i = index as usize;
-        let mut tiles = self.shown_tile.borrow_mut();
-        if tiles.len() <= i {
-            tiles.resize(i + 1, None);
-        }
-        tiles[i] = tile;
-    }
-
-    fn shown_tile_at(&self, index: u32) -> Option<PdfTile> {
-        self.shown_tile
-            .borrow()
-            .get(index as usize)
-            .copied()
-            .flatten()
-    }
-
-    fn ensure_pdf_bridge(&self) {
-        if self.pdf_bridge.borrow().is_some() {
-            return;
-        }
-        let (job_tx, job_rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
-        let zoom_gen = Arc::clone(&self.zoom_gen);
-        if std::thread::Builder::new()
-            .name("pdf-sharp".to_string())
-            .spawn(move || pdf_sharp_worker(job_rx, done_tx, zoom_gen))
-            .is_err()
-        {
-            return;
-        }
-        *self.pdf_bridge.borrow_mut() = Some(PdfBridge {
-            tx: job_tx,
-            rx: done_rx,
-        });
-    }
-
-    fn ensure_pdf_poll(&self) {
-        if self.pdf_polling.get() {
-            return;
-        }
-        self.pdf_polling.set(true);
-        glib::timeout_add_local(
-            Duration::from_millis(16),
-            clone!(
-                #[weak(rename_to = view)]
-                self,
-                #[upgrade_or]
-                glib::ControlFlow::Break,
-                move || {
-                    let more = view.drain_pdf_results();
-                    if more {
-                        glib::ControlFlow::Continue
-                    } else {
-                        view.pdf_polling.set(false);
-                        glib::ControlFlow::Break
-                    }
-                }
-            ),
-        );
-    }
-
-    fn drain_pdf_results(&self) -> bool {
-        let batch = {
-            let bridge = self.pdf_bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return false;
-            };
-            let mut batch = Vec::new();
-            loop {
-                match bridge.rx.try_recv() {
-                    Ok(done) => batch.push(done),
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => break,
-                }
-            }
-            batch
-        };
-        for done in batch {
-            self.pdf_inflight
-                .set(self.pdf_inflight.get().saturating_sub(1));
-            self.accept_sharp(done);
-        }
-        self.pdf_inflight.get() > 0
-    }
-
-    fn accept_sharp(&self, done: PdfDone) {
-        if done.links {
-            let page = done.page;
-            self.pdf_link_jobs
-                .borrow_mut()
-                .retain(|queued| *queued != page);
-            if done.gen == self.gen.get() {
-                if let Some(parsed) = done.link_page {
-                    self.pdf_link_failed.borrow_mut().remove(&(page, done.gen));
-                    self.store_link_page(page, parsed);
-                } else {
-                    let mut failed = self.pdf_link_failed.borrow_mut();
-                    let key = (page, done.gen);
-                    let count = failed.get(&key).copied().unwrap_or(0);
-                    failed.insert(key, count.saturating_add(1));
-                }
-            }
-            return;
-        }
-        if done.gen != self.gen.get() {
-            return;
-        }
-        if done.measure_all {
-            self.pdf_open_measure.set(false);
-            if let Some(measured) = done.measured {
-                self.pdf_open_fails.set(0);
-                self.apply_open_measure(measured, done.raster);
-            } else {
-                let fails = self.pdf_open_fails.get().saturating_add(1);
-                self.pdf_open_fails.set(fails);
-                if fails >= PDF_READ_FAIL_CAP {
-                    self.signal_unreadable();
-                } else {
-                    self.queue_measure_all();
-                }
-            }
-            return;
-        }
-        if done.measure {
-            let page = done.page;
-            self.pdf_measure
-                .borrow_mut()
-                .retain(|queued| *queued != page);
-            if let Some((width_pt, height_pt)) = done.points {
-                let known = self
-                    .page_pts
-                    .borrow()
-                    .get(done.page as usize)
-                    .copied()
-                    .flatten()
-                    .is_some();
-                if !known {
-                    self.note_page_layout(done.page, width_pt, height_pt);
-                    if self.pdf_mode_tracks_viewport() && self.viewport_width_ready() {
-                        self.reapply_pdf_zoom(false);
-                    } else {
-                        self.schedule_pdf_sharp();
-                    }
-                }
-            } else {
-                let mut failed = self.pdf_measure_failed.borrow_mut();
-                let key = (page, done.gen);
-                let count = failed.get(&key).copied().unwrap_or(0);
-                failed.insert(key, count.saturating_add(1));
-            }
-            return;
-        }
-        if done.zoom_gen != self.zoom_gen.load(Ordering::Acquire) {
-            return;
-        }
-        let Some(raster) = done.raster else {
-            return;
-        };
-        if raster.width > 8192 || raster.height > 8192 {
-            return;
-        }
-        let nbytes = raster.rgba.len();
-        self.note_page_layout(done.page, raster.width_pt, raster.height_pt);
-        let Some(texture) = pdf::texture_from_raster(&raster) else {
-            return;
-        };
-        self.store_sharp(done.page, done.step, done.tile, texture.clone(), nbytes);
-        let px = pdf_px_per_pt(self.displayed_scale(), self.display_scale());
-        self.show_sharp(done.page, done.step, done.tile, &texture, px);
-    }
-
-    fn swap_sharp_texture(&self, page: u32, texture: &gdk::Texture) {
-        let i = page as usize;
-        if self.is_pdf_stack() {
-            let pictures = self.pictures.borrow();
-            if let Some(picture) = pictures.get(i) {
-                let request = picture.size_request();
-                paint::set_media_texture(picture, texture);
-                picture.set_size_request(request.0, request.1);
-            }
-        } else if page == 0 {
-            self.canvas.set_texture(Some(texture.clone()));
-        }
-        if let Some(slot) = self.textures.borrow_mut().get_mut(i) {
-            *slot = Some(texture.clone());
-        }
-    }
-
-    fn take_cached_sharp(
-        &self,
-        page: u32,
-        step: i32,
-        tile: Option<PdfTile>,
-    ) -> Option<gdk::Texture> {
-        let mut cache = self.sharp_cache.borrow_mut();
-        let slot = cache.get_mut(&(page, step, tile))?;
-        let used = self.sharp_clock.get().wrapping_add(1);
-        self.sharp_clock.set(used);
-        slot.used = used;
-        Some(slot.texture.clone())
-    }
-
-    fn store_sharp(
-        &self,
-        page: u32,
-        step: i32,
-        tile: Option<PdfTile>,
-        texture: gdk::Texture,
-        nbytes: usize,
-    ) {
-        let mut cache = self.sharp_cache.borrow_mut();
-        if tile.is_some() {
-            let old_tiles: Vec<_> = cache
-                .keys()
-                .filter(|(cached_page, _, cached_tile)| {
-                    *cached_page == page && cached_tile.is_some()
-                })
-                .copied()
-                .collect();
-            for key in old_tiles {
-                if let Some(old) = cache.remove(&key) {
-                    self.sharp_bytes
-                        .set(self.sharp_bytes.get().saturating_sub(old.bytes));
-                }
-            }
-        } else if let Some(old) = cache.remove(&(page, step, None)) {
-            self.sharp_bytes
-                .set(self.sharp_bytes.get().saturating_sub(old.bytes));
-        }
-        let used = self.sharp_clock.get().wrapping_add(1);
-        self.sharp_clock.set(used);
-        self.sharp_bytes
-            .set(self.sharp_bytes.get().saturating_add(nbytes));
-        cache.insert(
-            (page, step, tile),
-            SharpSlot {
-                texture,
-                bytes: nbytes,
-                used,
-            },
-        );
-        while self.sharp_bytes.get() > PDF_SHARP_CACHE_MAX && !cache.is_empty() {
-            let Some(oldest) = cache
-                .iter()
-                .min_by_key(|(_, slot)| slot.used)
-                .map(|(key, _)| *key)
-            else {
-                break;
-            };
-            let Some(slot) = cache.remove(&oldest) else {
-                break;
-            };
-            self.sharp_bytes
-                .set(self.sharp_bytes.get().saturating_sub(slot.bytes));
-        }
-    }
-
-    fn drop_far_sharp(&self, lo: u32, hi: u32) {
-        let mut cache = self.sharp_cache.borrow_mut();
-        let far: Vec<(u32, i32, Option<PdfTile>)> = cache
-            .keys()
-            .filter(|(page, _, _)| *page < lo || *page >= hi)
-            .copied()
-            .collect();
-        for key in far {
-            if let Some(slot) = cache.remove(&key) {
-                self.sharp_bytes
-                    .set(self.sharp_bytes.get().saturating_sub(slot.bytes));
-            }
-        }
-        drop(cache);
-        let mut steps = self.shown_step.borrow_mut();
-        for (i, step) in steps.iter_mut().enumerate() {
-            let idx = i as u32;
-            if idx < lo || idx >= hi {
-                *step = None;
-            }
-        }
-        drop(steps);
-        let mut tiles = self.shown_tile.borrow_mut();
-        for (i, tile) in tiles.iter_mut().enumerate() {
-            let idx = i as u32;
-            if idx < lo || idx >= hi {
-                *tile = None;
-            }
-        }
-    }
-    fn dismiss_links(&self) {
-        self.cancel_link_pending();
-        self.close_link_popup();
-        self.link_pages.borrow_mut().clear();
-        self.pdf_link_jobs.borrow_mut().clear();
-        self.pdf_link_failed.borrow_mut().clear();
-        self.link_focus.set(None);
-        self.link_hover.set(false);
-        self.canvas.set_link_ring(None);
-    }
-
-    fn cancel_link_pending(&self) {
-        if let Some(id) = self.link_pending.borrow_mut().take() {
-            id.remove();
-        }
-    }
-
-    fn ensure_link_page(&self, index: u32) {
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            return;
-        }
-        let loaded = self
-            .link_pages
-            .borrow()
-            .get(index as usize)
-            .is_some_and(Option::is_some);
-        if loaded || self.pdf_link_jobs.borrow().contains(&index) {
-            return;
-        }
-        let failed = self
-            .pdf_link_failed
-            .borrow()
-            .get(&(index, self.gen.get()))
-            .copied()
-            .unwrap_or(0);
-        if failed >= PDF_READ_FAIL_CAP {
-            return;
-        }
-        let owned = {
-            let borrowed = self.bytes.borrow();
-            let Some(bytes) = borrowed.as_ref() else {
-                return;
-            };
-            Arc::clone(bytes)
-        };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf_bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
-        let job = PdfJob {
-            gen: self.gen.get(),
-            zoom_gen: self.zoom_gen.load(Ordering::Acquire),
-            page: index,
-            step: 0,
-            px_per_pt: 0.0,
-            tile: None,
-            bytes: owned,
-            measure_all: false,
-            measure: false,
-            links: true,
-        };
-        if tx.send(job).is_ok() {
-            self.pdf_link_jobs.borrow_mut().push(index);
-            self.pdf_inflight
-                .set(self.pdf_inflight.get().saturating_add(1));
-            self.ensure_pdf_poll();
-        }
-    }
-
-    fn store_link_page(&self, index: u32, parsed: PageLinks) {
-        let mut pages = self.link_pages.borrow_mut();
-        let slot = index as usize;
-        if pages.len() <= slot {
-            pages.resize_with(slot + 1, || None);
-        }
-        if pages[slot].is_none() {
-            pages[slot] = Some(parsed);
-        }
-    }
-
-    fn note_link_press(&self, n_press: i32, x: f64, y: f64) {
-        self.link_press.set(Some((x, y)));
-        if n_press >= 2 {
-            self.cancel_link_pending();
-        }
-    }
-
-    /// A second press that has already travelled past the drag threshold is a
-    /// pan, not a double-click. No stored press means this event stands alone.
-    fn press_moved_past_drag(&self, x: f64, y: f64) -> bool {
-        self.link_press.get().is_some_and(|(sx, sy)| {
-            let dx = x - sx;
-            let dy = y - sy;
-            dx.hypot(dy) > drag_threshold_px()
-        })
-    }
-
-    fn release_link(&self, stacked: bool, n_press: i32, x: f64, y: f64) {
-        let (dx, dy) = self
-            .link_press
-            .get()
-            .map(|(sx, sy)| (x - sx, y - sy))
-            .unwrap_or((0.0, 0.0));
-        let dragging = self.dragging.get();
-        let pinching = self.pinching.get();
-        if !pdf_links::release_activates_link(n_press, dx, dy, dragging, pinching) {
-            return;
-        }
-        let Some((page, index)) = self.hit_link_at(stacked, x, y) else {
-            return;
-        };
-        self.schedule_link_click(page, index);
-    }
-
-    fn schedule_link_click(&self, page: u32, index: usize) {
-        self.cancel_link_pending();
-        let ms = gtk::Settings::default()
-            .map(|settings| u64::try_from(settings.gtk_double_click_time()).unwrap_or(400))
-            .unwrap_or(400);
-        let view = self.clone();
-        let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
-            view.link_pending.borrow_mut().take();
-            view.activate_link(page, index);
-        });
-        *self.link_pending.borrow_mut() = Some(id);
-    }
-
-    fn hover_link(&self, stacked: bool, x: f64, y: f64) {
-        let Some((page, index)) = self.hit_link_at(stacked, x, y) else {
-            self.clear_link_hover(stacked);
-            return;
-        };
-        self.link_hover.set(true);
-        let tip = self.link_tooltip(page, index);
-        if stacked {
-            self.pages_box
-                .set_cursor(link_review::hand_cursor().as_ref());
-            self.pages_box.set_tooltip_text(tip.as_deref());
-        } else {
-            self.canvas.set_cursor(link_review::hand_cursor().as_ref());
-            self.canvas.set_tooltip_text(tip.as_deref());
-        }
-    }
-
-    fn clear_link_hover(&self, stacked: bool) {
-        self.link_hover.set(false);
-        if stacked {
-            self.pages_box.set_cursor(None::<&gdk::Cursor>);
-            self.pages_box.set_tooltip_text(None);
-        } else {
-            self.canvas.set_tooltip_text(None);
-            self.set_canvas_cursor(self.dragging.get());
-        }
-    }
-
-    fn link_tooltip(&self, page: u32, index: usize) -> Option<String> {
-        let pages = self.link_pages.borrow();
-        let set = pages.get(page as usize)?.as_ref()?;
-        let link = set.links.get(index)?;
-        Some(
-            match pdf_links::link_outcome(
-                &link.action,
-                link.contents.as_deref(),
-                set.uri_base.as_deref(),
-            ) {
-                LinkOutcome::Review(review) => review.tooltip,
-                LinkOutcome::Jump(n) => format!("Page {}", n + 1),
-            },
-        )
-    }
-
-    fn hit_link_at(&self, stacked: bool, x: f64, y: f64) -> Option<(u32, usize)> {
-        if self.kind.get() != Some(PreviewKind::Pdf) {
-            return None;
-        }
-        if stacked != self.is_pdf_stack() {
-            return None;
-        }
-        let scale = self.display_scale();
-        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
-        let pages = self.link_pages.borrow();
-        if stacked {
-            let pictures = self.pictures.borrow();
-            for (i, picture) in pictures.iter().enumerate() {
-                let point = gtk::graphene::Point::new(x as f32, y as f32);
-                let Some(local) = self.pages_box.compute_point(picture, &point) else {
-                    continue;
-                };
-                let lx = f64::from(local.x());
-                let ly = f64::from(local.y());
-                let (pw, ph) = widget_size(picture);
-                if pw <= 0.0 || ph <= 0.0 || lx < 0.0 || ly < 0.0 || lx > pw || ly > ph {
-                    continue;
-                }
-                let Some(set) = pages.get(i).and_then(Option::as_ref) else {
-                    continue;
-                };
-                if let Some(index) = hit_set(set, lx, ly, pw, ph, px, scale) {
-                    return Some((i as u32, index));
-                }
-            }
-            None
-        } else {
-            let set = pages.first().and_then(Option::as_ref)?;
-            let (fx, fy) = self.canvas_formula(x, y, set, px, scale)?;
-            hit_set_at(set, fx, fy, px, scale).map(|index| (0, index))
-        }
-    }
-
-    fn canvas_formula(
-        &self,
-        x: f64,
-        y: f64,
-        set: &PageLinks,
-        px: f64,
-        scale: f64,
-    ) -> Option<(f64, f64)> {
-        let (cw, ch) = self.tex_size_at(0)?;
-        let (vw, vh) = self.canvas.viewport();
-        let (pan_x, pan_y) = self.canvas.pan();
-        let (dx, dy, dw, dh) = image_dest_rect(
-            cw,
-            ch,
-            vw,
-            vh,
-            self.layout.get(),
-            self.displayed_scale(),
-            pan_x,
-            pan_y,
-        );
-        if dw <= 0.0 || dh <= 0.0 || x < dx || y < dy || x > dx + dw || y > dy + dh {
-            return None;
-        }
-        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
-        Some((((x - dx) * fw / dw), ((y - dy) * fh / dh)))
-    }
-
-    fn activate_link(&self, page: u32, index: usize) {
-        let (outcome, anchor) = {
-            let pages = self.link_pages.borrow();
-            let Some(set) = pages.get(page as usize).and_then(Option::as_ref) else {
-                return;
-            };
-            let Some(link) = set.links.get(index) else {
-                return;
-            };
-            let outcome = pdf_links::link_outcome(
-                &link.action,
-                link.contents.as_deref(),
-                set.uri_base.as_deref(),
-            );
-            let anchor = match &outcome {
-                LinkOutcome::Review(_) => self.link_anchor(page, &link.geom, set),
-                LinkOutcome::Jump(_) => None,
-            };
-            (outcome, anchor)
-        };
-        match outcome {
-            LinkOutcome::Jump(next) => self.jump_to_pdf_page(next),
-            LinkOutcome::Review(review) => self.present_review(review, anchor, Some((page, index))),
-        }
-    }
-
-    fn jump_to_pdf_page(&self, index: u32) {
-        if self.kind.get() != Some(PreviewKind::Pdf) || index >= self.pages.get() {
-            return;
-        }
-        self.close_link_popup();
-        self.page.set(index);
-        let _ = self.raster_page(index);
-        if self.is_pdf_stack() {
-            self.scroll_to_page(index);
-        }
-        self.sync_chrome();
-        self.sync_link_chrome();
-    }
-
-    fn link_anchor(
-        &self,
-        page: u32,
-        geom: &pdf_links::LinkGeom,
-        set: &PageLinks,
-    ) -> Option<(gtk::Widget, gdk::Rectangle, bool)> {
-        let scale = self.display_scale();
-        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
-        if self.is_pdf_stack() {
-            let (x, y, w, h) = self.picture_link_rect(page, geom, set)?;
-            let pictures = self.pictures.borrow();
-            let picture = pictures.get(page as usize)?;
-            let on_screen = rect_visible(
-                picture_box_rect(picture, self.pages_box.upcast_ref(), x, y, w, h),
-                self.scroll_viewport(),
-            );
-            let rect = px_rect(x, y, w, h);
-            Some((picture.clone().upcast(), rect, on_screen))
-        } else {
-            let (x, y, w, h) = self.canvas_link_rect(geom, set, px, scale)?;
-            let (vw, vh) = self.canvas.viewport();
-            let on_screen = rect_visible(Some((x, y, w, h)), (0.0, 0.0, vw, vh));
-            Some((self.canvas.clone().upcast(), px_rect(x, y, w, h), on_screen))
-        }
-    }
-
-    fn picture_link_rect(
-        &self,
-        page: u32,
-        geom: &pdf_links::LinkGeom,
-        set: &PageLinks,
-    ) -> Option<(f64, f64, f64, f64)> {
-        let pictures = self.pictures.borrow();
-        let picture = pictures.get(page as usize)?;
-        let (pw, ph) = widget_size(picture);
-        if pw <= 0.0 || ph <= 0.0 {
-            return None;
-        }
-        let scale = self.display_scale();
-        let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
-        let (x, y, w, h) = pdf_links::link_css_bounds(geom, set.transform, px, scale)?;
-        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
-        Some((x * pw / fw, y * ph / fh, w * pw / fw, h * ph / fh))
-    }
-
-    fn canvas_link_rect(
-        &self,
-        geom: &pdf_links::LinkGeom,
-        set: &PageLinks,
-        px: f64,
-        scale: f64,
-    ) -> Option<(f64, f64, f64, f64)> {
-        let (x, y, w, h) = pdf_links::link_css_bounds(geom, set.transform, px, scale)?;
-        let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
-        let (cw, ch) = self.tex_size_at(0)?;
-        let (vw, vh) = self.canvas.viewport();
-        let (pan_x, pan_y) = self.canvas.pan();
-        let (dx, dy, dw, dh) = image_dest_rect(
-            cw,
-            ch,
-            vw,
-            vh,
-            self.layout.get(),
-            self.displayed_scale(),
-            pan_x,
-            pan_y,
-        );
-        if fw <= 0.0 || fh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
-            return None;
-        }
-        Some((dx + x * dw / fw, dy + y * dh / fh, w * dw / fw, h * dh / fh))
-    }
-
-    fn present_review(
-        &self,
-        review: pdf_links::LinkReview,
-        anchor: Option<(gtk::Widget, gdk::Rectangle, bool)>,
-        anchor_link: Option<(u32, usize)>,
-    ) {
-        self.close_link_popup();
-        let widgets = link_review::review_widgets(&review);
-        let copy = widgets.copy.clone();
-        let open = widgets.open.clone();
-        let on_screen = anchor.as_ref().is_some_and(|(_, _, on)| *on);
-        link_review::bind_review_keys(
-            widgets.root.upcast_ref(),
-            clone!(
-                #[weak(rename_to = view)]
-                self,
-                move || view.close_link_popup()
-            ),
-            clone!(
-                #[weak(rename_to = view)]
-                self,
-                move || view.copy_reviewed()
-            ),
-        );
-        if let Some(button) = copy.as_ref() {
-            button.connect_clicked(clone!(
-                #[weak(rename_to = view)]
-                self,
-                move |_| view.copy_reviewed()
-            ));
-        }
-        if let Some(button) = open.as_ref() {
-            button.connect_clicked(clone!(
-                #[weak(rename_to = view)]
-                self,
-                move |_| view.open_reviewed()
-            ));
-        }
-        let mut shell = LinkShell {
-            popover: None,
-            dialog: None,
-            copy: copy.clone(),
-            copy_label: review.copy_label.to_string(),
-            original: review.url_original.clone(),
-            review: review.clone(),
-            timer: None,
-            anchor_link,
-        };
-        if on_screen {
-            if let Some((parent, rect, _)) = anchor {
-                let popover = gtk::Popover::new();
-                popover.add_css_class("pdf-link-popover");
-                popover.set_autohide(true);
-                popover.set_has_arrow(true);
-                popover.set_child(Some(&widgets.root));
-                if let Some(button) = copy.as_ref() {
-                    popover.set_default_widget(Some(button));
-                }
-                popover.set_parent(&parent);
-                popover.set_pointing_to(Some(&rect));
-                link_review::describe(popover.upcast_ref(), &review);
-                link_review::popup_review(&popover, copy.as_ref());
-                popover.connect_closed(clone!(
-                    #[weak(rename_to = view)]
-                    self,
-                    move |_| view.close_link_popup()
-                ));
-                shell.popover = Some(popover);
-            }
-        } else {
-            let dialog = adw::Dialog::new();
-            dialog.set_title(review.title);
-            dialog.set_content_width(360);
-            dialog.set_follows_content_size(true);
-            dialog.set_child(Some(&widgets.root));
-            if let Some(button) = copy.as_ref() {
-                dialog.set_default_widget(Some(button));
-                let _ = button.grab_focus();
-            }
-            link_review::describe(dialog.upcast_ref(), &review);
-            dialog.present(Some(&self.root));
-            dialog.connect_closed(clone!(
-                #[weak(rename_to = view)]
-                self,
-                move |_| view.close_link_popup()
-            ));
-            shell.dialog = Some(dialog);
-        }
-        *self.link_shell.borrow_mut() = Some(shell);
-    }
-
-    fn close_link_popup(&self) {
-        let Some(mut shell) = self.link_shell.borrow_mut().take() else {
-            return;
-        };
-        if let Some(id) = shell.timer.take() {
-            id.remove();
-        }
-        if let Some(popover) = shell.popover.take() {
-            popover.popdown();
-            popover.unparent();
-        }
-        if let Some(dialog) = shell.dialog.take() {
-            dialog.close();
-        }
-        let anchor_link = shell.anchor_link;
-        if let Some(link) = anchor_link {
-            self.link_focus.set(Some(link));
-            self.sync_link_chrome();
-        }
-        if self.kind.get() == Some(PreviewKind::Pdf) {
-            if self.is_pdf_stack() {
-                self.scroll.grab_focus();
-            } else {
-                self.canvas.grab_focus();
-            }
-        } else if self.root.is_visible() {
-            self.root.grab_focus();
-        }
-    }
-
-    fn link_popup_open(&self) -> bool {
-        self.link_shell.borrow().is_some()
-    }
-
-    fn copy_reviewed(&self) {
-        let (original, button) = {
-            let shell = self.link_shell.borrow();
-            let Some(shell) = shell.as_ref() else {
-                return;
-            };
-            (shell.original.clone(), shell.copy.clone())
-        };
-        self.root.clipboard().set_text(&original);
-        if let Some(button) = button.as_ref() {
-            button.set_label("Copied");
-        }
-        {
-            let mut shell = self.link_shell.borrow_mut();
-            if let Some(shell) = shell.as_mut() {
-                if let Some(id) = shell.timer.take() {
-                    id.remove();
-                }
-            }
-        }
-        let view = self.clone();
-        let id = glib::timeout_add_local_once(Duration::from_millis(1500), move || {
-            let label = {
-                let shell = view.link_shell.borrow();
-                shell.as_ref().map(|shell| shell.copy_label.clone())
-            };
-            let button = {
-                let shell = view.link_shell.borrow();
-                shell.as_ref().and_then(|shell| shell.copy.clone())
-            };
-            if let Some(button) = button {
-                if let Some(label) = label {
-                    button.set_label(&label);
-                }
-            }
-            if let Some(shell) = view.link_shell.borrow_mut().as_mut() {
-                shell.timer = None;
-            }
-        });
-        if let Some(shell) = self.link_shell.borrow_mut().as_mut() {
-            shell.timer = Some(id);
-        }
-    }
-
-    fn open_reviewed(&self) {
-        let review = {
-            let shell = self.link_shell.borrow();
-            let Some(shell) = shell.as_ref() else {
-                return;
-            };
-            shell.review.clone()
-        };
-        self.launch_reviewed(&review);
-    }
-
-    fn launch_reviewed(&self, review: &LinkReview) {
-        struct AppLauncher<'a> {
-            view: &'a MediaView,
-        }
-        impl pdf_links::LinkLauncher for AppLauncher<'_> {
-            fn open_browser(&mut self, uri: &str) {
-                self.record(OpenChoice::Browser, uri);
-            }
-            fn open_mail(&mut self, uri: &str) {
-                self.record(OpenChoice::Mail, uri);
-            }
-        }
-        impl AppLauncher<'_> {
-            fn record(&self, choice: OpenChoice, uri: &str) {
-                #[cfg(test)]
-                self.view
-                    .link_launches
-                    .borrow_mut()
-                    .push(format!("{choice:?}:{uri}"));
-                #[cfg(not(test))]
-                {
-                    let _ = choice;
-                    let parent = self
-                        .view
-                        .root
-                        .root()
-                        .and_then(|root| root.downcast::<gtk::Window>().ok());
-                    super::safety::launch_allowed_uri(parent.as_ref(), uri);
-                }
-            }
-        }
-        let mut launcher = AppLauncher { view: self };
-        let _opened = pdf_links::perform_open(&mut launcher, review);
-    }
-
-    fn pdf_link_keys(&self) -> bool {
-        self.kind.get() == Some(PreviewKind::Pdf)
-            && (self.root.is_focus() || self.canvas.is_focus() || self.scroll.is_focus())
-    }
-
-    fn on_link_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
-        if self.link_popup_open() {
-            if key == gdk::Key::Escape {
-                self.close_link_popup();
-                return true;
-            }
-            if (key == gdk::Key::c || key == gdk::Key::C) && mods == gdk::ModifierType::CONTROL_MASK
-            {
-                self.copy_reviewed();
-                return true;
-            }
-            return false;
-        }
-        if !self.pdf_link_keys() {
-            return false;
-        }
-        match key {
-            gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::KP_Tab => {
-                let back =
-                    mods.contains(gdk::ModifierType::SHIFT_MASK) || key == gdk::Key::ISO_Left_Tab;
-                self.cycle_links(back)
-            }
-            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::space | gdk::Key::KP_Space => {
-                let Some((page, index)) = self.link_focus.get() else {
-                    return false;
-                };
-                self.activate_link(page, index);
-                true
-            }
-            _ => false,
-        }
-    }
-
-    fn cycle_links(&self, backward: bool) -> bool {
-        let visible = self.visible_links();
-        if visible.is_empty() {
-            return false;
-        }
-        let current = self.link_focus.get();
-        let pos = current.and_then(|id| visible.iter().position(|item| *item == id));
-        let next = match (pos, backward) {
-            (None, true) => Some(visible.len() - 1),
-            (None, false) => Some(0),
-            (Some(0), true) => None,
-            (Some(i), true) => Some(i - 1),
-            (Some(i), false) if i + 1 >= visible.len() => None,
-            (Some(i), false) => Some(i + 1),
-        };
-        let Some(next) = next else {
-            self.link_focus.set(None);
-            self.sync_link_chrome();
-            return false;
-        };
-        self.link_focus.set(Some(visible[next]));
-        self.sync_link_chrome();
-        true
-    }
-
-    fn visible_links(&self) -> Vec<(u32, usize)> {
-        let pages = self.link_pages.borrow();
-        let mut out = Vec::new();
-        for (i, set) in pages.iter().enumerate() {
-            let Some(set) = set.as_ref() else {
-                continue;
-            };
-            for (index, link) in set.links.iter().enumerate() {
-                let on_screen = self
-                    .link_anchor(i as u32, &link.geom, set)
-                    .is_some_and(|(_, _, on)| on);
-                if on_screen {
-                    out.push((i as u32, index));
-                }
-            }
-        }
-        out
-    }
-
-    fn sync_link_chrome(&self) {
-        {
-            let rings = self.link_rings.borrow();
-            for fixed in rings.iter() {
-                while let Some(child) = fixed.first_child() {
-                    fixed.remove(&child);
-                }
-            }
-        }
-        let Some((page, index)) = self.link_focus.get() else {
-            self.canvas.set_link_ring(None);
-            return;
-        };
-        let pages = self.link_pages.borrow();
-        let Some(set) = pages.get(page as usize).and_then(Option::as_ref) else {
-            drop(pages);
-            self.canvas.set_link_ring(None);
-            return;
-        };
-        let Some(link) = set.links.get(index) else {
-            return;
-        };
-        if self.is_pdf_stack() {
-            self.canvas.set_link_ring(None);
-            if let Some((x, y, w, h)) = self.picture_link_rect(page, &link.geom, set) {
-                let rings = self.link_rings.borrow();
-                if let Some(fixed) = rings.get(page as usize) {
-                    let mark = link_review::focus_mark();
-                    let width = w.round().max(1.0) as i32;
-                    let height = h.round().max(1.0) as i32;
-                    mark.set_size_request(width, height);
-                    fixed.put(&mark, x, y);
-                }
-            }
-        } else {
-            let scale = self.display_scale();
-            let px = pdf_links::px_per_pt_for(self.displayed_scale(), scale);
-            self.canvas
-                .set_link_ring(self.canvas_link_rect(&link.geom, set, px, scale));
-        }
-    }
-
-    fn scroll_viewport(&self) -> (f64, f64, f64, f64) {
-        let hadj = self.scroll.hadjustment();
-        let vadj = self.scroll.vadjustment();
-        (
-            hadj.value(),
-            vadj.value(),
-            hadj.page_size(),
-            vadj.page_size(),
-        )
-    }
-}
-
-fn map_page_view(
-    local_x: f64,
-    local_y: f64,
-    local_w: f64,
-    local_h: f64,
-    layout_w: f64,
-    layout_h: f64,
-    full: (f64, f64),
-) -> (f64, f64, f64, f64) {
-    let sx = if layout_w > 0.0 {
-        full.0 / layout_w
-    } else {
-        1.0
-    };
-    let sy = if layout_h > 0.0 {
-        full.1 / layout_h
-    } else {
-        1.0
-    };
-    (
-        local_x.max(0.0) * sx,
-        local_y.max(0.0) * sy,
-        local_w.max(1.0) * sx,
-        local_h.max(1.0) * sy,
-    )
-}
-
-fn content_tile_rect(tile: PdfTile, full: (f64, f64), content: (f64, f64)) -> (f64, f64, f64, f64) {
-    let sx = if full.0 > 0.0 {
-        content.0 / full.0
-    } else {
-        1.0
-    };
-    let sy = if full.1 > 0.0 {
-        content.1 / full.1
-    } else {
-        1.0
-    };
-    (
-        f64::from(tile.0) * sx,
-        f64::from(tile.1) * sy,
-        f64::from(tile.2) * sx,
-        f64::from(tile.3) * sy,
-    )
-}
-
-fn pdf_sharp_worker(
-    rx: mpsc::Receiver<PdfJob>,
-    tx: mpsc::Sender<PdfDone>,
-    zoom_gen: Arc<AtomicU64>,
-) {
-    while let Ok(job) = rx.recv() {
-        if job.measure_all {
-            let (measured, raster) = match pdf::measure_pages(&job.bytes) {
-                Some((measured, raster)) => (Some(measured), raster),
-                None => (None, None),
-            };
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: 0,
-                step: 0,
-                tile: None,
-                raster,
-                measure_all: true,
-                measured,
-                measure: false,
-                links: false,
-                points: None,
-                link_page: None,
-            });
-            continue;
-        }
-        if job.measure {
-            let points = pdf::page_point_size(&job.bytes, job.page);
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: None,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: true,
-                links: false,
-                points,
-                link_page: None,
-            });
-            continue;
-        }
-        if job.links {
-            let link_page = pdf_links::read_link_page(&job.bytes, job.page);
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: None,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: false,
-                links: true,
-                points: None,
-                link_page,
-            });
-            continue;
-        }
-        let current = zoom_gen.load(Ordering::Acquire);
-        if job.zoom_gen != current {
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: job.tile,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: false,
-                links: false,
-                points: None,
-                link_page: None,
-            });
-            continue;
-        }
-        let raster = match job.tile {
-            Some((x, y, w, h)) => pdf::page_region_at(
-                &job.bytes,
-                job.page,
-                job.px_per_pt,
-                (f64::from(x), f64::from(y)),
-                (w, h),
-            ),
-            None => pdf::page_texture_at(&job.bytes, job.page, job.px_per_pt),
-        };
-        let current = zoom_gen.load(Ordering::Acquire);
-        let raster = if job.zoom_gen == current {
-            raster
-        } else {
-            None
-        };
-        let _ = tx.send(PdfDone {
-            gen: job.gen,
-            zoom_gen: job.zoom_gen,
-            page: job.page,
-            step: job.step,
-            tile: job.tile,
-            raster,
-            measure_all: false,
-            measured: None,
-            measure: false,
-            links: false,
-            points: None,
-            link_page: None,
-        });
-    }
 }
 
 /// GTK 4.18 `bounding_box_center` calls `gdk_event_get_event_type` on a
 /// null last-event (three CRITICALs). Use the last sequence point instead.
-fn pinch_focus(g: &impl IsA<gtk::Gesture>) -> Option<(f64, f64)> {
+pub(crate) fn pinch_focus(g: &impl IsA<gtk::Gesture>) -> Option<(f64, f64)> {
     let g = g.as_ref();
     let seq = g.last_updated_sequence();
     let Some(ev) = g.last_event(seq.as_ref()) else {
@@ -4326,7 +1971,7 @@ fn pinch_focus(g: &impl IsA<gtk::Gesture>) -> Option<(f64, f64)> {
 }
 
 /// Widest label is 800%. Lock that request so 25% and 100% stay put.
-fn lock_zoom_label_width(label: &gtk::Label) {
+pub(crate) fn lock_zoom_label_width(label: &gtk::Label) {
     let saved = label.label().to_string();
     label.set_label("800%");
     let (min, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
@@ -4341,7 +1986,7 @@ fn lock_zoom_label_width(label: &gtk::Label) {
     label.set_label(&saved);
 }
 
-fn zoom_percent_label() -> gtk::Label {
+pub(crate) fn zoom_percent_label() -> gtk::Label {
     let label = gtk::Label::builder()
         .label("–%")
         .css_classes(["media-zoom-label", "dim-label"])
@@ -4357,7 +2002,7 @@ fn zoom_percent_label() -> gtk::Label {
     label
 }
 
-fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
+pub(crate) fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
     let button = gtk::MenuButton::builder()
         .child(label)
         .has_frame(false)
@@ -4372,7 +2017,7 @@ fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
     button
 }
 
-fn zoom_preset_menu(include_automatic: bool) -> gio::Menu {
+pub(crate) fn zoom_preset_menu(include_automatic: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     if include_automatic {
         menu.append(Some("Automatic"), Some("media.zoom::auto"));
@@ -4389,11 +2034,11 @@ fn zoom_preset_menu(include_automatic: bool) -> gio::Menu {
     menu
 }
 
-fn preset_zoom_token(pct: u32) -> String {
+pub(crate) fn preset_zoom_token(pct: u32) -> String {
     format!("{}", f64::from(pct) / 100.0)
 }
 
-fn preset_zoom_factor(choice: &str) -> Option<f64> {
+pub(crate) fn preset_zoom_factor(choice: &str) -> Option<f64> {
     let factor = choice.parse::<f64>().ok()?;
     if !factor.is_finite() || factor <= 0.0 {
         return None;
@@ -4410,7 +2055,7 @@ fn preset_zoom_factor(choice: &str) -> Option<f64> {
     }
 }
 
-fn preset_state_for_percent(pct: u32) -> String {
+pub(crate) fn preset_state_for_percent(pct: u32) -> String {
     if ZOOM_MENU_PRESETS.contains(&pct) {
         preset_zoom_token(pct)
     } else {
@@ -4418,7 +2063,7 @@ fn preset_state_for_percent(pct: u32) -> String {
     }
 }
 
-fn zoom_step_access(has: bool, zoom_in: bool, shown: f64, factor: f64) -> String {
+pub(crate) fn zoom_step_access(has: bool, zoom_in: bool, shown: f64, factor: f64) -> String {
     if !has {
         return if zoom_in {
             "Zoom in".to_string()
@@ -4448,12 +2093,12 @@ fn zoom_step_access(has: bool, zoom_in: bool, shown: f64, factor: f64) -> String
     }
 }
 
-fn set_access_label(widget: &impl IsA<gtk::Accessible>, label: &str) {
+pub(crate) fn set_access_label(widget: &impl IsA<gtk::Accessible>, label: &str) {
     widget.update_property(&[gtk::accessible::Property::Label(label)]);
 }
 
 /// GTK's drag threshold, in CSS pixels. Eight matches the settings default.
-fn drag_threshold_px() -> f64 {
+pub(crate) fn drag_threshold_px() -> f64 {
     gtk::Settings::default()
         .map(|settings| f64::from(settings.gtk_dnd_drag_threshold()))
         .filter(|px| px.is_finite() && *px >= 1.0)
@@ -4461,12 +2106,12 @@ fn drag_threshold_px() -> f64 {
 }
 
 /// A touchscreen pointer. A mouse, pen, or touchpad click stays on the mouse path.
-fn source_is_touch(source: Option<gdk::InputSource>) -> bool {
+pub(crate) fn source_is_touch(source: Option<gdk::InputSource>) -> bool {
     matches!(source, Some(gdk::InputSource::Touchscreen))
 }
 
 /// Drop Lock and Num Lock so Ctrl+0 still matches while those are on.
-fn shortcut_mods(mods: gdk::ModifierType) -> gdk::ModifierType {
+pub(crate) fn shortcut_mods(mods: gdk::ModifierType) -> gdk::ModifierType {
     mods & (gdk::ModifierType::CONTROL_MASK
         | gdk::ModifierType::SHIFT_MASK
         | gdk::ModifierType::ALT_MASK
@@ -4474,11 +2119,11 @@ fn shortcut_mods(mods: gdk::ModifierType) -> gdk::ModifierType {
 }
 
 /// Plain, Shift, or Ctrl. Alt and Super stay with the rest of the window.
-fn zoom_chord(mods: gdk::ModifierType) -> bool {
+pub(crate) fn zoom_chord(mods: gdk::ModifierType) -> bool {
     !mods.contains(gdk::ModifierType::ALT_MASK) && !mods.contains(gdk::ModifierType::SUPER_MASK)
 }
 
-fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
+pub(crate) fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
     let image = gtk::Image::from_icon_name(icon);
     image.set_pixel_size(16);
     let btn = gtk::Button::builder()
@@ -4492,7 +2137,7 @@ fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
     btn
 }
 
-fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
+pub(crate) fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
     let image = gtk::Image::from_icon_name(icon);
     image.set_pixel_size(16);
     let btn = gtk::ToggleButton::builder()
@@ -4506,33 +2151,7 @@ fn chrome_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
     btn
 }
 
-fn hit_set(
-    set: &PageLinks,
-    lx: f64,
-    ly: f64,
-    pw: f64,
-    ph: f64,
-    px: f64,
-    scale: f64,
-) -> Option<usize> {
-    let (fw, fh) = pdf_links::page_css_size(set.width_pt, set.height_pt, px, scale)?;
-    if fw <= 0.0 || fh <= 0.0 {
-        return None;
-    }
-    hit_set_at(set, lx * fw / pw, ly * fh / ph, px, scale)
-}
-
-fn hit_set_at(set: &PageLinks, x: f64, y: f64, px: f64, scale: f64) -> Option<usize> {
-    set.links
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(index, link)| {
-            pdf_links::hit_link(&link.geom, set.transform, px, scale, x, y).then_some(index)
-        })
-}
-
-fn widget_size(widget: &impl IsA<gtk::Widget>) -> (f64, f64) {
+pub(crate) fn widget_size(widget: &impl IsA<gtk::Widget>) -> (f64, f64) {
     let widget = widget.as_ref();
     let width = widget.width();
     let height = widget.height();
@@ -4543,7 +2162,7 @@ fn widget_size(widget: &impl IsA<gtk::Widget>) -> (f64, f64) {
     }
 }
 
-fn px_rect(x: f64, y: f64, w: f64, h: f64) -> gdk::Rectangle {
+pub(crate) fn px_rect(x: f64, y: f64, w: f64, h: f64) -> gdk::Rectangle {
     gdk::Rectangle::new(
         x.round() as i32,
         y.round() as i32,
@@ -4552,7 +2171,7 @@ fn px_rect(x: f64, y: f64, w: f64, h: f64) -> gdk::Rectangle {
     )
 }
 
-fn picture_box_rect(
+pub(crate) fn picture_box_rect(
     picture: &gtk::Picture,
     pages: &gtk::Widget,
     x: f64,
@@ -4564,7 +2183,7 @@ fn picture_box_rect(
     Some((f64::from(origin.x()), f64::from(origin.y()), w, h))
 }
 
-fn rect_visible(rect: Option<(f64, f64, f64, f64)>, view: (f64, f64, f64, f64)) -> bool {
+pub(crate) fn rect_visible(rect: Option<(f64, f64, f64, f64)>, view: (f64, f64, f64, f64)) -> bool {
     let Some((x, y, w, h)) = rect else {
         return false;
     };
@@ -4574,10 +2193,15 @@ fn rect_visible(rect: Option<(f64, f64, f64, f64)>, view: (f64, f64, f64, f64)) 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
+    use crate::preview::pdf_links::{self, OpenChoice};
+    use crate::preview::previewers::pdf::sharp::PdfDone;
+    use crate::preview::previewers::pdf::{PDF_READ_FAIL_CAP, PDF_SHARP_CACHE_MAX};
     use crate::preview::view::{
         contain_scale, content_height, image_axis_origin, image_dest_rect, pdf_automatic_zoom,
-        pdf_render_step, PdfAutomaticChoice, PAGE_GAP,
+        pdf_px_per_pt, pdf_render_step, zoom_request, PdfAutomaticChoice, PAGE_GAP,
     };
 
     fn pump_ms(ms: u64) {
@@ -4621,16 +2245,16 @@ mod tests {
     }
 
     fn pdf_sharp_wait(view: &MediaView, why: &str) -> String {
-        let timer = if view.sharp_timer.borrow().is_some() {
+        let timer = if view.pdf.sharp_timer.borrow().is_some() {
             "armed"
         } else {
             "idle"
         };
-        let steps = view.shown_step.borrow().clone();
+        let steps = view.pdf.shown_step.borrow().clone();
         format!(
             "{why}; pdf_inflight={} sharp_timer={timer} zoom_gen={} shown_step={steps:?}",
-            view.pdf_inflight.get(),
-            view.zoom_gen.load(Ordering::Acquire)
+            view.pdf.inflight.get(),
+            view.pdf.zoom_gen.load(Ordering::Acquire)
         )
     }
 
@@ -4750,7 +2374,7 @@ mod tests {
         assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
         pump_ms(200);
         assert!(
-            view.link_launches.borrow().is_empty(),
+            view.pdf.link_launches.borrow().is_empty(),
             "opening a PDF must not launch a link"
         );
         let model = view.pages_box.observe_controllers();
@@ -4782,46 +2406,56 @@ mod tests {
 
     #[test]
     fn media_view_does_not_call_the_link_parser() {
-        const SRC: &str = include_str!("media_view.rs");
+        const VIEW: &str = include_str!("media_view.rs");
+        const PAGE: &str = include_str!("previewers/pdf.rs");
+        const LINKS: &str = include_str!("previewers/pdf/links.rs");
+        const MEASURE: &str = include_str!("previewers/pdf/measure.rs");
+        const SHARP: &str = include_str!("previewers/pdf/sharp.rs");
         let mut needle = String::from("page");
         needle.push('_');
         needle.push_str("links");
         needle.push('(');
-        assert!(
-            !SRC.contains(&needle),
-            "link parsing stays on the sharp worker"
-        );
-        let worker = SRC.find("fn pdf_sharp_worker").expect("worker");
         let mut call = String::from("pdf_links::read_link_");
         call.push_str("page(");
+        let mut parse = String::from("page_point_");
+        parse.push_str("size");
+        let mut open_measure = String::from("measure_");
+        open_measure.push_str("pages");
+        let view_prod = VIEW.split("mod tests").next().expect("media page");
+        for src in [view_prod, PAGE, LINKS, MEASURE] {
+            assert!(
+                !src.contains(&needle),
+                "link parsing stays on the sharp worker"
+            );
+            assert_eq!(
+                src.matches(&call).count(),
+                0,
+                "read_link_page stays off the main thread"
+            );
+            assert_eq!(
+                src.matches(&parse).count(),
+                0,
+                "page size parsing stays on the sharp worker"
+            );
+            assert_eq!(
+                src.matches(&open_measure).count(),
+                0,
+                "the open measure stays on the sharp worker"
+            );
+        }
+        let worker = SHARP.find("fn pdf_sharp_worker").expect("worker");
+        assert_eq!(SHARP[..worker].matches(&call).count(), 0);
         assert_eq!(
-            SRC[..worker].matches(&call).count(),
-            0,
-            "read_link_page stays off the main thread"
-        );
-        assert_eq!(
-            SRC.matches(&call).count(),
+            SHARP.matches(&call).count(),
             1,
             "only the sharp worker reads a link page"
         );
-        let show_at = SRC.find("pub fn show(").expect("show");
-        let show_end = SRC[show_at..].find("\n    fn ").expect("show end");
-        let show_body = &SRC[show_at..show_at + show_end];
+        assert_eq!(SHARP[..worker].matches(&parse).count(), 0);
+        assert_eq!(SHARP[..worker].matches(&open_measure).count(), 0);
+        let show_at = VIEW.find("pub fn show(").expect("show");
+        let show_end = VIEW[show_at + 1..].find("\n    pub").expect("show end") + 1;
+        let show_body = &VIEW[show_at..show_at + show_end];
         assert!(!show_body.contains("pdf::"), "show() makes no pdf call");
-        let mut parse = String::from("page_point_");
-        parse.push_str("size");
-        assert_eq!(
-            SRC[..worker].matches(&parse).count(),
-            0,
-            "page size parsing stays on the sharp worker"
-        );
-        let mut open_measure = String::from("measure_");
-        open_measure.push_str("pages");
-        assert_eq!(
-            SRC[..worker].matches(&open_measure).count(),
-            0,
-            "the open measure stays on the sharp worker"
-        );
     }
 
     #[gtk::test]
@@ -4829,19 +2463,19 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
         let _win = present(&view, 360, 280);
-        let before = view.pdf_measure_sent.get();
+        let before = view.pdf.measure_sent.get();
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
-        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        assert_eq!(view.pdf.measure_sent.get(), before + 1);
         wait_pdf_laid_out(&view);
         assert_eq!(view.pages.get(), 1);
-        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        assert_eq!(view.pdf.measure_sent.get(), before + 1);
 
-        let before = view.pdf_measure_sent.get();
+        let before = view.pdf.measure_sent.get();
         assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
-        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        assert_eq!(view.pdf.measure_sent.get(), before + 1);
         wait_pdf_laid_out(&view);
         assert_eq!(view.pages.get(), 4);
-        assert_eq!(view.pdf_measure_sent.get(), before + 1);
+        assert_eq!(view.pdf.measure_sent.get(), before + 1);
     }
 
     #[gtk::test]
@@ -4990,7 +2624,7 @@ mod tests {
     }
 
     fn focus_ring_shown(view: &MediaView) -> bool {
-        let rings = view.link_rings.borrow();
+        let rings = view.pdf.link_rings.borrow();
         rings.iter().any(|fixed| {
             let mut child = fixed.first_child();
             while let Some(widget) = child {
@@ -5012,6 +2646,7 @@ mod tests {
         wait_pdf_laid_out(&view);
         pump_pdf(&view, 4_000, "two links are on screen", || {
             let count = view
+                .pdf
                 .link_pages
                 .borrow()
                 .first()
@@ -5021,30 +2656,30 @@ mod tests {
         });
         view.root.grab_focus();
         let plain = gdk::ModifierType::empty();
-        assert!(view.link_launches.borrow().is_empty());
+        assert!(view.pdf.link_launches.borrow().is_empty());
         assert!(view.on_link_key(gdk::Key::Tab, plain));
-        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert_eq!(view.pdf.link_focus.get(), Some((0, 0)));
         assert!(focus_ring_shown(&view), "Tab shows the focus mark");
         assert!(view.on_link_key(gdk::Key::Tab, plain));
-        assert_eq!(view.link_focus.get(), Some((0, 1)));
+        assert_eq!(view.pdf.link_focus.get(), Some((0, 1)));
         assert!(focus_ring_shown(&view), "the next link keeps the mark");
         assert!(
             !view.on_link_key(gdk::Key::Tab, plain),
             "Tab past the last link leaves the cycle"
         );
-        assert!(view.link_focus.get().is_none());
+        assert!(view.pdf.link_focus.get().is_none());
         assert!(
             !focus_ring_shown(&view),
             "leaving the cycle clears the mark"
         );
         assert!(view.on_link_key(gdk::Key::Tab, plain));
-        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert_eq!(view.pdf.link_focus.get(), Some((0, 0)));
         assert!(focus_ring_shown(&view));
         assert!(
             !view.on_link_key(gdk::Key::Tab, gdk::ModifierType::SHIFT_MASK),
             "Shift+Tab past the first link leaves the cycle"
         );
-        assert!(view.link_focus.get().is_none());
+        assert!(view.pdf.link_focus.get().is_none());
         assert!(!focus_ring_shown(&view));
 
         assert!(view.on_link_key(gdk::Key::Tab, plain));
@@ -5052,11 +2687,11 @@ mod tests {
         assert!(view.on_link_key(gdk::Key::Return, plain));
         pump_ms(50);
         assert!(
-            view.link_launches.borrow().is_empty(),
+            view.pdf.link_launches.borrow().is_empty(),
             "Enter opens the review and does not launch"
         );
         let (popover, copy) = {
-            let shell = view.link_shell.borrow();
+            let shell = view.pdf.link_shell.borrow();
             let shell = shell.as_ref().expect("review");
             (shell.popover.clone(), shell.copy.clone())
         };
@@ -5066,24 +2701,25 @@ mod tests {
         assert_eq!(popover.default_widget().as_ref(), Some(&copy_widget));
         assert!(view.on_link_key(gdk::Key::Escape, plain));
         assert!(
-            view.link_shell.borrow().is_none(),
+            view.pdf.link_shell.borrow().is_none(),
             "Escape closes the review"
         );
-        assert_eq!(view.link_focus.get(), Some((0, 0)));
+        assert_eq!(view.pdf.link_focus.get(), Some((0, 0)));
         assert!(focus_ring_shown(&view), "Escape draws the focus ring");
         assert!(
             view.scroll.is_focus() || view.canvas.is_focus() || view.root.is_focus(),
             "Escape returns focus to the page"
         );
         assert!(
-            view.link_launches.borrow().is_empty(),
+            view.pdf.link_launches.borrow().is_empty(),
             "closing the review does not launch"
         );
     }
 
     fn wait_stored_links(view: &MediaView, count: usize) {
         pump_pdf(view, 4_000, "links are stored", || {
-            view.link_pages
+            view.pdf
+                .link_pages
                 .borrow()
                 .first()
                 .and_then(|slot| slot.as_ref())
@@ -5093,6 +2729,7 @@ mod tests {
 
     fn canvas_link_point(view: &MediaView, index: usize) -> (f64, f64) {
         let set = view
+            .pdf
             .link_pages
             .borrow()
             .first()
@@ -5108,6 +2745,7 @@ mod tests {
 
     fn pages_link_point(view: &MediaView, page: u32, index: usize) -> (f64, f64) {
         let set = view
+            .pdf
             .link_pages
             .borrow()
             .get(page as usize)
@@ -5131,7 +2769,8 @@ mod tests {
     }
 
     fn review_original(view: &MediaView) -> String {
-        view.link_shell
+        view.pdf
+            .link_shell
             .borrow()
             .as_ref()
             .expect("review")
@@ -5155,30 +2794,31 @@ mod tests {
     }
 
     fn assert_tap_opens_review(view: &MediaView, gesture: &gtk::GestureClick, at: (f64, f64)) {
-        assert!(view.link_launches.borrow().is_empty());
+        assert!(view.pdf.link_launches.borrow().is_empty());
         emit_click(gesture, 1, at.0, at.1);
         let wait = view.clone();
         crate::test_support::pump_until_for(
-            move || format!("tap review; launches {:?}", wait.link_launches.borrow()),
+            move || format!("tap review; launches {:?}", wait.pdf.link_launches.borrow()),
             2_000,
-            || view.link_shell.borrow().is_some(),
+            || view.pdf.link_shell.borrow().is_some(),
         );
         assert_eq!(review_original(view), "https://example.com/a");
         assert_eq!(
-            view.link_shell
+            view.pdf
+                .link_shell
                 .borrow()
                 .as_ref()
                 .expect("review")
                 .review
                 .open,
-            Some(super::OpenChoice::Browser)
+            Some(OpenChoice::Browser)
         );
         assert!(
-            view.link_launches.borrow().is_empty(),
+            view.pdf.link_launches.borrow().is_empty(),
             "a tap opens the review and does not launch"
         );
         assert!(view.on_link_key(gdk::Key::Escape, gdk::ModifierType::empty()));
-        assert!(view.link_shell.borrow().is_none());
+        assert!(view.pdf.link_shell.borrow().is_none());
     }
 
     #[gtk::test]
@@ -5198,16 +2838,17 @@ mod tests {
         touch_double_tap(&view, false, at.0, at.1);
         pump_ms(double_click_wait());
         assert!(
-            view.link_shell.borrow().is_none(),
+            view.pdf.link_shell.borrow().is_none(),
             "a double-tap stays closed"
         );
-        assert!(view.link_launches.borrow().is_empty());
+        assert!(view.pdf.link_launches.borrow().is_empty());
         assert_eq!(view.zoom_label.label().as_str(), "125%");
 
         assert!(view.show(PreviewKind::Pdf, &two_link_pdf()));
         wait_pdf_laid_out(&view);
         pump_pdf(&view, 4_000, "two links are on screen", || {
-            view.link_pages
+            view.pdf
+                .link_pages
                 .borrow()
                 .first()
                 .and_then(|slot| slot.as_ref())
@@ -5222,10 +2863,10 @@ mod tests {
         touch_double_tap(&view, true, at.0, at.1);
         pump_ms(double_click_wait());
         assert!(
-            view.link_shell.borrow().is_none(),
+            view.pdf.link_shell.borrow().is_none(),
             "a stacked double-tap stays closed"
         );
-        assert!(view.link_launches.borrow().is_empty());
+        assert!(view.pdf.link_launches.borrow().is_empty());
         assert_eq!(view.zoom_label.label().as_str(), "125%");
     }
 
@@ -5787,7 +3428,7 @@ mod tests {
             vw,
             vh,
             view.display_scale(),
-            view.pdf_auto.get(),
+            view.pdf.auto.get(),
         );
         assert!(
             (view.displayed_scale() - automatic).abs() < 0.04,
@@ -6402,7 +4043,7 @@ mod tests {
             vw,
             vh,
             view.display_scale(),
-            view.pdf_auto.get(),
+            view.pdf.auto.get(),
         );
         assert_eq!(zoom_state(view), "auto");
         assert!(
@@ -6720,8 +4361,8 @@ mod tests {
             view_w > 200
                 && box_w > 0
                 && landscape_wide
-                && wait.sharp_timer.borrow().is_none()
-                && wait.pdf_inflight.get() == 0
+                && wait.pdf.sharp_timer.borrow().is_none()
+                && wait.pdf.inflight.get() == 0
                 && wait.shown_step_is(0, step)
                 && wait.zoom_label.label().as_str() != "–%"
                 && wait.zoom_label.label().as_str() != "1%"
@@ -6817,9 +4458,9 @@ mod tests {
         );
         let step = pdf_render_step(view.displayed_scale(), view.display_scale());
         pump_pdf(&view, 10_000, "the zoom sharp pass finishes", || {
-            view.sharp_timer.borrow().is_none()
+            view.pdf.sharp_timer.borrow().is_none()
                 && view.shown_step_is(0, step)
-                && view.pdf_inflight.get() == 0
+                && view.pdf.inflight.get() == 0
         });
         assert!(
             step != 0 && !view.shown_step_is(3, step),
@@ -6833,7 +4474,7 @@ mod tests {
             "page 4 is still coarse right after the scroll (step {step})"
         );
         pump_pdf(&view, 10_000, "page 4 sharpens after the scroll", || {
-            view.sharp_timer.borrow().is_none() && view.shown_step_is(3, step)
+            view.pdf.sharp_timer.borrow().is_none() && view.shown_step_is(3, step)
         });
         assert!(view.shown_step_is(3, step));
     }
@@ -6846,48 +4487,55 @@ mod tests {
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
         view.request_page_points(3);
         assert!(
-            view.pdf_measure.borrow().contains(&3),
+            view.pdf.measure.borrow().contains(&3),
             "the missing page is waiting on a size read"
         );
         crate::test_support::pump_until("a failed size read is cleared", || {
-            !view.pdf_measure.borrow().contains(&3)
+            !view.pdf.measure.borrow().contains(&3)
         });
         assert!(
-            view.page_pts.borrow().get(3).copied().flatten().is_none(),
+            view.pdf
+                .page_pts
+                .borrow()
+                .get(3)
+                .copied()
+                .flatten()
+                .is_none(),
             "a missing page stores no size"
         );
-        let inflight = view.pdf_inflight.get();
+        let inflight = view.pdf.inflight.get();
         view.request_page_points(3);
         assert!(
-            view.pdf_measure.borrow().contains(&3),
+            view.pdf.measure.borrow().contains(&3),
             "the page can be measured again"
         );
-        assert!(view.pdf_inflight.get() > inflight);
+        assert!(view.pdf.inflight.get() > inflight);
         crate::test_support::pump_until("the second failed size read is cleared", || {
-            !view.pdf_measure.borrow().contains(&3)
+            !view.pdf.measure.borrow().contains(&3)
         });
         view.request_page_points(3);
         assert!(
-            view.pdf_measure.borrow().contains(&3),
+            view.pdf.measure.borrow().contains(&3),
             "the third ask is still sent"
         );
         crate::test_support::pump_until("the third failed size read is cleared", || {
-            !view.pdf_measure.borrow().contains(&3)
+            !view.pdf.measure.borrow().contains(&3)
         });
         assert_eq!(
-            view.pdf_measure_failed
+            view.pdf
+                .measure_failed
                 .borrow()
                 .get(&(3, view.gen.get()))
                 .copied(),
             Some(3)
         );
-        let inflight = view.pdf_inflight.get();
+        let inflight = view.pdf.inflight.get();
         view.request_page_points(3);
         assert!(
-            !view.pdf_measure.borrow().contains(&3),
+            !view.pdf.measure.borrow().contains(&3),
             "the fourth ask sends no job"
         );
-        assert_eq!(view.pdf_inflight.get(), inflight);
+        assert_eq!(view.pdf.inflight.get(), inflight);
     }
 
     #[gtk::test]
@@ -6897,38 +4545,40 @@ mod tests {
         let _win = present(&view, 360, 280);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
         crate::test_support::pump_until("the open page links are stored", || {
-            view.link_pages
+            view.pdf
+                .link_pages
                 .borrow()
                 .first()
                 .is_some_and(Option::is_some)
-                && view.pdf_inflight.get() == 0
+                && view.pdf.inflight.get() == 0
         });
         for try_n in 1..=PDF_READ_FAIL_CAP {
-            let inflight = view.pdf_inflight.get();
+            let inflight = view.pdf.inflight.get();
             view.ensure_link_page(3);
             assert!(
-                view.pdf_link_jobs.borrow().contains(&3),
+                view.pdf.link_jobs.borrow().contains(&3),
                 "try {try_n} sends a link parse"
             );
-            assert!(view.pdf_inflight.get() > inflight, "try {try_n}");
+            assert!(view.pdf.inflight.get() > inflight, "try {try_n}");
             crate::test_support::pump_until("the failed link parse is cleared", || {
-                !view.pdf_link_jobs.borrow().contains(&3)
+                !view.pdf.link_jobs.borrow().contains(&3)
             });
         }
         assert_eq!(
-            view.pdf_link_failed
+            view.pdf
+                .link_failed
                 .borrow()
                 .get(&(3, view.gen.get()))
                 .copied(),
             Some(PDF_READ_FAIL_CAP)
         );
-        let inflight = view.pdf_inflight.get();
+        let inflight = view.pdf.inflight.get();
         assert!(!view.raster_page(3), "a missing page has no raster");
         assert!(
-            !view.pdf_link_jobs.borrow().contains(&3),
+            !view.pdf.link_jobs.borrow().contains(&3),
             "raster does not send another link parse after the cap"
         );
-        assert_eq!(view.pdf_inflight.get(), inflight);
+        assert_eq!(view.pdf.inflight.get(), inflight);
     }
 
     #[gtk::test]
@@ -7063,16 +4713,16 @@ mod tests {
         let big = 200 * 1024 * 1024;
         view.store_sharp(0, 3, Some((0, 0, 32, 32)), tex.clone(), 1024);
         view.store_sharp(0, 3, Some((512, 0, 32, 32)), tex.clone(), 1024);
-        assert_eq!(view.sharp_cache.borrow().len(), 1);
+        assert_eq!(view.pdf.sharp_cache.borrow().len(), 1);
         assert_eq!(
-            view.sharp_cache.borrow().keys().next().copied(),
+            view.pdf.sharp_cache.borrow().keys().next().copied(),
             Some((0, 3, Some((512, 0, 32, 32))))
         );
         view.store_sharp(0, 0, None, tex.clone(), big);
         view.store_sharp(1, 0, None, tex, big);
-        assert!(view.sharp_bytes.get() <= PDF_SHARP_CACHE_MAX);
-        assert!(view.sharp_bytes.get() > 0);
-        assert!(view.sharp_cache.borrow().len() <= 1);
+        assert!(view.pdf.sharp_bytes.get() <= PDF_SHARP_CACHE_MAX);
+        assert!(view.pdf.sharp_bytes.get() > 0);
+        assert!(view.pdf.sharp_cache.borrow().len() <= 1);
     }
 
     #[gtk::test]
@@ -7090,14 +4740,14 @@ mod tests {
         assert!(pdf::pdf_needs_tile(pt_w, pt_h, px));
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
         pump_pdf(&view, 5_000, "a sharp tile is on the page", || {
-            view.canvas.tile_px().is_some() && view.pdf_inflight.get() == 0
+            view.canvas.tile_px().is_some() && view.pdf.inflight.get() == 0
         });
         let (tile_w, tile_h) = view.canvas.tile_px().expect("tile");
         assert!(tile_w <= 8192 && tile_h <= 8192, "tile {tile_w}x{tile_h}");
         assert!(tile_w > 0 && tile_h > 0);
         let (still_w, still_h) = view.shown_texture_px(0).expect("low-res stays");
         assert_eq!((still_w, still_h), (base_w, base_h));
-        let stale_gen = view.zoom_gen.load(Ordering::Acquire);
+        let stale_gen = view.pdf.zoom_gen.load(Ordering::Acquire);
         let stale_step = pdf_render_step(view.displayed_scale(), view.display_scale());
         set_zoom(&view, view.pdf_actual_zoom() * 2.0);
         assert!(view.canvas.tile_px().is_none(), "zoom drops the sharp tile");
@@ -7134,8 +4784,8 @@ mod tests {
                 view.scroll.vadjustment().value(),
                 view.scroll.hadjustment().value(),
             ),
-            points: view.page_pts.borrow().clone(),
-            layout: view.page_layout.borrow().clone(),
+            points: view.pdf.page_pts.borrow().clone(),
+            layout: view.pdf.page_layout.borrow().clone(),
         }
     }
 
@@ -7155,8 +4805,8 @@ mod tests {
             move || pdf_sharp_wait(&wait, "a sharp tile lands"),
             5_000,
             || {
-                let ready = view.sharp_timer.borrow().is_none()
-                    && view.pdf_inflight.get() == 0
+                let ready = view.pdf.sharp_timer.borrow().is_none()
+                    && view.pdf.inflight.get() == 0
                     && view.tiles.borrow().first().is_some_and(|tile| {
                         tile.paintable().is_some_and(|paint| {
                             let w = paint.intrinsic_width();
@@ -7191,8 +4841,8 @@ mod tests {
         assert!(view.is_pdf_stack());
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
         pump_pdf(&view, 5_000, "the stacked tile is ready", || {
-            view.sharp_timer.borrow().is_none()
-                && view.pdf_inflight.get() == 0
+            view.pdf.sharp_timer.borrow().is_none()
+                && view.pdf.inflight.get() == 0
                 && view.tiles.borrow().first().is_some_and(|tile| {
                     tile.paintable().is_some_and(|paint| {
                         let w = paint.intrinsic_width();
@@ -7207,15 +4857,15 @@ mod tests {
         let pictures = view.pictures.borrow();
         let request = pictures.first().expect("page").size_request();
         drop(pictures);
-        let sent = view.pdf_jobs_sent.get();
+        let sent = view.pdf.jobs_sent.get();
         let vadj = view.scroll.vadjustment();
         let start = vadj.value();
         vadj.set_value(start + 24.0);
         crate::test_support::pump_until("the small scroll's sharp pass finished", || {
-            view.sharp_timer.borrow().is_none() && view.pdf_inflight.get() == 0
+            view.pdf.sharp_timer.borrow().is_none() && view.pdf.inflight.get() == 0
         });
         assert_eq!(
-            view.pdf_jobs_sent.get(),
+            view.pdf.jobs_sent.get(),
             sent,
             "a scroll inside the tile queues nothing"
         );
@@ -7224,12 +4874,12 @@ mod tests {
         drop(pictures);
         view.scroll.vadjustment().set_value(start + 3000.0);
         crate::test_support::pump_until("the big scroll queues one tile", || {
-            view.sharp_timer.borrow().is_none()
-                && view.pdf_inflight.get() == 0
-                && view.pdf_jobs_sent.get() > sent
+            view.pdf.sharp_timer.borrow().is_none()
+                && view.pdf.inflight.get() == 0
+                && view.pdf.jobs_sent.get() > sent
         });
         assert_eq!(
-            view.pdf_jobs_sent.get(),
+            view.pdf.jobs_sent.get(),
             sent + 1,
             "a scroll that leaves the tile queues one job"
         );

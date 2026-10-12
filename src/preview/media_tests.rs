@@ -257,6 +257,7 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(paint_body.contains("show_media"));
     assert!(EDITOR.contains("pages.add_named(&media.root, Some(\"media\"))"));
     const VIEW: &str = include_str!("media_view.rs");
+    const PDF_PAGE: &str = include_str!("previewers/pdf.rs");
     const CANVAS: &str = include_str!("canvas.rs");
     assert!(VIEW.contains("MediaLayout::Fit"));
     assert!(VIEW.contains("MediaLayout::Fill"));
@@ -272,15 +273,15 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("image_zoom_pan"));
     assert!(VIEW.contains("image_dest_rect") || CANVAS.contains("image_dest_rect"));
     assert!(VIEW.contains("pages_box"));
-    assert!(VIEW.contains("page_at_center"));
+    assert!(VIEW.contains("page_at_center") || PDF_PAGE.contains("page_at_center"));
     assert!(VIEW.contains("pinch_apply"));
     assert!(VIEW.contains("pinch_focus"));
     assert!(VIEW.contains("last_event"));
     assert!(!VIEW.contains("g.bounding_box_center()"));
     assert!(!VIEW.contains(".bounding_box_center("));
-    assert!(VIEW.contains("zoom_about"));
+    assert!(VIEW.contains("zoom_about") || PDF_PAGE.contains("zoom_about"));
     assert!(VIEW.contains("wheel_zoom_multiplier"));
-    assert!(VIEW.contains("configure"));
+    assert!(VIEW.contains("configure") || PDF_PAGE.contains("configure"));
     assert!(VIEW.contains("set_kinetic_scrolling"));
     let show = EDITOR.find("pub(crate) fn show_media").expect("show_media");
     let rest = &EDITOR[show..];
