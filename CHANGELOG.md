@@ -70,6 +70,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- SVG pictures preview without drawing on the window. A picture that points at another file or address is left out.
 - Images preview without decoding on the window. An image that is too large says so and can be opened outside the app.
 - Files whose header names a different type no longer open in the wrong viewer.
 - A Markdown link outside this repository shows the address and waits for Open. Script and file links can be copied and do not open.

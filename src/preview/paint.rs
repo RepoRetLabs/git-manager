@@ -115,64 +115,23 @@ fn raster_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// Source pixels per raster pixel. 1 for a missing or unscaled SVG.
+#[cfg(test)]
 #[must_use]
 pub fn svg_raster_factor_bytes(bytes: &[u8]) -> f64 {
-    let Some(tree) = svg_tree(bytes) else {
-        return 1.0;
-    };
-    let size = tree.size();
-    let width = size.width().round();
-    let height = size.height().round();
-    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
-        return 1.0;
-    }
-    media::svg_raster_factor(width as u32, height as u32)
+    super::previewers::svg::raster_factor(bytes)
 }
 
 fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
-    let tree = svg_tree(bytes)?;
-    let size = tree.size();
-    let src_w = size.width();
-    let src_h = size.height();
-    let out = media::svg_output_size(src_w as u32, src_h as u32)?;
-    let sx = out.0 as f32 / src_w;
-    let sy = out.1 as f32 / src_h;
-    let rgba = render_svg_tree(
-        &tree,
-        out.0,
-        out.1,
-        resvg::tiny_skia::Transform::from_scale(sx, sy),
-    )?;
-    let width = out.0;
-    let height = out.1;
-    if !media::decode_pixels_allowed(width, height)
-        || !media::svg_raster_edge_allowed(width.max(height))
-    {
+    let super::previewers::svg::SvgRaster::Image {
+        width,
+        height,
+        rgba,
+        ..
+    } = super::previewers::svg::rasterize(bytes, &super::previewers::svg::SvgFetcher::noop())
+    else {
         return None;
-    }
+    };
     rgba8_texture(width, height, &rgba)
-}
-
-/// Parse an SVG. External hrefs are omitted. Local-file search stays unset.
-fn svg_tree(bytes: &[u8]) -> Option<resvg::usvg::Tree> {
-    let markup = std::str::from_utf8(bytes).ok()?;
-    if media::svg_external_denied(markup) {
-        return None;
-    }
-    // Default Options leave the local-file search directory unset. Do not set it.
-    let opt = resvg::usvg::Options::default();
-    resvg::usvg::Tree::from_data(bytes, &opt).ok()
-}
-
-fn render_svg_tree(
-    tree: &resvg::usvg::Tree,
-    width: u32,
-    height: u32,
-    transform: resvg::tiny_skia::Transform,
-) -> Option<Vec<u8>> {
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
-    resvg::render(tree, transform, &mut pixmap.as_mut());
-    Some(pixmap.take_demultiplied())
 }
 
 /// Rasterize an icon SVG to a square of `edge` pixels. Oversize and external refs are `None`.
@@ -182,12 +141,12 @@ pub fn rgba_from_svg_icon(bytes: &[u8], edge: u32) -> Option<(u32, u32, Vec<u8>)
     if len > media::REPO_ICON_BYTES_MAX || !media::repo_icon_edge_allowed(edge) {
         return None;
     }
-    let tree = svg_tree(bytes)?;
+    let tree = super::previewers::svg::tree_from_bytes(bytes)?;
     let size = tree.size();
     let (fit_w, fit_h, scale) = media::svg_icon_fit(size.width(), size.height(), edge)?;
     let tx = (edge as f32 - fit_w as f32) * 0.5;
     let ty = (edge as f32 - fit_h as f32) * 0.5;
-    let rgba = render_svg_tree(
+    let rgba = super::previewers::svg::render_tree(
         &tree,
         edge,
         edge,

@@ -12,7 +12,7 @@ use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
 
 use super::markdown;
-use super::media::{self, PreviewKind, IMAGE_BYTES_MAX, PDF_BYTES_MAX};
+use super::media::{self, PreviewKind, PDF_BYTES_MAX};
 
 /// Kind a row in [`REGISTRY`] can mount.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -170,16 +170,11 @@ impl Previewer for MarkdownPreviewer {
     }
 }
 
-const SVG_KINDS: &[RegisteredKind] = &[RegisteredKind::Svg];
 const PDF_KINDS: &[RegisteredKind] = &[RegisteredKind::Pdf];
 const MARKDOWN_KINDS: &[RegisteredKind] = &[RegisteredKind::Markdown];
 
 static RASTER: super::previewers::RasterPreviewer = super::previewers::RasterPreviewer;
-static SVG: MediaKindPreviewer = MediaKindPreviewer {
-    kind: PreviewKind::Svg,
-    registered: SVG_KINDS,
-    cap: IMAGE_BYTES_MAX,
-};
+static SVG: super::previewers::SvgPreviewer = super::previewers::SvgPreviewer;
 static PDF: MediaKindPreviewer = MediaKindPreviewer {
     kind: PreviewKind::Pdf,
     registered: PDF_KINDS,

@@ -80,17 +80,21 @@ fn t5_raster_png_jpeg_texture_oversize_none() {
 #[test]
 fn t6_svg_decode_uses_resvg_not_pixbuf_loader() {
     const PAINT: &str = include_str!("paint.rs");
-    let start = PAINT.find("fn svg_texture").expect("svg_texture");
-    let svg = &PAINT[start..PAINT.find("fn rgba8_texture").expect("rgba8_texture")];
+    const SVG_FILE: &str = include_str!("previewers/svg.rs");
+    let svg = SVG_FILE.split("mod tests").next().expect("module");
+    assert!(PAINT.contains("fn svg_texture"));
     assert!(svg.contains("resvg::"));
     assert!(svg.contains("usvg::Tree::from_data"));
     assert!(svg.contains("resvg::render"));
     assert!(svg.contains("tiny_skia"));
     assert!(svg.contains("svg_output_size"));
-    assert!(svg.contains("MemoryFormat::R8g8b8a8") || PAINT.contains("fn rgba8_texture"));
+    assert!(svg.contains("svg_external_denied"));
+    assert!(PAINT.contains("fn rgba8_texture"));
     assert!(!PAINT.contains("PixbufLoader"));
+    assert!(!svg.contains("PixbufLoader"));
     assert!(!PAINT.contains("for_pixbuf"));
     assert!(!svg.contains("resources_dir"));
+    assert!(!PAINT.contains("resources_dir"));
 }
 
 #[gtk::test]
@@ -132,9 +136,10 @@ fn t7_svg_external_omitted_local_rectangle_long_edge_cap() {
     assert_eq!(wide_tex.width() as u32, capped.0);
     assert_eq!(wide_tex.height() as u32, capped.1);
     assert!(capped.0.max(capped.1) <= crate::preview::media::SVG_RASTER_LONG_EDGE_MAX);
-    const PAINT: &str = include_str!("paint.rs");
-    assert!(PAINT.contains("svg_output_size"));
-    assert!(PAINT.contains("svg_raster_edge_allowed"));
+    const SVG_FILE: &str = include_str!("previewers/svg.rs");
+    let svg = SVG_FILE.split("mod tests").next().expect("module");
+    assert!(svg.contains("svg_output_size"));
+    assert!(svg.contains("svg_raster_edge_allowed"));
 }
 
 #[test]
@@ -144,8 +149,10 @@ fn t15_svg_external_and_caps_fail_closed() {
     ));
     assert!(svg_output_size(DECODE_PIXEL_MAX + 1, 1).is_some());
     const PAINT: &str = include_str!("paint.rs");
-    assert!(PAINT.contains("svg_external_denied"));
-    assert!(PAINT.contains("media_load_kind"));
+    const SVG_FILE: &str = include_str!("previewers/svg.rs");
+    let svg = SVG_FILE.split("mod tests").next().expect("module");
+    assert!(svg.contains("svg_external_denied"));
+    assert!(PAINT.contains("media_load_kind") || svg.contains("media_load_kind"));
     const PDF: &str = include_str!("pdf.rs");
     assert!(PDF.contains("PDF_BYTES_MAX"));
     assert!(PDF.contains("pdf_page_pixel_size"));
@@ -184,10 +191,13 @@ fn repo_icon_rgba_is_fixed_square_and_denies_external() {
         super::rgba_from_svg_icon(local, crate::preview::media::REPO_ICON_EDGE_MAX + 1).is_none()
     );
     const PAINT: &str = include_str!("paint.rs");
+    const SVG_FILE: &str = include_str!("previewers/svg.rs");
+    let svg = SVG_FILE.split("mod tests").next().expect("module");
     assert!(PAINT.contains("fn rgba_from_svg_icon"));
-    assert!(PAINT.contains("svg_external_denied"));
+    assert!(svg.contains("svg_external_denied"));
     assert!(PAINT.contains("svg_icon_fit"));
     assert!(!PAINT.contains("resources_dir"));
+    assert!(!svg.contains("resources_dir"));
 }
 
 #[test]

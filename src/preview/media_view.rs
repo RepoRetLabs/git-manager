@@ -947,6 +947,7 @@ impl MediaView {
     pub fn clear(&self) {
         self.dismiss_links();
         super::previewers::raster::cancel(self);
+        super::previewers::svg::cancel(self);
         self.chrome.set_visible(true);
         self.stack.set_visible_child_name("image");
         self.gen.set(self.gen.get().wrapping_add(1));
@@ -977,13 +978,13 @@ impl MediaView {
 
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         self.dismiss_links();
-        if kind == PreviewKind::Pdf {
-            return self.show_pdf(bytes);
+        super::previewers::raster::cancel(self);
+        super::previewers::svg::cancel(self);
+        match kind {
+            PreviewKind::Pdf => self.show_pdf(bytes),
+            PreviewKind::Raster => super::previewers::raster::open(self, bytes),
+            PreviewKind::Svg => super::previewers::svg::open(self, bytes),
         }
-        if kind == PreviewKind::Raster {
-            return super::previewers::raster::open(self, bytes);
-        }
-        self.show_image(kind, bytes)
     }
 
     /// One page, no pixels, until the open measure answers.
@@ -1017,16 +1018,6 @@ impl MediaView {
         true
     }
 
-    fn show_image(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
-        self.begin_still_image(kind, bytes);
-        let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
-            self.clear();
-            return false;
-        };
-        self.finish_still_image(texture);
-        true
-    }
-
     pub(crate) fn begin_still_image(&self, kind: PreviewKind, bytes: &[u8]) -> u32 {
         self.chrome.set_visible(true);
         let gen = self.gen.get().wrapping_add(1);
@@ -1040,11 +1031,7 @@ impl MediaView {
         self.zoom.set(1.0);
         self.zoom_mode.set(ZoomMode::FitPage);
         self.page_pt.set((0.0, 0.0));
-        self.raster_factor.set(if kind == PreviewKind::Svg {
-            paint::svg_raster_factor_bytes(bytes)
-        } else {
-            1.0
-        });
+        self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
         self.stack.set_visible_child_name("image");
@@ -1065,6 +1052,7 @@ impl MediaView {
 
     pub(crate) fn present_raster_limit(&self) {
         super::previewers::raster::cancel(self);
+        super::previewers::svg::cancel(self);
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(None);
@@ -1084,6 +1072,26 @@ impl MediaView {
         self.chrome.set_visible(false);
         self.install_zoom_menu();
         self.sync_chrome();
+    }
+
+    pub(crate) fn paint_svg_image(
+        &self,
+        gen: u32,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        factor: f64,
+    ) {
+        if self.gen.get() != gen {
+            return;
+        }
+        let factor = if factor.is_finite() && factor > 0.0 {
+            factor
+        } else {
+            1.0
+        };
+        self.raster_factor.set(factor);
+        self.paint_raster_image(gen, width, height, rgba);
     }
 
     pub(crate) fn paint_raster_image(&self, gen: u32, width: u32, height: u32, rgba: &[u8]) {
@@ -1109,6 +1117,12 @@ impl MediaView {
     #[must_use]
     pub(crate) fn raster_generation(&self) -> u32 {
         self.gen.get()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn raster_factor(&self) -> f64 {
+        self.raster_factor.get()
     }
 
     #[must_use]
