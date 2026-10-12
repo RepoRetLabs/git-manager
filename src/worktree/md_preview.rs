@@ -1034,7 +1034,8 @@ fn md_jailed_image_path(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
     let abs = markdown::resolve_md_image(workdir, file_rel, src)?;
     let root = crate::workdir::jail_abs(workdir, Path::new("")).ok()?;
     let rel = abs.strip_prefix(&root).ok()?;
-    crate::preview::safety::jail_preview_src(workdir, rel.to_str()?).ok()
+    // The jail is safety::jail_preview_src, re-exported here.
+    media::jail_preview_src(workdir, rel.to_str()?).ok()
 }
 
 /// Remote images stay unloaded. The button is only a placeholder.
