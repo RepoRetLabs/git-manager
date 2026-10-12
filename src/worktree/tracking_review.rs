@@ -5,7 +5,8 @@
 //! a build path, and an LFS add. A personal ignore rule starts unchecked.
 //! Each list shows at most 500 rows. The rest still follow that section.
 //! The two lists sit side by side. A window that cannot hold that width
-//! stacks them, Stop tracking first.
+//! stacks them, Stop tracking first. The dialog stays inside the window,
+//! and the header and buttons stay on screen.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -468,7 +469,9 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     let counts = collision_counts(&peer_rels(model));
     let untrack = build_section(&model.untrack, &counts);
     let add = build_section(&model.add, &counts);
-    let columns = gtk::Box::new(gtk::Orientation::Horizontal, BOX_GAP);
+    // Start stacked. Side-by-side columns cannot shrink below the wide
+    // width, so a narrow host would warn before the first allocate.
+    let columns = gtk::Box::new(gtk::Orientation::Vertical, BOX_GAP);
     columns.set_widget_name("tracking-columns");
     columns.set_halign(gtk::Align::Start);
     columns.set_hexpand(true);
@@ -481,24 +484,34 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     buttons.set_halign(gtk::Align::End);
     buttons.append(&cancel);
     buttons.append(&apply_btn);
-    let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    spacer.set_vexpand(true);
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.append(&body);
+    page.append(&columns);
+    // The lists keep their row height. This scroll takes the leftover space
+    // so a short window keeps the header and the buttons on screen.
+    let content_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(false)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    content_scroll.set_widget_name("tracking-content-scroll");
+    content_scroll.set_child(Some(&page));
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.set_margin_start(16);
     content.set_margin_end(16);
     content.set_margin_top(12);
     content.set_margin_bottom(16);
-    content.append(&body);
-    content.append(&columns);
-    content.append(&spacer);
+    content.append(&content_scroll);
     content.append(&buttons);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&content));
     let dialog = adw::Dialog::builder()
         .title("Sync tracking")
-        .content_width(DIALOG_W)
-        .content_height(DIALOG_H)
+        .content_width(DIALOG_MIN_W)
+        .content_height(DIALOG_MIN_W)
         .follows_content_size(false)
         .child(&view)
         .build();
@@ -551,18 +564,19 @@ fn refresh_dialog_chrome(dialog: &adw::Dialog, columns: &gtk::Box, last: &Cell<(
     let Some(root) = dialog.root() else {
         return;
     };
+    // The host window's allocation, not the sheet. The sheet's own width is
+    // the content width, so reading it never shrinks the dialog.
     let width = root.width();
     let height = root.height();
     if width <= 0 || height <= 0 || (width, height) == last.get() {
         return;
     }
-    last.set((width, height));
     let content_w = width
         .saturating_sub(WINDOW_PAD)
         .clamp(DIALOG_MIN_W, DIALOG_W);
     let content_h = height.saturating_sub(WINDOW_PAD).clamp(1, DIALOG_H);
-    dialog.set_content_width(content_w);
-    dialog.set_content_height(content_h);
+    // Stack before setting the size. Adwaita raises content width to the
+    // child's minimum, and side-by-side columns cannot go below the wide size.
     let orientation = if content_w < DIALOG_W {
         gtk::Orientation::Vertical
     } else {
@@ -571,6 +585,12 @@ fn refresh_dialog_chrome(dialog: &adw::Dialog, columns: &gtk::Box, last: &Cell<(
     if columns.orientation() != orientation {
         columns.set_orientation(orientation);
     }
+    dialog.set_content_width(content_w);
+    dialog.set_content_height(content_h);
+    if dialog.content_width() != content_w || dialog.content_height() != content_h {
+        return;
+    }
+    last.set((width, height));
 }
 
 struct SectionWidgets {
@@ -721,7 +741,9 @@ fn empty_box(kind: Kind) -> gtk::Box {
         Kind::Add => "tracking-start-empty",
     });
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    host.set_size_request(BOX_W, BOX_MIN_H);
+    // No width request. The list's 1px border would make a BOX_W request
+    // measure two pixels wider than the column.
+    host.set_size_request(-1, BOX_MIN_H);
     host.append(&label);
     host
 }
@@ -1060,14 +1082,128 @@ mod tests {
         );
     }
 
-    fn present_review(review: &ReviewDialog, width: i32, height: i32) -> gtk::Window {
-        let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let win = gtk::Window::new();
+    fn present_review(review: &ReviewDialog, width: i32, height: i32) -> adw::Window {
+        let win = adw::Window::new();
         win.set_default_size(width, height);
-        win.set_child(Some(&host));
         win.present();
-        review.dialog.present(Some(&host));
+        review.dialog.present(Some(&win));
         win
+    }
+
+    static SHEET_WARNINGS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    fn remember_sheet_warning(_domain: Option<&str>, _level: gtk::glib::LogLevel, message: &str) {
+        if message.contains("AdwFloatingSheet") {
+            if let Ok(mut warnings) = SHEET_WARNINGS.lock() {
+                warnings.push(message.to_string());
+            }
+        }
+    }
+
+    fn sheet_warnings() -> &'static std::sync::Mutex<Vec<String>> {
+        static INSTALL: std::sync::Once = std::sync::Once::new();
+        INSTALL.call_once(|| {
+            let levels = gtk::glib::LogLevels::LEVEL_WARNING | gtk::glib::LogLevels::LEVEL_CRITICAL;
+            gtk::glib::log_set_handler(
+                Some("Adwaita"),
+                levels,
+                false,
+                false,
+                remember_sheet_warning,
+            );
+            gtk::glib::log_set_handler(
+                Some("libadwaita"),
+                levels,
+                false,
+                false,
+                remember_sheet_warning,
+            );
+        });
+        &SHEET_WARNINGS
+    }
+
+    fn fitted_content(window_w: i32, window_h: i32) -> (i32, i32) {
+        let content_w = window_w
+            .saturating_sub(WINDOW_PAD)
+            .clamp(DIALOG_MIN_W, DIALOG_W);
+        let content_h = window_h.saturating_sub(WINDOW_PAD).clamp(1, DIALOG_H);
+        (content_w, content_h)
+    }
+
+    fn find_close(root: &gtk::Widget) -> Option<gtk::Widget> {
+        if root.has_css_class("close") || root.widget_name() == "close" {
+            return Some(root.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            if let Some(found) = find_close(&widget) {
+                return Some(found);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+
+    fn assert_review_fits(review: &ReviewDialog, win: &adw::Window, window_w: i32, window_h: i32) {
+        use gtk::prelude::WidgetExt;
+
+        let (expect_w, expect_h) = fitted_content(window_w, window_h);
+        assert_eq!(
+            win.width(),
+            window_w,
+            "host width {} wanted {window_w}",
+            win.width()
+        );
+        assert_eq!(
+            win.height(),
+            window_h,
+            "host height {} wanted {window_h}",
+            win.height()
+        );
+        assert_eq!(review.dialog.content_width(), expect_w);
+        assert_eq!(review.dialog.content_height(), expect_h);
+        let bounds = review
+            .dialog
+            .compute_bounds(win.upcast_ref::<gtk::Widget>())
+            .expect("dialog bounds");
+        assert!(
+            bounds.x() >= -1.0 && bounds.y() >= -1.0,
+            "dialog at {},{} size {}x{}",
+            bounds.x(),
+            bounds.y(),
+            bounds.width(),
+            bounds.height()
+        );
+        assert!(
+            bounds.x() + bounds.width() <= window_w as f32 + 1.0
+                && bounds.y() + bounds.height() <= window_h as f32 + 1.0,
+            "dialog {},{} {}x{} outside {window_w}x{window_h}",
+            bounds.x(),
+            bounds.y(),
+            bounds.width(),
+            bounds.height()
+        );
+        let close = find_close(review.dialog.upcast_ref()).expect("close button");
+        let close_at = close
+            .compute_bounds(win.upcast_ref::<gtk::Widget>())
+            .expect("close bounds");
+        assert!(
+            close_at.y() >= -1.0
+                && close_at.y() + close_at.height() <= window_h as f32 + 1.0
+                && close_at.x() >= -1.0
+                && close_at.x() + close_at.width() <= window_w as f32 + 1.0,
+            "close at {},{} {}x{}",
+            close_at.x(),
+            close_at.y(),
+            close_at.width(),
+            close_at.height()
+        );
+        let warnings = sheet_warnings().lock().expect("warnings").clone();
+        assert!(
+            warnings.is_empty(),
+            "Adwaita warning: {}",
+            warnings.join("; ")
+        );
     }
 
     fn load_theme() {
@@ -1325,11 +1461,49 @@ mod tests {
         let empty = build_dialog(&from_plan(&Plan::default(), Path::new("/no")));
         let narrow = present_review(&empty, 420, 700);
         crate::test_support::pump_until_for(
-            || format!("narrow {}", empty.dialog.content_width()),
+            || {
+                let stacked = find_named(empty.dialog.upcast_ref(), "tracking-columns");
+                format!(
+                    "narrow {} stacked {}",
+                    empty.dialog.content_width(),
+                    stacked
+                        .as_ref()
+                        .and_then(|widget| widget.downcast_ref::<gtk::Box>())
+                        .map(|box_| format!("{:?}", box_.orientation()))
+                        .unwrap_or_else(|| "missing".to_string())
+                )
+            },
             10_000,
             || {
                 let width = empty.dialog.content_width();
-                (307..DIALOG_W).contains(&width)
+                if !(DIALOG_MIN_W..DIALOG_W).contains(&width) {
+                    return false;
+                }
+                let Some(stacked) = find_named(empty.dialog.upcast_ref(), "tracking-columns")
+                else {
+                    return false;
+                };
+                let Some(stop) = find_named(empty.dialog.upcast_ref(), "tracking-stop-scroll")
+                else {
+                    return false;
+                };
+                let Some(start) = find_named(empty.dialog.upcast_ref(), "tracking-start-scroll")
+                else {
+                    return false;
+                };
+                let Ok(stacked) = stacked.downcast::<gtk::Box>() else {
+                    return false;
+                };
+                if stacked.orientation() != gtk::Orientation::Vertical {
+                    return false;
+                }
+                let Some(stop_b) = stop.compute_bounds(&stacked) else {
+                    return false;
+                };
+                let Some(start_b) = start.compute_bounds(&stacked) else {
+                    return false;
+                };
+                stop_b.y() + 1.0 < start_b.y() && (stop_b.x() - start_b.x()).abs() <= 1.0
             },
         );
         let width = empty.dialog.content_width();
@@ -1355,6 +1529,12 @@ mod tests {
             .expect("label");
         assert_eq!(stop_empty.label().as_str(), EMPTY_STOP);
         assert_eq!(start_empty.label().as_str(), EMPTY_START);
+        let empty_host = stop_empty.parent().expect("empty host");
+        let (empty_min, empty_nat, _, _) = empty_host.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            empty_min <= BOX_W && empty_nat <= BOX_W,
+            "empty box measures {empty_min}/{empty_nat}, border included"
+        );
         assert!(stop_empty.has_css_class("dim-label"));
         assert_eq!(stop_empty.halign(), gtk::Align::Center);
         let stop_select = find_named(empty.dialog.upcast_ref(), "tracking-stop-select")
@@ -1367,6 +1547,89 @@ mod tests {
         assert_eq!(empty.body.text().as_str(), EMPTY_BODY);
         drop(narrow);
         empty.dialog.close();
+    }
+
+    #[gtk::test]
+    fn review_fits_narrow_windows() {
+        use gtk::prelude::WidgetExt;
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        load_theme();
+        let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        for (width, height) in [(620, 500), (560, 600), (420, 380)] {
+            sheet_warnings().lock().expect("warnings").clear();
+            let review = build_dialog(&model);
+            let win = present_review(&review, width, height);
+            let (expect_w, expect_h) = fitted_content(width, height);
+            crate::test_support::pump_until_for(
+                || {
+                    let bounds = review
+                        .dialog
+                        .compute_bounds(win.upcast_ref::<gtk::Widget>());
+                    let close = find_close(review.dialog.upcast_ref())
+                        .and_then(|widget| widget.compute_bounds(win.upcast_ref::<gtk::Widget>()));
+                    format!(
+                        "{width}x{height} host {}x{} content {}x{} dialog {bounds:?} close {close:?}",
+                        win.width(),
+                        win.height(),
+                        review.dialog.content_width(),
+                        review.dialog.content_height()
+                    )
+                },
+                10_000,
+                || {
+                    if win.width() != width
+                        || win.height() != height
+                        || review.dialog.content_width() != expect_w
+                        || review.dialog.content_height() != expect_h
+                    {
+                        return false;
+                    }
+                    let Some(bounds) = review
+                        .dialog
+                        .compute_bounds(win.upcast_ref::<gtk::Widget>())
+                    else {
+                        return false;
+                    };
+                    let inside = bounds.x() >= -1.0
+                        && bounds.y() >= -1.0
+                        && bounds.x() + bounds.width() <= width as f32 + 1.0
+                        && bounds.y() + bounds.height() <= height as f32 + 1.0;
+                    if !inside {
+                        return false;
+                    }
+                    let Some(close) = find_close(review.dialog.upcast_ref()) else {
+                        return false;
+                    };
+                    let Some(close_at) = close.compute_bounds(win.upcast_ref::<gtk::Widget>())
+                    else {
+                        return false;
+                    };
+                    close_at.y() >= -1.0
+                        && close_at.x() >= -1.0
+                        && close_at.y() + close_at.height() <= height as f32 + 1.0
+                        && close_at.x() + close_at.width() <= width as f32 + 1.0
+                },
+            );
+            assert_review_fits(&review, &win, width, height);
+            let columns = find_named(review.dialog.upcast_ref(), "tracking-columns")
+                .expect("columns")
+                .downcast::<gtk::Box>()
+                .expect("columns box");
+            let stacked = expect_w < DIALOG_W;
+            assert_eq!(
+                columns.orientation(),
+                if stacked {
+                    gtk::Orientation::Vertical
+                } else {
+                    gtk::Orientation::Horizontal
+                }
+            );
+            review.dialog.close();
+            drop(win);
+            crate::test_support::drain_pending();
+        }
     }
 
     #[gtk::test]
