@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.7"
+version: "1.0.8"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,6 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-1 | F2 / rename: select basename only | Files | major | Rename should auto-select the field name (not the extension) so the user can type and press Enter to finish. | 2026-10-05 |
 | BUG-3 | Worklist dropdown clipped over Tools pane | Worklist / Tools | major | With Tools pane open, Worklist (Ctrl+B) dropdown top (file name + clear-all pin) is cut off and does not overlay the Tools pane. | 2026-10-05 |
 | BUG-4 | GitHub tab empty-click preview flicker | GitHub / preview | major | Selecting empty space cycles preview between “No local changes” and “Select a file”; harden for a stable empty selection state. | 2026-10-05 |
 | BUG-6 | Ctrl+B then Enter rapid: wrong Worklist navigation | Worklist | major | Rapid Ctrl+B then Enter sometimes fails to navigate to the intended selection. | 2026-10-05 |
@@ -46,7 +45,8 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
-| BUG-2 | Esc closes GitHub Center | `22f78131` | Esc dismisses GitHub Center. |
+| BUG-1 | F2 / rename: select basename only | `2e34e21d` | F2 focuses the name. A file selects the name before the extension. A folder or a dotfile selects the whole name. Letters, Delete, and Enter reach that field. |
+| BUG-2 | Esc closes GitHub Center | `c0595f3f` | Esc dismisses GitHub Center (2026-09-26). Refined by `6b8d9fe3`. |
 | BUG-5 | Expand/Collapse all: selection-scoped + freeze guard | `22f78131` | Expand and Collapse act on the selected folder. Expand opens that folder and the folders directly inside it. Collapse closes that folder and everything under it. |
 | BUG-10 | Release binary embeds build path for GSettings schema lookup | `057a7441` | Release builds use an installed schema and do not compile one at startup. Debug builds still search the crate data directory and the current directory. A macOS bundle looks in Contents/Resources/share/glib-2.0/schemas beside the executable. |
 | BUG-12 | Kind-row archive icon aborts on click | P0a | Introduced in `23cab42`. Clicking the archive icon on Repository Center or Repository Management aborted with `RefCell already borrowed` at `archive_freshness.rs` (the click still held `worktree.borrow()` while `paint_archive_state_button` called `borrow_mut`). Archive, Update Archive, and Archive current each repaint that icon. The click now copies the action and the path into locals before the handler runs. Archive still calls `present_archive_repository(reload, false)`. |
@@ -68,6 +68,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | Version | Notes |
 |---------|--------|
+| 1.0.8 | BUG-1 done. BUG-2 is `c0595f3f` (2026-09-26), refined by `6b8d9fe3`. `22f78131` is BUG-5 only (2026-10-12) |
 | 1.0.7 | BUG-10, BUG-2, and BUG-5 done. BUG-9 closed, won't fix: bundled xmlns stays (2026-10-12) |
 | 1.0.6 | BUG-13–BUG-17: actions follow the repository on screen (P0b, 2026-10-07) |
 | 1.0.5 | BUG-12 kind-row archive icon `RefCell` abort, introduced in `23cab42`, fixed in P0a (2026-10-07) |
