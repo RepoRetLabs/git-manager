@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Switching to Changes replaces a History empty-page description that still says to expand a commit, even when the title already says Select a file.
 - F2 on the Files tab focuses the name and leaves a file's extension unselected. Letters, Delete, and Enter reach that field, and coming back leaves the caret where you put it.
 - Clicking empty space on **Repository Management** names the local changes. A clean tree stays on no local changes.
 - Release builds read installed settings, including a macOS app bundle, and leave schema compilation to the package.

@@ -1772,19 +1772,16 @@ fn local_change_title(count: usize) -> String {
     }
 }
 
-/// `false` when the title is already showing, so a later refresh does not
-/// repaint that page.
+/// `false` when that title and description are already showing, so a later
+/// refresh does not repaint the page. A matching title with a stale body
+/// still updates.
 fn apply_github_tab_empty(
     reload: &HistoryReload,
     account_open: bool,
     changes: Option<usize>,
 ) -> bool {
     let (title, body) = github_tab_empty_copy(account_open, changes);
-    if reload.preview.empty.title().as_str() == title {
-        return false;
-    }
-    reload.preview.set_empty_copy(&title, body);
-    true
+    reload.preview.set_empty_copy(&title, body)
 }
 
 fn refreshed_change_count(reload: &HistoryReload) -> Option<usize> {
@@ -1792,7 +1789,7 @@ fn refreshed_change_count(reload: &HistoryReload) -> Option<usize> {
     last.as_ref().map(|status| status.entries.len())
 }
 
-/// Repository Management empty preview. Same title skips the repaint.
+/// Repository Management empty preview. An unchanged page skips the repaint.
 fn paint_account_empty(reload: &HistoryReload, status: &git::WorktreeStatus) {
     let changed = apply_github_tab_empty(reload, true, Some(status.entries.len()));
     if !status.is_clean() {
@@ -2184,29 +2181,35 @@ mod tests {
 
     #[gtk::test]
     fn unchanged_account_title_does_not_repaint() {
-        use gtk::prelude::ObjectExt;
-
         let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let status = open_account(&reload, 2);
-        reload
-            .preview
-            .set_empty_copy("2 local changes", "leave this description");
-        let paints = std::rc::Rc::new(std::cell::Cell::new(0u32));
-        let count = std::rc::Rc::clone(&paints);
-        reload
-            .preview
-            .empty
-            .connect_notify_local(Some("title"), move |_, _| {
-                count.set(count.get().saturating_add(1));
-            });
+        let body = "The working tree has changes since the current commit.";
+        reload.preview.set_empty_copy("2 local changes", body);
         super::sync_changes_layout(&reload, &status);
         super::paint_github_tab_preview(&reload, &status);
-        assert_eq!(paints.get(), 0);
         assert_eq!(reload.preview.empty.title().as_str(), "2 local changes");
+        assert_eq!(reload.preview.empty.description().as_deref(), Some(body));
+
+        reload.preview.set_empty_copy(
+            "2 local changes",
+            "Expand a commit and choose a file to compare before and after.",
+        );
+        super::sync_changes_layout(&reload, &status);
+        super::paint_github_tab_preview(&reload, &status);
+        assert_eq!(reload.preview.empty.title().as_str(), "2 local changes");
+        assert_eq!(reload.preview.empty.description().as_deref(), Some(body));
+
+        reload.changes.github_account_open.set(false);
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Expand a commit and choose a file to compare before and after.",
+        );
+        super::paint_github_tab_preview(&reload, &status);
+        assert_eq!(reload.preview.empty.title().as_str(), "Select a file");
         assert_eq!(
             reload.preview.empty.description().as_deref(),
-            Some("leave this description")
+            Some("Choose a path in the sidebar to compare before and after.")
         );
     }
 }

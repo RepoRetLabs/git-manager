@@ -276,12 +276,14 @@ impl PreviewPane {
         self.show_sides(sides);
     }
 
-    pub(crate) fn set_empty_copy(&self, title: &str, description: &str) {
+    /// `false` when that title and description are already showing.
+    pub(crate) fn set_empty_copy(&self, title: &str, description: &str) -> bool {
         if self.empty.title() == title && self.empty.description().as_deref() == Some(description) {
-            return;
+            return false;
         }
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
+        true
     }
 
     pub(crate) fn set_after_only(&self, after_only: bool) {
