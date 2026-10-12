@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.490.0"
+version: "1.491.0"
 status: current
 audience:
   - ai-agents
@@ -203,6 +203,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **bug-fix.** BUG-10, BUG-2, and BUG-5 are done. BUG-9 is closed and will not be fixed. The list is [bugs.md](./research/bugs.md). BUG-10 is `057a7441`. BUG-2 and BUG-5 are `22f78131`.
 - 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.
 - 2026-10-12 **PR7b.** PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels the draw still running. Status `done`. Commit `df16f4f6`.
 - 2026-10-12 **PR7a.** PDF state lives with the PDF previewer. The sharp worker is unchanged. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. Status `done`. Commit `80cd1e2e`.
@@ -217,7 +218,6 @@ last_updated: "2026-10-12"
 - 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
 - 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
 - 2026-10-11 **P49.** The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows. Status `done`. Commit `a96b41b1`.
-- 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
 
 ## Decisions 2026-10-10
 

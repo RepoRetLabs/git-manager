@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (PDF settings gear, Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.21"
+version: "1.0.22"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-10-11"
+last_updated: "2026-10-12"
 ---
 
 # data/icons/
@@ -36,7 +36,7 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 
 ## When to add a sibling
 
-Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/debian/copyright).
+Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/debian/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
 
 ---
 
@@ -44,6 +44,7 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.0.22 | Bundled SVG icons may keep xmlns because it is never fetched. A real link stays forbidden (2026-10-12) |
 | 1.0.21 | `applications-system-symbolic` copied from Adwaita categories for the PDF settings gear. Attribution: GNOME Project (2026-10-11) |
 | 1.0.19 | `software-update-available-symbolic` copied from Adwaita. Attribution: GNOME Project (2026-10-07) |
 | 1.0.18 | `package-x-generic-symbolic` and `document-send-symbolic`: License CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0. Attribution: GNOME Project (2026-10-06) |
