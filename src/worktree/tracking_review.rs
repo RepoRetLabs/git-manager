@@ -4,12 +4,17 @@
 //! Select all skips a secret, a key, a certificate, a file over 10 MB,
 //! a build path, and an LFS add. A personal ignore rule starts unchecked.
 //! Each list shows at most 500 rows. The rest still follow that section.
+//! The two lists sit side by side. A window that cannot hold that width
+//! stacks them, Stop tracking first.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::gio;
+use gtk::glib;
 
 use super::tracking_sync::{Plan, SyncPath};
 
@@ -17,10 +22,29 @@ pub(crate) const ROW_CAP: usize = 500;
 pub(crate) const FILTER_AT: usize = 50;
 pub(crate) const HUGE_BYTES: u64 = 10 * 1024 * 1024;
 pub(crate) const WHOLE_REPO: &str = "These rules cover the whole repository";
-pub(crate) const PUSH_BODY: &str = "Untracked files stay on disk. After you commit and push, they disappear for everyone else on their next pull.";
+pub(crate) const PUSH_BODY: &str = "Files stay on disk. After you commit and push, a file you stopped tracking disappears for everyone else on their next pull.";
 pub(crate) const EMPTY_BODY: &str = "Tracking already matches the ignore rules.";
 pub(crate) const MACHINE_NOTE: &str = "Only your machine ignores this";
 pub(crate) const LFS_NOTE: &str = "LFS file: add with git lfs";
+pub(crate) const EMPTY_STOP: &str = "Nothing to stop tracking";
+pub(crate) const EMPTY_START: &str = "Nothing to start tracking";
+const ROOT_CAPTION: &str = "Repository root";
+
+/// Dialog content. 16 + 275 + 12 + 275 + 16.
+const DIALOG_W: i32 = 594;
+const DIALOG_H: i32 = 428;
+const WINDOW_PAD: i32 = 48;
+const DIALOG_MIN_W: i32 = 307;
+const BOX_W: i32 = 275;
+const BOX_GAP: i32 = 12;
+const BOX_MIN_H: i32 = 96;
+/// Measured row pitch under this GTK theme. The spec's 3px padding, 17px
+/// name line, and 13px caption land at 39px: the content box is 33px and
+/// the padding makes the rest. Rows stay at this pitch so nothing clips.
+const ROW_H: i32 = 39;
+const BOX_ROWS: i32 = 6;
+const BOX_MAX_H: i32 = ROW_H * BOX_ROWS;
+const ICON_PX: i32 = 16;
 
 const BUILD_DIRS: &[&str] = &[
     "target",
@@ -195,9 +219,91 @@ fn section_from(kind: Kind, paths: &[SyncPath], workdir: &Path) -> SectionModel 
 
 fn section_title(kind: Kind, total: usize) -> String {
     match kind {
-        Kind::Untrack => format!("Stop tracking ({total}) — files stay on disk"),
-        Kind::Add => format!("Start tracking ({total})"),
+        Kind::Untrack => format!("Stop tracking · {total}"),
+        Kind::Add => format!("Start tracking · {total}"),
     }
+}
+
+struct PathParts {
+    name: String,
+    parent: Option<String>,
+    grand: Option<String>,
+}
+
+fn path_parts(rel: &str) -> PathParts {
+    let parts: Vec<&str> = rel.split('/').filter(|part| !part.is_empty()).collect();
+    let name = parts.last().copied().unwrap_or(rel).to_string();
+    let parent = parts
+        .len()
+        .checked_sub(2)
+        .map(|index| parts[index].to_string());
+    let grand = parts
+        .len()
+        .checked_sub(3)
+        .map(|index| parts[index].to_string());
+    PathParts {
+        name,
+        parent,
+        grand,
+    }
+}
+
+fn file_name(rel: &str) -> &str {
+    rel.rsplit('/').find(|part| !part.is_empty()).unwrap_or(rel)
+}
+
+fn collision_counts(peers: &[String]) -> HashMap<(String, String), usize> {
+    let mut counts = HashMap::new();
+    for rel in peers {
+        let part = path_parts(rel);
+        let Some(parent) = part.parent else {
+            continue;
+        };
+        *counts.entry((part.name, parent)).or_insert(0) += 1;
+    }
+    counts
+}
+
+/// Parent folder under the file name. Root files say [`ROOT_CAPTION`].
+///
+/// When another listed path has the same file name and the same parent
+/// folder name, the caption is `grandparent/parent` for a row that has a
+/// grandparent. Case-only names stay on the parent caption. The tooltip
+/// carries the full path.
+fn folder_caption(rel: &str, counts: &HashMap<(String, String), usize>) -> String {
+    let part = path_parts(rel);
+    let Some(parent) = part.parent else {
+        return ROOT_CAPTION.to_string();
+    };
+    let collide = counts
+        .get(&(part.name, parent.clone()))
+        .is_some_and(|count| *count > 1);
+    if collide {
+        match part.grand {
+            Some(grand) => format!("{grand}/{parent}"),
+            None => parent,
+        }
+    } else {
+        parent
+    }
+}
+
+fn row_caption(rel: &str, counts: &HashMap<(String, String), usize>, machine: bool) -> String {
+    let mut text = folder_caption(rel, counts);
+    if machine {
+        text.push_str(" · ");
+        text.push_str(MACHINE_NOTE);
+    }
+    text
+}
+
+fn peer_rels(model: &ReviewModel) -> Vec<String> {
+    let mut rels = Vec::new();
+    for section in [&model.untrack, &model.add] {
+        rels.extend(section.rows.iter().map(|row| row.rel.clone()));
+        rels.extend(section.hidden.iter().map(|row| row.rel.clone()));
+    }
+    rels
 }
 
 fn review_row(kind: Kind, path: &SyncPath, workdir: &Path) -> ReviewRow {
@@ -354,25 +460,20 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .selectable(true)
         .build();
-    let untrack = build_section(&model.untrack);
-    let add = build_section(&model.add);
-    let empty = model.is_empty();
-    untrack.widget.set_visible(!empty);
-    add.widget.set_visible(!empty);
-    let sections = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    sections.append(&untrack.widget);
-    sections.append(&add.widget);
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&sections)
-        .propagate_natural_height(true)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .build();
-    scroll.set_min_content_height(80);
-    scroll.set_max_content_height(360);
-    scroll.set_visible(!empty);
+    body.set_widget_name("tracking-body");
+    let counts = collision_counts(&peer_rels(model));
+    let untrack = build_section(&model.untrack, &counts);
+    let add = build_section(&model.add, &counts);
+    let columns = gtk::Box::new(gtk::Orientation::Horizontal, BOX_GAP);
+    columns.set_widget_name("tracking-columns");
+    columns.set_halign(gtk::Align::Start);
+    columns.set_hexpand(true);
+    columns.append(&untrack.widget);
+    columns.append(&add.widget);
     let cancel = gtk::Button::with_label("Cancel");
     let apply_btn = gtk::Button::with_label("Apply");
     apply_btn.add_css_class("suggested-action");
@@ -380,24 +481,29 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     buttons.set_halign(gtk::Align::End);
     buttons.append(&cancel);
     buttons.append(&apply_btn);
+    let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    spacer.set_vexpand(true);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.set_margin_start(16);
     content.set_margin_end(16);
     content.set_margin_top(12);
     content.set_margin_bottom(16);
     content.append(&body);
-    content.append(&scroll);
+    content.append(&columns);
+    content.append(&spacer);
     content.append(&buttons);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&content));
     let dialog = adw::Dialog::builder()
         .title("Sync tracking")
-        .content_width(520)
-        .follows_content_size(true)
+        .content_width(DIALOG_W)
+        .content_height(DIALOG_H)
+        .follows_content_size(false)
         .child(&view)
         .build();
     dialog.set_default_widget(Some(&cancel));
+    bind_dialog_size(&dialog, &columns);
     let untrack_live = untrack.live;
     let add_live = add.live;
     refresh_apply(&apply_btn, &untrack_live, &add_live);
@@ -420,6 +526,50 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
         cancel,
         apply_btn,
         collect,
+    }
+}
+
+fn bind_dialog_size(dialog: &adw::Dialog, columns: &gtk::Box) {
+    let last = Rc::new(Cell::new((0, 0)));
+    let columns = columns.clone();
+    let last_for_map = Rc::clone(&last);
+    dialog.connect_map(move |dialog| {
+        refresh_dialog_chrome(dialog, &columns, &last_for_map);
+        let columns = columns.clone();
+        let last = Rc::clone(&last_for_map);
+        dialog.add_tick_callback(move |dialog, _| {
+            if !dialog.is_mapped() {
+                return glib::ControlFlow::Break;
+            }
+            refresh_dialog_chrome(dialog, &columns, &last);
+            glib::ControlFlow::Continue
+        });
+    });
+}
+
+fn refresh_dialog_chrome(dialog: &adw::Dialog, columns: &gtk::Box, last: &Cell<(i32, i32)>) {
+    let Some(root) = dialog.root() else {
+        return;
+    };
+    let width = root.width();
+    let height = root.height();
+    if width <= 0 || height <= 0 || (width, height) == last.get() {
+        return;
+    }
+    last.set((width, height));
+    let content_w = width
+        .saturating_sub(WINDOW_PAD)
+        .clamp(DIALOG_MIN_W, DIALOG_W);
+    let content_h = height.saturating_sub(WINDOW_PAD).clamp(1, DIALOG_H);
+    dialog.set_content_width(content_w);
+    dialog.set_content_height(content_h);
+    let orientation = if content_w < DIALOG_W {
+        gtk::Orientation::Vertical
+    } else {
+        gtk::Orientation::Horizontal
+    };
+    if columns.orientation() != orientation {
+        columns.set_orientation(orientation);
     }
 }
 
@@ -447,22 +597,35 @@ struct LiveRow {
     machine: bool,
 }
 
-fn build_section(model: &SectionModel) -> SectionWidgets {
-    let header = gtk::CheckButton::with_label(&model.title);
-    header.set_active(model.rest != Rest::None);
-    header.set_hexpand(true);
+fn build_section(
+    model: &SectionModel,
+    counts: &HashMap<(String, String), usize>,
+) -> SectionWidgets {
+    let title = gtk::Label::builder()
+        .label(&model.title)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .hexpand(true)
+        .build();
+    title.set_widget_name(match model.kind {
+        Kind::Untrack => "tracking-stop-title",
+        Kind::Add => "tracking-start-title",
+    });
     let select_all = gtk::Button::with_label("Select all");
     select_all.set_sensitive(model.total() > 0);
+    select_all.set_widget_name(match model.kind {
+        Kind::Untrack => "tracking-stop-select",
+        Kind::Add => "tracking-start-select",
+    });
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.append(&header);
+    head.append(&title);
     head.append(&select_all);
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    list.set_margin_start(8);
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let mut row_widgets = Vec::new();
     let mut live_rows = Vec::new();
     for row in &model.rows {
-        let check = row_check(row);
-        list.append(&check);
+        let (wrap, check) = build_row(row, &row_caption(&row.rel, counts, row.machine));
+        list.append(&wrap);
         row_widgets.push((row.rel.clone(), check.clone()));
         live_rows.push(LiveRow {
             rel: row.rel.clone(),
@@ -472,37 +635,64 @@ fn build_section(model: &SectionModel) -> SectionWidgets {
             machine: row.machine,
         });
     }
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(false)
+        .propagate_natural_height(true)
+        .min_content_height(BOX_MIN_H)
+        .max_content_height(BOX_MAX_H)
+        .width_request(BOX_W)
+        .build();
+    scroll.add_css_class("tracking-review-list");
+    scroll.set_widget_name(match model.kind {
+        Kind::Untrack => "tracking-stop-scroll",
+        Kind::Add => "tracking-start-scroll",
+    });
+    if model.rows.is_empty() {
+        scroll.set_child(Some(&empty_box(model.kind)));
+    } else {
+        scroll.set_child(Some(&list));
+    }
+    let filter = gtk::SearchEntry::builder()
+        .placeholder_text("Filter")
+        .visible(model.show_filter())
+        .build();
+    filter.set_search_delay(0);
+    filter.set_widget_name(match model.kind {
+        Kind::Untrack => "tracking-stop-filter",
+        Kind::Add => "tracking-start-filter",
+    });
+    let filter_rows = row_widgets.clone();
+    filter.connect_search_changed(move |entry| {
+        let query = entry.text().to_lowercase();
+        for (rel, check) in &filter_rows {
+            let show = query.is_empty() || rel.to_lowercase().contains(&query);
+            set_row_visible(check, show);
+        }
+    });
+    let widget = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    widget.set_width_request(BOX_W);
+    widget.set_halign(gtk::Align::Start);
+    widget.append(&head);
+    widget.append(&filter);
+    widget.append(&scroll);
     if let Some(text) = more_label(model.hidden.len()) {
         let more = gtk::Label::builder()
             .label(&text)
             .xalign(0.0)
             .css_classes(["dim-label"])
             .build();
-        list.append(&more);
+        more.set_widget_name("tracking-more");
+        widget.append(&more);
     }
-    let filter = gtk::SearchEntry::builder()
-        .placeholder_text("Filter")
-        .visible(model.show_filter())
-        .build();
-    let filter_rows = row_widgets.clone();
-    filter.connect_search_changed(move |entry| {
-        let query = entry.text().to_lowercase();
-        for (rel, check) in &filter_rows {
-            let show = query.is_empty() || rel.to_lowercase().contains(&query);
-            check.set_visible(show);
-        }
-    });
-    let widget = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    widget.append(&head);
-    widget.append(&filter);
-    widget.append(&list);
     let live = Rc::new(LiveSection {
         kind: model.kind,
         rows: live_rows,
         hidden: model.hidden.clone(),
         rest: Cell::new(model.rest),
     });
-    wire_section(&header, &select_all, &live);
+    wire_section(&select_all, &live);
     SectionWidgets {
         widget,
         #[cfg(test)]
@@ -513,79 +703,115 @@ fn build_section(model: &SectionModel) -> SectionWidgets {
     }
 }
 
-fn row_check(row: &ReviewRow) -> gtk::CheckButton {
-    let path = gtk::Label::builder()
-        .label(&row.rel)
-        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+fn empty_box(kind: Kind) -> gtk::Box {
+    let text = match kind {
+        Kind::Untrack => EMPTY_STOP,
+        Kind::Add => EMPTY_START,
+    };
+    let label = gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
         .hexpand(true)
-        .xalign(0.0)
-        .tooltip_text(&row.rel)
+        .vexpand(true)
+        .css_classes(["dim-label"])
         .build();
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    line.append(&path);
-    if row.warn {
-        let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
-        icon.set_tooltip_text(Some(&row.note));
-        line.append(&icon);
-    }
-    if !row.source.is_empty() {
-        let source = gtk::Label::builder()
-            .label(&row.source)
-            .css_classes(["caption", "dim-label"])
-            .halign(gtk::Align::End)
-            .build();
-        line.append(&source);
-    }
-    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    text.set_hexpand(true);
-    text.append(&line);
-    if !row.note.is_empty() {
-        let note = gtk::Label::builder()
-            .label(&row.note)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .xalign(0.0)
-            .css_classes(["caption", "dim-label"])
-            .build();
-        text.append(&note);
-    }
+    label.set_widget_name(match kind {
+        Kind::Untrack => "tracking-stop-empty",
+        Kind::Add => "tracking-start-empty",
+    });
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.set_size_request(BOX_W, BOX_MIN_H);
+    host.append(&label);
+    host
+}
+
+fn set_row_visible(check: &gtk::CheckButton, show: bool) {
+    let row = check
+        .parent()
+        .and_then(|line| line.parent())
+        .unwrap_or_else(|| check.clone().upcast::<gtk::Widget>());
+    row.set_visible(show);
+}
+
+fn build_row(row: &ReviewRow, caption: &str) -> (gtk::Box, gtk::CheckButton) {
     let check = gtk::CheckButton::new();
+    check.add_css_class("tracking-review-check");
     check.set_active(row.checked);
-    check.set_child(Some(&text));
-    check
+    check.set_valign(gtk::Align::Center);
+    check.set_halign(gtk::Align::Center);
+    check.set_size_request(ICON_PX, ICON_PX);
+    let icon = file_icon(&row.rel);
+    icon.set_valign(gtk::Align::Center);
+    icon.set_widget_name("tracking-mime");
+    let name = gtk::Label::builder()
+        .label(file_name(&row.rel))
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .css_classes(["tracking-review-name"])
+        .build();
+    name.set_widget_name("tracking-name");
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    line.set_margin_start(4);
+    line.set_margin_end(8);
+    line.append(&check);
+    line.append(&icon);
+    line.append(&name);
+    if row.warn {
+        let mark = gtk::Image::from_icon_name("dialog-warning-symbolic");
+        mark.set_pixel_size(ICON_PX);
+        mark.set_valign(gtk::Align::Center);
+        mark.set_widget_name("tracking-warn");
+        mark.set_tooltip_text(row.note.lines().next());
+        line.append(&mark);
+    }
+    if row.lfs {
+        let mark = gtk::Image::from_icon_name("package-x-generic-symbolic");
+        mark.set_pixel_size(ICON_PX);
+        mark.set_valign(gtk::Align::Center);
+        mark.set_widget_name("tracking-lfs");
+        mark.set_tooltip_text(Some(LFS_NOTE));
+        line.append(&mark);
+    }
+    let caption_label = gtk::Label::builder()
+        .label(caption)
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["caption", "dim-label", "tracking-review-caption"])
+        .build();
+    caption_label.set_margin_start(48);
+    caption_label.set_margin_end(8);
+    caption_label.set_widget_name("tracking-caption");
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    wrap.add_css_class("tracking-review-row");
+    wrap.set_widget_name("tracking-row");
+    wrap.set_height_request(ROW_H);
+    wrap.set_tooltip_text(Some(&row.rel));
+    wrap.append(&line);
+    wrap.append(&caption_label);
+    (wrap, check)
 }
 
-fn wire_section(header: &gtk::CheckButton, select_all: &gtk::Button, live: &Rc<LiveSection>) {
-    let guard = Rc::new(Cell::new(false));
-    let header_live = Rc::clone(live);
-    let header_guard = Rc::clone(&guard);
-    let header_btn = header.clone();
-    header.connect_toggled(move |check| {
-        if header_guard.get() {
-            return;
-        }
-        let rest = if check.is_active() {
-            match header_live.kind {
-                Kind::Untrack => Rest::Default,
-                Kind::Add => Rest::Bulk,
-            }
-        } else {
-            Rest::None
-        };
-        paint_checks(&header_guard, &header_btn, &header_live, rest);
-    });
+fn file_icon(rel: &str) -> gtk::Image {
+    let (content_type, _) = gio::content_type_guess(Some(Path::new(rel)), None::<&[u8]>);
+    let image = gtk::Image::from_gicon(&gio::content_type_get_icon(&content_type));
+    image.set_pixel_size(ICON_PX);
+    image.add_css_class("commit-file-icon");
+    image
+}
+
+fn wire_section(select_all: &gtk::Button, live: &Rc<LiveSection>) {
     let select_live = Rc::clone(live);
-    let select_guard = guard;
-    let select_header = header.clone();
     select_all.connect_clicked(move |_| {
-        paint_checks(&select_guard, &select_header, &select_live, Rest::Bulk);
+        paint_checks(&select_live, Rest::Bulk);
     });
 }
 
-fn paint_checks(guard: &Cell<bool>, header: &gtk::CheckButton, live: &LiveSection, rest: Rest) {
-    guard.set(true);
+fn paint_checks(live: &LiveSection, rest: Rest) {
     live.rest.set(rest);
-    header.set_active(rest != Rest::None);
     for row in &live.rows {
         let flags = ReviewRow {
             rel: row.rel.clone(),
@@ -603,7 +829,6 @@ fn paint_checks(guard: &Cell<bool>, header: &gtk::CheckButton, live: &LiveSectio
         };
         row.check.set_active(on);
     }
-    guard.set(false);
 }
 
 fn collect_live(live: &LiveSection) -> Vec<PathBuf> {
@@ -644,6 +869,7 @@ mod tests {
     use super::*;
     use crate::worktree::ignore::{IgnoreMatch, IgnoreMatchSource};
     use crate::worktree::tracking_sync::SyncPath;
+    use gtk::prelude::WidgetExt;
 
     fn path_row(rel: &str, source: Option<IgnoreMatch>, lfs: bool) -> SyncPath {
         SyncPath {
@@ -695,11 +921,9 @@ mod tests {
         plan.add.push(path_row("build", None, false));
         plan.add.push(path_row("pic.bin", None, true));
         let model = from_plan(&plan, Path::new("/no/such/worktree"));
-        assert_eq!(
-            model.untrack.title,
-            "Stop tracking (3) — files stay on disk"
-        );
-        assert_eq!(model.add.title, "Start tracking (10)");
+        assert_eq!(model.untrack.title, "Stop tracking · 3");
+        assert_eq!(model.add.title, "Start tracking · 10");
+        assert!(PUSH_BODY.contains("Files stay on disk"));
         assert_eq!(model.body(), PUSH_BODY);
         let keep = &model.untrack.rows[0];
         assert!(keep.checked);
@@ -807,5 +1031,380 @@ mod tests {
             line: 4,
         };
         assert_eq!(source.label(), "nested/.gitignore:4");
+    }
+
+    #[test]
+    fn captions_name_the_parent_root_and_collisions() {
+        let peers = vec![
+            "keep.txt".to_string(),
+            "File.txt".to_string(),
+            "file.txt".to_string(),
+            "docs/readme.txt".to_string(),
+            "docs/plan/a.txt".to_string(),
+            "notes/plan/a.txt".to_string(),
+            "plan/a.txt".to_string(),
+            "src/only.rs".to_string(),
+        ];
+        let counts = collision_counts(&peers);
+        assert_eq!(folder_caption("keep.txt", &counts), ROOT_CAPTION);
+        assert_eq!(folder_caption("File.txt", &counts), ROOT_CAPTION);
+        assert_eq!(folder_caption("file.txt", &counts), ROOT_CAPTION);
+        assert_eq!(folder_caption("docs/readme.txt", &counts), "docs");
+        assert_eq!(folder_caption("docs/plan/a.txt", &counts), "docs/plan");
+        assert_eq!(folder_caption("notes/plan/a.txt", &counts), "notes/plan");
+        assert_eq!(folder_caption("plan/a.txt", &counts), "plan");
+        assert_eq!(folder_caption("src/only.rs", &counts), "src");
+        assert_eq!(
+            row_caption("notes.log", &collision_counts(&["notes.log".into()]), true),
+            format!("{ROOT_CAPTION} · {MACHINE_NOTE}")
+        );
+    }
+
+    fn present_review(review: &ReviewDialog, width: i32, height: i32) -> gtk::Window {
+        let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let win = gtk::Window::new();
+        win.set_default_size(width, height);
+        win.set_child(Some(&host));
+        win.present();
+        review.dialog.present(Some(&host));
+        win
+    }
+
+    fn load_theme() {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(crate::theme::THEME_CSS);
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    }
+
+    fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+        if root.widget_name().as_str() == name {
+            return Some(root.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            if let Some(found) = find_named(&widget, name) {
+                return Some(found);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+
+    fn find_all(root: &gtk::Widget, name: &str, out: &mut Vec<gtk::Widget>) {
+        if root.widget_name().as_str() == name {
+            out.push(root.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            find_all(&widget, name, out);
+            child = widget.next_sibling();
+        }
+    }
+
+    fn sample_plan() -> Plan {
+        let mut plan = Plan::default();
+        plan.untrack
+            .push(path_row("keep.txt", Some(gitignore(1)), false));
+        plan.untrack
+            .push(path_row("docs/plan/a.txt", Some(gitignore(2)), false));
+        plan.untrack
+            .push(path_row("notes/plan/a.txt", Some(gitignore(3)), false));
+        plan.untrack.push(path_row(
+            "src/lib.rs",
+            Some(IgnoreMatch {
+                ignored: true,
+                source: IgnoreMatchSource::Global,
+            }),
+            false,
+        ));
+        plan.add.push(path_row("new.txt", None, false));
+        plan.add.push(path_row(".env", None, false));
+        plan.add.push(path_row(
+            "assets/very-long-file-name-that-will-not-fit-in-the-row.bin",
+            None,
+            true,
+        ));
+        plan
+    }
+
+    #[gtk::test]
+    fn review_layout_rows_root_empty_and_stacking() {
+        use gtk::prelude::{BoxExt, ButtonExt, OrientableExt, WidgetExt};
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        load_theme();
+        let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        let review = build_dialog(&model);
+        assert!(!review.dialog.follows_content_size());
+        assert_eq!(review.body.text().as_str(), PUSH_BODY);
+        let win = present_review(&review, 960, 760);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "wide {}x{} body {}",
+                    review.dialog.content_width(),
+                    review.dialog.content_height(),
+                    review.body.width()
+                )
+            },
+            10_000,
+            || {
+                review.dialog.content_width() == DIALOG_W
+                    && review.dialog.content_height() == DIALOG_H
+                    && review.body.width() >= 540
+            },
+        );
+        assert_eq!(review.dialog.content_width(), DIALOG_W);
+        assert_eq!(review.dialog.content_height(), DIALOG_H);
+        assert!(
+            (review.body.width() - (DIALOG_W - 32)).abs() <= 4,
+            "description width {}",
+            review.body.width()
+        );
+        let columns = find_named(review.dialog.upcast_ref(), "tracking-columns")
+            .expect("columns")
+            .downcast::<gtk::Box>()
+            .expect("columns box");
+        assert_eq!(columns.orientation(), gtk::Orientation::Horizontal);
+        assert_eq!(columns.spacing(), BOX_GAP);
+        let stop = find_named(review.dialog.upcast_ref(), "tracking-stop-scroll")
+            .expect("stop")
+            .downcast::<gtk::ScrolledWindow>()
+            .expect("stop scroll");
+        let start = find_named(review.dialog.upcast_ref(), "tracking-start-scroll")
+            .expect("start")
+            .downcast::<gtk::ScrolledWindow>()
+            .expect("start scroll");
+        let stop_b = stop.compute_bounds(&columns).expect("stop bounds");
+        let start_b = start.compute_bounds(&columns).expect("start bounds");
+        assert!((stop_b.width().round() as i32 - BOX_W).abs() <= 1);
+        assert!((start_b.width().round() as i32 - BOX_W).abs() <= 1);
+        let gap = (start_b.x() - (stop_b.x() + stop_b.width())).round() as i32;
+        assert_eq!(gap, BOX_GAP, "side gap {gap}");
+        assert!((stop_b.y() - start_b.y()).abs() <= 1.0);
+        assert_eq!(stop.min_content_height(), BOX_MIN_H);
+        assert_eq!(stop.max_content_height(), BOX_MAX_H);
+        assert_eq!(BOX_MAX_H % ROW_H, 0);
+        assert!(!stop.is_overlay_scrolling());
+        assert!(!start.is_overlay_scrolling());
+        let stop_title = find_named(review.dialog.upcast_ref(), "tracking-stop-title")
+            .expect("stop title")
+            .downcast::<gtk::Label>()
+            .expect("stop label");
+        let start_title = find_named(review.dialog.upcast_ref(), "tracking-start-title")
+            .expect("start title")
+            .downcast::<gtk::Label>()
+            .expect("start label");
+        assert_eq!(stop_title.label().as_str(), model.untrack.title.as_str());
+        assert_eq!(start_title.label().as_str(), model.add.title.as_str());
+        assert!(stop_title.label().starts_with("Stop tracking · "));
+        assert!(start_title.label().starts_with("Start tracking · "));
+        let stop_select = find_named(review.dialog.upcast_ref(), "tracking-stop-select")
+            .expect("stop select")
+            .downcast::<gtk::Button>()
+            .expect("button");
+        assert!(stop_select.is_sensitive());
+        assert!(review.add_select_all.is_sensitive());
+        assert!(review.apply_btn.has_css_class("suggested-action"));
+        assert_eq!(review.cancel.label().as_deref(), Some("Cancel"));
+        let mut rows = Vec::new();
+        find_all(review.dialog.upcast_ref(), "tracking-row", &mut rows);
+        assert_eq!(rows.len(), model.untrack.rows.len() + model.add.rows.len());
+        for row in &rows {
+            let (_, nat_h, _, _) = row.measure(gtk::Orientation::Vertical, row.width().max(1));
+            let line = row.first_child().expect("line");
+            let caption = line.next_sibling().expect("caption");
+            let (_, line_nat, _, _) = line.measure(gtk::Orientation::Vertical, -1);
+            let (_, cap_nat, _, _) = caption.measure(gtk::Orientation::Vertical, -1);
+            assert!(
+                line.height() + 1 >= line_nat && caption.height() + 1 >= cap_nat,
+                "clipped line {}/{} caption {}/{} row {} nat {nat_h}",
+                line.height(),
+                line_nat,
+                caption.height(),
+                cap_nat,
+                row.height()
+            );
+            let parent = row.parent().expect("list");
+            let bounds = row.compute_bounds(&parent).expect("row bounds");
+            assert_eq!(
+                bounds.height().round() as i32,
+                ROW_H,
+                "row pitch {} content {}",
+                bounds.height(),
+                row.height()
+            );
+        }
+        let caption_of = |rel: &str| -> String {
+            let check = review
+                .rows
+                .iter()
+                .find(|(path, _)| path == rel)
+                .map(|(_, check)| check.clone())
+                .unwrap_or_else(|| panic!("{rel}"));
+            let wrap = check
+                .parent()
+                .and_then(|line| line.parent())
+                .unwrap_or_else(|| panic!("{rel} row"));
+            assert_eq!(wrap.tooltip_text().as_deref(), Some(rel));
+            let mut captions = Vec::new();
+            find_all(&wrap, "tracking-caption", &mut captions);
+            captions[0]
+                .clone()
+                .downcast::<gtk::Label>()
+                .expect("caption")
+                .label()
+                .to_string()
+        };
+        assert_eq!(caption_of("keep.txt"), ROOT_CAPTION);
+        assert_eq!(caption_of("new.txt"), ROOT_CAPTION);
+        assert_eq!(caption_of("docs/plan/a.txt"), "docs/plan");
+        assert_eq!(caption_of("notes/plan/a.txt"), "notes/plan");
+        assert_eq!(caption_of("src/lib.rs"), format!("src · {MACHINE_NOTE}"));
+        let env = review
+            .rows
+            .iter()
+            .find(|(path, _)| path == ".env")
+            .map(|(_, check)| check.clone())
+            .expect(".env");
+        let env_row = env
+            .parent()
+            .and_then(|line| line.parent())
+            .expect("env row");
+        assert!(find_named(&env_row, "tracking-warn").is_some());
+        let lfs = review
+            .rows
+            .iter()
+            .find(|(path, _)| path.ends_with(".bin"))
+            .map(|(_, check)| check.clone())
+            .expect("lfs");
+        let lfs_row = lfs
+            .parent()
+            .and_then(|line| line.parent())
+            .expect("lfs row");
+        let lfs_icon = find_named(&lfs_row, "tracking-lfs").expect("lfs icon");
+        assert_eq!(
+            lfs_icon
+                .downcast::<gtk::Image>()
+                .expect("image")
+                .pixel_size(),
+            ICON_PX
+        );
+        let mime = find_named(&lfs_row, "tracking-mime")
+            .expect("mime")
+            .downcast::<gtk::Image>()
+            .expect("mime image");
+        assert_eq!(mime.pixel_size(), ICON_PX);
+        let name = find_named(&lfs_row, "tracking-name")
+            .expect("name")
+            .downcast::<gtk::Label>()
+            .expect("name label");
+        assert_eq!(name.ellipsize(), gtk::pango::EllipsizeMode::End);
+        let (_, name_nat, _, _) = name.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            name.width() + 1 < name_nat,
+            "long name did not ellipsize: alloc {} natural {name_nat}",
+            name.width()
+        );
+        let caption = find_named(&lfs_row, "tracking-caption")
+            .expect("caption")
+            .downcast::<gtk::Label>()
+            .expect("caption label");
+        assert_eq!(caption.ellipsize(), gtk::pango::EllipsizeMode::Middle);
+        drop(win);
+        review.dialog.close();
+        crate::test_support::drain_pending();
+
+        let empty = build_dialog(&from_plan(&Plan::default(), Path::new("/no")));
+        let narrow = present_review(&empty, 420, 700);
+        crate::test_support::pump_until_for(
+            || format!("narrow {}", empty.dialog.content_width()),
+            10_000,
+            || {
+                let width = empty.dialog.content_width();
+                (307..DIALOG_W).contains(&width)
+            },
+        );
+        let width = empty.dialog.content_width();
+        assert!((DIALOG_MIN_W..DIALOG_W).contains(&width), "width {width}");
+        let stacked = find_named(empty.dialog.upcast_ref(), "tracking-columns")
+            .expect("stacked")
+            .downcast::<gtk::Box>()
+            .expect("box");
+        assert_eq!(stacked.orientation(), gtk::Orientation::Vertical);
+        let stop = find_named(empty.dialog.upcast_ref(), "tracking-stop-scroll").expect("stop");
+        let start = find_named(empty.dialog.upcast_ref(), "tracking-start-scroll").expect("start");
+        let stop_b = stop.compute_bounds(&stacked).expect("stop");
+        let start_b = start.compute_bounds(&stacked).expect("start");
+        assert!(stop_b.y() < start_b.y(), "stop should be first");
+        assert!((stop_b.x() - start_b.x()).abs() <= 1.0);
+        let stop_empty = find_named(empty.dialog.upcast_ref(), "tracking-stop-empty")
+            .expect("stop empty")
+            .downcast::<gtk::Label>()
+            .expect("label");
+        let start_empty = find_named(empty.dialog.upcast_ref(), "tracking-start-empty")
+            .expect("start empty")
+            .downcast::<gtk::Label>()
+            .expect("label");
+        assert_eq!(stop_empty.label().as_str(), EMPTY_STOP);
+        assert_eq!(start_empty.label().as_str(), EMPTY_START);
+        assert!(stop_empty.has_css_class("dim-label"));
+        assert_eq!(stop_empty.halign(), gtk::Align::Center);
+        let stop_select = find_named(empty.dialog.upcast_ref(), "tracking-stop-select")
+            .expect("select")
+            .downcast::<gtk::Button>()
+            .expect("button");
+        assert!(!stop_select.is_sensitive());
+        assert!(!empty.add_select_all.is_sensitive());
+        assert!(!empty.apply_btn.is_sensitive());
+        assert_eq!(empty.body.text().as_str(), EMPTY_BODY);
+        drop(narrow);
+        empty.dialog.close();
+    }
+
+    #[gtk::test]
+    fn filter_hides_the_whole_row() {
+        use gtk::prelude::{EditableExt, WidgetExt};
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let mut plan = Plan::default();
+        for index in 0..51 {
+            plan.add
+                .push(path_row(&format!("n{index:02}.txt"), None, false));
+        }
+        let review = build_dialog(&from_plan(&plan, Path::new("/no")));
+        let win = present_review(&review, 960, 760);
+        let filter = find_named(review.dialog.upcast_ref(), "tracking-start-filter")
+            .expect("filter")
+            .downcast::<gtk::SearchEntry>()
+            .expect("entry");
+        assert!(filter.is_visible());
+        filter.set_text("n00");
+        let review_rows = &review.rows;
+        let row_visible = |rel: &str| {
+            review_rows
+                .iter()
+                .find(|(path, _)| path == rel)
+                .and_then(|(_, check)| check.parent())
+                .and_then(|line| line.parent())
+                .is_some_and(|row| row.is_visible())
+        };
+        crate::test_support::pump_until_for(
+            || "filter rows".to_string(),
+            10_000,
+            || row_visible("n00.txt") && !row_visible("n01.txt"),
+        );
+        assert!(row_visible("n00.txt"));
+        assert!(!row_visible("n01.txt"));
+        drop(win);
+        review.dialog.close();
     }
 }

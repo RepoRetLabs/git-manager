@@ -2935,7 +2935,7 @@ fn gitignore_sync_probe_does_not_storm_and_stops_when_closed() {
 
 #[gtk::test]
 fn gitignore_sync_button_sits_beside_versions() {
-    use gtk::prelude::WidgetExt;
+    use gtk::prelude::{ButtonExt, WidgetExt};
 
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
@@ -2947,6 +2947,14 @@ fn gitignore_sync_button_sits_beside_versions() {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+    let repo = gitignore_repo();
+    if let Some(dir) = repo.as_ref() {
+        let bulk = dir.path().join("bulk");
+        std::fs::create_dir_all(&bulk).expect("bulk");
+        for index in 0..2500 {
+            std::fs::write(bulk.join(format!("f{index}.txt")), b"x").expect("file");
+        }
     }
     let pane = EditorPane::new(None);
     let win = present_editor(&pane);
@@ -2970,7 +2978,7 @@ fn gitignore_sync_button_sits_beside_versions() {
         None,
         "keep.txt\n",
         Path::new(".gitignore"),
-        None,
+        repo.as_ref().map(|dir| dir.path()),
     );
     crate::test_support::pump_until_for(
         || {
@@ -3002,9 +3010,13 @@ fn gitignore_sync_button_sits_beside_versions() {
         (button_right - slot_right).abs() <= 1,
         "button right {button_right} slot right {slot_right}"
     );
-    assert!(
-        button_right <= ignore_x + 1,
-        "button {button_right} overlaps Versions {ignore_x}"
+    let slot_margin = css_margin_across(&pane.versions_sizer);
+    assert!(slot_margin > 0, "Versions slot margin was {slot_margin}");
+    assert_eq!(
+        ignore_x - button_right,
+        slot_margin,
+        "gap {} margin {slot_margin}",
+        ignore_x - button_right
     );
     let (min_w, nat_w, _, _) = pane
         .gitignore
@@ -3023,38 +3035,58 @@ fn gitignore_sync_button_sits_beside_versions() {
     );
 
     let slot_width = pane.gitignore.sizer.width();
-    show_comparing(&pane);
-    crate::test_support::pump_until_for(
-        || {
+    if repo.is_none() {
+        eprintln!("skipping Comparing… placement: git is not on PATH");
+    } else {
+        crate::test_support::pump_until_for(
+            || format!("probe {}", pane.tracking_probe_runs()),
+            20_000,
+            || pane.tracking_probe_runs() >= 1 && !pane.tracking_probe_busy(),
+        );
+        let (button_right, _) = sync_edges(&pane);
+        pane.gitignore_sync_button().emit_clicked();
+        assert_eq!(pane.gitignore_sync_label(), "Comparing…");
+        let settled = crate::test_support::try_pump_until_for(8_000, || {
+            if pane.gitignore_sync_label() != "Comparing…" || !sync_spinner_on(&pane) {
+                return false;
+            }
             let (right, slot) = sync_edges(&pane);
-            format!(
-                "comparing {} label {} right {right} slot {slot}",
-                pane.gitignore_sync_button().width(),
-                pane.gitignore_sync_label()
-            )
-        },
-        10_000,
-        || {
-            let (right, slot) = sync_edges(&pane);
-            pane.gitignore_sync_label() == "Comparing…"
+            sync_spinner_width(&pane) > 0
                 && (right - slot).abs() <= 1
                 && (right - button_right).abs() <= 1
+                && versions_x(&pane) - right == slot_margin
                 && pane.gitignore.sizer.width() == slot_width
-        },
-    );
-    let (comparing_right, comparing_slot) = sync_edges(&pane);
-    assert!(
-        (comparing_right - comparing_slot).abs() <= 1,
-        "Comparing right {comparing_right} slot {comparing_slot}"
-    );
-    assert!(
-        (comparing_right - button_right).abs() <= 1,
-        "Comparing moved the button from {button_right} to {comparing_right}"
-    );
+        });
+        assert!(
+            settled,
+            "Comparing… did not keep the theme gap before the compare finished"
+        );
+        let (comparing_right, comparing_slot) = sync_edges(&pane);
+        assert!(
+            (comparing_right - comparing_slot).abs() <= 1,
+            "Comparing right {comparing_right} slot {comparing_slot}"
+        );
+        assert_eq!(
+            versions_x(&pane) - comparing_right,
+            slot_margin,
+            "Comparing gap {} margin {slot_margin}",
+            versions_x(&pane) - comparing_right
+        );
+        assert!(
+            (comparing_right - button_right).abs() <= 1,
+            "Comparing moved the button from {button_right} to {comparing_right}"
+        );
+        if pane.gitignore_sync_label() == "Comparing…" {
+            pane.gitignore_sync_button().emit_clicked();
+        }
+    }
     assert!((versions_x(&pane) - text_x).abs() <= 1);
     assert_eq!(pane.gitignore.sizer.width(), slot_width);
     assert!(pane.gitignore_sync_button().width() <= slot_width);
     assert_eq!(pane.path_limit_px(), ignore_limit);
+    if pane.tracking_review_open() {
+        pane.tracking_review_cancel();
+    }
     drop(win);
 }
 
@@ -3355,20 +3387,35 @@ fn sync_edges(pane: &EditorPane) -> (i32, i32) {
     (button_right, slot_right)
 }
 
-fn show_comparing(pane: &EditorPane) {
+/// Horizontal CSS margin: GTK's measure includes it and the allocation does not.
+fn css_margin_across(widget: &impl gtk::prelude::WidgetExt) -> i32 {
+    let (min_w, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+    nat_w.max(min_w).saturating_sub(widget.width())
+}
+
+fn sync_spinner(pane: &EditorPane) -> Option<gtk::Spinner> {
     use gtk::prelude::WidgetExt;
-    let row = pane.gitignore_sync_button().child().expect("sync row");
+    let row = pane.gitignore_sync_button().child()?;
     let mut child = row.first_child();
     while let Some(widget) = child {
-        if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
-            label.set_text("Comparing…");
-        }
         if let Ok(spinner) = widget.clone().downcast::<gtk::Spinner>() {
-            spinner.set_visible(true);
+            return Some(spinner);
         }
         child = widget.next_sibling();
     }
-    pane.header_row.queue_allocate();
+    None
+}
+
+fn sync_spinner_on(pane: &EditorPane) -> bool {
+    use gtk::prelude::WidgetExt;
+    sync_spinner(pane).is_some_and(|spinner| spinner.is_visible() && spinner.is_spinning())
+}
+
+fn sync_spinner_width(pane: &EditorPane) -> i32 {
+    use gtk::prelude::WidgetExt;
+    sync_spinner(pane)
+        .map(|spinner| spinner.width())
+        .unwrap_or(0)
 }
 
 fn activate_pdf_zoom(column: &gtk::Widget, token: &str) {
