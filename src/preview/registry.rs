@@ -68,6 +68,10 @@ pub trait PreviewSlot {
     }
     fn resize_markdown(&self) {}
     fn teardown_markdown(&self) {}
+    fn show_over_limit(&self, kind: RegisteredKind) -> bool {
+        let _ = kind;
+        false
+    }
     fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {
         let _ = kind;
         None
@@ -86,6 +90,10 @@ pub trait Previewer: Sync {
     fn resize(&self, slot: &dyn PreviewSlot);
     fn refresh(&self, slot: &dyn PreviewSlot, bytes: &[u8]) -> bool;
     fn teardown(&self, slot: &dyn PreviewSlot);
+    fn over_limit(&self, slot: &dyn PreviewSlot) -> bool {
+        let _ = slot;
+        false
+    }
 }
 
 struct MediaKindPreviewer {
@@ -162,16 +170,11 @@ impl Previewer for MarkdownPreviewer {
     }
 }
 
-const RASTER_KINDS: &[RegisteredKind] = &[RegisteredKind::Raster];
 const SVG_KINDS: &[RegisteredKind] = &[RegisteredKind::Svg];
 const PDF_KINDS: &[RegisteredKind] = &[RegisteredKind::Pdf];
 const MARKDOWN_KINDS: &[RegisteredKind] = &[RegisteredKind::Markdown];
 
-static RASTER: MediaKindPreviewer = MediaKindPreviewer {
-    kind: PreviewKind::Raster,
-    registered: RASTER_KINDS,
-    cap: IMAGE_BYTES_MAX,
-};
+static RASTER: super::previewers::RasterPreviewer = super::previewers::RasterPreviewer;
 static SVG: MediaKindPreviewer = MediaKindPreviewer {
     kind: PreviewKind::Svg,
     registered: SVG_KINDS,
@@ -274,6 +277,26 @@ impl PreviewHost {
         self.teardown_current(slot);
     }
 
+    /// The file is past the raster byte cap and was not loaded.
+    /// The limit page mounts when this row accepts it.
+    pub fn open_over_limit(&self, slot: &dyn PreviewSlot, rel: &Path) -> Opened {
+        let Some(index) = index_of(RegisteredKind::Raster) else {
+            return Opened::hidden();
+        };
+        let Some(previewer) = REGISTRY.get(usize::from(index)) else {
+            return Opened::hidden();
+        };
+        self.teardown_current(slot);
+        if !previewer.over_limit(slot) {
+            return Opened::hidden();
+        }
+        self.remember(slot, index, rel);
+        Opened {
+            shown: true,
+            sides: false,
+        }
+    }
+
     pub fn close_if(&self, slot: &dyn PreviewSlot, kind: RegisteredKind) {
         if self.is_mounted(kind) {
             self.teardown_current(slot);
@@ -319,10 +342,21 @@ impl PreviewHost {
         };
         let cap = previewer.byte_cap();
         if !len_allowed(cap, bytes.len()) {
-            return Opened::hidden();
+            let raster = previewer.kinds().first().copied() == Some(RegisteredKind::Raster);
+            if !raster {
+                return Opened::hidden();
+            }
+            self.teardown_current(slot);
+            if !previewer.over_limit(slot) {
+                return Opened::hidden();
+            }
+            self.remember(slot, index, rel);
+            return Opened {
+                shown: true,
+                sides: false,
+            };
         }
         let sides = prefer_sides && previewer.supports_sides();
-        let kind = previewer.kinds().first().copied();
         let same = {
             let current = self.inner.path.borrow();
             self.inner.mounted.get() == Some(index) && current.as_deref() == Some(rel)
@@ -332,16 +366,25 @@ impl PreviewHost {
             return Opened { shown, sides };
         }
         self.teardown_current(slot);
-        #[cfg(test)]
-        self.inner
-            .mounts
-            .set(self.inner.mounts.get().saturating_add(1));
         if !previewer.mount(slot, bytes) {
             return Opened {
                 shown: false,
                 sides,
             };
         }
+        self.remember(slot, index, rel);
+        previewer.resize(slot);
+        Opened { shown: true, sides }
+    }
+
+    fn remember(&self, slot: &dyn PreviewSlot, index: u16, rel: &Path) {
+        #[cfg(test)]
+        self.inner
+            .mounts
+            .set(self.inner.mounts.get().saturating_add(1));
+        let kind = REGISTRY
+            .get(usize::from(index))
+            .and_then(|item| item.kinds().first().copied());
         if let Some(kind) = kind {
             if let Some(widget) = slot.widget_for(kind) {
                 let weak = widget.downgrade();
@@ -351,8 +394,6 @@ impl PreviewHost {
         }
         self.inner.mounted.set(Some(index));
         *self.inner.path.borrow_mut() = Some(rel.to_path_buf());
-        previewer.resize(slot);
-        Opened { shown: true, sides }
     }
 
     fn teardown_current(&self, slot: &dyn PreviewSlot) {
@@ -379,6 +420,10 @@ impl Default for PreviewHost {
 
 fn find_index(rel: &Path, sniff: Option<&[u8]>) -> Option<u16> {
     let kind = find(rel, sniff)?.kinds().first().copied()?;
+    index_of(kind)
+}
+
+fn index_of(kind: RegisteredKind) -> Option<u16> {
     let index = REGISTRY
         .iter()
         .position(|item| item.kinds().first().copied() == Some(kind))?;

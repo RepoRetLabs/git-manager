@@ -8,8 +8,8 @@ use super::{
     byte_cap_for_media, find, len_allowed, Opened, PreviewHost, PreviewSlot, RegisteredKind,
     REGISTRY,
 };
-use crate::workdir::EDITOR_TEXT_MAX;
 use crate::preview::media::{self, PreviewKind, IMAGE_BYTES_MAX, PDF_BYTES_MAX};
+use crate::workdir::EDITOR_TEXT_MAX;
 
 struct Row<'a> {
     path: &'a str,
@@ -418,11 +418,7 @@ fn opening_another_preview_tears_the_old_one_down_once() {
     let second = host.open(&slot, Path::new("notes.pdf"), Some(&pdf), &pdf, false);
     assert!(second.shown);
     assert_eq!(slot.mounts.get(), 2);
-    assert_eq!(
-        slot.teardowns.get(),
-        1,
-        "the old previewer tears down once"
-    );
+    assert_eq!(slot.teardowns.get(), 1, "the old previewer tears down once");
     assert_eq!(host.teardown_count(), 1);
     crate::test_support::drain_pending();
     assert!(

@@ -23,8 +23,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
@@ -42,6 +43,7 @@ use super::media::{self, PreviewKind};
 use super::paint;
 use super::pdf;
 use super::pdf_links::{self, LinkOutcome, LinkReview, OpenChoice, PageLinks};
+use super::safety;
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
     fit_displayed_scale, image_center_pan, image_dest_rect, image_drag_pan, image_zoom_for_percent,
@@ -53,6 +55,7 @@ use super::view::{
     MediaLayout, PdfAutomaticChoice, LAZY_PAGE_RADIUS, PAGE_GAP, PDF_TILE_GRID, PDF_TILE_MARGIN,
     ZOOM_MENU_PRESETS, ZOOM_MIN,
 };
+use crate::jobs::{JobHandle, JobRunner};
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
 const ZOOM_IN_TIP: &str = "Zoom in (Ctrl++)";
@@ -67,6 +70,8 @@ const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
 const PDF_READ_FAIL_CAP: u8 = 3;
 /// Sharp textures, counted by their RGBA bytes.
 const PDF_SHARP_CACHE_MAX: usize = 256 * 1024 * 1024;
+
+static NEXT_RASTER_SLOT: AtomicU64 = AtomicU64::new(1);
 
 struct SharpSlot {
     texture: gdk::Texture,
@@ -229,6 +234,17 @@ pub struct MediaView {
     link_rings: Rc<RefCell<Vec<gtk::Fixed>>>,
     #[cfg(test)]
     link_launches: Rc<RefCell<Vec<String>>>,
+    chrome: gtk::Box,
+    raster_runner: JobRunner,
+    raster_job: Rc<RefCell<Option<JobHandle>>>,
+    raster_slot: u64,
+    limit_open: gtk::Button,
+    external_root: Rc<RefCell<Option<PathBuf>>>,
+    external_rel: Rc<RefCell<Option<PathBuf>>>,
+    #[cfg(test)]
+    raster_gate: Rc<RefCell<Option<Arc<AtomicBool>>>>,
+    #[cfg(test)]
+    raster_gens: Rc<RefCell<Vec<u32>>>,
 }
 
 struct LinkShell {
@@ -264,6 +280,27 @@ impl MediaView {
         stack.set_transition_type(gtk::StackTransitionType::None);
         stack.add_named(&canvas, Some("image"));
         stack.add_named(&scroll, Some("pdf"));
+        let limit_page = adw::StatusPage::new();
+        limit_page.set_title("Too large");
+        limit_page.set_description(Some(safety::RASTER_TOO_LARGE));
+        let limit_open = gtk::Button::with_label("Open externally");
+        limit_open.set_sensitive(false);
+        limit_open.add_css_class("pill");
+        let external_root: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let external_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        {
+            let root_slot = Rc::clone(&external_root);
+            let rel_slot = Rc::clone(&external_rel);
+            limit_open.connect_clicked(move |_| {
+                let root = root_slot.borrow().clone();
+                let rel = rel_slot.borrow().clone();
+                if let (Some(root), Some(rel)) = (root, rel) {
+                    safety::launch_jailed_file(None, &root, &rel);
+                }
+            });
+        }
+        limit_page.set_child(Some(&limit_open));
+        stack.add_named(&limit_page, Some("limit"));
         let fit = chrome_toggle("zoom-fit-best-symbolic", "Fit to window", "Fit");
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
         let zoom_out = chrome_button("zoom-out-symbolic", ZOOM_OUT_TIP, "Zoom out");
@@ -397,6 +434,17 @@ impl MediaView {
             link_rings: Rc::new(RefCell::new(Vec::new())),
             #[cfg(test)]
             link_launches: Rc::new(RefCell::new(Vec::new())),
+            chrome,
+            raster_runner: JobRunner::new(),
+            raster_job: Rc::new(RefCell::new(None)),
+            raster_slot: NEXT_RASTER_SLOT.fetch_add(1, Ordering::Relaxed),
+            limit_open,
+            external_root,
+            external_rel,
+            #[cfg(test)]
+            raster_gate: Rc::new(RefCell::new(None)),
+            #[cfg(test)]
+            raster_gens: Rc::new(RefCell::new(Vec::new())),
         };
         view.bind();
         view
@@ -828,6 +876,9 @@ impl MediaView {
 
     pub fn clear(&self) {
         self.dismiss_links();
+        super::previewers::raster::cancel(self);
+        self.chrome.set_visible(true);
+        self.stack.set_visible_child_name("image");
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(None);
@@ -859,6 +910,9 @@ impl MediaView {
         if kind == PreviewKind::Pdf {
             return self.show_pdf(bytes);
         }
+        if kind == PreviewKind::Raster {
+            return super::previewers::raster::open(self, bytes);
+        }
         self.show_image(kind, bytes)
     }
 
@@ -869,6 +923,7 @@ impl MediaView {
             self.clear();
             return false;
         }
+        self.chrome.set_visible(true);
         self.gen.set(self.gen.get().wrapping_add(1));
         self.reset_pdf_sharp();
         self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
@@ -893,7 +948,19 @@ impl MediaView {
     }
 
     fn show_image(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
-        self.gen.set(self.gen.get().wrapping_add(1));
+        self.begin_still_image(kind, bytes);
+        let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
+            self.clear();
+            return false;
+        };
+        self.finish_still_image(texture);
+        true
+    }
+
+    pub(crate) fn begin_still_image(&self, kind: PreviewKind, bytes: &[u8]) -> u32 {
+        self.chrome.set_visible(true);
+        let gen = self.gen.get().wrapping_add(1);
+        self.gen.set(gen);
         self.reset_pdf_sharp();
         self.bytes.replace(Some(Arc::<[u8]>::from(bytes)));
         self.kind.set(Some(kind));
@@ -912,10 +979,11 @@ impl MediaView {
         self.dragging.set(false);
         self.stack.set_visible_child_name("image");
         self.clear_pages();
-        let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
-            self.clear();
-            return false;
-        };
+        self.canvas.set_texture(None);
+        gen
+    }
+
+    fn finish_still_image(&self, texture: gdk::Texture) {
         self.sync_pdf_canvas_content();
         self.textures.replace(vec![Some(texture.clone())]);
         self.canvas.set_texture(Some(texture));
@@ -923,7 +991,133 @@ impl MediaView {
         self.set_canvas_cursor(false);
         self.sync_chrome();
         self.install_zoom_menu();
-        true
+    }
+
+    pub(crate) fn present_raster_limit(&self) {
+        super::previewers::raster::cancel(self);
+        self.gen.set(self.gen.get().wrapping_add(1));
+        self.reset_pdf_sharp();
+        self.bytes.replace(None);
+        self.kind.set(Some(PreviewKind::Raster));
+        self.page.set(0);
+        self.pages.set(1);
+        self.layout.set(MediaLayout::Fit);
+        self.zoom.set(1.0);
+        self.zoom_mode.set(ZoomMode::FitPage);
+        self.page_pt.set((0.0, 0.0));
+        self.raster_factor.set(1.0);
+        self.stop_kinetic();
+        self.dragging.set(false);
+        self.canvas.set_texture(None);
+        self.clear_pages();
+        self.stack.set_visible_child_name("limit");
+        self.chrome.set_visible(false);
+        self.install_zoom_menu();
+        self.sync_chrome();
+    }
+
+    pub(crate) fn paint_raster_image(&self, gen: u32, width: u32, height: u32, rgba: &[u8]) {
+        if self.gen.get() != gen {
+            return;
+        }
+        let Some(texture) = paint::texture_from_rgba(width, height, rgba) else {
+            return;
+        };
+        #[cfg(test)]
+        self.raster_gens.borrow_mut().push(gen);
+        self.finish_still_image(texture);
+    }
+
+    pub(crate) fn note_raster_target(&self, root: Option<&Path>, rel: Option<&Path>) {
+        *self.external_root.borrow_mut() = root.map(Path::to_path_buf);
+        *self.external_rel.borrow_mut() = rel.map(Path::to_path_buf);
+        let has_root = self.external_root.borrow().is_some();
+        let has_rel = self.external_rel.borrow().is_some();
+        self.limit_open.set_sensitive(has_root && has_rel);
+    }
+
+    #[must_use]
+    pub(crate) fn raster_generation(&self) -> u32 {
+        self.gen.get()
+    }
+
+    #[must_use]
+    pub(crate) fn raster_runner(&self) -> &JobRunner {
+        &self.raster_runner
+    }
+
+    pub(crate) fn replace_raster_job(&self, job: Option<JobHandle>) {
+        *self.raster_job.borrow_mut() = job;
+    }
+
+    #[must_use]
+    pub(crate) fn raster_job_key(&self) -> String {
+        format!("raster-{}", self.raster_slot)
+    }
+
+    #[must_use]
+    pub(crate) fn raster_gate(&self) -> Option<Arc<AtomicBool>> {
+        #[cfg(test)]
+        {
+            return self.raster_gate.borrow().clone();
+        }
+        #[cfg(not(test))]
+        {
+            None
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_raster_gate(&self, gate: Option<Arc<AtomicBool>>) {
+        *self.raster_gate.borrow_mut() = gate;
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn painted_raster_gens(&self) -> Vec<u32> {
+        self.raster_gens.borrow().clone()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn raster_limit_visible(&self) -> bool {
+        self.stack.visible_child_name().as_deref() == Some("limit")
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn raster_limit_text(&self) -> String {
+        let Some(child) = self.stack.child_by_name("limit") else {
+            return String::new();
+        };
+        let Ok(page) = child.downcast::<adw::StatusPage>() else {
+            return String::new();
+        };
+        page.description()
+            .map(|text| text.to_string())
+            .unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn limit_open_sensitive(&self) -> bool {
+        self.limit_open.is_sensitive()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn activate_limit_open(&self) {
+        self.limit_open.emit_clicked();
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn raster_pixel0(&self) -> Option<[u8; 4]> {
+        let texture = self.textures.borrow().first().cloned().flatten()?;
+        let mut downloader = gdk::TextureDownloader::new(&texture);
+        downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+        let (bytes, _) = downloader.download_bytes();
+        let pixel = bytes.as_ref().get(..4)?;
+        Some([pixel[0], pixel[1], pixel[2], pixel[3]])
     }
 
     fn clear_pages(&self) {

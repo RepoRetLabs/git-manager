@@ -70,6 +70,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Images preview without decoding on the window. An image that is too large says so and can be opened outside the app.
 - Files whose header names a different type no longer open in the wrong viewer.
 - A Markdown link outside this repository shows the address and waits for Open. Script and file links can be copied and do not open.
 - Sync tracking lists stop and start side by side in a fixed-size review. Each list shows whole rows. Each row names the file and folder. An empty list says there is nothing to change.

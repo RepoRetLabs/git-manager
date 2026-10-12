@@ -4163,11 +4163,46 @@ impl EditorPane {
         bytes: &[u8],
     ) -> bool {
         self.release_embedded_help();
+        self.note_raster_file(rel);
         let opened = self.preview_host.open(self, rel, Some(bytes), bytes, false);
         if !opened.shown {
             return false;
         }
-        if opened.sides {
+        self.finish_media_page(rel, display_path, abs_tooltip, kind, opened.sides);
+        true
+    }
+
+    /// The file is past the raster byte cap, so its bytes were not loaded.
+    pub(crate) fn show_raster_over_limit(
+        &self,
+        rel: &Path,
+        display_path: &str,
+        abs_tooltip: Option<&str>,
+    ) -> bool {
+        self.release_embedded_help();
+        self.note_raster_file(rel);
+        let opened = self.preview_host.open_over_limit(self, rel);
+        if !opened.shown {
+            return false;
+        }
+        self.finish_media_page(rel, display_path, abs_tooltip, PreviewKind::Raster, false);
+        true
+    }
+
+    fn note_raster_file(&self, rel: &Path) {
+        let root = self.edited_root.borrow().clone();
+        self.media.note_raster_target(root.as_deref(), Some(rel));
+    }
+
+    fn finish_media_page(
+        &self,
+        rel: &Path,
+        display_path: &str,
+        abs_tooltip: Option<&str>,
+        kind: PreviewKind,
+        sides: bool,
+    ) {
+        if sides {
             self.md_split.queue_allocate();
         }
         self.hide_find();
@@ -4192,7 +4227,6 @@ impl EditorPane {
         self.sync_file_versions(true, false);
         self.sync_file_nav();
         self.sync_undo_redo();
-        true
     }
 
     pub(crate) fn show_file(
@@ -5037,6 +5071,14 @@ impl PreviewSlot for EditorPane {
 
     fn teardown_media(&self, _kind: PreviewKind) {
         self.media.clear();
+    }
+
+    fn show_over_limit(&self, kind: RegisteredKind) -> bool {
+        if kind != RegisteredKind::Raster {
+            return false;
+        }
+        self.media.present_raster_limit();
+        true
     }
 
     fn mount_markdown(&self, bytes: &[u8]) -> bool {

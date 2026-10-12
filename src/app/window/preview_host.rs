@@ -155,19 +155,26 @@ impl PreviewPane {
             None => return false,
         };
         let cap = media::media_byte_cap(kind);
+        let repo = self.opened_repo.borrow().clone();
+        self.media.note_raster_target(repo.as_deref(), Some(rel));
         let loaded;
         let bytes = if let Some(blob) = blob {
             if !registry::len_allowed(cap, blob.len()) {
+                if kind == media::PreviewKind::Raster {
+                    return self.finish_raster_limit();
+                }
                 return false;
             }
             blob
         } else {
-            let repo = self.opened_repo.borrow().clone();
             let Some(workdir) = repo.as_deref() else {
                 return false;
             };
             match workdir::load_capped_bytes(workdir, rel, cap) {
                 Ok(Some(bytes)) => loaded = bytes,
+                Ok(None) if kind == media::PreviewKind::Raster => {
+                    return self.finish_raster_limit();
+                }
                 _ => return false,
             }
             if media::preview_kind(rel, Some(&loaded)) != Some(kind) {
@@ -181,6 +188,21 @@ impl PreviewPane {
         }
         if opened.sides {
             self.align.pair_lines.set(true);
+        }
+        self.clear_hunk_chrome();
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        self.stack.set_visible_child_name("media");
+        true
+    }
+
+    fn finish_raster_limit(&self) -> bool {
+        let Some(path) = self.current_path.borrow().clone() else {
+            return false;
+        };
+        let opened = self.preview_host.open_over_limit(self, Path::new(&path));
+        if !opened.shown {
+            return false;
         }
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
@@ -208,6 +230,14 @@ impl PreviewSlot for PreviewPane {
 
     fn teardown_media(&self, _kind: media::PreviewKind) {
         self.media.clear();
+    }
+
+    fn show_over_limit(&self, kind: RegisteredKind) -> bool {
+        if kind != RegisteredKind::Raster {
+            return false;
+        }
+        self.media.present_raster_limit();
+        true
     }
 
     fn widget_for(&self, kind: RegisteredKind) -> Option<gtk::Widget> {

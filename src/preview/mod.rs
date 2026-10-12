@@ -10,6 +10,7 @@ pub(crate) mod paint;
 pub(crate) mod pdf;
 pub(crate) mod pdf_links;
 pub(crate) mod preview_view;
+pub(crate) mod previewers;
 pub(crate) mod registry;
 pub(crate) mod safety;
 pub(crate) mod view;

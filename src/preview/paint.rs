@@ -41,7 +41,69 @@ pub fn texture_from_media_bytes(kind: PreviewKind, bytes: &[u8]) -> Option<gdk::
     }
 }
 
+/// What the header says before a pixel decode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RasterHeader {
+    Ready,
+    OverLimit,
+    Unreadable,
+}
+
+/// Pixels from a raster decode, or why it was not painted.
+pub(crate) enum RasterDecode {
+    Image {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+    OverLimit,
+    Unreadable,
+}
+
+/// Byte cap and pixel cap from the header. Does not expand the pixels.
+pub(crate) fn raster_header(bytes: &[u8]) -> RasterHeader {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if media::media_load_kind(PreviewKind::Raster, len).is_err() {
+        return RasterHeader::OverLimit;
+    }
+    let Ok(reader) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()
+    else {
+        return RasterHeader::Unreadable;
+    };
+    let Ok((width, height)) = reader.into_dimensions() else {
+        return RasterHeader::Unreadable;
+    };
+    if media::decode_pixels_allowed(width, height) {
+        RasterHeader::Ready
+    } else {
+        RasterHeader::OverLimit
+    }
+}
+
+/// Decode on a worker. The texture is built later on the UI thread.
+pub(crate) fn decode_raster(bytes: &[u8]) -> RasterDecode {
+    match raster_header(bytes) {
+        RasterHeader::OverLimit => RasterDecode::OverLimit,
+        RasterHeader::Unreadable => RasterDecode::Unreadable,
+        RasterHeader::Ready => match raster_rgba(bytes) {
+            Some((width, height, rgba)) => RasterDecode::Image {
+                width,
+                height,
+                rgba,
+            },
+            None => RasterDecode::Unreadable,
+        },
+    }
+}
+
 fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
+    let (width, height, rgba) = raster_rgba(bytes)?;
+    // image::RgbaImage is unpremultiplied R,G,B,A. GDK MemoryFormat::R8g8b8a8
+    // matches that layout; do not swizzle to cairo B8g8r8a8Premultiplied.
+    rgba8_texture(width, height, &rgba)
+}
+
+fn raster_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let img = image::load_from_memory(bytes).ok()?;
     let rgba = img.to_rgba8();
     let width = rgba.width();
@@ -49,9 +111,7 @@ fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     if !media::decode_pixels_allowed(width, height) {
         return None;
     }
-    // image::RgbaImage is unpremultiplied R,G,B,A. GDK MemoryFormat::R8g8b8a8
-    // matches that layout; do not swizzle to cairo B8g8r8a8Premultiplied.
-    rgba8_texture(width, height, &rgba.into_raw())
+    Some((width, height, rgba.into_raw()))
 }
 
 /// Source pixels per raster pixel. 1 for a missing or unscaled SVG.

@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::gio;
+use gtk::gio::prelude::FileExt;
 
 use crate::workdir::{self, WorkdirError};
 
@@ -195,6 +196,25 @@ fn url_inner(s: &str) -> Option<(String, usize)> {
     }
     let end = s.find(')')?;
     Some((s[..end].trim().to_string(), end + 1))
+}
+
+/// Sentence on the raster page when the file is past the byte or pixel cap.
+pub(crate) const RASTER_TOO_LARGE: &str = "This image is too large. Open it externally.";
+
+/// Open a jailed preview file with the system handler.
+///
+/// The raster too-large page is the caller. Tests record the address
+/// through [`launch_allowed_uri`] and do not ask the system to open it.
+pub(crate) fn launch_jailed_file(parent: Option<&gtk::Window>, workdir: &Path, rel: &Path) {
+    let Some(rel) = rel.to_str() else {
+        return;
+    };
+    let Ok(abs) = jail_preview_src(workdir, rel) else {
+        return;
+    };
+    let file = gio::File::for_path(abs);
+    let uri = file.uri();
+    launch_allowed_uri(parent, uri.as_str());
 }
 
 /// Open `uri` with the system handler. Callers already decided it may open.

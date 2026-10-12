@@ -2261,6 +2261,19 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
                 return;
             }
             Ok(Some(_)) => {}
+            Ok(None) if kind == media::PreviewKind::Raster => {
+                if reload
+                    .editor
+                    .show_raster_over_limit(&file.rel, &display, tooltip.as_deref())
+                {
+                    return;
+                }
+                let message = format!("{display} is binary and is not shown as text.");
+                reload
+                    .editor
+                    .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+                return;
+            }
             _ => {
                 let message = format!("{display} is binary and is not shown as text.");
                 reload
