@@ -10,7 +10,8 @@
 //! Each list's height is a whole number of rows, and at least three.
 //! A shorter window scrolls the page. The dialog stays inside the
 //! window, and the header and buttons stay on screen. Closing the
-//! dialog disconnects the host window's size handlers.
+//! dialog disconnects the host window's size handlers. Those callbacks
+//! hold the dialog weakly, so a closed review is freed.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -567,7 +568,6 @@ fn bind_dialog_size(
     let snap_lock = Rc::new(Cell::new(false));
     let snap_queued = Rc::new(Cell::new(false));
     let host_hooks = Rc::new(RefCell::new(HostHooks::default()));
-    let dialog = dialog.clone();
     let columns = columns.clone();
     let content_scroll = content_scroll.clone();
     let page = page.clone();
@@ -603,11 +603,16 @@ fn bind_dialog_size(
             });
         })
     };
-    let dialog_apply = dialog.clone();
+    // A strong dialog in these callbacks would keep a closed review alive:
+    // the sheet owns the scroll, and the scroll's notifies would own the sheet.
+    let dialog_apply = dialog.downgrade();
     let columns_apply = columns.clone();
     let last_apply = Rc::clone(&last);
     let queue_for_apply = Rc::clone(&queue_snap);
     let apply: Rc<dyn Fn(i32, i32)> = Rc::new(move |width, height| {
+        let Some(dialog_apply) = dialog_apply.upgrade() else {
+            return;
+        };
         #[cfg(test)]
         note_size_update();
         refresh_dialog_chrome(&dialog_apply, &columns_apply, &last_apply, width, height);
@@ -616,14 +621,20 @@ fn bind_dialog_size(
     // Width and height are notified before the host lays out its children.
     // The sheet must already be stacked and capped by then.
     let apply_scroll = Rc::clone(&apply);
-    let dialog_scroll = dialog.clone();
+    let dialog_scroll = dialog.downgrade();
     content_scroll.connect_notify_local(Some("width"), move |_, _| {
+        let Some(dialog_scroll) = dialog_scroll.upgrade() else {
+            return;
+        };
         let (width, height) = host_span(&dialog_scroll);
         apply_scroll(width, height);
     });
     let apply_scroll = Rc::clone(&apply);
-    let dialog_scroll = dialog.clone();
+    let dialog_scroll = dialog.downgrade();
     content_scroll.connect_notify_local(Some("height"), move |_, _| {
+        let Some(dialog_scroll) = dialog_scroll.upgrade() else {
+            return;
+        };
         let (width, height) = host_span(&dialog_scroll);
         apply_scroll(width, height);
     });
@@ -649,7 +660,11 @@ fn bind_dialog_size(
     // before the sheet asks for the previous wide size.
     let apply_host = Rc::clone(&apply);
     let hooks_map = Rc::clone(&host_hooks);
-    dialog.connect_map(move |dialog| {
+    let dialog_map = dialog.downgrade();
+    dialog.connect_map(move |_| {
+        let Some(dialog) = dialog_map.upgrade() else {
+            return;
+        };
         let Some(root) = dialog.root() else {
             return;
         };
@@ -1324,7 +1339,7 @@ mod tests {
     use super::*;
     use crate::worktree::ignore::{IgnoreMatch, IgnoreMatchSource};
     use crate::worktree::tracking_sync::SyncPath;
-    use gtk::prelude::{IsA, WidgetExt};
+    use gtk::prelude::{IsA, ObjectExt, WidgetExt};
 
     fn path_row(rel: &str, source: Option<IgnoreMatch>, lfs: bool) -> SyncPath {
         SyncPath {
@@ -2395,6 +2410,54 @@ mod tests {
         assert_eq!(win.default_height(), 640);
         assert_eq!(size_updates(), sizes, "a closed review updated its size");
         assert_eq!(list_snaps(), snaps, "a closed review snapped its lists");
+        drop(win);
+        crate::test_support::drain_pending();
+    }
+
+    #[gtk::test]
+    fn closed_reviews_are_freed() {
+        const CLOSED_REVIEWS: usize = 6;
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let win = adw::Window::new();
+        win.set_default_size(960, 760);
+        win.present();
+        crate::test_support::pump_until_for(
+            || format!("host {}x{}", win.width(), win.height()),
+            10_000,
+            || win.width() == 960 && win.height() == 760,
+        );
+        let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
+        let mut closed = Vec::with_capacity(CLOSED_REVIEWS);
+        for _ in 0..CLOSED_REVIEWS {
+            let review = build_dialog(&model);
+            let weak = review.dialog.downgrade();
+            review.dialog.present(Some(&win));
+            crate::test_support::pump_until_for(
+                || format!("content {}", review.dialog.content_width()),
+                10_000,
+                || review.dialog.content_width() == DIALOG_W && review.dialog.is_mapped(),
+            );
+            review.dialog.close();
+            drop(review);
+            closed.push(weak);
+            crate::test_support::drain_pending();
+        }
+        crate::test_support::pump_until_for(
+            || {
+                let alive = closed
+                    .iter()
+                    .filter(|dialog| dialog.upgrade().is_some())
+                    .count();
+                format!("{alive} closed reviews still alive")
+            },
+            2_000,
+            || closed.iter().all(|dialog| dialog.upgrade().is_none()),
+        );
+        for dialog in &closed {
+            assert!(dialog.upgrade().is_none(), "a closed review was not freed");
+        }
         drop(win);
         crate::test_support::drain_pending();
     }
