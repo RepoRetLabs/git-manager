@@ -6,7 +6,10 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::prelude::StaticType;
-use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, EditableExt, WidgetExt};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureSingleExt, RootExt,
+    WidgetExt,
+};
 
 use super::*;
 use crate::editor;
@@ -682,47 +685,8 @@ pub(crate) fn changes_nav_items(reload: &HistoryReload) -> Vec<(String, git::Sta
     items
 }
 
-fn focus_is_text_input(widget: &gtk::Widget) -> bool {
-    let mut current = Some(widget.clone());
-    while let Some(widget) = current {
-        if widget.downcast_ref::<gtk::TextView>().is_some()
-            || widget.downcast_ref::<gtk::Text>().is_some()
-            || widget.downcast_ref::<gtk::Entry>().is_some()
-            || widget.downcast_ref::<gtk::SearchEntry>().is_some()
-        {
-            return true;
-        }
-        current = widget.parent();
-    }
-    false
-}
-
-/// The window captures keys before a dialog sees them. Yield for a dialog or a
-/// text field. Find, the file filter, and the editor keep the path below, so
-/// Escape there still closes Find and still returns from the editor.
-#[must_use]
-pub(crate) fn sidebar_capture_yields(in_dialog: bool, editable_text: bool) -> bool {
-    in_dialog || editable_text
-}
-
-fn sidebar_text_keeps_policy(widget: &gtk::Widget) -> bool {
-    const OWNED: &[&str] = &[
-        "repo-find",
-        "repo-tree-filter",
-        "repo-editor",
-        "changes-composer",
-        "history-branch",
-        "picker-dropdown",
-        "tools-session-list",
-        "change-github-about",
-    ];
-    OWNED
-        .iter()
-        .any(|class| widget_has_css_ancestor(widget, class))
-        || focus_is_tools_widget(widget)
-}
-
-fn node_is_yielded_text(widget: &gtk::Widget) -> bool {
+/// One text-field check for typeahead and for yielding the window capture.
+fn node_is_text_field(widget: &gtk::Widget) -> bool {
     if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
         return entry.is_editable();
     }
@@ -738,18 +702,102 @@ fn node_is_yielded_text(widget: &gtk::Widget) -> bool {
     false
 }
 
-fn focus_is_yielded_text(widget: &gtk::Widget) -> bool {
-    if sidebar_text_keeps_policy(widget) {
-        return false;
-    }
+fn focus_is_text_input(widget: &gtk::Widget) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {
-        if node_is_yielded_text(&node) {
+        if node_is_text_field(&node) {
             return true;
         }
         current = node.parent();
     }
     false
+}
+
+/// The window captures keys before a dialog sees them. Yield for a dialog or a
+/// text field. Find, the file filter, and the editor keep the path below, so
+/// Escape there still closes Find and still returns from the editor.
+#[must_use]
+pub(crate) fn sidebar_capture_yields(in_dialog: bool, editable_text: bool) -> bool {
+    in_dialog || editable_text
+}
+
+/// Areas that keep their own keys. Enter, yield, and proceed share this list.
+const FOCUS_AREAS: &[&str] = &[
+    "repo-find",
+    "repo-tree-filter",
+    "repo-editor",
+    "changes-composer",
+    "history-branch",
+    "picker-dropdown",
+    "tools-session-list",
+    "change-github-about",
+];
+
+fn focus_in_area(widget: &gtk::Widget) -> bool {
+    FOCUS_AREAS
+        .iter()
+        .any(|class| widget_has_css_ancestor(widget, class))
+}
+
+fn sidebar_text_keeps_policy(widget: &gtk::Widget) -> bool {
+    focus_in_area(widget) || focus_is_tools_widget(widget)
+}
+
+fn focus_is_yielded_text(widget: &gtk::Widget) -> bool {
+    if sidebar_text_keeps_policy(widget) {
+        return false;
+    }
+    focus_is_text_input(widget)
+}
+
+/// A click here takes keys from the Tools terminal. The widget is held weakly
+/// so the controller does not keep the preview, left pane, or toolbar alive.
+pub(crate) fn bind_click_leaves_terminal(host: &gtk::Widget) {
+    let weak = host.downgrade();
+    let click = gtk::GestureClick::new();
+    click.set_exclusive(false);
+    click.set_propagation_phase(gtk::PropagationPhase::Bubble);
+    click.connect_pressed(move |gesture, _, x, y| {
+        if let Some(host) = weak.upgrade() {
+            click_leaves_terminal(&host, x, y);
+        }
+        let _ = gesture.set_state(gtk::EventSequenceState::Denied);
+    });
+    host.add_controller(click);
+}
+
+fn click_leaves_terminal(host: &gtk::Widget, x: f64, y: f64) {
+    let Some(root) = host.root() else {
+        return;
+    };
+    let Some(focus) = root.focus() else {
+        return;
+    };
+    if !focus_is_tools_terminal(&focus) {
+        return;
+    }
+    let target = host
+        .pick(x, y, gtk::PickFlags::DEFAULT)
+        .unwrap_or_else(|| host.clone());
+    if focus_is_tools_terminal(&target) {
+        return;
+    }
+    focus_clicked(&target, host);
+}
+
+fn focus_clicked(target: &gtk::Widget, host: &gtk::Widget) {
+    let mut current = Some(target.clone());
+    while let Some(widget) = current {
+        if widget.can_focus() && widget.grab_focus() {
+            return;
+        }
+        if widget == *host {
+            break;
+        }
+        current = widget.parent();
+    }
+    host.set_can_focus(true);
+    let _ = host.grab_focus();
 }
 
 pub(crate) fn sidebar_focus_yields(widget: &gtk::Widget) -> bool {
@@ -778,18 +826,8 @@ pub(crate) fn handle_sidebar_key(
     {
         return glib::Propagation::Proceed;
     }
-    // Enter copies the open version. Find, Filter, the composer, and the
-    // Tools terminal keep Enter for their own fields.
-    let enter_field = focus.as_ref().is_some_and(|widget| {
-        widget_has_css_ancestor(widget, "changes-composer")
-            || widget_has_css_ancestor(widget, "history-branch")
-            || widget_has_css_ancestor(widget, "picker-dropdown")
-            || widget_has_css_ancestor(widget, "tools-session-list")
-            || widget_has_css_ancestor(widget, "repo-find")
-            || widget_has_css_ancestor(widget, "repo-tree-filter")
-            || widget_has_css_ancestor(widget, "change-github-about")
-            || focus_is_tools_widget(widget)
-    });
+    // Enter copies the open version. The shared focus list keeps Enter.
+    let enter_field = focus.as_ref().is_some_and(sidebar_text_keeps_policy);
     if reload.preview.version_bar.is_visible()
         && !reload.editor.find_bar_revealed()
         && !enter_field
@@ -852,17 +890,8 @@ pub(crate) fn handle_sidebar_key(
         focus_files_tree(reload);
         return glib::Propagation::Stop;
     }
-    if focus.as_ref().is_some_and(|widget| {
-        widget_has_css_ancestor(widget, "changes-composer")
-            || widget_has_css_ancestor(widget, "history-branch")
-            || widget_has_css_ancestor(widget, "picker-dropdown")
-            || widget_has_css_ancestor(widget, "tools-session-list")
-            // Proceed so tree copy/nav does not steal Ctrl+C/V/Z or arrows.
-            || widget_has_css_ancestor(widget, "repo-editor")
-            || widget_has_css_ancestor(widget, "repo-find")
-            || widget_has_css_ancestor(widget, "repo-tree-filter")
-            || widget_has_css_ancestor(widget, "change-github-about")
-    }) {
+    // Proceed so tree copy and navigation do not steal keys from those fields.
+    if focus.as_ref().is_some_and(focus_in_area) {
         return glib::Propagation::Proceed;
     }
     let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
@@ -2018,10 +2047,155 @@ pub(crate) fn append_picker_list_nav_targets(list: &gtk::ListBox, out: &mut Vec<
 #[cfg(test)]
 mod tests {
     use super::{
-        conflict_already_open, conflict_row_highlight, github_conflict_preview,
-        sidebar_capture_yields, GithubConflictPreview,
+        bind_click_leaves_terminal, conflict_already_open, conflict_row_highlight, focus_in_area,
+        focus_is_text_input, github_conflict_preview, node_is_text_field, sidebar_capture_yields,
+        GithubConflictPreview, FOCUS_AREAS,
     };
     use crate::git;
+    use crate::pane::{self, ToolsTerminalKey};
+    use adw::prelude::*;
+    use gtk::gio::prelude::ListModelExt;
+    use gtk::glib::object::ObjectExt;
+
+    fn emit_press(click: &gtk::GestureClick) {
+        let presses = 1_i32;
+        let x = 4_f64;
+        let y = 4_f64;
+        click.emit_by_name::<()>("pressed", &[&presses, &x, &y]);
+    }
+
+    fn click_controller(host: &gtk::Widget) -> gtk::GestureClick {
+        let model = host.observe_controllers();
+        for index in 0..model.n_items() {
+            if let Some(click) = model
+                .item(index)
+                .and_then(|item| item.downcast::<gtk::GestureClick>().ok())
+            {
+                return click;
+            }
+        }
+        panic!("missing click");
+    }
+
+    fn terminal_has_keys(window: &gtk::Window) -> bool {
+        let focused = gtk::prelude::RootExt::focus(&*window)
+            .is_some_and(|widget| super::super::focus_is_tools_terminal(&widget));
+        let decision = if focused {
+            ToolsTerminalKey::Yield
+        } else {
+            ToolsTerminalKey::Pass
+        };
+        assert_eq!(pane::tools_terminal_key(focused), decision);
+        focused
+    }
+
+    #[gtk::test]
+    fn repo_editor_is_on_the_shared_list_and_detector() {
+        let _ = adw::init();
+        assert!(FOCUS_AREAS.contains(&"repo-editor"));
+        let view = gtk::TextView::new();
+        view.set_editable(true);
+        view.add_css_class("repo-editor");
+        let widget = view.upcast_ref::<gtk::Widget>();
+        assert!(focus_in_area(widget));
+        assert!(node_is_text_field(widget));
+        assert!(focus_is_text_input(widget));
+        let source = include_str!("sidebar.rs");
+        let detector = ["fn node_is_", "text_field("].concat();
+        let retired = ["fn node_is_", "yielded_text"].concat();
+        assert_eq!(source.matches(detector.as_str()).count(), 1);
+        assert!(!source.contains(&retired));
+        assert!(source
+            .contains("let enter_field = focus.as_ref().is_some_and(sidebar_text_keeps_policy)"));
+        assert!(source.contains("focus.as_ref().is_some_and(focus_in_area)"));
+        let window = include_str!("mod.rs");
+        assert!(window.contains("bind_click_leaves_terminal(content_host.upcast_ref())"));
+        assert!(window.contains("bind_click_leaves_terminal(history_pane.upcast_ref())"));
+        assert!(window.contains("bind_click_leaves_terminal(header.upcast_ref())"));
+    }
+
+    #[gtk::test]
+    fn click_on_preview_left_or_toolbar_leaves_the_terminal() {
+        let _ = adw::init();
+        let _permit = crate::test_support::window_permit();
+        let terminal = gtk::TextView::new();
+        terminal.add_css_class("tools-terminal");
+        terminal.set_can_focus(true);
+        terminal.set_size_request(80, 40);
+
+        let preview_text = gtk::TextView::new();
+        preview_text.set_editable(true);
+        preview_text.add_css_class("repo-editor");
+        preview_text.set_can_focus(true);
+        preview_text.set_size_request(80, 40);
+        let preview = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        preview.append(&preview_text);
+        bind_click_leaves_terminal(preview.upcast_ref());
+
+        let left = gtk::ListBox::new();
+        left.set_can_focus(true);
+        left.set_size_request(80, 40);
+        left.append(&gtk::Label::new(Some("notes")));
+        bind_click_leaves_terminal(left.upcast_ref());
+
+        let tool = gtk::Button::with_label("Open");
+        tool.set_can_focus(true);
+        let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        toolbar.append(&tool);
+        toolbar.set_size_request(80, 40);
+        bind_click_leaves_terminal(toolbar.upcast_ref());
+
+        let back = gtk::GestureClick::new();
+        let terminal_focus = terminal.clone();
+        back.connect_pressed(move |_, _, _, _| {
+            let _ = terminal_focus.grab_focus();
+        });
+        terminal.add_controller(back.clone());
+
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.append(&left);
+        row.append(&preview);
+        row.append(&terminal);
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.append(&toolbar);
+        page.append(&row);
+        let window = gtk::Window::new();
+        window.set_child(Some(&page));
+        let window = crate::test_support::TestWindow::adopt(window);
+        window.present();
+        let mapped = terminal.clone();
+        crate::test_support::pump_until("terminal is mapped", move || mapped.is_mapped());
+
+        let leave = |host: &gtk::Widget| {
+            assert!(terminal.grab_focus());
+            crate::test_support::drain_pending();
+            assert!(terminal_has_keys(&window));
+            emit_press(&click_controller(host));
+            crate::test_support::drain_pending();
+            assert!(
+                !terminal_has_keys(&window),
+                "click moves keys off the terminal"
+            );
+        };
+        leave(preview.upcast_ref());
+        assert_eq!(
+            gtk::prelude::RootExt::focus(&*window).as_ref(),
+            Some(preview_text.upcast_ref::<gtk::Widget>())
+        );
+        leave(left.upcast_ref());
+        leave(toolbar.upcast_ref());
+        assert_eq!(
+            gtk::prelude::RootExt::focus(&*window).as_ref(),
+            Some(tool.upcast_ref::<gtk::Widget>())
+        );
+
+        emit_press(&back);
+        crate::test_support::drain_pending();
+        assert!(
+            terminal_has_keys(&window),
+            "clicking the terminal gets keys"
+        );
+    }
 
     #[test]
     fn capture_yields_for_a_dialog_or_a_text_field() {

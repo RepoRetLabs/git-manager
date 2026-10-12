@@ -199,7 +199,8 @@ pub enum ToolsTerminalKey {
 
 /// While the terminal has the keyboard, every key goes to it.
 /// Ctrl+] stays an application accelerator (`tools_capture_accel_table`) and
-/// closes the pane. Clicking outside the terminal leaves that working space.
+/// closes the pane. A click on the preview, the left pane, or the toolbar
+/// moves focus there. Clicking the terminal gives it keys again.
 /// This function does not consume the close chord.
 #[must_use]
 pub fn tools_terminal_key(terminal_focused: bool) -> ToolsTerminalKey {

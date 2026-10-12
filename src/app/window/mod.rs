@@ -534,6 +534,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     title_wrap.set_hexpand(true);
     title_wrap.set_center_widget(Some(&path_host));
     let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
+    bind_click_leaves_terminal(content_host.upcast_ref());
+    bind_click_leaves_terminal(history_pane.upcast_ref());
+    bind_click_leaves_terminal(header.upcast_ref());
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
