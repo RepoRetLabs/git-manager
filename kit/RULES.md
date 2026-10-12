@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.192"
+version: "2.7.193"
 status: current
 audience:
   - developers
@@ -180,7 +180,11 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Preview safety | `src/preview/safety.rs` — the only preview code that opens a URI or a file. Scheme checks, the repo jail, and SVG external-ref checks live here and stay re-exported from `media.rs`. A Markdown link outside the repository opens only after the review, and that Open call comes through here. A raster file past its cap opens from here after the jail check. GitHub sign-in, GitHub home, Repository Center, Local Folder, and Show in Files still open on their own |
-| Preview registry | `src/preview/registry.rs` — one table for raster, SVG, PDF, and read-only Markdown. Extension picks the decoder. Header bytes that name a different kind refuse it, and magic alone never selects one. Files, History, and the Markdown preview mount, resize, refresh, and close through one host. The editor keeps editing, undo, and scroll. Each row names its byte cap. A raster past that cap mounts the too-large page. A row can say it draws both sides; none do yet |
+| Preview registry | `src/preview/registry.rs` — one table for raster, SVG, PDF, read-only Markdown, text, and a binary fallback. Extension picks the decoder. Header bytes that name a different kind refuse it, and magic alone never selects one. Files, History, and the Markdown preview mount, resize, refresh, and close through one host. The editor keeps editing, undo, and scroll. Each row names its byte cap. A raster past that cap mounts the too-large page. The binary row matches nothing and mounts only as the fallback. A row can say it draws both sides; none do yet |
+| Text preview | `src/preview/previewers/text.rs` — read-only text. The source view, editing, undo, and scroll stay in the editor. A media file name is not treated as text, including when the header disagrees. A zero byte is not text |
+| Markdown preview row | `src/preview/previewers/markdown.rs` — read-only Markdown in the registry. Painting stays in `src/worktree/md_preview.rs`. A remote image shows a placeholder and is not loaded. A local image stays inside the repository |
+| Binary fallback | `src/preview/previewers/binary.rs` — the page when nothing else matches. It matches nothing, so a header that disagrees with the name does not become this page |
+| Markdown link review | `src/worktree/md_link_review.rs` — Copy stays in the app. Open goes through preview safety. A script or file link is copy-only. A link inside the repository still opens here |
 | Raster preview | `src/preview/previewers/raster.rs` — jpg, png, and bmp pixels decode on the shared job runner, one job per preview slot. Switching files cancels the older decode. A file past the byte or pixel cap shows the too-large page, and Open externally goes through preview safety |
 | SVG preview | `src/preview/previewers/svg.rs` — SVG pictures rasterize on the shared job runner, one job per preview slot. External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Switching files cancels the older raster. Closing the preview frees it while that raster is still running |
 | PDF preview | `src/preview/previewers/pdf.rs` — PDF state for one open file. The sharp draw, the open measure, and link review live here. Each draw is a keyed job. The generation is the zoom. A newer zoom drops the older draw, and switching files cancels it. Page size and link reads use another key, so a zoom does not cancel them. A corrupt file still falls back to the binary page. A link still opens only through preview safety. Fit, Fill, and the zoom chrome stay on the media page |
@@ -377,6 +381,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.193 | Map the text row, the read-only Markdown row, the binary fallback, and the Markdown link review (2026-10-12) |
 | 2.7.192 | Map PDF draws on the keyed job runner. A newer zoom drops the older draw, and switching files cancels it (2026-10-12) |
 | 2.7.191 | Map the PDF previewer. PDF state, the sharp worker, the measure, and link review live there. The worker body is unchanged (2026-10-12) |
 | 2.7.190 | Map the SVG previewer. External references are refused before parse, and the long edge stays within 4096 pixels (2026-10-12) |

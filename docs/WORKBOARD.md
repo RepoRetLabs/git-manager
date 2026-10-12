@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.487.0"
+version: "1.489.0"
 status: current
 audience:
   - ai-agents
@@ -37,9 +37,9 @@ last_updated: "2026-10-12"
 
 ## Active program
 
-**preview-registry.** One contract for preview types. Step 7b draws each PDF page on a keyed job. The generation is the zoom. A newer zoom drops the older draw, and switching files cancels it. Page size and link reads stay on their own key. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review.
+**preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** step 8 of 8.
+**Next:** step 9 is parked.
 
 ### Phases — preview-registry
 
@@ -55,6 +55,8 @@ last_updated: "2026-10-12"
 | PR6 | SVG pictures preview off the window | `done` | `01d4ce29` | External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Closing the preview frees it while that raster is still running |
 | PR7a | PDF state lives with the PDF previewer | `done` | `80cd1e2e` | The sharp worker, the measure, and link review move with that state. The worker body is unchanged. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review |
 | PR7b | PDF draws run on the job runner | `done` | `df16f4f6` | Each draw is a keyed job. The generation is the zoom. A newer zoom drops the older draw, and switching files cancels it. Page size and link reads stay on their own key. Fit, Fill, and the zoom chrome stay on the media page |
+| PR8 | Text and Markdown previewers, and a binary fallback | `done` | `3e9f58b7` | Text and Markdown are read-only. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page |
+| PR9 | Later preview types | `deferred` | — | CSV grids, Office, notebooks, zip and 7z, and video stay parked. They register the same way when a program starts them |
 
 ### Shipped program — gitignore-sync-v1
 
@@ -201,6 +203,7 @@ last_updated: "2026-10-12"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.
 - 2026-10-12 **PR7b.** PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels the draw still running. Status `done`. Commit `df16f4f6`.
 - 2026-10-12 **PR7a.** PDF state lives with the PDF previewer. The sharp worker is unchanged. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. Status `done`. Commit `80cd1e2e`.
 - 2026-10-12 **PR6.** SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Status `done`. Commit `01d4ce29`.
@@ -211,7 +214,6 @@ last_updated: "2026-10-12"
 - 2026-10-12 **PR2.** A Markdown link outside the repository shows the address and waits for Open. Script and file links can be copied and do not open. A link inside the repository still opens here. Status `done`. Commit `b1bbcf39`.
 - 2026-10-12 **PR1-fix.** Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way. Status `done`. Commit `df2c4260`.
 - 2026-10-12 **PR1.** Scheme, jail, and SVG checks live in one module, and preview opens go through it. Markdown still opens a link directly. Status `done`. Commit `55ab1142`.
-- 2026-10-12 **P50b.** Enter on the review uses the dialog Return path. The stale Sync tracking button matches a suggested button, and a clean one stays clear. Status `done`. Commit `93f34ef4`.
 - 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
 - 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
 - 2026-10-11 **P49.** The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows. Status `done`. Commit `a96b41b1`.
@@ -241,7 +243,7 @@ last_updated: "2026-10-12"
 
 | ID | Note |
 |----|------|
-| preview-registry | Active program, step 7b of 8 shipped. PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels it. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. Raster, SVG, PDF, and read-only Markdown are registered. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) register the same way. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
+| preview-registry | Steps 1 through 8 are done. Step 9 stays parked. Text and read-only Markdown are registered, and a file nothing else matches shows the binary page. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels it. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) stay parked as step 9. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
 | image-video-security | After video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | B3 | PDF text selection and search (on hayro). PARKED / EXPLORING, NOT APPROVED FOR BUILD. Six steps, 9-13 days: worker text, cache, size caps (2-3d); I-beam, cross-page highlights (2-3d); copy, Select All, clicks and keys (1-2d); right-click links via safety pop-up (0.5d); find outward (~2d); screen reader (~1d). Nothing is queued until Shaine approves.<br>- unicode-bidi: a possible small add for right-to-left text (Arabic, Hebrew) so the stored character order matches the visual order for selection and highlighting. Shaine decides yes or no later; it is not required for the base build.<br>- UI/UX Bot's selection-box questions: (1) Is it okay for outlines on tightly spaced lines to touch? (2) Is a 1px outline okay at 150% display scale? Both use UI/UX Bot's defaults unless Shaine says otherwise. |
