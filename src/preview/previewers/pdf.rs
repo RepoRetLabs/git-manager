@@ -62,6 +62,8 @@ pub(crate) struct PdfSession {
     pub(in crate::preview) read_jobs: Rc<RefCell<Vec<JobHandle>>>,
     pub(in crate::preview) sharp_key: String,
     pub(in crate::preview) read_key: String,
+    /// Draws and reads still waiting. Tests use this to wait. Release builds omit it.
+    #[cfg(test)]
     pub(in crate::preview) inflight: Rc<Cell<usize>>,
     /// Render jobs handed to the worker. Measure and link jobs are not counted.
     #[cfg(test)]
@@ -120,6 +122,7 @@ impl PdfSession {
             read_jobs: Rc::new(RefCell::new(Vec::new())),
             sharp_key: format!("pdf-sharp-{slot}"),
             read_key: format!("pdf-read-{slot}"),
+            #[cfg(test)]
             inflight: Rc::new(Cell::new(0)),
             #[cfg(test)]
             jobs_sent: Rc::new(Cell::new(0)),

@@ -35,6 +35,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Sync tracking leaves Comparing when a compare stops before it finishes, and shows Sync tracking again.
 - Closing a page while a PDF link review is open frees that page.
 - Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale.
 - Closing Sync tracking frees the page and both file lists, including their checkboxes.

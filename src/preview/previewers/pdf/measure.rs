@@ -39,6 +39,7 @@ impl MediaView {
         };
         if self.submit_pdf(false, generation, job) {
             self.pdf.open_measure.set(true);
+            #[cfg(test)]
             self.pdf
                 .inflight
                 .set(self.pdf.inflight.get().saturating_add(1));
@@ -209,6 +210,7 @@ impl MediaView {
         };
         if self.submit_pdf(false, generation, job) {
             self.pdf.measure.borrow_mut().push(page);
+            #[cfg(test)]
             self.pdf
                 .inflight
                 .set(self.pdf.inflight.get().saturating_add(1));

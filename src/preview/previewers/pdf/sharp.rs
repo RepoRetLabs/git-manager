@@ -356,6 +356,7 @@ impl MediaView {
                 links: false,
             };
             if self.submit_pdf(true, generation, job) {
+                #[cfg(test)]
                 self.pdf
                     .inflight
                     .set(self.pdf.inflight.get().saturating_add(1));
@@ -670,6 +671,9 @@ impl MediaView {
             Some("pdf-sharp"),
             work,
             move |done| {
+                let Some(done) = done else {
+                    return;
+                };
                 let Some(view) = done_view.upgrade() else {
                     return;
                 };
@@ -679,11 +683,18 @@ impl MediaView {
                 view.accept_sharp(done);
             },
             move || {
-                let Some(view) = settle_view.upgrade() else {
-                    return;
-                };
-                let left = view.pdf.inflight.get().saturating_sub(1);
-                view.pdf.inflight.set(left);
+                #[cfg(test)]
+                {
+                    let Some(view) = settle_view.upgrade() else {
+                        return;
+                    };
+                    let left = view.pdf.inflight.get().saturating_sub(1);
+                    view.pdf.inflight.set(left);
+                }
+                #[cfg(not(test))]
+                {
+                    let _ = &settle_view;
+                }
             },
         );
         let Some(handle) = handle else {
@@ -731,20 +742,15 @@ impl MediaView {
                 .link_jobs
                 .borrow_mut()
                 .retain(|queued| *queued != page);
-            if done.gen == self.gen.get() {
-                if let Some(parsed) = done.link_page {
-                    self.pdf.link_failed.borrow_mut().remove(&(page, done.gen));
-                    self.store_link_page(page, parsed);
-                } else {
-                    let mut failed = self.pdf.link_failed.borrow_mut();
-                    let key = (page, done.gen);
-                    let count = failed.get(&key).copied().unwrap_or(0);
-                    failed.insert(key, count.saturating_add(1));
-                }
+            if let Some(parsed) = done.link_page {
+                self.pdf.link_failed.borrow_mut().remove(&(page, done.gen));
+                self.store_link_page(page, parsed);
+            } else {
+                let mut failed = self.pdf.link_failed.borrow_mut();
+                let key = (page, done.gen);
+                let count = failed.get(&key).copied().unwrap_or(0);
+                failed.insert(key, count.saturating_add(1));
             }
-            return;
-        }
-        if done.gen != self.gen.get() {
             return;
         }
         if done.measure_all {

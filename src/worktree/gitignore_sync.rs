@@ -578,6 +578,13 @@ impl GitignoreSync {
                     return;
                 }
                 sync.comparing.set(false);
+                let Some(result) = result else {
+                    sync.emit(TrackingSyncEvent::Failed(
+                        "The compare stopped before it finished.".to_string(),
+                    ));
+                    sync.paint();
+                    return;
+                };
                 match result {
                     Ok(CompareDone::Ready(ready)) => {
                         sync.remember_ready(&ready);
@@ -733,7 +740,7 @@ impl GitignoreSync {
                     return;
                 }
                 sync.probe_busy.set(false);
-                if let Ok(ProbeDone::Ready(ready)) = result {
+                if let Some(Ok(ProbeDone::Ready(ready))) = result {
                     if sync.shown.get() {
                         sync.remember_ready(&ready);
                         *sync.ready.borrow_mut() = Some(*ready);

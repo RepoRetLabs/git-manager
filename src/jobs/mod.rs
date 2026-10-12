@@ -9,10 +9,13 @@
 //!
 //! glib 0.22 has no `MainContext::channel`. The worker sends on a channel.
 //! A glib timeout on the main context delivers that value, every 16 ms,
-//! matching the walk that used to poll here.
+//! matching the walk that used to poll here. A panic, or a channel that
+//! closes with no value, still runs `done` with an empty outcome while
+//! that generation is current.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
@@ -127,6 +130,7 @@ impl JobRunner {
     ///
     /// `cancel` is set if this handle is dropped or a newer job uses `key`.
     /// `done` runs on the main thread only while this generation is current.
+    /// `None` means the worker panicked or sent nothing.
     pub(crate) fn spawn<T, F, H>(
         &self,
         key: impl Into<JobKey>,
@@ -137,7 +141,7 @@ impl JobRunner {
     where
         T: Send + 'static,
         F: FnOnce() -> T + Send + 'static,
-        H: FnOnce(T) + 'static,
+        H: FnOnce(Option<T>) + 'static,
     {
         let key = key.into();
         let generation = self.install(&key, &cancel);
@@ -145,8 +149,9 @@ impl JobRunner {
         std::thread::spawn(move || {
             #[cfg(test)]
             let _live = LiveGuard::enter();
-            let value = work();
-            let _ = sender.send(value);
+            if let Ok(value) = catch_unwind(AssertUnwindSafe(work)) {
+                let _ = sender.send(value);
+            }
         });
         self.deliver(key.clone(), generation, None, receiver, done, || {});
         JobHandle {
@@ -178,7 +183,7 @@ impl JobRunner {
     where
         T: Send + 'static,
         F: FnOnce() -> T + Send + 'static,
-        H: FnOnce(T) + 'static,
+        H: FnOnce(Option<T>) + 'static,
         S: FnOnce() + 'static,
     {
         let key = key.into();
@@ -191,8 +196,9 @@ impl JobRunner {
         let spawned = builder.spawn(move || {
             #[cfg(test)]
             let _live = LiveGuard::enter();
-            let value = work();
-            let _ = sender.send(value);
+            if let Ok(value) = catch_unwind(AssertUnwindSafe(work)) {
+                let _ = sender.send(value);
+            }
         });
         if spawned.is_err() {
             self.forget_at(&key, seq);
@@ -294,7 +300,7 @@ impl JobRunner {
         settle: S,
     ) where
         T: Send + 'static,
-        H: FnOnce(T) + 'static,
+        H: FnOnce(Option<T>) + 'static,
         S: FnOnce() + 'static,
     {
         let receiver = Rc::new(RefCell::new(Some(receiver)));
@@ -317,49 +323,76 @@ impl JobRunner {
             let Some(message) = message else {
                 let gone = receiver.borrow().is_none();
                 if gone {
-                    let settle_fn = {
-                        let mut slot = settle.borrow_mut();
-                        slot.take()
-                    };
-                    if let Some(settle_fn) = settle_fn {
-                        settle_fn();
-                    }
-                    let mut slot = done.borrow_mut();
-                    slot.take();
+                    finish(true, None, &inner, &key, generation, seq, &done, &settle);
                     return glib::ControlFlow::Break;
                 }
                 return glib::ControlFlow::Continue;
             };
-            let current = match seq {
-                Some(seq) => {
-                    let groups = inner.groups.borrow();
-                    groups.get(&key).is_some_and(|group| {
-                        group.generation == generation && group.live.contains_key(&seq)
-                    })
-                }
-                None => {
-                    let jobs = inner.jobs.borrow();
-                    jobs.get(&key).map(|slot| slot.generation) == Some(generation)
-                }
-            };
-            let settle_fn = {
-                let mut slot = settle.borrow_mut();
-                slot.take()
-            };
-            if let Some(settle_fn) = settle_fn {
-                settle_fn();
-            }
-            let callback = {
-                let mut slot = done.borrow_mut();
-                slot.take()
-            };
-            if current {
-                if let Some(callback) = callback {
-                    callback(message);
-                }
-            }
+            finish(
+                false,
+                Some(message),
+                &inner,
+                &key,
+                generation,
+                seq,
+                &done,
+                &settle,
+            );
             glib::ControlFlow::Break
         });
+    }
+}
+
+fn job_is_current(inner: &Inner, key: &JobKey, generation: u64, seq: Option<u64>) -> bool {
+    match seq {
+        Some(seq) => {
+            let groups = inner.groups.borrow();
+            groups.get(key).is_some_and(|group| {
+                group.generation == generation && group.live.contains_key(&seq)
+            })
+        }
+        None => {
+            let jobs = inner.jobs.borrow();
+            jobs.get(key).map(|slot| slot.generation) == Some(generation)
+        }
+    }
+}
+
+fn finish<T, H, S>(
+    empty: bool,
+    message: Option<T>,
+    inner: &Inner,
+    key: &JobKey,
+    generation: u64,
+    seq: Option<u64>,
+    done: &RefCell<Option<H>>,
+    settle: &RefCell<Option<S>>,
+) where
+    H: FnOnce(Option<T>),
+    S: FnOnce(),
+{
+    let current = job_is_current(inner, key, generation, seq);
+    let settle_fn = {
+        let mut slot = settle.borrow_mut();
+        slot.take()
+    };
+    if let Some(settle_fn) = settle_fn {
+        settle_fn();
+    }
+    let callback = {
+        let mut slot = done.borrow_mut();
+        slot.take()
+    };
+    if !current {
+        return;
+    }
+    let Some(callback) = callback else {
+        return;
+    };
+    if empty {
+        callback(None);
+    } else if let Some(message) = message {
+        callback(Some(message));
     }
 }
 

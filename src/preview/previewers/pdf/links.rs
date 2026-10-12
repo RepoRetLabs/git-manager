@@ -116,6 +116,7 @@ impl MediaView {
         };
         if self.submit_pdf(false, generation, job) {
             self.pdf.link_jobs.borrow_mut().push(index);
+            #[cfg(test)]
             self.pdf
                 .inflight
                 .set(self.pdf.inflight.get().saturating_add(1));

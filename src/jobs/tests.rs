@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -118,6 +118,9 @@ fn stale_generation_is_not_delivered() {
             "old"
         },
         move |value| {
+            let Some(value) = value else {
+                return;
+            };
             let mut slot = older_seen.borrow_mut();
             slot.push(value);
         },
@@ -205,7 +208,7 @@ fn finished_job_leaves_no_worker() {
         flag,
         || 7u32,
         move |value| {
-            *slot.borrow_mut() = Some(value);
+            *slot.borrow_mut() = value;
         },
     );
     wait_for("result delivered", || got.borrow().is_some());
@@ -238,6 +241,9 @@ fn same_generation_delivers_each_job() {
             None,
             || "a",
             move |value| {
+                let Some(value) = value else {
+                    return;
+                };
                 first_seen.borrow_mut().push(value);
             },
             || {},
@@ -251,6 +257,9 @@ fn same_generation_delivers_each_job() {
             None,
             || "b",
             move |value| {
+                let Some(value) = value else {
+                    return;
+                };
                 second_seen.borrow_mut().push(value);
             },
             || {},
@@ -290,6 +299,9 @@ fn newer_generation_drops_the_older() {
                 "old"
             },
             move |value| {
+                let Some(value) = value else {
+                    return;
+                };
                 older_seen.borrow_mut().push(value);
             },
             || {},
@@ -305,6 +317,9 @@ fn newer_generation_drops_the_older() {
             None,
             || "new",
             move |value| {
+                let Some(value) = value else {
+                    return;
+                };
                 newer_seen.borrow_mut().push(value);
             },
             || {},
@@ -332,5 +347,95 @@ fn newer_generation_drops_the_older() {
     );
     drop(newer);
     drop(older);
+    wait_idle();
+}
+
+#[gtk::test]
+fn done_runs_on_the_main_thread() {
+    let runner = JobRunner::new();
+    let main = thread::current().id();
+    let saw = Rc::new(RefCell::new(None));
+    let slot = Rc::clone(&saw);
+    let handle = runner.spawn(
+        "walk",
+        Arc::new(AtomicBool::new(false)),
+        || 1u8,
+        move |value| {
+            *slot.borrow_mut() = Some((thread::current().id(), value));
+        },
+    );
+    wait_for("main-thread result", || saw.borrow().is_some());
+    let (thread_id, value) = saw.borrow().expect("done ran");
+    assert_eq!(thread_id, main);
+    assert_eq!(value, Some(1));
+    drop(handle);
+    wait_idle();
+}
+
+#[gtk::test]
+fn panic_still_runs_done_with_nothing() {
+    let runner = JobRunner::new();
+    let saw = Rc::new(RefCell::new(false));
+    let slot = Rc::clone(&saw);
+    let handle = runner.spawn(
+        "walk",
+        Arc::new(AtomicBool::new(false)),
+        || -> u8 { panic!("compare worker failed") },
+        move |value| {
+            assert!(value.is_none());
+            *slot.borrow_mut() = true;
+        },
+    );
+    wait_for("empty outcome delivered", || *saw.borrow());
+    drop(handle);
+    wait_idle();
+}
+
+#[gtk::test]
+fn dropping_one_of_three_delivers_the_other_two() {
+    let runner = JobRunner::new();
+    let release = Arc::new(AtomicBool::new(false));
+    let _release = Release(Arc::clone(&release));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let settled = Rc::new(Cell::new(0u8));
+    let mut handles = Vec::new();
+    for name in ["a", "b", "c"] {
+        let go = Arc::clone(&release);
+        let seen = Rc::clone(&seen);
+        let settled = Rc::clone(&settled);
+        let handle = runner
+            .spawn_at(
+                "draw",
+                7,
+                Arc::new(AtomicBool::new(false)),
+                None,
+                move || {
+                    while !go.load(Ordering::SeqCst) {
+                        thread::sleep(Duration::from_millis(2));
+                    }
+                    name
+                },
+                move |value| {
+                    let Some(value) = value else {
+                        return;
+                    };
+                    seen.borrow_mut().push(value);
+                },
+                move || {
+                    settled.set(settled.get().saturating_add(1));
+                },
+            )
+            .expect("sibling");
+        handles.push(handle);
+    }
+    drop(handles.remove(1));
+    release.store(true, Ordering::SeqCst);
+    wait_for("every sibling settled", || settled.get() == 3);
+    crate::test_support::pump_for(80);
+    let mut delivered = seen.borrow().clone();
+    delivered.sort_unstable();
+    assert_eq!(delivered, vec!["a", "c"]);
+    assert_eq!(settled.get(), 3);
+    drop(handles);
     wait_idle();
 }

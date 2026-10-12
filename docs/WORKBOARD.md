@@ -48,7 +48,7 @@ last_updated: "2026-10-12"
 | PR1 | One place that opens URIs and files | `done` | `55ab1142` | Scheme, jail, and SVG checks live in safety.rs and stay available from media.rs. Markdown still opens a link directly. GitHub and Files launchers stay where they are |
 | PR1-fix | Drop unused link and path openers | `done` | `df2c4260` | Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way |
 | PR2 | Markdown links use the link review | `done` | `b1bbcf39` | A Markdown link outside the repository shows the address and waits for Open. Script and file links can be copied and do not open. A link inside the repository still opens here |
-| PR3 | Shared background job for Sync tracking | `done` | `89e95254` | The compare and the quiet check share one job. Starting it again cancels the older run, and a late result is ignored |
+| PR3 | Shared background job for Sync tracking | `done` | `89e95254` | The compare and the quiet check are two keyed jobs. Starting one again cancels the older run of that job, and a late result is ignored |
 | PR4 | One host for Files, History, and Markdown | `done` | `304563df` | Raster, SVG, PDF, and read-only Markdown register in one table. A header that names a different kind is not decoded as the extension. The editor still owns editing, undo, and scroll |
 | PR5 | Raster images preview off the window | `done` | `3754b0cf` | Pixels decode on a background job. Switching files cancels the older decode. A file past the cap says it is too large and can be opened outside the app |
 | PR5-fix | Free a closed raster preview during decode | `done` | `c0271777` | Closing the preview frees it before the decode finishes. A late result paints only for the current file. Switching files cancels the older decode |
@@ -207,7 +207,7 @@ last_updated: "2026-10-12"
 - 2026-10-12 **PR5-fix.** Closing a raster preview frees it while the decode is still running. A late result paints only for the current file, and switching files cancels the older decode. Status `done`. Commit `c0271777`.
 - 2026-10-12 **PR5.** Raster images decode off the window. Switching files cancels the older decode. A file past the cap says it is too large and can be opened outside the app. Status `done`. Commit `3754b0cf`.
 - 2026-10-12 **PR4.** Files, History, and Markdown mount and close through one preview host. A header that names a different kind is not decoded as the extension. Status `done`. Commit `304563df`.
-- 2026-10-12 **PR3.** Sync tracking's compare and the quiet check share one background job. Starting it again cancels the older run, and a late result is ignored. Status `done`. Commit `89e95254`.
+- 2026-10-12 **PR3.** Sync tracking's compare and the quiet check are two keyed background jobs. Starting one again cancels the older run of that job, and a late result is ignored. Status `done`. Commit `89e95254`.
 - 2026-10-12 **PR2.** A Markdown link outside the repository shows the address and waits for Open. Script and file links can be copied and do not open. A link inside the repository still opens here. Status `done`. Commit `b1bbcf39`.
 - 2026-10-12 **PR1-fix.** Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way. Status `done`. Commit `df2c4260`.
 - 2026-10-12 **PR1.** Scheme, jail, and SVG checks live in one module, and preview opens go through it. Markdown still opens a link directly. Status `done`. Commit `55ab1142`.

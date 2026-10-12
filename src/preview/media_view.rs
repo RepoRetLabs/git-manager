@@ -4857,10 +4857,15 @@ mod tests {
         view.park_pdf_sharp();
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
         wait_pdf_laid_out(&view);
+        // The open raster already matches the fit step, so zoom until a new
+        // draw is actually in flight.
+        set_zoom(&view, view.pdf_actual_zoom() * 2.0);
+        view.cancel_pdf_sharp();
         view.sharpen_visible();
         crate::test_support::pump_until("a sharp worker is running", || {
             crate::jobs::live_workers() >= 1
         });
+        let old_draw = view.pdf.zoom_gen.load(Ordering::Acquire);
         assert!(view.show(PreviewKind::Pdf, &one_page_pdf(90, 160)));
         view.release_pdf_sharp();
         wait_pdf_laid_out(&view);
@@ -4870,6 +4875,16 @@ mod tests {
                 && crate::jobs::live_workers() == 0
         });
         assert_eq!(crate::jobs::live_workers(), 0);
+        let delivered = view.pdf.delivered.borrow().clone();
+        assert!(
+            !delivered.contains(&old_draw),
+            "the old document's draw was applied: {delivered:?}"
+        );
+        let (width, height) = view.page_points();
+        assert!(
+            (width - 90.0).abs() < 1.0 && (height - 160.0).abs() < 1.0,
+            "the old page stayed on screen: {width}x{height}"
+        );
     }
 
     #[gtk::test]

@@ -256,7 +256,13 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
             }
             rasterize(&owned, &fetch)
         },
-        move |decoded| apply(paint_on, gen, decoded),
+        move |decoded| {
+            let Some(decoded) = decoded else {
+                apply(paint_on, gen, SvgRaster::Unreadable);
+                return;
+            };
+            apply(paint_on, gen, decoded);
+        },
     );
     view.jobs.replace(Some(handle));
 }
