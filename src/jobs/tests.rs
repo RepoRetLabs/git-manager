@@ -223,3 +223,114 @@ fn finished_job_leaves_no_worker() {
     };
     assert_eq!(value, Some(7));
 }
+
+#[gtk::test]
+fn same_generation_delivers_each_job() {
+    let runner = JobRunner::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let first_seen = Rc::clone(&seen);
+    let second_seen = Rc::clone(&seen);
+    let first = runner
+        .spawn_at(
+            "draw",
+            4,
+            Arc::new(AtomicBool::new(false)),
+            None,
+            || "a",
+            move |value| {
+                first_seen.borrow_mut().push(value);
+            },
+            || {},
+        )
+        .expect("first sibling");
+    let second = runner
+        .spawn_at(
+            "draw",
+            4,
+            Arc::new(AtomicBool::new(false)),
+            None,
+            || "b",
+            move |value| {
+                second_seen.borrow_mut().push(value);
+            },
+            || {},
+        )
+        .expect("second sibling");
+    wait_for("both jobs delivered", || seen.borrow().len() == 2);
+    let mut delivered = seen.borrow().clone();
+    delivered.sort_unstable();
+    assert_eq!(delivered, vec!["a", "b"]);
+    drop(first);
+    drop(second);
+    wait_idle();
+}
+
+#[gtk::test]
+fn newer_generation_drops_the_older() {
+    let runner = JobRunner::new();
+    let release = Arc::new(AtomicBool::new(false));
+    let _release = Release(Arc::clone(&release));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let entered = Arc::new(AtomicBool::new(false));
+    let started = Arc::clone(&entered);
+    let go = Arc::clone(&release);
+    let older_flag = Arc::new(AtomicBool::new(false));
+    let older_seen = Rc::clone(&seen);
+    let older = runner
+        .spawn_at(
+            "draw",
+            1,
+            Arc::clone(&older_flag),
+            None,
+            move || {
+                started.store(true, Ordering::SeqCst);
+                while !go.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                "old"
+            },
+            move |value| {
+                older_seen.borrow_mut().push(value);
+            },
+            || {},
+        )
+        .expect("older generation");
+    wait_for("older job entered", || entered.load(Ordering::SeqCst));
+    let newer_seen = Rc::clone(&seen);
+    let newer = runner
+        .spawn_at(
+            "draw",
+            2,
+            Arc::new(AtomicBool::new(false)),
+            None,
+            || "new",
+            move |value| {
+                newer_seen.borrow_mut().push(value);
+            },
+            || {},
+        )
+        .expect("newer generation");
+    let stale = runner.spawn_at(
+        "draw",
+        1,
+        Arc::new(AtomicBool::new(false)),
+        None,
+        || "stale",
+        |_| {},
+        || {},
+    );
+    assert!(stale.is_none(), "an older generation started");
+    release.store(true, Ordering::SeqCst);
+    wait_for("only the newer job is delivered", || {
+        seen.borrow().as_slice() == ["new"]
+    });
+    crate::test_support::pump_for(80);
+    assert_eq!(seen.borrow().as_slice(), ["new"]);
+    assert!(
+        older_flag.load(Ordering::SeqCst),
+        "the newer generation left the older job running"
+    );
+    drop(newer);
+    drop(older);
+    wait_idle();
+}

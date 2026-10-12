@@ -1,12 +1,14 @@
-//! Sharp PDF pages. The worker body is the pdf-sharp thread, unchanged.
+//! Sharp PDF pages. One job draws one page on the preview job runner.
+//! The key is this document. The generation is the zoom generation.
+//! Measure and link reads use another key, so a zoom does not cancel them.
+//! Switching files drops both.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gtk::gdk;
 use gtk::glib;
-use gtk::glib::clone;
 use gtk::prelude::*;
 
 use super::{PDF_READ_FAIL_CAP, PDF_SHARP_CACHE_MAX, PDF_SHARP_WAIT};
@@ -31,7 +33,6 @@ pub(crate) type PdfTile = (i32, i32, u16, u16);
 
 pub(crate) struct PdfJob {
     pub(crate) gen: u32,
-    pub(crate) zoom_gen: u64,
     pub(crate) page: u32,
     pub(crate) step: i32,
     pub(crate) px_per_pt: f64,
@@ -47,7 +48,6 @@ pub(crate) struct PdfJob {
 
 pub(crate) struct PdfDone {
     pub(crate) gen: u32,
-    pub(crate) zoom_gen: u64,
     pub(crate) page: u32,
     pub(crate) step: i32,
     pub(crate) tile: Option<PdfTile>,
@@ -66,11 +66,6 @@ pub(crate) enum SharpRegion {
     Wait,
     Page,
     Tile(PdfTile),
-}
-
-pub(crate) struct PdfBridge {
-    pub(crate) tx: mpsc::Sender<PdfJob>,
-    pub(crate) rx: mpsc::Receiver<PdfDone>,
 }
 
 pub(crate) fn map_page_view(
@@ -122,117 +117,117 @@ pub(crate) fn content_tile_rect(
     )
 }
 pub(crate) fn pdf_sharp_worker(
-    rx: mpsc::Receiver<PdfJob>,
-    tx: mpsc::Sender<PdfDone>,
-    zoom_gen: Arc<AtomicU64>,
-) {
-    while let Ok(job) = rx.recv() {
-        if job.measure_all {
-            let (measured, raster) = match pdf::measure_pages(&job.bytes) {
-                Some((measured, raster)) => (Some(measured), raster),
-                None => (None, None),
-            };
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: 0,
-                step: 0,
-                tile: None,
-                raster,
-                measure_all: true,
-                measured,
-                measure: false,
-                links: false,
-                points: None,
-                link_page: None,
-            });
-            continue;
-        }
-        if job.measure {
-            let points = pdf::page_point_size(&job.bytes, job.page);
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: None,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: true,
-                links: false,
-                points,
-                link_page: None,
-            });
-            continue;
-        }
-        if job.links {
-            let link_page = pdf_links::read_link_page(&job.bytes, job.page);
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: None,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: false,
-                links: true,
-                points: None,
-                link_page,
-            });
-            continue;
-        }
-        let current = zoom_gen.load(Ordering::Acquire);
-        if job.zoom_gen != current {
-            let _ = tx.send(PdfDone {
-                gen: job.gen,
-                zoom_gen: job.zoom_gen,
-                page: job.page,
-                step: job.step,
-                tile: job.tile,
-                raster: None,
-                measure_all: false,
-                measured: None,
-                measure: false,
-                links: false,
-                points: None,
-                link_page: None,
-            });
-            continue;
-        }
-        let raster = match job.tile {
-            Some((x, y, w, h)) => pdf::page_region_at(
-                &job.bytes,
-                job.page,
-                job.px_per_pt,
-                (f64::from(x), f64::from(y)),
-                (w, h),
-            ),
-            None => pdf::page_texture_at(&job.bytes, job.page, job.px_per_pt),
+    job: PdfJob,
+    cancel: &AtomicBool,
+    gate: Option<&Arc<AtomicBool>>,
+) -> PdfDone {
+    if job.measure_all {
+        let (measured, raster) = match pdf::measure_pages(&job.bytes) {
+            Some((measured, raster)) => (Some(measured), raster),
+            None => (None, None),
         };
-        let current = zoom_gen.load(Ordering::Acquire);
-        let raster = if job.zoom_gen == current {
-            raster
-        } else {
-            None
-        };
-        let _ = tx.send(PdfDone {
+        return PdfDone {
             gen: job.gen,
-            zoom_gen: job.zoom_gen,
+            page: 0,
+            step: 0,
+            tile: None,
+            raster,
+            measure_all: true,
+            measured,
+            measure: false,
+            links: false,
+            points: None,
+            link_page: None,
+        };
+    }
+    if job.measure {
+        let points = pdf::page_point_size(&job.bytes, job.page);
+        return PdfDone {
+            gen: job.gen,
+            page: job.page,
+            step: job.step,
+            tile: None,
+            raster: None,
+            measure_all: false,
+            measured: None,
+            measure: true,
+            links: false,
+            points,
+            link_page: None,
+        };
+    }
+    if job.links {
+        let link_page = pdf_links::read_link_page(&job.bytes, job.page);
+        return PdfDone {
+            gen: job.gen,
+            page: job.page,
+            step: job.step,
+            tile: None,
+            raster: None,
+            measure_all: false,
+            measured: None,
+            measure: false,
+            links: true,
+            points: None,
+            link_page,
+        };
+    }
+    if !raster_allowed(cancel, gate) {
+        return PdfDone {
+            gen: job.gen,
             page: job.page,
             step: job.step,
             tile: job.tile,
-            raster,
+            raster: None,
             measure_all: false,
             measured: None,
             measure: false,
             links: false,
             points: None,
             link_page: None,
-        });
+        };
     }
+    let raster = match job.tile {
+        Some((x, y, w, h)) => pdf::page_region_at(
+            &job.bytes,
+            job.page,
+            job.px_per_pt,
+            (f64::from(x), f64::from(y)),
+            (w, h),
+        ),
+        None => pdf::page_texture_at(&job.bytes, job.page, job.px_per_pt),
+    };
+    let raster = if cancel.load(Ordering::SeqCst) {
+        None
+    } else {
+        raster
+    };
+    PdfDone {
+        gen: job.gen,
+        page: job.page,
+        step: job.step,
+        tile: job.tile,
+        raster,
+        measure_all: false,
+        measured: None,
+        measure: false,
+        links: false,
+        points: None,
+        link_page: None,
+    }
+}
+
+/// A sharp draw waits while `gate` is set. Cancel leaves without drawing.
+fn raster_allowed(cancel: &AtomicBool, gate: Option<&Arc<AtomicBool>>) -> bool {
+    if let Some(gate) = gate {
+        while gate.load(Ordering::SeqCst) {
+            if cancel.load(Ordering::SeqCst) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    !cancel.load(Ordering::SeqCst)
 }
 
 impl MediaView {
@@ -255,7 +250,11 @@ impl MediaView {
     }
     pub(crate) fn reset_pdf_sharp(&self) {
         self.cancel_pdf_sharp();
-        self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel);
+        self.clear_pdf_jobs();
+        let zoom_gen = self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel) + 1;
+        self.pdf
+            .runner
+            .advance(self.pdf.sharp_key.as_str(), zoom_gen);
         self.pdf.sharp_cache.borrow_mut().clear();
         self.pdf.sharp_bytes.set(0);
         self.pdf.sharp_clock.set(0);
@@ -302,8 +301,8 @@ impl MediaView {
         let step = pdf_render_step(zoom, scale);
         let px = pdf_px_per_pt(zoom, scale);
         let pages = self.sharp_page_order();
-        let zoom_gen = self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel) + 1;
-        self.enqueue_sharp(&pages, step, px, zoom_gen);
+        self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel);
+        self.enqueue_sharp(&pages, step, px);
     }
     pub(crate) fn sharp_page_order(&self) -> Vec<u32> {
         if !self.is_pdf_stack() {
@@ -314,7 +313,7 @@ impl MediaView {
         let gap = PAGE_GAP * self.displayed_scale();
         pdf_sharp_pages(adj.value(), adj.page_size(), &heights, gap)
     }
-    pub(crate) fn enqueue_sharp(&self, pages: &[u32], step: i32, px: f64, zoom_gen: u64) {
+    pub(crate) fn enqueue_sharp(&self, pages: &[u32], step: i32, px: f64) {
         let owned = {
             let borrowed = self.bytes.borrow();
             let Some(bytes) = borrowed.as_ref() else {
@@ -322,14 +321,11 @@ impl MediaView {
             };
             Arc::clone(bytes)
         };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf.bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
+        let generation = self.pdf.zoom_gen.load(Ordering::Acquire);
+        self.clear_sharp_jobs();
+        self.pdf
+            .runner
+            .advance(self.pdf.sharp_key.as_str(), generation);
         let gen = self.gen.get();
         let count = self.pages.get();
         for page in pages {
@@ -350,7 +346,6 @@ impl MediaView {
             }
             let job = PdfJob {
                 gen,
-                zoom_gen,
                 page: *page,
                 step,
                 px_per_pt: px,
@@ -360,7 +355,7 @@ impl MediaView {
                 measure: false,
                 links: false,
             };
-            if tx.send(job).is_ok() {
+            if self.submit_pdf(true, generation, job) {
                 self.pdf
                     .inflight
                     .set(self.pdf.inflight.get().saturating_add(1));
@@ -369,9 +364,6 @@ impl MediaView {
                     .jobs_sent
                     .set(self.pdf.jobs_sent.get().saturating_add(1));
             }
-        }
-        if self.pdf.inflight.get() > 0 {
-            self.ensure_pdf_poll();
         }
     }
     pub(crate) fn drop_stale_tiles(&self) {
@@ -393,7 +385,11 @@ impl MediaView {
         if stale.is_empty() {
             return;
         }
-        self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel);
+        self.clear_sharp_jobs();
+        let zoom_gen = self.pdf.zoom_gen.fetch_add(1, Ordering::AcqRel) + 1;
+        self.pdf
+            .runner
+            .advance(self.pdf.sharp_key.as_str(), zoom_gen);
         for page in stale {
             self.clear_page_tile(page);
         }
@@ -613,72 +609,120 @@ impl MediaView {
             .copied()
             .flatten()
     }
-    pub(crate) fn ensure_pdf_bridge(&self) {
-        if self.pdf.bridge.borrow().is_some() {
-            return;
-        }
-        let (job_tx, job_rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
-        let zoom_gen = Arc::clone(&self.pdf.zoom_gen);
-        if std::thread::Builder::new()
-            .name("pdf-sharp".to_string())
-            .spawn(move || pdf_sharp_worker(job_rx, done_tx, zoom_gen))
-            .is_err()
-        {
-            return;
-        }
-        *self.pdf.bridge.borrow_mut() = Some(PdfBridge {
-            tx: job_tx,
-            rx: done_rx,
-        });
+    fn clear_pdf_jobs(&self) {
+        self.clear_sharp_jobs();
+        self.clear_read_jobs();
     }
-    pub(crate) fn ensure_pdf_poll(&self) {
-        if self.pdf.polling.get() {
-            return;
-        }
-        self.pdf.polling.set(true);
-        glib::timeout_add_local(
-            Duration::from_millis(16),
-            clone!(
-                #[weak(rename_to = view)]
-                self,
-                #[upgrade_or]
-                glib::ControlFlow::Break,
-                move || {
-                    let more = view.drain_pdf_results();
-                    if more {
-                        glib::ControlFlow::Continue
-                    } else {
-                        view.pdf.polling.set(false);
-                        glib::ControlFlow::Break
-                    }
-                }
-            ),
-        );
-    }
-    pub(crate) fn drain_pdf_results(&self) -> bool {
-        let batch = {
-            let bridge = self.pdf.bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return false;
-            };
-            let mut batch = Vec::new();
-            loop {
-                match bridge.rx.try_recv() {
-                    Ok(done) => batch.push(done),
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => break,
-                }
-            }
-            batch
+    fn clear_sharp_jobs(&self) {
+        let jobs = {
+            let mut slot = self.pdf.sharp_jobs.borrow_mut();
+            std::mem::take(&mut *slot)
         };
-        for done in batch {
+        drop(jobs);
+    }
+    fn clear_read_jobs(&self) {
+        let jobs = {
+            let mut slot = self.pdf.read_jobs.borrow_mut();
+            std::mem::take(&mut *slot)
+        };
+        drop(jobs);
+    }
+    fn note_sharp_delivery(&self, generation: u64) {
+        #[cfg(test)]
+        self.pdf.delivered.borrow_mut().push(generation);
+        #[cfg(not(test))]
+        let _ = generation;
+    }
+    /// Start one PDF job. A draw uses the zoom generation. A read uses the file generation.
+    pub(crate) fn submit_pdf(&self, sharp: bool, generation: u64, job: PdfJob) -> bool {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let watch = Arc::clone(&cancel);
+        #[cfg(test)]
+        let gate = if sharp {
+            self.pdf.gate.borrow().clone()
+        } else {
+            None
+        };
+        #[cfg(not(test))]
+        let gate: Option<Arc<AtomicBool>> = None;
+        self.spawn_pdf(sharp, generation, cancel, move || {
+            pdf_sharp_worker(job, &watch, gate.as_ref())
+        })
+    }
+    fn spawn_pdf(
+        &self,
+        sharp: bool,
+        generation: u64,
+        cancel: Arc<AtomicBool>,
+        work: impl FnOnce() -> PdfDone + Send + 'static,
+    ) -> bool {
+        let key = if sharp {
+            self.pdf.sharp_key.clone()
+        } else {
+            self.pdf.read_key.clone()
+        };
+        let done_view = self.downgrade();
+        let settle_view = self.downgrade();
+        let handle = self.pdf.runner.spawn_at(
+            key.as_str(),
+            generation,
+            cancel,
+            Some("pdf-sharp"),
+            work,
+            move |done| {
+                let Some(view) = done_view.upgrade() else {
+                    return;
+                };
+                if sharp {
+                    view.note_sharp_delivery(generation);
+                }
+                view.accept_sharp(done);
+            },
+            move || {
+                let Some(view) = settle_view.upgrade() else {
+                    return;
+                };
+                let left = view.pdf.inflight.get().saturating_sub(1);
+                view.pdf.inflight.set(left);
+            },
+        );
+        let Some(handle) = handle else {
+            return false;
+        };
+        if sharp {
+            self.pdf.sharp_jobs.borrow_mut().push(handle);
+        } else {
+            self.pdf.read_jobs.borrow_mut().push(handle);
+        }
+        true
+    }
+    #[cfg(test)]
+    pub(crate) fn park_pdf_sharp(&self) {
+        let gate = Arc::new(AtomicBool::new(true));
+        *self.pdf.gate.borrow_mut() = Some(gate);
+    }
+    #[cfg(test)]
+    pub(crate) fn release_pdf_sharp(&self) {
+        let gate = self.pdf.gate.borrow().clone();
+        if let Some(gate) = gate {
+            gate.store(false, Ordering::SeqCst);
+        }
+    }
+    /// Hand a finished draw to the runner. A stale generation does not start.
+    #[cfg(test)]
+    pub(crate) fn offer_sharp(&self, generation: u64, done: PdfDone) -> bool {
+        let started = self.spawn_pdf(
+            true,
+            generation,
+            Arc::new(AtomicBool::new(false)),
+            move || done,
+        );
+        if started {
             self.pdf
                 .inflight
-                .set(self.pdf.inflight.get().saturating_sub(1));
-            self.accept_sharp(done);
+                .set(self.pdf.inflight.get().saturating_add(1));
         }
-        self.pdf.inflight.get() > 0
+        started
     }
     pub(crate) fn accept_sharp(&self, done: PdfDone) {
         if done.links {
@@ -748,9 +792,6 @@ impl MediaView {
                 let count = failed.get(&key).copied().unwrap_or(0);
                 failed.insert(key, count.saturating_add(1));
             }
-            return;
-        }
-        if done.zoom_gen != self.pdf.zoom_gen.load(Ordering::Acquire) {
             return;
         }
         let Some(raster) = done.raster else {

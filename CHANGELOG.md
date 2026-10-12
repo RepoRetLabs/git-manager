@@ -29,6 +29,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Each repository's archive icon has **auto-update**. It follows **Preferences** until you change it for that repository.
 - Each repository on this computer has an open button on its **Repository Center** row that names it. Double-click a row, or press **Ctrl+O** while the list has focus, to open it.
 
+#### Changed
+
+- Switching PDFs while one is still drawing cancels that draw. Only the latest zoom is shown.
+
 #### Fixed
 
 - Closing a page while a PDF link review is open frees that page.

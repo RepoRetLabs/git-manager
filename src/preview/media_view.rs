@@ -4825,24 +4825,74 @@ mod tests {
         let stale_step = pdf_render_step(view.displayed_scale(), view.display_scale());
         set_zoom(&view, view.pdf_actual_zoom() * 2.0);
         assert!(view.canvas.tile_px().is_none(), "zoom drops the sharp tile");
-        view.accept_sharp(PdfDone {
-            gen: view.gen.get(),
-            zoom_gen: stale_gen,
-            page: 0,
-            step: stale_step,
-            tile: Some((0, 0, 32, 32)),
-            raster: Some(solid_raster(32, 32)),
-            measure_all: false,
-            measured: None,
-            measure: false,
-            links: false,
-            points: None,
-            link_page: None,
-        });
+        let offered = view.offer_sharp(
+            stale_gen,
+            PdfDone {
+                gen: view.gen.get(),
+                page: 0,
+                step: stale_step,
+                tile: Some((0, 0, 32, 32)),
+                raster: Some(solid_raster(32, 32)),
+                measure_all: false,
+                measured: None,
+                measure: false,
+                links: false,
+                points: None,
+                link_page: None,
+            },
+        );
+        assert!(!offered, "a stale generation does not start");
+        crate::test_support::pump_for(80);
         assert!(
             view.canvas.tile_px().is_none(),
             "a stale tile is not applied"
         );
+    }
+
+    #[gtk::test]
+    fn pdf_switch_mid_render_leaves_no_worker() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        view.park_pdf_sharp();
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        wait_pdf_laid_out(&view);
+        view.sharpen_visible();
+        crate::test_support::pump_until("a sharp worker is running", || {
+            crate::jobs::live_workers() >= 1
+        });
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(90, 160)));
+        view.release_pdf_sharp();
+        wait_pdf_laid_out(&view);
+        pump_pdf(&view, 5_000, "the new file is idle", || {
+            view.pdf.inflight.get() == 0
+                && view.pdf.sharp_timer.borrow().is_none()
+                && crate::jobs::live_workers() == 0
+        });
+        assert_eq!(crate::jobs::live_workers(), 0);
+    }
+
+    #[gtk::test]
+    fn pdf_zoom_spam_delivers_only_the_last_generation() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 360, 280);
+        view.park_pdf_sharp();
+        assert!(view.show(PreviewKind::Pdf, &one_page_pdf(72, 144)));
+        wait_pdf_laid_out(&view);
+        let base = view.pdf_actual_zoom();
+        for factor in [2.0, 3.0, 4.0] {
+            set_zoom(&view, base * factor);
+            view.cancel_pdf_sharp();
+            view.sharpen_visible();
+        }
+        let last = view.pdf.zoom_gen.load(Ordering::Acquire);
+        view.release_pdf_sharp();
+        pump_pdf(&view, 5_000, "the newest zoom is drawn", || {
+            view.pdf.inflight.get() == 0 && view.pdf.sharp_timer.borrow().is_none()
+        });
+        let delivered = view.pdf.delivered.borrow().clone();
+        assert_eq!(delivered, vec![last], "zoom spam delivered {delivered:?}");
     }
 
     #[derive(Clone, Debug, PartialEq)]

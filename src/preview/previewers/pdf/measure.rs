@@ -1,7 +1,6 @@
 //! Open measure and the read-fail cap.
 
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use gtk::gdk;
@@ -26,17 +25,9 @@ impl MediaView {
             };
             Arc::clone(bytes)
         };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf.bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
+        let generation = u64::from(self.gen.get());
         let job = PdfJob {
             gen: self.gen.get(),
-            zoom_gen: self.pdf.zoom_gen.load(Ordering::Acquire),
             page: 0,
             step: 0,
             px_per_pt: 0.0,
@@ -46,7 +37,7 @@ impl MediaView {
             measure: false,
             links: false,
         };
-        if tx.send(job).is_ok() {
+        if self.submit_pdf(false, generation, job) {
             self.pdf.open_measure.set(true);
             self.pdf
                 .inflight
@@ -55,7 +46,6 @@ impl MediaView {
             self.pdf
                 .measure_sent
                 .set(self.pdf.measure_sent.get().saturating_add(1));
-            self.ensure_pdf_poll();
         }
     }
     /// Replace the hook the editor uses when the open measure fails for the last time.
@@ -205,17 +195,9 @@ impl MediaView {
             };
             Arc::clone(bytes)
         };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf.bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
+        let generation = u64::from(self.gen.get());
         let job = PdfJob {
             gen: self.gen.get(),
-            zoom_gen: self.pdf.zoom_gen.load(Ordering::Acquire),
             page,
             step: 0,
             px_per_pt: 0.0,
@@ -225,12 +207,11 @@ impl MediaView {
             measure: true,
             links: false,
         };
-        if tx.send(job).is_ok() {
+        if self.submit_pdf(false, generation, job) {
             self.pdf.measure.borrow_mut().push(page);
             self.pdf
                 .inflight
                 .set(self.pdf.inflight.get().saturating_add(1));
-            self.ensure_pdf_poll();
         }
     }
 }

@@ -1,6 +1,5 @@
 //! PDF link rectangles, focus, and the review pop-up.
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -103,17 +102,9 @@ impl MediaView {
             };
             Arc::clone(bytes)
         };
-        self.ensure_pdf_bridge();
-        let tx = {
-            let bridge = self.pdf.bridge.borrow();
-            let Some(bridge) = bridge.as_ref() else {
-                return;
-            };
-            bridge.tx.clone()
-        };
+        let generation = u64::from(self.gen.get());
         let job = PdfJob {
             gen: self.gen.get(),
-            zoom_gen: self.pdf.zoom_gen.load(Ordering::Acquire),
             page: index,
             step: 0,
             px_per_pt: 0.0,
@@ -123,12 +114,11 @@ impl MediaView {
             measure: false,
             links: true,
         };
-        if tx.send(job).is_ok() {
+        if self.submit_pdf(false, generation, job) {
             self.pdf.link_jobs.borrow_mut().push(index);
             self.pdf
                 .inflight
                 .set(self.pdf.inflight.get().saturating_add(1));
-            self.ensure_pdf_poll();
         }
     }
     pub(crate) fn store_link_page(&self, index: u32, parsed: PageLinks) {

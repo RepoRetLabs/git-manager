@@ -8,7 +8,9 @@ pub(crate) mod sharp;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::AtomicU64;
+#[cfg(test)]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,8 +20,11 @@ use super::super::media::{self, PreviewKind};
 use super::super::pdf_links::PageLinks;
 use super::super::registry::{PreviewSlot, Previewer, RegisteredKind};
 use super::super::view::PdfAutomaticChoice;
+use crate::jobs::{JobHandle, JobRunner};
 use links::LinkShell;
-use sharp::{PdfBridge, PdfTile, SharpSlot};
+use sharp::{PdfTile, SharpSlot};
+
+static NEXT_PDF_SLOT: AtomicU64 = AtomicU64::new(1);
 
 /// Quiet time after a zoom before a sharp PDF raster starts.
 pub(crate) const PDF_SHARP_WAIT: Duration = Duration::from_millis(200);
@@ -49,12 +54,24 @@ pub(crate) struct PdfSession {
     pub(in crate::preview) shown_step: Rc<RefCell<Vec<Option<i32>>>>,
     pub(in crate::preview) shown_tile: Rc<RefCell<Vec<Option<PdfTile>>>>,
     pub(in crate::preview) zoom_gen: Arc<AtomicU64>,
-    pub(in crate::preview) bridge: Rc<RefCell<Option<PdfBridge>>>,
+    /// Draws and reads for this open file. Preview owns this runner.
+    pub(in crate::preview) runner: JobRunner,
+    /// Sharp draws at the current zoom. Dropping one cancels that draw.
+    pub(in crate::preview) sharp_jobs: Rc<RefCell<Vec<JobHandle>>>,
+    /// Page-size and link reads. A zoom does not cancel these.
+    pub(in crate::preview) read_jobs: Rc<RefCell<Vec<JobHandle>>>,
+    pub(in crate::preview) sharp_key: String,
+    pub(in crate::preview) read_key: String,
     pub(in crate::preview) inflight: Rc<Cell<usize>>,
     /// Render jobs handed to the worker. Measure and link jobs are not counted.
     #[cfg(test)]
     pub(in crate::preview) jobs_sent: Rc<Cell<u64>>,
-    pub(in crate::preview) polling: Rc<Cell<bool>>,
+    /// When set, a sharp draw waits until the flag clears or the job is cancelled.
+    #[cfg(test)]
+    pub(in crate::preview) gate: Rc<RefCell<Option<Arc<AtomicBool>>>>,
+    /// Zoom generations whose sharp results the runner delivered.
+    #[cfg(test)]
+    pub(in crate::preview) delivered: Rc<RefCell<Vec<u64>>>,
     /// The open-file measure is already in flight.
     pub(in crate::preview) open_measure: Rc<Cell<bool>>,
     /// Failed open measures for this file. Cleared when the file changes.
@@ -85,6 +102,7 @@ pub(crate) struct PdfSession {
 
 impl PdfSession {
     pub(crate) fn new() -> Self {
+        let slot = NEXT_PDF_SLOT.fetch_add(1, Ordering::Relaxed);
         Self {
             auto: Rc::new(Cell::new(PdfAutomaticChoice::Percent(100))),
             page_pt: Rc::new(Cell::new((0.0, 0.0))),
@@ -97,11 +115,18 @@ impl PdfSession {
             shown_step: Rc::new(RefCell::new(Vec::new())),
             shown_tile: Rc::new(RefCell::new(Vec::new())),
             zoom_gen: Arc::new(AtomicU64::new(0)),
-            bridge: Rc::new(RefCell::new(None)),
+            runner: JobRunner::new(),
+            sharp_jobs: Rc::new(RefCell::new(Vec::new())),
+            read_jobs: Rc::new(RefCell::new(Vec::new())),
+            sharp_key: format!("pdf-sharp-{slot}"),
+            read_key: format!("pdf-read-{slot}"),
             inflight: Rc::new(Cell::new(0)),
             #[cfg(test)]
             jobs_sent: Rc::new(Cell::new(0)),
-            polling: Rc::new(Cell::new(false)),
+            #[cfg(test)]
+            gate: Rc::new(RefCell::new(None)),
+            #[cfg(test)]
+            delivered: Rc::new(RefCell::new(Vec::new())),
             open_measure: Rc::new(Cell::new(false)),
             open_fails: Rc::new(Cell::new(0)),
             on_unreadable: Rc::new(RefCell::new(None)),
