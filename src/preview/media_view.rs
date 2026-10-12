@@ -136,8 +136,9 @@ enum ZoomMode {
     Automatic,
 }
 
-#[derive(Clone)]
-pub struct MediaView {
+/// Shared page body. Clones of [`MediaView`] share it. A callback keeps a
+/// [`WeakMediaView`] so a closed page can be freed while work is still running.
+pub struct MediaBody {
     pub root: gtk::Overlay,
     stack: gtk::Stack,
     canvas: MediaCanvas,
@@ -247,6 +248,64 @@ pub struct MediaView {
     raster_gens: Rc<RefCell<Vec<u32>>>,
 }
 
+/// Image and PDF page. Clones share one [`MediaBody`].
+#[derive(Clone)]
+pub struct MediaView {
+    body: Rc<MediaBody>,
+}
+
+/// Weak page. [`Upgrade`](glib::clone::Upgrade) returns nothing after the last
+/// strong page is dropped.
+pub struct WeakMediaView {
+    body: std::rc::Weak<MediaBody>,
+}
+
+impl MediaView {
+    /// Weak handle for a callback that must not keep a closed page alive.
+    #[must_use]
+    pub(crate) fn downgrade(&self) -> WeakMediaView {
+        WeakMediaView {
+            body: Rc::downgrade(&self.body),
+        }
+    }
+}
+
+impl WeakMediaView {
+    /// The page, when it is still open.
+    #[must_use]
+    pub(crate) fn upgrade(&self) -> Option<MediaView> {
+        upgrade_media(&self.body)
+    }
+}
+
+fn upgrade_media(body: &std::rc::Weak<MediaBody>) -> Option<MediaView> {
+    body.upgrade().map(|body| MediaView { body })
+}
+
+impl std::ops::Deref for MediaView {
+    type Target = MediaBody;
+
+    fn deref(&self) -> &MediaBody {
+        &self.body
+    }
+}
+
+impl glib::clone::Downgrade for MediaView {
+    type Weak = WeakMediaView;
+
+    fn downgrade(&self) -> Self::Weak {
+        MediaView::downgrade(self)
+    }
+}
+
+impl glib::clone::Upgrade for WeakMediaView {
+    type Strong = MediaView;
+
+    fn upgrade(&self) -> Option<Self::Strong> {
+        upgrade_media(&self.body)
+    }
+}
+
 struct LinkShell {
     popover: Option<gtk::Popover>,
     dialog: Option<adw::Dialog>,
@@ -354,97 +413,99 @@ impl MediaView {
         root.set_child(Some(&stack));
         root.add_overlay(&chrome);
         let view = Self {
-            root,
-            stack,
-            canvas,
-            pages_box,
-            scroll,
-            fit,
-            fill,
-            zoom_out,
-            zoom_label,
-            zoom_menu,
-            zoom_action,
-            zoom_in,
-            page_prev,
-            page_next,
-            page_label,
-            page_box,
-            bytes: Rc::new(RefCell::new(None)),
-            kind: Rc::new(Cell::new(None)),
-            page: Rc::new(Cell::new(0)),
-            pages: Rc::new(Cell::new(0)),
-            layout: Rc::new(Cell::new(MediaLayout::Fit)),
-            zoom: Rc::new(Cell::new(1.0)),
-            raster_factor: Rc::new(Cell::new(1.0)),
-            pinch_base: Rc::new(Cell::new(1.0)),
-            pinching: Rc::new(Cell::new(false)),
-            pending_scroll: Rc::new(Cell::new(None)),
-            kinetic_vx: Rc::new(Cell::new(0.0)),
-            kinetic_vy: Rc::new(Cell::new(0.0)),
-            kinetic_t: Rc::new(Cell::new(0)),
-            kinetic_ticking: Rc::new(Cell::new(false)),
-            dragging: Rc::new(Cell::new(false)),
-            drag_start_x: Rc::new(Cell::new(0.0)),
-            drag_start_y: Rc::new(Cell::new(0.0)),
-            drag_last_t: Rc::new(Cell::new(0)),
-            drag_last_x: Rc::new(Cell::new(0.0)),
-            drag_last_y: Rc::new(Cell::new(0.0)),
-            last_scroll_surface: Rc::new(Cell::new(false)),
-            scroll_panning: Rc::new(Cell::new(false)),
-            pictures: Rc::new(RefCell::new(Vec::new())),
-            tiles: Rc::new(RefCell::new(Vec::new())),
-            textures: Rc::new(RefCell::new(Vec::new())),
-            gen: Rc::new(Cell::new(0)),
-            idle_queued: Rc::new(Cell::new(false)),
-            chrome_queued: Rc::new(Cell::new(false)),
-            syncing: Rc::new(Cell::new(false)),
-            zoom_mode: Rc::new(Cell::new(ZoomMode::Scale)),
-            pdf_auto: Rc::new(Cell::new(PdfAutomaticChoice::Percent(100))),
-            page_pt: Rc::new(Cell::new((0.0, 0.0))),
-            page_layout: Rc::new(RefCell::new(Vec::new())),
-            page_pts: Rc::new(RefCell::new(Vec::new())),
-            sharp_timer: Rc::new(RefCell::new(None)),
-            sharp_cache: Rc::new(RefCell::new(HashMap::new())),
-            sharp_bytes: Rc::new(Cell::new(0)),
-            sharp_clock: Rc::new(Cell::new(0)),
-            shown_step: Rc::new(RefCell::new(Vec::new())),
-            shown_tile: Rc::new(RefCell::new(Vec::new())),
-            zoom_gen: Arc::new(AtomicU64::new(0)),
-            pdf_bridge: Rc::new(RefCell::new(None)),
-            pdf_inflight: Rc::new(Cell::new(0)),
-            #[cfg(test)]
-            pdf_jobs_sent: Rc::new(Cell::new(0)),
-            pdf_polling: Rc::new(Cell::new(false)),
-            pdf_open_measure: Rc::new(Cell::new(false)),
-            pdf_open_fails: Rc::new(Cell::new(0)),
-            on_unreadable: Rc::new(RefCell::new(None)),
-            #[cfg(test)]
-            pdf_measure_sent: Rc::new(Cell::new(0)),
-            pdf_measure: Rc::new(RefCell::new(Vec::new())),
-            pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
-            pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
-            pdf_link_failed: Rc::new(RefCell::new(HashMap::new())),
-            link_pages: Rc::new(RefCell::new(Vec::new())),
-            link_focus: Rc::new(Cell::new(None)),
-            link_hover: Rc::new(Cell::new(false)),
-            link_press: Rc::new(Cell::new(None)),
-            link_pending: Rc::new(RefCell::new(None)),
-            link_shell: Rc::new(RefCell::new(None)),
-            link_rings: Rc::new(RefCell::new(Vec::new())),
-            #[cfg(test)]
-            link_launches: Rc::new(RefCell::new(Vec::new())),
-            chrome,
-            raster_runner: JobRunner::new(),
-            raster_job: Rc::new(RefCell::new(None)),
-            raster_slot: NEXT_RASTER_SLOT.fetch_add(1, Ordering::Relaxed),
-            limit_open,
-            external_root,
-            external_rel,
-            #[cfg(test)]
-            raster_gate: Rc::new(RefCell::new(None)),
-            #[cfg(test)]
-            raster_gens: Rc::new(RefCell::new(Vec::new())),
+            body: Rc::new(MediaBody {
+                root,
+                stack,
+                canvas,
+                pages_box,
+                scroll,
+                fit,
+                fill,
+                zoom_out,
+                zoom_label,
+                zoom_menu,
+                zoom_action,
+                zoom_in,
+                page_prev,
+                page_next,
+                page_label,
+                page_box,
+                bytes: Rc::new(RefCell::new(None)),
+                kind: Rc::new(Cell::new(None)),
+                page: Rc::new(Cell::new(0)),
+                pages: Rc::new(Cell::new(0)),
+                layout: Rc::new(Cell::new(MediaLayout::Fit)),
+                zoom: Rc::new(Cell::new(1.0)),
+                raster_factor: Rc::new(Cell::new(1.0)),
+                pinch_base: Rc::new(Cell::new(1.0)),
+                pinching: Rc::new(Cell::new(false)),
+                pending_scroll: Rc::new(Cell::new(None)),
+                kinetic_vx: Rc::new(Cell::new(0.0)),
+                kinetic_vy: Rc::new(Cell::new(0.0)),
+                kinetic_t: Rc::new(Cell::new(0)),
+                kinetic_ticking: Rc::new(Cell::new(false)),
+                dragging: Rc::new(Cell::new(false)),
+                drag_start_x: Rc::new(Cell::new(0.0)),
+                drag_start_y: Rc::new(Cell::new(0.0)),
+                drag_last_t: Rc::new(Cell::new(0)),
+                drag_last_x: Rc::new(Cell::new(0.0)),
+                drag_last_y: Rc::new(Cell::new(0.0)),
+                last_scroll_surface: Rc::new(Cell::new(false)),
+                scroll_panning: Rc::new(Cell::new(false)),
+                pictures: Rc::new(RefCell::new(Vec::new())),
+                tiles: Rc::new(RefCell::new(Vec::new())),
+                textures: Rc::new(RefCell::new(Vec::new())),
+                gen: Rc::new(Cell::new(0)),
+                idle_queued: Rc::new(Cell::new(false)),
+                chrome_queued: Rc::new(Cell::new(false)),
+                syncing: Rc::new(Cell::new(false)),
+                zoom_mode: Rc::new(Cell::new(ZoomMode::Scale)),
+                pdf_auto: Rc::new(Cell::new(PdfAutomaticChoice::Percent(100))),
+                page_pt: Rc::new(Cell::new((0.0, 0.0))),
+                page_layout: Rc::new(RefCell::new(Vec::new())),
+                page_pts: Rc::new(RefCell::new(Vec::new())),
+                sharp_timer: Rc::new(RefCell::new(None)),
+                sharp_cache: Rc::new(RefCell::new(HashMap::new())),
+                sharp_bytes: Rc::new(Cell::new(0)),
+                sharp_clock: Rc::new(Cell::new(0)),
+                shown_step: Rc::new(RefCell::new(Vec::new())),
+                shown_tile: Rc::new(RefCell::new(Vec::new())),
+                zoom_gen: Arc::new(AtomicU64::new(0)),
+                pdf_bridge: Rc::new(RefCell::new(None)),
+                pdf_inflight: Rc::new(Cell::new(0)),
+                #[cfg(test)]
+                pdf_jobs_sent: Rc::new(Cell::new(0)),
+                pdf_polling: Rc::new(Cell::new(false)),
+                pdf_open_measure: Rc::new(Cell::new(false)),
+                pdf_open_fails: Rc::new(Cell::new(0)),
+                on_unreadable: Rc::new(RefCell::new(None)),
+                #[cfg(test)]
+                pdf_measure_sent: Rc::new(Cell::new(0)),
+                pdf_measure: Rc::new(RefCell::new(Vec::new())),
+                pdf_measure_failed: Rc::new(RefCell::new(HashMap::new())),
+                pdf_link_jobs: Rc::new(RefCell::new(Vec::new())),
+                pdf_link_failed: Rc::new(RefCell::new(HashMap::new())),
+                link_pages: Rc::new(RefCell::new(Vec::new())),
+                link_focus: Rc::new(Cell::new(None)),
+                link_hover: Rc::new(Cell::new(false)),
+                link_press: Rc::new(Cell::new(None)),
+                link_pending: Rc::new(RefCell::new(None)),
+                link_shell: Rc::new(RefCell::new(None)),
+                link_rings: Rc::new(RefCell::new(Vec::new())),
+                #[cfg(test)]
+                link_launches: Rc::new(RefCell::new(Vec::new())),
+                chrome,
+                raster_runner: JobRunner::new(),
+                raster_job: Rc::new(RefCell::new(None)),
+                raster_slot: NEXT_RASTER_SLOT.fetch_add(1, Ordering::Relaxed),
+                limit_open,
+                external_root,
+                external_rel,
+                #[cfg(test)]
+                raster_gate: Rc::new(RefCell::new(None)),
+                #[cfg(test)]
+                raster_gens: Rc::new(RefCell::new(Vec::new())),
+            }),
         };
         view.bind();
         view
@@ -455,7 +516,7 @@ impl MediaView {
         self.root.connect_notify_local(
             Some("scale-factor"),
             clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 #[strong]
                 seen_scale,
@@ -470,7 +531,7 @@ impl MediaView {
             ),
         );
         self.fit.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| {
                 if view.syncing.get() {
@@ -480,7 +541,7 @@ impl MediaView {
             }
         ));
         self.fill.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| {
                 if view.syncing.get() {
@@ -492,7 +553,7 @@ impl MediaView {
             }
         ));
         self.zoom_action.connect_change_state(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |action, param| {
                 let Some(choice) = param.and_then(|value| value.str()).map(str::to_string) else {
@@ -506,22 +567,22 @@ impl MediaView {
             }
         ));
         self.zoom_in.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.step_zoom(1, None)
         ));
         self.zoom_out.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.step_zoom(-1, None)
         ));
         self.page_prev.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.turn_page(false)
         ));
         self.page_next.connect_clicked(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.turn_page(true)
         ));
@@ -531,8 +592,10 @@ impl MediaView {
                 | gtk::EventControllerScrollFlags::KINETIC,
         );
         wheel.connect_scroll(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
             move |ctl, dx, dy| {
                 if view.pinching.get() || view.dragging.get() {
                     return glib::Propagation::Stop;
@@ -560,12 +623,12 @@ impl MediaView {
             }
         ));
         wheel.connect_scroll_end(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.finish_surface_pan()
         ));
         wheel.connect_decelerate(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_, _, _| view.finish_surface_pan()
         ));
@@ -573,7 +636,7 @@ impl MediaView {
         let drag = gtk::GestureDrag::new();
         drag.set_button(1);
         drag.connect_drag_begin(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _, _| {
                 if view.pinching.get() || !view.can_pan() {
@@ -592,7 +655,7 @@ impl MediaView {
             }
         ));
         drag.connect_drag_update(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _, _| {
                 if !view.dragging.get() {
@@ -622,7 +685,7 @@ impl MediaView {
             }
         ));
         drag.connect_drag_end(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _, _| {
                 if !view.dragging.get() {
@@ -654,7 +717,7 @@ impl MediaView {
         canvas_click.set_button(gdk::BUTTON_PRIMARY);
         canvas_click.set_propagation_phase(gtk::PropagationPhase::Capture);
         canvas_click.connect_pressed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |gesture, n_press, x, y| {
                 let moved = n_press >= 2 && view.press_moved_past_drag(x, y);
@@ -665,15 +728,17 @@ impl MediaView {
             }
         ));
         canvas_click.connect_released(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_gesture, n_press, x, y| view.release_link(false, n_press, x, y)
         ));
         self.canvas.add_controller(canvas_click);
         let pdf_wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         pdf_wheel.connect_scroll(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
             move |ctl, _dx, dy| {
                 if view.pinching.get() {
                     return glib::Propagation::Stop;
@@ -692,7 +757,7 @@ impl MediaView {
         let pinch = gtk::GestureZoom::new();
         pinch.set_propagation_phase(gtk::PropagationPhase::Capture);
         pinch.connect_begin(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _| {
                 let _ = g.set_state(gtk::EventSequenceState::Claimed);
@@ -700,12 +765,12 @@ impl MediaView {
             }
         ));
         pinch.connect_scale_changed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, delta| view.pinch_scale(pinch_focus(g), delta)
         ));
         pinch.connect_end(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _| view.end_pinch(pinch_focus(g))
         ));
@@ -713,7 +778,7 @@ impl MediaView {
         let pdf_pinch = gtk::GestureZoom::new();
         pdf_pinch.set_propagation_phase(gtk::PropagationPhase::Capture);
         pdf_pinch.connect_begin(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _| {
                 let _ = g.set_state(gtk::EventSequenceState::Claimed);
@@ -721,12 +786,12 @@ impl MediaView {
             }
         ));
         pdf_pinch.connect_scale_changed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, delta| view.pinch_scale(pinch_focus(g), delta)
         ));
         pdf_pinch.connect_end(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |g, _| view.end_pinch(pinch_focus(g))
         ));
@@ -737,7 +802,7 @@ impl MediaView {
         pages_click.set_button(gdk::BUTTON_PRIMARY);
         pages_click.set_propagation_phase(gtk::PropagationPhase::Capture);
         pages_click.connect_pressed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |gesture, n_press, x, y| {
                 view.note_link_press(n_press, x, y);
@@ -747,39 +812,41 @@ impl MediaView {
             }
         ));
         pages_click.connect_released(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_gesture, n_press, x, y| view.release_link(true, n_press, x, y)
         ));
         self.pages_box.add_controller(pages_click);
         let page_motion = gtk::EventControllerMotion::new();
         page_motion.connect_motion(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_, x, y| view.hover_link(true, x, y)
         ));
         page_motion.connect_leave(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.clear_link_hover(true)
         ));
         self.pages_box.add_controller(page_motion);
         let canvas_motion = gtk::EventControllerMotion::new();
         canvas_motion.connect_motion(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_, x, y| view.hover_link(false, x, y)
         ));
         canvas_motion.connect_leave(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.clear_link_hover(false)
         ));
         self.canvas.add_controller(canvas_motion);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
             move |_, key, _, mods| {
                 let mods = shortcut_mods(mods);
                 if view.on_link_key(key, mods) {
@@ -828,8 +895,11 @@ impl MediaView {
         self.root.set_focusable(true);
         self.zoom_label.connect_realize(lock_zoom_label_width);
         {
-            let view = self.clone();
+            let view = self.downgrade();
             self.canvas.set_resized(Rc::new(move |_width, _height| {
+                let Some(view) = view.upgrade() else {
+                    return;
+                };
                 if !view.is_pdf_stack() {
                     view.queue_chrome_sync();
                 }
@@ -838,20 +908,20 @@ impl MediaView {
         self.scroll.hadjustment().connect_notify_local(
             Some("page-size"),
             clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_, _| view.on_pdf_viewport()
             ),
         );
         self.scroll.vadjustment().connect_value_changed(clone!(
-            #[strong(rename_to = view)]
+            #[weak(rename_to = view)]
             self,
             move |_| view.on_scroll()
         ));
         self.scroll.vadjustment().connect_notify_local(
             Some("page-size"),
             clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_, _| view.on_pdf_viewport()
             ),
@@ -859,7 +929,7 @@ impl MediaView {
         self.scroll.vadjustment().connect_notify_local(
             Some("upper"),
             clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_, _| view.flush_pending_scroll()
             ),
@@ -867,7 +937,7 @@ impl MediaView {
         self.scroll.hadjustment().connect_notify_local(
             Some("upper"),
             clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_, _| view.flush_pending_scroll()
             ),
@@ -3818,14 +3888,14 @@ impl MediaView {
         );
         if let Some(button) = copy.as_ref() {
             button.connect_clicked(clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_| view.copy_reviewed()
             ));
         }
         if let Some(button) = open.as_ref() {
             button.connect_clicked(clone!(
-                #[strong(rename_to = view)]
+                #[weak(rename_to = view)]
                 self,
                 move |_| view.open_reviewed()
             ));

@@ -1,13 +1,20 @@
 //! Raster previewer. Pixel decode runs on the shared job runner.
 //! One job is keyed to the preview slot. A newer file cancels the older job.
 //! A late result paints only when its generation is still current.
+//! The callback holds a weak page, so a closed preview is freed while the
+//! decode is still running.
 
+#[cfg(test)]
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+static GATE_ENTRIES: AtomicU64 = AtomicU64::new(0);
+
 use super::super::media::{self, PreviewKind};
-use super::super::media_view::MediaView;
+use super::super::media_view::{MediaView, WeakMediaView};
 use super::super::paint::{self, RasterDecode};
 use super::super::registry::{PreviewSlot, Previewer, RegisteredKind};
 
@@ -75,7 +82,7 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
     let runner = view.raster_runner().clone();
     let key = view.raster_job_key();
     view.replace_raster_job(None);
-    let paint_on = view.clone();
+    let paint_on = view.downgrade();
     let handle = runner.spawn(
         key.as_str(),
         Arc::clone(&cancel),
@@ -90,7 +97,10 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
     view.replace_raster_job(Some(handle));
 }
 
-fn apply(view: MediaView, gen: u32, decoded: RasterDecode) {
+fn apply(paint_on: WeakMediaView, gen: u32, decoded: RasterDecode) {
+    let Some(view) = paint_on.upgrade() else {
+        return;
+    };
     if view.raster_generation() != gen {
         return;
     }
@@ -106,6 +116,10 @@ fn apply(view: MediaView, gen: u32, decoded: RasterDecode) {
 }
 
 fn wait_for_gate(gate: Option<&Arc<AtomicBool>>, cancel: &AtomicBool) -> bool {
+    #[cfg(test)]
+    if gate.is_some_and(|gate| gate.load(Ordering::SeqCst)) {
+        GATE_ENTRIES.fetch_add(1, Ordering::SeqCst);
+    }
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::SeqCst) {
@@ -131,6 +145,7 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
 
+    use gtk::prelude::*;
     use image::{DynamicImage, Rgb, RgbImage};
 
     use super::*;
@@ -257,5 +272,117 @@ mod tests {
         fn drop(&mut self) {
             self.0.store(false, Ordering::SeqCst);
         }
+    }
+
+    /// Damage the pixel data and leave the header readable.
+    fn corrupt_png_pixels(mut bytes: Vec<u8>) -> Vec<u8> {
+        let at = bytes.len().saturating_sub(24);
+        assert!(at > 40, "png too small to corrupt");
+        bytes[at] ^= 0x5A;
+        bytes
+    }
+
+    #[gtk::test]
+    fn a_closed_preview_is_freed_before_its_decode_finishes() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let view = MediaView::new();
+        let weak = view.root.downgrade();
+        let hold = Arc::new(AtomicBool::new(true));
+        let release = Release(Arc::clone(&hold));
+        view.set_raster_gate(Some(Arc::clone(&hold)));
+        let red = png(2, 2, [0xE2, 0x1B, 0x24]);
+        assert!(view.show(PreviewKind::Raster, &red));
+        crate::test_support::pump_until("raster decode is waiting on the gate", || {
+            crate::jobs::live_workers() == 1
+        });
+        drop(view);
+        crate::test_support::pump_until("closed preview is freed during decode", || {
+            weak.upgrade().is_none()
+        });
+        assert!(
+            weak.upgrade().is_none(),
+            "a closed preview stayed alive until decode finished"
+        );
+        assert!(
+            hold.load(Ordering::SeqCst),
+            "the decode gate was released before the preview was freed"
+        );
+        drop(release);
+        crate::test_support::pump_until("raster decode finished after close", || {
+            crate::jobs::live_workers() == 0
+        });
+    }
+
+    #[gtk::test]
+    fn a_stale_decode_does_not_apply_after_the_generation_moves() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let view = MediaView::new();
+        let hold = Arc::new(AtomicBool::new(true));
+        let release = Release(Arc::clone(&hold));
+        view.set_raster_gate(Some(Arc::clone(&hold)));
+        let bad = corrupt_png_pixels(png(2, 2, [0x11, 0x22, 0x33]));
+        assert_eq!(paint::raster_header(&bad), paint::RasterHeader::Ready);
+        assert!(matches!(
+            paint::decode_raster(&bad),
+            RasterDecode::Unreadable
+        ));
+        assert!(view.show(PreviewKind::Raster, &bad));
+        crate::test_support::pump_until("stale raster decode is waiting", || {
+            crate::jobs::live_workers() == 1
+        });
+        let good = png(2, 2, [0x20, 0x40, 0xC0]);
+        let gen = view.begin_still_image(PreviewKind::Raster, &good);
+        assert!(view.same_bytes(&good));
+        hold.store(false, Ordering::SeqCst);
+        crate::test_support::pump_until("stale raster decode finished", || {
+            crate::jobs::live_workers() == 0
+        });
+        assert_eq!(view.raster_generation(), gen);
+        assert!(view.same_bytes(&good));
+        assert!(
+            view.painted_raster_gens().is_empty(),
+            "a stale decode painted {:?}",
+            view.painted_raster_gens()
+        );
+        assert!(!view.raster_limit_visible());
+        drop(release);
+    }
+
+    #[gtk::test]
+    fn switching_files_cancels_the_older_raster_job() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let view = MediaView::new();
+        let hold = Arc::new(AtomicBool::new(true));
+        let release = Release(Arc::clone(&hold));
+        view.set_raster_gate(Some(Arc::clone(&hold)));
+        let red = png(2, 2, [0xE2, 0x1B, 0x24]);
+        let blue = png(2, 2, [0x20, 0x40, 0xC0]);
+        assert!(view.show(PreviewKind::Raster, &red));
+        let first = super::GATE_ENTRIES.load(Ordering::SeqCst);
+        crate::test_support::pump_until("first raster job is in the gate", || {
+            super::GATE_ENTRIES.load(Ordering::SeqCst) > first && crate::jobs::live_workers() == 1
+        });
+        assert!(view.show(PreviewKind::Raster, &blue));
+        let second = super::GATE_ENTRIES.load(Ordering::SeqCst);
+        crate::test_support::pump_until("newer raster job reached the gate", || {
+            super::GATE_ENTRIES.load(Ordering::SeqCst) > second
+        });
+        crate::test_support::pump_until("older raster job left the gate", || {
+            crate::jobs::live_workers() == 1
+        });
+        assert_eq!(crate::jobs::live_workers(), 1);
+        assert!(
+            hold.load(Ordering::SeqCst),
+            "the gate was released before the older job was cancelled"
+        );
+        drop(release);
+        let expected = view.raster_generation();
+        crate::test_support::pump_until("the newer raster is painted", || {
+            view.painted_raster_gens().last().copied() == Some(expected)
+        });
+        assert_eq!(view.painted_raster_gens(), vec![expected]);
     }
 }
