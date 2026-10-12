@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.475.0"
+version: "1.476.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-11"
+last_updated: "2026-10-12"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-11  
+**Updated:** 2026-10-12  
 **Primary program:** gitignore-sync-v1  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
@@ -75,6 +75,7 @@ last_updated: "2026-10-11"
 | P48-fix3 | Free a closed Sync tracking review's lists | `done` | `063ed0f2` | Closing the Sync tracking review frees its lists and checks |
 | P49 | Keep the Sync tracking review a fixed size | `done` | `a96b41b1` | The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows |
 | P50 | Clear the Sync tracking description and show the accent | `done` | `59e8fd14` | Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale |
+| P50-fix | Keep the PDF page count out of release builds | `done` | `26b6561d` | Release builds omit the unused page-count helper. Tests still compare it with the open measure |
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -180,6 +181,7 @@ last_updated: "2026-10-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **P50-fix.** Release builds omit the unused PDF page-count helper. Tests still compare it with the open measure. Status `done`. Commit `26b6561d`.
 - 2026-10-11 **P50.** Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale. Status `done`. Commit `59e8fd14`.
 - 2026-10-11 **P49.** The Sync tracking review is a fixed size. Stop and start stay side by side, and each list shows whole rows. Status `done`. Commit `a96b41b1`.
 - 2026-10-11 **P48-fix3.** Closing the Sync tracking review frees its lists and checks. Status `done`. Commit `063ed0f2`.
@@ -194,7 +196,6 @@ last_updated: "2026-10-11"
 - 2026-10-11 **P46-tidy.** The gear icon ships with the app. Ctrl+Shift+V does nothing while a PDF is open. A file in a subfolder still shows as untracked. Status `done`. Commit `ef6b0b92`.
 - 2026-10-11 **P43-fix3.** The live-refresh probe links libX11 only on Unix other than macOS. Windows and macOS return false. Status `done`. Commit `06934b41`.
 - 2026-10-11 **P42c-fix2.** Untracked-cache and fsmonitor extensions are dropped on Apply and Undo. TREE and REUC stay. A stopped file still shows as untracked. Status `done`. Commit `8e247445`.
-- 2026-10-11 **P46.** A header gear sets the automatic size. Versions stays visible and does nothing on a PDF. Status `done`. Commit `dffa317a`.
 
 ## Decisions 2026-10-10
 
