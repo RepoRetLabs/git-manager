@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.530"
+version: "0.1.531"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-10-11"
+last_updated: "2026-10-12"
 ---
 
 # Git Manager — CLI and in-app verbs
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.531 | A Markdown link outside the repository shows the address and waits for Open. A script or file link can be copied and does not open. A link to another file in the repository still opens here (2026-10-12) |
 | 0.1.530 | Sync tracking leaves the description clear, Enter runs Apply when it can, and the header button reads Sync tracking and keeps the accent colour when tracking is stale (2026-10-11) |
 | 0.1.529 | The Sync tracking review is a fixed size and stays side by side. Each list shows whole rows (2026-10-11) |
 | 0.1.528 | Sync tracking lists stay at least three rows tall in a short window, and the page scrolls. Closing the review stops it following a later resize (2026-10-11) |
