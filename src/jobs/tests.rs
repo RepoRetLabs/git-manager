@@ -1,0 +1,225 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use super::*;
+
+fn wait_for(why: &str, ready: impl FnMut() -> bool) {
+    crate::test_support::pump_until_for(|| why.to_string(), 5_000, ready);
+}
+
+fn wait_idle() {
+    wait_for("worker threads still running", || live_workers() == 0);
+}
+
+/// Unblocks a worker that waits on this flag if the test fails first.
+struct Release(Arc<AtomicBool>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[gtk::test]
+fn same_key_cancels_the_older_job() {
+    let runner = JobRunner::new();
+    let older = Arc::new(AtomicBool::new(false));
+    let older_entered = Arc::new(AtomicBool::new(false));
+    let older_flag = Arc::new(AtomicBool::new(false));
+    let entered = Arc::clone(&older_entered);
+    let flag = Arc::clone(&older_flag);
+    let saw = Arc::clone(&older);
+    let first = runner.spawn(
+        "walk",
+        Arc::clone(&older_flag),
+        move || {
+            entered.store(true, Ordering::SeqCst);
+            while !flag.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+            saw.store(true, Ordering::SeqCst);
+        },
+        |_| {},
+    );
+    wait_for("older job entered", || older_entered.load(Ordering::SeqCst));
+    let other_flag = Arc::new(AtomicBool::new(false));
+    let other_entered = Arc::new(AtomicBool::new(false));
+    let other_seen = Arc::clone(&other_entered);
+    let other_cancel = Arc::clone(&other_flag);
+    let other = runner.spawn(
+        "other",
+        Arc::clone(&other_flag),
+        move || {
+            other_seen.store(true, Ordering::SeqCst);
+            while !other_cancel.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+        },
+        |_| {},
+    );
+    let newer_flag = Arc::new(AtomicBool::new(false));
+    let newer_entered = Arc::new(AtomicBool::new(false));
+    let newer_seen = Arc::clone(&newer_entered);
+    let newer_cancel = Arc::clone(&newer_flag);
+    let second = runner.spawn(
+        "walk",
+        Arc::clone(&newer_flag),
+        move || {
+            newer_seen.store(true, Ordering::SeqCst);
+            while !newer_cancel.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+        },
+        |_| {},
+    );
+    wait_for("older job saw cancel", || older.load(Ordering::SeqCst));
+    assert!(
+        older_flag.load(Ordering::SeqCst),
+        "replacing the key left the older flag clear"
+    );
+    assert!(
+        !other_flag.load(Ordering::SeqCst),
+        "a different key was cancelled"
+    );
+    drop(second);
+    drop(other);
+    drop(first);
+    wait_for("newer job entered", || newer_entered.load(Ordering::SeqCst));
+    wait_for("other job entered", || other_entered.load(Ordering::SeqCst));
+    wait_idle();
+}
+
+#[gtk::test]
+fn stale_generation_is_not_delivered() {
+    let runner = JobRunner::new();
+    let release = Arc::new(AtomicBool::new(false));
+    let _release = Release(Arc::clone(&release));
+    let entered = Arc::new(AtomicBool::new(false));
+    let older_done = Arc::new(AtomicBool::new(false));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let go = Arc::clone(&release);
+    let started = Arc::clone(&entered);
+    let finished = Arc::clone(&older_done);
+    let older_seen = Rc::clone(&seen);
+    let older_flag = Arc::new(AtomicBool::new(false));
+    let older = runner.spawn(
+        "walk",
+        Arc::clone(&older_flag),
+        move || {
+            started.store(true, Ordering::SeqCst);
+            while !go.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+            finished.store(true, Ordering::SeqCst);
+            "old"
+        },
+        move |value| {
+            let mut slot = older_seen.borrow_mut();
+            slot.push(value);
+        },
+    );
+    wait_for("stale job entered", || entered.load(Ordering::SeqCst));
+    let newer_flag = Arc::new(AtomicBool::new(false));
+    let newer_cancel = Arc::clone(&newer_flag);
+    let newer = runner.spawn(
+        "walk",
+        Arc::clone(&newer_flag),
+        move || {
+            while !newer_cancel.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+            "new"
+        },
+        |_| {},
+    );
+    release.store(true, Ordering::SeqCst);
+    wait_for("stale worker left", || {
+        older_done.load(Ordering::SeqCst) && live_workers() == 1
+    });
+    // The 16 ms poll has to run after the worker sends.
+    crate::test_support::pump_for(80);
+    let delivered = {
+        let slot = seen.borrow();
+        slot.clone()
+    };
+    assert!(
+        delivered.is_empty(),
+        "stale result was delivered: {delivered:?}"
+    );
+    drop(newer);
+    drop(older);
+    wait_idle();
+    crate::test_support::pump_for(80);
+    let delivered = {
+        let slot = seen.borrow();
+        slot.clone()
+    };
+    assert!(
+        delivered.is_empty(),
+        "a replaced result arrived after the newer job ended: {delivered:?}"
+    );
+}
+
+#[gtk::test]
+fn dropping_the_handle_cancels() {
+    let runner = JobRunner::new();
+    let entered = Arc::new(AtomicBool::new(false));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = Arc::new(AtomicBool::new(false));
+    let started = Arc::clone(&entered);
+    let saw = Arc::clone(&cancelled);
+    let watch = Arc::clone(&flag);
+    let handle = runner.spawn(
+        "walk",
+        Arc::clone(&flag),
+        move || {
+            started.store(true, Ordering::SeqCst);
+            while !watch.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(2));
+            }
+            saw.store(true, Ordering::SeqCst);
+        },
+        |_| {},
+    );
+    wait_for("job entered", || entered.load(Ordering::SeqCst));
+    drop(handle);
+    wait_for("drop set the cancel flag", || {
+        cancelled.load(Ordering::SeqCst)
+    });
+    assert!(flag.load(Ordering::SeqCst));
+    wait_idle();
+}
+
+#[gtk::test]
+fn finished_job_leaves_no_worker() {
+    let runner = JobRunner::new();
+    let got = Rc::new(RefCell::new(None));
+    let slot = Rc::clone(&got);
+    let flag = Arc::new(AtomicBool::new(false));
+    let handle = runner.spawn(
+        "walk",
+        flag,
+        || 7u32,
+        move |value| {
+            *slot.borrow_mut() = Some(value);
+        },
+    );
+    wait_for("result delivered", || got.borrow().is_some());
+    let value = {
+        let slot = got.borrow();
+        *slot
+    };
+    assert_eq!(value, Some(7));
+    wait_idle();
+    drop(handle);
+    assert_eq!(live_workers(), 0);
+    let value = {
+        let slot = got.borrow();
+        *slot
+    };
+    assert_eq!(value, Some(7));
+}

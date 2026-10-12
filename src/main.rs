@@ -6,6 +6,7 @@
 mod app;
 mod git;
 mod github;
+mod jobs;
 mod library;
 mod pack;
 mod preview;

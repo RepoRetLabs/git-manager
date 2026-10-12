@@ -40,7 +40,10 @@ use super::tracking_sync;
 #[cfg(test)]
 use super::tracking_sync::Plan;
 use crate::git::{self, IndexStamp, SyncOutcome, TrackingSyncError, TrackingUndo};
+use crate::jobs::{self, JobHandle, JobRunner};
 
+const COMPARE_JOB: &str = "compare";
+const PROBE_JOB: &str = "probe";
 const SYNC_LABEL: &str = "Sync tracking";
 const COMPARE_LABEL: &str = "Comparing…";
 const SYNC_TIP: &str = "Compare tracked files with these ignore rules";
@@ -249,6 +252,9 @@ pub(crate) struct GitignoreSync {
     probe_force: Rc<Cell<bool>>,
     probe_gen: Rc<Cell<u64>>,
     probe_cancel: Rc<RefCell<Arc<AtomicBool>>>,
+    compare_job: Rc<RefCell<Option<JobHandle>>>,
+    probe_job: Rc<RefCell<Option<JobHandle>>>,
+    runner: JobRunner,
     #[cfg(test)]
     walk_gate: Arc<WalkOverlap>,
     probe_runs: Rc<Cell<u32>>,
@@ -309,6 +315,9 @@ impl GitignoreSync {
             probe_force: Rc::new(Cell::new(false)),
             probe_gen: Rc::new(Cell::new(0)),
             probe_cancel: Rc::new(RefCell::new(Arc::new(AtomicBool::new(false)))),
+            compare_job: Rc::new(RefCell::new(None)),
+            probe_job: Rc::new(RefCell::new(None)),
+            runner: JobRunner::new(),
             #[cfg(test)]
             walk_gate: Arc::new(WalkOverlap::new()),
             probe_runs: Rc::new(Cell::new(0)),
@@ -529,7 +538,9 @@ impl GitignoreSync {
     }
 
     fn stop_compare(&self) {
-        cancel_flag(&self.cancel);
+        jobs::cancel_flag(&self.cancel);
+        let job = self.compare_job.borrow_mut().take();
+        drop(job);
         self.gen.set(self.gen.get().wrapping_add(1));
         self.comparing.set(false);
     }
@@ -543,21 +554,24 @@ impl GitignoreSync {
         let excludes = read.as_ref().and_then(|read| read());
         let gen = self.gen.get().wrapping_add(1);
         self.gen.set(gen);
-        let cancel = install_flag(&self.cancel);
+        let cancel = jobs::install_flag(&self.cancel);
         self.comparing.set(true);
         self.ready.borrow_mut().take();
         self.paint();
         #[cfg(test)]
         let gate = Arc::clone(&self.walk_gate);
         let sync = self.clone();
-        spawn(
+        let worker_cancel = Arc::clone(&cancel);
+        let handle = self.runner.spawn(
+            COMPARE_JOB,
+            cancel,
             move || {
                 #[cfg(test)]
-                let _permit = match gate.enter(&cancel) {
+                let _permit = match gate.enter(&worker_cancel) {
                     Some(permit) => permit,
                     None => return Ok(CompareDone::Cancelled),
                 };
-                run_compare(&repo, excludes.as_deref(), &cancel)
+                run_compare(&repo, excludes.as_deref(), &worker_cancel)
             },
             move |result| {
                 if gen != sync.gen.get() {
@@ -574,7 +588,7 @@ impl GitignoreSync {
                     }
                     Ok(CompareDone::Cancelled) => {}
                     Ok(CompareDone::Stale) => {
-                        let cancelled = flag_is_set(&sync.cancel);
+                        let cancelled = jobs::flag_is_set(&sync.cancel);
                         let again = sync.retries.get() < STALE_RETRIES
                             && sync.shown.get()
                             && !sync.git_job.get()
@@ -590,6 +604,7 @@ impl GitignoreSync {
                 sync.paint();
             },
         );
+        *self.compare_job.borrow_mut() = Some(handle);
     }
 
     fn paint(&self) {
@@ -673,7 +688,9 @@ impl GitignoreSync {
         self.probe_again.set(false);
         self.probe_force.set(false);
         if self.probe_busy.get() {
-            cancel_flag(&self.probe_cancel);
+            jobs::cancel_flag(&self.probe_cancel);
+            let job = self.probe_job.borrow_mut().take();
+            drop(job);
             self.probe_gen.set(self.probe_gen.get().wrapping_add(1));
             self.probe_busy.set(false);
         }
@@ -693,20 +710,23 @@ impl GitignoreSync {
         let known = *self.probed_stamp.borrow();
         let gen = self.probe_gen.get().wrapping_add(1);
         self.probe_gen.set(gen);
-        let cancel = install_flag(&self.probe_cancel);
+        let cancel = jobs::install_flag(&self.probe_cancel);
         self.probe_busy.set(true);
         self.probe_runs.set(self.probe_runs.get().saturating_add(1));
         #[cfg(test)]
         let gate = Arc::clone(&self.walk_gate);
         let sync = self.clone();
-        spawn(
+        let worker_cancel = Arc::clone(&cancel);
+        let handle = self.runner.spawn(
+            PROBE_JOB,
+            cancel,
             move || {
                 #[cfg(test)]
-                let _permit = match gate.enter(&cancel) {
+                let _permit = match gate.enter(&worker_cancel) {
                     Some(permit) => permit,
                     None => return Ok(ProbeDone::Cancelled),
                 };
-                run_probe(&repo, excludes.as_deref(), &cancel, force, known)
+                run_probe(&repo, excludes.as_deref(), &worker_cancel, force, known)
             },
             move |result| {
                 if gen != sync.probe_gen.get() {
@@ -731,6 +751,7 @@ impl GitignoreSync {
                 }
             },
         );
+        *self.probe_job.borrow_mut() = Some(handle);
     }
 
     fn open_review_dialog(&self) {
@@ -978,26 +999,6 @@ fn run_probe(
     }
 }
 
-fn install_flag(slot: &Rc<RefCell<Arc<AtomicBool>>>) -> Arc<AtomicBool> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    let mut current = slot.borrow_mut();
-    *current = Arc::clone(&cancel);
-    cancel
-}
-
-fn cancel_flag(slot: &Rc<RefCell<Arc<AtomicBool>>>) {
-    let flag = {
-        let current = slot.borrow();
-        Arc::clone(&current)
-    };
-    flag.store(true, Ordering::SeqCst);
-}
-
-fn flag_is_set(slot: &Rc<RefCell<Arc<AtomicBool>>>) -> bool {
-    let current = slot.borrow();
-    current.load(Ordering::SeqCst)
-}
-
 fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
     let mut current = Some(start.clone().upcast::<gtk::Widget>());
     while let Some(widget) = current {
@@ -1009,6 +1010,7 @@ fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
     None
 }
 
+/// Apply and undo stay on this worker. The compare and the probe use [`JobRunner`].
 fn spawn<T, F, H>(work: F, done: H)
 where
     T: Send + 'static,
