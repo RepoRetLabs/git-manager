@@ -457,6 +457,38 @@ mod tests {
     }
 
     #[gtk::test]
+    fn a_stale_raster_does_not_apply_after_the_generation_moves() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let view = MediaView::new();
+        let hold = Arc::new(AtomicBool::new(true));
+        let release = Release(Arc::clone(&hold));
+        view.jobs.set_gate(Some(Arc::clone(&hold)));
+        let bad = br#"<svg width="8" height="8"><rect"#;
+        assert!(matches!(
+            rasterize(bad, &SvgFetcher::noop()),
+            SvgRaster::Unreadable
+        ));
+        assert!(view.show(PreviewKind::Svg, bad));
+        crate::test_support::pump_until("stale svg raster is waiting", || {
+            jobs::live_workers() == 1
+        });
+        let good = local_rect(8, 8);
+        let gen = view.begin_still_image(PreviewKind::Svg, good.as_bytes());
+        assert!(view.same_bytes(good.as_bytes()));
+        hold.store(false, Ordering::SeqCst);
+        crate::test_support::pump_until("stale svg raster finished", || jobs::live_workers() == 0);
+        assert_eq!(view.raster_generation(), gen);
+        assert!(view.same_bytes(good.as_bytes()));
+        assert!(
+            view.jobs.painted().is_empty(),
+            "a stale raster painted {:?}",
+            view.jobs.painted()
+        );
+        drop(release);
+    }
+
+    #[gtk::test]
     fn switching_files_cancels_the_older_svg_job() {
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
@@ -466,8 +498,8 @@ mod tests {
         view.jobs.set_gate(Some(Arc::clone(&hold)));
         let first_svg = local_rect(8, 8);
         let second_svg = local_rect(9, 9);
-        assert!(view.show(PreviewKind::Svg, first_svg.as_bytes()));
         let first = GATE_ENTRIES.load(Ordering::SeqCst);
+        assert!(view.show(PreviewKind::Svg, first_svg.as_bytes()));
         crate::test_support::pump_until("first svg job is in the gate", || {
             GATE_ENTRIES.load(Ordering::SeqCst) > first && jobs::live_workers() == 1
         });

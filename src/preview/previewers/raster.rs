@@ -551,8 +551,8 @@ mod tests {
         view.jobs.set_gate(Some(Arc::clone(&hold)));
         let red = png(2, 2, [0xE2, 0x1B, 0x24]);
         let blue = png(2, 2, [0x20, 0x40, 0xC0]);
-        assert!(view.show(PreviewKind::Raster, &red));
         let first = super::GATE_ENTRIES.load(Ordering::SeqCst);
+        assert!(view.show(PreviewKind::Raster, &red));
         crate::test_support::pump_until("first raster job is in the gate", || {
             super::GATE_ENTRIES.load(Ordering::SeqCst) > first && crate::jobs::live_workers() == 1
         });

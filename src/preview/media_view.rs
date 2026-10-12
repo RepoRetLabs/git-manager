@@ -1644,9 +1644,13 @@ impl MediaView {
             return;
         }
         self.kinetic_ticking.set(true);
-        let view = self.clone();
-        self.canvas
-            .add_tick_callback(move |_, clock| view.on_kinetic_tick(clock));
+        self.canvas.add_tick_callback(clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move |_, clock| view.on_kinetic_tick(clock)
+        ));
     }
 
     fn on_kinetic_tick(&self, clock: &gdk::FrameClock) -> glib::ControlFlow {
@@ -3185,16 +3189,24 @@ impl MediaView {
             return;
         }
         self.pdf_polling.set(true);
-        let view = self.clone();
-        glib::timeout_add_local(Duration::from_millis(16), move || {
-            let more = view.drain_pdf_results();
-            if more {
-                glib::ControlFlow::Continue
-            } else {
-                view.pdf_polling.set(false);
-                glib::ControlFlow::Break
-            }
-        });
+        glib::timeout_add_local(
+            Duration::from_millis(16),
+            clone!(
+                #[weak(rename_to = view)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    let more = view.drain_pdf_results();
+                    if more {
+                        glib::ControlFlow::Continue
+                    } else {
+                        view.pdf_polling.set(false);
+                        glib::ControlFlow::Break
+                    }
+                }
+            ),
+        );
     }
 
     fn drain_pdf_results(&self) -> bool {
@@ -3790,14 +3802,16 @@ impl MediaView {
         let on_screen = anchor.as_ref().is_some_and(|(_, _, on)| *on);
         link_review::bind_review_keys(
             widgets.root.upcast_ref(),
-            {
-                let view = self.clone();
+            clone!(
+                #[weak(rename_to = view)]
+                self,
                 move || view.close_link_popup()
-            },
-            {
-                let view = self.clone();
+            ),
+            clone!(
+                #[weak(rename_to = view)]
+                self,
                 move || view.copy_reviewed()
-            },
+            ),
         );
         if let Some(button) = copy.as_ref() {
             button.connect_clicked(clone!(
@@ -3837,8 +3851,11 @@ impl MediaView {
                 popover.set_pointing_to(Some(&rect));
                 link_review::describe(popover.upcast_ref(), &review);
                 link_review::popup_review(&popover, copy.as_ref());
-                let view = self.clone();
-                popover.connect_closed(move |_| view.close_link_popup());
+                popover.connect_closed(clone!(
+                    #[weak(rename_to = view)]
+                    self,
+                    move |_| view.close_link_popup()
+                ));
                 shell.popover = Some(popover);
             }
         } else {
@@ -3853,8 +3870,11 @@ impl MediaView {
             }
             link_review::describe(dialog.upcast_ref(), &review);
             dialog.present(Some(&self.root));
-            let view = self.clone();
-            dialog.connect_closed(move |_| view.close_link_popup());
+            dialog.connect_closed(clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_| view.close_link_popup()
+            ));
             shell.dialog = Some(dialog);
         }
         *self.link_shell.borrow_mut() = Some(shell);
