@@ -365,10 +365,10 @@ mod tests {
         crate::test_support::pump_until("first raster job is in the gate", || {
             super::GATE_ENTRIES.load(Ordering::SeqCst) > first && crate::jobs::live_workers() == 1
         });
+        let before_switch = super::GATE_ENTRIES.load(Ordering::SeqCst);
         assert!(view.show(PreviewKind::Raster, &blue));
-        let second = super::GATE_ENTRIES.load(Ordering::SeqCst);
         crate::test_support::pump_until("newer raster job reached the gate", || {
-            super::GATE_ENTRIES.load(Ordering::SeqCst) > second
+            super::GATE_ENTRIES.load(Ordering::SeqCst) > before_switch
         });
         crate::test_support::pump_until("older raster job left the gate", || {
             crate::jobs::live_workers() == 1

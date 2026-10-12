@@ -471,10 +471,10 @@ mod tests {
         crate::test_support::pump_until("first svg job is in the gate", || {
             GATE_ENTRIES.load(Ordering::SeqCst) > first && jobs::live_workers() == 1
         });
+        let before_switch = GATE_ENTRIES.load(Ordering::SeqCst);
         assert!(view.show(PreviewKind::Svg, second_svg.as_bytes()));
-        let second = GATE_ENTRIES.load(Ordering::SeqCst);
         crate::test_support::pump_until("newer svg job reached the gate", || {
-            GATE_ENTRIES.load(Ordering::SeqCst) > second
+            GATE_ENTRIES.load(Ordering::SeqCst) > before_switch
         });
         crate::test_support::pump_until("older svg job left the gate", || {
             jobs::live_workers() == 1
