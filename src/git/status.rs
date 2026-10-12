@@ -1854,6 +1854,11 @@ mod tracking_apply_tests {
             return;
         }
         let repo = Repo::new();
+        std::fs::create_dir(repo.path().join("d")).expect("d");
+        std::fs::write(repo.path().join("d").join("a.txt"), b"a\n").expect("a");
+        std::fs::write(repo.path().join("d").join("stay.txt"), b"stay\n").expect("stay");
+        git(repo.path(), &["add", "d/a.txt", "d/stay.txt"]);
+        git(repo.path(), &["commit", "-q", "-m", "sub"]);
         git(repo.path(), &["config", "core.untrackedCache", "true"]);
         git(repo.path(), &["update-index", "--untracked-cache"]);
         git(repo.path(), &["status"]);
@@ -1861,10 +1866,15 @@ mod tracking_apply_tests {
         let index = git_repo.path().join("index");
         let before = std::fs::read(&index).expect("index");
         assert!(has_ext(&before, b"UNTR"), "untracked cache was not written");
-        let outcome =
-            apply_tracking_sync(&git_repo, &[PathBuf::from("keep.txt")], &[]).expect("apply");
-        assert_eq!(outcome.untracked, 1);
+        let outcome = apply_tracking_sync(
+            &git_repo,
+            &[PathBuf::from("keep.txt"), PathBuf::from("d/a.txt")],
+            &[],
+        )
+        .expect("apply");
+        assert_eq!(outcome.untracked, 2);
         assert!(repo.path().join("keep.txt").is_file());
+        assert!(repo.path().join("d").join("a.txt").is_file());
         let applied = std::fs::read(&index).expect("applied index");
         assert!(
             !has_ext(&applied, b"UNTR"),
@@ -1877,6 +1887,10 @@ mod tracking_apply_tests {
         let porcelain = git(repo.path(), &["status", "--porcelain"]);
         assert!(
             porcelain.lines().any(|line| line == "?? keep.txt"),
+            "{porcelain}"
+        );
+        assert!(
+            porcelain.lines().any(|line| line == "?? d/a.txt"),
             "{porcelain}"
         );
     }

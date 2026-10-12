@@ -268,6 +268,18 @@ mod tests {
     }
 
     #[test]
+    fn pdf_settings_gear_icon_is_installed_into_share_icons() {
+        let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("data/icons/hicolor/scalable/categories/applications-system-symbolic.svg");
+        assert!(icon.is_file(), "{}", icon.display());
+        let meson = include_str!("../../data/meson.build");
+        assert!(
+            meson.contains("'categories'"),
+            "Windows and macOS bundles only search share/icons"
+        );
+    }
+
+    #[test]
     fn follow_maps_to_default_like_text_editor() {
         assert!(matches!(
             color_scheme_for_variant("follow"),

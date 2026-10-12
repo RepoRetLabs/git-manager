@@ -16,6 +16,7 @@ Comment: AppStream <metadata_license>CC0-1.0</metadata_license>.
 Files: data/icons/hicolor/scalable/actions/*
  data/icons/hicolor/scalable/places/*
  data/icons/hicolor/scalable/status/*
+ data/icons/hicolor/scalable/categories/*
  data/icons/hicolor/scalable/apps/preferences-desktop-display-symbolic.svg
  data/icons/hicolor/scalable/apps/web-browser-symbolic.svg
 Copyright: GNOME Project
@@ -23,6 +24,7 @@ License: CC-BY-SA-3.0 or LGPL-3
 Comment: Copied from adwaita-icon-theme symbolic SVGs.
  Attribution: GNOME Project, https://www.gnome.org
  software-update-available-symbolic is the archive-outdated mark.
+ applications-system-symbolic is the PDF settings gear.
 
 Files: data/icons/hicolor/scalable/actions/delta-symbolic.svg
  data/icons/hicolor/scalable/actions/io.github.gitmanager.archive-close-symbolic.svg

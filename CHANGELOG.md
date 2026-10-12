@@ -30,6 +30,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it.
 - The live-refresh window-manager check links libX11 only on Unix other than macOS. Windows and macOS tests return false and do not need that library.
 - Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Cache-tree and resolve-undo stay on Apply and Undo.
 - Sync tracking drops stale untracked-cache and file-monitor index data, so a file you stop tracking still shows as untracked.

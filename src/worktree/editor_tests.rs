@@ -1692,6 +1692,14 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(CSS.contains("button.flat.file-pdf-settings"));
     assert!(EDITOR.contains("applications-system-symbolic"));
     assert!(EDITOR.contains("\"PDF settings\""));
+    assert!(!EDITOR.contains("\"PDF settings\".into()"));
+    let gear_icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("data/icons/hicolor/scalable/categories/applications-system-symbolic.svg");
+    assert!(
+        gear_icon.is_file(),
+        "vendored icon missing: {}",
+        gear_icon.display()
+    );
     assert!(!EDITOR.contains("pdf_settings_sizer.set_margin_start"));
     assert!(EDITOR.contains("file_versions_offered"));
     assert!(EDITOR.contains("versions_pdf_tooltip"));

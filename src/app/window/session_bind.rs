@@ -1614,3 +1614,107 @@ pub(crate) fn wire_window(
         }
     ));
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    use gtk::gio;
+    use gtk::gio::prelude::{ActionExt, ActionMapExt};
+    use gtk::prelude::{
+        ActionGroupExt, Cast, GtkApplicationExt, GtkWindowExt, ToggleButtonExt, WidgetExt,
+    };
+
+    #[gtk::test]
+    fn ctrl_shift_v_does_nothing_while_a_pdf_is_open() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<adw::ApplicationWindow>().ok())
+            .expect("window");
+        window.present();
+        let app = window.application().expect("app");
+        app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
+
+        reload.editor.show_file(
+            Path::new("notes/readme.txt"),
+            "notes/readme.txt",
+            None,
+            "hello\n",
+            Path::new("notes/readme.txt"),
+            None,
+        );
+        crate::test_support::pump_until_for(
+            || "versions is live".to_string(),
+            10_000,
+            || reload.editor.versions.is_visible() && reload.editor.versions.is_sensitive(),
+        );
+        let live: Vec<String> = app
+            .accels_for_action("win.toggle-versions")
+            .iter()
+            .map(|accel| accel.to_string())
+            .collect();
+        assert!(
+            live.iter().any(|accel| ctrl_shift_v(accel)),
+            "Ctrl+Shift+V was not bound for a text file: {live:?}"
+        );
+        let action = window
+            .lookup_action("toggle-versions")
+            .expect("toggle-versions")
+            .downcast::<gio::SimpleAction>()
+            .expect("simple action");
+        assert!(action.is_enabled());
+
+        let pdf = crate::preview::paint::tiny_red_pdf();
+        assert!(reload.editor.show_media(
+            Path::new("notes/page.pdf"),
+            "notes/page.pdf",
+            None,
+            crate::preview::media::PreviewKind::Pdf,
+            &pdf,
+        ));
+        crate::test_support::pump_until_for(
+            || "versions is off for the pdf".to_string(),
+            10_000,
+            || {
+                reload.editor.versions.is_visible()
+                    && !reload.editor.versions.is_sensitive()
+                    && !reload.editor.versions.is_active()
+            },
+        );
+        let bound: Vec<String> = app
+            .accels_for_action("win.toggle-versions")
+            .iter()
+            .map(|accel| accel.to_string())
+            .collect();
+        assert!(
+            bound.is_empty(),
+            "Ctrl+Shift+V stayed bound while a PDF is open: {bound:?}"
+        );
+        assert!(!action.is_enabled());
+        let toggles = Rc::new(Cell::new(0u32));
+        let seen = toggles.clone();
+        reload
+            .editor
+            .versions
+            .connect_toggled(move |_| seen.set(seen.get() + 1));
+        ActionGroupExt::activate_action(&window, "toggle-versions", None);
+        assert_eq!(toggles.get(), 0, "Ctrl+Shift+V toggled Versions");
+        assert!(!reload.editor.versions.is_active());
+        window.set_visible(false);
+    }
+
+    fn ctrl_shift_v(accel: &str) -> bool {
+        gtk::accelerator_parse(accel).is_some_and(|(key, mods)| {
+            key == gtk::gdk::Key::v
+                && mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                && mods.contains(gtk::gdk::ModifierType::SHIFT_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+                && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK)
+        })
+    }
+}

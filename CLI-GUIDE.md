@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.521"
+version: "0.1.522"
 status: current
 audience:
   - developers
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.522 | The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it (2026-10-11) |
 | 0.1.521 | Sync tracking drops stale untracked-cache and file-monitor data, so a file you stop tracking still shows as untracked (2026-10-11) |
 | 0.1.520 | A PDF header gear sets the automatic size, and Versions stays visible but inactive on a PDF (2026-10-11) |
 | 0.1.519 | Automatic zoom now stops at 100% in large windows (2026-10-11) |

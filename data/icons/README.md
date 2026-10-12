@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
-description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.20"
+description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (PDF settings gear, Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
+version: "1.0.21"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-10-08"
+last_updated: "2026-10-11"
 ---
 
 # data/icons/
@@ -28,6 +28,7 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Recolorable ring (`currentColor`; Ctrl+O worktree rows, empty page). Tools session tints the ring accent |
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg` | Same ring with a notch; CSS-rotated while a Tools command runs |
 | `hicolor/scalable/actions/` | Vendored Adwaita action icons, original Git Manager symbolics, and the GitHub mark. |
+| `hicolor/scalable/categories/applications-system-symbolic.svg` | Vendored Adwaita gear for the PDF settings button. |
 | `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
 | `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`, `software-update-available-symbolic` for an outdated archive) |
 | `hicolor/scalable/apps/web-browser-symbolic.svg` | Vendored Adwaita (legacy) browser glyph |
@@ -43,6 +44,7 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.0.21 | `applications-system-symbolic` copied from Adwaita categories for the PDF settings gear. Attribution: GNOME Project (2026-10-11) |
 | 1.0.19 | `software-update-available-symbolic` copied from Adwaita. Attribution: GNOME Project (2026-10-07) |
 | 1.0.18 | `package-x-generic-symbolic` and `document-send-symbolic`: License CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0. Attribution: GNOME Project (2026-10-06) |
 | 1.0.17 | `package-x-generic-symbolic` and `document-send-symbolic` copied from Adwaita. Original `io.github.gitmanager.archive-close-symbolic` (2026-10-05) |

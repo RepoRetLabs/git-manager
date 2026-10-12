@@ -5138,7 +5138,7 @@ fn header_pdf_settings_button() -> gtk::MenuButton {
         .valign(gtk::Align::Center)
         .visible(false)
         .build();
-    btn.update_property(&[gtk::accessible::Property::Label("PDF settings".into())]);
+    btn.update_property(&[gtk::accessible::Property::Label("PDF settings")]);
     btn
 }
 

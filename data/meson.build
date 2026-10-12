@@ -47,7 +47,7 @@ install_data(
 
 # Adwaita symbolic copies (CC-BY-SA-3.0 or LGPL-3). hicolor scalable
 # contexts so GTK finds them as fallbacks; *-symbolic names still recolor.
-foreach context : ['actions', 'places', 'status']
+foreach context : ['actions', 'places', 'status', 'categories']
   install_subdir(
     'icons/hicolor/scalable' / context,
     install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable',
