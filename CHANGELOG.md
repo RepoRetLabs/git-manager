@@ -33,7 +33,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Closing Sync tracking frees the page and both file lists, including their checkboxes.
 - Closing Sync tracking frees the review, so it does not stay in memory.
-- Sync tracking lists stay at least three rows tall in a short window, and the page scrolls instead. Closing the review stops it from following later window resizes.
 - Stopping Sync tracking and starting it again cancels the compare already running, so only one walk runs at a time.
 - Sync tracking sits beside Versions on a .gitignore preview. The gap matches the other header buttons, and Versions stays put.
 - The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it.
@@ -70,7 +69,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Sync tracking lists stop and start side by side, stay on screen when the window shrinks, and show whole rows. Each row names the file and folder. An empty list says there is nothing to change.
+- Sync tracking lists stop and start side by side in a fixed-size review. Each list shows whole rows. Each row names the file and folder. An empty list says there is nothing to change.
 - Right-click a non-empty folder for Expand and Collapse. Expand opens it and the folders inside it. Other open folders stay open, further down too. Collapse closes that folder and everything under it.
 - Files watches the folders you have open, so large repositories stay fast and open folders update right away.
 - PDFs stay sharp at very high zoom. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone.
