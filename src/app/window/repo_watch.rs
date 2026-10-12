@@ -3125,6 +3125,7 @@ mod live_status_tests {
             || reload.status_pending.get() && status_run_count(&reload) == 1,
         );
         assert_eq!(status_run_count(&reload), 1);
+        let held = status_run_count(&reload);
         hold_status_runs(&reload, false);
         crate::test_support::pump_until_for(
             || {
@@ -3136,10 +3137,12 @@ mod live_status_tests {
             7_000,
             || !reload.status_inflight.get() && !reload.status_pending.get(),
         );
+        // The two requests above stayed one read. A delayed focus or poll
+        // tick can start one more after that waiting read finishes.
+        let runs = status_run_count(&reload);
         assert!(
-            status_run_count(&reload) <= 2,
-            "a waiting tick becomes one more read, not a pile, runs {}",
-            status_run_count(&reload)
+            runs > held && runs <= held.saturating_add(2),
+            "a waiting tick becomes one more read, not a pile, runs {runs}"
         );
         unload_repository(&reload);
     }

@@ -2,8 +2,9 @@
 //!
 //! The button is shown only while the open file is named `.gitignore`.
 //! A click builds an [`IgnoreRules`] snapshot on a worker and walks there.
-//! A second click, a file change, or a git job cancels that walk. The review
-//! lists what would change. Apply and undo write the index on a worker.
+//! A second click, a file change, or a git job cancels that walk. A new walk
+//! does not resume one that was already cancelled. The review lists what
+//! would change. Apply and undo write the index on a worker.
 //! Undo takes the index lock and writes nothing if that lock is held, the
 //! index changed, or the undo is for a different repository. The file is not
 //! saved or edited.
@@ -15,9 +16,13 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -45,6 +50,29 @@ const STALE_RETRIES: u8 = 2;
 /// Collapse a burst of open, save, and status ticks into one walk.
 const PROBE_DEBOUNCE: Duration = Duration::from_millis(200);
 
+// Tests use a short debounce unless a test sets another wait.
+#[cfg(test)]
+thread_local! {
+    static PROBE_DEBOUNCE_MS: Cell<u64> = const { Cell::new(1) };
+}
+
+fn probe_debounce() -> Duration {
+    #[cfg(test)]
+    {
+        Duration::from_millis(PROBE_DEBOUNCE_MS.with(Cell::get))
+    }
+    #[cfg(not(test))]
+    {
+        PROBE_DEBOUNCE
+    }
+}
+
+/// Replace the quiet-compare wait. `None` restores the test default of 1ms.
+#[cfg(test)]
+pub(crate) fn set_probe_debounce_for_test(millis: Option<u64>) {
+    PROBE_DEBOUNCE_MS.with(|slot| slot.set(millis.unwrap_or(1)));
+}
+
 /// What the window paints after a worker finishes.
 #[derive(Clone, Debug)]
 pub(crate) enum TrackingSyncEvent {
@@ -65,6 +93,131 @@ pub(crate) struct ReadyCompare {
     repo: PathBuf,
 }
 
+/// Test walks park here so a stop then a start can overlap on purpose.
+#[cfg(test)]
+struct WalkOverlap {
+    inner: Mutex<WalkInner>,
+    cv: Condvar,
+    entered: AtomicU32,
+}
+
+#[cfg(test)]
+struct WalkInner {
+    hold: bool,
+    next_id: u64,
+    members: Vec<WalkMember>,
+    max_running: u32,
+}
+
+#[cfg(test)]
+struct WalkMember {
+    id: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+#[cfg(test)]
+struct WalkPermit {
+    gate: Arc<WalkOverlap>,
+    id: u64,
+}
+
+#[cfg(test)]
+impl WalkOverlap {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(WalkInner {
+                hold: false,
+                next_id: 1,
+                members: Vec::new(),
+                max_running: 0,
+            }),
+            cv: Condvar::new(),
+            entered: AtomicU32::new(0),
+        }
+    }
+
+    fn set_hold(&self, hold: bool) {
+        let mut guard = self.inner.lock().expect("walk gate");
+        guard.hold = hold;
+        drop(guard);
+        if !hold {
+            self.cv.notify_all();
+        }
+    }
+
+    fn entered(&self) -> u32 {
+        self.entered.load(Ordering::SeqCst)
+    }
+
+    fn max_running(&self) -> u32 {
+        self.inner.lock().expect("walk gate").max_running
+    }
+
+    fn idle(&self) -> bool {
+        self.inner.lock().expect("walk gate").members.is_empty()
+    }
+
+    fn reset(&self) {
+        let mut guard = self.inner.lock().expect("walk gate");
+        guard.members.clear();
+        guard.max_running = 0;
+        guard.next_id = 1;
+        self.entered.store(0, Ordering::SeqCst);
+    }
+
+    fn enter(self: &Arc<Self>, cancel: &Arc<AtomicBool>) -> Option<WalkPermit> {
+        let mut guard = self.inner.lock().expect("walk gate");
+        if cancel.load(Ordering::SeqCst) {
+            return None;
+        }
+        let id = guard.next_id;
+        guard.next_id = guard.next_id.wrapping_add(1);
+        guard.members.push(WalkMember {
+            id,
+            cancel: Arc::clone(cancel),
+        });
+        self.entered.fetch_add(1, Ordering::SeqCst);
+        guard.note_running();
+        // Stay parked until the test releases the gate. Leaving early would
+        // drop this walk before a stop-then-start can be counted.
+        while guard.hold {
+            guard = self.cv.wait(guard).expect("walk gate");
+        }
+        if cancel.load(Ordering::SeqCst) {
+            guard.members.retain(|member| member.id != id);
+            return None;
+        }
+        Some(WalkPermit {
+            gate: Arc::clone(self),
+            id,
+        })
+    }
+
+    fn leave(&self, id: u64) {
+        let mut guard = self.inner.lock().expect("walk gate");
+        guard.members.retain(|member| member.id != id);
+    }
+}
+
+#[cfg(test)]
+impl WalkInner {
+    fn note_running(&mut self) {
+        let running = self
+            .members
+            .iter()
+            .filter(|member| !member.cancel.load(Ordering::SeqCst))
+            .count() as u32;
+        self.max_running = self.max_running.max(running);
+    }
+}
+
+#[cfg(test)]
+impl Drop for WalkPermit {
+    fn drop(&mut self) {
+        self.gate.leave(self.id);
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct GitignoreSync {
     pub(crate) button: gtk::Button,
@@ -77,7 +230,7 @@ pub(crate) struct GitignoreSync {
     shown: Rc<Cell<bool>>,
     gen: Rc<Cell<u64>>,
     retries: Rc<Cell<u8>>,
-    cancel: Arc<AtomicBool>,
+    cancel: Rc<RefCell<Arc<AtomicBool>>>,
     workdir: Rc<RefCell<Option<PathBuf>>>,
     open_rel: Rc<RefCell<Option<PathBuf>>>,
     excludes_of: Rc<RefCell<Option<Rc<dyn Fn() -> Option<PathBuf>>>>>,
@@ -95,7 +248,9 @@ pub(crate) struct GitignoreSync {
     probe_again: Rc<Cell<bool>>,
     probe_force: Rc<Cell<bool>>,
     probe_gen: Rc<Cell<u64>>,
-    probe_cancel: Arc<AtomicBool>,
+    probe_cancel: Rc<RefCell<Arc<AtomicBool>>>,
+    #[cfg(test)]
+    walk_gate: Arc<WalkOverlap>,
     probe_runs: Rc<Cell<u32>>,
     probed_stamp: Rc<RefCell<Option<IndexStamp>>>,
 }
@@ -135,7 +290,7 @@ impl GitignoreSync {
             shown: Rc::new(Cell::new(false)),
             gen: Rc::new(Cell::new(0)),
             retries: Rc::new(Cell::new(0)),
-            cancel: Arc::new(AtomicBool::new(false)),
+            cancel: Rc::new(RefCell::new(Arc::new(AtomicBool::new(false)))),
             workdir: Rc::new(RefCell::new(None)),
             open_rel: Rc::new(RefCell::new(None)),
             excludes_of: Rc::new(RefCell::new(None)),
@@ -153,7 +308,9 @@ impl GitignoreSync {
             probe_again: Rc::new(Cell::new(false)),
             probe_force: Rc::new(Cell::new(false)),
             probe_gen: Rc::new(Cell::new(0)),
-            probe_cancel: Arc::new(AtomicBool::new(false)),
+            probe_cancel: Rc::new(RefCell::new(Arc::new(AtomicBool::new(false)))),
+            #[cfg(test)]
+            walk_gate: Arc::new(WalkOverlap::new()),
             probe_runs: Rc::new(Cell::new(0)),
             probed_stamp: Rc::new(RefCell::new(None)),
         }
@@ -372,7 +529,7 @@ impl GitignoreSync {
     }
 
     fn stop_compare(&self) {
-        self.cancel.store(true, Ordering::SeqCst);
+        cancel_flag(&self.cancel);
         self.gen.set(self.gen.get().wrapping_add(1));
         self.comparing.set(false);
     }
@@ -386,14 +543,22 @@ impl GitignoreSync {
         let excludes = read.as_ref().and_then(|read| read());
         let gen = self.gen.get().wrapping_add(1);
         self.gen.set(gen);
-        self.cancel.store(false, Ordering::SeqCst);
+        let cancel = install_flag(&self.cancel);
         self.comparing.set(true);
         self.ready.borrow_mut().take();
         self.paint();
-        let cancel = Arc::clone(&self.cancel);
+        #[cfg(test)]
+        let gate = Arc::clone(&self.walk_gate);
         let sync = self.clone();
         spawn(
-            move || run_compare(&repo, excludes.as_deref(), &cancel),
+            move || {
+                #[cfg(test)]
+                let _permit = match gate.enter(&cancel) {
+                    Some(permit) => permit,
+                    None => return Ok(CompareDone::Cancelled),
+                };
+                run_compare(&repo, excludes.as_deref(), &cancel)
+            },
             move |result| {
                 if gen != sync.gen.get() {
                     return;
@@ -409,10 +574,11 @@ impl GitignoreSync {
                     }
                     Ok(CompareDone::Cancelled) => {}
                     Ok(CompareDone::Stale) => {
+                        let cancelled = flag_is_set(&sync.cancel);
                         let again = sync.retries.get() < STALE_RETRIES
                             && sync.shown.get()
                             && !sync.git_job.get()
-                            && !sync.cancel.load(Ordering::SeqCst);
+                            && !cancelled;
                         if again {
                             sync.retries.set(sync.retries.get().saturating_add(1));
                             sync.start_compare();
@@ -492,7 +658,7 @@ impl GitignoreSync {
             id.remove();
         }
         let sync = self.clone();
-        let id = glib::timeout_add_local_once(PROBE_DEBOUNCE, move || {
+        let id = glib::timeout_add_local_once(probe_debounce(), move || {
             let _slot = sync.probe_timer.borrow_mut().take();
             sync.start_probe();
         });
@@ -507,7 +673,7 @@ impl GitignoreSync {
         self.probe_again.set(false);
         self.probe_force.set(false);
         if self.probe_busy.get() {
-            self.probe_cancel.store(true, Ordering::SeqCst);
+            cancel_flag(&self.probe_cancel);
             self.probe_gen.set(self.probe_gen.get().wrapping_add(1));
             self.probe_busy.set(false);
         }
@@ -527,13 +693,21 @@ impl GitignoreSync {
         let known = *self.probed_stamp.borrow();
         let gen = self.probe_gen.get().wrapping_add(1);
         self.probe_gen.set(gen);
-        self.probe_cancel.store(false, Ordering::SeqCst);
+        let cancel = install_flag(&self.probe_cancel);
         self.probe_busy.set(true);
         self.probe_runs.set(self.probe_runs.get().saturating_add(1));
-        let cancel = Arc::clone(&self.probe_cancel);
+        #[cfg(test)]
+        let gate = Arc::clone(&self.walk_gate);
         let sync = self.clone();
         spawn(
-            move || run_probe(&repo, excludes.as_deref(), &cancel, force, known),
+            move || {
+                #[cfg(test)]
+                let _permit = match gate.enter(&cancel) {
+                    Some(permit) => permit,
+                    None => return Ok(ProbeDone::Cancelled),
+                };
+                run_probe(&repo, excludes.as_deref(), &cancel, force, known)
+            },
             move |result| {
                 if gen != sync.probe_gen.get() {
                     return;
@@ -804,6 +978,26 @@ fn run_probe(
     }
 }
 
+fn install_flag(slot: &Rc<RefCell<Arc<AtomicBool>>>) -> Arc<AtomicBool> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut current = slot.borrow_mut();
+    *current = Arc::clone(&cancel);
+    cancel
+}
+
+fn cancel_flag(slot: &Rc<RefCell<Arc<AtomicBool>>>) {
+    let flag = {
+        let current = slot.borrow();
+        Arc::clone(&current)
+    };
+    flag.store(true, Ordering::SeqCst);
+}
+
+fn flag_is_set(slot: &Rc<RefCell<Arc<AtomicBool>>>) -> bool {
+    let current = slot.borrow();
+    current.load(Ordering::SeqCst)
+}
+
 fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
     let mut current = Some(start.clone().upcast::<gtk::Widget>());
     while let Some(widget) = current {
@@ -852,4 +1046,88 @@ where
         done(message);
         glib::ControlFlow::Break
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Releases parked walks if the test fails before it does.
+    struct ReleaseHold(Arc<WalkOverlap>);
+
+    impl Drop for ReleaseHold {
+        fn drop(&mut self) {
+            self.0.set_hold(false);
+        }
+    }
+
+    fn sync_for_walks() -> GitignoreSync {
+        let _ = adw::init();
+        set_probe_debounce_for_test(Some(1));
+        let sync = GitignoreSync::new();
+        sync.shown.set(true);
+        *sync.workdir.borrow_mut() = Some(std::env::temp_dir());
+        sync
+    }
+
+    fn wait_entered(sync: &GitignoreSync, count: u32) {
+        let gate = Arc::clone(&sync.walk_gate);
+        crate::test_support::pump_until_for(
+            || format!("walks entered {count}, now {}", gate.entered()),
+            5_000,
+            || gate.entered() >= count,
+        );
+    }
+
+    fn wait_idle(sync: &GitignoreSync) {
+        let gate = Arc::clone(&sync.walk_gate);
+        crate::test_support::pump_until_for(
+            || "the cancelled walk left".to_string(),
+            5_000,
+            || gate.idle(),
+        );
+    }
+
+    #[test]
+    fn probe_debounce_stays_200ms() {
+        assert_eq!(PROBE_DEBOUNCE, Duration::from_millis(200));
+    }
+
+    /// Stop, then start at once. The cancelled walk stays cancelled.
+    #[gtk::test]
+    fn stop_then_start_runs_one_walk() {
+        let sync = sync_for_walks();
+        let _release = ReleaseHold(Arc::clone(&sync.walk_gate));
+        sync.walk_gate.set_hold(true);
+        sync.start_probe();
+        wait_entered(&sync, 1);
+        sync.stop_probe();
+        sync.start_probe();
+        wait_entered(&sync, 2);
+        assert_eq!(
+            sync.walk_gate.max_running(),
+            1,
+            "a new probe walk left the cancelled one running"
+        );
+        assert_eq!(sync.probe_runs(), 2);
+        sync.stop_probe();
+        sync.walk_gate.set_hold(false);
+        wait_idle(&sync);
+
+        sync.walk_gate.reset();
+        sync.walk_gate.set_hold(true);
+        sync.start_compare();
+        wait_entered(&sync, 1);
+        sync.stop_compare();
+        sync.start_compare();
+        wait_entered(&sync, 2);
+        assert_eq!(
+            sync.walk_gate.max_running(),
+            1,
+            "a new compare walk left the cancelled one running"
+        );
+        sync.stop_compare();
+        sync.walk_gate.set_hold(false);
+        wait_idle(&sync);
+    }
 }

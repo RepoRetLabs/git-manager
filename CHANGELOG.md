@@ -31,6 +31,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Stopping Sync tracking and starting it again cancels the compare already running, so only one walk runs at a time.
 - Sync tracking sits beside Versions on a .gitignore preview. The gap matches the other header buttons, and Versions stays put.
 - The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it.
 - The live-refresh window-manager check links libX11 only on Unix other than macOS. Windows and macOS tests return false and do not need that library.
