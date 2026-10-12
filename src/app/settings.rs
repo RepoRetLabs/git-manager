@@ -1,12 +1,14 @@
 //! GSettings for `io.github.gitmanager.GitManager`.
 //!
 //! Extracted from markdown-editor crates/md-app/src/settings.rs.
-//! Compiles the local schema when it is not installed so uninstalled runs
-//! (`meson compile`, `cargo run`) still work. Tests open the copy compiled
-//! in the build directory and never the default backend.
+//! Debug builds compile a local schema when it is not installed so an
+//! uninstalled run (`meson compile`, `cargo run`) still works. Release
+//! builds use an installed schema and do not compile one. Tests open the
+//! copy compiled in the build directory and never the default backend.
 //!
 //! A complete installed schema wins. Otherwise a complete schema beside the
-//! program, under `share/`, or in the repository `data/` directory is used.
+//! program or under `share/` is used, including a macOS app bundle. Debug
+//! builds also search the current `data/` directory and this crate's `data/`.
 //! A schema that is missing keys still opens. Reads use the built-in default
 //! for a missing key. Writes on a missing key fail and do not abort.
 
@@ -93,9 +95,16 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_PDF_DEFAULT_ZOOM,
 ];
 
-/// Compile a local schema when `GSETTINGS_SCHEMA_DIR` is unset so an
-/// uninstalled run can open that directory. Does not change the environment.
+/// Compile a local schema when `GSETTINGS_SCHEMA_DIR` is unset so a debug
+/// run can open that directory. Release builds do not compile. Does not
+/// change the environment.
 pub fn prepare_schema() {
+    #[cfg(debug_assertions)]
+    compile_local_schemas();
+}
+
+#[cfg(debug_assertions)]
+fn compile_local_schemas() {
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
         if std::env::var_os("GSETTINGS_SCHEMA_DIR").is_some() {
@@ -605,6 +614,7 @@ pub fn store_github_client_id(
         .map_err(|_| GithubLoginError::NotStored)
 }
 
+#[cfg(debug_assertions)]
 fn compile_if_needed(dir: &Path) {
     let xml = dir.join(SCHEMA_XML);
     let compiled = dir.join("gschemas.compiled");
@@ -627,44 +637,76 @@ fn compile_if_needed(dir: &Path) {
 }
 
 fn schema_search_dirs() -> Vec<PathBuf> {
-    schema_dirs_for(
-        std::env::current_dir().ok().as_deref(),
-        std::env::current_exe().ok().as_deref(),
-        Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
-    )
+    let exe = std::env::current_exe().ok();
+    #[cfg(debug_assertions)]
+    {
+        schema_dirs_for(
+            std::env::current_dir().ok().as_deref(),
+            exe.as_deref(),
+            Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
+        )
+    }
+    #[cfg(not(debug_assertions))]
+    schema_dirs_for(None, exe.as_deref(), None)
 }
 
 /// Schema directories for an uninstalled run. `share/` sits next to the
 /// executable (Windows and macOS bundles, and a `bin/` + `share/` layout).
+/// Debug builds also search the current `data/` directory and this crate.
 fn schema_dirs_for(
     cwd: Option<&Path>,
     exe: Option<&Path>,
     manifest_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    #[cfg(debug_assertions)]
     if let Some(cwd) = cwd {
         push_dir(&mut dirs, cwd.join("data"));
         push_dir(&mut dirs, cwd.join("build").join("data"));
     }
-    if let Some(exe_dir) = exe.and_then(Path::parent) {
-        push_dir(&mut dirs, exe_dir.join("data"));
-        push_dir(&mut dirs, exe_dir.join("share"));
-        push_dir(
-            &mut dirs,
-            exe_dir.join("share").join("glib-2.0").join("schemas"),
-        );
-        push_dir(&mut dirs, exe_dir.to_path_buf());
-        if let Some(grand) = exe_dir.parent() {
-            push_dir(&mut dirs, grand.join("data"));
-            push_dir(&mut dirs, grand.join("share"));
-            push_dir(
-                &mut dirs,
-                grand.join("share").join("glib-2.0").join("schemas"),
-            );
-        }
+    for dir in installed_schema_dirs(exe) {
+        push_dir(&mut dirs, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(manifest) = manifest_dir {
         push_dir(&mut dirs, manifest.join("data"));
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = (cwd, manifest_dir);
+    }
+    dirs
+}
+
+/// Installed schema folders beside the executable. No current directory and
+/// no crate manifest path. A macOS bundle keeps schemas under Contents/Resources.
+fn installed_schema_dirs(exe: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let Some(exe_dir) = exe.and_then(Path::parent) else {
+        return dirs;
+    };
+    push_dir(&mut dirs, exe_dir.join("data"));
+    push_dir(&mut dirs, exe_dir.join("share"));
+    push_dir(
+        &mut dirs,
+        exe_dir.join("share").join("glib-2.0").join("schemas"),
+    );
+    push_dir(&mut dirs, exe_dir.to_path_buf());
+    if let Some(grand) = exe_dir.parent() {
+        push_dir(&mut dirs, grand.join("data"));
+        push_dir(&mut dirs, grand.join("share"));
+        push_dir(
+            &mut dirs,
+            grand.join("share").join("glib-2.0").join("schemas"),
+        );
+        push_dir(
+            &mut dirs,
+            grand
+                .join("Resources")
+                .join("share")
+                .join("glib-2.0")
+                .join("schemas"),
+        );
     }
     dirs
 }
@@ -974,13 +1016,16 @@ mod tests {
     fn schema_dirs_include_share_beside_executable_and_repo_data() {
         let exe = PathBuf::from("apps").join("Git Manager").join("git-mgr");
         let manifest = PathBuf::from("repo");
-        let dirs = schema_dirs_for(Some(Path::new("work")), Some(&exe), Some(&manifest));
-        assert!(dirs
-            .iter()
-            .any(|dir| dir == &PathBuf::from("work").join("data")));
-        assert!(dirs
-            .iter()
-            .any(|dir| dir == &PathBuf::from("work").join("build").join("data")));
+        let cwd = Path::new("work");
+        let dirs = schema_dirs_for(Some(cwd), Some(&exe), Some(&manifest));
+        #[cfg(debug_assertions)]
+        {
+            assert!(dirs.iter().any(|dir| dir == &cwd.join("data")));
+            assert!(dirs
+                .iter()
+                .any(|dir| dir == &cwd.join("build").join("data")));
+            assert!(dirs.iter().any(|dir| dir == &manifest.join("data")));
+        }
         assert!(dirs
             .iter()
             .any(|dir| { dir == &PathBuf::from("apps").join("Git Manager").join("share") }));
@@ -991,10 +1036,47 @@ mod tests {
                 .join("glib-2.0")
                 .join("schemas")
         }));
-        assert!(dirs.iter().any(|dir| dir == &manifest.join("data")));
         assert!(dirs
             .iter()
             .all(|dir| !dir.components().any(|part| part.as_os_str() == "..")));
+        let macos_exe = PathBuf::from("/Applications")
+            .join("Foo.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("git-mgr");
+        let bundle = PathBuf::from("/Applications")
+            .join("Foo.app")
+            .join("Contents")
+            .join("Resources")
+            .join("share")
+            .join("glib-2.0")
+            .join("schemas");
+        let macos = schema_dirs_for(Some(cwd), Some(&macos_exe), Some(&manifest));
+        assert!(macos.iter().any(|dir| dir == &bundle));
+        let release = installed_schema_dirs(Some(&exe));
+        let release_macos = installed_schema_dirs(Some(&macos_exe));
+        assert!(release.iter().all(|dir| dir != &bundle));
+        assert!(release_macos.iter().any(|dir| dir == &bundle));
+        for dir in release.iter().chain(release_macos.iter()) {
+            assert!(
+                !dir.starts_with(cwd) && !dir.starts_with(&manifest),
+                "release candidate includes a dev path: {}",
+                dir.display()
+            );
+        }
+        let searched = schema_search_dirs();
+        #[cfg(debug_assertions)]
+        assert!(
+            searched.iter().any(|dir| dir.ends_with("data")),
+            "debug schema search includes a data directory"
+        );
+        #[cfg(not(debug_assertions))]
+        {
+            assert_eq!(dirs, release);
+            assert_eq!(macos, release_macos);
+            let running = std::env::current_exe().ok();
+            assert_eq!(searched, installed_schema_dirs(running.as_deref()));
+        }
         let settings = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/app/settings.rs");
         let text = std::fs::read_to_string(&settings).expect("read settings");
         let outside_repo = concat!("/", "../", "../data");
