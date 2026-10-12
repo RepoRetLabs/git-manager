@@ -33,53 +33,54 @@ pub(crate) const PDF_SHARP_CACHE_MAX: usize = 256 * 1024 * 1024;
 /// PDF fields for one open file. The media page keeps the shared zoom chrome.
 pub(crate) struct PdfSession {
     /// Automatic cap from PDF settings. Default 100% until a gear choice arrives.
-    pub(crate) auto: Rc<Cell<PdfAutomaticChoice>>,
+    pub(in crate::preview) auto: Rc<Cell<PdfAutomaticChoice>>,
     /// Page 1 size in PDF points. `(0, 0)` when the open file is not a PDF.
-    pub(crate) page_pt: Rc<Cell<(f64, f64)>>,
+    pub(in crate::preview) page_pt: Rc<Cell<(f64, f64)>>,
     /// Logical CSS pixels per page, from the page's point size at 96 dpi.
-    pub(crate) page_layout: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
+    pub(in crate::preview) page_layout: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
     /// Page size in PDF points. Page 1 also lives in [`Self::page_pt`].
-    pub(crate) page_pts: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
-    pub(crate) sharp_timer: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(in crate::preview) page_pts: Rc<RefCell<Vec<Option<(f64, f64)>>>>,
+    pub(in crate::preview) sharp_timer: Rc<RefCell<Option<glib::SourceId>>>,
     /// Cache key: page, zoom step, and the tile rect. `None` is a full page.
-    pub(crate) sharp_cache: Rc<RefCell<HashMap<(u32, i32, Option<PdfTile>), SharpSlot>>>,
-    pub(crate) sharp_bytes: Rc<Cell<usize>>,
-    pub(crate) sharp_clock: Rc<Cell<u64>>,
-    pub(crate) shown_step: Rc<RefCell<Vec<Option<i32>>>>,
-    pub(crate) shown_tile: Rc<RefCell<Vec<Option<PdfTile>>>>,
-    pub(crate) zoom_gen: Arc<AtomicU64>,
-    pub(crate) bridge: Rc<RefCell<Option<PdfBridge>>>,
-    pub(crate) inflight: Rc<Cell<usize>>,
+    pub(in crate::preview) sharp_cache:
+        Rc<RefCell<HashMap<(u32, i32, Option<PdfTile>), SharpSlot>>>,
+    pub(in crate::preview) sharp_bytes: Rc<Cell<usize>>,
+    pub(in crate::preview) sharp_clock: Rc<Cell<u64>>,
+    pub(in crate::preview) shown_step: Rc<RefCell<Vec<Option<i32>>>>,
+    pub(in crate::preview) shown_tile: Rc<RefCell<Vec<Option<PdfTile>>>>,
+    pub(in crate::preview) zoom_gen: Arc<AtomicU64>,
+    pub(in crate::preview) bridge: Rc<RefCell<Option<PdfBridge>>>,
+    pub(in crate::preview) inflight: Rc<Cell<usize>>,
     /// Render jobs handed to the worker. Measure and link jobs are not counted.
     #[cfg(test)]
-    pub(crate) jobs_sent: Rc<Cell<u64>>,
-    pub(crate) polling: Rc<Cell<bool>>,
+    pub(in crate::preview) jobs_sent: Rc<Cell<u64>>,
+    pub(in crate::preview) polling: Rc<Cell<bool>>,
     /// The open-file measure is already in flight.
-    pub(crate) open_measure: Rc<Cell<bool>>,
+    pub(in crate::preview) open_measure: Rc<Cell<bool>>,
     /// Failed open measures for this file. Cleared when the file changes.
-    pub(crate) open_fails: Rc<Cell<u8>>,
+    pub(in crate::preview) open_fails: Rc<Cell<u8>>,
     /// Last open-measure failure. The editor shows the binary page.
-    pub(crate) on_unreadable: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    pub(in crate::preview) on_unreadable: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     /// Open measures handed to the worker. One per open, not per page.
     #[cfg(test)]
-    pub(crate) measure_sent: Rc<Cell<u64>>,
+    pub(in crate::preview) measure_sent: Rc<Cell<u64>>,
     /// Pages that already have a size read in flight.
-    pub(crate) measure: Rc<RefCell<Vec<u32>>>,
+    pub(in crate::preview) measure: Rc<RefCell<Vec<u32>>>,
     /// Failed size reads for one page of this file. The key is page and generation.
-    pub(crate) measure_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
+    pub(in crate::preview) measure_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
     /// Pages whose link parse is already in flight.
-    pub(crate) link_jobs: Rc<RefCell<Vec<u32>>>,
+    pub(in crate::preview) link_jobs: Rc<RefCell<Vec<u32>>>,
     /// Failed link parses for one page of this file. The key is page and generation.
-    pub(crate) link_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
-    pub(crate) link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
-    pub(crate) link_focus: Rc<Cell<Option<(u32, usize)>>>,
-    pub(crate) link_hover: Rc<Cell<bool>>,
-    pub(crate) link_press: Rc<Cell<Option<(f64, f64)>>>,
-    pub(crate) link_pending: Rc<RefCell<Option<glib::SourceId>>>,
-    pub(crate) link_shell: Rc<RefCell<Option<LinkShell>>>,
-    pub(crate) link_rings: Rc<RefCell<Vec<gtk::Fixed>>>,
+    pub(in crate::preview) link_failed: Rc<RefCell<HashMap<(u32, u32), u8>>>,
+    pub(in crate::preview) link_pages: Rc<RefCell<Vec<Option<PageLinks>>>>,
+    pub(in crate::preview) link_focus: Rc<Cell<Option<(u32, usize)>>>,
+    pub(in crate::preview) link_hover: Rc<Cell<bool>>,
+    pub(in crate::preview) link_press: Rc<Cell<Option<(f64, f64)>>>,
+    pub(in crate::preview) link_pending: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(in crate::preview) link_shell: Rc<RefCell<Option<LinkShell>>>,
+    pub(in crate::preview) link_rings: Rc<RefCell<Vec<gtk::Fixed>>>,
     #[cfg(test)]
-    pub(crate) link_launches: Rc<RefCell<Vec<String>>>,
+    pub(in crate::preview) link_launches: Rc<RefCell<Vec<String>>>,
 }
 
 impl PdfSession {

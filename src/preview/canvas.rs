@@ -47,6 +47,13 @@ mod imp {
             obj.set_overflow(gtk::Overflow::Hidden);
             obj.set_focusable(false);
         }
+
+        fn dispose(&self) {
+            let obj = self.obj();
+            while let Some(child) = obj.first_child() {
+                child.unparent();
+            }
+        }
     }
 
     impl WidgetImpl for MediaCanvas {

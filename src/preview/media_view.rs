@@ -68,57 +68,57 @@ pub(crate) enum ZoomMode {
 /// [`WeakMediaView`] so a closed page can be freed while work is still running.
 pub struct MediaBody {
     pub root: gtk::Overlay,
-    pub(crate) stack: gtk::Stack,
-    pub(crate) canvas: MediaCanvas,
-    pub(crate) pages_box: gtk::Box,
-    pub(crate) scroll: gtk::ScrolledWindow,
-    pub(crate) fit: gtk::ToggleButton,
-    pub(crate) fill: gtk::ToggleButton,
-    pub(crate) zoom_out: gtk::Button,
-    pub(crate) zoom_label: gtk::Label,
-    pub(crate) zoom_menu: gtk::MenuButton,
-    pub(crate) zoom_action: gio::SimpleAction,
-    pub(crate) zoom_in: gtk::Button,
-    pub(crate) page_prev: gtk::Button,
-    pub(crate) page_next: gtk::Button,
-    pub(crate) page_label: gtk::Label,
-    pub(crate) page_box: gtk::Box,
+    pub(in crate::preview) stack: gtk::Stack,
+    pub(in crate::preview) canvas: MediaCanvas,
+    pub(in crate::preview) pages_box: gtk::Box,
+    pub(in crate::preview) scroll: gtk::ScrolledWindow,
+    fit: gtk::ToggleButton,
+    pub(in crate::preview) fill: gtk::ToggleButton,
+    zoom_out: gtk::Button,
+    zoom_label: gtk::Label,
+    zoom_menu: gtk::MenuButton,
+    zoom_action: gio::SimpleAction,
+    zoom_in: gtk::Button,
+    page_prev: gtk::Button,
+    page_next: gtk::Button,
+    page_label: gtk::Label,
+    page_box: gtk::Box,
     /// One `Arc` of the open file. Sharp jobs clone it instead of copying.
-    pub(crate) bytes: Rc<RefCell<Option<Arc<[u8]>>>>,
-    pub(crate) kind: Rc<Cell<Option<PreviewKind>>>,
-    pub(crate) page: Rc<Cell<u32>>,
-    pub(crate) pages: Rc<Cell<u32>>,
-    pub(crate) layout: Rc<Cell<MediaLayout>>,
-    pub(crate) zoom: Rc<Cell<f64>>,
-    pub(crate) raster_factor: Rc<Cell<f64>>,
-    pub(crate) pinch_base: Rc<Cell<f64>>,
-    pub(crate) pinching: Rc<Cell<bool>>,
-    pub(crate) pending_scroll: Rc<Cell<Option<(f64, f64)>>>,
-    pub(crate) kinetic_vx: Rc<Cell<f64>>,
-    pub(crate) kinetic_vy: Rc<Cell<f64>>,
-    pub(crate) kinetic_t: Rc<Cell<i64>>,
-    pub(crate) kinetic_ticking: Rc<Cell<bool>>,
-    pub(crate) dragging: Rc<Cell<bool>>,
-    pub(crate) drag_start_x: Rc<Cell<f64>>,
-    pub(crate) drag_start_y: Rc<Cell<f64>>,
-    pub(crate) drag_last_t: Rc<Cell<i64>>,
-    pub(crate) drag_last_x: Rc<Cell<f64>>,
-    pub(crate) drag_last_y: Rc<Cell<f64>>,
-    pub(crate) last_scroll_surface: Rc<Cell<bool>>,
-    pub(crate) scroll_panning: Rc<Cell<bool>>,
-    pub(crate) pictures: Rc<RefCell<Vec<gtk::Picture>>>,
+    pub(in crate::preview) bytes: Rc<RefCell<Option<Arc<[u8]>>>>,
+    pub(in crate::preview) kind: Rc<Cell<Option<PreviewKind>>>,
+    pub(in crate::preview) page: Rc<Cell<u32>>,
+    pub(in crate::preview) pages: Rc<Cell<u32>>,
+    pub(in crate::preview) layout: Rc<Cell<MediaLayout>>,
+    pub(in crate::preview) zoom: Rc<Cell<f64>>,
+    pub(in crate::preview) raster_factor: Rc<Cell<f64>>,
+    pinch_base: Rc<Cell<f64>>,
+    pub(in crate::preview) pinching: Rc<Cell<bool>>,
+    pub(in crate::preview) pending_scroll: Rc<Cell<Option<(f64, f64)>>>,
+    kinetic_vx: Rc<Cell<f64>>,
+    kinetic_vy: Rc<Cell<f64>>,
+    kinetic_t: Rc<Cell<i64>>,
+    kinetic_ticking: Rc<Cell<bool>>,
+    pub(in crate::preview) dragging: Rc<Cell<bool>>,
+    drag_start_x: Rc<Cell<f64>>,
+    drag_start_y: Rc<Cell<f64>>,
+    drag_last_t: Rc<Cell<i64>>,
+    drag_last_x: Rc<Cell<f64>>,
+    drag_last_y: Rc<Cell<f64>>,
+    last_scroll_surface: Rc<Cell<bool>>,
+    scroll_panning: Rc<Cell<bool>>,
+    pub(in crate::preview) pictures: Rc<RefCell<Vec<gtk::Picture>>>,
     /// Sharp tile laid over each stacked page. Empty for a single page.
-    pub(crate) tiles: Rc<RefCell<Vec<gtk::Picture>>>,
-    pub(crate) textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
-    pub(crate) gen: Rc<Cell<u32>>,
-    pub(crate) idle_queued: Rc<Cell<bool>>,
-    pub(crate) chrome_queued: Rc<Cell<bool>>,
-    pub(crate) syncing: Rc<Cell<bool>>,
-    pub(crate) zoom_mode: Rc<Cell<ZoomMode>>,
-    pub(crate) pdf: PdfSession,
-    pub(crate) chrome: gtk::Box,
-    pub(crate) jobs: RasterJobs,
-    pub(crate) limit: LimitPage,
+    pub(in crate::preview) tiles: Rc<RefCell<Vec<gtk::Picture>>>,
+    pub(in crate::preview) textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
+    pub(in crate::preview) gen: Rc<Cell<u32>>,
+    pub(in crate::preview) idle_queued: Rc<Cell<bool>>,
+    chrome_queued: Rc<Cell<bool>>,
+    pub(in crate::preview) syncing: Rc<Cell<bool>>,
+    pub(in crate::preview) zoom_mode: Rc<Cell<ZoomMode>>,
+    pub(in crate::preview) pdf: PdfSession,
+    pub(in crate::preview) chrome: gtk::Box,
+    pub(in crate::preview) jobs: RasterJobs,
+    pub(in crate::preview) limit: LimitPage,
 }
 
 /// Image and PDF page. Clones share one [`MediaBody`].
@@ -971,14 +971,12 @@ impl MediaView {
     }
 
     pub(crate) fn raster_page(&self, index: u32) -> bool {
-        if self.kind.get() == Some(PreviewKind::Pdf) {
-            self.ensure_link_page(index);
+        if self.kind.get() != Some(PreviewKind::Pdf) {
+            return false;
         }
+        self.ensure_link_page(index);
         let bytes = self.bytes.borrow();
         let Some(bytes) = bytes.as_deref() else {
-            return false;
-        };
-        let Some(kind) = self.kind.get() else {
             return false;
         };
         let i = index as usize;
@@ -988,31 +986,23 @@ impl MediaView {
                 return true;
             }
         }
-        let texture = if kind == PreviewKind::Pdf {
-            let Some(raster) = pdf::page_texture_at(bytes, index, 96.0 / 72.0) else {
-                return false;
-            };
-            self.note_page_layout(index, raster.width_pt, raster.height_pt);
-            if self
-                .pdf
-                .shown_step
-                .borrow()
-                .get(i)
-                .copied()
-                .flatten()
-                .is_none()
-            {
-                self.set_shown_step(index, Some(0));
-            }
-            let Some(texture) = pdf::texture_from_raster(&raster) else {
-                return false;
-            };
-            texture
-        } else {
-            let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
-                return false;
-            };
-            texture
+        let Some(raster) = pdf::page_texture_at(bytes, index, 96.0 / 72.0) else {
+            return false;
+        };
+        self.note_page_layout(index, raster.width_pt, raster.height_pt);
+        if self
+            .pdf
+            .shown_step
+            .borrow()
+            .get(i)
+            .copied()
+            .flatten()
+            .is_none()
+        {
+            self.set_shown_step(index, Some(0));
+        }
+        let Some(texture) = pdf::texture_from_raster(&raster) else {
+            return false;
         };
         let pictures = self.pictures.borrow();
         if let Some(picture) = pictures.get(i) {
@@ -2819,6 +2809,90 @@ mod tests {
         );
         assert!(view.on_link_key(gdk::Key::Escape, gdk::ModifierType::empty()));
         assert!(view.pdf.link_shell.borrow().is_none());
+    }
+
+    static FINALIZE_WATCH: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    static FINALIZE_NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    fn arm_finalize_watch() -> FinalizeWatch {
+        static READY: std::sync::Once = std::sync::Once::new();
+        READY.call_once(|| {
+            gtk::glib::log_set_writer_func(|level, fields| {
+                if FINALIZE_WATCH.load(std::sync::atomic::Ordering::SeqCst) {
+                    for field in fields {
+                        let Some(message) = field.value_str() else {
+                            continue;
+                        };
+                        if message.contains("still has children") {
+                            let mut found =
+                                FINALIZE_NOTES.lock().unwrap_or_else(|err| err.into_inner());
+                            found.push(message.to_string());
+                        }
+                    }
+                }
+                gtk::glib::log_writer_default(level, fields)
+            });
+        });
+        FINALIZE_NOTES
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clear();
+        FINALIZE_WATCH.store(true, std::sync::atomic::Ordering::SeqCst);
+        FinalizeWatch
+    }
+
+    struct FinalizeWatch;
+
+    impl Drop for FinalizeWatch {
+        fn drop(&mut self) {
+            FINALIZE_WATCH.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[gtk::test]
+    fn a_closed_page_is_freed_while_link_review_is_open() {
+        let windows = crate::test_support::window_permit();
+        let watch = arm_finalize_watch();
+        let view = MediaView::new();
+        let win = present(&view, 480, 640);
+        assert!(view.show(PreviewKind::Pdf, &one_link_pdf()));
+        wait_pdf_laid_out(&view);
+        wait_stored_links(&view, 1);
+        pump_pdf(&view, 4_000, "the open sharp pass is idle", || {
+            view.pdf.sharp_timer.borrow().is_none() && view.pdf.inflight.get() == 0
+        });
+        let at = canvas_link_point(&view, 0);
+        let (click, _) = canvas_gestures(&view);
+        emit_click(&click, 1, at.0, at.1);
+        let weak = view.downgrade();
+        crate::test_support::pump_until("the link review is open", || view.link_popup_open());
+        assert!(
+            view.pdf
+                .link_shell
+                .borrow()
+                .as_ref()
+                .is_some_and(|shell| shell.popover.is_some()),
+            "the review is a popover on the page"
+        );
+        drop(click);
+        drop(win);
+        drop(view);
+        drop(windows);
+        crate::test_support::pump_for(50);
+        assert!(
+            weak.upgrade().is_none(),
+            "a strong capture kept the page alive while link review was open"
+        );
+        let leaked = FINALIZE_NOTES
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone();
+        drop(watch);
+        assert!(
+            leaked.is_empty(),
+            "freeing the page with review open logged {leaked:?}"
+        );
     }
 
     #[gtk::test]
