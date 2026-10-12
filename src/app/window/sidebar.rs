@@ -1740,37 +1740,54 @@ pub(crate) fn conflict_already_open(showing: bool, open: Option<&str>, path: &st
     showing && open == Some(path)
 }
 
+/// Empty GitHub-tab preview. Repository Management is not a file list, so it
+/// never asks to select a file. A clean worktree says there is nothing to commit.
+#[must_use]
+pub(crate) fn github_tab_empty_copy(
+    account_open: bool,
+    clean: bool,
+) -> (&'static str, &'static str) {
+    if account_open || clean {
+        (
+            "No local changes",
+            "The working tree matches the current commit.",
+        )
+    } else {
+        (
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        )
+    }
+}
+
+fn apply_github_tab_empty(reload: &HistoryReload, account_open: bool, clean: bool) {
+    let (title, body) = github_tab_empty_copy(account_open, clean);
+    reload.preview.set_empty_copy(title, body);
+}
+
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
 pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
     if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
         return;
     }
-    if github_account_view_open(reload) {
+    let account_open = github_account_view_open(reload);
+    if account_open {
+        apply_github_tab_empty(reload, true, status.is_clean());
         if status.is_clean() {
             reload.changes.current.replace(None);
-            reload.preview.set_empty_copy(
-                "No local changes",
-                "The working tree matches the current commit.",
-            );
             reload.preview.show_none();
         }
         return;
     }
     if status.is_clean() {
         reload.changes.current.replace(None);
-        reload.preview.set_empty_copy(
-            "No local changes",
-            "The working tree matches the current commit.",
-        );
+        apply_github_tab_empty(reload, false, true);
         reload.preview.show_none();
         return;
     }
     restore_change_preview(reload, status);
     if reload.preview.stack.visible_child_name().as_deref() == Some("none") {
-        reload.preview.set_empty_copy(
-            "Select a file",
-            "Choose a path in the sidebar to compare before and after.",
-        );
+        apply_github_tab_empty(reload, false, false);
     }
 }
 
@@ -1897,23 +1914,14 @@ pub(crate) fn deselect_change_file_preview(reload: &HistoryReload) {
     clear_change_row_highlights(reload);
     reload.preview.clear_stash_compare_chrome();
     reload.preview.clear_hunk_chrome();
+    let account_open = github_account_view_open(reload);
     let clean = reload
         .changes
         .last
         .borrow()
         .as_ref()
         .is_some_and(git::WorktreeStatus::is_clean);
-    if clean {
-        reload.preview.set_empty_copy(
-            "No local changes",
-            "The working tree matches the current commit.",
-        );
-    } else {
-        reload.preview.set_empty_copy(
-            "Select a file",
-            "Choose a path in the sidebar to compare before and after.",
-        );
-    }
+    apply_github_tab_empty(reload, account_open, clean);
     reload.preview.show_none();
 }
 
@@ -1943,10 +1951,14 @@ pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {
             clear_conflict_preview(reload);
             paint_change_picks(reload);
             reload.preview.clear_stash_compare_chrome();
-            reload.preview.set_empty_copy(
-                "Select a file",
-                "Choose a path in the sidebar to compare before and after.",
-            );
+            let account_open = github_account_view_open(reload);
+            let clean = reload
+                .changes
+                .last
+                .borrow()
+                .as_ref()
+                .is_some_and(git::WorktreeStatus::is_clean);
+            apply_github_tab_empty(reload, account_open, clean);
             reload.preview.show_none();
             park_changes_cursor(reload);
         }
@@ -1986,6 +1998,7 @@ mod tests {
         conflict_already_open, conflict_row_highlight, github_conflict_preview,
         sidebar_capture_yields, GithubConflictPreview,
     };
+    use crate::git;
 
     #[test]
     fn capture_yields_for_a_dialog_or_a_text_field() {
@@ -2032,5 +2045,77 @@ mod tests {
         assert!(conflict_already_open(true, Some("notes.md"), "notes.md"));
         assert!(!conflict_already_open(true, Some("notes.md"), "other.md"));
         assert!(!conflict_already_open(false, Some("notes.md"), "notes.md"));
+    }
+
+    fn worktree_status(dirty: bool) -> git::WorktreeStatus {
+        git::WorktreeStatus {
+            entries: if dirty {
+                vec![git::StatusEntry {
+                    path: "note.txt".to_string(),
+                    staged: None,
+                    unstaged: Some(git::StatusKind::Modified),
+                    renamed_from: None,
+                }]
+            } else {
+                Vec::new()
+            },
+            branch: Some("main".to_string()),
+            detached: false,
+            unborn: false,
+            disk_stamps: Vec::new(),
+        }
+    }
+
+    fn open_account(
+        reload: &super::super::session::HistoryReload,
+        dirty: bool,
+    ) -> git::WorktreeStatus {
+        let status = worktree_status(dirty);
+        reload.sidebar_mode.set(git::SidebarMode::Changes);
+        reload.changes.last.replace(Some(status.clone()));
+        reload.changes.github_account_open.set(true);
+        status
+    }
+
+    #[gtk::test]
+    fn account_view_clear_keeps_no_local_changes() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let _status = open_account(&reload, false);
+        reload.preview.set_empty_copy(
+            "No local changes",
+            "The working tree matches the current commit.",
+        );
+        super::clear_sidebar_file_preview(&reload);
+        assert_eq!(reload.preview.empty.title().as_str(), "No local changes");
+        assert_eq!(
+            reload.preview.empty.description().as_deref(),
+            Some("The working tree matches the current commit.")
+        );
+    }
+
+    #[gtk::test]
+    fn account_view_dirty_never_says_select_a_file() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let status = open_account(&reload, true);
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+        super::clear_sidebar_file_preview(&reload);
+        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+        super::deselect_change_file_preview(&reload);
+        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+        super::paint_github_tab_preview(&reload, &status);
+        assert_ne!(reload.preview.empty.title().as_str(), "Select a file");
     }
 }
