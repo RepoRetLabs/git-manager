@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.54"
+version: "1.0.55"
 status: current
 audience:
   - developers
@@ -55,11 +55,7 @@ the repository still opens in the app. Annotations stay drawn.
 | `registry.rs` | One table for raster, SVG, PDF, read-only Markdown, text, and a binary fallback. The host mounts Files, History, and Markdown. Each row names its byte cap. A row can say it draws both sides; none do yet. The editor keeps editing, undo, and scroll. The binary row matches nothing and mounts only as the fallback |
 | `registry_tests.rs` | Kind agreement with `preview_kind`, a header that disagrees, one mount and one teardown per show, and a closed preview freed (`#[cfg(test)]`) |
 | [previewers/](./previewers/README.md) | Registered previewers. Raster, SVG, and PDF draw off the window. Markdown and text are read-only. The binary row is the fallback when nothing else matches |
-| `safety.rs` | The only preview opener for a URI or a file. |
-| | Scheme checks, the repo jail (`allow_files_rel`: `.git-mgr/data/**` only), and SVG external-href checks, scripts, and event handlers live here. |
-| | A Markdown link outside the repository opens only after the review, and that Open call comes through here. |
-| | A raster file past its cap opens from here after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths. |
-| | Tests can record a launch instead of asking the system to open it |
+| `safety.rs` | The only preview opener for a URI or a file. Scheme checks, the repo jail, and SVG checks (external hrefs, scripts, event handlers) live here. |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
@@ -70,6 +66,10 @@ the repository still opens in the app. Annotations stay drawn.
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |
 | `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
 | `link_review.rs` | The address uses the theme monospace font and whole-line scroll. The scrollbar stays visible. No own background. Theme colours. `focus_dialog_start` owns dialog starting focus |
+
+`safety.rs` jails files with `allow_files_rel` (`.git-mgr/data/**` only). A Markdown link outside the repository opens only after the review, and that Open call comes through here.
+A raster file past its cap opens from here after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths.
+Tests can record a launch instead of asking the system to open it.
 
 `link_review.rs` covers PDF and Markdown. It shows the host, the full address, the warnings, Copy, and Open. A script or file link has Copy only.
 

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.516.0"
+version: "1.517.0"
 status: current
 audience:
   - ai-agents
@@ -60,6 +60,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-13 **bug-fix.** Paint tests match the svg_risk_denied call (1.517.0, `f8b0693a`). The media allow is dead_code only. The approve step still waits on Shaine.
 - 2026-10-13 **bug-fix.** BUG-21 scan and binary start are done (1.516.0, `8137e3a6`). A script or an event handler opens as binary. The approve step waits on Shaine.
 - 2026-10-13 **bug-fix.** BUG-19 is done (1.515.0, `8f7cf6a9`). Enter starts Clone and Clone & Archive. Escape still cancels. Progress dialogs stay on Cancel.
 - 2026-10-13 **bug-fix.** Conflicted .git-mgr paths stay in status (1.514.0, `95fb8c78`). Pull keeps that merge open. Dirty .git-mgr/data on Pull still waits on Shaine.
@@ -74,7 +75,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **bug-fix.** BUG-20 is the stuck merge (1.507.0). The SVG security scan is BUG-21. The queue is FP-C, BUG-20, BUG-19, BUG-21, then clone work.
 - 2026-10-12 **bug-fix.** BUG-20 is open (1.506.0). An SVG security scan flags scripts, event handlers, and external hrefs. Logged after BUG-19, ahead of clone work. Not built.
 - 2026-10-12 **bug-fix.** FP-D is done (1.505.0). Markdown images share the byte cap and the raster header check. Direct page switches share one helper each.
-- 2026-10-12 **bug-fix.** FP-B is done (1.504.0). Files and History empty copy each have one owner. Tab switches share one helper each.
 
 ## Decisions 2026-10-10
 

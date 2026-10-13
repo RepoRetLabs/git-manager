@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.34"
+version: "1.0.35"
 status: current
 audience:
   - ai-agents
@@ -29,7 +29,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty .git-mgr/data on Pull stays open, waiting on Shaine. | 2026-10-12 |
-| BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Approve step stays open, waiting on Shaine. | 2026-10-12 |
+| BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step stays open, waiting on Shaine. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
@@ -45,6 +45,8 @@ BUG-21. The scan flags script tags, event-handler attributes such as onload, and
 If the user approves, it displays as normal and the data is accepted into a temporary file so it opens as a viewable file. That approve step stays open, waiting on Shaine. It is not built.
 
 External hrefs were already refused. Scripts and event handlers are refused too.
+
+The media allow is dead_code again (`f8b0693a`). `svg_external_denied` is re-exported for tests. Paint tests count the `svg_risk_denied` calls, so a doc comment cannot satisfy them.
 
 BUG-22. The test is files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret at files_tree.rs:3746.
 
@@ -137,6 +139,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.35 | Paint tests count the svg_risk_denied calls (`f8b0693a`). The media allow is dead_code only. Approve step stays open (2026-10-13) |
 | 1.0.34 | BUG-21 scan and binary start done (`8137e3a6`). Approve step stays open, waiting on Shaine. The worklist open bar is a PV flake (2026-10-13) |
 | 1.0.33 | BUG-19 done (`8f7cf6a9`). Clone and Clone & Archive confirms default to the primary button. Progress dialogs stay Cancel (2026-10-13) |
 | 1.0.32 | Dirty non-conflicted .git-mgr paths pass is_clean() (status.rs:158-160, :174-176, :197, :89-91). Pull may drop MERGE_HEAD or fold them. Waiting on Shaine (2026-10-13) |
