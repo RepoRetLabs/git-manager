@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.40"
+version: "1.0.41"
 status: current
 audience:
   - ai-agents
@@ -62,7 +62,7 @@ The test waits until its window is active before that refocus.
 refocus_after_another_window_was_active_keeps_the_caret steals activation first. Its assert is at :3834.
 The rename caret keeper is unchanged.
 
-BUG-23. Fixed in `3cfdcdeb` and `8c5a4e50`. Five safe confirms run their main button on Enter.
+BUG-23. Fixed in `3cfdcdeb`, `8c5a4e50`, and `644be152`. Five safe confirms run their main button on Enter.
 Fifteen stay on Cancel. Tab or the arrow keys reach the other button. Escape cancels.
 Open text is not selected. Enter in a delete field does not delete.
 
@@ -148,7 +148,7 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
-| BUG-23 | Confirm dialog defaults | `3cfdcdeb`, `8c5a4e50` | Enter runs the safe button. Other confirms stay on Cancel. Tab and arrows reach it. Open text is not selected. |
+| BUG-23 | Confirm dialog defaults | `3cfdcdeb`, `8c5a4e50`, `644be152` | Enter runs the safe button. Other confirms stay on Cancel. Tab and arrows reach it. Open text is not selected. |
 | BUG-22 | Caret refocus flake | `09043ea1` | Rename tests wait until the window is active before refocus. A second window that takes activation is covered too. |
 | BUG-20b | Open-merge .git-mgr guard | `30fac53d` | An open merge stays open when .git-mgr has uncommitted changes, including a resolved staged file. Untracked cache files do not count. |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | `8f7cf6a9` | Enter runs Clone (github_home.rs:2287) and Clone & Archive (:2300). Escape cancels. Progress stays Cancel. |
@@ -196,6 +196,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.41 | BUG-23b. Undo last commit, stash file delete and discard hunk use the tested builders. Enter in the Delete repository name field is tested (2026-10-13) |
 | 1.0.40 | BUG-23 is done (`3cfdcdeb`, `8c5a4e50`). Safe confirms run their main button. Destructive confirms stay on Cancel. Clone step 1 waits on PV only (2026-10-13) |
 | 1.0.39 | BUG-22 is done (`09043ea1`). Caret refocus tests wait for an active window. BUG-20 cites status.rs:231 and remote.rs:~952-960 (2026-10-13) |
 | 1.0.38 | BUG-20b is done (`30fac53d`). An open merge stays open when .git-mgr still has uncommitted changes. Untracked github/, worklist/, and library.json do not count (2026-10-13) |

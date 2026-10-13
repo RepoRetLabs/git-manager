@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.522.0"
+version: "1.522.1"
 status: current
 audience:
   - ai-agents
@@ -61,6 +61,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-13 **bug-fix.** BUG-23b is done (1.522.1, `644be152`). Undo, stash delete, and discard hunk use the tested builders. Enter in the Delete name field does not delete.
 - 2026-10-13 **bug-fix.** BUG-23 is done (1.522.0, `3cfdcdeb`, `8c5a4e50`). Enter runs Save anyway, Push, Pull, Restore, and Commit. Other confirms stay on Cancel. Next is PV, then clone steps 1-14.
 - 2026-10-13 **bug-fix.** BUG-22 is done (1.521.0, `09043ea1`). Caret refocus tests wait until the window is active. Next is PV, then BUG-23, then clone steps 1-14.
 - 2026-10-13 **bug-fix.** BUG-20b is done (1.520.0, `30fac53d`). An open merge stays open when .git-mgr still has uncommitted changes. Next is PV, then BUG-22, BUG-23, then clone steps 1-14.
@@ -75,7 +76,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-13 **bug-fix.** The plain path hides the Worklist bar (1.511.2). It stays unmapped until Worklist is in use. Dismiss follows the bar itself.
 - 2026-10-13 **bug-fix.** Tests guard the open Worklist bar (1.511.1). It stays on the overlay, Versions keeps its place, and dismiss follows that rect.
 - 2026-10-13 **bug-fix.** BUG-3 and BUG-18 are done (1.511.0). The open Worklist bar overlays the Tools pane and Versions. Commit `c90bb794`.
-- 2026-10-12 **archive.** PDF text selection is a research note (1.510.0). Four PV timing flakes are named.
 
 ## Decisions 2026-10-10
 
@@ -121,7 +121,6 @@ Maintenance: docs/research/ and this board are checked each weekday for archive 
 | repository-center-unify-v1 | 2026-10-07 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/repository-center-unify-v1](./plan/archive/repository-center-unify-v1/) |
 | archive-export-v1 | 2026-10-06 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/archive-export-v1](./plan/archive/archive-export-v1/) |
 | repo-icons-ux-v1 | 2026-10-05 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/repo-icons-ux-v1](./plan/archive/repo-icons-ux-v1/) |
-
 
 ---
 
