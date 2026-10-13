@@ -40,6 +40,7 @@ mod repo_panel;
 mod repo_watch;
 mod session;
 mod session_bind;
+pub(crate) use session_bind::menu_host_child_position;
 mod sidebar;
 mod sync_chain;
 mod tools_host;

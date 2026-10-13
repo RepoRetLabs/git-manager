@@ -37,7 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- The open Worklist bar floats over the Tools pane and over Versions. Those header buttons come back when the list closes.
+- The open Worklist bar floats over the Tools pane and over Versions. It stays out of the way until Worklist is showing. Those header buttons come back when the list closes.
 - A Markdown picture whose header is over the pixel limit is left out before it is decoded.
 - A short Sync tracking compare stays on Sync tracking. Comparing shows only when that compare takes longer. Cancel and Apply stay at the bottom of the review, with the file lists just above them.
 - A source file still scrolls while Tools is open. An outside save keeps that scroll when it still fits.

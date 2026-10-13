@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.511.1"
+version: "1.511.2"
 status: current
 audience:
   - ai-agents
@@ -60,6 +60,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-13 **bug-fix.** The plain path hides the Worklist bar (1.511.2). It stays unmapped until Worklist is in use. Dismiss follows the bar itself.
 - 2026-10-13 **bug-fix.** Tests guard the open Worklist bar (1.511.1). It stays on the overlay, Versions keeps its place, and dismiss follows that rect.
 - 2026-10-13 **bug-fix.** BUG-3 and BUG-18 are done (1.511.0). The open Worklist bar overlays the Tools pane and Versions. Commit `c90bb794`.
 - 2026-10-12 **archive.** PDF text selection is a research note (1.510.0). Four PV timing flakes are named.
@@ -74,7 +75,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **github-clone.** Exploration row (1.501.0). Clone from GitHub sits beside Refresh and follows sign-in. Coding Bot evaluates it before any build.
 - 2026-10-12 **bug-fix.** FP-A is done (1.500.0). The editor empty state, the binary sentence, and the binary page each use one shared path.
 - 2026-10-12 **bug-fix.** BUG-18 is open (1.499.0). The Worklist dropdown pushes Versions out of view. Future fix, not urgent.
-- 2026-10-12 **bug-fix.** BUG-7 is done (1.498.0). A source file scrolls with Tools open, and an outside save keeps that scroll. Commit `58b21980`.
 
 ## Decisions 2026-10-10
 

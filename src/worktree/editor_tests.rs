@@ -1518,16 +1518,23 @@ fn worklist_open_bar_overlays_tools_and_versions() {
     assert!(bind_body.contains("edited_bar_slot"));
     assert!(BIND.contains("file-edited-bar"));
     assert!(BIND.contains("edited_bar_rect"));
+    assert!(BIND.contains("fn menu_host_child_position"));
     let position = BIND.find("connect_get_child_position").expect("position");
     let after = &BIND[position..];
-    let bar_at = after.find("file-edited-bar").expect("bar place");
     let handler_end = after
         .find("\n    if let Some(settings)")
         .unwrap_or(after.len());
     assert!(
-        bar_at < handler_end,
+        after[..handler_end].contains("menu_host_child_position"),
         "get_child_position must place the open bar"
     );
+    let place = BIND.find("fn menu_host_child_position").expect("place");
+    let place_end = BIND[place..]
+        .find("\npub(crate) fn wire_reload")
+        .expect("wire")
+        + place;
+    let place_body = &BIND[place..place_end];
+    assert!(place_body.contains("file-edited-bar"));
     let present = EDITOR.find("fn present_worklist_header").expect("header");
     let present_body =
         &EDITOR[present..EDITOR.find("fn restore_worklist_button").expect("restore")];
@@ -1552,11 +1559,12 @@ fn worklist_open_bar_overlays_tools_and_versions() {
     assert!(frame_body.contains("edited_open_bar_rect"));
     let dismiss = EDITOR.find("fn edited_dismiss_bounds").expect("dismiss");
     let dismiss_body = &EDITOR[dismiss..EDITOR.find("fn dismiss_edited_menu").expect("close")];
+    assert!(dismiss_body.contains("edited_bar"));
     assert!(dismiss_body.contains("compute_bounds"));
-    assert!(dismiss_body.contains("edited_bar_dismiss_rect"));
+    assert!(!dismiss_body.contains("edited_bar_dismiss_rect"));
+    assert!(!POLICY.contains("edited_bar_dismiss_rect"));
     assert!(POLICY.contains("fn edited_open_bar_rect"));
     assert!(POLICY.contains("fn edited_overlay_room"));
-    assert!(POLICY.contains("fn edited_bar_dismiss_rect"));
     let versions_x = 200;
     let (x, y, w, h) = edited_open_bar_rect(40, 6, 34, 480, 900);
     assert_eq!((x, y, w, h), (40, 6, 480, 34));
@@ -1567,10 +1575,6 @@ fn worklist_open_bar_overlays_tools_and_versions() {
     assert!(capped.0 + capped.2 <= 900);
     assert!(capped.0 + capped.2 > versions_x);
     assert_eq!(edited_open_bar_rect(40, 6, 34, capped.2, 900).2, capped.2);
-    let hit = edited_bar_dismiss_rect(Some((40, 6, 480, 34)), Some((40.0, 6.0, 90.0, 34.0)));
-    assert_eq!(hit, Some((40.0, 6.0, 480.0, 34.0)));
-    let closed = edited_bar_dismiss_rect(None, Some((8.0, 4.0, 90.0, 34.0)));
-    assert_eq!(closed, Some((8.0, 4.0, 90.0, 34.0)));
 }
 
 #[test]
@@ -3905,15 +3909,13 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
         #[strong]
         pane,
         move |_, child| {
-            if child.has_css_class("file-edited-dropdown") {
-                let (x, y, w, h) = pane.edited_menu_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            if child.has_css_class("file-edited-bar") {
-                let (x, y, w, h) = pane.edited_bar_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            None
+            crate::window::menu_host_child_position(
+                child,
+                None,
+                (0, 0, 1, 1),
+                pane.edited_menu_rect(),
+                pane.edited_bar_rect(),
+            )
         }
     ));
     pane.toggle_edited_menu();
@@ -3995,15 +3997,13 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         #[strong]
         pane,
         move |_, child| {
-            if child.has_css_class("file-edited-dropdown") {
-                let (x, y, w, h) = pane.edited_menu_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            if child.has_css_class("file-edited-bar") {
-                let (x, y, w, h) = pane.edited_bar_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            None
+            crate::window::menu_host_child_position(
+                child,
+                None,
+                (0, 0, 1, 1),
+                pane.edited_menu_rect(),
+                pane.edited_bar_rect(),
+            )
         }
     ));
     pane.toggle_edited_menu();
@@ -4016,6 +4016,12 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         pane.edited_open.get() && !playing && pane.edited_w.get() > slot_w + 8
     });
     let host_widget = host.upcast_ref::<gtk::Widget>();
+    let placed = widget_bounds(&pane.edited_bar, host_widget);
+    let (bar_x, _, bar_w, _) = pane.edited_bar_rect();
+    assert!(
+        (placed.0 - bar_x).abs() <= 2 && (placed.2 - bar_w).abs() <= 2,
+        "placed bar {placed:?} left the host rect ({bar_x}, {bar_w})"
+    );
     let parent = pane.edited_bar.parent().expect("open bar parent");
     assert_eq!(
         parent,
@@ -4039,13 +4045,12 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         pane.edited_bar_slot.width()
     );
     let (_, _, list_w, _) = pane.edited_menu_rect();
-    let (bar_x, bar_y, bar_w, bar_h) = pane.edited_bar_rect();
     assert_eq!(list_w, bar_w, "bar and list share one width");
     assert!(bar_w > slot_w, "open bar {bar_w} passed the slot {slot_w}");
     let header_now = widget_bounds(&pane.header_row, host_widget);
     assert_eq!(header_now.0, header_before.0);
     assert_eq!(header_now.2, header_before.2);
-    let bar_right = bar_x.saturating_add(bar_w);
+    let bar_right = placed.0.saturating_add(placed.2);
     let header_right = header_now.0.saturating_add(header_now.2);
     assert!(
         bar_right > header_right + 8,
@@ -4057,27 +4062,21 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         slot_before.2 as f32,
         slot_before.3 as f32,
     );
-    let overlay = (bar_x, bar_y, bar_w, bar_h);
-    let hit = edited_bar_dismiss_rect(Some(overlay), Some(stale)).expect("overlay hit");
-    assert_eq!(
-        hit.2.round() as i32,
-        bar_w,
-        "dismiss rect used the stale header width"
-    );
     let (live, live_list) = pane.edited_dismiss_bounds(&host);
     let live = live.expect("dismiss button");
     let live_list = live_list.expect("dismiss list");
     assert!(
-        (live.2 - bar_w as f32).abs() < 1.5,
-        "edited_dismiss_bounds width {} followed bar {bar_w}",
-        live.2
+        (live.2 - placed.2 as f32).abs() < 1.5,
+        "edited_dismiss_bounds width {} followed bar {}",
+        live.2,
+        placed.2
     );
-    assert!((live.0 - bar_x as f32).abs() < 1.5);
+    assert!((live.0 - placed.0 as f32).abs() < 1.5);
     let inside_x = f64::from(slot_before.0 + slot_before.2) + 2.0;
-    let inside_y = f64::from(bar_y) + f64::from(bar_h) / 2.0;
+    let inside_y = f64::from(placed.1) + f64::from(placed.3) / 2.0;
     assert!(
-        hit_rect(inside_x, inside_y, hit),
-        "point ({inside_x}, {inside_y}) missed the overlay bar {hit:?}"
+        hit_rect(inside_x, inside_y, live),
+        "point ({inside_x}, {inside_y}) missed the open bar {live:?}"
     );
     assert!(
         !hit_rect(inside_x, inside_y, stale),
@@ -4088,21 +4087,17 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         "point landed on the list"
     );
     assert!(
-        hit_rect(inside_x, inside_y, live),
-        "edited_dismiss_bounds missed the overlay bar"
-    );
-    assert!(
         !edited_menu_press_closes(
             pane.edited_menu_is_open(),
-            hit_rect(inside_x, inside_y, hit),
+            hit_rect(inside_x, inside_y, live),
             hit_rect(inside_x, inside_y, live_list),
         ),
-        "a click on the overlay bar, outside the old header slot, dismissed"
+        "a click on the open bar, outside the old header slot, dismissed"
     );
     assert!(pane.edited_menu_is_open());
     let outside_x = f64::from(host.width().saturating_sub(2));
     let outside_y = f64::from(host.height().saturating_sub(2));
-    assert!(!hit_rect(outside_x, outside_y, hit));
+    assert!(!hit_rect(outside_x, outside_y, live));
     assert!(!hit_rect(outside_x, outside_y, live_list));
     assert!(
         edited_menu_press_closes(pane.edited_menu_is_open(), false, false),
@@ -4131,6 +4126,82 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         !widget_under(&pane.edited_bar, pane.header_row.upcast_ref()),
         "closed bar was reparented into the header"
     );
+    drop(win);
+}
+
+/// A plain path keeps the overlay bar unmapped and out of the focus chain.
+/// Worklist maps it again.
+#[gtk::test]
+fn plain_path_hides_the_worklist_bar() {
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let host = gtk::Overlay::new();
+    host.set_child(Some(&pane.stack));
+    pane.bind_menu_host(&host);
+    let win = gtk::Window::new();
+    win.set_default_size(800, 600);
+    win.set_child(Some(&host));
+    win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
+    host.connect_get_child_position(gtk::glib::clone!(
+        #[strong]
+        pane,
+        move |_, child| {
+            crate::window::menu_host_child_position(
+                child,
+                None,
+                (0, 0, 1, 1),
+                pane.edited_menu_rect(),
+                pane.edited_bar_rect(),
+            )
+        }
+    ));
+    pane.show_file(
+        Path::new("plain.rs"),
+        "plain.rs",
+        None,
+        "plain\n",
+        Path::new("plain.rs"),
+        None,
+    );
+    pane.set_edited_candidates(None, Vec::new());
+    crate::test_support::pump_until("plain path mapped", || pane.header_row.width() > 200);
+    assert_eq!(
+        pane.path_stack.visible_child_name().as_deref(),
+        Some("plain")
+    );
+    assert!(
+        !pane.edited_bar.is_visible(),
+        "plain path left the bar visible"
+    );
+    assert!(!pane.edited_bar.is_mapped(), "plain path mapped the bar");
+    assert!(
+        !pane.path_menu.can_focus(),
+        "plain path left the bar focusable"
+    );
+    assert!(!pane.path_menu.grab_focus(), "plain path took focus");
+    assert!(
+        !pane.edited_bar.child_focus(gtk::DirectionType::TabForward),
+        "plain path reached the bar by focus"
+    );
+    let row = |rel: &str, modified_ms: i64| EditedCandidate {
+        rel: rel.to_string(),
+        staged: None,
+        unstaged: Some(EditedFileKind::Modified),
+        modified_ms,
+    };
+    pane.set_edited_candidates(None, vec![row("plain.rs", 50), row("other.rs", 10)]);
+    crate::test_support::pump_until("worklist bar mapped", || {
+        pane.edited_bar.is_visible() && pane.edited_bar.is_mapped()
+    });
+    assert_eq!(
+        pane.path_stack.visible_child_name().as_deref(),
+        Some("menu")
+    );
+    assert!(pane.path_menu.can_focus(), "worklist bar is not focusable");
     drop(win);
 }
 

@@ -885,21 +885,6 @@ pub fn edited_open_bar_rect(
     (button_x, button_y, width.max(1), button_h.max(1))
 }
 
-/// Hit box for the Worklist bar. The overlay rect wins over the widget's
-/// last bounds, so an outside click follows the bar after it leaves the header.
-#[must_use]
-pub fn edited_bar_dismiss_rect(
-    overlay: Option<(i32, i32, i32, i32)>,
-    widget: Option<(f32, f32, f32, f32)>,
-) -> Option<(f32, f32, f32, f32)> {
-    if let Some((x, y, w, h)) = overlay {
-        if w > 1 {
-            return Some((x as f32, y as f32, w as f32, h.max(1) as f32));
-        }
-    }
-    widget
-}
-
 /// Overlay rect for `get-child-position`. An empty cache is 1×1 so GTK's
 /// default placer (natural size at the origin) cannot cover the window.
 #[must_use]

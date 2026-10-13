@@ -148,6 +148,34 @@ pub(crate) fn handle_picker_key(
     }
 }
 
+/// Overlay child of the menu host. `None` keeps GTK's own placer.
+#[must_use]
+pub(crate) fn menu_host_child_position(
+    child: &gtk::Widget,
+    picker_cached: Option<(i32, i32, i32, i32)>,
+    versions: (i32, i32, i32, i32),
+    edited_list: (i32, i32, i32, i32),
+    edited_bar: (i32, i32, i32, i32),
+) -> Option<gtk::gdk::Rectangle> {
+    if child.has_css_class("picker-dropdown") {
+        let (x, y, w, h) = picker_overlay_rect(picker_cached);
+        return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+    }
+    if child.has_css_class("file-versions-list") {
+        let (x, y, w, h) = versions;
+        return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+    }
+    if child.has_css_class("file-edited-dropdown") {
+        let (x, y, w, h) = edited_list;
+        return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+    }
+    if child.has_css_class("file-edited-bar") {
+        let (x, y, w, h) = edited_bar;
+        return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+    }
+    None
+}
+
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.toggle_tools.connect_activate(clone!(
         #[strong]
@@ -424,30 +452,19 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |_, child| {
-            if child.has_css_class("picker-dropdown") {
-                let cached = reload.picker_alloc.get();
-                if cached.is_none() {
-                    picker_debug(|| {
-                        "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
-                            .to_string()
-                    });
-                }
-                let (x, y, w, h) = picker_overlay_rect(cached);
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            if child.has_css_class("picker-dropdown") && reload.picker_alloc.get().is_none() {
+                picker_debug(|| {
+                    "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
+                        .to_string()
+                });
             }
-            if child.has_css_class("file-versions-list") {
-                let (x, y, w, h) = reload.preview.version_menu.rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            if child.has_css_class("file-edited-dropdown") {
-                let (x, y, w, h) = reload.editor.edited_menu_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            if child.has_css_class("file-edited-bar") {
-                let (x, y, w, h) = reload.editor.edited_bar_rect();
-                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-            }
-            None
+            menu_host_child_position(
+                child,
+                reload.picker_alloc.get(),
+                reload.preview.version_menu.rect(),
+                reload.editor.edited_menu_rect(),
+                reload.editor.edited_bar_rect(),
+            )
         }
     ));
     if let Some(settings) = reload.settings.as_ref() {

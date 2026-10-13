@@ -2928,6 +2928,14 @@ impl EditorPane {
         self.edited_bar_slot
             .set_size_request(nat_w.max(1), nat_h.max(1));
         *self.menu_host.borrow_mut() = Some(host.clone());
+        self.sync_edited_bar_use();
+    }
+
+    /// The overlay bar is only mapped while the path stack shows Worklist.
+    fn sync_edited_bar_use(&self) {
+        let shown = self.path_stack.visible_child_name().as_deref() == Some("menu");
+        self.edited_bar.set_visible(shown);
+        self.path_menu.set_can_focus(shown);
     }
 
     #[must_use]
@@ -2985,19 +2993,16 @@ impl EditorPane {
             .unwrap_or((0, 0, 1, 1))
     }
 
+    /// Hit box for the bar and the list. The bar lives on the overlay, so its
+    /// own bounds are the rect an outside click follows.
     pub(crate) fn edited_dismiss_bounds(
         &self,
         host: &impl IsA<gtk::Widget>,
     ) -> (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>) {
-        let widget = self
+        let button = self
             .edited_bar
             .compute_bounds(host)
             .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
-        let overlay = self
-            .edited_alloc
-            .get()
-            .map(|frame| (frame.bar_x, frame.bar_y, frame.bar_w, frame.bar_h));
-        let button = edited_bar_dismiss_rect(overlay, widget);
         let list = self
             .edited_panel
             .compute_bounds(host)
@@ -3917,6 +3922,7 @@ impl EditorPane {
         }
         self.path_stack
             .set_visible_child_name(if menu.active { "menu" } else { "plain" });
+        self.sync_edited_bar_use();
         if menu.active {
             self.prepare_edited_body(menu.rows.len() as i32);
         } else {
