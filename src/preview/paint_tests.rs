@@ -88,7 +88,7 @@ fn t6_svg_decode_uses_resvg_not_pixbuf_loader() {
     assert!(svg.contains("resvg::render"));
     assert!(svg.contains("tiny_skia"));
     assert!(svg.contains("svg_output_size"));
-    assert!(svg.contains("svg_external_denied"));
+    assert_eq!(svg.matches("safety::svg_risk_denied(").count(), 2);
     assert!(PAINT.contains("fn rgba8_texture"));
     assert!(!PAINT.contains("PixbufLoader"));
     assert!(!svg.contains("PixbufLoader"));
@@ -151,7 +151,7 @@ fn t15_svg_external_and_caps_fail_closed() {
     const PAINT: &str = include_str!("paint.rs");
     const SVG_FILE: &str = include_str!("previewers/svg.rs");
     let svg = SVG_FILE.split("mod tests").next().expect("module");
-    assert!(svg.contains("svg_external_denied"));
+    assert_eq!(svg.matches("safety::svg_risk_denied(").count(), 2);
     assert!(PAINT.contains("media_load_kind") || svg.contains("media_load_kind"));
     const PDF: &str = include_str!("pdf.rs");
     assert!(PDF.contains("PDF_BYTES_MAX"));
@@ -170,6 +170,14 @@ fn media_kind_match_covers_pdf() {
 
 #[test]
 fn repo_icon_rgba_is_fixed_square_and_denies_external() {
+    const PAINT: &str = include_str!("paint.rs");
+    const SVG_FILE: &str = include_str!("previewers/svg.rs");
+    let svg = SVG_FILE.split("mod tests").next().expect("module");
+    assert!(PAINT.contains("fn rgba_from_svg_icon"));
+    assert_eq!(svg.matches("safety::svg_risk_denied(").count(), 2);
+    assert!(PAINT.contains("svg_icon_fit"));
+    assert!(!PAINT.contains("resources_dir"));
+    assert!(!svg.contains("resources_dir"));
     let local = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
     let (width, height, rgba) = super::rgba_from_svg_icon(local, 16).expect("icon");
     assert_eq!((width, height), (16, 16));
@@ -190,14 +198,6 @@ fn repo_icon_rgba_is_fixed_square_and_denies_external() {
     assert!(
         super::rgba_from_svg_icon(local, crate::preview::media::REPO_ICON_EDGE_MAX + 1).is_none()
     );
-    const PAINT: &str = include_str!("paint.rs");
-    const SVG_FILE: &str = include_str!("previewers/svg.rs");
-    let svg = SVG_FILE.split("mod tests").next().expect("module");
-    assert!(PAINT.contains("fn rgba_from_svg_icon"));
-    assert!(svg.contains("svg_external_denied"));
-    assert!(PAINT.contains("svg_icon_fit"));
-    assert!(!PAINT.contains("resources_dir"));
-    assert!(!svg.contains("resources_dir"));
 }
 
 #[test]

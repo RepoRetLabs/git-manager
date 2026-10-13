@@ -3,14 +3,13 @@
 //! re-exported here. Scheme denial is re-exported for tests. Paint lives in
 //! `paint.rs`; PDF hayro in `pdf.rs`. Untrusted bytes are data.
 
-// `svg_external_denied` stays re-exported. Gates call `svg_risk_denied`.
-#![allow(dead_code, unused_imports)]
+#![allow(dead_code)]
 
 use std::path::Path;
 
+pub use super::safety::{jail_preview_src, svg_risk_denied, MediaDeny};
 #[cfg(test)]
-pub use super::safety::preview_scheme_denied;
-pub use super::safety::{jail_preview_src, svg_external_denied, svg_risk_denied, MediaDeny};
+pub use super::safety::{preview_scheme_denied, svg_external_denied};
 
 /// Image (raster + SVG) file-size cap.
 pub const IMAGE_BYTES_MAX: u64 = 20 * 1024 * 1024;
