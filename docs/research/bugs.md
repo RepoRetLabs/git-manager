@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.12"
+version: "1.0.13"
 status: current
 audience:
   - ai-agents
@@ -29,7 +29,6 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
 | BUG-3 | Worklist dropdown clipped over Tools pane | Worklist / Tools | major | With Tools pane open, Worklist (Ctrl+B) dropdown top (file name + clear-all pin) is cut off and does not overlay the Tools pane. | 2026-10-05 |
-| BUG-6 | Ctrl+B then Enter rapid: wrong Worklist navigation | Worklist | major | Rapid Ctrl+B then Enter sometimes fails to navigate to the intended selection. | 2026-10-05 |
 | BUG-7 | Scroll lock on selected files | Files / Tools | major | Some files prevent scrolling when selected; can happen with Tools pane open, or after external file update (temporary scroll lock). Cause unknown. | 2026-10-05 |
 | BUG-11 | Icon licence text and leftover website URLs | Packaging / docs | nit | `data/icons/README.md:19` says `CC-BY-SA-3.0 or LGPL-3` and should add `and CC-BY-SA-4.0` to match upstream Adwaita. Older stanzas in `packaging/debian/copyright` (`:24`, `:66`) still carry gnome.org / creativecommons URLs. Scrub them per the no-website-URLs rule, keeping the licence names. Fold into the BUG-9 cleanup. | 2026-10-06 |
 
@@ -43,6 +42,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-6 | Ctrl+B then Enter during the open animation | `b5201524` | Enter during the Worklist open opens the highlighted file. A dialog or a text field keeps Enter. |
 | BUG-8 | Click-outside to leave Tools pane focus | `19b4704d` | Clicking the preview, the left pane, or the toolbar takes keys from the Tools terminal. Clicking the terminal gives them back. |
 | BUG-1 | F2 / rename: select basename only | `2e34e21d` | F2 focuses the name. A file selects the name before the extension. A folder or a dotfile selects the whole name. Letters, Delete, and Enter reach that field. `fc524d52` leaves the caret where you put it after you leave that field. |
 | BUG-4 | GitHub tab empty-click preview flicker | `a00606ad`, `08272d10`, `237df710` | Empty space on Repository Management names the local changes. One change reads "1 local change". More than one reads "N local changes". A clean tree stays "No local changes". A matching title still replaces a stale description. |
@@ -68,6 +68,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | Version | Notes |
 |---------|--------|
+| 1.0.13 | BUG-6 done. Enter during the Worklist open opens the highlighted file (`b5201524`, 2026-10-12) |
 | 1.0.12 | BUG-8 done. Clicking the preview, left pane, or toolbar leaves the Tools terminal (`19b4704d`, 2026-10-12) |
 | 1.0.11 | BUG-4 credits `08272d10`. A matching title still replaces a stale description (2026-10-12) |
 | 1.0.10 | BUG-4 names the local changes on Repository Management. A clean tree stays on no local changes (2026-10-12) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.496.0"
+version: "1.497.0"
 status: current
 audience:
   - ai-agents
@@ -39,7 +39,7 @@ last_updated: "2026-10-12"
 
 **preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** Phase 8 continues at BUG-6. BUG-8 is done. Step 9 stays parked.
+**Next:** Phase 8 continues at BUG-7. BUG-6 and BUG-8 are done. Step 9 stays parked.
 
 ### Phase 8 plan
 
@@ -219,6 +219,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **bug-fix.** BUG-6 is done (1.497.0). Enter during the Worklist open opens the highlighted file. A dialog or a text field keeps Enter. Commit `b5201524`.
 - 2026-10-12 **bug-fix.** BUG-8 is done (1.496.0). A click on the preview, left pane, or toolbar leaves the terminal. One focus list and one text check. Commit `19b4704d`.
 - 2026-10-12 **bug-fix.** Phase 8 order is on the board (1.495.0): BUG-8, BUG-6, BUG-7, then FP-A, FP-B, optional FP-C, parked FP-D. Then BUG-3, BUG-11, and the PV flaky-test batch.
 - 2026-10-12 **bug-fix.** BUG-4 is done. Repository Management names the local changes (`a00606ad`, `08272d10`). A matching title still replaces a stale description (`237df710`). Rename leaves the caret (`fc524d52`).
@@ -233,7 +234,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **PR4.** Files, History, and Markdown mount and close through one preview host. A header that names a different kind is not decoded as the extension. Status `done`. Commit `304563df`.
 - 2026-10-12 **PR3.** Sync tracking's compare and the quiet check are two keyed background jobs. Starting one again cancels the older run of that job, and a late result is ignored. Status `done`. Commit `89e95254`.
 - 2026-10-12 **PR2.** A Markdown link outside the repository shows the address and waits for Open. Script and file links can be copied and do not open. A link inside the repository still opens here. Status `done`. Commit `b1bbcf39`.
-- 2026-10-12 **PR1-fix.** Unused link and path openers are gone. The source scan also flags more system openers. Preview still opens the same way. Status `done`. Commit `df2c4260`.
 
 ## Decisions 2026-10-10
 
@@ -260,7 +260,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 | ID | Note |
 |----|------|
 | preview-registry | Steps 1 through 8 are done. Step 9 stays parked. Text and read-only Markdown are registered, and a file nothing else matches shows the binary page. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels it. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) stay parked as step 9. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
-| bug-fix | Next is BUG-6, then BUG-7, FP-A, FP-B, optional FP-C, and parked FP-D. BUG-8 is done. Then BUG-3, BUG-11, and the PV flaky tests. |
+| bug-fix | Next is BUG-7, then FP-A, FP-B, optional FP-C, and parked FP-D. BUG-6 and BUG-8 are done. Then BUG-3, BUG-11, and the PV flaky tests. |
 | image-video-security | After the bug-fix phase and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | B3 | PDF text selection and search (on hayro). PARKED / EXPLORING, NOT APPROVED FOR BUILD. Six steps, 9-13 days: worker text, cache, size caps (2-3d); I-beam, cross-page highlights (2-3d); copy, Select All, clicks and keys (1-2d); right-click links via safety pop-up (0.5d); find outward (~2d); screen reader (~1d). Nothing is queued until Shaine approves.<br>- unicode-bidi: a possible small add for right-to-left text (Arabic, Hebrew) so the stored character order matches the visual order for selection and highlighting. Shaine decides yes or no later; it is not required for the base build.<br>- UI/UX Bot's selection-box questions: (1) Is it okay for outlines on tightly spaced lines to touch? (2) Is a 1px outline okay at 150% display scale? Both use UI/UX Bot's defaults unless Shaine says otherwise. |

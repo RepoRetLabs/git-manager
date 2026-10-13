@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.532"
+version: "0.1.533"
 status: current
 audience:
   - developers
@@ -166,6 +166,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.533 | Enter during the Worklist open still opens the highlighted row. A dialog or a text field keeps Enter (2026-10-12) |
 | 0.1.532 | Clicking the preview, left pane, or toolbar leaves the Tools terminal. The file editor keeps Enter (2026-10-12) |
 | 0.1.531 | A Markdown link outside the repository shows the address and waits for Open. A script or file link can be copied and does not open. A link to another file in the repository still opens here (2026-10-12) |
 | 0.1.530 | Sync tracking leaves the description clear, Enter runs Apply when it can, and the header button reads Sync tracking and keeps the accent colour when tracking is stale (2026-10-11) |
