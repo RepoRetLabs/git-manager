@@ -466,7 +466,7 @@ impl MediaView {
             dialog.set_child(Some(&widgets.root));
             if let Some(button) = copy.as_ref() {
                 dialog.set_default_widget(Some(button));
-                let _ = button.grab_focus();
+                link_review::focus_dialog_start(&dialog, button);
             }
             link_review::describe(dialog.upcast_ref(), &review);
             dialog.present(Some(&self.root));

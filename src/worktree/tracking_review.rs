@@ -514,16 +514,7 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     refresh_apply(&apply_btn, &untrack_live, &add_live);
     // Enter follows Apply only while a checked row would change the index.
     arm_apply_default(&dialog, &apply_btn, &cancel);
-    if apply_btn.is_sensitive() {
-        dialog.set_focus(Some(&apply_btn));
-    }
-    let apply_focus = apply_btn.clone();
-    dialog.connect_map(move |dialog| {
-        if apply_focus.is_sensitive() {
-            dialog.set_focus(Some(&apply_focus));
-            let _ = apply_focus.grab_focus();
-        }
-    });
+    crate::preview::link_review::focus_dialog_start(&dialog, &apply_btn);
     wire_apply_refresh(&dialog, &apply_btn, &cancel, &untrack_live, &add_live);
     let collect = Rc::new(move || (collect_live(&untrack_live), collect_live(&add_live)));
     #[cfg(test)]

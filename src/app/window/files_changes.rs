@@ -4796,10 +4796,13 @@ fn adopt_composer_field(view: &gtk::TextView, placeholder: &gtk::Label, field_na
         }
         ComposerSuggest::Add => {}
     }
-    let view = view.clone();
-    glib::idle_add_local_once(move || {
-        view.grab_focus();
-    });
+    glib::idle_add_local_once(clone!(
+        #[weak]
+        view,
+        move || {
+            view.grab_focus();
+        }
+    ));
 }
 
 fn sync_comment_scroll_min(reload: &HistoryReload) {

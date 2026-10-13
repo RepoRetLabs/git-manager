@@ -1,5 +1,6 @@
 //! Review pop-up for one PDF or Markdown link. Copy stays in the app. Open is a separate button.
 
+use adw::prelude::AdwDialogExt;
 use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
@@ -240,6 +241,66 @@ fn ensure_link_css() {
             );
         }
     });
+}
+
+/// Focus `button` when `dialog` opens, if it can run, and again when the dialog maps.
+pub(crate) fn focus_dialog_start(dialog: &adw::Dialog, button: &gtk::Button) {
+    if button.is_sensitive() {
+        dialog.set_focus(Some(button));
+    }
+    dialog.connect_map(glib::clone!(
+        #[weak]
+        button,
+        move |dialog| {
+            if button.is_sensitive() {
+                dialog.set_focus(Some(&button));
+                let _ = button.grab_focus();
+            }
+        }
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn fpc_dialog_start_focus_has_one_owner() {
+    fn non_test(src: &str) -> &str {
+        src.split("#[cfg(test)]\nmod tests").next().unwrap_or(src)
+    }
+    let tracking = non_test(include_str!("../worktree/tracking_review.rs"));
+    let links = non_test(include_str!("previewers/pdf/links.rs"));
+    assert!(
+        tracking.contains("focus_dialog_start("),
+        "tracking review must call focus_dialog_start"
+    );
+    assert!(
+        !tracking.contains("connect_map"),
+        "tracking review must not own a map handler"
+    );
+    assert!(
+        links.contains("focus_dialog_start("),
+        "pdf link dialog must call focus_dialog_start"
+    );
+    assert!(
+        !links.contains("button.grab_focus()"),
+        "pdf link dialog must not grab before present"
+    );
+    let files = include_str!("../app/window/files_changes.rs");
+    let marker = "fn adopt_composer_field";
+    let start = files.find(marker).expect("adopt_composer_field");
+    let rest = &files[start..];
+    let end = rest[marker.len()..]
+        .find("\nfn ")
+        .map(|at| at + marker.len())
+        .unwrap_or(rest.len());
+    let adopt = &rest[..end];
+    assert!(
+        adopt.contains("#[weak]"),
+        "composer focus must capture weakly"
+    );
+    assert!(
+        !adopt.contains("let view = view.clone();"),
+        "composer focus must not clone the text view"
+    );
 }
 
 /// Focus Copy, then open the popover. The address never takes focus on open,
@@ -498,5 +559,47 @@ mod tests {
             child = widget.next_sibling();
         }
         false
+    }
+
+    #[gtk::test]
+    fn fpc_dialog_start_focus_lands_on_button() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let win = gtk::Window::new();
+        win.set_default_size(480, 320);
+        let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        win.set_child(Some(&host));
+        let win = crate::test_support::TestWindow::adopt(win);
+        win.present();
+
+        let dialog = adw::Dialog::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let entry = gtk::Entry::new();
+        let button = gtk::Button::with_label("Copy");
+        column.append(&entry);
+        column.append(&button);
+        dialog.set_child(Some(&column));
+        focus_dialog_start(&dialog, &button);
+        dialog.present(Some(&*win));
+        crate::test_support::pump_until("the button is focused", || button.is_focus());
+        assert!(button.is_focus(), "starting focus lands on the button");
+        dialog.close();
+
+        let dialog = adw::Dialog::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let entry = gtk::Entry::new();
+        let button = gtk::Button::with_label("Copy");
+        button.set_sensitive(false);
+        column.append(&entry);
+        column.append(&button);
+        dialog.set_child(Some(&column));
+        focus_dialog_start(&dialog, &button);
+        dialog.present(Some(&*win));
+        crate::test_support::pump_until("the insensitive dialog is mapped", || dialog.is_mapped());
+        assert!(
+            !button.is_focus(),
+            "an insensitive button does not take focus"
+        );
+        dialog.close();
     }
 }
