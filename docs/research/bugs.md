@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.32"
+version: "1.0.33"
 status: current
 audience:
   - ai-agents
@@ -28,16 +28,9 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty .git-mgr/data on Pull stays open, waiting on Shaine. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
-
-BUG-19. The clone confirm dialog (confirm_github_clone, src/app/window/github_home.rs ~2333) makes Cancel the default.
-
-Shaine's dialog rule: the primary button is the default so Enter runs it, and no body text is selected.
-
-Found by Coding Bot during the Clone from GitHub exploration. Log only; not scheduled.
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
 Uncommitted .git-mgr/data still does not block Pull. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
@@ -98,6 +91,7 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-19 | GitHub clone confirm dialog defaults to Cancel | `8f7cf6a9` | Enter runs Clone (github_home.rs:2287) and Clone & Archive (:2300). Escape cancels. Progress stays Cancel. |
 | BUG-11 | Icon licence text and leftover website URLs | `61e1fcec` | The icon README names CC-BY-SA-4.0. Older copyright stanzas drop the website lines and keep the licence names. |
 | BUG-3 | Worklist dropdown clipped over Tools pane | `c90bb794` | The open bar sits on the window overlay with the list, so Tools no longer cuts off the file name, Copy path, or Clear all Pins. |
 | BUG-18 | Worklist dropdown pushes Versions out of view | `c90bb794` | The open bar overlays Versions. A slot keeps the closed width, so Versions returns when the list closes. |
@@ -142,6 +136,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.33 | BUG-19 done (`8f7cf6a9`). Clone and Clone & Archive confirms default to the primary button. Progress dialogs stay Cancel (2026-10-13) |
 | 1.0.32 | Dirty non-conflicted .git-mgr paths pass is_clean() (status.rs:158-160, :174-176, :197, :89-91). Pull may drop MERGE_HEAD or fold them. Waiting on Shaine (2026-10-13) |
 | 1.0.31 | BUG-20 hidden conflicts are done (`95fb8c78`). Dirty .git-mgr/data on Pull stays open for Shaine. pdf_tile row re-checked at media_view.rs:4932 (2026-10-13) |
 | 1.0.30 | The fpc_ teardown crash is fixed: pump until the dialog is unmapped before the window drops. The viewer_keys row says Accepted (2026-10-13) |
