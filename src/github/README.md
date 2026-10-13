@@ -1,7 +1,13 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, GithubSyncNeed / github_sync_plan, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.74"
+description: >-
+  Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves,
+  repo About GET/PATCH and .git-mgr About cache, PublishNeed classify,
+  GithubSyncNeed / github_sync_plan, create-repo JSON, Create-and-push
+  helpers, Ctrl+O catalog match copy, and clone_url (HTTPS clone lines,
+  test-only until the Clone panel). Open when changing protocol; not
+  window chrome.
+version: "1.1.75"
 status: current
 audience:
   - developers
@@ -12,7 +18,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-09"
+last_updated: "2026-10-13"
 ---
 
 # src/github/
@@ -35,6 +41,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
+| `clone_url.rs` | Clone line parser (HTTPS github.com only), anonymous public check, L171 error line (test-only until clone step 6) |
 | `chrome.rs` | Account copy, publish-name marks, and Create Name GET allow (`UserConfirm`) |
 | `panel.rs` | GTK-free panel view. Same facts paint both panels. Pull & Push when behind and ahead. Open Link dims a missing link. Archive follows archive state, not the label. Open to Commit when the tree is dirty and nothing is to sync |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
