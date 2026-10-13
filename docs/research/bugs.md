@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.33"
+version: "1.0.34"
 status: current
 audience:
   - ai-agents
@@ -29,7 +29,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty .git-mgr/data on Pull stays open, waiting on Shaine. | 2026-10-12 |
-| BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
+| BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Approve step stays open, waiting on Shaine. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
@@ -40,11 +40,11 @@ Pull then merges again, so the resolution can be lost or folded into the next me
 (b) With no merge open, a dirty .git-mgr/data can be swept into the merge commit (remote.rs:947-955, repo.commit then cleanup_state) or make repo.merge (:930) fail with no reason shown.
 That part stays open, waiting on Shaine.
 
-BUG-21. SVG security scan: detect known-risk patterns inside SVG files (script tags, event-handler attributes such as onload, external hrefs) and flag them.
+BUG-21. The scan flags script tags, event-handler attributes such as onload, and external hrefs. A risky SVG starts as binary. Scan and binary start are done in `8137e3a6`.
 
-A risky SVG is first presented as binary. If the user approves, it displays as normal and the data is accepted into a temporary file so it opens as a viewable file.
+If the user approves, it displays as normal and the data is accepted into a temporary file so it opens as a viewable file. That approve step stays open, waiting on Shaine. It is not built.
 
-Security enhancement beyond the clone project. This overlaps the existing svg_external_denied check. Not built.
+External hrefs were already refused. Scripts and event handlers are refused too.
 
 BUG-22. The test is files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret at files_tree.rs:3746.
 
@@ -68,6 +68,7 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 | pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4516 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. Passed alone. |
 | viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | Accepted as PV-class by Tarz during BUG-11. Same pump_until 2000ms deadline (test_support.rs:293). Passed alone. |
 | pdf_tile_keeps_scroll_and_page_size | src/preview/media_view.rs:4932 | PV wait class. wait_pdf_laid_out at :2204 times out at 2000ms (test_support.rs:293). |
+| worklist_open_bar_matches_list_and_follows_dismiss | src/worktree/editor_tests.rs:3939 | PV wait class. pump_until times out at 2000ms (test_support.rs:293, "bar back in the header slot"). |
 
 The `fpc_` dialog tests crashed on teardown with SIGSEGV. Each dialog was still mapped when the window guard dropped, and a stale Wayland event used that destroyed surface.
 
@@ -136,6 +137,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.34 | BUG-21 scan and binary start done (`8137e3a6`). Approve step stays open, waiting on Shaine. The worklist open bar is a PV flake (2026-10-13) |
 | 1.0.33 | BUG-19 done (`8f7cf6a9`). Clone and Clone & Archive confirms default to the primary button. Progress dialogs stay Cancel (2026-10-13) |
 | 1.0.32 | Dirty non-conflicted .git-mgr paths pass is_clean() (status.rs:158-160, :174-176, :197, :89-91). Pull may drop MERGE_HEAD or fold them. Waiting on Shaine (2026-10-13) |
 | 1.0.31 | BUG-20 hidden conflicts are done (`95fb8c78`). Dirty .git-mgr/data on Pull stays open for Shaine. pdf_tile row re-checked at media_view.rs:4932 (2026-10-13) |
