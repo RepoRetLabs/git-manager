@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.38"
+version: "1.0.39"
 status: current
 audience:
   - ai-agents
@@ -30,15 +30,14 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 |----|-------|------|----------|-------|-------|
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard done in `30fac53d`. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step is a warning the user can override. Design later. | 2026-10-12 |
-| BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 | BUG-23 | Confirm dialogs default to Cancel | Dialogs | minor | 20 confirm dialogs. Spec is /workspace/parity/BUG23-dialogs.md. Split approved. Not built. | 2026-10-13 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
 Uncommitted .git-mgr/data still does not block Pull when no merge is open. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
-(src/git/status.rs:158-160 and :174-176, skip_app_metadata_path :197; is_clean :89-91).
+(src/git/status.rs:158-160 and :174-176, skip_app_metadata_path :231; is_clean :89-91).
 (a) During an open merge, a resolved and staged but uncommitted .git-mgr change used to let pull_upstream reach repo.cleanup_state() and drop MERGE_HEAD.
 Pull then merged again, so the resolution could be lost or folded into the next merge. That path is blocked in `30fac53d`.
-(b) With no merge open, a dirty .git-mgr/data can be swept into the merge commit (remote.rs:947-955, repo.commit then cleanup_state) or make repo.merge (:930) fail with no reason shown.
+(b) With no merge open, a dirty .git-mgr/data can be swept into the merge commit (remote.rs:~952-960, repo.commit then cleanup_state) or make repo.merge (~935) fail with no reason shown.
 Shaine (2026-10-13): Pull goes ahead when nothing conflicts with incoming commits. No warning and no refuse.
 Her words: "go with your recommendation only with the exception that I don't think a warning is necessary
 since the commit isn't doing anything with the dirty data. They'll just be sitting there for the user to manage themselves."
@@ -55,11 +54,14 @@ External hrefs were already refused. Scripts and event handlers are refused too.
 
 The media allow is dead_code again (`f8b0693a`). `svg_external_denied` is re-exported for tests. Paint tests count the `svg_risk_denied` calls, so a doc comment cannot satisfy them.
 
-BUG-22. The test is files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret at files_tree.rs:3746.
+BUG-22. Fixed in `09043ea1`. The test is files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret at files_tree.rs:3746.
 
-The failing assert is at :3784: selection_bounds() is not None after refocus. It failed 1 of 3 full runs and passed 5/5 alone.
+The refocus assert is at :3786. It failed 1 of 3 full runs when another window held activation.
+GtkText selected all and has-focus did not fire, so selection_bounds() stayed Some((0, 9)). Passed 5/5 alone.
 
-src/app/window/files_tree.rs was not changed by 42e26ba7.
+The test waits until its window is active before that refocus.
+refocus_after_another_window_was_active_keeps_the_caret steals activation first. Its assert is at :3834.
+The rename caret keeper is unchanged.
 
 BUG-23. Twenty confirm dialogs still default to Cancel. The spec is /workspace/parity/BUG23-dialogs.md. Shaine approved a split. Not built.
 
@@ -78,13 +80,13 @@ After Detach, pushes to the user's own repo are allowed, and pushes to the origi
 Restore asks first only when local history and the source have diverged. With no divergence it runs without a prompt.
 That confirm is destructive-class, so Cancel is the default and arrows and Tab reach the main button (BUG-23).
 When Detach or Restore rewrites the source link in clone.json, the change is committed. It is never left dirty.
-Build order v2.1 is approved. Clone step 1 starts once PV, BUG-22, and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
+Build order v2.1 is approved. Clone step 1 starts once PV and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
 
 ## PV flakes
 
 The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
 
-BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
+pdf_automatic_size_actual_size_and_resize is a member of this batch.
 
 Measured 2026-10-13. Baseline had 4 timeouts at test_support.rs:293.
 Two are the 10s PDF wait, now media_view.rs:4267 (pdf_automatic_size_actual_size_and_resize, "50% stays after the window grows").
@@ -145,6 +147,7 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-22 | Caret refocus flake | `09043ea1` | Rename tests wait until the window is active before refocus. A second window that takes activation is covered too. |
 | BUG-20b | Open-merge .git-mgr guard | `30fac53d` | An open merge stays open when .git-mgr has uncommitted changes, including a resolved staged file. Untracked cache files do not count. |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | `8f7cf6a9` | Enter runs Clone (github_home.rs:2287) and Clone & Archive (:2300). Escape cancels. Progress stays Cancel. |
 | BUG-11 | Icon licence text and leftover website URLs | `61e1fcec` | The icon README names CC-BY-SA-4.0. Older copyright stanzas drop the website lines and keep the licence names. |
@@ -191,6 +194,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.39 | BUG-22 is done (`09043ea1`). Caret refocus tests wait for an active window. BUG-20 cites status.rs:231 and remote.rs:~952-960 (2026-10-13) |
 | 1.0.38 | BUG-20b is done (`30fac53d`). An open merge stays open when .git-mgr still has uncommitted changes. Untracked github/, worklist/, and library.json do not count (2026-10-13) |
 | 1.0.37 | Open-measure PDF waits and the Worklist pick wait are fixed (`266b2867`, `97fa606b`). Pump hang guard is 5000ms (`7a52145f`). Late-wait table recorded. PV batch stays open (2026-10-13) |
 | 1.0.36 | Shaine's 2026-10-13 decisions. PV measure stays open. BUG-23 is 20 confirm dialogs, split approved. Build order v2.1 is approved. Clone is 14 steps (1-14) (2026-10-13) |
