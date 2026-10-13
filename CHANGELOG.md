@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- During an open merge, Pull keeps that merge when the app folder still has uncommitted changes, including a resolved file that is not committed yet.
 - An SVG with a script or an event handler such as onload opens as a binary file instead of a picture.
 - Enter in the GitHub clone confirm and the Clone & Archive confirm starts the clone.
 - A merge conflict in .git-mgr/data shows in the resolver, and Pull keeps the merge open.

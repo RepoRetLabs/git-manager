@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.37"
+version: "1.0.38"
 status: current
 audience:
   - ai-agents
@@ -28,23 +28,23 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard is BUG-20b. | 2026-10-12 |
-| BUG-20b | Open-merge .git-mgr guard | Pull / .git-mgr | major | Approved and queued. Not built. Any uncommitted .git-mgr change during an open merge blocks Pull. | 2026-10-13 |
+| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard done in `30fac53d`. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step is a warning the user can override. Design later. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 | BUG-23 | Confirm dialogs default to Cancel | Dialogs | minor | 20 confirm dialogs. Spec is /workspace/parity/BUG23-dialogs.md. Split approved. Not built. | 2026-10-13 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
-Uncommitted .git-mgr/data still does not block Pull. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
+Uncommitted .git-mgr/data still does not block Pull when no merge is open. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
 (src/git/status.rs:158-160 and :174-176, skip_app_metadata_path :197; is_clean :89-91).
-(a) During an open merge, a resolved and staged but uncommitted .git-mgr change lets pull_upstream (remote.rs:881-896) reach repo.cleanup_state() at :891 and drop MERGE_HEAD.
-Pull then merges again, so the resolution can be lost or folded into the next merge.
+(a) During an open merge, a resolved and staged but uncommitted .git-mgr change used to let pull_upstream reach repo.cleanup_state() and drop MERGE_HEAD.
+Pull then merged again, so the resolution could be lost or folded into the next merge. That path is blocked in `30fac53d`.
 (b) With no merge open, a dirty .git-mgr/data can be swept into the merge commit (remote.rs:947-955, repo.commit then cleanup_state) or make repo.merge (:930) fail with no reason shown.
 Shaine (2026-10-13): Pull goes ahead when nothing conflicts with incoming commits. No warning and no refuse.
 Her words: "go with your recommendation only with the exception that I don't think a warning is necessary
 since the commit isn't doing anything with the dirty data. They'll just be sitting there for the user to manage themselves."
-(a) is approved and queued as BUG-20b. Not built here. During an open merge (MERGE_HEAD present), any uncommitted .git-mgr change,
+(a) is BUG-20b, done in `30fac53d`. During an open merge (MERGE_HEAD present), any uncommitted .git-mgr change,
 including one that is resolved and staged, blocks Pull just like a conflict, so cleanup_state never drops MERGE_HEAD.
+Untracked github/, worklist/, and library.json do not count. Untracked files under data/ do.
 
 BUG-21. The scan flags script tags, event-handler attributes such as onload, and external hrefs. A risky SVG starts as binary. Scan and binary start are done in `8137e3a6`.
 
@@ -78,7 +78,7 @@ After Detach, pushes to the user's own repo are allowed, and pushes to the origi
 Restore asks first only when local history and the source have diverged. With no divergence it runs without a prompt.
 That confirm is destructive-class, so Cancel is the default and arrows and Tab reach the main button (BUG-23).
 When Detach or Restore rewrites the source link in clone.json, the change is committed. It is never left dirty.
-Build order v2.1 is approved. Clone step 1 starts once PV, BUG-20b, BUG-22, and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
+Build order v2.1 is approved. Clone step 1 starts once PV, BUG-22, and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
 
 ## PV flakes
 
@@ -145,6 +145,7 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-20b | Open-merge .git-mgr guard | `30fac53d` | An open merge stays open when .git-mgr has uncommitted changes, including a resolved staged file. Untracked cache files do not count. |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | `8f7cf6a9` | Enter runs Clone (github_home.rs:2287) and Clone & Archive (:2300). Escape cancels. Progress stays Cancel. |
 | BUG-11 | Icon licence text and leftover website URLs | `61e1fcec` | The icon README names CC-BY-SA-4.0. Older copyright stanzas drop the website lines and keep the licence names. |
 | BUG-3 | Worklist dropdown clipped over Tools pane | `c90bb794` | The open bar sits on the window overlay with the list, so Tools no longer cuts off the file name, Copy path, or Clear all Pins. |
@@ -190,6 +191,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.38 | BUG-20b is done (`30fac53d`). An open merge stays open when .git-mgr still has uncommitted changes. Untracked github/, worklist/, and library.json do not count (2026-10-13) |
 | 1.0.37 | Open-measure PDF waits and the Worklist pick wait are fixed (`266b2867`, `97fa606b`). Pump hang guard is 5000ms (`7a52145f`). Late-wait table recorded. PV batch stays open (2026-10-13) |
 | 1.0.36 | Shaine's 2026-10-13 decisions. PV measure stays open. BUG-23 is 20 confirm dialogs, split approved. Build order v2.1 is approved. Clone is 14 steps (1-14) (2026-10-13) |
 | 1.0.35 | Paint tests count the svg_risk_denied calls (`f8b0693a`). The media allow is dead_code only. Approve step stays open (2026-10-13) |
