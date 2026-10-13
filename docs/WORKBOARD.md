@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.509.0"
+version: "1.510.0"
 status: current
 audience:
   - ai-agents
@@ -60,6 +60,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **archive.** PDF text selection is a research note (1.510.0). Four PV timing flakes are named.
 - 2026-10-12 **archive.** gitignore-sync-v1 and repository-panel-unify-v1 are archived (1.509.0). Explore rows moved to docs/research/. PR1-PR8 are one row. Phase 8 done rows are gone.
 - 2026-10-12 **bug-fix.** BUG-22 is the caret refocus flake (1.508.0). Failed 1 of 3 full runs, passed 5/5 alone. Queue ends with the PV flakes, BUG-18, BUG-22, then clone work.
 - 2026-10-12 **bug-fix.** BUG-20 is the stuck merge (1.507.0). The SVG security scan is BUG-21. The queue is FP-C, BUG-20, BUG-19, BUG-21, then clone work.
@@ -74,7 +75,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **bug-fix.** BUG-7 is done (1.498.0). A source file scrolls with Tools open, and an outside save keeps that scroll. Commit `58b21980`.
 - 2026-10-12 **bug-fix.** BUG-6 is done (1.497.0). Enter during the Worklist open opens the highlighted file. A dialog or a text field keeps Enter. Commit `b5201524`.
 - 2026-10-12 **bug-fix.** BUG-8 is done (1.496.0). A click on the preview, left pane, or toolbar leaves the terminal. One focus list and one text check. Commit `19b4704d`.
-- 2026-10-12 **bug-fix.** Phase 8 order is on the board (1.495.0): BUG-8, BUG-6, BUG-7, then FP-A, FP-B, optional FP-C, parked FP-D. Then BUG-3, BUG-11, and the PV flaky-test batch.
 
 ## Decisions 2026-10-10
 
@@ -105,7 +105,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 | branch-management | Phase, after the bug-fix phase, github-clone, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | IMG | Image versioning and comparison. PARKED / EXPLORING, NOT APPROVED FOR BUILD. Git already stores every image blob, so the history exists. The work is rendering comparisons of past versions, side-by-side or an overlay toggle. Versions is not built to compare images or show past image versions today. Nothing is queued until Shaine approves. |
 
-Explored items: see docs/research/ (archive-browsing.md, data-utility.md, jupyter-notebooks.md, multi-user.md, office-preview.md, pdf-settings-gear.md, sql-syntax.md).
+Explored items: see docs/research/ (archive-browsing.md, data-utility.md, jupyter-notebooks.md, multi-user.md, office-preview.md, pdf-settings-gear.md, pdf-text-selection-search.md, sql-syntax.md).
 
 ---
 
@@ -113,8 +113,8 @@ Explored items: see docs/research/ (archive-browsing.md, data-utility.md, jupyte
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
-| gitignore-sync-v1 | 2026-10-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [kit/RULES.md](../kit/RULES.md) · annex [archive/gitignore-sync-v1](./plan/archive/gitignore-sync-v1/) |
-| repository-panel-unify-v1 | 2026-10-08 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [src/app/window/README.md](../src/app/window/README.md) · annex [archive/repository-panel-unify-v1](./plan/archive/repository-panel-unify-v1/) |
+| gitignore-sync-v1 | 2026-10-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [kit/RULES.md](../kit/RULES.md) · [gitignore-sync-v1](./plan/archive/gitignore-sync-v1/) |
+| repository-panel-unify-v1 | 2026-10-08 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/repository-panel-unify-v1](./plan/archive/repository-panel-unify-v1/) |
 | repository-center-unify-v1 | 2026-10-07 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/repository-center-unify-v1](./plan/archive/repository-center-unify-v1/) |
 | archive-export-v1 | 2026-10-06 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/archive-export-v1](./plan/archive/archive-export-v1/) |
 | repo-icons-ux-v1 | 2026-10-05 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/repo-icons-ux-v1](./plan/archive/repo-icons-ux-v1/) |

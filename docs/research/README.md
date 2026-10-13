@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.11"
+version: "1.0.12"
 status: current
 audience:
   - ai-agents
@@ -43,7 +43,8 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [jupyter-notebooks.md](./jupyter-notebooks.md) | Explore-only external Jupyter server note moved off the live board |
 | [multi-user.md](./multi-user.md) | Explore-only shared-workspace note moved off the live board |
 | [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
-| [pdf-settings-gear.md](./pdf-settings-gear.md) | Shipped PDF automatic-size gear (P46 and P46-tidy) copied off the board |
+| [pdf-settings-gear.md](./pdf-settings-gear.md) | Shipped PDF automatic-size gear (P46 and P46-tidy) moved off the board |
+| [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 
 ## When to add a sibling
@@ -56,6 +57,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.12 | Index pdf-text-selection-search. The PDF settings row says moved (2026-10-12) |
 | 1.0.11 | Index explore rows and the PDF settings gear moved off the workboard (2026-10-12) |
 | 1.0.10 | Phase 6 annex archived (2026-10-06) |
 | 1.0.9 | Index feature-enhancement-list; Phase 6 → archive-export-v1 (2026-10-05) |

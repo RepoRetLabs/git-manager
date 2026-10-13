@@ -1,7 +1,7 @@
 ---
 title: "repository-panel-unify-v1"
-description: "Archived repository-panel-unify-v1 phase table copied from the workboard. Shared card phases P0a through P41f."
-version: "1.0.0"
+description: "Archived repository-panel-unify-v1 phase table moved from the workboard. Shared card phases P0a through P41f."
+version: "1.0.1"
 status: done
 audience:
   - ai-agents
@@ -21,7 +21,7 @@ last_updated: "2026-10-12"
 **Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)
 **Status:** done. **Next phase:** none.
 
-Copied from the workboard on 2026-10-12. There was no open annex to move.
+Moved from the workboard on 2026-10-12. There was no open annex to move.
 
 ### Shipped phases — repository-panel-unify-v1
 
@@ -129,4 +129,5 @@ Copied from the workboard on 2026-10-12. There was no open annex to move.
 
 | Version | Notes |
 |---------|--------|
-| 1.0.0 | Copied the shipped phase table off the workboard (2026-10-12) |
+| 1.0.1 | The phase table is described as moved off the workboard (2026-10-12) |
+| 1.0.0 | Moved the shipped phase table off the workboard (2026-10-12) |

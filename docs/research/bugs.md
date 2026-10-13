@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.22"
+version: "1.0.23"
 status: current
 audience:
   - ai-agents
@@ -65,11 +65,17 @@ src/app/window/files_tree.rs was not changed by 42e26ba7.
 
 ## PV flakes
 
-The preview-view flaky-test batch is GTK timing in `src/preview/media_view.rs`. A full `cargo test` run can fail one of these. The same test passes when run alone.
+The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
+
+BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 
 | Test | File | Note |
 |------|------|------|
 | pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4131 | Known PDF flake. Failed 1 full run during FPD3 at 1eda1d4d. Passed alone. |
+| archive_icon_click_opens_the_archive_section | src/app/window/archive_freshness.rs:1192 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| card_toggle_follows_default_and_override | src/app/window/card_archive_menu.rs:469 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3718 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 
 ## Parked / deferred
 
@@ -121,6 +127,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.23 | Named four PV timing flakes. BUG-22 and the PDF size test stay members of that batch (2026-10-12) |
 | 1.0.22 | Named the preview-view flake batch. Added pdf_automatic_size_actual_size_and_resize at media_view.rs:4131. BUG-22 test is files_tree.rs:3746; assert is :3784 (2026-10-12) |
 | 1.0.21 | Restored the 1.0.19 SVG row as BUG-20. BUG-20 cites remote.rs:891 and :881-896. Added BUG-22, the caret refocus flake (2026-10-12) |
 | 1.0.20 | BUG-20 is the .git-mgr stuck merge and hidden data. The SVG security scan is BUG-21 (2026-10-12) |
