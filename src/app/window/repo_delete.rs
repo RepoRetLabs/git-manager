@@ -208,10 +208,15 @@ pub(crate) fn build_delete_repo_dialog(
     dialog
 }
 
-fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBodyFacts) {
-    let step = view.step;
-    let name = view.name.clone();
-    let body = delete_body(&view);
+/// The Delete dialog's extra child: the archive check and, on the
+/// type-to-confirm step, the name field.
+pub(crate) struct DeleteRepoFields {
+    pub(crate) extra: gtk::Box,
+    pub(crate) check: gtk::CheckButton,
+    pub(crate) entry: Option<gtk::Entry>,
+}
+
+pub(crate) fn build_delete_repo_fields(name: &str, step: DeleteStep) -> DeleteRepoFields {
     let extra = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let check = gtk::CheckButton::builder()
         .label("Archive & Close before deleting")
@@ -220,7 +225,7 @@ fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBody
     extra.append(&check);
     let typed_entry = if step == DeleteStep::TypeName {
         let entry = gtk::Entry::builder()
-            .placeholder_text(&name)
+            .placeholder_text(name)
             .hexpand(true)
             .build();
         extra.append(&entry);
@@ -232,6 +237,22 @@ fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBody
     } else {
         None
     };
+    DeleteRepoFields {
+        extra,
+        check,
+        entry: typed_entry,
+    }
+}
+
+fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBodyFacts) {
+    let step = view.step;
+    let name = view.name.clone();
+    let body = delete_body(&view);
+    let DeleteRepoFields {
+        extra,
+        check,
+        entry: typed_entry,
+    } = build_delete_repo_fields(&name, step);
     let dialog = build_delete_repo_dialog(&name, &body, &extra);
     let focus_entry = typed_entry.clone();
     let reload_for_response = reload.clone();

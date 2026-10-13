@@ -157,6 +157,49 @@ mod dialogs {
         assert!(!entry.activates_default());
         assert_keys(&library_picker::build_commit_first_dialog(), "commit");
     }
+
+    fn assert_main(
+        dialog: &adw::AlertDialog,
+        id: &str,
+        label: &str,
+        look: adw::ResponseAppearance,
+    ) {
+        assert_eq!(dialog.response_label("cancel").as_str(), "Cancel");
+        assert_eq!(dialog.response_label(id).as_str(), label);
+        assert_eq!(dialog.response_appearance(id), look);
+    }
+
+    #[gtk::test]
+    fn shared_builders_keep_labels_and_looks() {
+        let _ = adw::init();
+        let undo = files_changes::build_undo_last_commit_dialog("Undo last commit?", "Body", 480);
+        assert_eq!(undo.heading().as_deref(), Some("Undo last commit?"));
+        assert_eq!(undo.content_width(), 480);
+        assert!(undo.follows_content_size());
+        assert_main(&undo, "undo", "Undo", adw::ResponseAppearance::Suggested);
+        let drop = files_changes::build_stash_drop_dialog("notes.txt");
+        assert_eq!(
+            drop.heading().as_deref(),
+            Some(files_changes::stash_drop_heading())
+        );
+        assert_main(
+            &drop,
+            "drop",
+            "Delete",
+            adw::ResponseAppearance::Destructive,
+        );
+        let hunk = hunk_nav::build_discard_hunk_dialog("notes.txt");
+        assert_eq!(
+            hunk.heading().as_deref(),
+            Some(hunk_nav::discard_hunk_heading())
+        );
+        assert_main(
+            &hunk,
+            "discard",
+            "Discard",
+            adw::ResponseAppearance::Destructive,
+        );
+    }
 }
 
 #[cfg(test)]
@@ -169,7 +212,7 @@ mod keyboard {
         ButtonExt, Cast, EditableExt, EntryExt, GtkWindowExt, IsA, ObjectExt, RootExt, WidgetExt,
     };
 
-    use super::super::{files_changes, library_picker};
+    use super::super::{files_changes, library_picker, repo_delete};
     use super::focus_dialog_entry;
 
     fn present_dialog(dialog: &adw::AlertDialog) -> crate::test_support::TestWindow {
@@ -365,6 +408,30 @@ mod keyboard {
             "the type-to-confirm field is focused"
         );
         assert!(!entry.activates_default());
+        press_enter(&entry);
+        crate::test_support::drain_pending();
+        assert!(hit.borrow().is_empty(), "Enter must not run Delete");
+        assert!(dialog.is_mapped());
+        close_confirm(&dialog);
+    }
+
+    #[gtk::test]
+    fn enter_in_the_delete_repo_name_field_does_not_delete() {
+        let _windows = crate::test_support::window_permit();
+        let fields = repo_delete::build_delete_repo_fields(
+            "demo",
+            crate::library::delete_copy::DeleteStep::TypeName,
+        );
+        let entry = fields.entry.clone().expect("type-to-confirm field");
+        let dialog =
+            repo_delete::build_delete_repo_dialog("demo", "Type demo to delete.", &fields.extra);
+        let hit = response_slot(&dialog);
+        let window = present_dialog(&dialog);
+        focus_dialog_entry(&dialog, &entry);
+        settle(&dialog, &window);
+        assert!(focus_inside(&dialog, &entry), "the name field is focused");
+        assert!(!entry.activates_default());
+        entry.set_text("demo");
         press_enter(&entry);
         crate::test_support::drain_pending();
         assert!(hit.borrow().is_empty(), "Enter must not run Delete");

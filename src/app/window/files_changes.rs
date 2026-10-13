@@ -2948,7 +2948,6 @@ fn undo_last_commit_extra(
     extra
 }
 
-#[cfg(test)]
 pub(crate) fn build_undo_last_commit_dialog(
     heading: &str,
     body: &str,
@@ -2978,19 +2977,14 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
         .is_some_and(|preview| !preview.conflicting_paths.is_empty());
     let width = undo_dialog_width(host_w, split_lists);
     let list_max = undo_file_list_max_height(undo_dialog_height(host_h));
-    let dialog = adw::AlertDialog::builder()
-        .heading(undo_last_commit_heading())
-        .body(undo_last_commit_body(preview.as_ref()))
-        .content_width(width)
-        .follows_content_size(true)
-        .build();
+    let dialog = build_undo_last_commit_dialog(
+        undo_last_commit_heading(),
+        &undo_last_commit_body(preview.as_ref()),
+        width,
+    );
     if let Some(preview) = preview.as_ref() {
         dialog.set_extra_child(Some(&undo_last_commit_extra(preview, list_max, width)));
     }
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("undo", "Undo");
-    dialog.set_response_appearance("undo", adw::ResponseAppearance::Suggested);
-    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
     dialog.connect_response(
         None,
         clone!(
@@ -4202,7 +4196,6 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn build_stash_drop_dialog(path: &str) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(stash_drop_heading())
@@ -4225,14 +4218,7 @@ pub(crate) fn confirm_stash_drop(
         return;
     };
     let file = path.to_string();
-    let dialog = adw::AlertDialog::builder()
-        .heading(stash_drop_heading())
-        .body(stash_drop_path_body(&file))
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("drop", "Delete");
-    dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
-    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    let dialog = build_stash_drop_dialog(&file);
     dialog.connect_response(
         None,
         clone!(

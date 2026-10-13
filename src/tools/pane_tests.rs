@@ -1191,8 +1191,7 @@ fn github_tab_preview_hunk_actions_from_after_header() {
         .expect("confirm_discard_hunk");
     let dialog = &WINDOW[discard..discard + 900];
     assert!(dialog.contains("if response != \"discard\""));
-    assert!(dialog.contains("ConfirmDefault::Cancel"));
-    assert!(dialog.contains("ResponseAppearance::Destructive"));
+    assert!(dialog.contains("build_discard_hunk_dialog(&path)"));
     assert!(WINDOW.contains("Discard this hunk?"));
     assert!(WINDOW.contains("change-stage"));
     assert!(WINDOW.contains("fn confirm_discard_unstaged"));
@@ -1507,8 +1506,7 @@ fn github_tab_stash_is_confirmed() {
         .expect("confirm_stash_drop");
     let drop_dialog = &WINDOW[drop..drop + 1400];
     assert!(drop_dialog.contains("if response != \"drop\""));
-    assert!(drop_dialog.contains("ConfirmDefault::Cancel"));
-    assert!(drop_dialog.contains("ResponseAppearance::Destructive"));
+    assert!(drop_dialog.contains("build_stash_drop_dialog(&file)"));
     assert!(drop_dialog.contains("apply_stash_drop_path"));
     assert!(drop_dialog.contains("git::stash_drop_path"));
     assert!(!drop_dialog.contains("git::stash_drop("));
@@ -2132,7 +2130,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
         .expect("confirm_undo_last_commit");
     let dialog = &WINDOW[undo..undo + 2800];
     assert!(dialog.contains("if response != \"undo\""));
-    assert!(dialog.contains("ConfirmDefault::Cancel"));
+    assert!(dialog.contains("build_undo_last_commit_dialog("));
     assert!(dialog.contains("git::soft_undo_last_commit"));
     assert!(dialog.contains("set_composer_message"));
     assert!(dialog.contains("preview.subject"));
@@ -2140,8 +2138,6 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(dialog.contains("preview.conflicting_paths"));
     assert!(dialog.contains("set_extra_child"));
     assert!(dialog.contains("undo_last_commit_extra"));
-    assert!(dialog.contains("content_width"));
-    assert!(dialog.contains("follows_content_size"));
     assert!(dialog.contains("Stashed"));
     assert!(dialog.contains("reload_history_scope"));
     assert!(WINDOW.contains("fn undo_message_snapshot"));
