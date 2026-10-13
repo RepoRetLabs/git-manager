@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.30"
+version: "1.0.31"
 status: current
 audience:
   - ai-agents
@@ -29,7 +29,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
-| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden .git-mgr/data conflict. Empty resolver. Commit refuses. Scheduled in the bug-fix phase. | 2026-10-12 |
+| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty .git-mgr/data on Pull stays open, awaiting Shaine. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 
@@ -39,10 +39,8 @@ Shaine's dialog rule: the primary button is the default so Enter runs it, and no
 
 Found by Coding Bot during the Clone from GitHub exploration. Log only; not scheduled.
 
-BUG-20. .git-mgr stuck merge and hidden data: Git Manager hides every .git-mgr path, so a conflict at a .git-mgr/data path is invisible.
-The resolver shows an empty list, Commit refuses, and cleanup_state (remote.rs:891) can drop MERGE_HEAD while the conflict remains.
-Uncommitted .git-mgr data does not block Pull (status.rs:155/174/194-197, remote.rs:881-896), so it can be swept into the merge commit or make Pull fail with no reason shown.
-Fix scheduled in the bug-fix phase.
+BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
+Uncommitted .git-mgr/data still does not block Pull. That part stays open, awaiting Shaine's decision.
 
 BUG-21. SVG security scan: detect known-risk patterns inside SVG files (script tags, event-handler attributes such as onload, external hrefs) and flag them.
 
@@ -139,6 +137,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.31 | BUG-20 hidden conflicts are done (`95fb8c78`). Dirty .git-mgr/data on Pull stays open for Shaine. pdf_tile row re-checked at media_view.rs:4932 (2026-10-13) |
 | 1.0.30 | The fpc_ teardown crash is fixed: pump until the dialog is unmapped before the window drops. The viewer_keys row says Accepted (2026-10-13) |
 | 1.0.29 | viewer_keys was accepted as PV-class by Tarz during BUG-11. pdf_tile_keeps_scroll_and_page_size is a PV wait (2026-10-13) |
 | 1.0.28 | FP-C done. C4 is `focus_dialog_start`. repo_watch focus timing is its own flake group. viewer_keys stays PV-class from BUG-11 (2026-10-13) |
