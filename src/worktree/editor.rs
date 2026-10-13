@@ -24,6 +24,7 @@ use crate::markdown;
 use crate::pane;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
+use crate::preview::previewers::binary_message;
 use crate::preview::registry::{self, PreviewSlot, RegisteredKind};
 use crate::preview::view::PdfAutomaticChoice;
 use crate::settings::{
@@ -4141,8 +4142,7 @@ impl EditorPane {
         self.current_rel.borrow_mut().take();
         self.sync_gitignore_button(None);
         self.refresh_edited_menu();
-        self.empty.set_title(title);
-        self.empty.set_description(Some(description));
+        let _unchanged = crate::window::set_empty_copy(&self.empty, title, description);
         self.set_md_mode_chrome(false);
         // The empty page shares the file column. A Split hold leaves that
         // column full width; recenter it beside an open Tools pane.
@@ -4161,10 +4161,6 @@ impl EditorPane {
         self.sync_undo_redo();
     }
 
-    fn binary_file_message(display_path: &str) -> String {
-        format!("{display_path} is binary and is not shown as text.")
-    }
-
     /// The open measure runs after `show`. On its last failure, leave the media page.
     fn arm_corrupt_pdf_binary(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
         let pane = self.clone();
@@ -4177,7 +4173,7 @@ impl EditorPane {
             if open.as_deref() != Some(rel.as_path()) {
                 return;
             }
-            let message = Self::binary_file_message(&display_path);
+            let message = binary_message(&display_path);
             pane.show_binary(&rel, &display_path, tooltip.as_deref(), &message);
         });
     }
@@ -4204,7 +4200,6 @@ impl EditorPane {
         self.sync_index_visible();
         self.media.clear();
         self.media_stamp.set(None);
-        self.pages.set_visible_child_name("binary");
         let _opened = self.preview_host.open_fallback(self, rel);
         self.sync_file_versions(false, false);
         self.sync_file_nav();

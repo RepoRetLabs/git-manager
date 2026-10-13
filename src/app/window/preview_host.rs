@@ -20,6 +20,7 @@ use crate::editor;
 use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
 use crate::preview::media;
+use crate::preview::previewers::binary_message;
 use crate::preview::registry::{self, PreviewSlot, RegisteredKind};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
@@ -28,6 +29,18 @@ use crate::theme;
 use crate::workdir;
 
 use super::session::{HistoryReload, PreviewAlign, PreviewPane};
+
+/// Title and body for an empty status page.
+/// `false` when that title and description are already showing.
+pub(crate) fn set_empty_copy(page: &adw::StatusPage, title: &str, description: &str) -> bool {
+    if page.title() == title && page.description().as_deref() == Some(description) {
+        return false;
+    }
+    page.set_title(title);
+    page.set_description(Some(description));
+    true
+}
+
 impl PreviewPane {
     pub(crate) fn show_none(&self) {
         self.clear_hunk_chrome();
@@ -56,9 +69,7 @@ impl PreviewPane {
         self.before_buf.set_text("");
         self.after_buf.set_text("");
         self.media.clear();
-        self.binary
-            .set_description(Some(&format!("{path} is binary and is not shown as text.")));
-        self.stack.set_visible_child_name("binary");
+        self.binary.set_description(Some(&binary_message(path)));
         let _opened = self.preview_host.open_fallback(self, Path::new(path));
     }
 
@@ -278,12 +289,7 @@ impl PreviewPane {
 
     /// `false` when that title and description are already showing.
     pub(crate) fn set_empty_copy(&self, title: &str, description: &str) -> bool {
-        if self.empty.title() == title && self.empty.description().as_deref() == Some(description) {
-            return false;
-        }
-        self.empty.set_title(title);
-        self.empty.set_description(Some(description));
-        true
+        super::set_empty_copy(&self.empty, title, description)
     }
 
     pub(crate) fn set_after_only(&self, after_only: bool) {

@@ -79,6 +79,7 @@ pub trait PreviewSlot {
     }
     fn resize_text(&self) {}
     fn teardown_text(&self) {}
+    /// The slot shows its binary page. Callers do not switch to that page themselves.
     fn mount_binary(&self, bytes: &[u8]) -> bool {
         let _ = bytes;
         false

@@ -24,6 +24,7 @@ use crate::git::{self};
 use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview::media;
+use crate::preview::previewers::binary_message;
 use crate::workdir;
 use crate::worktree::ignore::IgnoreSet;
 
@@ -2254,7 +2255,7 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
                 {
                     return;
                 }
-                let message = format!("{display} is binary and is not shown as text.");
+                let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
@@ -2268,14 +2269,14 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
                 {
                     return;
                 }
-                let message = format!("{display} is binary and is not shown as text.");
+                let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
                 return;
             }
             _ => {
-                let message = format!("{display} is binary and is not shown as text.");
+                let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
@@ -2298,7 +2299,7 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
         return;
     }
     let message = if file.binary {
-        format!("{display} is binary and is not shown as text.")
+        binary_message(&display)
     } else {
         format!("{display} cannot be shown as text.")
     };

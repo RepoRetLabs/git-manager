@@ -11,6 +11,12 @@ const KINDS: &[RegisteredKind] = &[RegisteredKind::Binary];
 /// The host mounts it when the caller asks for the fallback.
 pub struct BinaryPreviewer;
 
+/// Binary preview sentence for a display path.
+#[must_use]
+pub(crate) fn binary_message(display_path: &str) -> String {
+    format!("{display_path} is binary and is not shown as text.")
+}
+
 impl Previewer for BinaryPreviewer {
     fn kinds(&self) -> &'static [RegisteredKind] {
         KINDS
@@ -70,6 +76,26 @@ mod tests {
             self.binary.set(true);
             true
         }
+    }
+
+    #[test]
+    fn binary_message_uses_the_display_path() {
+        assert_eq!(
+            super::binary_message("notes/a.bin"),
+            "notes/a.bin is binary and is not shown as text."
+        );
+    }
+
+    #[test]
+    fn binary_message_is_the_only_display_path_sentence() {
+        const HERE: &str = include_str!("binary.rs");
+        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        let needle = concat!("} is binary and ", "is not shown as text.");
+        assert_eq!(HERE.matches(needle).count(), 1);
+        assert_eq!(EDITOR.matches(needle).count(), 0);
+        assert_eq!(crate::window::WINDOW_ORACLE.matches(needle).count(), 0);
+        assert!(EDITOR.contains("binary_message("));
+        assert!(crate::window::WINDOW_ORACLE.contains("binary_message("));
     }
 
     #[test]

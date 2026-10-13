@@ -47,6 +47,7 @@ mod version_menu;
 
 #[cfg(test)]
 pub(crate) use card_archive_menu::archive_menu_view;
+pub(crate) use preview_host::set_empty_copy;
 
 #[cfg(test)]
 pub(crate) const WINDOW_ORACLE: &str = concat!(

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.194"
+version: "2.7.195"
 status: current
 audience:
   - developers
@@ -184,6 +184,9 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Text preview | `src/preview/previewers/text.rs` — read-only text. The source view, editing, undo, and scroll stay in the editor. A media file name is not treated as text, including when the header disagrees. A zero byte is not text |
 | Markdown preview row | `src/preview/previewers/markdown.rs` — read-only Markdown in the registry. Painting stays in `src/worktree/md_preview.rs`. A remote image shows a placeholder and is not loaded. A local image stays inside the repository |
 | Binary fallback | `src/preview/previewers/binary.rs` — the page when nothing else matches. It matches nothing, so a header that disagrees with the name does not become this page |
+| Empty status copy | `src/app/window/preview_host.rs` — `set_empty_copy` writes an empty page's title and body. The Files editor empty state uses it |
+| Binary preview message | `src/preview/previewers/binary.rs` — `binary_message` builds the binary sentence from the display path. Every caller uses it |
+| Binary page | `mount_binary` on the editor and the preview host. That call shows the binary page. Callers do not switch to it themselves |
 | Markdown link review | `src/worktree/md_link_review.rs` — Copy stays in the app. Open goes through preview safety. A script or file link is copy-only. A link inside the repository still opens here |
 | Raster preview | `src/preview/previewers/raster.rs` — jpg, png, and bmp pixels decode on the shared job runner, one job per preview slot. Switching files cancels the older decode. A file past the byte or pixel cap shows the too-large page, and Open externally goes through preview safety |
 | SVG preview | `src/preview/previewers/svg.rs` — SVG pictures rasterize on the shared job runner, one job per preview slot. External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Switching files cancels the older raster. Closing the preview frees it while that raster is still running |
@@ -382,6 +385,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.195 | Name the empty-page copy, the binary sentence, and the binary page switch (2026-10-12) |
 | 2.7.194 | Name sidebar.rs as the one owner of the focus-area list and the text-field check (2026-10-12) |
 | 2.7.193 | Map the text row, the read-only Markdown row, the binary fallback, and the Markdown link review (2026-10-12) |
 | 2.7.192 | Map PDF draws on the keyed job runner. A newer zoom drops the older draw, and switching files cancels it (2026-10-12) |

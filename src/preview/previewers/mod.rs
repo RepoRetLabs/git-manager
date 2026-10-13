@@ -7,6 +7,7 @@ pub(crate) mod raster;
 pub(crate) mod svg;
 pub(crate) mod text;
 
+pub(crate) use binary::binary_message;
 pub(crate) use binary::BinaryPreviewer;
 pub(crate) use markdown::MarkdownPreviewer;
 pub(crate) use pdf::PdfPreviewer;

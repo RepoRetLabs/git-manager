@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.23"
+version: "1.1.24"
 status: current
 audience:
   - ai-agents
@@ -44,7 +44,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/pack/` | Zip export: push-parity worktree, sanitized `.git/`, forced `.git-mgr/data/**`, atomic temp rename |
 | `src/worktree/workdir.rs` | Jailed tree writes (skips `.git` and `.git-mgr`) |
 | `src/worktree/mgr.rs` | Reserved worktree `.git-mgr` name and root path |
-| `src/worktree/editor.rs` | Files-tab EditorPane, jailed Save/Discard |
+| `src/worktree/editor.rs` | Files editor, jailed Save and Discard. Empty state uses `set_empty_copy` |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
 | `src/worktree/md_split.rs` | Markdown split layout |
 | `src/worktree/md_preview.rs` | Markdown Preview widgets (not WebKit). A remote image shows a placeholder and is not loaded |
@@ -58,7 +58,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/preview/registry.rs` | Preview registry and host. Raster, SVG, PDF, read-only Markdown, text, and a binary fallback mount through one table |
 | `src/preview/previewers/markdown.rs` | Read-only Markdown row. Painting stays in the editor preview |
 | `src/preview/previewers/text.rs` | Read-only text row. Editing, undo, and scroll stay in the editor |
-| `src/preview/previewers/binary.rs` | Binary fallback. It matches nothing, so a disagreed header does not become this page |
+| `src/preview/previewers/binary.rs` | Binary fallback. It matches nothing. `binary_message` is the display-path sentence |
 | `src/preview/previewers/raster.rs` | Raster preview. Pixels decode off the window, one job per slot. A file past the cap shows the too-large page |
 | `src/preview/previewers/svg.rs` | SVG preview. Pictures rasterize off the window. External references are refused before parse and are not fetched |
 | `src/preview/previewers/pdf.rs` | PDF preview state. The sharp worker, the open measure, and link review live here |
@@ -99,6 +99,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.24 | Empty-page copy, the binary sentence, and the binary page switch (2026-10-12) |
 | 1.1.23 | Text, read-only Markdown, the binary fallback, and the Markdown link review (2026-10-12) |
 | 1.1.22 | `src/preview/previewers/pdf/sharp.rs` draws one page per keyed job. The generation is the zoom (2026-10-12) |
 | 1.1.21 | `src/preview/previewers/pdf.rs` owns PDF state, the sharp worker, the measure, and link review (2026-10-12) |

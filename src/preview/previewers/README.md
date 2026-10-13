@@ -1,7 +1,7 @@
 ---
 title: "src/preview/previewers/"
 description: "Registered previewers. Raster, SVG, and PDF draw off the window. Markdown and text are read-only. The binary row is the fallback when nothing else matches."
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - developers
@@ -27,7 +27,7 @@ One module per registered preview kind. The registry mounts these rows. Raster p
 | `mod.rs` | Previewers module. Exports the raster, SVG, PDF, Markdown, text, and binary rows |
 | `markdown.rs` | Read-only Markdown row. Mounting paints the preview. Editing, undo, and scroll stay in the editor |
 | `text.rs` | Read-only text row. The source view stays in the editor. A zero byte is not text |
-| `binary.rs` | Fallback page. It matches nothing, so a header that disagrees with the name does not become this page |
+| `binary.rs` | Fallback page. It matches nothing. `binary_message` builds the sentence from the display path |
 | `raster.rs` | Raster preview. One decode job per preview slot. Switching files cancels the older job. Past the byte or pixel cap, the too-large page opens the file through preview safety |
 | `svg.rs` | SVG preview. One raster job per preview slot. External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Switching files cancels the older job |
 | `pdf.rs` | PDF preview state for one open file. The registry row mounts it |

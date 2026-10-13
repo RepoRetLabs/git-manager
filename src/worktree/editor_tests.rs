@@ -3498,6 +3498,84 @@ fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
     drop(win);
 }
 
+#[test]
+fn editor_empty_state_uses_set_empty_copy() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let none = EDITOR.find("pub(crate) fn show_none").expect("none");
+    let binary = EDITOR[none..]
+        .find("pub(crate) fn show_binary")
+        .expect("binary");
+    let body = &EDITOR[none..none + binary];
+    assert!(body.contains("set_empty_copy("));
+    assert!(!body.contains("empty.set_title"));
+    assert!(!body.contains("empty.set_description"));
+    assert!(!body.contains("set_title"));
+    assert!(!body.contains("set_description"));
+    assert_eq!(EDITOR.matches("empty.set_title").count(), 0);
+    assert_eq!(
+        crate::window::WINDOW_ORACLE
+            .matches("empty.set_title")
+            .count(),
+        0
+    );
+    const HOST: &str = include_str!("../app/window/preview_host.rs");
+    let copy = HOST
+        .find("pub(crate) fn set_empty_copy(page:")
+        .expect("copy");
+    let copy_end = HOST[copy..].find("\nimpl ").expect("impl");
+    let copy_body = &HOST[copy..copy + copy_end];
+    assert!(copy_body.contains("page.set_title(title)"));
+    assert!(copy_body.contains("page.set_description(Some(description))"));
+    assert_eq!(HOST.matches("page.set_title(title)").count(), 1);
+    assert_eq!(
+        HOST.matches("page.set_description(Some(description))")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn mount_binary_is_the_only_binary_page_switch() {
+    const EDITOR: &str = include_str!("editor.rs");
+    const HOST: &str = include_str!("../app/window/preview_host.rs");
+    let needle = "set_visible_child_name(\"binary\")";
+    assert_eq!(EDITOR.matches(needle).count(), 1);
+    assert_eq!(HOST.matches(needle).count(), 1);
+    assert_eq!(crate::window::WINDOW_ORACLE.matches(needle).count(), 1);
+    let show = EDITOR.find("pub(crate) fn show_binary").expect("show");
+    let show_end = EDITOR[show..]
+        .find("pub(crate) fn show_media")
+        .expect("media");
+    assert!(!EDITOR[show..show + show_end].contains(needle));
+    let mount = EDITOR.find("fn mount_binary").expect("mount");
+    assert!(EDITOR[mount..].contains(needle));
+    let host_show = HOST.find("pub(crate) fn show_binary").expect("show");
+    let host_end = HOST[host_show..]
+        .find("pub(crate) fn stage_media_blob")
+        .expect("stage");
+    assert!(!HOST[host_show..host_show + host_end].contains(needle));
+    let host_mount = HOST.find("fn mount_binary").expect("mount");
+    assert!(HOST[host_mount..host_mount + 240].contains(needle));
+}
+
+#[gtk::test]
+fn show_none_writes_the_empty_title_and_body() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_none("Folder", "Expand with Right.");
+    assert_eq!(pane.empty.title().as_str(), "Folder");
+    assert_eq!(
+        pane.empty.description().as_deref(),
+        Some("Expand with Right.")
+    );
+    pane.show_none("Select a file", "Choose a path in the repository tree.");
+    assert_eq!(pane.empty.title().as_str(), "Select a file");
+    assert_eq!(
+        pane.empty.description().as_deref(),
+        Some("Choose a path in the repository tree.")
+    );
+}
+
 #[gtk::test]
 fn unknown_file_shows_the_fallback_page() {
     use crate::preview::registry::RegisteredKind;
