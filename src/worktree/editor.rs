@@ -108,6 +108,20 @@ impl LiveBuffer {
     }
 }
 
+/// List rect and open-bar rect for one Worklist frame. One cache.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct EditedFrame {
+    list_x: i32,
+    list_y: i32,
+    list_w: i32,
+    list_h: i32,
+    bar_x: i32,
+    bar_y: i32,
+    bar_w: i32,
+    bar_h: i32,
+    list_on: bool,
+}
+
 /// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -127,7 +141,7 @@ pub(crate) struct EditorPane {
     edited_rows_n: Rc<Cell<i32>>,
     edited_h: Rc<Cell<i32>>,
     edited_w: Rc<Cell<i32>>,
-    edited_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
+    edited_alloc: Rc<Cell<Option<EditedFrame>>>,
     menu_host: Rc<RefCell<Option<gtk::Overlay>>>,
     /// Content height, and the height the open animation grows to.
     edited_full: Rc<Cell<i32>>,
@@ -145,6 +159,8 @@ pub(crate) struct EditorPane {
     on_worklist_open: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     path_stack: gtk::Stack,
     path_slot: gtk::Box,
+    /// Closed Worklist width. Stays in the header while the bar is overlaid.
+    edited_bar_slot: gtk::Box,
     edited_arrow: gtk::Image,
     edited_candidates: Rc<RefCell<Vec<EditedCandidate>>>,
     edited_root: Rc<RefCell<Option<PathBuf>>>,
@@ -447,6 +463,11 @@ impl EditorPane {
         edited_bar.append(&header_pin);
         edited_bar.append(&copy_path);
         edited_bar.append(&clear_pins);
+        let edited_bar_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        edited_bar_slot.set_halign(gtk::Align::Start);
+        edited_bar_slot.set_valign(gtk::Align::Center);
+        edited_bar_slot.add_css_class("file-edited-bar-slot");
+        edited_bar_slot.append(&edited_bar);
         let pin_menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
         pin_menu.add_css_class("worklist-menu");
         let pin_menu_btn = gtk::Button::builder()
@@ -487,7 +508,7 @@ impl EditorPane {
         path_stack.set_halign(gtk::Align::Start);
         path_stack.set_valign(gtk::Align::Center);
         path_stack.add_named(&header, Some("plain"));
-        path_stack.add_named(&edited_bar, Some("menu"));
+        path_stack.add_named(&edited_bar_slot, Some("menu"));
         path_stack.set_visible_child_name("plain");
         let path_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         path_slot.set_hexpand(true);
@@ -1097,6 +1118,7 @@ impl EditorPane {
             on_worklist_open: Rc::new(RefCell::new(None)),
             path_stack,
             path_slot,
+            edited_bar_slot,
             edited_arrow,
             edited_candidates: Rc::new(RefCell::new(Vec::new())),
             edited_root: Rc::new(RefCell::new(None)),
@@ -2890,13 +2912,21 @@ impl EditorPane {
         *self.on_worklist_open.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Parent the file list on the window overlay, above the preview.
+    /// Parent the file list and the open bar on the window overlay.
+    /// The slot in the header keeps the closed button's width.
     pub(crate) fn bind_menu_host(&self, host: &gtk::Overlay) {
         if self.menu_host.borrow().is_some() {
             return;
         }
         host.add_overlay(&self.edited_panel);
         host.set_clip_overlay(&self.edited_panel, false);
+        let (_, nat_w, _, _) = self.edited_bar.measure(gtk::Orientation::Horizontal, -1);
+        let (_, nat_h, _, _) = self.edited_bar.measure(gtk::Orientation::Vertical, -1);
+        self.edited_bar.unparent();
+        host.add_overlay(&self.edited_bar);
+        host.set_clip_overlay(&self.edited_bar, false);
+        self.edited_bar_slot
+            .set_size_request(nat_w.max(1), nat_h.max(1));
         *self.menu_host.borrow_mut() = Some(host.clone());
     }
 
@@ -2911,20 +2941,63 @@ impl EditorPane {
         self.path_stack.visible_child_name().as_deref() == Some("menu")
     }
 
-    /// Cached overlay rectangle. Empty cache is 1×1.
+    /// Cached list rectangle. Empty cache is 1×1.
     #[must_use]
     pub(crate) fn edited_menu_rect(&self) -> (i32, i32, i32, i32) {
-        edited_overlay_rect(self.edited_alloc.get())
+        let cached = self
+            .edited_alloc
+            .get()
+            .filter(|frame| frame.list_on)
+            .map(|frame| (frame.list_x, frame.list_y, frame.list_w, frame.list_h));
+        edited_overlay_rect(cached)
+    }
+
+    /// Cached open-bar rectangle. A closed bar uses the header slot.
+    #[must_use]
+    pub(crate) fn edited_bar_rect(&self) -> (i32, i32, i32, i32) {
+        if let Some(frame) = self.edited_alloc.get() {
+            if frame.bar_w > 0 {
+                return (
+                    frame.bar_x,
+                    frame.bar_y,
+                    frame.bar_w.max(1),
+                    frame.bar_h.max(1),
+                );
+            }
+        }
+        self.closed_bar_rect()
+    }
+
+    fn closed_bar_rect(&self) -> (i32, i32, i32, i32) {
+        let Some(host) = self.menu_host.borrow().clone() else {
+            return (0, 0, 1, 1);
+        };
+        self.edited_bar_slot
+            .compute_bounds(&host)
+            .map(|bounds| {
+                (
+                    bounds.x().round() as i32,
+                    bounds.y().round() as i32,
+                    (bounds.width().round() as i32).max(1),
+                    (bounds.height().round() as i32).max(1),
+                )
+            })
+            .unwrap_or((0, 0, 1, 1))
     }
 
     pub(crate) fn edited_dismiss_bounds(
         &self,
         host: &impl IsA<gtk::Widget>,
     ) -> (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>) {
-        let button = self
+        let widget = self
             .edited_bar
             .compute_bounds(host)
             .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        let overlay = self
+            .edited_alloc
+            .get()
+            .map(|frame| (frame.bar_x, frame.bar_y, frame.bar_w, frame.bar_h));
+        let button = edited_bar_dismiss_rect(overlay, widget);
         let list = self
             .edited_panel
             .compute_bounds(host)
@@ -2956,7 +3029,11 @@ impl EditorPane {
         };
         let rows = self.edited_rows_shown.borrow().len() as i32;
         self.prepare_edited_body(rows);
-        let Some(bounds) = self.path_menu.compute_bounds(&host) else {
+        let Some(bounds) = self
+            .edited_bar_slot
+            .compute_bounds(&host)
+            .or_else(|| self.path_menu.compute_bounds(&host))
+        else {
             return;
         };
         let Some((x, y, width, target_h)) = edited_menu_placement(
@@ -2983,7 +3060,20 @@ impl EditorPane {
         self.edited_scroll
             .set_vscrollbar_policy(gtk::PolicyType::Never);
         self.header_pin.set_visible(false);
-        let from_w = self.path_menu.width().max(1);
+        let slot_w = self
+            .edited_bar_slot
+            .width()
+            .max(self.edited_bar_slot.size_request().0)
+            .max(1);
+        let slot_h = self
+            .edited_bar_slot
+            .height()
+            .max(self.edited_bar_slot.size_request().1)
+            .max(1);
+        self.edited_bar_slot.set_size_request(slot_w, slot_h);
+        let from_w = slot_w;
+        let bar_y = bounds.y().round() as i32;
+        let bar_h = (bounds.height().round() as i32).max(1);
         self.edited_bar_rest.set(from_w);
         self.edited_bar.set_size_request(from_w, -1);
         self.present_worklist_header();
@@ -2994,8 +3084,8 @@ impl EditorPane {
         self.edited_panel.set_can_target(true);
         self.edited_panel.set_opacity(1.0);
         self.edited_panel.set_visible(true);
-        self.show_edited_frame(x, y, from_w, 1);
-        self.play_edited_frame(x, y, from_w, width, 1, target_h, false);
+        self.show_edited_frame(x, y, from_w, 1, bar_y, bar_h);
+        self.play_edited_frame(x, y, from_w, width, 1, target_h, bar_y, bar_h, false);
         let current = self
             .edited_rows_shown
             .borrow()
@@ -3194,11 +3284,24 @@ impl EditorPane {
         self.pin_popover.popdown();
         self.paint_edited_nav(None);
         self.notify_worklist_open(false);
-        let (x, y, width, height) = self.edited_alloc.get().unwrap_or((0, 0, 1, 1));
-        let width = width.max(1);
+        let (x, y, width, height, bar_y, bar_h) = self
+            .edited_alloc
+            .get()
+            .filter(|frame| frame.list_on)
+            .map(|frame| {
+                (
+                    frame.list_x,
+                    frame.list_y,
+                    frame.list_w.max(1),
+                    frame.list_h.max(1),
+                    frame.bar_y,
+                    frame.bar_h.max(1),
+                )
+            })
+            .unwrap_or((0, 0, 1, 1, 0, 1));
         // Height first, at the open width. Shrinking the bar while the list is
         // still on screen opens a gap under the header.
-        self.play_edited_frame(x, y, width, width, height.max(1), 1, true);
+        self.play_edited_frame(x, y, width, width, height, 1, bar_y, bar_h, true);
     }
 
     /// Size the rows once, before the click, so open does not measure or resize.
@@ -3258,14 +3361,33 @@ impl EditorPane {
         self.edited_scroll.set_max_content_height(max_h);
     }
 
-    /// Write the overlay rectangle and allocate the window host when it changes.
-    fn show_edited_frame(&self, x: i32, y: i32, width: i32, height: i32) {
+    /// Write the list and bar rectangles together, then allocate the host.
+    fn show_edited_frame(&self, x: i32, y: i32, width: i32, height: i32, bar_y: i32, bar_h: i32) {
         let height = height.max(1);
+        let host_w = self
+            .menu_host
+            .borrow()
+            .clone()
+            .map(|host| host.width())
+            .unwrap_or(0);
+        let (bar_x, bar_y, width, bar_h) = edited_open_bar_rect(x, bar_y, bar_h, width, host_w);
         let width = width.max(1);
-        let next = (x, y, width, height);
+        let next = EditedFrame {
+            list_x: x,
+            list_y: y,
+            list_w: width,
+            list_h: height,
+            bar_x,
+            bar_y,
+            bar_w: width,
+            bar_h,
+            list_on: true,
+        };
         self.edited_h.set(height);
         self.edited_w.set(width);
         self.edited_panel.set_size_request(width, height);
+        self.edited_bar.set_size_request(width, -1);
+        self.path_menu.set_hexpand(true);
         if height < self.edited_target.get().max(1) {
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Never);
@@ -3287,7 +3409,6 @@ impl EditorPane {
         self.clear_pins.set_opacity(0.0);
         self.copy_path.set_visible(true);
         self.copy_path.set_opacity(0.0);
-        self.path_menu.set_hexpand(true);
         self.menu_label.set_max_width_chars(-1);
         self.edited_bar.add_css_class("file-edited-open");
         self.path_menu.add_css_class("file-edited-open");
@@ -3302,13 +3423,18 @@ impl EditorPane {
         self.copy_path.set_visible(false);
         self.path_menu.set_hexpand(false);
         self.edited_bar.set_size_request(-1, -1);
+        self.edited_alloc.set(None);
         self.edited_bar.remove_css_class("file-edited-open");
         self.path_menu.remove_css_class("file-edited-open");
         self.edited_panel.remove_css_class("file-edited-joined");
         paint_header(&self.header, &self.menu_label, &self.header_path.borrow());
         self.sync_path_cap();
         self.sync_header_pin();
+        self.sync_edited_bar_slot();
         self.sync_undo_redo();
+        if let Some(host) = self.menu_host.borrow().as_ref() {
+            host.queue_allocate();
+        }
     }
 
     fn play_edited_frame(
@@ -3319,6 +3445,8 @@ impl EditorPane {
         to_w: i32,
         from_h: i32,
         to_h: i32,
+        bar_y: i32,
+        bar_h: i32,
         close: bool,
     ) {
         if let Some(anim) = self.edited_anim.borrow_mut().take() {
@@ -3328,7 +3456,7 @@ impl EditorPane {
             .set(self.edited_anim_gen.get().saturating_add(1));
         let gen = self.edited_anim_gen.get();
         if from_w == to_w && from_h == to_h {
-            self.finish_edited_frame(x, y, to_w, to_h, close, gen);
+            self.finish_edited_frame(x, y, to_w, to_h, bar_y, bar_h, close, gen);
             return;
         }
         let pane = self.clone();
@@ -3342,9 +3470,10 @@ impl EditorPane {
                 lerp_px(from_w, to_w, t)
             };
             let h = lerp_px(from_h, to_h, t);
-            pane.show_edited_frame(x, y, w, h);
+            pane.show_edited_frame(x, y, w, h, bar_y, bar_h);
             if !close {
-                pane.edited_bar.set_size_request(w, -1);
+                let capped = pane.edited_w.get().max(1);
+                pane.edited_bar.set_size_request(capped, -1);
             }
             let fade = if close { 1.0 - t } else { t };
             let fade = fade.clamp(0.0, 1.0);
@@ -3360,13 +3489,23 @@ impl EditorPane {
                 return;
             }
             pane.edited_anim.borrow_mut().take();
-            pane.finish_edited_frame(x, y, to_w, to_h, close, gen);
+            pane.finish_edited_frame(x, y, to_w, to_h, bar_y, bar_h, close, gen);
         });
         *self.edited_anim.borrow_mut() = Some(anim.clone());
         anim.play();
     }
 
-    fn finish_edited_frame(&self, x: i32, y: i32, width: i32, height: i32, close: bool, gen: u32) {
+    fn finish_edited_frame(
+        &self,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        bar_y: i32,
+        bar_h: i32,
+        close: bool,
+        gen: u32,
+    ) {
         if self.edited_anim_gen.get() != gen {
             return;
         }
@@ -3374,7 +3513,10 @@ impl EditorPane {
             self.edited_panel.set_visible(false);
             self.edited_panel.set_can_target(false);
             self.edited_panel.set_opacity(0.0);
-            self.edited_alloc.set(None);
+            if let Some(mut frame) = self.edited_alloc.get() {
+                frame.list_on = false;
+                self.edited_alloc.set(Some(frame));
+            }
             self.assign_edited_scroll_content(-1, -1);
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Never);
@@ -3384,8 +3526,9 @@ impl EditorPane {
             }
             return;
         }
-        self.show_edited_frame(x, y, width.max(1), height.max(1));
-        self.edited_bar.set_size_request(width.max(1), -1);
+        self.show_edited_frame(x, y, width.max(1), height.max(1), bar_y, bar_h);
+        let capped = self.edited_w.get().max(1);
+        self.edited_bar.set_size_request(capped, -1);
         self.clear_pins.set_opacity(1.0);
         self.copy_path.set_opacity(1.0);
         if self.edited_full.get() > height {
@@ -3397,9 +3540,12 @@ impl EditorPane {
         }
     }
 
-    /// Room the path may use before the mode cluster. The open bar and the
-    /// list share this cap so they stay the same width.
+    /// Room the closed path may use before the mode cluster.
+    /// While Worklist is open, this is the host cap shared with the list.
     fn path_limit_px(&self) -> i32 {
+        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
+            return self.worklist_overlay_room();
+        }
         let width = self.header_row.width();
         if width <= 1 {
             return 0;
@@ -3482,7 +3628,7 @@ impl EditorPane {
             if pane.edited_anim_gen.get() != gen {
                 return;
             }
-            pane.edited_bar.set_size_request(lerp_px(from, to, t), -1);
+            pane.paint_bar_width(lerp_px(from, to, t));
         });
         let anim =
             adw::TimedAnimation::new(&self.edited_bar, 0.0, 1.0, FILE_EDITED_MENU_MS, target);
@@ -3525,17 +3671,74 @@ impl EditorPane {
 
     fn edited_target_w(&self) -> i32 {
         let button_w = self.menu_button_text_px();
-        let header_w = self.header_row.width().max(1);
-        let x = self
-            .path_menu
-            .compute_bounds(&self.header_row)
-            .map(|bounds| bounds.x().round() as i32)
-            .unwrap_or(0);
-        let room = header_w.saturating_sub(x).saturating_sub(8).max(button_w);
+        let room = self.worklist_overlay_room();
         let trailing = self
             .copy_path_width()
             .saturating_add(self.clear_pins_width());
         worklist_shared_width(button_w, self.rows_text_px(), trailing, room)
+    }
+
+    /// Host room from the closed slot, the same cap the list uses.
+    fn worklist_overlay_room(&self) -> i32 {
+        let Some(host) = self.menu_host.borrow().clone() else {
+            return 0;
+        };
+        let origin = self
+            .edited_bar_slot
+            .compute_bounds(&host)
+            .map(|bounds| bounds.x().round() as i32)
+            .unwrap_or(0);
+        let room = edited_overlay_room(host.width(), origin);
+        let button_w = self.menu_button_text_px().max(1);
+        if room <= 0 {
+            return 0;
+        }
+        room.max(button_w)
+    }
+
+    /// Animate the overlay bar width. The list, when it is up, uses that width.
+    fn paint_bar_width(&self, width: i32) {
+        let host_w = self
+            .menu_host
+            .borrow()
+            .clone()
+            .map(|host| host.width())
+            .unwrap_or(0);
+        let Some(mut frame) = self.edited_alloc.get() else {
+            self.edited_bar.set_size_request(width.max(1), -1);
+            return;
+        };
+        let (_, _, bar_w, _) =
+            edited_open_bar_rect(frame.bar_x, frame.bar_y, frame.bar_h, width, host_w);
+        frame.bar_w = bar_w;
+        if frame.list_on {
+            frame.list_w = bar_w;
+        }
+        self.edited_bar.set_size_request(bar_w, -1);
+        if self.edited_alloc.get() == Some(frame) {
+            return;
+        }
+        self.edited_alloc.set(Some(frame));
+        if let Some(host) = self.menu_host.borrow().as_ref() {
+            host.queue_allocate();
+        }
+    }
+
+    /// Keep the header placeholder at the closed bar's size.
+    fn sync_edited_bar_slot(&self) {
+        if self.menu_host.borrow().is_none() {
+            return;
+        }
+        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
+            return;
+        }
+        let (_, nat_w, _, _) = self.edited_bar.measure(gtk::Orientation::Horizontal, -1);
+        let (_, nat_h, _, _) = self.edited_bar.measure(gtk::Orientation::Vertical, -1);
+        let width = nat_w.max(1);
+        let height = nat_h.max(1);
+        if self.edited_bar_slot.size_request() != (width, height) {
+            self.edited_bar_slot.set_size_request(width, height);
+        }
     }
 
     fn sync_header_pin(&self) {
@@ -3544,6 +3747,7 @@ impl EditorPane {
         let menu_open = self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open");
         let show = worklist_header_pin_shown(has_file, menu_open, dropdown);
         self.header_pin.set_visible(show);
+        self.sync_edited_bar_slot();
         if !show {
             return;
         }
@@ -3779,6 +3983,7 @@ impl EditorPane {
         } else {
             self.menu_label.set_max_width_chars(chars);
         }
+        self.sync_edited_bar_slot();
     }
 
     pub(crate) fn editing_frozen(&self) -> bool {

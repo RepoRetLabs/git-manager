@@ -854,6 +854,52 @@ pub fn edited_menu_placement(
     Some((x, y, width, height))
 }
 
+/// Pixels from `origin_x` to the host edge, minus the overlay margin.
+/// `0` when the host has no width. This is the open bar and list cap.
+#[must_use]
+pub fn edited_overlay_room(host_w: i32, origin_x: i32) -> i32 {
+    if host_w <= 0 {
+        return 0;
+    }
+    (host_w - origin_x).saturating_sub(8).max(1)
+}
+
+/// Open Worklist bar on the window overlay.
+///
+/// `list_w` is this frame's list width. The bar uses that width, so the
+/// two match. `host_w` is the only cap. The rect may pass the Versions slot.
+#[must_use]
+pub fn edited_open_bar_rect(
+    button_x: i32,
+    button_y: i32,
+    button_h: i32,
+    list_w: i32,
+    host_w: i32,
+) -> (i32, i32, i32, i32) {
+    let list_w = list_w.max(1);
+    let width = if host_w > 0 {
+        list_w.min(edited_overlay_room(host_w, button_x).max(1))
+    } else {
+        list_w
+    };
+    (button_x, button_y, width.max(1), button_h.max(1))
+}
+
+/// Hit box for the Worklist bar. The overlay rect wins over the widget's
+/// last bounds, so an outside click follows the bar after it leaves the header.
+#[must_use]
+pub fn edited_bar_dismiss_rect(
+    overlay: Option<(i32, i32, i32, i32)>,
+    widget: Option<(f32, f32, f32, f32)>,
+) -> Option<(f32, f32, f32, f32)> {
+    if let Some((x, y, w, h)) = overlay {
+        if w > 1 {
+            return Some((x as f32, y as f32, w as f32, h.max(1) as f32));
+        }
+    }
+    widget
+}
+
 /// Overlay rect for `get-child-position`. An empty cache is 1×1 so GTK's
 /// default placer (natural size at the origin) cannot cover the window.
 #[must_use]

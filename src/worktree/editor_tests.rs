@@ -1504,6 +1504,76 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
 }
 
 #[test]
+fn worklist_open_bar_overlays_tools_and_versions() {
+    const EDITOR: &str = include_str!("editor.rs");
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    const POLICY: &str = include_str!("policy.rs");
+    let bind = EDITOR.find("fn bind_menu_host").expect("bind");
+    let bind_body = &EDITOR[bind..EDITOR.find("fn edited_menu_is_open").expect("open flag")];
+    assert!(
+        bind_body.contains("add_overlay(&self.edited_bar)"),
+        "the open bar must be added to the menu host"
+    );
+    assert!(bind_body.contains("set_clip_overlay(&self.edited_bar, false)"));
+    assert!(bind_body.contains("edited_bar_slot"));
+    assert!(BIND.contains("file-edited-bar"));
+    assert!(BIND.contains("edited_bar_rect"));
+    let position = BIND.find("connect_get_child_position").expect("position");
+    let after = &BIND[position..];
+    let bar_at = after.find("file-edited-bar").expect("bar place");
+    let handler_end = after
+        .find("\n    if let Some(settings)")
+        .unwrap_or(after.len());
+    assert!(
+        bar_at < handler_end,
+        "get_child_position must place the open bar"
+    );
+    let present = EDITOR.find("fn present_worklist_header").expect("header");
+    let present_body =
+        &EDITOR[present..EDITOR.find("fn restore_worklist_button").expect("restore")];
+    assert!(
+        !present_body.contains("set_hexpand(true)"),
+        "the open bar must not expand in the header"
+    );
+    let target = EDITOR.find("fn edited_target_w").expect("target");
+    let target_body = &EDITOR[target..EDITOR[target..].find("\n    fn ").expect("next") + target];
+    assert!(
+        !target_body.contains("header_row.width()"),
+        "bar room must not come from the header row"
+    );
+    assert!(target_body.contains("worklist_overlay_room"));
+    let limit = EDITOR.find("fn path_limit_px").expect("limit");
+    let limit_body = &EDITOR[limit..EDITOR.find("fn clear_pins_width").expect("clear")];
+    assert!(limit_body.contains("worklist_overlay_room"));
+    let frame = EDITOR.find("fn show_edited_frame").expect("frame");
+    let frame_body = &EDITOR[frame..EDITOR.find("fn present_worklist_header").expect("present")];
+    assert!(frame_body.contains("list_w: width"));
+    assert!(frame_body.contains("bar_w: width"));
+    assert!(frame_body.contains("edited_open_bar_rect"));
+    let dismiss = EDITOR.find("fn edited_dismiss_bounds").expect("dismiss");
+    let dismiss_body = &EDITOR[dismiss..EDITOR.find("fn dismiss_edited_menu").expect("close")];
+    assert!(dismiss_body.contains("compute_bounds"));
+    assert!(dismiss_body.contains("edited_bar_dismiss_rect"));
+    assert!(POLICY.contains("fn edited_open_bar_rect"));
+    assert!(POLICY.contains("fn edited_overlay_room"));
+    assert!(POLICY.contains("fn edited_bar_dismiss_rect"));
+    let versions_x = 200;
+    let (x, y, w, h) = edited_open_bar_rect(40, 6, 34, 480, 900);
+    assert_eq!((x, y, w, h), (40, 6, 480, 34));
+    assert!(x + w > versions_x, "bar {w} at {x} must pass Versions");
+    let capped = edited_open_bar_rect(40, 6, 34, 2000, 900);
+    assert_eq!(capped.2, edited_overlay_room(900, 40));
+    assert_eq!(capped.2, 852);
+    assert!(capped.0 + capped.2 <= 900);
+    assert!(capped.0 + capped.2 > versions_x);
+    assert_eq!(edited_open_bar_rect(40, 6, 34, capped.2, 900).2, capped.2);
+    let hit = edited_bar_dismiss_rect(Some((40, 6, 480, 34)), Some((40.0, 6.0, 90.0, 34.0)));
+    assert_eq!(hit, Some((40.0, 6.0, 480.0, 34.0)));
+    let closed = edited_bar_dismiss_rect(None, Some((8.0, 4.0, 90.0, 34.0)));
+    assert_eq!(closed, Some((8.0, 4.0, 90.0, 34.0)));
+}
+
+#[test]
 fn files_uncommitted_name_uses_warning_color_without_hex() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let start = CSS
@@ -3839,6 +3909,10 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
                 let (x, y, w, h) = pane.edited_menu_rect();
                 return Some(gtk::gdk::Rectangle::new(x, y, w, h));
             }
+            if child.has_css_class("file-edited-bar") {
+                let (x, y, w, h) = pane.edited_bar_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
             None
         }
     ));
@@ -3854,6 +3928,90 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
     pane.edited_menu_activate();
     crate::test_support::pump_for(80);
     assert_eq!(picked.borrow().as_slice(), ["keep.rs"]);
+    drop(win);
+}
+
+/// The open bar uses the list width and the header slot keeps the closed width.
+#[gtk::test]
+fn worklist_open_bar_matches_list_and_follows_dismiss() {
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let host = gtk::Overlay::new();
+    host.set_child(Some(&pane.stack));
+    pane.bind_menu_host(&host);
+    let win = gtk::Window::new();
+    win.set_default_size(1000, 700);
+    win.set_child(Some(&host));
+    win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
+    pane.show_file(
+        Path::new("short.rs"),
+        "short.rs",
+        None,
+        "short\n",
+        Path::new("short.rs"),
+        None,
+    );
+    let row = |rel: &str, modified_ms: i64| EditedCandidate {
+        rel: rel.to_string(),
+        staged: None,
+        unstaged: Some(EditedFileKind::Modified),
+        modified_ms,
+    };
+    pane.set_edited_candidates(
+        None,
+        vec![
+            row("a-very-long-worklist-name.rs", 50),
+            row("another-long-worklist-name.rs", 10),
+        ],
+    );
+    crate::test_support::pump_until("header mapped", || {
+        pane.header_row.width() > 200 && pane.path_menu.is_mapped()
+    });
+    let slot_w = pane
+        .edited_bar_slot
+        .width()
+        .max(pane.edited_bar_slot.size_request().0);
+    host.connect_get_child_position(gtk::glib::clone!(
+        #[strong]
+        pane,
+        move |_, child| {
+            if child.has_css_class("file-edited-dropdown") {
+                let (x, y, w, h) = pane.edited_menu_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
+            if child.has_css_class("file-edited-bar") {
+                let (x, y, w, h) = pane.edited_bar_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
+            None
+        }
+    ));
+    pane.toggle_edited_menu();
+    crate::test_support::pump_until("bar widened", || {
+        let playing = pane
+            .edited_anim
+            .borrow()
+            .as_ref()
+            .is_some_and(|anim| anim.state() == adw::AnimationState::Playing);
+        pane.edited_open.get() && !playing && pane.edited_w.get() > slot_w + 8
+    });
+    let (_, _, list_w, _) = pane.edited_menu_rect();
+    let (bar_x, _, bar_w, _) = pane.edited_bar_rect();
+    assert_eq!(list_w, bar_w, "bar and list share one width");
+    assert!(bar_w > slot_w, "open bar {bar_w} passed the slot {slot_w}");
+    assert_eq!(pane.edited_bar_slot.size_request().0, slot_w);
+    let (button, _) = pane.edited_dismiss_bounds(&host);
+    let button = button.expect("dismiss button");
+    assert!(
+        (button.2 - bar_w as f32).abs() < 1.5,
+        "dismiss width {} followed bar {bar_w}",
+        button.2
+    );
+    assert!((button.0 - bar_x as f32).abs() < 1.5);
     drop(win);
 }
 

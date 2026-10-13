@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.240"
+version: "1.1.241"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-13"
 ---
 
 # src/app/window/
@@ -66,7 +66,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_watch.rs` | Worktree file watch. A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. Git status is read off the main thread about every 2 seconds while the window is focused and about every 5 seconds when it is not. A minimised or hidden window pauses that read. File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
-| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and the markdown view. Worklist and repository-list keys yield when a dialog or a text field has focus. |
+| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and the markdown view. The open Worklist bar is placed on the same overlay as its list. Worklist and repository-list keys yield when a dialog or a text field has focus. |
 
 ## When to add a sibling
 

@@ -443,6 +443,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                 let (x, y, w, h) = reload.editor.edited_menu_rect();
                 return Some(gtk::gdk::Rectangle::new(x, y, w, h));
             }
+            if child.has_css_class("file-edited-bar") {
+                let (x, y, w, h) = reload.editor.edited_bar_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
             None
         }
     ));
