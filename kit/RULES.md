@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.199"
+version: "2.7.200"
 status: current
 audience:
   - developers
@@ -196,7 +196,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Raster preview | `src/preview/previewers/raster.rs` — jpg, png, and bmp pixels decode on the shared job runner, one job per preview slot. Switching files cancels the older decode. A file past the byte or pixel cap shows the too-large page, and Open externally goes through preview safety |
 | SVG preview | `src/preview/previewers/svg.rs` — SVG pictures rasterize on the shared job runner, one job per preview slot. External references are refused before parse and are not fetched. The long edge stays within 4096 pixels. Switching files cancels the older raster. Closing the preview frees it while that raster is still running |
 | PDF preview | `src/preview/previewers/pdf.rs` — PDF state for one open file. The sharp draw, the open measure, and link review live here. Each draw is a keyed job. The generation is the zoom. A newer zoom drops the older draw, and switching files cancels it. Page size and link reads use another key, so a zoom does not cancel them. A corrupt file still falls back to the binary page. A link still opens only through preview safety. Fit, Fill, and the zoom chrome stay on the media page |
-| Link review | `src/preview/link_review.rs`: host, address, warnings. Copy stays in the app. Open is separate. Script/file: Copy only. `focus_dialog_start` is the one dialog starting-focus helper |
+| Link review | `src/preview/link_review.rs`. Theme monospace font. Whole-line scroll. Visible scrollbar. No own background. Theme colours. `focus_dialog_start` is the one starting-focus helper |
 | Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a keyed pdf-sharp job redraws the visible pages into a sharp-texture cache. A newer zoom drops the older draw, and switching files cancels it. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. Opening a PDF asks that worker once for the page count and every page size, and does not parse the file on the window. When that measure fails, the file is shown as binary and is not shown as text. Page sizes for that tile come from the worker, or from sizes it already stored. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile does not move the scroll position or change a known page size. The open file keeps one `Arc` of its PDF bytes. PDF link rectangles are parsed on that worker and are not clickable until the parse arrives. The review shows the full address, and a long one keeps its scrollbar visible. Nothing opens until you choose Open. A web link opens only with a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab leaves after the last link, and Shift+Tab leaves before the first. Escape returns to that link. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn. A header gear sets the automatic size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. Versions stays visible and does nothing while a PDF is open |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
@@ -390,6 +390,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.200 | The link review names the theme monospace font, whole-line scroll, visible scrollbar, no own background, and theme colours (2026-10-13) |
 | 2.7.199 | Name `focus_dialog_start` as the one dialog starting-focus helper (2026-10-13) |
 | 2.7.198 | Name the Markdown image cap, the media and work page switches, and the conflict-tab helpers (2026-10-12) |
 | 2.7.197 | Name `tree_empty_copy`, `history_empty_copy`, and the tab-switch helpers (2026-10-12) |
