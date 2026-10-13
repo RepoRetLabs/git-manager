@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.518.0"
+version: "1.519.0"
 status: current
 audience:
   - ai-agents
@@ -61,6 +61,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-13 **bug-fix.** Open-measure PDF waits and the Worklist pick wait are fixed (`266b2867`, `97fa606b`). The pump hang guard is 5s (`7a52145f`). PV stays open (1.519.0).
 - 2026-10-13 **bug-fix.** Hollow scans match the real svg_risk_denied calls (`faf2517c`). PV stays open (1.518.0). Order: PV, BUG-20b, BUG-22, BUG-23, then clone steps 1-14. v2.1 is approved.
 - 2026-10-13 **bug-fix.** Paint tests match the svg_risk_denied call (1.517.0, `f8b0693a`). The media allow is dead_code only. The approve step still waits on Shaine.
 - 2026-10-13 **bug-fix.** BUG-21 scan and binary start are done (1.516.0, `8137e3a6`). A script or an event handler opens as binary. The approve step waits on Shaine.
@@ -75,7 +76,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **archive.** gitignore-sync-v1 and repository-panel-unify-v1 are archived (1.509.0). Explore rows moved to docs/research/. PR1-PR8 are one row. Phase 8 done rows are gone.
 - 2026-10-12 **bug-fix.** BUG-22 is the caret refocus flake (1.508.0). Failed 1 of 3 full runs, passed 5/5 alone. Queue ends with the PV flakes, BUG-18, BUG-22, then clone work.
 - 2026-10-12 **bug-fix.** BUG-20 is the stuck merge (1.507.0). The SVG security scan is BUG-21. The queue is FP-C, BUG-20, BUG-19, BUG-21, then clone work.
-- 2026-10-12 **bug-fix.** BUG-20 is open (1.506.0). An SVG security scan flags scripts, event handlers, and external hrefs. Logged after BUG-19, ahead of clone work. Not built.
 ## Decisions 2026-10-10
 
 - `.git-mgr/data` stays locked. Files inside it stay deletable.

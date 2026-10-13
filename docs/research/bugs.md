@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.36"
+version: "1.0.37"
 status: current
 audience:
   - ai-agents
@@ -86,25 +86,42 @@ The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fai
 
 BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 
-Measured 2026-10-13. No deadline was changed. Baseline had 4 timeouts at test_support.rs:293.
-Two are the 10s PDF wait at media_view.rs:4262 (pdf_automatic_size_actual_size_and_resize, "50% stays after the window grows").
+Measured 2026-10-13. Baseline had 4 timeouts at test_support.rs:293.
+Two are the 10s PDF wait, now media_view.rs:4267 (pdf_automatic_size_actual_size_and_resize, "50% stays after the window grows").
+That wait is still 10000ms. A miss now names zoom, half, zoom state, and whether chrome is queued.
 The other two were moved_excludes_file_still_dims_after_the_watch_moves and canvas_and_picture_map_the_rotated_letter_link, each at 2000ms.
 Step 2 recorded 2 PVLATE waits in changing_owner_runs_the_lookup_again, ready after 2414ms and 2783ms (max 2783ms).
-Two wrong-state failures are still under investigation: pdf_tile_keeps_scroll_and_page_size asserted at media_view.rs:4938,
-and enter_during_worklist_open_keeps_the_highlighted_file asserted at editor_tests.rs:3932.
-PUMP_DEADLINE_MS stays 2000.
+pdf_tile_keeps_scroll_and_page_size and pdf_huge_zoom_draws_a_tile_and_drops_it_on_zoom returned once page points were known, while the open measure was still in flight.
+The wait now stays false until that measure finishes (`266b2867`).
+enter_during_worklist_open_keeps_the_highlighted_file slept a fixed 80ms. The pick is an idle, so the test waits for it (`97fa606b`). The assert is editor_tests.rs:3933.
+PUMP_DEADLINE_MS is 5000 (`7a52145f`). A passing wait still returns as soon as its predicate holds.
+The after-fix loops for those three tests were 40 idle and 40 at 2x load, with 0 failures.
+None failed outside test_support.rs:293, so those three are fixed. The PV batch stays open. The other rows were not in that loop.
+Three full cargo test runs after the fix passed: 1525 passed, 0 failed, 3 ignored.
+
+| Wait | Before (deadline 2000) | After (deadline 5000) |
+|------|------------------------|------------------------|
+| the lookup for the first owner starts | Ready at 2414ms and 2783ms (2 of 30 full runs). | No timeout in 3 full runs. |
+| the page is laid out | Timeout at 2000ms in canvas_and_picture (1 of 30). | No timeout in 3 full runs. |
+| the moved excludes file dims noise.txt | Timeout at 2000ms (1 of 30). | No timeout in 3 full runs. |
+| the big scroll queues one tile | Timeout at 2000ms in one full run, and 2 of 6 at 2x load. | No timeout in 3 full runs. Not in the 40x loops. |
+| open-measure laid out | Corrected predicate needed up to 3070ms at 2x load. | pdf_tile and pdf_huge_zoom: 0/40 idle and 0/40 load. |
+| 50% stays after the window grows | Timeout at 10000ms (2 of 60 filtered runs). Not the shared guard. | Still 10000ms. Did not fail in 3 full runs. |
 
 | Test | File | Note |
 |------|------|------|
-| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4131 | Known PDF flake. Failed 1 full run during FPD3 at 1eda1d4d. Passed alone. |
+| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4136 | Known PDF flake. Failed 1 full run during FPD3 at 1eda1d4d. Passed alone. The 50% miss stays on its 10s wait. |
 | archive_icon_click_opens_the_archive_section | src/app/window/archive_freshness.rs:1192 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | card_toggle_follows_default_and_override | src/app/window/card_archive_menu.rs:469 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
-| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3718 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3723 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
-| pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4516 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. Passed alone. |
-| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | Accepted as PV-class by Tarz during BUG-11. Same pump_until 2000ms deadline (test_support.rs:293). Passed alone. |
-| pdf_tile_keeps_scroll_and_page_size | src/preview/media_view.rs:4932 | PV wait class. wait_pdf_laid_out at :2204 times out at 2000ms (test_support.rs:293). |
-| worklist_open_bar_matches_list_and_follows_dismiss | src/worktree/editor_tests.rs:3939 | PV wait class. pump_until times out at 2000ms (test_support.rs:293, "bar back in the header slot"). |
+| pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4528 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. The shared guard is now 5000ms. Passed alone. |
+| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4024 | Accepted as PV-class by Tarz during BUG-11. Same pump_until deadline, now 5000ms (test_support.rs:293). Passed alone. |
+| pdf_tile_keeps_scroll_and_page_size | src/preview/media_view.rs:4944 | Fixed in `266b2867`. Wrong-state race on the stack assert. 0/40 idle and 0/40 load. |
+| worklist_open_bar_matches_list_and_follows_dismiss | src/worktree/editor_tests.rs:3940 | PV wait class. Shared pump guard is now 5000ms (test_support.rs:293). |
+| a_closed_page_is_freed_while_link_review_is_open | src/preview/media_view.rs:2859 | 10th PV test. Hang guard is test_support.rs:293. Did not fail in 3 full runs. |
+| pdf_huge_zoom_draws_a_tile_and_drops_it_on_zoom | src/preview/media_view.rs:4815 | Same open-measure race. Fixed in `266b2867`. 0/40 idle and 0/40 load. |
+| pdf_small_scroll_queues_nothing_and_a_big_scroll_queues_one | src/preview/media_view.rs:4986 | Real predicate. Timed out at 2000ms (one full run, and 2 of 6 at 2x load). No timeout in 3 full runs. |
 
 The `fpc_` dialog tests crashed on teardown with SIGSEGV. Each dialog was still mapped when the window guard dropped, and a stale Wayland event used that destroyed surface.
 
@@ -173,6 +190,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.37 | Open-measure PDF waits and the Worklist pick wait are fixed (`266b2867`, `97fa606b`). Pump hang guard is 5000ms (`7a52145f`). Late-wait table recorded. PV batch stays open (2026-10-13) |
 | 1.0.36 | Shaine's 2026-10-13 decisions. PV measure stays open. BUG-23 is 20 confirm dialogs, split approved. Build order v2.1 is approved. Clone is 14 steps (1-14) (2026-10-13) |
 | 1.0.35 | Paint tests count the svg_risk_denied calls (`f8b0693a`). The media allow is dead_code only. Approve step stays open (2026-10-13) |
 | 1.0.34 | BUG-21 scan and binary start done (`8137e3a6`). Approve step stays open, waiting on Shaine. The worklist open bar is a PV flake (2026-10-13) |
