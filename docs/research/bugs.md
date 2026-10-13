@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.27"
+version: "1.0.28"
 status: current
 audience:
   - ai-agents
@@ -70,8 +70,15 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 | pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3718 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4516 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. Passed alone. |
-| collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint | src/app/window/repo_watch.rs:2855 | PV timing flake. The 7s wait is :2976. The showed assert is :2991. Passed alone. |
-| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | PV timing flake. wait_image_laid_out timed out at 2000ms (test_support.rs:293). Passed alone. |
+| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | PV timing flake. Accepted as PV-class during BUG-11. Same pump_until 2000ms deadline (test_support.rs:293). Passed alone. |
+
+## repo_watch / focus timing
+
+GTK focus timing, outside the preview-view batch. A full `cargo test` run can fail this test. It passes when run alone.
+
+| Test | File | Note |
+|------|------|------|
+| collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint | src/app/window/repo_watch.rs:2855 | 7000ms wait at :2976. Showed assert at :2991. Passed alone. |
 
 ## Parked / deferred
 
@@ -109,7 +116,7 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 
 ## Forked paths
 
-Phase 8 FP-B and FP-D. One owner each.
+Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | ID | Owner | Status |
 |----|-------|--------|
@@ -119,6 +126,7 @@ Phase 8 FP-B and FP-D. One owner each.
 | B2 | `load_capped_bytes` and `raster_header` in `src/worktree/md_preview.rs` | done |
 | D2 | `show_media_page` and `show_work_page` | done |
 | D2b | `leave_center_and_account` and `show_conflicts_tab` | done |
+| C4 | `focus_dialog_start` in `src/preview/link_review.rs` | done |
 
 ---
 
@@ -126,6 +134,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.28 | FP-C done. C4 is `focus_dialog_start`. repo_watch focus timing is its own flake group. viewer_keys stays PV-class from BUG-11 (2026-10-13) |
 | 1.0.27 | BUG-11 done (`61e1fcec`). Icon README names CC-BY-SA-4.0. Older copyright stanzas drop website lines. Named three PV timing flakes (2026-10-13) |
 | 1.0.26 | The plain path hides the Worklist bar, and dismiss uses that bar's bounds (2026-10-13) |
 | 1.0.25 | Tests guard the open Worklist bar: overlay parent, Versions stays put, and dismiss follows that rect (2026-10-13) |

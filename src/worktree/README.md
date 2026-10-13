@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.132"
+version: "1.0.133"
 status: current
 audience:
   - developers
@@ -36,7 +36,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
 | `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, then a cached excludes file from `git config`, then common-dir `info/exclude`, then nested `.gitignore` files. The git lookup runs on a worker and is not called from the main thread. A gitignore drops that directory's rules. The global file, exclude, or git config drops every rule, clears the cache, and rebuilds. The index reloads tracked paths. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. `deciding_rule` names the pattern that decided a path. |
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
-| `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists show 500 rows and count the rest. |
+| `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Lists show 500 rows. Apply's starting focus goes through `focus_dialog_start` |
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
@@ -48,6 +48,8 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
 | `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash) |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
+
+`tracking_review.rs`: Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists count the rows past 500.
 
 ## When to add a sibling
 

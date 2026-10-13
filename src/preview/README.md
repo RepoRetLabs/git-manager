@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.51"
+version: "1.0.52"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-13"
 ---
 
 # src/preview/
@@ -43,7 +43,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |
 | `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
-| `link_review.rs` | Review pop-up for a PDF link and a Markdown link: host, full address, warnings, Copy, and Open. The address uses the theme monospace font and scrolls in whole lines. A long address keeps its scrollbar visible. The review does not paint its own background, so it matches the popover. Colours follow the theme. A script or file link has Copy only |
+| `link_review.rs` | PDF and Markdown link review: host, full address, warnings, Copy, and Open. A script or file link has Copy only. `focus_dialog_start` is the dialog starting-focus owner |
 
 ## When to add a sibling
 
