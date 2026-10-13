@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.35"
+version: "1.0.36"
 status: current
 audience:
   - ai-agents
@@ -28,9 +28,11 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty .git-mgr/data on Pull stays open, waiting on Shaine. | 2026-10-12 |
-| BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step stays open, waiting on Shaine. | 2026-10-12 |
+| BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard is BUG-20b. | 2026-10-12 |
+| BUG-20b | Open-merge .git-mgr guard | Pull / .git-mgr | major | Approved and queued. Not built. Any uncommitted .git-mgr change during an open merge blocks Pull. | 2026-10-13 |
+| BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step is a warning the user can override. Design later. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
+| BUG-23 | Confirm dialogs default to Cancel | Dialogs | minor | 20 confirm dialogs. Spec is /workspace/parity/BUG23-dialogs.md. Split approved. Not built. | 2026-10-13 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
 Uncommitted .git-mgr/data still does not block Pull. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
@@ -38,11 +40,16 @@ Uncommitted .git-mgr/data still does not block Pull. A dirty or staged, non-conf
 (a) During an open merge, a resolved and staged but uncommitted .git-mgr change lets pull_upstream (remote.rs:881-896) reach repo.cleanup_state() at :891 and drop MERGE_HEAD.
 Pull then merges again, so the resolution can be lost or folded into the next merge.
 (b) With no merge open, a dirty .git-mgr/data can be swept into the merge commit (remote.rs:947-955, repo.commit then cleanup_state) or make repo.merge (:930) fail with no reason shown.
-That part stays open, waiting on Shaine.
+Shaine (2026-10-13): Pull goes ahead when nothing conflicts with incoming commits. No warning and no refuse.
+Her words: "go with your recommendation only with the exception that I don't think a warning is necessary
+since the commit isn't doing anything with the dirty data. They'll just be sitting there for the user to manage themselves."
+(a) is approved and queued as BUG-20b. Not built here. During an open merge (MERGE_HEAD present), any uncommitted .git-mgr change,
+including one that is resolved and staged, blocks Pull just like a conflict, so cleanup_state never drops MERGE_HEAD.
 
 BUG-21. The scan flags script tags, event-handler attributes such as onload, and external hrefs. A risky SVG starts as binary. Scan and binary start are done in `8137e3a6`.
 
-If the user approves, it displays as normal and the data is accepted into a temporary file so it opens as a viewable file. That approve step stays open, waiting on Shaine. It is not built.
+Shaine (2026-10-13): a blocked SVG shows a warning the user can override. Her words: "A warning a user can override." It is not a hard refuse.
+What gets shown, the temp file, and the scope are designed later. Not built.
 
 External hrefs were already refused. Scripts and event handlers are refused too.
 
@@ -54,11 +61,38 @@ The failing assert is at :3784: selection_bounds() is not None after refocus. It
 
 src/app/window/files_tree.rs was not changed by 42e26ba7.
 
+BUG-23. Twenty confirm dialogs still default to Cancel. The spec is /workspace/parity/BUG23-dialogs.md. Shaine approved a split. Not built.
+
+## Clone decisions 2026-10-13
+
+Shaine approved these. They are not built here.
+
+A cloned repo must never push back to the repo it was cloned from.
+If the source already has .git-mgr, clone.json is still auto-committed on that history. It is never left uncommitted, and it is not a fresh root commit.
+Clone is the public-repo entry only. It works anonymously, sends no token, and matches git clone URL behavior. Signed-in users reach private and org repos through the existing download path.
+Clone from GitHub sits next to Refresh. Cancel all sits top-right on the progress area. The Clone button shows condensed progress. Each queued repo has a small X.
+Cancelling a download stops the network work and removes the partial folder. Cloning runs in the background, and the queue panel is non-modal.
+The queue is serial and FIFO, with no reordering. It is not kept across a restart, and partial temp folders are wiped at startup.
+Clone & Archive queues while clones run. Failed items stay listed with Retry.
+After Detach, pushes to the user's own repo are allowed, and pushes to the original source stay blocked. Clone accepts HTTPS GitHub URLs only.
+Restore asks first only when local history and the source have diverged. With no divergence it runs without a prompt.
+That confirm is destructive-class, so Cancel is the default and arrows and Tab reach the main button (BUG-23).
+When Detach or Restore rewrites the source link in clone.json, the change is committed. It is never left dirty.
+Build order v2.1 is approved. Clone step 1 starts once PV, BUG-20b, BUG-22, and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
+
 ## PV flakes
 
 The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
 
 BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
+
+Measured 2026-10-13. No deadline was changed. Baseline had 4 timeouts at test_support.rs:293.
+Two are the 10s PDF wait at media_view.rs:4262 (pdf_automatic_size_actual_size_and_resize, "50% stays after the window grows").
+The other two were moved_excludes_file_still_dims_after_the_watch_moves and canvas_and_picture_map_the_rotated_letter_link, each at 2000ms.
+Step 2 recorded 2 PVLATE waits in changing_owner_runs_the_lookup_again, ready after 2414ms and 2783ms (max 2783ms).
+Two wrong-state failures are still under investigation: pdf_tile_keeps_scroll_and_page_size asserted at media_view.rs:4938,
+and enter_during_worklist_open_keeps_the_highlighted_file asserted at editor_tests.rs:3932.
+PUMP_DEADLINE_MS stays 2000.
 
 | Test | File | Note |
 |------|------|------|
@@ -139,6 +173,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.36 | Shaine's 2026-10-13 decisions. PV measure stays open. BUG-23 is 20 confirm dialogs, split approved. Build order v2.1 is approved. Clone is 14 steps (1-14) (2026-10-13) |
 | 1.0.35 | Paint tests count the svg_risk_denied calls (`f8b0693a`). The media allow is dead_code only. Approve step stays open (2026-10-13) |
 | 1.0.34 | BUG-21 scan and binary start done (`8137e3a6`). Approve step stays open, waiting on Shaine. The worklist open bar is a PV flake (2026-10-13) |
 | 1.0.33 | BUG-19 done (`8f7cf6a9`). Clone and Clone & Archive confirms default to the primary button. Progress dialogs stay Cancel (2026-10-13) |
