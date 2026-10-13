@@ -565,6 +565,16 @@ mod tests {
         false
     }
 
+    /// Close, then wait until the dialog is unmapped, while its window still exists.
+    ///
+    /// `close_now` hides, detaches, and destroys without a main-loop flush.
+    /// Events still queued for a mapped dialog hit that destroyed surface.
+    fn unmap_dialog(dialog: &adw::Dialog) {
+        dialog.close();
+        crate::test_support::pump_until("the dialog is unmapped", || !dialog.is_mapped());
+        crate::test_support::drain_pending();
+    }
+
     #[gtk::test]
     fn fpc_dialog_start_focus_lands_on_button() {
         let _windows = crate::test_support::window_permit();
@@ -587,7 +597,7 @@ mod tests {
         dialog.present(Some(&*win));
         crate::test_support::pump_until("the button is focused", || button.is_focus());
         assert!(button.is_focus(), "starting focus lands on the button");
-        dialog.close();
+        unmap_dialog(&dialog);
 
         let dialog = adw::Dialog::new();
         let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -604,7 +614,7 @@ mod tests {
             !button.is_focus(),
             "an insensitive button does not take focus"
         );
-        dialog.close();
+        unmap_dialog(&dialog);
     }
 
     fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
@@ -709,5 +719,6 @@ mod tests {
         );
         assert!(!url.is_focus(), "the address has no focus");
         view.close_link_popup();
+        unmap_dialog(&dialog);
     }
 }
