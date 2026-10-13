@@ -3382,12 +3382,20 @@ fn bug20_mgr_data_conflict_stays_open() {
 }
 
 #[test]
-fn bug20_mgr_data_edit_still_hidden() {
+fn mgr_data_edit_is_a_status_row() {
     let (_origin, _parent, dest) = clone_fixture();
     let path = dest.join(".git-mgr/data/about.json");
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
     std::fs::write(&path, "{\"dirty\":true}\n").expect("write");
-    assert!(load_status(&dest).expect("status").is_clean());
+    let status = load_status(&dest).expect("status");
+    assert_eq!(
+        status
+            .entries
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.unstaged))
+            .collect::<Vec<_>>(),
+        [(".git-mgr/data/about.json", Some(StatusKind::Untracked))]
+    );
 }
 
 /// Open a merge whose only conflict is `.git-mgr/data/about.json`.
@@ -3435,7 +3443,6 @@ fn bug20b_staged_mgr_resolution_keeps_the_merge() {
     let rel = ".git-mgr/data/about.json";
     write_resolution(&dest, Path::new(rel), b"{\"side\":\"both\"}\n").expect("resolve");
     let staged = staged_blob(&dest, rel).expect("staged");
-    assert!(load_status(&dest).expect("status").is_clean());
     let err = pull_upstream(&dest).expect_err("blocked");
     assert!(err.message().contains("merge"), "{}", err.message());
     assert!(
@@ -3452,7 +3459,6 @@ fn bug20b_unstaged_mgr_change_keeps_the_merge() {
     // Take ours, so the index matches HEAD, then edit only the worktree.
     write_resolution(&dest, Path::new(rel), b"{\"side\":\"local\"}\n").expect("ours");
     std::fs::write(dest.join(rel), "{\"side\":\"edited\"}\n").expect("edit");
-    assert!(load_status(&dest).expect("status").is_clean());
     let err = pull_upstream(&dest).expect_err("blocked");
     assert!(err.message().contains("merge"), "{}", err.message());
     assert!(
@@ -5615,4 +5621,336 @@ fn private_after_check_fails_clean() {
     assert!(seen
         .iter()
         .all(|head| !head.to_ascii_lowercase().contains("\nauthorization:")));
+}
+
+/// A bare remote and a fixture repo whose `origin` points at it.
+fn repo_with_bare_origin() -> (tempfile::TempDir, tempfile::TempDir) {
+    let bare = tempfile::tempdir().expect("bare");
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false)
+        .bare(true)
+        .initial_head("main");
+    drop(git2::Repository::init_opts(bare.path(), &opts).expect("bare"));
+    let work = tempfile::tempdir().expect("work");
+    let repo = build_fixture(work.path());
+    set_identity(&repo);
+    repo.remote("origin", &file_url(bare.path()))
+        .expect("remote");
+    (bare, work)
+}
+
+fn write_rel(dir: &Path, rel: &str, body: &str) {
+    let abs = dir.join(rel);
+    std::fs::create_dir_all(abs.parent().expect("parent")).expect("dir");
+    std::fs::write(abs, body).expect("write");
+}
+
+fn bare_main_has(bare: &Path, rel: &str) -> bool {
+    let repo = git2::Repository::open_bare(bare).expect("open bare");
+    let tree = repo
+        .find_reference("refs/heads/main")
+        .expect("main")
+        .peel_to_tree()
+        .expect("tree");
+    tree.get_path(Path::new(rel)).is_ok()
+}
+
+#[test]
+fn mgr_data_is_staged_committed_and_pushed() {
+    let (bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    write_rel(dir, ".git-mgr/data/about.json", "{\"about\":\"x\"}\n");
+    stage_path(dir, Path::new(".git-mgr/data/about.json")).expect("stage");
+    let status = load_status(dir).expect("status");
+    assert!(status.entries.iter().any(|entry| {
+        entry.path == ".git-mgr/data/about.json" && entry.staged == Some(StatusKind::Added)
+    }));
+    commit_index(dir, "chore: about").expect("commit");
+    assert!(load_status(dir).expect("clean").is_clean());
+    push_current_branch(dir, None).expect("push");
+    assert!(bare_main_has(bare.path(), ".git-mgr/data/about.json"));
+}
+
+#[test]
+fn internal_mgr_files_stay_out_of_status() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    for rel in [
+        ".git-mgr/github/about.json",
+        ".git-mgr/worklist/pins.json",
+        ".git-mgr/library.json",
+        ".git-mgr/data/icon.svg",
+    ] {
+        write_rel(dir, rel, "x\n");
+    }
+    let status = load_status(dir).expect("status");
+    let paths: Vec<&str> = status.entries.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, [".git-mgr/data/icon.svg"]);
+}
+
+#[test]
+fn mgr_data_tracked_despite_user_ignore() {
+    let (bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    write_rel(dir, ".gitignore", ".git-mgr/\n*.svg\n");
+    write_rel(dir, ".git-mgr/data/icon.svg", "<svg/>\n");
+    write_rel(dir, ".git-mgr/github/about.json", "{}\n");
+    let status = load_status(dir).expect("status");
+    assert!(status.entries.iter().any(|entry| {
+        entry.path == ".git-mgr/data/icon.svg" && entry.unstaged == Some(StatusKind::Untracked)
+    }));
+    assert!(status
+        .entries
+        .iter()
+        .all(|entry| !entry.path.starts_with(".git-mgr/github")));
+    stage_path(dir, Path::new(".git-mgr/data/icon.svg")).expect("stage");
+    commit_index(dir, "chore: icon").expect("commit");
+    push_current_branch(dir, None).expect("push");
+    assert!(bare_main_has(bare.path(), ".git-mgr/data/icon.svg"));
+}
+
+#[test]
+fn svg_conflict_is_keep_mine_or_theirs() {
+    let (origin, _parent, dest) = clone_fixture();
+    let rel = ".git-mgr/data/icon.svg";
+    for (dir, side, time) in [
+        (dest.clone(), "mine", 1_800_003_000),
+        (origin.path().to_path_buf(), "theirs", 1_800_003_060),
+    ] {
+        let repo = open_repository(&dir).expect("repo");
+        set_identity(&repo);
+        let tip = repo
+            .head()
+            .expect("head")
+            .peel_to_commit()
+            .expect("commit")
+            .id();
+        let body = format!("<svg><title>{side}</title></svg>\n");
+        commit_paths(
+            &repo,
+            &[(rel, body.as_str())],
+            "icon",
+            Some(tip),
+            Some("HEAD"),
+            time,
+        );
+    }
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(pull_upstream(&dest).expect("pull"), PullResult::Conflicts);
+    let text = std::fs::read_to_string(dest.join(rel)).expect("icon");
+    assert!(!text.contains("<<<<<<<"), "{text}");
+    assert_eq!(text, "<svg><title>mine</title></svg>\n");
+    assert!(
+        load_conflict_sides(&dest, Path::new(rel))
+            .expect("sides")
+            .binary
+    );
+}
+
+#[test]
+fn unstaged_mgr_data_does_not_block_pull() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(
+        origin.path(),
+        "origin ahead",
+        "origin-ahead\n",
+        1_800_003_300,
+    );
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let rel = ".git-mgr/data/about.json";
+    write_rel(&dest, rel, "{\"dirty\":true}\n");
+    let pulled = pull_upstream(&dest);
+    assert!(
+        matches!(pulled, Ok(PullResult::FastForward)),
+        "BUG-20: unstaged data must not block Pull: {pulled:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join(rel)).expect("kept"),
+        "{\"dirty\":true}\n"
+    );
+}
+
+#[test]
+fn stage_mgr_data_reports_index_lock() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let rel = ".git-mgr/data/about.json";
+    write_rel(dir, rel, "{}\n");
+    let lock = dir.join(".git/index.lock");
+    std::fs::write(&lock, "").expect("lock");
+    assert!(stage_path(dir, Path::new(rel)).is_err());
+    assert_eq!(staged_blob(dir, rel), None, "no partial index");
+    std::fs::remove_file(&lock).expect("unlock");
+    stage_path(dir, Path::new(rel)).expect("stage");
+    assert!(staged_blob(dir, rel).is_some());
+}
+
+/// One commit on HEAD of `dir` that writes `rel`.
+fn commit_rel(dir: &Path, rel: &str, body: &str, time: i64) {
+    let repo = open_repository(dir).expect("repo");
+    set_identity(&repo);
+    let tip = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(&repo, &[(rel, body)], "edit", Some(tip), Some("HEAD"), time);
+    drop(repo);
+    write_rel(dir, rel, body);
+}
+
+fn head_tree_has(dir: &Path, rel: &str) -> bool {
+    let repo = open_repository(dir).expect("repo");
+    let tree = repo.head().expect("head").peel_to_tree().expect("tree");
+    tree.get_path(Path::new(rel)).is_ok()
+}
+
+/// (path, blob, mode, intent-to-add) for every stage-0 index entry.
+fn index_rows(dir: &Path) -> Vec<(String, git2::Oid, u32, bool)> {
+    let repo = open_repository(dir).expect("repo");
+    let index = repo.index().expect("index");
+    index
+        .iter()
+        .map(|entry| {
+            (
+                String::from_utf8(entry.path.clone()).expect("utf8"),
+                entry.id,
+                entry.mode,
+                entry.flags_extended & (1 << 13) != 0,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn staged_set_round_trips_partial_rename_and_intent_to_add() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    commit_rel(dir, "a.txt", "one\ntwo\n", 1_800_004_000);
+    commit_rel(dir, "b.txt", "bee\n", 1_800_004_060);
+    let repo = open_repository(dir).expect("repo");
+    let mut index = repo.index().expect("index");
+    index.read(true).expect("read");
+    // Partial hunk: the index holds a version the worktree has moved past.
+    write_rel(dir, "a.txt", "ONE\ntwo\nthree\n");
+    let partial = repo.blob(b"ONE\ntwo\n").expect("blob");
+    let mut a = index.get_path(Path::new("a.txt"), 0).expect("a");
+    a.id = partial;
+    index.add(&a).expect("partial");
+    // Rename b.txt -> c.txt, staged.
+    let mut c = index.get_path(Path::new("b.txt"), 0).expect("b");
+    c.path = b"c.txt".to_vec();
+    index.add(&c).expect("c");
+    index.remove(Path::new("b.txt"), 0).expect("rm b");
+    std::fs::rename(dir.join("b.txt"), dir.join("c.txt")).expect("mv");
+    // Intent-to-add, like `git add -N d.txt`.
+    write_rel(dir, "d.txt", "dee\n");
+    let mut d = index.get_path(Path::new("c.txt"), 0).expect("c");
+    d.path = b"d.txt".to_vec();
+    d.id = repo.blob(b"").expect("empty");
+    d.flags_extended = 1 << 13;
+    index.add(&d).expect("ita");
+    index.write().expect("write");
+    let before = index_rows(dir);
+    let bytes = |rel: &str| std::fs::read(dir.join(rel)).expect("bytes");
+    let files = ["a.txt", "c.txt", "d.txt"].map(bytes);
+    let head = repo
+        .head()
+        .expect("head")
+        .peel_to_tree()
+        .expect("tree")
+        .id();
+    let set = StagedSet::read(&repo).expect("read set");
+    let inside = set
+        .with_set_aside(&repo, || {
+            let mut index = repo.index()?;
+            index.read(true)?;
+            index.write_tree()
+        })
+        .expect("aside");
+    assert_eq!(inside, head, "set aside leaves HEAD's tree in the index");
+    assert_eq!(index_rows(dir), before, "staged set restored exactly");
+    assert_eq!(["a.txt", "c.txt", "d.txt"].map(bytes), files);
+}
+
+#[test]
+fn pull_merge_keeps_staged_mgr_data_out_of_the_commit() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "theirs.txt", "theirs\n", 1_800_004_100);
+    commit_rel(&dest, "mine.txt", "mine\n", 1_800_004_160);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let rel = ".git-mgr/data/about.json";
+    write_rel(&dest, rel, "{\"staged\":true}\n");
+    stage_path(&dest, Path::new(rel)).expect("stage");
+    let staged = staged_blob(&dest, rel).expect("staged");
+    let pulled = pull_upstream(&dest);
+    assert!(matches!(pulled, Ok(PullResult::Merged)), "{pulled:?}");
+    assert!(head_tree_has(&dest, "theirs.txt"));
+    assert!(
+        !head_tree_has(&dest, rel),
+        "the merge commit must not take staged data"
+    );
+    assert_eq!(staged_blob(&dest, rel), Some(staged), "still staged");
+}
+
+#[test]
+fn pull_ff_keeps_staged_mgr_data_staged() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "theirs.txt", "theirs\n", 1_800_004_200);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let rel = ".git-mgr/data/about.json";
+    write_rel(&dest, rel, "{\"staged\":true}\n");
+    stage_path(&dest, Path::new(rel)).expect("stage");
+    let staged = staged_blob(&dest, rel).expect("staged");
+    let pulled = pull_upstream(&dest);
+    assert!(matches!(pulled, Ok(PullResult::FastForward)), "{pulled:?}");
+    assert!(head_tree_has(&dest, "theirs.txt"));
+    assert_eq!(staged_blob(&dest, rel), Some(staged), "still staged");
+}
+
+#[test]
+fn pull_refuses_staged_data_that_upstream_changed() {
+    let (origin, _parent, dest) = clone_fixture();
+    let rel = ".git-mgr/data/about.json";
+    let other = ".git-mgr/data/notes.json";
+    commit_rel(origin.path(), rel, "{\"theirs\":true}\n", 1_800_004_300);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    write_rel(&dest, rel, "{\"mine\":true}\n");
+    write_rel(&dest, other, "{}\n");
+    stage_path(&dest, Path::new(rel)).expect("stage");
+    stage_path(&dest, Path::new(other)).expect("stage other");
+    let staged = staged_blob(&dest, rel).expect("staged");
+    let pulled = pull_upstream(&dest);
+    let overlap = match &pulled {
+        Err(PullError::StagedOverlap(overlap)) => overlap.paths().to_vec(),
+        other => Vec::from([format!("{other:?}")]),
+    };
+    assert_eq!(
+        overlap,
+        [rel],
+        "typed refusal names only the overlapping path"
+    );
+    let text = pulled.expect_err("refused").to_string();
+    assert_eq!(text, format!("staged change overlaps upstream: {rel}"));
+    assert_eq!(staged_blob(&dest, rel), Some(staged), "index untouched");
+}
+
+#[test]
+fn conflicted_pull_restages_data_into_the_open_merge() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "shared.txt", "theirs\n", 1_800_004_400);
+    commit_rel(&dest, "shared.txt", "mine\n", 1_800_004_460);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let rel = ".git-mgr/data/about.json";
+    write_rel(&dest, rel, "{\"staged\":true}\n");
+    stage_path(&dest, Path::new(rel)).expect("stage");
+    let staged = staged_blob(&dest, rel).expect("staged");
+    let pulled = pull_upstream(&dest);
+    assert!(matches!(pulled, Ok(PullResult::Conflicts)), "{pulled:?}");
+    let repo = open_repository(&dest).expect("repo");
+    assert!(merge_head_oid(&repo).expect("merge head").is_some());
+    let index = repo.index().expect("index");
+    assert!(index.has_conflicts(), "the resolver gets the conflict");
+    assert_eq!(staged_blob(&dest, rel), Some(staged), "staging preserved");
 }

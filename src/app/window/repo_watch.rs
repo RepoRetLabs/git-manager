@@ -2713,6 +2713,27 @@ mod live_status_tests {
             .expect("commit");
     }
 
+    /// A user-owned `.git-mgr/data/README.md`, committed, so the open-time
+    /// icon README write keeps it and status does not change.
+    fn commit_user_mgr_readme(repo: &git2::Repository) {
+        let work = repo.workdir().expect("worktree");
+        let data = work.join(".git-mgr").join("data");
+        std::fs::create_dir_all(&data).expect("data");
+        std::fs::write(data.join("README.md"), "# Notes\n").expect("readme");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new(".git-mgr/data/README.md"))
+            .expect("add");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@invalid").expect("sig");
+        let parent = repo.head().expect("head").peel_to_commit().expect("parent");
+        repo.commit(Some("HEAD"), &sig, &sig, "readme", &tree, &[&parent])
+            .expect("commit");
+    }
+
     fn host_window(reload: &HistoryReload) -> gtk::Window {
         reload
             .overlay
@@ -2874,6 +2895,7 @@ mod live_status_tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = init_repo(tmp.path());
         commit_keep(&repo);
+        commit_user_mgr_readme(&repo);
         let work = repo.workdir().expect("work").to_path_buf();
         drop(repo);
         load_history(&work, &reload);

@@ -113,9 +113,10 @@ impl WorktreeStatus {
 }
 
 /// Open `path` and list staged / unstaged / untracked paths. Ignored paths
-/// are not changes and are not collected here. Files dimming uses
-/// [`crate::worktree::ignore::IgnoreSet`]. `.git-mgr/` (app cache; lockstep
-/// with `src/worktree/mgr.rs`) is omitted. Does not fetch.
+/// are not changes and are not collected here, except `.git-mgr/data`.
+/// Files dimming uses [`crate::worktree::ignore::IgnoreSet`]. `.git-mgr/`
+/// outside `data/` (app cache; lockstep with `src/worktree/mgr.rs`) is
+/// omitted. Does not fetch.
 pub fn load_status(path: &Path) -> Result<WorktreeStatus, git2::Error> {
     worktree_status(&open_repository(path)?)
 }
@@ -155,7 +156,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         let Some(path) = entry.path() else {
             continue;
         };
-        if skip_app_metadata_path(path) && !entry.status().contains(git2::Status::CONFLICTED) {
+        if hidden_app_path(path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         if entry.status().contains(git2::Status::IGNORED) {
@@ -171,7 +172,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         } else {
             (path.to_string(), None)
         };
-        if skip_app_metadata_path(&row_path) && !entry.status().contains(git2::Status::CONFLICTED) {
+        if hidden_app_path(&row_path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         entries.push(StatusEntry {
@@ -181,6 +182,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
             renamed_from,
         });
     }
+    push_ignored_mgr_data(repo, &mut entries)?;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(WorktreeStatus {
         entries,
@@ -193,9 +195,9 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
 
 /// True when `.git-mgr` has a change that is not committed. Pull uses this
 /// only while a merge is open, so a staged resolution keeps MERGE_HEAD.
-/// Normal status still omits these paths. Untracked app cache files
-/// (`github/`, `worklist/`, `library.json`) do not count; untracked files
-/// under `data/` do.
+/// Normal status lists `.git-mgr/data` and hides the rest of `.git-mgr`.
+/// Untracked app cache files (`github/`, `worklist/`, `library.json`) do not
+/// count; untracked files under `data/` do.
 pub(crate) fn has_uncommitted_mgr_change(repo: &git2::Repository) -> Result<bool, git2::Error> {
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true)
@@ -230,6 +232,102 @@ pub(crate) fn has_uncommitted_mgr_change(repo: &git2::Repository) -> Result<bool
 /// Conflicted paths are still listed so a merge cannot hide them.
 fn skip_app_metadata_path(path: &str) -> bool {
     path == ".git-mgr" || path.starts_with(".git-mgr/")
+}
+
+/// `.git-mgr/data/**` is shared repo data and is a normal status row
+/// (clone doc L41). Everything else under `.git-mgr` (`github/`,
+/// `worklist/`, `library.json`) stays local and hidden.
+fn hidden_app_path(path: &str) -> bool {
+    skip_app_metadata_path(path) && !path.starts_with(MGR_DATA_PREFIX)
+}
+
+const MGR_DATA_PREFIX: &str = ".git-mgr/data/";
+
+/// L41: `.git-mgr/data` is never ignored. An untracked data file that a
+/// user `.gitignore` or `info/exclude` rule covers is still listed as
+/// untracked, so it can be staged. Only `.git-mgr/data` is scanned.
+fn push_ignored_mgr_data(
+    repo: &git2::Repository,
+    entries: &mut Vec<StatusEntry>,
+) -> Result<(), git2::Error> {
+    let Some(workdir) = repo.workdir() else {
+        return Ok(());
+    };
+    if !workdir.join(MGR_DATA_PREFIX).is_dir() {
+        return Ok(());
+    }
+    let mut opts = git2::StatusOptions::new();
+    opts.pathspec(MGR_DATA_PREFIX)
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(true)
+        .recurse_ignored_dirs(true)
+        .include_unmodified(false)
+        .exclude_submodules(true);
+    for entry in repo.statuses(Some(&mut opts))?.iter() {
+        let Some(path) = entry.path() else {
+            continue;
+        };
+        if !entry.status().contains(git2::Status::IGNORED)
+            || !path.starts_with(MGR_DATA_PREFIX)
+            || path.ends_with('/')
+            || entries.iter().any(|row| row.path == path)
+        {
+            continue;
+        }
+        entries.push(StatusEntry {
+            path: path.to_string(),
+            staged: None,
+            unstaged: Some(StatusKind::Untracked),
+            renamed_from: None,
+        });
+    }
+    Ok(())
+}
+
+/// Pull's clean check. A `.git-mgr/data` row never blocks: unstaged data
+/// stays put (BUG-20) and staged data is set aside around the merge
+/// ([`super::StagedSet`], L54). Any other row blocks.
+pub(crate) fn blocks_pull(entry: &StatusEntry) -> bool {
+    !entry.path.starts_with(MGR_DATA_PREFIX)
+}
+
+/// An image under `.git-mgr/data` (clone doc L44). Merges treat it as
+/// binary: no conflict markers, keep mine or take theirs.
+pub(crate) fn mgr_data_image(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.starts_with(MGR_DATA_PREFIX)
+        && [".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"]
+            .iter()
+            .any(|ext| lower.ends_with(ext))
+}
+
+/// After a merge stops on conflicts, put "mine" back into each conflicted
+/// `.git-mgr/data` image so the file never holds conflict markers. The
+/// conflict stays in the index for the resolver.
+pub(crate) fn keep_ours_for_mgr_images(
+    repo: &git2::Repository,
+    index: &git2::Index,
+) -> Result<(), git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    for conflict in index.conflicts()? {
+        let conflict = conflict?;
+        let Some(ours) = conflict.our.as_ref() else {
+            continue;
+        };
+        let Ok(rel) = std::str::from_utf8(&ours.path) else {
+            continue;
+        };
+        if !mgr_data_image(rel) {
+            continue;
+        }
+        let blob = repo.find_blob(ours.id)?;
+        std::fs::write(workdir.join(rel), blob.content())
+            .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    }
+    Ok(())
 }
 
 fn status_kinds(status: git2::Status) -> (Option<StatusKind>, Option<StatusKind>) {

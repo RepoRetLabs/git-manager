@@ -857,18 +857,72 @@ pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error
     classify_oids(&repo, head_oid, upstream_oid)
 }
 
+/// Why Pull stopped without pulling.
+#[derive(Debug)]
+pub enum PullError {
+    /// Any libgit2 or state refusal ("dirty worktree", "merge in progress", ...).
+    Git(git2::Error),
+    /// A staged path also changes upstream (clone doc L54). Nothing was
+    /// changed. Clone step 9 (R9.4) turns this into the guided choice.
+    StagedOverlap(StagedOverlap),
+}
+
+/// The staged paths that upstream also changes, sorted and unique.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StagedOverlap {
+    paths: Vec<String>,
+}
+
+impl StagedOverlap {
+    /// The paths the R9.4 chooser offers Keep mine / Take theirs / Open in
+    /// editor for. Clone step 9 (R9.4 chooser) removes this gate.
+    #[cfg(test)]
+    pub fn paths(&self) -> &[String] {
+        &self.paths
+    }
+}
+
+impl PullError {
+    /// The refusal text without the path list.
+    pub fn message(&self) -> &str {
+        match self {
+            PullError::Git(err) => err.message(),
+            PullError::StagedOverlap(_) => "staged change overlaps upstream",
+        }
+    }
+}
+
+impl std::fmt::Display for PullError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PullError::Git(err) => err.fmt(f),
+            PullError::StagedOverlap(overlap) => {
+                write!(f, "{}: {}", self.message(), overlap.paths.join(", "))
+            }
+        }
+    }
+}
+
+impl std::error::Error for PullError {}
+
+impl From<git2::Error> for PullError {
+    fn from(err: git2::Error) -> Self {
+        PullError::Git(err)
+    }
+}
+
 /// Merge the upstream tracking tip into HEAD. No rebase. Does not push (T11).
-pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
+pub fn pull_upstream(path: &Path) -> Result<PullResult, PullError> {
     let repo = open_repository(path)?;
     let head = match repo.head() {
         Ok(head) => head,
         Err(err) if is_unborn_or_missing_head(&err) => {
-            return Err(git2::Error::from_str("unborn HEAD"));
+            return Err(git2::Error::from_str("unborn HEAD").into());
         }
-        Err(err) => return Err(err),
+        Err(err) => return Err(err.into()),
     };
     if repo.head_detached()? || !head.is_branch() {
-        return Err(git2::Error::from_str("detached HEAD"));
+        return Err(git2::Error::from_str("detached HEAD").into());
     }
     let head_oid = head
         .target()
@@ -881,30 +935,49 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
     if merge_head_oid(&repo)?.is_some() {
         let status = worktree_status(&repo)?;
         if status.has_conflicts() {
-            return Err(git2::Error::from_str("merge in progress"));
+            return Err(git2::Error::from_str("merge in progress").into());
         }
-        // BUG-20b: status omits .git-mgr. A change there is part of this
-        // merge, so Pull keeps MERGE_HEAD instead of dropping it.
+        // BUG-20b: a `.git-mgr` change is part of this merge, so Pull keeps
+        // MERGE_HEAD instead of dropping it.
         if has_uncommitted_mgr_change(&repo)? {
-            return Err(git2::Error::from_str("merge in progress"));
+            return Err(git2::Error::from_str("merge in progress").into());
         }
         if !status.is_clean() {
-            return Err(git2::Error::from_str("dirty worktree"));
+            return Err(git2::Error::from_str("dirty worktree").into());
         }
         // The resolution was discarded. Nothing is left to commit, so Pull
         // drops the merge and brings the upstream commit in again.
         repo.cleanup_state()?;
     }
     let status = worktree_status(&repo)?;
-    if status.has_conflicts() || !status.is_clean() {
-        return Err(git2::Error::from_str("dirty worktree"));
+    if status.has_conflicts() || status.entries.iter().any(blocks_pull) {
+        return Err(git2::Error::from_str("dirty worktree").into());
     }
     let Some(upstream_oid) = upstream_tracking_oid(&repo, &branch)? else {
-        return Err(git2::Error::from_str("no upstream"));
+        return Err(git2::Error::from_str("no upstream").into());
     };
     if head_oid == upstream_oid {
         return Ok(PullResult::FastForward);
     }
+    // L54: staged `.git-mgr/data` is set aside for the merge and put back
+    // byte for byte, so the merge commit never takes it.
+    let staged = StagedSet::read(&repo)?;
+    let paths = staged.overlapping_paths(&repo, head_oid, upstream_oid)?;
+    if !paths.is_empty() {
+        return Err(PullError::StagedOverlap(StagedOverlap { paths }));
+    }
+    Ok(staged.with_set_aside(&repo, || {
+        merge_upstream(&repo, head_oid, upstream_oid, &branch)
+    })?)
+}
+
+/// The fetch-free half of [`pull_upstream`]: fast-forward or merge commit.
+fn merge_upstream(
+    repo: &git2::Repository,
+    head_oid: git2::Oid,
+    upstream_oid: git2::Oid,
+    branch: &str,
+) -> Result<PullResult, git2::Error> {
     let annotated = repo.find_annotated_commit(upstream_oid)?;
     let (analysis, _) = repo.merge_analysis(&[&annotated])?;
     if analysis.is_up_to_date() {
@@ -935,6 +1008,7 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
     repo.merge(&[&annotated], None, Some(&mut checkout))?;
     let mut index = repo.index()?;
     if index.has_conflicts() {
+        keep_ours_for_mgr_images(repo, &index)?;
         return Ok(PullResult::Conflicts);
     }
     index.write()?;
@@ -965,7 +1039,7 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
 ///
 /// Does not fetch. An up-to-date tip does not check files out again. A merge
 /// that still conflicts leaves only those paths conflicted.
-pub fn continue_pull(path: &Path) -> Result<ContinuePull, git2::Error> {
+pub fn continue_pull(path: &Path) -> Result<ContinuePull, PullError> {
     let before = head_target(path)?;
     match pull_upstream(path)? {
         PullResult::Conflicts => Ok(ContinuePull::Conflicts),
@@ -985,7 +1059,7 @@ pub fn fetch_and_continue_pull(
     path: &Path,
     remote: &str,
     https_auth: Option<&HttpsPlaintextAuth>,
-) -> Result<ContinuePull, git2::Error> {
+) -> Result<ContinuePull, PullError> {
     fetch_remote(path, remote, https_auth)?;
     continue_pull(path)
 }
@@ -1002,7 +1076,7 @@ pub fn fetch_and_pull_upstream(
     path: &Path,
     remote: &str,
     https_auth: Option<&HttpsPlaintextAuth>,
-) -> Result<PullResult, git2::Error> {
+) -> Result<PullResult, PullError> {
     fetch_remote(path, remote, https_auth)?;
     pull_upstream(path)
 }

@@ -91,6 +91,7 @@ mod remote;
 mod reset;
 mod resolve;
 mod restore;
+mod staged_set;
 mod stash;
 mod status;
 mod walk;
@@ -115,7 +116,11 @@ pub(crate) use conflict::{
     blob_from_index, blob_mode, buffer_index_entry, head_text, index_text, merge_head_oid,
     worktree_rel, worktree_text,
 };
-pub(crate) use status::{has_uncommitted_mgr_change, worktree_status};
+pub(crate) use staged_set::StagedSet;
+pub(crate) use status::{
+    blocks_pull, has_uncommitted_mgr_change, keep_ours_for_mgr_images, mgr_data_image,
+    worktree_status,
+};
 pub(crate) use walk::{blob_text_at, is_unborn_or_missing_head, parse_object_id};
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.

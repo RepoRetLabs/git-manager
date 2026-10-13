@@ -1004,7 +1004,11 @@ fn conflict_sides_in(
         theirs,
         ancestor,
         result,
-        binary: ours_bin || theirs_bin || ancestor_bin || result_bin,
+        binary: ours_bin
+            || theirs_bin
+            || ancestor_bin
+            || result_bin
+            || mgr_data_image(&rel.to_string_lossy()),
     })
 }
 
