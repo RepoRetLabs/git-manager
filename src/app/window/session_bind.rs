@@ -71,6 +71,86 @@ fn worklist_nav_key(
     })
 }
 
+/// Repository list and Worklist keys. A dialog or a text field keeps the key.
+/// The window is held weakly by the controller that calls this.
+pub(crate) fn handle_picker_key(
+    window: &adw::ApplicationWindow,
+    reload: &HistoryReload,
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> glib::Propagation {
+    let focus = gtk::prelude::RootExt::focus(window);
+    if focus.as_ref().is_some_and(sidebar_focus_yields) {
+        return glib::Propagation::Proceed;
+    }
+    if focus
+        .as_ref()
+        .is_some_and(|widget| focus_is_tools_terminal(widget))
+    {
+        return glib::Propagation::Proceed;
+    }
+    if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
+        picker_debug(|| "escape closes picker".to_string());
+        reload.path_button.set_active(false);
+        return glib::Propagation::Stop;
+    }
+    if !reload.picker_open.get() {
+        if reload.preview.version_menu.is_open() {
+            if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
+                match action {
+                    editor::EditedMenuNav::Prev => reload.preview.version_menu.move_nav(-1),
+                    editor::EditedMenuNav::Next => reload.preview.version_menu.move_nav(1),
+                    editor::EditedMenuNav::Activate => reload.preview.version_menu.activate(),
+                    editor::EditedMenuNav::Close => reload.preview.version_menu.dismiss(),
+                    editor::EditedMenuNav::Unpin => {}
+                }
+                return glib::Propagation::Stop;
+            }
+        }
+        if reload.editor.edited_menu_is_open() {
+            if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
+                match action {
+                    editor::EditedMenuNav::Prev => reload.editor.edited_menu_move(-1),
+                    editor::EditedMenuNav::Next => reload.editor.edited_menu_move(1),
+                    editor::EditedMenuNav::Activate => reload.editor.edited_menu_activate(),
+                    editor::EditedMenuNav::Close => reload.editor.dismiss_edited_menu(),
+                    editor::EditedMenuNav::Unpin => reload.editor.unpin_worklist_target(),
+                }
+                return glib::Propagation::Stop;
+            }
+            if worklist_nav_key(window, key, mods) {
+                reload.editor.dismiss_edited_menu();
+            }
+        }
+        if files_pin_chord(window, reload, key, mods) {
+            reload.editor.toggle_worklist_pin();
+            return glib::Propagation::Stop;
+        }
+        return glib::Propagation::Proceed;
+    }
+    let restricting = picker_nav_restricting_mod(mods);
+    match picker_key_action(key, restricting) {
+        Some(PickerKeyAction::Nav(step)) => {
+            picker_debug(|| format!("picker nav {step:?}"));
+            picker_move_focus(reload, step);
+            glib::Propagation::Stop
+        }
+        Some(PickerKeyAction::Activate) => {
+            picker_debug(|| "picker activate".to_string());
+            picker_activate_cursor(reload);
+            glib::Propagation::Stop
+        }
+        None => {
+            if let Some(ch) = picker_typeahead_char(key, restricting) {
+                picker_run_typeahead(reload, ch);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    }
+}
+
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.toggle_tools.connect_activate(clone!(
         #[strong]
@@ -882,79 +962,15 @@ pub(crate) fn wire_window(
     wire_changes_menu_app_inactive(reload, window);
     let picker_keys = gtk::EventControllerKey::new();
     picker_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let picker_window = window.downgrade();
     picker_keys.connect_key_pressed(clone!(
         #[strong]
         reload,
-        #[strong]
-        window,
         move |_, key, _, mods| {
-            if gtk::prelude::RootExt::focus(&window)
-                .is_some_and(|widget| focus_is_tools_terminal(&widget))
-            {
+            let Some(window) = picker_window.upgrade() else {
                 return glib::Propagation::Proceed;
-            }
-            if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
-                picker_debug(|| "escape closes picker".to_string());
-                reload.path_button.set_active(false);
-                return glib::Propagation::Stop;
-            }
-            if !reload.picker_open.get() {
-                if reload.preview.version_menu.is_open() {
-                    if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
-                        match action {
-                            editor::EditedMenuNav::Prev => reload.preview.version_menu.move_nav(-1),
-                            editor::EditedMenuNav::Next => reload.preview.version_menu.move_nav(1),
-                            editor::EditedMenuNav::Activate => {
-                                reload.preview.version_menu.activate()
-                            }
-                            editor::EditedMenuNav::Close => reload.preview.version_menu.dismiss(),
-                            editor::EditedMenuNav::Unpin => {}
-                        }
-                        return glib::Propagation::Stop;
-                    }
-                }
-                if reload.editor.edited_menu_is_open() {
-                    if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
-                        match action {
-                            editor::EditedMenuNav::Prev => reload.editor.edited_menu_move(-1),
-                            editor::EditedMenuNav::Next => reload.editor.edited_menu_move(1),
-                            editor::EditedMenuNav::Activate => reload.editor.edited_menu_activate(),
-                            editor::EditedMenuNav::Close => reload.editor.dismiss_edited_menu(),
-                            editor::EditedMenuNav::Unpin => reload.editor.unpin_worklist_target(),
-                        }
-                        return glib::Propagation::Stop;
-                    }
-                    if worklist_nav_key(&window, key, mods) {
-                        reload.editor.dismiss_edited_menu();
-                    }
-                }
-                if files_pin_chord(&window, &reload, key, mods) {
-                    reload.editor.toggle_worklist_pin();
-                    return glib::Propagation::Stop;
-                }
-                return glib::Propagation::Proceed;
-            }
-            let restricting = picker_nav_restricting_mod(mods);
-            match picker_key_action(key, restricting) {
-                Some(PickerKeyAction::Nav(step)) => {
-                    picker_debug(|| format!("picker nav {step:?}"));
-                    picker_move_focus(&reload, step);
-                    glib::Propagation::Stop
-                }
-                Some(PickerKeyAction::Activate) => {
-                    picker_debug(|| "picker activate".to_string());
-                    picker_activate_cursor(&reload);
-                    glib::Propagation::Stop
-                }
-                None => {
-                    if let Some(ch) = picker_typeahead_char(key, restricting) {
-                        picker_run_typeahead(&reload, ch);
-                        glib::Propagation::Stop
-                    } else {
-                        glib::Propagation::Proceed
-                    }
-                }
-            }
+            };
+            handle_picker_key(&window, &reload, key, mods)
         }
     ));
     window.add_controller(picker_keys);
@@ -1706,6 +1722,65 @@ mod tests {
         assert_eq!(toggles.get(), 0, "Ctrl+Shift+V toggled Versions");
         assert!(!reload.editor.versions.is_active());
         window.set_visible(false);
+    }
+
+    /// Enter while the repository list would take it. A dialog and a plain
+    /// text field keep the key. The repository list is open so a missing
+    /// yield returns Stop.
+    #[gtk::test]
+    fn picker_keys_leave_enter_for_a_dialog_and_a_text_field() {
+        use adw::prelude::AdwDialogExt;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<adw::ApplicationWindow>().ok())
+            .expect("window");
+        window.present();
+        reload.picker_open.set(true);
+        let enter = gtk::gdk::Key::Return;
+        let mods = gtk::gdk::ModifierType::empty();
+
+        let entry = gtk::Entry::new();
+        let dialog = adw::Dialog::builder().child(&entry).build();
+        dialog.present(Some(&window));
+        let dialog_entry = entry.clone();
+        crate::test_support::pump_until("the dialog entry has focus", || {
+            let _ = dialog_entry.grab_focus();
+            focus_holds(&window, dialog_entry.upcast_ref())
+        });
+        assert_eq!(
+            super::handle_picker_key(&window, &reload, enter, mods),
+            gtk::glib::Propagation::Proceed
+        );
+        dialog.close();
+
+        let field = gtk::Entry::new();
+        reload.picker_host.add_overlay(&field);
+        let bare = field.clone();
+        crate::test_support::pump_until("the text field has focus", || {
+            let _ = bare.grab_focus();
+            focus_holds(&window, bare.upcast_ref())
+        });
+        assert_eq!(
+            super::handle_picker_key(&window, &reload, enter, mods),
+            gtk::glib::Propagation::Proceed
+        );
+        reload.picker_host.remove_overlay(&field);
+        window.set_visible(false);
+    }
+
+    fn focus_holds(window: &adw::ApplicationWindow, widget: &gtk::Widget) -> bool {
+        let mut current = gtk::prelude::RootExt::focus(window);
+        while let Some(node) = current {
+            if node == *widget {
+                return true;
+            }
+            current = node.parent();
+        }
+        false
     }
 
     fn ctrl_shift_v(accel: &str) -> bool {

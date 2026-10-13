@@ -3697,6 +3697,75 @@ fn one_page_pdf(width: i32, height: i32) -> Vec<u8> {
     body
 }
 
+/// Ctrl+B then Enter while the list is still growing. A status refresh during
+/// that animation rebuilds the rows, so the highlight index can name another
+/// file. Enter must open the file the highlight named when the list opened.
+#[gtk::test]
+fn enter_during_worklist_open_keeps_the_highlighted_file() {
+    use gtk::prelude::WidgetExt;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let host = gtk::Overlay::new();
+    host.set_child(Some(&pane.stack));
+    pane.bind_menu_host(&host);
+    let win = gtk::Window::new();
+    win.set_default_size(1000, 700);
+    win.set_child(Some(&host));
+    win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let record = picked.clone();
+    pane.connect_edited_file(move |rel| {
+        record.borrow_mut().push(rel.display().to_string());
+    });
+    pane.show_file(
+        Path::new("a.rs"),
+        "a.rs",
+        None,
+        "a\n",
+        Path::new("a.rs"),
+        None,
+    );
+    let row = |rel: &str, modified_ms: i64| EditedCandidate {
+        rel: rel.to_string(),
+        staged: None,
+        unstaged: Some(EditedFileKind::Modified),
+        modified_ms,
+    };
+    pane.set_edited_candidates(None, vec![row("keep.rs", 50), row("other.rs", 10)]);
+    crate::test_support::pump_until("header mapped", || {
+        pane.header_row.width() > 200 && pane.path_menu.is_mapped()
+    });
+    host.connect_get_child_position(gtk::glib::clone!(
+        #[strong]
+        pane,
+        move |_, child| {
+            if child.has_css_class("file-edited-dropdown") {
+                let (x, y, w, h) = pane.edited_menu_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
+            None
+        }
+    ));
+    pane.toggle_edited_menu();
+    let playing = pane
+        .edited_anim
+        .borrow()
+        .as_ref()
+        .is_some_and(|anim| anim.state() == adw::AnimationState::Playing);
+    assert!(playing, "Enter lands while the open animation is playing");
+    assert_eq!(pane.edited_nav.get(), Some(0));
+    pane.set_edited_candidates(None, vec![row("keep.rs", 50), row("other.rs", 90)]);
+    pane.edited_menu_activate();
+    crate::test_support::pump_for(80);
+    assert_eq!(picked.borrow().as_slice(), ["keep.rs"]);
+    drop(win);
+}
+
 fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
     let offset = u32::try_from(body.len()).expect("offset");
     body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());

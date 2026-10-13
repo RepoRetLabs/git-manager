@@ -134,6 +134,9 @@ pub(crate) struct EditorPane {
     edited_open: Rc<Cell<bool>>,
     /// Highlighted Worklist row while the menu is open.
     edited_nav: Rc<Cell<Option<usize>>>,
+    /// File that highlight names. Enter opens this, not whatever widget
+    /// now sits at the index, while the list is still opening.
+    edited_intent: Rc<RefCell<Option<String>>>,
     edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     edited_anim_gen: Rc<Cell<u32>>,
     on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
@@ -1084,6 +1087,7 @@ impl EditorPane {
             edited_target: Rc::new(Cell::new(0)),
             edited_open: Rc::new(Cell::new(false)),
             edited_nav: Rc::new(Cell::new(None)),
+            edited_intent: Rc::new(RefCell::new(None)),
             edited_anim: Rc::new(RefCell::new(None)),
             edited_anim_gen: Rc::new(Cell::new(0)),
             on_edited_menu_active: Rc::new(RefCell::new(None)),
@@ -2973,6 +2977,9 @@ impl EditorPane {
         self.edited_bar.set_size_request(from_w, -1);
         self.present_worklist_header();
         self.edited_open.set(true);
+        // A previous open can leave the scroll parked on another row.
+        // The highlight starts at the top, so the reveal starts there too.
+        self.edited_scroll.vadjustment().set_value(0.0);
         self.edited_panel.set_can_target(true);
         self.edited_panel.set_opacity(1.0);
         self.edited_panel.set_visible(true);
@@ -2985,15 +2992,8 @@ impl EditorPane {
             .position(|row| row.highlight);
         let initial = edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current);
         self.paint_edited_nav(initial);
+        self.remember_edited_intent(initial);
         self.notify_worklist_open(true);
-        let pane = self.clone();
-        glib::idle_add_local_once(move || {
-            if pane.edited_open.get() {
-                if let Some(index) = pane.edited_nav.get() {
-                    pane.reveal_edited_nav_row(index);
-                }
-            }
-        });
     }
 
     /// Up or Down while Worklist is open.
@@ -3007,12 +3007,26 @@ impl EditorPane {
             return;
         };
         self.paint_edited_nav(Some(index));
+        self.remember_edited_intent(Some(index));
     }
 
     /// Enter while Worklist is open. Opens the highlighted file.
+    /// The open animation must not retarget that file.
     pub(crate) fn edited_menu_activate(&self) {
         if !self.edited_open.get() {
             return;
+        }
+        let intent = self.edited_intent.borrow().clone();
+        if let Some(rel) = intent {
+            let listed = self
+                .edited_rows_shown
+                .borrow()
+                .iter()
+                .any(|row| row.rel == rel);
+            if listed {
+                self.queue_edited_pick(rel);
+                return;
+            }
         }
         let index = match self.edited_nav.get() {
             Some(index) => index,
@@ -3039,6 +3053,38 @@ impl EditorPane {
             return;
         };
         button.emit_clicked();
+    }
+
+    /// The file the highlight names right now.
+    fn remember_edited_intent(&self, index: Option<usize>) {
+        let rel = index.and_then(|index| {
+            self.edited_rows_shown
+                .borrow()
+                .get(index)
+                .map(|row| row.rel.clone())
+        });
+        *self.edited_intent.borrow_mut() = rel;
+    }
+
+    /// Open one Worklist path. The load waits one idle so the close can start.
+    fn queue_edited_pick(&self, rel: String) {
+        self.close_edited_menu();
+        let hook = self.on_edited_file.clone();
+        glib::idle_add_local_once(move || {
+            let pick = hook.borrow().clone();
+            if let Some(pick) = pick {
+                pick(Path::new(&rel));
+            }
+        });
+    }
+
+    fn edited_open_anim_playing(&self) -> bool {
+        self.edited_open.get()
+            && self
+                .edited_anim
+                .borrow()
+                .as_ref()
+                .is_some_and(|anim| anim.state() == adw::AnimationState::Playing)
     }
 
     fn paint_edited_nav(&self, index: Option<usize>) {
@@ -3074,6 +3120,11 @@ impl EditorPane {
     }
 
     fn reveal_edited_nav_row(&self, index: usize) {
+        // The viewport is a few pixels tall while the list grows. Scrolling
+        // to fit a row in that sliver parks the view on the next row.
+        if self.edited_open_anim_playing() {
+            return;
+        }
         let Some((top, height)) = edited_row_span(&self.edited_rows, index) else {
             return;
         };
@@ -3128,6 +3179,7 @@ impl EditorPane {
         }
         self.edited_open.set(false);
         self.edited_hover.set(None);
+        self.edited_intent.borrow_mut().take();
         self.pin_popover.popdown();
         self.paint_edited_nav(None);
         self.notify_worklist_open(false);
@@ -3328,6 +3380,9 @@ impl EditorPane {
         if self.edited_full.get() > height {
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+        }
+        if let Some(index) = self.edited_nav.get() {
+            self.reveal_edited_nav_row(index);
         }
     }
 
@@ -3612,9 +3667,7 @@ impl EditorPane {
     fn fill_edited_rows(&self, rows: &[EditedFileMenuRow]) {
         self.pin_popover.popdown();
         self.pin_popover.unparent();
-        let pane = self.clone();
-        let close: Rc<dyn Fn()> = Rc::new(move || pane.close_edited_menu());
-        fill_edited_rows_into(self, &self.edited_rows, rows, &close, &self.on_edited_file);
+        fill_edited_rows_into(self, &self.edited_rows, rows);
     }
 
     fn refresh_edited_menu(&self) {
@@ -5542,13 +5595,7 @@ fn edited_row_span(rows: &gtk::Box, index: usize) -> Option<(f64, f64)> {
     None
 }
 
-fn fill_edited_rows_into(
-    pane: &EditorPane,
-    rows_box: &gtk::Box,
-    rows: &[EditedFileMenuRow],
-    close: &Rc<dyn Fn()>,
-    on_pick: &Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
-) {
+fn fill_edited_rows_into(pane: &EditorPane, rows_box: &gtk::Box, rows: &[EditedFileMenuRow]) {
     clear_box(rows_box);
     for (index, row) in rows.iter().enumerate() {
         let label = gtk::Label::builder()
@@ -5571,19 +5618,8 @@ fn fill_edited_rows_into(
             .css_classes(["flat", "file-edited-path"])
             .build();
         let rel = row.rel.clone();
-        let close_pick = Rc::clone(close);
-        let hook = on_pick.clone();
-        path_btn.connect_clicked(move |_| {
-            close_pick();
-            let rel = rel.clone();
-            let hook = hook.clone();
-            // Let the menu finish laying out before the file load blocks the frame.
-            glib::idle_add_local_once(move || {
-                if let Some(pick) = hook.borrow().clone() {
-                    pick(Path::new(&rel));
-                }
-            });
-        });
+        let pick_pane = pane.clone();
+        path_btn.connect_clicked(move |_| pick_pane.queue_edited_pick(rel.clone()));
         let pin_btn = gtk::Button::from_icon_name("view-pin-symbolic");
         pin_btn.set_has_frame(false);
         pin_btn.set_valign(gtk::Align::Center);
