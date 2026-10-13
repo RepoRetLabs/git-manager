@@ -3931,19 +3931,32 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
     drop(win);
 }
 
-/// The open bar uses the list width and the header slot keeps the closed width.
+/// The open bar sits on the menu overlay, Versions stays put, and a click
+/// outside that overlay rect dismisses. The header slot keeps the closed width.
 #[gtk::test]
 fn worklist_open_bar_matches_list_and_follows_dismiss() {
-    use gtk::prelude::WidgetExt;
+    use gtk::prelude::{Cast, WidgetExt};
 
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let pane = EditorPane::new(None);
+    // The editor column is narrower than the menu host, as when Tools covers
+    // the right side. The open bar may cross that column. Versions may not.
+    let column = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    column.set_hexpand(false);
+    column.set_halign(gtk::Align::Start);
+    column.set_size_request(440, -1);
+    column.append(&pane.stack);
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.append(&column);
+    row.append(&spacer);
     let host = gtk::Overlay::new();
-    host.set_child(Some(&pane.stack));
+    host.set_child(Some(&row));
     pane.bind_menu_host(&host);
     let win = gtk::Window::new();
-    win.set_default_size(1000, 700);
+    win.set_default_size(1200, 700);
     win.set_child(Some(&host));
     win.present();
     let win = crate::test_support::TestWindow::adopt(win);
@@ -3961,20 +3974,23 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         unstaged: Some(EditedFileKind::Modified),
         modified_ms,
     };
-    pane.set_edited_candidates(
-        None,
-        vec![
-            row("a-very-long-worklist-name.rs", 50),
-            row("another-long-worklist-name.rs", 10),
-        ],
-    );
-    crate::test_support::pump_until("header mapped", || {
-        pane.header_row.width() > 200 && pane.path_menu.is_mapped()
+    let long = format!("{}name.rs", "worklist-".repeat(14));
+    pane.set_edited_candidates(None, vec![row(&long, 50), row("b.rs", 10)]);
+    crate::test_support::pump_until("header mapped beside a wider host", || {
+        pane.header_row.width() > 200
+            && pane.header_row.width() + 80 < host.width()
+            && host.height() > 400
+            && pane.path_menu.is_mapped()
+            && pane.versions.is_visible()
     });
     let slot_w = pane
         .edited_bar_slot
         .width()
         .max(pane.edited_bar_slot.size_request().0);
+    let slot_before = widget_bounds(&pane.edited_bar_slot, host.upcast_ref());
+    let header_before = widget_bounds(&pane.header_row, host.upcast_ref());
+    let versions_sizer_x = versions_x(&pane);
+    let versions_button_x = widget_bounds(&pane.versions, pane.header_row.upcast_ref()).0;
     host.connect_get_child_position(gtk::glib::clone!(
         #[strong]
         pane,
@@ -3991,7 +4007,7 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
         }
     ));
     pane.toggle_edited_menu();
-    crate::test_support::pump_until("bar widened", || {
+    crate::test_support::pump_until("bar widened on the overlay", || {
         let playing = pane
             .edited_anim
             .borrow()
@@ -3999,20 +4015,154 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
             .is_some_and(|anim| anim.state() == adw::AnimationState::Playing);
         pane.edited_open.get() && !playing && pane.edited_w.get() > slot_w + 8
     });
+    let host_widget = host.upcast_ref::<gtk::Widget>();
+    let parent = pane.edited_bar.parent().expect("open bar parent");
+    assert_eq!(
+        parent,
+        host.clone().upcast::<gtk::Widget>(),
+        "open bar parent is the menu host overlay"
+    );
+    assert!(
+        !widget_under(&pane.edited_bar, pane.header_row.upcast_ref()),
+        "open bar is not in the header row"
+    );
+    assert_eq!(versions_x(&pane), versions_sizer_x, "Versions sizer moved");
+    let versions_button_now = widget_bounds(&pane.versions, pane.header_row.upcast_ref()).0;
+    assert_eq!(
+        versions_button_now, versions_button_x,
+        "Versions button moved"
+    );
+    assert_eq!(pane.edited_bar_slot.size_request().0, slot_w);
+    assert!(
+        (pane.edited_bar_slot.width() - slot_w).abs() <= 1,
+        "slot width {} left the closed width {slot_w}",
+        pane.edited_bar_slot.width()
+    );
     let (_, _, list_w, _) = pane.edited_menu_rect();
-    let (bar_x, _, bar_w, _) = pane.edited_bar_rect();
+    let (bar_x, bar_y, bar_w, bar_h) = pane.edited_bar_rect();
     assert_eq!(list_w, bar_w, "bar and list share one width");
     assert!(bar_w > slot_w, "open bar {bar_w} passed the slot {slot_w}");
-    assert_eq!(pane.edited_bar_slot.size_request().0, slot_w);
-    let (button, _) = pane.edited_dismiss_bounds(&host);
-    let button = button.expect("dismiss button");
+    let header_now = widget_bounds(&pane.header_row, host_widget);
+    assert_eq!(header_now.0, header_before.0);
+    assert_eq!(header_now.2, header_before.2);
+    let bar_right = bar_x.saturating_add(bar_w);
+    let header_right = header_now.0.saturating_add(header_now.2);
     assert!(
-        (button.2 - bar_w as f32).abs() < 1.5,
-        "dismiss width {} followed bar {bar_w}",
-        button.2
+        bar_right > header_right + 8,
+        "open bar right {bar_right} stayed inside header right {header_right}"
     );
-    assert!((button.0 - bar_x as f32).abs() < 1.5);
+    let stale = (
+        slot_before.0 as f32,
+        slot_before.1 as f32,
+        slot_before.2 as f32,
+        slot_before.3 as f32,
+    );
+    let overlay = (bar_x, bar_y, bar_w, bar_h);
+    let hit = edited_bar_dismiss_rect(Some(overlay), Some(stale)).expect("overlay hit");
+    assert_eq!(
+        hit.2.round() as i32,
+        bar_w,
+        "dismiss rect used the stale header width"
+    );
+    let (live, live_list) = pane.edited_dismiss_bounds(&host);
+    let live = live.expect("dismiss button");
+    let live_list = live_list.expect("dismiss list");
+    assert!(
+        (live.2 - bar_w as f32).abs() < 1.5,
+        "edited_dismiss_bounds width {} followed bar {bar_w}",
+        live.2
+    );
+    assert!((live.0 - bar_x as f32).abs() < 1.5);
+    let inside_x = f64::from(slot_before.0 + slot_before.2) + 2.0;
+    let inside_y = f64::from(bar_y) + f64::from(bar_h) / 2.0;
+    assert!(
+        hit_rect(inside_x, inside_y, hit),
+        "point ({inside_x}, {inside_y}) missed the overlay bar {hit:?}"
+    );
+    assert!(
+        !hit_rect(inside_x, inside_y, stale),
+        "point still sat in the old header slot {stale:?}"
+    );
+    assert!(
+        !hit_rect(inside_x, inside_y, live_list),
+        "point landed on the list"
+    );
+    assert!(
+        hit_rect(inside_x, inside_y, live),
+        "edited_dismiss_bounds missed the overlay bar"
+    );
+    assert!(
+        !edited_menu_press_closes(
+            pane.edited_menu_is_open(),
+            hit_rect(inside_x, inside_y, hit),
+            hit_rect(inside_x, inside_y, live_list),
+        ),
+        "a click on the overlay bar, outside the old header slot, dismissed"
+    );
+    assert!(pane.edited_menu_is_open());
+    let outside_x = f64::from(host.width().saturating_sub(2));
+    let outside_y = f64::from(host.height().saturating_sub(2));
+    assert!(!hit_rect(outside_x, outside_y, hit));
+    assert!(!hit_rect(outside_x, outside_y, live_list));
+    assert!(
+        edited_menu_press_closes(pane.edited_menu_is_open(), false, false),
+        "a click outside the bar and the list did not dismiss"
+    );
+    pane.dismiss_edited_menu();
+    crate::test_support::pump_until("bar back in the header slot", || {
+        let playing = pane
+            .edited_anim
+            .borrow()
+            .as_ref()
+            .is_some_and(|anim| anim.state() == adw::AnimationState::Playing);
+        !pane.edited_open.get() && !playing && !pane.edited_bar.has_css_class("file-edited-open")
+    });
+    let bar_closed = widget_bounds(&pane.edited_bar, host_widget);
+    let slot_closed = widget_bounds(&pane.edited_bar_slot, host_widget);
+    assert!(
+        (bar_closed.0 - slot_closed.0).abs() <= 2 && (bar_closed.2 - slot_closed.2).abs() <= 2,
+        "closed bar {bar_closed:?} left the header slot {slot_closed:?}"
+    );
+    assert!(
+        widget_under(&pane.edited_bar_slot, pane.header_row.upcast_ref()),
+        "the header slot left the header row"
+    );
+    assert!(
+        !widget_under(&pane.edited_bar, pane.header_row.upcast_ref()),
+        "closed bar was reparented into the header"
+    );
     drop(win);
+}
+
+fn widget_under(widget: &impl gtk::prelude::WidgetExt, ancestor: &gtk::Widget) -> bool {
+    use gtk::prelude::WidgetExt;
+    let want = ancestor.clone();
+    let mut current = widget.parent();
+    while let Some(node) = current {
+        if node == want {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+fn widget_bounds(
+    widget: &impl gtk::prelude::WidgetExt,
+    host: &gtk::Widget,
+) -> (i32, i32, i32, i32) {
+    let bounds = widget.compute_bounds(host).expect("widget bounds");
+    (
+        bounds.x().round() as i32,
+        bounds.y().round() as i32,
+        bounds.width().round() as i32,
+        bounds.height().round() as i32,
+    )
+}
+
+fn hit_rect(x: f64, y: f64, rect: (f32, f32, f32, f32)) -> bool {
+    let (rx, ry, rw, rh) = rect;
+    x >= f64::from(rx) && x <= f64::from(rx + rw) && y >= f64::from(ry) && y <= f64::from(ry + rh)
 }
 
 fn long_source_text() -> String {

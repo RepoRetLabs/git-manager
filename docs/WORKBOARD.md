@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.511.0"
+version: "1.511.1"
 status: current
 audience:
   - ai-agents
@@ -60,6 +60,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-13 **bug-fix.** Tests guard the open Worklist bar (1.511.1). It stays on the overlay, Versions keeps its place, and dismiss follows that rect.
 - 2026-10-13 **bug-fix.** BUG-3 and BUG-18 are done (1.511.0). The open Worklist bar overlays the Tools pane and Versions. Commit `c90bb794`.
 - 2026-10-12 **archive.** PDF text selection is a research note (1.510.0). Four PV timing flakes are named.
 - 2026-10-12 **archive.** gitignore-sync-v1 and repository-panel-unify-v1 are archived (1.509.0). Explore rows moved to docs/research/. PR1-PR8 are one row. Phase 8 done rows are gone.
@@ -74,7 +75,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **bug-fix.** FP-A is done (1.500.0). The editor empty state, the binary sentence, and the binary page each use one shared path.
 - 2026-10-12 **bug-fix.** BUG-18 is open (1.499.0). The Worklist dropdown pushes Versions out of view. Future fix, not urgent.
 - 2026-10-12 **bug-fix.** BUG-7 is done (1.498.0). A source file scrolls with Tools open, and an outside save keeps that scroll. Commit `58b21980`.
-- 2026-10-12 **bug-fix.** BUG-6 is done (1.497.0). Enter during the Worklist open opens the highlighted file. A dialog or a text field keeps Enter. Commit `b5201524`.
 
 ## Decisions 2026-10-10
 

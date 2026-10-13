@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.24"
+version: "1.0.25"
 status: current
 audience:
   - ai-agents
@@ -123,6 +123,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.25 | Tests guard the open Worklist bar: overlay parent, Versions stays put, and dismiss follows that rect (2026-10-13) |
 | 1.0.24 | BUG-3 and BUG-18 done. The open Worklist bar overlays Tools and Versions (`c90bb794`, 2026-10-13) |
 | 1.0.23 | Named four PV timing flakes. BUG-22 and the PDF size test stay members of that batch (2026-10-12) |
 | 1.0.22 | Named the preview-view flake batch. Added pdf_automatic_size_actual_size_and_resize at media_view.rs:4131. BUG-22 test is files_tree.rs:3746; assert is :3784 (2026-10-12) |
