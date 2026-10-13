@@ -261,45 +261,49 @@ pub(crate) fn focus_dialog_start(dialog: &adw::Dialog, button: &gtk::Button) {
 }
 
 #[cfg(test)]
-#[test]
-fn fpc_dialog_start_focus_has_one_owner() {
-    fn non_test(src: &str) -> &str {
-        src.split("#[cfg(test)]\nmod tests").next().unwrap_or(src)
-    }
-    let tracking = non_test(include_str!("../worktree/tracking_review.rs"));
-    let links = non_test(include_str!("previewers/pdf/links.rs"));
-    assert!(
-        tracking.contains("focus_dialog_start("),
-        "tracking review must call focus_dialog_start"
-    );
-    assert!(
-        !tracking.contains("connect_map"),
-        "tracking review must not own a map handler"
-    );
-    assert!(
-        links.contains("focus_dialog_start("),
-        "pdf link dialog must call focus_dialog_start"
-    );
-    assert!(
-        !links.contains("button.grab_focus()"),
-        "pdf link dialog must not grab before present"
-    );
-    let files = include_str!("../app/window/files_changes.rs");
+fn fpc_production(src: &str) -> &str {
+    src.split("#[cfg(test)]\nmod tests").next().unwrap_or(src)
+}
+
+#[cfg(test)]
+fn fpc_adopt_composer(src: &str) -> &str {
     let marker = "fn adopt_composer_field";
-    let start = files.find(marker).expect("adopt_composer_field");
-    let rest = &files[start..];
+    let start = src.find(marker).expect("adopt_composer_field");
+    let rest = &src[start..];
     let end = rest[marker.len()..]
         .find("\nfn ")
         .map(|at| at + marker.len())
         .unwrap_or(rest.len());
-    let adopt = &rest[..end];
+    &rest[..end]
+}
+
+#[cfg(test)]
+#[test]
+fn fpc_dialog_start_focus_has_one_owner_tracking() {
+    let tracking = fpc_production(include_str!("../worktree/tracking_review.rs"));
     assert!(
-        adopt.contains("#[weak]"),
-        "composer focus must capture weakly"
+        tracking.contains("focus_dialog_start(") && !tracking.contains("connect_map"),
+        "tracking review must call focus_dialog_start and not own a map handler"
     );
+}
+
+#[cfg(test)]
+#[test]
+fn fpc_dialog_start_focus_has_one_owner_links() {
+    let links = fpc_production(include_str!("previewers/pdf/links.rs"));
     assert!(
-        !adopt.contains("let view = view.clone();"),
-        "composer focus must not clone the text view"
+        links.contains("focus_dialog_start(") && !links.contains("button.grab_focus()"),
+        "pdf link dialog must call focus_dialog_start and not grab before present"
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn fpc_dialog_start_focus_has_one_owner_files() {
+    let adopt = fpc_adopt_composer(include_str!("../app/window/files_changes.rs"));
+    assert!(
+        adopt.contains("#[weak]") && !adopt.contains("let view = view.clone();"),
+        "composer focus must capture the text view weakly"
     );
 }
 
@@ -601,5 +605,109 @@ mod tests {
             "an insensitive button does not take focus"
         );
         dialog.close();
+    }
+
+    fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+        let offset = u32::try_from(body.len()).expect("offset");
+        body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+        body.extend_from_slice(payload);
+        body.extend_from_slice(b"\nendobj\n");
+        offset
+    }
+
+    /// Two letter pages. The link sits at the top of the first page.
+    fn stacked_link_pdf() -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"%PDF-1.4\n");
+        let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let kids = b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>";
+        let o2 = push_pdf_obj(&mut body, 2, kids);
+        let plain = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>";
+        let linked = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [5 0 R] >>";
+        let o3 = push_pdf_obj(&mut body, 3, linked);
+        let o4 = push_pdf_obj(&mut body, 4, plain);
+        let annot = b"<< /Type /Annot /Subtype /Link /Rect [72 700 200 760] /Border [0 0 0] /A << /S /URI /URI (https://example.com/a) >> >>";
+        let o5 = push_pdf_obj(&mut body, 5, annot);
+        let xref_start = body.len();
+        body.extend_from_slice(b"xref\n0 6\n");
+        body.extend_from_slice(b"0000000000 65535 f \n");
+        for off in [o1, o2, o3, o4, o5] {
+            body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        body.extend_from_slice(
+            format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n")
+                .as_bytes(),
+        );
+        body
+    }
+
+    fn stored_first_links(
+        view: &crate::preview::media_view::MediaView,
+    ) -> Option<pdf_links::PageLinks> {
+        view.pdf
+            .link_pages
+            .borrow()
+            .first()
+            .and_then(|slot| slot.clone())
+    }
+
+    #[gtk::test]
+    fn fpc_offscreen_pdf_link_dialog_focuses_copy() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let view = crate::preview::media_view::MediaView::new();
+        let win = gtk::Window::new();
+        win.set_default_size(420, 280);
+        win.set_child(Some(&view.root));
+        let _win = crate::test_support::TestWindow::adopt(win);
+        _win.present();
+        assert!(view.show(crate::preview::media::PreviewKind::Pdf, &stacked_link_pdf()));
+        crate::test_support::pump_until("the stacked pdf is laid out", || {
+            view.pages.get() > 1 && view.is_pdf_stack() && view.scroll.width() > 200
+        });
+        crate::test_support::pump_until("the first page link is stored", || {
+            stored_first_links(&view).is_some_and(|set| !set.links.is_empty())
+        });
+        crate::test_support::pump_until("the stack can scroll past the link", || {
+            let adj = view.scroll.vadjustment();
+            adj.upper() > adj.page_size() + 80.0
+        });
+        let adj = view.scroll.vadjustment();
+        adj.set_value(adj.upper());
+        crate::test_support::pump_until("the link is off screen", || {
+            let Some(set) = stored_first_links(&view) else {
+                return false;
+            };
+            view.link_anchor(0, &set.links[0].geom, &set)
+                .is_some_and(|(_, _, on_screen)| !on_screen)
+        });
+        view.activate_link(0, 0);
+        let (dialog, copy) = {
+            let shell = view.pdf.link_shell.borrow();
+            let shell = shell.as_ref().expect("review");
+            assert!(
+                shell.popover.is_none() && shell.dialog.is_some(),
+                "an off-screen link opens the dialog"
+            );
+            (
+                shell.dialog.clone().expect("dialog"),
+                shell.copy.clone().expect("copy"),
+            )
+        };
+        crate::test_support::pump_until("the link dialog is mapped", || dialog.is_mapped());
+        assert!(copy.is_focus(), "Copy has focus");
+        let default_is_copy = dialog
+            .default_widget()
+            .is_some_and(|widget| widget == copy.clone().upcast::<gtk::Widget>());
+        assert!(default_is_copy, "Copy is the dialog default");
+        let root = dialog.child().expect("review");
+        let scroll_widget = sibling_with_class(&root, "pdf-link-url-scroll");
+        let (_scroll, url) = scrolled_url(&scroll_widget);
+        assert!(
+            url.selection_bounds().is_none(),
+            "the address has no selection"
+        );
+        assert!(!url.is_focus(), "the address has no focus");
+        view.close_link_popup();
     }
 }
