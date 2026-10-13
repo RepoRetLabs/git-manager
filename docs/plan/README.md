@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.102"
+version: "1.0.103"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-07"
+last_updated: "2026-10-12"
 ---
 
 # docs/plan/
@@ -36,6 +36,8 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [archive/gitignore-sync-v1](./archive/gitignore-sync-v1/) | done | Sync tracking compare, review, and index apply. Phase table copied off the board. Archaeology. |
+| [archive/repository-panel-unify-v1](./archive/repository-panel-unify-v1/) | done | Shared repository card, P0a through P41f. Phase table copied off the board. Archaeology. |
 | [archive/repository-center-unify-v1](./archive/repository-center-unify-v1/) | done | Repository Center + RM unify U1–U5. U1 `8c1a48c` through U5 `ceb6aed`. Archaeology. |
 | [archive/archive-export-v1](./archive/archive-export-v1/) | done | Phase 6 Archive / Export. A0–A5 and B0–B13 shipped. Archaeology. |
 | [archive/repo-icons-ux-v1](./archive/repo-icons-ux-v1/) | done | Logo click installs `icon.svg`. **⋯** holds Change icon, Choose SVG…, and Reveal in Files. Files lists `.git-mgr/data/**` only. Archaeology. |
@@ -88,6 +90,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.103 | Indexed archived gitignore-sync-v1 and repository-panel-unify-v1 (2026-10-12) |
 | 1.0.102 | Program repository-center-unify-v1 complete; annex archived (2026-10-07) |
 | 1.0.101 | Open annex repository-center-unify-v1; U1 blocked on sign-off (2026-10-06) |
 | 1.0.100 | Phase 6 complete. Annex archived (2026-10-06) |

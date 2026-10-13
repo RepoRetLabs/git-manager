@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
-description: Index of Git Manager research notes (Windows port friction, and a Rust commit-message draft from staged paths). Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.10"
+description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
+version: "1.0.11"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-06"
+last_updated: "2026-10-12"
 ---
 
 # docs/research/
@@ -38,6 +38,13 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [commit-message-draft.md](./commit-message-draft.md) | Rust-only subject and comment draft shown as the gray composer placeholders, plus the implementation order. An untouched field is the commit text. A staged rename uses `rename` (not a program) |
 | [bugs.md](./bugs.md) | Living defect backlog; revisit after Phases 6–7 (Phase 8) |
 | [git-manager-feature-enhancement-list.md](./git-manager-feature-enhancement-list.md) | Phased feature backlog; Phase 6 complete → [archive-export-v1](../plan/archive/archive-export-v1/) |
+| [archive-browsing.md](./archive-browsing.md) | Explore-only zip and 7z preview note moved off the live board |
+| [data-utility.md](./data-utility.md) | Explore-only delimited-file grid note moved off the live board |
+| [jupyter-notebooks.md](./jupyter-notebooks.md) | Explore-only external Jupyter server note moved off the live board |
+| [multi-user.md](./multi-user.md) | Explore-only shared-workspace note moved off the live board |
+| [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
+| [pdf-settings-gear.md](./pdf-settings-gear.md) | Shipped PDF automatic-size gear (P46 and P46-tidy) copied off the board |
+| [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 
 ## When to add a sibling
 
@@ -49,6 +56,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.11 | Index explore rows and the PDF settings gear moved off the workboard (2026-10-12) |
 | 1.0.10 | Phase 6 annex archived (2026-10-06) |
 | 1.0.9 | Index feature-enhancement-list; Phase 6 → archive-export-v1 (2026-10-05) |
 | 1.0.8 | Index bugs.md living backlog (2026-10-05) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
-description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.21"
+description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
+version: "1.0.22"
 status: current
 audience:
   - ai-agents
@@ -34,7 +34,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden .git-mgr/data conflict. Empty resolver. Commit refuses. Scheduled in the bug-fix phase. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
-| BUG-22 | Caret refocus flake | Files / rename | minor | Failed 1 of 3 full runs. Passed 5/5 alone. files_tree.rs:3784. | 2026-10-12 |
+| BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
 
 BUG-18. The Worklist dropdown stays inside its space, including with Tools open and especially on Markdown files, but it pushes the Versions button fully or partly out of view.
 
@@ -57,9 +57,19 @@ A risky SVG is first presented as binary. If the user approves, it displays as n
 
 Security enhancement beyond the clone project. This overlaps the existing svg_external_denied check. Not built.
 
-BUG-22. files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret (files_tree.rs:3784) failed 1 of 3 full runs and passed 5/5 alone.
+BUG-22. The test is files_tree::open_in_files_tests::refocus_after_end_keeps_the_caret at files_tree.rs:3746.
+
+The failing assert is at :3784: selection_bounds() is not None after refocus. It failed 1 of 3 full runs and passed 5/5 alone.
 
 src/app/window/files_tree.rs was not changed by 42e26ba7.
+
+## PV flakes
+
+The preview-view flaky-test batch is GTK timing in `src/preview/media_view.rs`. A full `cargo test` run can fail one of these. The same test passes when run alone.
+
+| Test | File | Note |
+|------|------|------|
+| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4131 | Known PDF flake. Failed 1 full run during FPD3 at 1eda1d4d. Passed alone. |
 
 ## Parked / deferred
 
@@ -111,6 +121,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.22 | Named the preview-view flake batch. Added pdf_automatic_size_actual_size_and_resize at media_view.rs:4131. BUG-22 test is files_tree.rs:3746; assert is :3784 (2026-10-12) |
 | 1.0.21 | Restored the 1.0.19 SVG row as BUG-20. BUG-20 cites remote.rs:891 and :881-896. Added BUG-22, the caret refocus flake (2026-10-12) |
 | 1.0.20 | BUG-20 is the .git-mgr stuck merge and hidden data. The SVG security scan is BUG-21 (2026-10-12) |
 | 1.0.19 | Added BUG-20. SVG security scan for scripts, event handlers, and external hrefs. Not built (2026-10-12) |
