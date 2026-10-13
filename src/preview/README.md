@@ -16,7 +16,29 @@ last_updated: "2026-10-13"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp reads pixels off the window with `image` 0.25, then the window builds a `gdk::MemoryTexture` (`R8g8b8a8`). A file past the byte or pixel cap shows a too-large page and opens outside the app through `safety.rs`. SVG pictures rasterize off the window with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`; external references are not fetched). The long edge stays within 4096 pixels. PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. A header gear sets that size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. 100% is actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow. A PDF link is parsed on the pdf-sharp job and opens a review of the full address. Nothing happens until you choose Open. A web link needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. A Markdown link outside the repository uses that same review and does not open until Open. A script or file link is copy-only. A link to another file in the repository still opens in the app. Annotations stay drawn.
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate
+rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md).
+Raster jpg/jpeg/png/bmp reads pixels off the window with `image` 0.25, then the window builds a
+`gdk::MemoryTexture` (`R8g8b8a8`). A file past the byte or pixel cap shows a too-large page and
+opens outside the app through `safety.rs`. SVG pictures rasterize off the window with `resvg` /
+`usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first, plus scripts and
+event handlers; no `resources_dir`; external references are not fetched). The long edge stays within
+4096 pixels. PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture
+(`rust-version` 1.92). The media page Fit/Fill/Zoom, zoom menu (Automatic on a PDF, Fit Width, Fit
+Page, and preset sizes), fixed zoom steps, pinch-zoom, and stacked PDF scroll live in
+`media_view.rs` (layout math in `view.rs`). A PDF opens in Automatic. A header gear sets that size:
+fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. 100% is
+actual size. Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch
+zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad
+two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked
+ScrolledWindow. A PDF link is parsed on the pdf-sharp job and opens a review of the full address.
+Nothing happens until you choose Open. A web link needs a host, no text before @, and no hidden or
+control characters in the address that would open. The warning still names the real host. A mail
+link opens only for to, cc, bcc, subject, and body. An internal page link jumps. A link with no page
+is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried
+a few more times, then it is left alone. A Markdown link outside the repository uses that same
+review and does not open until Open. A script or file link is copy-only. A link to another file in
+the repository still opens in the app. Annotations stay drawn.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -33,7 +55,11 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `registry.rs` | One table for raster, SVG, PDF, read-only Markdown, text, and a binary fallback. The host mounts Files, History, and Markdown. Each row names its byte cap. A row can say it draws both sides; none do yet. The editor keeps editing, undo, and scroll. The binary row matches nothing and mounts only as the fallback |
 | `registry_tests.rs` | Kind agreement with `preview_kind`, a header that disagrees, one mount and one teardown per show, and a closed preview freed (`#[cfg(test)]`) |
 | [previewers/](./previewers/README.md) | Registered previewers. Raster, SVG, and PDF draw off the window. Markdown and text are read-only. The binary row is the fallback when nothing else matches |
-| `safety.rs` | The only preview opener for a URI or a file. Scheme checks, the repo jail (`allow_files_rel`: `.git-mgr/data/**` only), and SVG external-href checks live here. A Markdown link outside the repository opens only after the review, and that Open call comes through here. A raster file past its cap opens from here after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths. Tests can record a launch instead of asking the system to open it |
+| `safety.rs` | The only preview opener for a URI or a file. |
+| | Scheme checks, the repo jail (`allow_files_rel`: `.git-mgr/data/**` only), and SVG external-href checks, scripts, and event handlers live here. |
+| | A Markdown link outside the repository opens only after the review, and that Open call comes through here. |
+| | A raster file past its cap opens from here after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths. |
+| | Tests can record a launch instead of asking the system to open it |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |

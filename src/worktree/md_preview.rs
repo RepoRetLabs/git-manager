@@ -1069,7 +1069,7 @@ fn md_image_bytes_denied(path: &Path, bytes: &[u8]) -> bool {
     match kind {
         media::PreviewKind::Pdf => true,
         media::PreviewKind::Svg => std::str::from_utf8(bytes)
-            .map(media::svg_external_denied)
+            .map(media::svg_risk_denied)
             .unwrap_or(true),
         media::PreviewKind::Raster => paint::raster_header(bytes) != paint::RasterHeader::Ready,
     }

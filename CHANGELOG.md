@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- An SVG with a script or an event handler such as onload opens as a binary file instead of a picture.
 - Enter in the GitHub clone confirm dialog starts the clone.
 - A merge conflict in .git-mgr/data shows in the resolver, and Pull keeps the merge open.
 - The PDF link dialog opens with Copy focused.

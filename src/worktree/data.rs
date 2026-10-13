@@ -195,7 +195,7 @@ pub enum RepoIconInstallError {
     NotSvg,
     /// Larger than [REPO_ICON_MAX_BYTES].
     Oversize,
-    /// The SVG references a file or network resource.
+    /// The SVG references a file or network resource, or has a script or an event handler.
     External,
     /// resvg could not draw it.
     Invalid,
@@ -234,7 +234,7 @@ pub fn install_repo_icon(workdir: &Path, bytes: &[u8]) -> Result<(), RepoIconIns
     if !markup.to_ascii_lowercase().contains("<svg") {
         return Err(RepoIconInstallError::NotSvg);
     }
-    if crate::preview::media::svg_external_denied(markup) {
+    if crate::preview::media::svg_risk_denied(markup) {
         return Err(RepoIconInstallError::External);
     }
     if crate::preview::paint::rgba_from_svg_icon(bytes, REPO_ICON_LIBRARY_PX).is_none() {
@@ -952,6 +952,15 @@ mod tests {
         install_repo_icon(tmp.path(), blue).expect("replace");
         assert_eq!(fs::read(&dest).expect("blue"), blue);
         assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX).is_some());
+    }
+
+    #[test]
+    fn bug21_icon_install_refuses_onload() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let bytes = br#"<svg width="8" height="8" onload="alert(1)"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+        let err = install_repo_icon(tmp.path(), bytes);
+        assert!(matches!(err, Err(RepoIconInstallError::External)));
+        assert!(!repo_icon_path(tmp.path()).exists());
     }
 
     #[test]

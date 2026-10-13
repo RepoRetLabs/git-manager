@@ -195,16 +195,17 @@ fn can_schedule(bytes: &[u8]) -> bool {
     let Ok(markup) = std::str::from_utf8(bytes) else {
         return false;
     };
-    !safety::svg_external_denied(markup)
+    !safety::svg_risk_denied(markup)
 }
 
-/// `svg_external_denied` runs before `Tree::from_data`. Default options
-/// leave the local-file search unset. The resolver does not read a path.
+/// `svg_risk_denied` runs before `Tree::from_data`. It also covers scripts
+/// and event handlers (`svg_external_denied` stays the href check). Default
+/// options leave the local-file search unset. The resolver does not read a path.
 fn parse_tree(bytes: &[u8], fetch: &SvgFetcher) -> Result<resvg::usvg::Tree, SvgFail> {
     let Ok(markup) = std::str::from_utf8(bytes) else {
         return Err(SvgFail::Unreadable);
     };
-    if safety::svg_external_denied(markup) {
+    if safety::svg_risk_denied(markup) {
         return Err(SvgFail::Denied);
     }
     let opt = href_options(fetch.clone());
@@ -355,6 +356,29 @@ mod tests {
     }
 
     #[test]
+    fn bug21_script_and_event_handler_svgs_are_refused() {
+        let samples: [&[u8]; 3] = [
+            br#"<svg width="8" height="8"><script>alert(1)</script><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#,
+            br#"<svg width="8" height="8" onload="alert(1)"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#,
+            br#"<svg width="8" height="8"><rect width="8" height="8" ONCLICK = "x()" fill="rgb(226,27,36)"/></svg>"#,
+        ];
+        for bytes in samples {
+            assert!(
+                matches!(rasterize(bytes, &SvgFetcher::noop()), SvgRaster::Denied),
+                "risky svg should be denied"
+            );
+            assert!(!can_schedule(bytes));
+        }
+        let local = local_rect(8, 8);
+        assert!(matches!(
+            rasterize(local.as_bytes(), &SvgFetcher::noop()),
+            SvgRaster::Image { .. }
+        ));
+        let plain = r#"<svg width="8" height="8" font-family="a" version="1.1"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+        assert!(!safety::svg_risk_denied(plain));
+    }
+
+    #[test]
     fn the_long_edge_stays_within_4096_pixels() {
         assert_eq!(SVG_RASTER_LONG_EDGE_MAX, 4096);
         let wide = local_rect(SVG_RASTER_LONG_EDGE_MAX * 2, 8);
@@ -392,7 +416,7 @@ mod tests {
         let svg = SVG.split("mod tests").next().expect("module");
         let start = svg.find("fn parse_tree").expect("parse_tree");
         let body = &svg[start..svg.find("fn href_options").expect("href_options")];
-        let denied = body.find("svg_external_denied").expect("check");
+        let denied = body.find("svg_risk_denied").expect("check");
         let parse = body.find("Tree::from_data").expect("parse");
         assert!(denied < parse);
         assert!(body.contains("usvg::"));

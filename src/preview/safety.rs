@@ -114,6 +114,42 @@ pub fn svg_external_denied(svg: &str) -> bool {
         .any(|value| ref_is_external(value))
 }
 
+/// External ref, script, or event-handler attribute in SVG markup.
+#[must_use]
+pub fn svg_risk_denied(svg: &str) -> bool {
+    svg_external_denied(svg) || svg_active_content(svg)
+}
+
+fn svg_active_content(svg: &str) -> bool {
+    let lower = svg.to_ascii_lowercase();
+    if lower.contains("<script") {
+        return true;
+    }
+    let bytes = lower.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .any(|(i, byte)| byte.is_ascii_whitespace() && svg_event_handler_at(bytes, i + 1))
+}
+
+fn svg_event_handler_at(bytes: &[u8], name: usize) -> bool {
+    if name + 3 > bytes.len() || bytes[name] != b'o' || bytes[name + 1] != b'n' {
+        return false;
+    }
+    let mut end = name + 2;
+    if !bytes[end].is_ascii_alphabetic() {
+        return false;
+    }
+    end += 1;
+    while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+        end += 1;
+    }
+    while end < bytes.len() && bytes[end].is_ascii_whitespace() {
+        end += 1;
+    }
+    end < bytes.len() && bytes[end] == b'='
+}
+
 fn ref_is_external(value: &str) -> bool {
     let value = value.trim();
     if value.is_empty() || value.starts_with('#') {
