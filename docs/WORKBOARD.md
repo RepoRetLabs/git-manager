@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.502.0"
+version: "1.503.0"
 status: current
 audience:
   - ai-agents
@@ -219,6 +219,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **bug-fix.** P-SYNC is done (1.503.0). A short Sync tracking compare stays on Sync tracking. The review keeps Cancel and Apply at the bottom, with the file lists just above them.
 - 2026-10-12 **bug-fix.** BUG-19 is open (1.502.0). The GitHub clone confirm dialog defaults to Cancel. Log only, not scheduled.
 - 2026-10-12 **github-clone.** Exploration row (1.501.0). Clone from GitHub sits beside Refresh and follows sign-in. Coding Bot evaluates it before any build.
 - 2026-10-12 **bug-fix.** FP-A is done (1.500.0). The editor empty state, the binary sentence, and the binary page each use one shared path.
@@ -233,7 +234,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.
 - 2026-10-12 **PR7b.** PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels the draw still running. Status `done`. Commit `df16f4f6`.
 - 2026-10-12 **PR7a.** PDF state lives with the PDF previewer. The sharp worker is unchanged. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. Status `done`. Commit `80cd1e2e`.
-- 2026-10-12 **PR6.** SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Status `done`. Commit `01d4ce29`.
 
 ## Decisions 2026-10-10
 

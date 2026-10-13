@@ -3,8 +3,10 @@
 //! The button is shown only while the open file is named `.gitignore`.
 //! A click builds an [`IgnoreRules`] snapshot on a worker and walks there.
 //! A second click, a file change, or a git job cancels that walk. A new walk
-//! does not resume one that was already cancelled. The review lists what
-//! would change. Apply and undo write the index on a worker.
+//! does not resume one that was already cancelled. Comparing and the spinner
+//! wait briefly, so a fast compare stays on Sync tracking. They show only
+//! while that compare is still running. The review lists what would change.
+//! Apply and undo write the index on a worker.
 //! Undo takes the index lock and writes nothing if that lock is held, the
 //! index changed, or the undo is for a different repository. The file is not
 //! saved or edited.
@@ -46,6 +48,8 @@ const COMPARE_JOB: &str = "compare";
 const PROBE_JOB: &str = "probe";
 const SYNC_LABEL: &str = "Sync tracking";
 const COMPARE_LABEL: &str = "Comparing…";
+/// Comparing and the spinner wait this long, so a fast compare does not flash.
+const BUSY_FACE_WAIT: Duration = Duration::from_millis(300);
 const SYNC_TIP: &str = "Compare tracked files with these ignore rules";
 const STALE_ACCESS: &str = "Sync tracking, changes pending";
 /// Automatic recomputes when the index moves during a compare.
@@ -228,6 +232,9 @@ pub(crate) struct GitignoreSync {
     label: gtk::Label,
     spinner: gtk::Spinner,
     comparing: Rc<Cell<bool>>,
+    /// Comparing and the spinner. Set only after [`BUSY_FACE_WAIT`] while still comparing.
+    busy_face: Rc<Cell<bool>>,
+    busy_timer: Rc<RefCell<Option<glib::SourceId>>>,
     applying: Rc<Cell<bool>>,
     git_job: Rc<Cell<bool>>,
     shown: Rc<Cell<bool>>,
@@ -291,6 +298,8 @@ impl GitignoreSync {
             label,
             spinner,
             comparing: Rc::new(Cell::new(false)),
+            busy_face: Rc::new(Cell::new(false)),
+            busy_timer: Rc::new(RefCell::new(None)),
             applying: Rc::new(Cell::new(false)),
             git_job: Rc::new(Cell::new(false)),
             shown: Rc::new(Cell::new(false)),
@@ -543,6 +552,29 @@ impl GitignoreSync {
         drop(job);
         self.gen.set(self.gen.get().wrapping_add(1));
         self.comparing.set(false);
+        self.drop_busy_face();
+    }
+
+    fn drop_busy_face(&self) {
+        let pending = self.busy_timer.borrow_mut().take();
+        if let Some(id) = pending {
+            id.remove();
+        }
+        self.busy_face.set(false);
+    }
+
+    fn arm_busy_face(&self) {
+        self.drop_busy_face();
+        let sync = self.clone();
+        let id = glib::timeout_add_local_once(BUSY_FACE_WAIT, move || {
+            let _slot = sync.busy_timer.borrow_mut().take();
+            if !sync.comparing.get() {
+                return;
+            }
+            sync.busy_face.set(true);
+            sync.paint();
+        });
+        *self.busy_timer.borrow_mut() = Some(id);
     }
 
     fn start_compare(&self) {
@@ -557,7 +589,7 @@ impl GitignoreSync {
         let cancel = jobs::install_flag(&self.cancel);
         self.comparing.set(true);
         self.ready.borrow_mut().take();
-        self.paint();
+        self.arm_busy_face();
         #[cfg(test)]
         let gate = Arc::clone(&self.walk_gate);
         let sync = self.clone();
@@ -578,6 +610,7 @@ impl GitignoreSync {
                     return;
                 }
                 sync.comparing.set(false);
+                sync.drop_busy_face();
                 let Some(result) = result else {
                     sync.emit(TrackingSyncEvent::Failed(
                         "The compare stopped before it finished.".to_string(),
@@ -615,11 +648,12 @@ impl GitignoreSync {
     }
 
     fn paint(&self) {
-        let comparing = self.comparing.get();
-        let text = if comparing { COMPARE_LABEL } else { SYNC_LABEL };
+        let busy = self.busy_face.get();
+        let text = if busy { COMPARE_LABEL } else { SYNC_LABEL };
         self.label.set_text(text);
-        self.spinner.set_visible(comparing);
-        self.spinner.set_spinning(comparing);
+        self.spinner.set_visible(busy);
+        self.spinner.set_spinning(busy);
+        let comparing = self.comparing.get();
         let enabled =
             self.shown.get() && !self.git_job.get() && (comparing || !self.applying.get());
         self.button.set_sensitive(enabled);
@@ -631,7 +665,7 @@ impl GitignoreSync {
         } else {
             self.button.remove_css_class("suggested-action");
         }
-        let access = if comparing {
+        let access = if busy {
             COMPARE_LABEL
         } else if pending {
             STALE_ACCESS
@@ -819,6 +853,11 @@ impl GitignoreSync {
         if let Some(overlay) = toast_host(&self.button) {
             overlay.add_toast(toast);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_walk_for_test(&self, hold: bool) {
+        self.walk_gate.set_hold(hold);
     }
 
     #[cfg(test)]
@@ -1100,6 +1139,80 @@ mod tests {
     #[test]
     fn probe_debounce_stays_200ms() {
         assert_eq!(PROBE_DEBOUNCE, Duration::from_millis(200));
+    }
+
+    #[test]
+    fn busy_face_waits_300ms() {
+        assert_eq!(BUSY_FACE_WAIT, Duration::from_millis(300));
+    }
+
+    fn face_is_sync(sync: &GitignoreSync) -> bool {
+        sync.label.text().as_str() == SYNC_LABEL
+            && !sync.spinner.is_visible()
+            && !sync.spinner.is_spinning()
+            && !sync.busy_face.get()
+            && sync.access_label() == SYNC_LABEL
+    }
+
+    /// A compare that stops before the wait never shows Comparing.
+    #[gtk::test]
+    fn fast_compare_skips_the_busy_face() {
+        let sync = sync_for_walks();
+        sync.button.set_visible(true);
+        sync.start_compare();
+        assert!(
+            face_is_sync(&sync),
+            "a compare that has not waited flashed Comparing"
+        );
+        sync.stop_compare();
+        sync.paint();
+        assert!(
+            sync.busy_timer.borrow().is_none(),
+            "the wait was still armed"
+        );
+        assert!(face_is_sync(&sync));
+        crate::test_support::pump_for(380);
+        assert!(
+            face_is_sync(&sync),
+            "Comparing appeared after the compare had stopped"
+        );
+        wait_idle(&sync);
+    }
+
+    /// A compare that is still running after the wait shows Comparing.
+    #[gtk::test]
+    fn slow_compare_shows_the_busy_face() {
+        let sync = sync_for_walks();
+        sync.button.set_visible(true);
+        let _release = ReleaseHold(Arc::clone(&sync.walk_gate));
+        sync.walk_gate.set_hold(true);
+        sync.start_compare();
+        assert!(face_is_sync(&sync));
+        crate::test_support::pump_for(150);
+        assert!(
+            face_is_sync(&sync),
+            "Comparing showed before the wait, label {}",
+            sync.label.text()
+        );
+        crate::test_support::pump_until_for(
+            || format!("busy face {}", sync.label.text()),
+            2_000,
+            || sync.busy_face.get(),
+        );
+        assert_eq!(sync.label.text().as_str(), COMPARE_LABEL);
+        assert!(
+            sync.spinner.is_visible() && sync.spinner.is_spinning(),
+            "visible {} spinning {}",
+            sync.spinner.is_visible(),
+            sync.spinner.is_spinning()
+        );
+        assert_eq!(sync.access_label(), COMPARE_LABEL);
+        assert!(sync.comparing.get());
+        sync.stop_compare();
+        sync.paint();
+        assert!(face_is_sync(&sync));
+        sync.walk_gate.set_hold(false);
+        wait_idle(&sync);
     }
 
     /// Stop, then start at once. The cancelled walk stays cancelled.

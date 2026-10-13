@@ -2519,11 +2519,12 @@ fn gitignore_sync_cancel_apply_and_undo() {
     );
     let listed = git_cli(dir.path(), &["ls-files", "-s", "keep.txt"]);
     pane.gitignore_sync_button().emit_clicked();
-    assert_eq!(pane.gitignore_sync_label(), "Comparing…");
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     assert!(pane.gitignore_sync_button().is_sensitive());
     pane.gitignore_sync_button().emit_clicked();
     assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     crate::test_support::pump_for(400);
+    assert_eq!(pane.gitignore_sync_label(), "Sync tracking");
     assert!(pane.tracking_sync_counts().is_none());
     pane.gitignore_sync_button().emit_clicked();
     crate::test_support::pump_until_for(
@@ -3085,6 +3086,14 @@ fn gitignore_sync_probe_does_not_storm_and_stops_when_closed() {
     assert!(!pane.tracking_suggested());
 }
 
+struct ReleaseTrackingWalk<'a>(&'a EditorPane);
+
+impl Drop for ReleaseTrackingWalk<'_> {
+    fn drop(&mut self) {
+        self.0.hold_tracking_walk_for_test(false);
+    }
+}
+
 #[gtk::test]
 fn gitignore_sync_button_sits_beside_versions() {
     use gtk::prelude::{ButtonExt, WidgetExt};
@@ -3196,8 +3205,14 @@ fn gitignore_sync_button_sits_beside_versions() {
             || pane.tracking_probe_runs() >= 1 && !pane.tracking_probe_busy(),
         );
         let (button_right, _) = sync_edges(&pane);
+        pane.hold_tracking_walk_for_test(true);
+        let _release_walk = ReleaseTrackingWalk(&pane);
         pane.gitignore_sync_button().emit_clicked();
-        assert_eq!(pane.gitignore_sync_label(), "Comparing…");
+        crate::test_support::pump_until_for(
+            || format!("busy face {}", pane.gitignore_sync_label()),
+            2_000,
+            || pane.gitignore_sync_label() == "Comparing…" && sync_spinner_on(&pane),
+        );
         let settled = crate::test_support::try_pump_until_for(8_000, || {
             if pane.gitignore_sync_label() != "Comparing…" || !sync_spinner_on(&pane) {
                 return false;

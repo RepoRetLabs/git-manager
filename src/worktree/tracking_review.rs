@@ -6,8 +6,9 @@
 //! Each list shows at most 500 rows. The rest still follow that section.
 //! The two lists sit side by side in a fixed 594 by 428 review.
 //! Each list is a fixed whole-row height, a multiple of 39px, and extra
-//! rows scroll inside that list. Each check holds its section weakly,
-//! so a closed review is freed.
+//! rows scroll inside that list. Cancel and Apply sit on the bottom
+//! padding. The lists keep that height and sit just above those buttons.
+//! Each check holds its section weakly, so a closed review is freed.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -475,6 +476,8 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     columns.set_widget_name("tracking-columns");
     columns.set_halign(gtk::Align::Start);
     columns.set_hexpand(true);
+    columns.set_vexpand(true);
+    columns.set_valign(gtk::Align::End);
     columns.append(&untrack.widget);
     columns.append(&add.widget);
     let cancel = gtk::Button::with_label("Cancel");
@@ -485,6 +488,7 @@ pub(crate) fn build_dialog(model: &ReviewModel) -> ReviewDialog {
     buttons.append(&cancel);
     buttons.append(&apply_btn);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.set_vexpand(true);
     page.set_widget_name("tracking-page");
     page.append(&body);
     page.append(&columns);
@@ -1534,6 +1538,136 @@ mod tests {
         assert_eq!(empty.body.text().as_str(), EMPTY_BODY);
         drop(empty_win);
         empty.dialog.close();
+    }
+
+    #[gtk::test]
+    fn review_buttons_sit_on_the_bottom_padding() {
+        use gtk::prelude::WidgetExt;
+
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        load_theme();
+        let filled = build_dialog(&from_plan(&sample_plan(), Path::new("/no/such/worktree")));
+        let empty = build_dialog(&from_plan(&Plan::default(), Path::new("/no")));
+        let filled_win = present_review(&filled, 960, 760);
+        let empty_win = present_review(&empty, 960, 760);
+        assert_lists_above_buttons(&filled);
+        assert_lists_above_buttons(&empty);
+        assert!(filled.apply_btn.has_css_class("suggested-action"));
+        assert!(filled
+            .dialog
+            .default_widget()
+            .is_some_and(|widget| widget == filled.apply_btn.clone().upcast::<gtk::Widget>()));
+        assert!(!filled.body.is_selectable());
+        assert!(filled.body.selection_bounds().is_none());
+        assert_eq!(filled.body.ellipsize(), gtk::pango::EllipsizeMode::None);
+        assert!(!empty.body.is_selectable());
+        assert!(empty.body.selection_bounds().is_none());
+        drop(filled_win);
+        drop(empty_win);
+        filled.dialog.close();
+        empty.dialog.close();
+    }
+
+    fn assert_lists_above_buttons(review: &ReviewDialog) {
+        use gtk::prelude::WidgetExt;
+
+        let buttons = review.cancel.parent().expect("button row");
+        let content = buttons.parent().expect("content");
+        crate::test_support::pump_until_for(
+            || {
+                let gap = list_gap(review, &content);
+                format!(
+                    "{}x{} content {} gap {gap:?} stop {:?}",
+                    review.dialog.content_width(),
+                    review.dialog.content_height(),
+                    content.height(),
+                    scroll_height(review, "tracking-stop-scroll")
+                )
+            },
+            10_000,
+            || lists_are_seated(review, &content),
+        );
+        assert!(lists_are_seated(review, &content));
+        assert_eq!(review.dialog.content_width(), DIALOG_W);
+        assert_eq!(review.dialog.content_height(), DIALOG_H);
+        assert_eq!(content.margin_bottom(), 16);
+        let buttons_b = buttons.compute_bounds(&content).expect("buttons");
+        let button_bottom = (buttons_b.y() + buttons_b.height()).round() as i32;
+        assert_eq!(
+            button_bottom,
+            content.height(),
+            "buttons sit above the bottom padding"
+        );
+        for name in ["tracking-stop-scroll", "tracking-start-scroll"] {
+            let scroll = find_named(review.dialog.upcast_ref(), name)
+                .expect(name)
+                .downcast::<gtk::ScrolledWindow>()
+                .expect("scroll");
+            assert_eq!(scroll.min_content_height(), BOX_MAX_H);
+            assert_eq!(scroll.max_content_height(), BOX_MAX_H);
+            assert_eq!(scroll.height(), BOX_MAX_H, "{name} grew");
+            let bounds = scroll.compute_bounds(&content).expect(name);
+            let gap = (buttons_b.y() - (bounds.y() + bounds.height())).round() as i32;
+            assert_eq!(gap, 12, "{name} ends {gap}px above the buttons");
+        }
+        let columns = find_named(review.dialog.upcast_ref(), "tracking-columns").expect("columns");
+        let columns_b = columns.compute_bounds(&content).expect("columns");
+        let columns_gap = (buttons_b.y() - (columns_b.y() + columns_b.height())).round() as i32;
+        assert_eq!(
+            columns_gap, 12,
+            "columns end {columns_gap}px above the buttons"
+        );
+    }
+
+    fn scroll_height(review: &ReviewDialog, name: &str) -> Option<i32> {
+        use gtk::prelude::WidgetExt;
+
+        find_named(review.dialog.upcast_ref(), name).map(|scroll| scroll.height())
+    }
+
+    fn list_gap(review: &ReviewDialog, content: &gtk::Widget) -> Option<i32> {
+        use gtk::prelude::WidgetExt;
+
+        let buttons = review.cancel.parent()?;
+        let scroll = find_named(review.dialog.upcast_ref(), "tracking-stop-scroll")?;
+        let buttons_b = buttons.compute_bounds(content)?;
+        let scroll_b = scroll.compute_bounds(content)?;
+        Some((buttons_b.y() - (scroll_b.y() + scroll_b.height())).round() as i32)
+    }
+
+    fn lists_are_seated(review: &ReviewDialog, content: &gtk::Widget) -> bool {
+        use gtk::prelude::WidgetExt;
+
+        if review.dialog.content_width() != DIALOG_W || review.dialog.content_height() != DIALOG_H {
+            return false;
+        }
+        let Some(buttons) = review.cancel.parent() else {
+            return false;
+        };
+        let Some(buttons_b) = buttons.compute_bounds(content) else {
+            return false;
+        };
+        let button_bottom = (buttons_b.y() + buttons_b.height()).round() as i32;
+        if content.height() < 200 || button_bottom != content.height() {
+            return false;
+        }
+        for name in ["tracking-stop-scroll", "tracking-start-scroll"] {
+            let Some(scroll) = find_named(review.dialog.upcast_ref(), name) else {
+                return false;
+            };
+            if scroll.height() != BOX_MAX_H {
+                return false;
+            }
+            let Some(bounds) = scroll.compute_bounds(content) else {
+                return false;
+            };
+            let gap = (buttons_b.y() - (bounds.y() + bounds.height())).round() as i32;
+            if gap != 12 {
+                return false;
+            }
+        }
+        true
     }
 
     #[gtk::test]

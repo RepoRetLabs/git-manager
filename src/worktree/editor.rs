@@ -2364,6 +2364,11 @@ impl EditorPane {
     }
 
     #[cfg(test)]
+    pub(crate) fn hold_tracking_walk_for_test(&self, hold: bool) {
+        self.gitignore.hold_walk_for_test(hold);
+    }
+
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn gitignore_sync_button(&self) -> gtk::Button {
         self.gitignore.button.clone()
