@@ -2198,29 +2198,34 @@ mod tests {
         crate::test_support::pump_for(ms);
     }
 
-    /// Wait until a shown PDF has a real allocation and a known page size.
-    /// The open measure can still be in flight, so the page count is read
-    /// on each pump. A stack uses the scroll port. One page uses the canvas.
+    /// Wait until the open measure has finished and the page has a size.
+    /// Page points can be known first. A stack uses the scroll port.
+    /// One page uses the canvas. The deadline is the shared pump guard.
     fn wait_pdf_laid_out(view: &MediaView) {
-        wait_pdf_laid_out_ms(view, 2_000);
+        crate::test_support::pump_until("the page is laid out", || pdf_page_is_laid_out(view));
     }
 
     fn wait_pdf_laid_out_ms(view: &MediaView, ms: u64) {
         crate::test_support::pump_until_for(
             || "the page is laid out".to_string(),
             ms,
-            || {
-                if view.pages.get() > 1 {
-                    view.is_pdf_stack()
-                        && view.scroll.width() > 200
-                        && view.first_tex_size().is_some()
-                } else {
-                    view.kind.get() == Some(PreviewKind::Pdf)
-                        && view.canvas.width() > 200
-                        && view.first_tex_size().is_some()
-                }
-            },
+            || pdf_page_is_laid_out(view),
         );
+    }
+
+    /// True once the open measure has stored the page count and the low-res
+    /// texture. `page_pt` alone is not enough: the points job sets it first.
+    fn pdf_page_is_laid_out(view: &MediaView) -> bool {
+        if view.pdf.open_measure.get() {
+            return false;
+        }
+        if view.pages.get() > 1 {
+            view.is_pdf_stack() && view.scroll.width() > 200 && view.first_tex_size().is_some()
+        } else {
+            view.kind.get() == Some(PreviewKind::Pdf)
+                && view.canvas.width() > 200
+                && view.first_tex_size().is_some()
+        }
     }
 
     fn wait_image_laid_out(view: &MediaView) {
@@ -4260,7 +4265,14 @@ mod tests {
             || view.canvas.width() > narrow_w + 20,
         );
         crate::test_support::pump_until_for(
-            || "50% stays after the window grows".to_string(),
+            || {
+                format!(
+                    "50% stays after the window grows (zoom {} half {half} state {} chrome {})",
+                    view.zoom.get(),
+                    zoom_state(&view),
+                    view.chrome_queued.get()
+                )
+            },
             10_000,
             || {
                 !view.chrome_queued.get()
