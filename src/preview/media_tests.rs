@@ -344,6 +344,23 @@ fn t9_meson_debian_drop_poppler() {
 }
 
 #[test]
+fn bug11_icon_licence_text_has_no_website_urls() {
+    const COPYRIGHT: &str = include_str!("../../packaging/debian/copyright");
+    const README: &str = include_str!("../../data/icons/README.md");
+    for (index, line) in COPYRIGHT.lines().enumerate() {
+        if index == 0 {
+            continue;
+        }
+        assert!(!line.contains("://"), "line {} has a url marker", index + 1);
+    }
+    assert!(!COPYRIGHT.contains("gnome.org"));
+    assert!(!COPYRIGHT.contains("creativecommons.org"));
+    assert!(COPYRIGHT.contains("License: CC-BY-SA-3.0 or LGPL-3\n"));
+    assert!(COPYRIGHT.contains("License: CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0"));
+    assert!(README.contains("CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0; attribute GNOME Project"));
+}
+
+#[test]
 fn t10_l4_crates_not_poppler_no_webkit() {
     const SECURITY: &str = include_str!("../../SECURITY.md");
     const GUIDE: &str = include_str!("../../CLI-GUIDE.md");

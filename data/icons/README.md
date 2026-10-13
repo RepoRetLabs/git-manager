@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (PDF settings gear, Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.22"
+version: "1.0.23"
 status: current
 audience:
   - developers
@@ -11,12 +11,13 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-10-12"
+last_updated: "2026-10-13"
 ---
 
 # data/icons/
 
-Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/debian/copyright) (CC-BY-SA-3.0 or LGPL-3; attribute GNOME Project).
+Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/debian/copyright)
+(CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0; attribute GNOME Project).
 
 **Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build)
 
