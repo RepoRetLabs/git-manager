@@ -5504,3 +5504,93 @@ fn commit_workdir_file_adds_only_that_file() {
         entry.path == "extra.txt" && entry.staged.is_some() && entry.unstaged.is_none()
     }));
 }
+
+/// Local HTTP host that answers every request with 401 Basic and records
+/// each request head. Loopback only.
+fn auth_wall() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(8) {
+            let Ok(mut stream) = stream else { break };
+            let mut head = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                head.push(byte[0]);
+                if head.len() > 8192 {
+                    break;
+                }
+            }
+            log.lock()
+                .expect("log")
+                .push(String::from_utf8_lossy(&head).into_owned());
+            let _ = stream.write_all(
+                b"HTTP/1.1 401 Unauthorized\r\n\
+WWW-Authenticate: Basic realm=\"x\"\r\n\
+Content-Length: 0\r\n\
+Connection: close\r\n\
+\r\n",
+            );
+        }
+    });
+    (format!("http://127.0.0.1:{port}/acme/app.git"), seen)
+}
+
+#[test]
+fn anon_clone_from_file_url_needs_no_credentials() {
+    let src = tempfile::tempdir().expect("src");
+    let parent = tempfile::tempdir().expect("parent");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dest = parent.path().join("app");
+    clone_public_anonymous(&file_url(src.path()), &dest, None, None).expect("clone");
+    assert!(dest.join(".git").exists());
+    let remotes = list_remotes(&dest).expect("remotes");
+    assert!(!remotes[0].url.contains('@'), "{}", remotes[0].url);
+}
+
+#[test]
+fn anon_clone_refuses_credentials_on_401() {
+    let (url, seen) = auth_wall();
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("app");
+    let err = clone_public_anonymous(&url, &dest, None, None).expect_err("401 must fail");
+    assert_eq!(err.code(), git2::ErrorCode::Auth, "{err}");
+    assert!(err.message().contains(ANON_CLONE_REFUSED), "{err}");
+    let seen = seen.lock().expect("seen");
+    assert_eq!(seen.len(), 1, "one request, no retry with credentials");
+}
+
+#[test]
+fn anon_clone_sends_no_authorization_header() {
+    let (url, seen) = auth_wall();
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("app");
+    let _ = clone_public_anonymous(&url, &dest, None, None);
+    let seen = seen.lock().expect("seen");
+    assert!(!seen.is_empty());
+    for head in seen.iter() {
+        assert!(
+            !head.to_ascii_lowercase().contains("\nauthorization:"),
+            "{head}"
+        );
+    }
+}
+
+#[test]
+fn anon_clone_private_fails_without_leftover_dir() {
+    let (url, _seen) = auth_wall();
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("app");
+    let started = std::time::Instant::now();
+    assert!(clone_public_anonymous(&url, &dest, None, None).is_err());
+    assert!(!dest.exists(), "no half-made repo");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "no prompt wait"
+    );
+}

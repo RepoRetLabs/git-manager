@@ -384,6 +384,47 @@ pub fn clone_repository_with_progress(
     progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
+    clone_with(
+        url,
+        dest,
+        CloneAccess::Account(https_auth),
+        progress,
+        cancelled,
+    )
+}
+
+/// Message on the error an anonymous clone returns when the host asks for
+/// credentials. Step 2 maps it to "can't be found or isn't public".
+pub const ANON_CLONE_REFUSED: &str = "anonymous clone: the host asked for credentials";
+
+/// Public-only clone. No token, no credential helper, no prompt, and no
+/// SSH key. A host that asks for credentials fails with
+/// [`ANON_CLONE_REFUSED`] (`ErrorCode::Auth`).
+// Step 7 removes this gate when the Clone queue calls this entry.
+#[cfg(test)]
+pub fn clone_public_anonymous(
+    url: &str,
+    dest: &Path,
+    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<PathBuf, git2::Error> {
+    clone_with(url, dest, CloneAccess::Anonymous, progress, cancelled)
+}
+
+#[derive(Clone, Copy)]
+enum CloneAccess<'a> {
+    Account(Option<&'a super::HttpsPlaintextAuth>),
+    #[cfg(test)]
+    Anonymous,
+}
+
+fn clone_with(
+    url: &str,
+    dest: &Path,
+    access: CloneAccess<'_>,
+    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<PathBuf, git2::Error> {
     if url.is_empty() {
         return Err(git2::Error::from_str("clone URL is empty"));
     }
@@ -393,17 +434,32 @@ pub fn clone_repository_with_progress(
     if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
         return Err(git2::Error::from_str("clone cancelled"));
     }
-    let authenticator = super::git_authenticator(https_auth);
-    let git_config = git2::Config::open_default()?;
+    let (authenticator, git_config) = match access {
+        CloneAccess::Account(https_auth) => (
+            Some(super::git_authenticator(https_auth)),
+            git2::Config::open_default()?,
+        ),
+        #[cfg(test)]
+        CloneAccess::Anonymous => (None, git2::Config::new()?),
+    };
     let mut repo_builder = git2::build::RepoBuilder::new();
     let mut fetch_options = git2::FetchOptions::new();
     let mut remote_callbacks = git2::RemoteCallbacks::new();
-    let mut creds = authenticator.credentials(&git_config);
+    let mut creds = authenticator
+        .as_ref()
+        .map(|auth| auth.credentials(&git_config));
     remote_callbacks.credentials(move |url, username, allowed| {
         if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(git2::Error::from_str("clone cancelled"));
         }
-        creds(url, username, allowed)
+        match creds.as_mut() {
+            Some(creds) => creds(url, username, allowed),
+            None => Err(git2::Error::new(
+                git2::ErrorCode::Auth,
+                git2::ErrorClass::Http,
+                ANON_CLONE_REFUSED,
+            )),
+        }
     });
     if let Some(tx) = progress {
         let fetch_tx = tx.clone();
