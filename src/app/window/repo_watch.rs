@@ -1825,8 +1825,7 @@ pub(crate) fn present_push_confirm(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("push", "Push");
     dialog.set_response_appearance("push", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("push"));
     let path = path.to_path_buf();
     let remotes = remotes.to_vec();
     let remote_name = remote_name.to_string();
@@ -1869,8 +1868,7 @@ pub(crate) fn present_push_pause(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("pull", "Pull");
     dialog.set_response_appearance("pull", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("pull"));
     let path = path.to_path_buf();
     dialog.connect_response(
         None,

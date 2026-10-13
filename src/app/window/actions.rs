@@ -382,8 +382,7 @@ fn present_size_gate(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("save", "Save anyway");
     dialog.add_response("without-git", "Export without Git history");
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("save"));
     let slot = Rc::new(RefCell::new(Some(staged)));
     let reload = reload.clone();
     let hold = Rc::clone(hold);

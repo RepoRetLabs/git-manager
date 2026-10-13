@@ -18,6 +18,7 @@ mod center_search;
 mod changes_menu;
 mod clone_open;
 mod composer;
+mod confirm_keys;
 mod files_changes;
 mod files_reveal;
 mod files_tree;
@@ -95,11 +96,13 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("card_archive_menu.rs"),
     include_str!("archive_auto.rs"),
     include_str!("publish_dialog.rs"),
+    include_str!("confirm_keys.rs"),
 );
 
 use actions::*;
 use changes_menu::*;
 use composer::*;
+pub(crate) use confirm_keys::{apply_confirm_keys, ConfirmDefault};
 use files_changes::*;
 use files_tree::*;
 use github_auth::*;

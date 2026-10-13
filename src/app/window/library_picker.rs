@@ -4516,7 +4516,7 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("restore", "Restore");
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("restore"));
     dialog.connect_response(
         None,
         clone!(
@@ -5032,7 +5032,7 @@ fn present_commit_first(reload: &HistoryReload, workdir: &std::path::Path) {
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("commit", "Commit");
     dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("commit"));
     let workdir = workdir.to_path_buf();
     dialog.connect_response(
         None,
