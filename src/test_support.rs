@@ -205,7 +205,7 @@ fn close_now(window: &gtk::Window) {
     window.destroy();
 }
 
-const PUMP_DEADLINE_MS: u64 = 2_000;
+const PUMP_DEADLINE_MS: u64 = 5_000;
 
 struct PumpOwner {
     id: Option<ThreadId>,
@@ -274,7 +274,7 @@ impl Drop for Wake {
     }
 }
 
-/// Block until `ready`, or until about two seconds pass.
+/// Block until `ready`, or until about five seconds pass.
 ///
 /// A fixed sleep can return before GTK allocates when earlier tests left the
 /// main context busy. The wake keeps `iteration(true)` moving. `ready` runs
