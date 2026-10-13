@@ -3928,6 +3928,7 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
     assert_eq!(pane.edited_nav.get(), Some(0));
     pane.set_edited_candidates(None, vec![row("keep.rs", 50), row("other.rs", 90)]);
     pane.edited_menu_activate();
+    crate::test_support::pump_until("the Worklist pick lands", || !picked.borrow().is_empty());
     crate::test_support::pump_for(80);
     assert_eq!(picked.borrow().as_slice(), ["keep.rs"]);
     drop(win);
