@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.23"
+version: "1.0.24"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ./git-manager-feature-enhancement-list.md
   - ./README.md
   - ../WORKBOARD.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-13"
 ---
 
 # Git Manager — bugs backlog
@@ -28,17 +28,11 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-3 | Worklist dropdown clipped over Tools pane | Worklist / Tools | major | With Tools pane open, Worklist (Ctrl+B) dropdown top (file name + clear-all pin) is cut off and does not overlay the Tools pane. | 2026-10-05 |
 | BUG-11 | Icon licence text and leftover website URLs | Packaging / docs | nit | `data/icons/README.md:19` says `CC-BY-SA-3.0 or LGPL-3` and should add `and CC-BY-SA-4.0` to match upstream Adwaita. Older stanzas in `packaging/debian/copyright` (`:24`, `:66`) still carry gnome.org / creativecommons URLs. Scrub them per the no-website-URLs rule, keeping the licence names. Fold into the BUG-9 cleanup. | 2026-10-06 |
-| BUG-18 | Worklist dropdown pushes Versions out of view | Worklist / header | minor | In its space, including Tools and Markdown, but pushes Versions out. Overlay. Not urgent. | 2026-10-12 |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden .git-mgr/data conflict. Empty resolver. Commit refuses. Scheduled in the bug-fix phase. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
 | BUG-22 | Caret refocus flake | Files / rename | minor | Test at files_tree.rs:3746. Assert at :3784 is selection_bounds() not None after refocus. Failed 1 of 3. Passed 5/5 alone. | 2026-10-12 |
-
-BUG-18. The Worklist dropdown stays inside its space, including with Tools open and especially on Markdown files, but it pushes the Versions button fully or partly out of view.
-
-Expected: it overlays Versions instead. Future fix, not urgent.
 
 BUG-19. The clone confirm dialog (confirm_github_clone, src/app/window/github_home.rs ~2333) makes Cancel the default.
 
@@ -87,6 +81,8 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-3 | Worklist dropdown clipped over Tools pane | `c90bb794` | The open bar sits on the window overlay with the list, so Tools no longer cuts off the file name, Copy path, or Clear all Pins. |
+| BUG-18 | Worklist dropdown pushes Versions out of view | `c90bb794` | The open bar overlays Versions. A slot keeps the closed width, so Versions returns when the list closes. |
 | BUG-7 | Scroll lock on selected files | `58b21980` | Tools cover left the source view unable to take the wheel. An outside save clamped that scroll. The open-top pin was not re-armed. |
 | BUG-6 | Ctrl+B then Enter during the open animation | `b5201524` | Enter during the Worklist open opens the highlighted file. A dialog or a text field keeps Enter. |
 | BUG-8 | Click-outside to leave Tools pane focus | `19b4704d` | Clicking the preview, the left pane, or the toolbar takes keys from the Tools terminal. Clicking the terminal gives them back. |
@@ -127,6 +123,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.24 | BUG-3 and BUG-18 done. The open Worklist bar overlays Tools and Versions (`c90bb794`, 2026-10-13) |
 | 1.0.23 | Named four PV timing flakes. BUG-22 and the PDF size test stay members of that batch (2026-10-12) |
 | 1.0.22 | Named the preview-view flake batch. Added pdf_automatic_size_actual_size_and_resize at media_view.rs:4131. BUG-22 test is files_tree.rs:3746; assert is :3784 (2026-10-12) |
 | 1.0.21 | Restored the 1.0.19 SVG row as BUG-20. BUG-20 cites remote.rs:891 and :881-896. Added BUG-22, the caret refocus flake (2026-10-12) |
