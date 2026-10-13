@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.26"
+version: "1.0.27"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,6 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 
 | ID | Title | Area | Severity | Notes | Found |
 |----|-------|------|----------|-------|-------|
-| BUG-11 | Icon licence text and leftover website URLs | Packaging / docs | nit | `data/icons/README.md:19` says `CC-BY-SA-3.0 or LGPL-3` and should add `and CC-BY-SA-4.0` to match upstream Adwaita. Older stanzas in `packaging/debian/copyright` (`:24`, `:66`) still carry gnome.org / creativecommons URLs. Scrub them per the no-website-URLs rule, keeping the licence names. Fold into the BUG-9 cleanup. | 2026-10-06 |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden .git-mgr/data conflict. Empty resolver. Commit refuses. Scheduled in the bug-fix phase. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
@@ -70,6 +69,9 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 | card_toggle_follows_default_and_override | src/app/window/card_archive_menu.rs:469 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3718 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4516 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. Passed alone. |
+| collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint | src/app/window/repo_watch.rs:2855 | PV timing flake. The 7s wait is :2976. The showed assert is :2991. Passed alone. |
+| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | PV timing flake. wait_image_laid_out timed out at 2000ms (test_support.rs:293). Passed alone. |
 
 ## Parked / deferred
 
@@ -81,6 +83,7 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-11 | Icon licence text and leftover website URLs | `61e1fcec` | The icon README names CC-BY-SA-4.0. Older copyright stanzas drop the website lines and keep the licence names. |
 | BUG-3 | Worklist dropdown clipped over Tools pane | `c90bb794` | The open bar sits on the window overlay with the list, so Tools no longer cuts off the file name, Copy path, or Clear all Pins. |
 | BUG-18 | Worklist dropdown pushes Versions out of view | `c90bb794` | The open bar overlays Versions. A slot keeps the closed width, so Versions returns when the list closes. |
 | BUG-7 | Scroll lock on selected files | `58b21980` | Tools cover left the source view unable to take the wheel. An outside save clamped that scroll. The open-top pin was not re-armed. |
@@ -123,6 +126,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.27 | BUG-11 done (`61e1fcec`). Icon README names CC-BY-SA-4.0. Older copyright stanzas drop website lines. Named three PV timing flakes (2026-10-13) |
 | 1.0.26 | The plain path hides the Worklist bar, and dismiss uses that bar's bounds (2026-10-13) |
 | 1.0.25 | Tests guard the open Worklist bar: overlay parent, Versions stays put, and dismiss follows that rect (2026-10-13) |
 | 1.0.24 | BUG-3 and BUG-18 done. The open Worklist bar overlays Tools and Versions (`c90bb794`, 2026-10-13) |
