@@ -3583,12 +3583,10 @@ fn show_none_writes_the_empty_title_and_body() {
         pane.empty.description().as_deref(),
         Some("Expand with Right.")
     );
-    pane.show_none("Select a file", "Choose a path in the repository tree.");
-    assert_eq!(pane.empty.title().as_str(), "Select a file");
-    assert_eq!(
-        pane.empty.description().as_deref(),
-        Some("Choose a path in the repository tree.")
-    );
+    let (title, body) = crate::window::tree_empty_copy();
+    pane.show_none(title, body);
+    assert_eq!(pane.empty.title().as_str(), title);
+    assert_eq!(pane.empty.description().as_deref(), Some(body));
 }
 
 #[gtk::test]

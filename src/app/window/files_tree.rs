@@ -83,9 +83,8 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
         set_stash_files_open(reload, false);
     }
     reload.preview.show_none();
-    reload
-        .editor
-        .show_none("Select a file", "Choose a path in the repository tree.");
+    let (title, body) = tree_empty_copy();
+    reload.editor.show_none(title, body);
     reload.editor.clear_undo_buffers();
     reload.editor.clear_file_nav();
     reload.changes.tree_scroll.armed.set(false);
@@ -221,9 +220,8 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.preview.clear_stash_compare_chrome();
     reload.conflicts.use_both_paths.borrow_mut().clear();
     reload.preview.show_none();
-    reload
-        .editor
-        .show_none("Select a file", "Choose a path in the repository tree.");
+    let (title, body) = tree_empty_copy();
+    reload.editor.show_none(title, body);
     reload.editor.clear_undo_buffers();
     reload.editor.clear_file_nav();
     reload.changes.current.replace(None);
@@ -1052,10 +1050,7 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
 pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
     if tab != workdir::RepoTab::Repository && editor_needs_leave(reload) {
         if user {
-            reload.changes.ignore_tab.set(true);
-            reload.changes.tab_files.set_active(true);
-            reload.changes.ignore_tab.set(false);
-            request_leave_editor(reload, PendingLeave::ShowTab { tab, user });
+            hold_dirty_files_tab(reload, PendingLeave::ShowTab { tab, user });
         }
         return;
     }
@@ -1141,6 +1136,12 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
     show_repo_tab_apply_at(reload, tab, user, true);
 }
 
+fn clear_version_chrome(reload: &HistoryReload) {
+    reload.editor.set_versions_active(false);
+    reload.preview.version_bar.set_visible(false);
+    reload.preview.reset_diff_titles();
+}
+
 /// `paint_editor` is false when the caller paints the Files page itself and
 /// must not flash **Select a file** or **Folder**.
 pub(crate) fn show_repo_tab_apply_at(
@@ -1178,9 +1179,7 @@ pub(crate) fn show_repo_tab_apply_at(
                 arm_account_push_default(reload, false);
             }
             if !staying_on_commits {
-                reload.editor.set_versions_active(false);
-                reload.preview.version_bar.set_visible(false);
-                reload.preview.reset_diff_titles();
+                clear_version_chrome(reload);
                 if let Some(status) = reload.changes.last.borrow().clone() {
                     sync_composer_visible(reload, Some(&status));
                     if status.has_conflicts() {
@@ -1193,9 +1192,7 @@ pub(crate) fn show_repo_tab_apply_at(
         }
         workdir::RepoTab::History => {
             clear_account_push_default(reload);
-            reload.editor.set_versions_active(false);
-            reload.preview.version_bar.set_visible(false);
-            reload.preview.reset_diff_titles();
+            clear_version_chrome(reload);
             hide_tree_menu(reload);
             ensure_history_rows(reload);
             reload.sidebar_mode.set(git::SidebarMode::History);
@@ -1204,10 +1201,8 @@ pub(crate) fn show_repo_tab_apply_at(
             reload.changes.composer.set_visible(false);
             reload.sidebar_stack.set_visible_child_name("changes");
             reload.content_host.set_visible_child_name("preview");
-            reload.preview.set_empty_copy(
-                "Select a file",
-                "Expand a commit and choose a file to compare before and after.",
-            );
+            let (title, body) = history_empty_copy();
+            reload.preview.set_empty_copy(title, body);
             if reload.selected_file.borrow().is_none() {
                 reload.preview.show_none();
             }
@@ -2115,6 +2110,12 @@ fn apply_tree_picks(reload: &HistoryReload, picks: Vec<PathBuf>, cursor: PathBuf
     show_tree_picks_preview(reload);
 }
 
+/// Files empty page when no path is open.
+#[must_use]
+pub(crate) fn tree_empty_copy() -> (&'static str, &'static str) {
+    ("Select a file", "Choose a path in the repository tree.")
+}
+
 #[must_use]
 pub(crate) fn tree_picks_empty_title(n: usize) -> String {
     change_picks_empty_title(n)
@@ -2125,7 +2126,7 @@ pub(crate) fn tree_picks_empty_body(n: usize) -> &'static str {
     if n >= 2 {
         "Select one file to open."
     } else {
-        "Choose a path in the repository tree."
+        tree_empty_copy().1
     }
 }
 
@@ -2544,9 +2545,8 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
         return;
     }
     let Some(rel) = reload.changes.tree_current.borrow().clone() else {
-        reload
-            .editor
-            .show_none("Select a file", "Choose a path in the repository tree.");
+        let (title, body) = tree_empty_copy();
+        reload.editor.show_none(title, body);
         return;
     };
     if tree_current_is_dir(reload, &rel) {
@@ -2564,9 +2564,10 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     };
     match workdir::load_file(&repo, &rel) {
         Ok(file) => present_worktree_file(reload, &repo, &file),
-        Err(_) => reload
-            .editor
-            .show_none("Select a file", "Choose a path in the repository tree."),
+        Err(_) => {
+            let (title, body) = tree_empty_copy();
+            reload.editor.show_none(title, body);
+        }
     }
 }
 
@@ -2598,9 +2599,8 @@ pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     highlight_tree_place(reload);
     close_file_versions(reload);
     reload.content_host.set_visible_child_name("editor");
-    reload
-        .editor
-        .show_none("Select a file", "Choose a path in the repository tree.");
+    let (title, body) = tree_empty_copy();
+    reload.editor.show_none(title, body);
 }
 
 pub(crate) fn tree_nav_items(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -3612,13 +3612,90 @@ mod open_in_files_tests {
 
     #[test]
     fn tree_picks_empty_copy() {
-        assert_eq!(tree_picks_empty_title(0), "Select a file");
+        let (title, body) = tree_empty_copy();
+        assert_eq!(tree_picks_empty_title(0), title);
         assert_eq!(tree_picks_empty_title(2), "2 files selected");
-        assert_eq!(
-            tree_picks_empty_body(0),
-            "Choose a path in the repository tree."
-        );
+        assert_eq!(tree_picks_empty_body(0), body);
         assert_eq!(tree_picks_empty_body(2), "Select one file to open.");
+    }
+
+    #[test]
+    fn tree_empty_copy_is_the_only_files_empty_sentence() {
+        const TREE: &str = include_str!("files_tree.rs");
+        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        const MENU: &str = include_str!("changes_menu.rs");
+        const HOST: &str = include_str!("mod.rs");
+        let body = ["Choose a path in the ", "repository tree."].concat();
+        assert_eq!(TREE.matches(body.as_str()).count(), 1);
+        assert_eq!(EDITOR.matches(body.as_str()).count(), 0);
+        assert_eq!(MENU.matches(body.as_str()).count(), 0);
+        assert_eq!(HOST.matches(body.as_str()).count(), 0);
+        assert_eq!(
+            crate::window::WINDOW_ORACLE.matches(body.as_str()).count(),
+            1
+        );
+        let owner = TREE.find("fn tree_empty_copy").expect("owner");
+        let owner_body = &TREE[owner..owner + 240];
+        assert!(owner_body.contains(body.as_str()));
+        assert!(owner_body.contains("Select a file"));
+        assert!(EDITOR.contains("tree_empty_copy()"));
+        assert!(MENU.contains("tree_empty_copy()"));
+        assert!(!TREE.contains("show_none(\"Select a file\""));
+        let (title, owned) = tree_empty_copy();
+        assert_eq!(title, "Select a file");
+        assert_eq!(owned, body);
+    }
+
+    #[test]
+    fn tab_switch_side_effects_have_one_helper() {
+        const TREE: &str = include_str!("files_tree.rs");
+        const FOLLOW: &str = include_str!("open_followup.rs");
+        const PICKER: &str = include_str!("library_picker.rs");
+        let show = TREE.find("pub(crate) fn show_repo_tab(").expect("show");
+        let hold_name = ["fn hold_dirty_", "files_tab"].concat();
+        let show_end = TREE[show..].find(&format!("\n{hold_name}")).expect("hold");
+        let show_body = &TREE[show..show + show_end];
+        assert!(show_body.contains("hold_dirty_files_tab("));
+        assert!(!show_body.contains("ignore_tab.set(true)"));
+        assert!(!show_body.contains("tab_files.set_active(true)"));
+        assert_eq!(TREE.matches(hold_name.as_str()).count(), 1);
+        let apply = TREE.find("fn show_repo_tab_apply_at").expect("apply");
+        let apply_end = TREE[apply..]
+            .find("\n/// Pull an outside save")
+            .expect("next");
+        let apply_body = &TREE[apply..apply + apply_end];
+        assert_eq!(apply_body.matches("clear_version_chrome(").count(), 2);
+        assert!(!apply_body.contains("set_versions_active(false)"));
+        assert!(!apply_body.contains("version_bar.set_visible(false)"));
+        assert!(!apply_body.contains("reset_diff_titles()"));
+        let clear_name = ["fn clear_version_", "chrome"].concat();
+        assert_eq!(TREE.matches(clear_name.as_str()).count(), 1);
+        let helper = TREE.find(clear_name.as_str()).expect("clear");
+        let helper_body = &TREE[helper..helper + 280];
+        assert!(helper_body.contains("set_versions_active(false)"));
+        assert!(helper_body.contains("version_bar.set_visible(false)"));
+        assert!(helper_body.contains("reset_diff_titles()"));
+        let commit = FOLLOW.find("fn show_commit_tab").expect("commit");
+        let commit_end = FOLLOW[commit..]
+            .find("\nfn run_open_followup")
+            .expect("run");
+        let commit_body = &FOLLOW[commit..commit + commit_end];
+        assert!(commit_body.contains("close_github_catalog(reload)"));
+        assert!(commit_body.contains("set_github_account_open(reload, false)"));
+        assert!(
+            commit_body.contains("show_repo_tab(reload, crate::workdir::RepoTab::Commits, true)")
+        );
+        let picker = PICKER
+            .find("fn show_github_tab_for_commit")
+            .expect("picker");
+        let picker_end = PICKER[picker..]
+            .find("\npub(crate) fn focus_commit_subject")
+            .expect("focus");
+        let picker_body = &PICKER[picker..picker + picker_end];
+        assert!(picker_body.contains("show_commit_tab("));
+        assert!(!picker_body.contains("close_github_catalog"));
+        assert!(!picker_body.contains("set_github_account_open"));
+        assert!(!picker_body.contains("show_repo_tab"));
     }
 
     #[test]

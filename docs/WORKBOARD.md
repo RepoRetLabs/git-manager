@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.503.0"
+version: "1.504.0"
 status: current
 audience:
   - ai-agents
@@ -39,7 +39,7 @@ last_updated: "2026-10-12"
 
 **preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** Phase 8 continues at FP-B (A3, A4, D1). FP-A (A2, B1, A5) is done. Step 9 stays parked.
+**Next:** Phase 8 continues at optional FP-C. FP-B (A3, A4, D1) is done. Step 9 stays parked.
 
 ### Phase 8 plan
 
@@ -51,7 +51,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 | 2 | BUG-6. The menu key handler that steals dialog keys folds in (C3) |
 | 3 | BUG-7 |
 | 4 | FP-A. Editor empty-state, binary message, and page setting (A2, B1, A5) |
-| 5 | FP-B. "Select a file" wording, duplicate History text, and tab-switch side effects (A3, A4, D1) |
+| 5 | FP-B. Files and History empty copy, and tab-switch helpers (A3, A4, D1). Done |
 | 6 | FP-C. Dialog starting focus (C4). Optional |
 | 7 | FP-D. Named follow-up, parked so it is not lost. Markdown images (B2, related to the remote-image button fix PV-1) and the many direct screen switches (D2) |
 | parked | Files choosing media or binary themselves (B3), and the cached-status note (E1). A1 is already covered by B4c |
@@ -219,6 +219,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-12 **bug-fix.** FP-B is done (1.504.0). Files and History empty copy each have one owner. Tab switches share one helper each.
 - 2026-10-12 **bug-fix.** P-SYNC is done (1.503.0). A short Sync tracking compare stays on Sync tracking. The review keeps Cancel and Apply at the bottom, with the file lists just above them.
 - 2026-10-12 **bug-fix.** BUG-19 is open (1.502.0). The GitHub clone confirm dialog defaults to Cancel. Log only, not scheduled.
 - 2026-10-12 **github-clone.** Exploration row (1.501.0). Clone from GitHub sits beside Refresh and follows sign-in. Coding Bot evaluates it before any build.
@@ -233,7 +234,6 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-12 **bug-fix.** BUG-10, BUG-2, and BUG-5 are done. BUG-9 is closed and will not be fixed. The list is [bugs.md](./research/bugs.md). BUG-10 is `057a7441`. BUG-2 is `c0595f3f`, refined by `6b8d9fe3`. BUG-5 is `22f78131`.
 - 2026-10-12 **PR8.** Text and Markdown are read-only preview rows. A remote image shows a placeholder and is not loaded. A file nothing else matches shows the binary page. Status `done`. Commit `3e9f58b7`.
 - 2026-10-12 **PR7b.** PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels the draw still running. Status `done`. Commit `df16f4f6`.
-- 2026-10-12 **PR7a.** PDF state lives with the PDF previewer. The sharp worker is unchanged. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. Status `done`. Commit `80cd1e2e`.
 
 ## Decisions 2026-10-10
 
@@ -260,7 +260,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 | ID | Note |
 |----|------|
 | preview-registry | Steps 1 through 8 are done. Step 9 stays parked. Text and read-only Markdown are registered, and a file nothing else matches shows the binary page. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels it. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) stay parked as step 9. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
-| bug-fix | Next is FP-B (A3, A4, D1), then optional FP-C and parked FP-D. FP-A is done. Then BUG-3, BUG-11, and BUG-19 (log only, not scheduled), then the PV flakes, then BUG-18. |
+| bug-fix | FP-B is done. Next is optional FP-C, then parked FP-D. Then BUG-3, BUG-11, and BUG-19 (log only), then the PV flakes, then BUG-18. |
 | github-clone | Exploration, not yet scoped. Coding Bot evaluates it before any build. A Clone from GitHub button next to Refresh in Repository Center changes with sign-in state (Clone / Sign in / Fix Sign In) and reuses the shared clone and sign-in paths. A detach/reattach header. A provenance file is committed on clone. A .git-manager directory holds restore info, synced through the data directory. |
 | image-video-security | After the bug-fix phase, github-clone, and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase, github-clone, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |

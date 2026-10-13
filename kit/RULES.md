@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.196"
+version: "2.7.197"
 status: current
 audience:
   - developers
@@ -185,6 +185,11 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Markdown preview row | `src/preview/previewers/markdown.rs` — read-only Markdown in the registry. Painting stays in `src/worktree/md_preview.rs`. A remote image shows a placeholder and is not loaded. A local image stays inside the repository |
 | Binary fallback | `src/preview/previewers/binary.rs` — the page when nothing else matches. It matches nothing, so a header that disagrees with the name does not become this page |
 | Empty status copy | `src/app/window/preview_host.rs` — `set_empty_copy` writes an empty page's title and body. The Files editor empty state uses it |
+| Files empty copy | `src/app/window/files_tree.rs` — `tree_empty_copy` is the Files empty title and body. Callers and the editor's first page use it |
+| History empty copy | `src/app/window/sidebar.rs` — `history_empty_copy` is the History empty title and body. The preview's first page uses it |
+| Commit tab entry | `src/app/window/open_followup.rs` — `show_commit_tab` closes Repository Center, leaves the account page, and shows GitHub |
+| Files tab hold | `src/app/window/files_tree.rs` — `hold_dirty_files_tab` keeps Files selected while an unsaved edit asks to leave |
+| Version chrome clear | `src/app/window/files_tree.rs` — `clear_version_chrome` leaves Versions when GitHub or History is shown |
 | Binary preview message | `src/preview/previewers/binary.rs` — `binary_message` builds the binary sentence from the display path. Every caller uses it |
 | Binary page | `mount_binary` on the editor and the preview host. That call shows the binary page. Callers do not switch to it themselves |
 | Markdown link review | `src/worktree/md_link_review.rs` — Copy stays in the app. Open goes through preview safety. A script or file link is copy-only. A link inside the repository still opens here |
@@ -385,6 +390,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.197 | Name `tree_empty_copy`, `history_empty_copy`, and the tab-switch helpers (2026-10-12) |
 | 2.7.196 | Sync tracking waits before Comparing, and the review keeps Cancel and Apply on the bottom padding with the lists just above them (2026-10-12) |
 | 2.7.195 | Name the empty-page copy, the binary sentence, and the binary page switch (2026-10-12) |
 | 2.7.194 | Name sidebar.rs as the one owner of the focus-area list and the text-field check (2026-10-12) |

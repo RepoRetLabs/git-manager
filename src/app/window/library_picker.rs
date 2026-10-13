@@ -5291,10 +5291,11 @@ fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
 
 /// Close Repository Center and the account page, open `path` when needed, and show GitHub.
 fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
-    close_github_catalog(reload);
-    set_github_account_open(reload, false);
-    let opened = reload.opened_repo.borrow().clone();
-    if !open_took(opened.as_deref(), path) {
+    super::open_followup::show_commit_tab(reload, || {
+        let opened = reload.opened_repo.borrow().clone();
+        if open_took(opened.as_deref(), path) {
+            return true;
+        }
         let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
             reload
                 .overlay
@@ -5302,7 +5303,7 @@ fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
             return false;
         };
         match library::open_from_library(&grant, path) {
-            Ok(opened) => load_history(&opened, reload),
+            Ok(opened_path) => load_history(&opened_path, reload),
             Err(err) => {
                 reload.overlay.add_toast(adw::Toast::new(&format!(
                     "Could not open repository: {err}"
@@ -5310,13 +5311,9 @@ fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
                 return false;
             }
         }
-    }
-    let opened = reload.opened_repo.borrow().clone();
-    if !open_took(opened.as_deref(), path) {
-        return false;
-    }
-    show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
-    true
+        let opened = reload.opened_repo.borrow().clone();
+        open_took(opened.as_deref(), path)
+    })
 }
 
 pub(crate) fn focus_commit_subject(reload: &HistoryReload) {

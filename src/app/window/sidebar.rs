@@ -1344,6 +1344,15 @@ pub(crate) fn history_step_out(reload: &HistoryReload) -> bool {
     true
 }
 
+/// History empty page when no commit file is chosen.
+#[must_use]
+pub(crate) fn history_empty_copy() -> (&'static str, &'static str) {
+    (
+        "Select a file",
+        "Expand a commit and choose a file to compare before and after.",
+    )
+}
+
 pub(crate) fn apply_history_cursor(
     reload: &HistoryReload,
     cursor: HistoryCursor,
@@ -1363,10 +1372,8 @@ pub(crate) fn apply_history_cursor(
             if reload.selected_file.borrow().is_some() {
                 clear_file_selection(&reload.selected_file, &reload.preview);
             }
-            reload.preview.set_empty_copy(
-                "Select a file",
-                "Expand a commit and choose a file to compare before and after.",
-            );
+            let (title, body) = history_empty_copy();
+            reload.preview.set_empty_copy(title, body);
             reload.preview.show_none();
         }
         Some(index) => {
@@ -2353,6 +2360,29 @@ mod tests {
         assert_eq!(reload.preview.empty.title().as_str(), "4 local changes");
     }
 
+    #[test]
+    fn history_empty_copy_is_the_only_history_sentence() {
+        const SIDEBAR: &str = include_str!("sidebar.rs");
+        const TREE: &str = include_str!("files_tree.rs");
+        const WINDOW: &str = include_str!("mod.rs");
+        let body = [
+            "Expand a commit and choose a file ",
+            "to compare before and after.",
+        ]
+        .concat();
+        assert_eq!(SIDEBAR.matches(body.as_str()).count(), 1);
+        assert_eq!(TREE.matches(body.as_str()).count(), 0);
+        assert_eq!(WINDOW.matches(body.as_str()).count(), 0);
+        let owner = SIDEBAR.find("fn history_empty_copy").expect("owner");
+        assert!(SIDEBAR[owner..owner + 320].contains(body.as_str()));
+        assert!(TREE.contains("history_empty_copy()"));
+        assert!(WINDOW.contains("history_empty_copy()"));
+        assert!(SIDEBAR.matches("history_empty_copy()").count() >= 2);
+        let (title, owned) = super::history_empty_copy();
+        assert_eq!(title, "Select a file");
+        assert_eq!(owned, body);
+    }
+
     #[gtk::test]
     fn unchanged_account_title_does_not_repaint() {
         let _windows = crate::test_support::window_permit();
@@ -2365,20 +2395,17 @@ mod tests {
         assert_eq!(reload.preview.empty.title().as_str(), "2 local changes");
         assert_eq!(reload.preview.empty.description().as_deref(), Some(body));
 
-        reload.preview.set_empty_copy(
-            "2 local changes",
-            "Expand a commit and choose a file to compare before and after.",
-        );
+        let (history_title, history_body) = super::history_empty_copy();
+        reload
+            .preview
+            .set_empty_copy("2 local changes", history_body);
         super::sync_changes_layout(&reload, &status);
         super::paint_github_tab_preview(&reload, &status);
         assert_eq!(reload.preview.empty.title().as_str(), "2 local changes");
         assert_eq!(reload.preview.empty.description().as_deref(), Some(body));
 
         reload.changes.github_account_open.set(false);
-        reload.preview.set_empty_copy(
-            "Select a file",
-            "Expand a commit and choose a file to compare before and after.",
-        );
+        reload.preview.set_empty_copy(history_title, history_body);
         super::paint_github_tab_preview(&reload, &status);
         assert_eq!(reload.preview.empty.title().as_str(), "Select a file");
         assert_eq!(

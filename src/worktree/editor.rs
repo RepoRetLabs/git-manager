@@ -939,9 +939,10 @@ impl EditorPane {
             .vexpand(true)
             .child(&view)
             .build();
+        let (empty_title, empty_body) = crate::window::tree_empty_copy();
         let empty = adw::StatusPage::builder()
-            .title("Select a file")
-            .description("Choose a path in the repository tree.")
+            .title(empty_title)
+            .description(empty_body)
             .icon_name("document-open-symbolic")
             .build();
         let binary = adw::StatusPage::builder()

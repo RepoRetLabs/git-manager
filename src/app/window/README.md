@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.238"
+version: "1.1.239"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. |
+| `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. History's first page reads `history_empty_copy`. |
 | `session.rs` | Window session state: History reload, panes, and the Files list scroll hold. |
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
 | `archive_center.rs` | Archived Repositories page. The preview is the shared card: colour app logo, archived date, passive freshness mark, fixed About, Restore, and the zip size. Restore shows Restoring…, then Open, and does not open the repository by itself. Export, Show in Files, and Delete Archive are under **⋯**. Rows show each repository's icon. An archive with no folder on this computer has Restore. Back stays visible. Arrows move the list. Enter follows Restore or Open. Escape returns to Repository Center. |
@@ -33,9 +33,9 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_archive_menu.rs` | Archive popover rows: status, then Auto-update with the standard checkbox, then Archive locally or Update Archive, Archive & Close, and Open Archive. Painted with the kind-row icon from the same freshness and busy state |
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
-| `sidebar.rs` | Files, GitHub, and History tabs. One focus-area list and one text-field check. A click on the preview, left pane, or toolbar leaves the terminal. |
+| `sidebar.rs` | Files, GitHub, History tabs. `history_empty_copy` is the History empty page. One focus list and one text check. A click on the preview, left pane, or toolbar leaves the terminal. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
-| `files_tree.rs` | Files-tab tree: open, keys, drop, typeahead, pins, and the empty-repository notice. Dims what Git ignores, including the global ignore file and one git reads from another config. Folders with tracked files stay normal. Staging a file undims its folder. `.git-mgr` stays undimmed. |
+| `files_tree.rs` | Files tree. Dims ignored paths; tracked folders and `.git-mgr` stay normal. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. The page uses the shared card and the fixed About box. Card padding matches the Center |
@@ -57,7 +57,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Repository Center overlay. A refresh keeps the selected row focused. Printable keys stay with the search box while it is focused. On Archived Repositories, arrows move that list and Enter follows Restore or Open. Escape returns to Repository Center. Back stays visible |
-| `open_followup.rs` | Opens a closed repository, then finishes Resolve, Stage, or Open to Commit on the file list. Nothing is staged. An unsaved-edits prompt keeps that next step and runs it only when the open takes. |
+| `open_followup.rs` | Open, then Resolve, Stage, or Commit. `show_commit_tab` closes the Center and shows GitHub. Nothing is staged until that follow-up. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |

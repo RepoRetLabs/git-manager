@@ -100,23 +100,29 @@ pub(crate) fn after_pending_open(reload: &HistoryReload, path: &Path, then: Opti
     }
 }
 
-/// Close the Center, leave the account page, and show the GitHub tab.
-fn show_commit_tab(reload: &HistoryReload) {
+/// Close Repository Center, leave the account page, and show the GitHub tab.
+///
+/// `ready` runs after the Center closes. A false result leaves the tab as it is.
+pub(crate) fn show_commit_tab(reload: &HistoryReload, ready: impl FnOnce() -> bool) -> bool {
     super::library_picker::close_github_catalog(reload);
     super::files_changes::set_github_account_open(reload, false);
+    if !ready() {
+        return false;
+    }
     // The subject field is on the GitHub tab.
     super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
+    true
 }
 
 fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup) {
     match followup {
         OpenFollowup::StageDirty => {
-            show_commit_tab(reload);
+            show_commit_tab(reload, || true);
             super::files_changes::stage_all_unstaged(reload);
             super::library_picker::focus_commit_subject(reload);
         }
         OpenFollowup::ShowCommit => {
-            show_commit_tab(reload);
+            show_commit_tab(reload, || true);
             let selected = reload.changes.current.borrow().clone();
             let reload = reload.clone();
             gtk::glib::idle_add_local_once(move || {

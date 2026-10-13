@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.24"
+version: "1.1.25"
 status: current
 audience:
   - ai-agents
@@ -38,13 +38,13 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/app/settings.rs` | GSettings + uninstalled schema |
 | `src/app/preferences.rs` | Preferences dialog |
 | `src/app/theme.rs` | Light / follow / dark |
-| `src/app/window/` | Noun leaves: spawn in `mod.rs` (≲ 800); picker, sidebar, composer, files_*, github_*, hunk_nav, history, tools, session_bind |
+| `src/app/window/` | Noun leaves. Spawn stays in `mod.rs`. `tree_empty_copy`, `history_empty_copy`, `show_commit_tab`, `hold_dirty_files_tab`, and `clear_version_chrome` live here |
 | `src/git/` | align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore |
 | `src/github/` | OAuth, secret, repo list, About cache, pull, issue, clone, chrome leaves |
 | `src/pack/` | Zip export: push-parity worktree, sanitized `.git/`, forced `.git-mgr/data/**`, atomic temp rename |
 | `src/worktree/workdir.rs` | Jailed tree writes (skips `.git` and `.git-mgr`) |
 | `src/worktree/mgr.rs` | Reserved worktree `.git-mgr` name and root path |
-| `src/worktree/editor.rs` | Files editor, jailed Save and Discard. Empty state uses `set_empty_copy` |
+| `src/worktree/editor.rs` | Files editor, jailed Save and Discard. Empty state uses `set_empty_copy`. The first page reads `tree_empty_copy` |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
 | `src/worktree/md_split.rs` | Markdown split layout |
 | `src/worktree/md_preview.rs` | Markdown Preview widgets (not WebKit). A remote image shows a placeholder and is not loaded |
@@ -99,6 +99,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.25 | Files and History empty copy, and the tab-switch helpers (2026-10-12) |
 | 1.1.24 | Empty-page copy, the binary sentence, and the binary page switch (2026-10-12) |
 | 1.1.23 | Text, read-only Markdown, the binary fallback, and the Markdown link review (2026-10-12) |
 | 1.1.22 | `src/preview/previewers/pdf/sharp.rs` draws one page per keyed job. The generation is the zoom (2026-10-12) |

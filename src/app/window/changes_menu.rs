@@ -178,7 +178,7 @@ pub(crate) fn change_picks_empty_title(n: usize) -> String {
     if n >= 2 {
         format!("{n} files selected")
     } else {
-        "Select a file".into()
+        super::files_tree::tree_empty_copy().0.to_string()
     }
 }
 

@@ -47,6 +47,7 @@ mod version_menu;
 
 #[cfg(test)]
 pub(crate) use card_archive_menu::archive_menu_view;
+pub(crate) use files_tree::tree_empty_copy;
 pub(crate) use preview_host::set_empty_copy;
 
 #[cfg(test)]
@@ -349,9 +350,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     history_pane.add_css_class("pane-rule-start");
     history_pane.set_content(Some(&sidebar_stack));
 
+    let (history_title, history_body) = history_empty_copy();
     let preview_empty = adw::StatusPage::builder()
-        .title("Select a file")
-        .description("Expand a commit and choose a file to compare before and after.")
+        .title(history_title)
+        .description(history_body)
         .icon_name("view-paged-symbolic")
         .build();
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
