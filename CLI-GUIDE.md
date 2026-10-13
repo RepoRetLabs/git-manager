@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.533"
+version: "0.1.534"
 status: current
 audience:
   - developers
@@ -105,6 +105,8 @@ The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or
 
 F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], or last-tab close. Esc on the pane chrome still hides it. While the terminal has the keyboard, Git Manager shortcuts wait and keys, including Esc, go to the program running there. **Ctrl+]** closes the pane. Clicking the preview, the left pane, or the toolbar gives the keyboard back and leaves the pane open. Clicking the terminal returns it. New tab, Close tab, Switch session, and Maximize wait until the keyboard leaves the terminal. Terminal Copy, Paste, and Select All stay on the terminal. The pane chrome starts with a maximize control (`focus-legacy-systray-symbolic`, mirrored at rest and original when maximized) then New tab, then tabs. A single open tab still paints as a tab (title-sized pill, not a full-width title). **Ctrl+Shift+}** opens the pane maximized (or restores half width if it is already covering). Selecting a file that paints Files, GitHub, History, or Stashed preview restores half width (it does not hide the pane). Markdown files keep the last Viewer / Split / Editor choice. On Split, Preview holds its place while Tools opens or closes and the Editor slides with the pane. Viewer-only and Editor-only fill the space beside Tools. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+Shift+W** closes the selected Tools tab (confirmed if a command is still running). Right-click a tab (Shift+right-click when a TUI captures the mouse) for the GNOME Terminal menu: **Copy**, **Copy as HTML**, **Paste**, **Select All**. **Ctrl+Shift+C** / **Ctrl+Shift+A** (and **Shift+Insert** paste) match that app. **Ctrl+Shift+V** pastes only while the terminal is focused; otherwise it toggles Versions. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). With three or more, the list is last-access order (current session first, like Alt+Tab). Keep Ctrl held and press **=** to move the highlight; release Ctrl to switch (Enter or a click still work). Unviewed completed tasks jump first (even when the session list would otherwise open). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Open Repository ring like a dial. When that task finishes (PTY still open), a desktop notification, in-app toast, and the system `complete` sound fire so you can switch session. An accent dot on the **right of the path text** in the HeaderBar path button, a matching dot to the left of that repo's icon in the Switch session list, and a pulsing accent glow on that repo's ring (Open Repository and Switch session) stay until you open it. Open Repository worktree rows keep the icon glow only (no extra left complete-dot). Trust for the PTY: [SECURITY.md](./SECURITY.md).
 
+A source file still scrolls while Tools is open. An outside save keeps that scroll when it still fits. A newly opened source file still starts at the top.
+
 ## Primary menu
 
 | Verb | Network? | Notes |
@@ -166,6 +168,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.534 | A source file still scrolls while Tools is open. An outside save keeps that scroll when it still fits (2026-10-12) |
 | 0.1.533 | Enter during the Worklist open still opens the highlighted row. A dialog or a text field keeps Enter (2026-10-12) |
 | 0.1.532 | Clicking the preview, left pane, or toolbar leaves the Tools terminal. The file editor keeps Enter (2026-10-12) |
 | 0.1.531 | A Markdown link outside the repository shows the address and waits for Open. A script or file link can be copied and does not open. A link to another file in the repository still opens here (2026-10-12) |
