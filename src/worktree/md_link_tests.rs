@@ -353,7 +353,7 @@ fn markdown_raster_over_the_pixel_cap_paints_nothing() {
     assert!(body.contains("IMAGE_BYTES_MAX"));
     assert!(body.contains("raster_header"));
     assert!(body.contains("RasterHeader::Ready"));
-    assert!(body.contains("svg_risk_denied"));
+    assert!(body.contains("media::svg_risk_denied"));
     assert!(body.contains("PreviewKind::Pdf"));
     let picture_end = body.find("fn md_jailed_image_path").expect("jail");
     let picture_body = &body[..picture_end];

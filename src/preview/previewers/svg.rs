@@ -416,7 +416,7 @@ mod tests {
         let svg = SVG.split("mod tests").next().expect("module");
         let start = svg.find("fn parse_tree").expect("parse_tree");
         let body = &svg[start..svg.find("fn href_options").expect("href_options")];
-        let denied = body.find("svg_risk_denied").expect("check");
+        let denied = body.find("safety::svg_risk_denied(").expect("check");
         let parse = body.find("Tree::from_data").expect("parse");
         assert!(denied < parse);
         assert!(body.contains("usvg::"));

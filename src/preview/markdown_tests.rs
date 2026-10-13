@@ -2202,7 +2202,7 @@ fn t9_markdown_image_paints_from_jailed_bytes() {
     assert!(body.contains("PreviewKind::Svg"));
     assert!(!body.contains("Texture::from_bytes"));
     assert!(body.contains("for_paintable"));
-    assert!(body.contains("svg_risk_denied"));
+    assert!(body.contains("media::svg_risk_denied"));
     assert!(body.contains("ContentFit::ScaleDown"));
     assert!(body.contains("set_hexpand(true)"));
     assert!(body.contains("set_can_shrink(true)"));
