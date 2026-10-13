@@ -2276,6 +2276,32 @@ pub(crate) fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
     }
 }
 
+fn github_clone_confirm_dialog(heading: &str, body: &str, confirm_label: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("clone", confirm_label);
+    dialog.set_response_appearance("clone", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("clone"));
+    dialog.set_close_response("cancel");
+    dialog
+}
+
+fn github_clone_archive_confirm_dialog(heading: &str, body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("archive", "Clone & Archive");
+    dialog.set_response_appearance("archive", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("archive"));
+    dialog.set_close_response("cancel");
+    dialog
+}
+
 pub(crate) fn confirm_github_clone(
     reload: &HistoryReload,
     slug: &str,
@@ -2316,21 +2342,13 @@ pub(crate) fn confirm_github_clone(
             return;
         }
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(format!("Clone {}?", repo.slug()))
-        .body(github::github_clone_confirm_body(&recents::display_path(
-            &dest,
-        )))
-        .build();
     let confirm_label = match then {
         super::clone_open::CloneThen::Open => github::GITHUB_CATALOG_CLONE_OPEN,
         super::clone_open::CloneThen::Stay => "Clone",
     };
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("clone", confirm_label);
-    dialog.set_response_appearance("clone", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let heading = format!("Clone {}?", repo.slug());
+    let body = github::github_clone_confirm_body(&recents::display_path(&dest));
+    let dialog = github_clone_confirm_dialog(&heading, &body, confirm_label);
     dialog.connect_response(
         None,
         clone!(
@@ -2556,15 +2574,9 @@ pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
         }
     };
     let repo_name = repo.name.clone();
-    let dialog = adw::AlertDialog::builder()
-        .heading(format!("Clone & Archive {}?", repo.slug()))
-        .body("This clones into a temporary folder, writes the archive, and removes that folder.")
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("archive", "Clone & Archive");
-    dialog.set_response_appearance("archive", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let heading = format!("Clone & Archive {}?", repo.slug());
+    let body = "This clones into a temporary folder, writes the archive, and removes that folder.";
+    let dialog = github_clone_archive_confirm_dialog(&heading, body);
     dialog.connect_response(
         None,
         clone!(
@@ -3596,5 +3608,38 @@ mod about_edit_size_tests {
         assert_eq!(github_create_dialog_width(2000), CREATE_DIALOG_PREF_WIDTH);
         assert_eq!(github_create_dialog_width(400), 400 - ABOUT_EDIT_MARGIN);
         assert_eq!(github_create_dialog_width(10), 1);
+    }
+}
+
+#[cfg(test)]
+mod bug19_clone_confirm_tests {
+    use adw::prelude::AlertDialogExt;
+
+    use super::{github_clone_archive_confirm_dialog, github_clone_confirm_dialog};
+
+    #[gtk::test]
+    fn bug19_clone_confirm_defaults_to_clone() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let dialog = github_clone_confirm_dialog("Clone o/r?", "body", "Clone");
+        assert_eq!(dialog.default_response().as_deref(), Some("clone"));
+        assert_eq!(dialog.close_response().as_str(), "cancel");
+        assert_eq!(
+            dialog.response_appearance("clone"),
+            adw::ResponseAppearance::Suggested
+        );
+    }
+
+    #[gtk::test]
+    fn bug19_clone_archive_confirm_defaults_to_archive() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let dialog = github_clone_archive_confirm_dialog("Clone & Archive o/r?", "body");
+        assert_eq!(dialog.default_response().as_deref(), Some("archive"));
+        assert_eq!(dialog.close_response().as_str(), "cancel");
+        assert_eq!(
+            dialog.response_appearance("archive"),
+            adw::ResponseAppearance::Suggested
+        );
     }
 }

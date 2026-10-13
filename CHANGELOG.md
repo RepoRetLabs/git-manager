@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Enter in the GitHub clone confirm dialog starts the clone.
 - A merge conflict in .git-mgr/data shows in the resolver, and Pull keeps the merge open.
 - The PDF link dialog opens with Copy focused.
 - The open Worklist bar floats over the Tools pane and over Versions. It stays out of the way until Worklist is showing. Those header buttons come back when the list closes.
