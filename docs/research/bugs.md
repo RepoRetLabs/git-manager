@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.18"
+version: "1.0.19"
 status: current
 audience:
   - ai-agents
@@ -32,6 +32,7 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 | BUG-11 | Icon licence text and leftover website URLs | Packaging / docs | nit | `data/icons/README.md:19` says `CC-BY-SA-3.0 or LGPL-3` and should add `and CC-BY-SA-4.0` to match upstream Adwaita. Older stanzas in `packaging/debian/copyright` (`:24`, `:66`) still carry gnome.org / creativecommons URLs. Scrub them per the no-website-URLs rule, keeping the licence names. Fold into the BUG-9 cleanup. | 2026-10-06 |
 | BUG-18 | Worklist dropdown pushes Versions out of view | Worklist / header | minor | In its space, including Tools and Markdown, but pushes Versions out. Overlay. Not urgent. | 2026-10-12 |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | Repository Center / GitHub | minor | Cancel is the default. Log only; not scheduled. | 2026-10-12 |
+| BUG-20 | SVG security scan | SVG preview | major | Flag scripts, onload, and external hrefs. Risky file starts as binary until approved. Not built. | 2026-10-12 |
 
 BUG-18. The Worklist dropdown stays inside its space, including with Tools open and especially on Markdown files, but it pushes the Versions button fully or partly out of view.
 
@@ -42,6 +43,12 @@ BUG-19. The clone confirm dialog (confirm_github_clone, src/app/window/github_ho
 Shaine's dialog rule: the primary button is the default so Enter runs it, and no body text is selected.
 
 Found by Coding Bot during the Clone from GitHub exploration. Log only; not scheduled.
+
+BUG-20. SVG security scan: detect known-risk patterns inside SVG files (script tags, event-handler attributes such as onload, external hrefs) and flag them.
+
+A risky SVG is first presented as binary. If the user approves, it displays as normal and the data is accepted into a temporary file so it opens as a viewable file.
+
+Security enhancement beyond the clone project. This overlaps the existing svg_external_denied check. Not built.
 
 ## Parked / deferred
 
@@ -93,6 +100,7 @@ Phase 8 FP-B and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.19 | Added BUG-20. SVG security scan for scripts, event handlers, and external hrefs. Not built (2026-10-12) |
 | 1.0.18 | FP-D done. B2, D2, and D2b each have one owner (2026-10-12) |
 | 1.0.17 | FP-B done. A3, A4, and D1 each have one owner (2026-10-12) |
 | 1.0.16 | Added BUG-19. The GitHub clone confirm dialog defaults to Cancel. Log only, not scheduled (2026-10-12) |

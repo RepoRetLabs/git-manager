@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -323,6 +323,25 @@ fn png_bytes(width: u32, height: u32) -> Vec<u8> {
 
 #[gtk::test]
 fn markdown_raster_over_the_pixel_cap_paints_nothing() {
+    let small = png_bytes(1, 1);
+    let wide = png_bytes(crate::preview::media::DECODE_PIXEL_MAX + 1, 1);
+    assert!(wide.len() < 8_192, "wide png is {} bytes", wide.len());
+    assert!(
+        u64::try_from(wide.len()).unwrap_or(u64::MAX) <= crate::preview::media::IMAGE_BYTES_MAX
+    );
+    assert_eq!(
+        crate::preview::paint::raster_header(&small),
+        crate::preview::paint::RasterHeader::Ready
+    );
+    assert_eq!(
+        crate::preview::paint::raster_header(&wide),
+        crate::preview::paint::RasterHeader::OverLimit
+    );
+    assert!(
+        super::md_image_bytes_denied(Path::new("wide.png"), &wide),
+        "wide.png is denied before a pixel decode"
+    );
+
     const SRC: &str = include_str!("md_preview.rs");
     assert!(SRC.contains("load_capped_bytes"));
     assert!(!SRC.contains("fs::read"));
@@ -347,21 +366,6 @@ fn markdown_raster_over_the_pixel_cap_paints_nothing() {
         "one deny check stays before the texture"
     );
     assert_eq!(picture_body.matches("md_image_bytes_denied").count(), 1);
-
-    let small = png_bytes(1, 1);
-    let wide = png_bytes(crate::preview::media::DECODE_PIXEL_MAX + 1, 1);
-    assert!(wide.len() < 8_192, "wide png is {} bytes", wide.len());
-    assert!(
-        u64::try_from(wide.len()).unwrap_or(u64::MAX) <= crate::preview::media::IMAGE_BYTES_MAX
-    );
-    assert_eq!(
-        crate::preview::paint::raster_header(&small),
-        crate::preview::paint::RasterHeader::Ready
-    );
-    assert_eq!(
-        crate::preview::paint::raster_header(&wide),
-        crate::preview::paint::RasterHeader::OverLimit
-    );
 
     let tmp = tempfile::tempdir().expect("temp");
     let repo = tmp.path();
