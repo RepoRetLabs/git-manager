@@ -191,6 +191,40 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
     })
 }
 
+/// True when `.git-mgr` has a change that is not committed. Pull uses this
+/// only while a merge is open, so a staged resolution keeps MERGE_HEAD.
+/// Normal status still omits these paths. Untracked app cache files
+/// (`github/`, `worklist/`, `library.json`) do not count; untracked files
+/// under `data/` do.
+pub(crate) fn has_uncommitted_mgr_change(repo: &git2::Repository) -> Result<bool, git2::Error> {
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_unmodified(false)
+        .exclude_submodules(true);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let tracked_change = git2::Status::INDEX_NEW
+        | git2::Status::INDEX_MODIFIED
+        | git2::Status::INDEX_DELETED
+        | git2::Status::INDEX_RENAMED
+        | git2::Status::INDEX_TYPECHANGE
+        | git2::Status::WT_MODIFIED
+        | git2::Status::WT_DELETED
+        | git2::Status::WT_RENAMED
+        | git2::Status::WT_TYPECHANGE
+        | git2::Status::CONFLICTED;
+    Ok(statuses.iter().any(|entry| {
+        let Some(path) = entry.path() else {
+            return false;
+        };
+        if !skip_app_metadata_path(path) || entry.status().contains(git2::Status::IGNORED) {
+            return false;
+        }
+        entry.status().intersects(tracked_change)
+            || (entry.status().contains(git2::Status::WT_NEW) && path.starts_with(".git-mgr/data/"))
+    }))
+}
+
 /// `.git-mgr` at the worktree root. Keep the name equal to
 /// [`crate::worktree::mgr::GIT_MGR_DIR`].
 /// Conflicted paths are still listed so a merge cannot hide them.

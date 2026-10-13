@@ -115,7 +115,7 @@ pub(crate) use conflict::{
     blob_from_index, blob_mode, buffer_index_entry, head_text, index_text, merge_head_oid,
     worktree_rel, worktree_text,
 };
-pub(crate) use status::worktree_status;
+pub(crate) use status::{has_uncommitted_mgr_change, worktree_status};
 pub(crate) use walk::{blob_text_at, is_unborn_or_missing_head, parse_object_id};
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.

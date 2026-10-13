@@ -3390,6 +3390,98 @@ fn bug20_mgr_data_edit_still_hidden() {
     assert!(load_status(&dest).expect("status").is_clean());
 }
 
+/// Open a merge whose only conflict is `.git-mgr/data/about.json`.
+fn bug20b_mgr_merge_open() -> (tempfile::TempDir, tempfile::TempDir, PathBuf) {
+    let (origin, parent, dest) = clone_fixture();
+    for (dir, side, time) in [
+        (dest.clone(), "local", 1_800_002_300),
+        (origin.path().to_path_buf(), "origin", 1_800_002_360),
+    ] {
+        let repo = open_repository(&dir).expect("repo");
+        set_identity(&repo);
+        let tip = repo
+            .head()
+            .expect("head")
+            .peel_to_commit()
+            .expect("commit")
+            .id();
+        let body = format!("{{\"side\":\"{side}\"}}\n");
+        commit_paths(
+            &repo,
+            &[(".git-mgr/data/about.json", body.as_str())],
+            "about",
+            Some(tip),
+            Some("HEAD"),
+            time,
+        );
+    }
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(
+        pull_upstream(&dest).expect("conflicts"),
+        PullResult::Conflicts
+    );
+    (origin, parent, dest)
+}
+
+fn staged_blob(dir: &Path, rel: &str) -> Option<git2::Oid> {
+    let repo = open_repository(dir).expect("repo");
+    let index = repo.index().expect("index");
+    index.get_path(Path::new(rel), 0).map(|entry| entry.id)
+}
+
+#[test]
+fn bug20b_staged_mgr_resolution_keeps_the_merge() {
+    let (_origin, _parent, dest) = bug20b_mgr_merge_open();
+    let rel = ".git-mgr/data/about.json";
+    write_resolution(&dest, Path::new(rel), b"{\"side\":\"both\"}\n").expect("resolve");
+    let staged = staged_blob(&dest, rel).expect("staged");
+    assert!(load_status(&dest).expect("status").is_clean());
+    let err = pull_upstream(&dest).expect_err("blocked");
+    assert!(err.message().contains("merge"), "{}", err.message());
+    assert!(
+        merge_in_progress(&dest).expect("state"),
+        "MERGE_HEAD missing"
+    );
+    assert_eq!(staged_blob(&dest, rel), Some(staged));
+}
+
+#[test]
+fn bug20b_unstaged_mgr_change_keeps_the_merge() {
+    let (_origin, _parent, dest) = bug20b_mgr_merge_open();
+    let rel = ".git-mgr/data/about.json";
+    // Take ours, so the index matches HEAD, then edit only the worktree.
+    write_resolution(&dest, Path::new(rel), b"{\"side\":\"local\"}\n").expect("ours");
+    std::fs::write(dest.join(rel), "{\"side\":\"edited\"}\n").expect("edit");
+    assert!(load_status(&dest).expect("status").is_clean());
+    let err = pull_upstream(&dest).expect_err("blocked");
+    assert!(err.message().contains("merge"), "{}", err.message());
+    assert!(
+        merge_in_progress(&dest).expect("state"),
+        "MERGE_HEAD missing"
+    );
+}
+
+#[test]
+fn bug20b_dirty_mgr_data_without_a_merge_still_pulls() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(
+        origin.path(),
+        "origin ahead",
+        "origin-ahead\n",
+        1_800_002_420,
+    );
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let path = dest.join(".git-mgr/data/about.json");
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+    std::fs::write(&path, "{\"dirty\":true}\n").expect("write");
+    assert_eq!(pull_upstream(&dest).expect("pull"), PullResult::FastForward);
+    assert!(!merge_in_progress(&dest).expect("no merge"));
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("kept"),
+        "{\"dirty\":true}\n"
+    );
+}
+
 #[test]
 fn continue_pull_keeps_non_merged_files_out_of_conflicts() {
     let (origin, _parent, dest) = clone_fixture();

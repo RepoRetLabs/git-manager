@@ -883,6 +883,11 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
         if status.has_conflicts() {
             return Err(git2::Error::from_str("merge in progress"));
         }
+        // BUG-20b: status omits .git-mgr. A change there is part of this
+        // merge, so Pull keeps MERGE_HEAD instead of dropping it.
+        if has_uncommitted_mgr_change(&repo)? {
+            return Err(git2::Error::from_str("merge in progress"));
+        }
         if !status.is_clean() {
             return Err(git2::Error::from_str("dirty worktree"));
         }
