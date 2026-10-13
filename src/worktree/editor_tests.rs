@@ -4018,6 +4018,13 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
     let host_widget = host.upcast_ref::<gtk::Widget>();
     let placed = widget_bounds(&pane.edited_bar, host_widget);
     let (bar_x, _, bar_w, _) = pane.edited_bar_rect();
+    let header_now = widget_bounds(&pane.header_row, host_widget);
+    let bar_right = placed.0.saturating_add(placed.2);
+    let header_right = header_now.0.saturating_add(header_now.2);
+    assert!(
+        bar_right > header_right + 8,
+        "open bar right {bar_right} stayed inside header right {header_right}"
+    );
     assert!(
         (placed.0 - bar_x).abs() <= 2 && (placed.2 - bar_w).abs() <= 2,
         "placed bar {placed:?} left the host rect ({bar_x}, {bar_w})"
@@ -4047,15 +4054,8 @@ fn worklist_open_bar_matches_list_and_follows_dismiss() {
     let (_, _, list_w, _) = pane.edited_menu_rect();
     assert_eq!(list_w, bar_w, "bar and list share one width");
     assert!(bar_w > slot_w, "open bar {bar_w} passed the slot {slot_w}");
-    let header_now = widget_bounds(&pane.header_row, host_widget);
     assert_eq!(header_now.0, header_before.0);
     assert_eq!(header_now.2, header_before.2);
-    let bar_right = placed.0.saturating_add(placed.2);
-    let header_right = header_now.0.saturating_add(header_now.2);
-    assert!(
-        bar_right > header_right + 8,
-        "open bar right {bar_right} stayed inside header right {header_right}"
-    );
     let stale = (
         slot_before.0 as f32,
         slot_before.1 as f32,
