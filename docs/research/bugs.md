@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.29"
+version: "1.0.30"
 status: current
 audience:
   - ai-agents
@@ -70,8 +70,12 @@ BUG-22 and pdf_automatic_size_actual_size_and_resize are members of this batch.
 | pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3718 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4516 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. Passed alone. |
-| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | accepted as PV-class by Tarz during BUG-11. Same pump_until 2000ms deadline (test_support.rs:293). Passed alone. |
+| viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4019 | Accepted as PV-class by Tarz during BUG-11. Same pump_until 2000ms deadline (test_support.rs:293). Passed alone. |
 | pdf_tile_keeps_scroll_and_page_size | src/preview/media_view.rs:4932 | PV wait class. wait_pdf_laid_out at :2204 times out at 2000ms (test_support.rs:293). |
+
+The `fpc_` dialog tests crashed on teardown with SIGSEGV. Each dialog was still mapped when the window guard dropped, and a stale Wayland event used that destroyed surface.
+
+The tests now pump until the dialog is unmapped, then drain events already queued. The guard then hides, detaches, and destroys the window, in the same order as `close_now`.
 
 ## repo_watch / focus timing
 
@@ -135,6 +139,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.30 | The fpc_ teardown crash is fixed: pump until the dialog is unmapped before the window drops. The viewer_keys row says Accepted (2026-10-13) |
 | 1.0.29 | viewer_keys was accepted as PV-class by Tarz during BUG-11. pdf_tile_keeps_scroll_and_page_size is a PV wait (2026-10-13) |
 | 1.0.28 | FP-C done. C4 is `focus_dialog_start`. repo_watch focus timing is its own flake group. viewer_keys stays PV-class from BUG-11 (2026-10-13) |
 | 1.0.27 | BUG-11 done (`61e1fcec`). Icon README names CC-BY-SA-4.0. Older copyright stanzas drop website lines. Named three PV timing flakes (2026-10-13) |
