@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Enter confirms Save anyway, Push, Pull, Restore, and Commit. Other confirm dialogs stay on Cancel, and Tab or the arrow keys can reach the other button. Dialog text is not selected when it opens.
 - During an open merge, Pull keeps that merge when the app folder still has uncommitted changes, including a resolved file that is not committed yet.
 - An SVG with a script or an event handler such as onload opens as a binary file instead of a picture.
 - Enter in the GitHub clone confirm and the Clone & Archive confirm starts the clone.

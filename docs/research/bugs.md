@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.39"
+version: "1.0.40"
 status: current
 audience:
   - ai-agents
@@ -30,7 +30,6 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 |----|-------|------|----------|-------|-------|
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard done in `30fac53d`. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step is a warning the user can override. Design later. | 2026-10-12 |
-| BUG-23 | Confirm dialogs default to Cancel | Dialogs | minor | 20 confirm dialogs. Spec is /workspace/parity/BUG23-dialogs.md. Split approved. Not built. | 2026-10-13 |
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
 Uncommitted .git-mgr/data still does not block Pull when no merge is open. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
@@ -63,7 +62,9 @@ The test waits until its window is active before that refocus.
 refocus_after_another_window_was_active_keeps_the_caret steals activation first. Its assert is at :3834.
 The rename caret keeper is unchanged.
 
-BUG-23. Twenty confirm dialogs still default to Cancel. The spec is /workspace/parity/BUG23-dialogs.md. Shaine approved a split. Not built.
+BUG-23. Fixed in `3cfdcdeb` and `8c5a4e50`. Five safe confirms run their main button on Enter.
+Fifteen stay on Cancel. Tab or the arrow keys reach the other button. Escape cancels.
+Open text is not selected. Enter in a delete field does not delete.
 
 ## Clone decisions 2026-10-13
 
@@ -80,7 +81,7 @@ After Detach, pushes to the user's own repo are allowed, and pushes to the origi
 Restore asks first only when local history and the source have diverged. With no divergence it runs without a prompt.
 That confirm is destructive-class, so Cancel is the default and arrows and Tab reach the main button (BUG-23).
 When Detach or Restore rewrites the source link in clone.json, the change is committed. It is never left dirty.
-Build order v2.1 is approved. Clone step 1 starts once PV and BUG-23 have passed review. One step at a time. No push. Clone is 14 build steps (1-14).
+Build order v2.1 is approved. Clone step 1 starts once PV has passed review. One step at a time. No push. Clone is 14 build steps (1-14).
 
 ## PV flakes
 
@@ -147,6 +148,7 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-23 | Confirm dialog defaults | `3cfdcdeb`, `8c5a4e50` | Enter runs the safe button. Other confirms stay on Cancel. Tab and arrows reach it. Open text is not selected. |
 | BUG-22 | Caret refocus flake | `09043ea1` | Rename tests wait until the window is active before refocus. A second window that takes activation is covered too. |
 | BUG-20b | Open-merge .git-mgr guard | `30fac53d` | An open merge stays open when .git-mgr has uncommitted changes, including a resolved staged file. Untracked cache files do not count. |
 | BUG-19 | GitHub clone confirm dialog defaults to Cancel | `8f7cf6a9` | Enter runs Clone (github_home.rs:2287) and Clone & Archive (:2300). Escape cancels. Progress stays Cancel. |
@@ -194,6 +196,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.40 | BUG-23 is done (`3cfdcdeb`, `8c5a4e50`). Safe confirms run their main button. Destructive confirms stay on Cancel. Clone step 1 waits on PV only (2026-10-13) |
 | 1.0.39 | BUG-22 is done (`09043ea1`). Caret refocus tests wait for an active window. BUG-20 cites status.rs:231 and remote.rs:~952-960 (2026-10-13) |
 | 1.0.38 | BUG-20b is done (`30fac53d`). An open merge stays open when .git-mgr still has uncommitted changes. Untracked github/, worklist/, and library.json do not count (2026-10-13) |
 | 1.0.37 | Open-measure PDF waits and the Worklist pick wait are fixed (`266b2867`, `97fa606b`). Pump hang guard is 5000ms (`7a52145f`). Late-wait table recorded. PV batch stays open (2026-10-13) |
