@@ -3758,6 +3758,7 @@ mod open_in_files_tests {
         window.present();
         let mapped = entry.clone();
         crate::test_support::pump_until("rename entry is mapped", move || mapped.is_mapped());
+        activate_test_window(&window);
         select_basename_after_focus(&entry, 0, 5);
         assert!(entry.grab_focus(), "entry takes focus");
         let selected = entry.clone();
@@ -3778,10 +3779,59 @@ mod open_in_files_tests {
         assert_eq!(entry.selection_bounds(), None);
         assert!(other.grab_focus(), "Cancel takes focus");
         crate::test_support::drain_pending();
+        activate_test_window(&window);
         assert!(entry.grab_focus(), "entry is focused again");
         crate::test_support::pump_for(200);
         assert_eq!(entry.position(), end, "caret stays at the end");
         assert_eq!(entry.selection_bounds(), None);
+    }
+
+    /// BUG-22: the caret keeper listens to has-focus, which only changes in
+    /// the active window. Refocus there, so GtkText's select-all is undone.
+    fn activate_test_window(window: &gtk::Window) {
+        window.present();
+        let active = window.clone();
+        crate::test_support::pump_until("test window is active", move || active.is_active());
+    }
+
+    #[gtk::test]
+    fn refocus_after_another_window_was_active_keeps_the_caret() {
+        let _ = adw::init();
+        let _permit = crate::test_support::window_permit();
+        let entry = gtk::Entry::new();
+        entry.set_text("notes.txt");
+        let other = gtk::Button::with_label("Cancel");
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.append(&entry);
+        row.append(&other);
+        let window = gtk::Window::new();
+        window.set_child(Some(&row));
+        let window = crate::test_support::TestWindow::adopt(window);
+        window.present();
+        let mapped = entry.clone();
+        crate::test_support::pump_until("rename entry is mapped", move || mapped.is_mapped());
+        activate_test_window(&window);
+        select_basename_after_focus(&entry, 0, 5);
+        assert!(entry.grab_focus(), "entry takes focus");
+        let selected = entry.clone();
+        crate::test_support::pump_until("basename is selected", move || {
+            selected.selection_bounds() == Some((0, 5))
+        });
+        crate::test_support::pump_for(400);
+        let end = i32::try_from(entry.text().chars().count()).expect("len");
+        entry.select_region(end, end);
+        assert!(other.grab_focus(), "Cancel takes focus");
+        // Another window takes activation, as a closing or opening test
+        // window can during a full run.
+        let thief = crate::test_support::TestWindow::adopt(gtk::Window::new());
+        thief.present();
+        let stolen = thief.clone();
+        crate::test_support::pump_until("other window is active", move || stolen.is_active());
+        activate_test_window(&window);
+        assert!(entry.grab_focus(), "entry is focused again");
+        crate::test_support::pump_for(200);
+        assert_eq!(entry.position(), end, "caret stays at the end");
+        assert_eq!(entry.selection_bounds(), None, "refocus kept select-all");
     }
 
     #[test]
