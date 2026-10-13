@@ -5594,3 +5594,25 @@ fn anon_clone_private_fails_without_leftover_dir() {
         "no prompt wait"
     );
 }
+
+#[test]
+fn private_after_check_fails_clean() {
+    let (url, seen) = auth_wall();
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("app");
+    let err = clone_public_anonymous(&url, &dest, None, None).expect_err("401 at clone");
+    assert!(
+        crate::github::clone_refused_as_not_public(err.message()),
+        "{err}"
+    );
+    assert_eq!(
+        crate::github::clone_lines_error_copy(&[1], crate::github::CloneLineProblem::NotPublic)
+            .as_deref(),
+        Some("Line 1 can't be found or isn't public.")
+    );
+    assert!(!dest.exists(), "no leftover dir");
+    let seen = seen.lock().expect("seen");
+    assert!(seen
+        .iter()
+        .all(|head| !head.to_ascii_lowercase().contains("\nauthorization:")));
+}

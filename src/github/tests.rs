@@ -3550,3 +3550,200 @@ fn https_git_second_rejection_or_failed_refresh_stays_one_retry() {
     assert_eq!(calls, 1);
     assert_eq!(store.load().unwrap().unwrap().access_token, FIXTURE_ACCESS);
 }
+
+struct FakeLookup {
+    response: Result<AnonResponse, GitHubError>,
+    urls: RefCell<Vec<String>>,
+}
+
+impl FakeLookup {
+    fn answer(status: u16, remaining: Option<u64>, body: &str) -> Self {
+        Self {
+            response: Ok(AnonResponse {
+                status,
+                rate_limit_remaining: remaining,
+                body: body.to_string(),
+            }),
+            urls: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl AnonymousLookup for FakeLookup {
+    fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
+        self.urls.borrow_mut().push(url.to_string());
+        self.response.clone()
+    }
+}
+
+fn acme_app() -> GithubRepoRef {
+    GithubRepoRef {
+        owner: "acme".into(),
+        name: "app".into(),
+    }
+}
+
+#[test]
+fn clone_url_parser_accepts_https_forms() {
+    for line in [
+        "https://github.com/acme/app",
+        "https://github.com/acme/app.git",
+        "https://github.com/acme/app/",
+        "  https://GitHub.com/acme/app  ",
+        "https://www.github.com/acme/app",
+    ] {
+        assert_eq!(parse_clone_url(line), Ok(acme_app()), "{line}");
+    }
+}
+
+#[test]
+fn url_parser_rejects_ssh_forms() {
+    for line in [
+        "git@github.com:acme/app.git",
+        "ssh://git@github.com/acme/app",
+        "ssh://github.com/acme/app",
+    ] {
+        assert_eq!(
+            parse_clone_url(line),
+            Err(CloneLineProblem::NotGithubUrl),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn url_parser_rejects_lookalikes() {
+    for line in [
+        "https://github.com.evil/acme/app",
+        "https://user@github.com@evil/acme/app",
+        "https://x-access-token:ghu_x@github.com/acme/app",
+        "https://github.com/acme/%2e%2e",
+        "https://github.com/../app",
+        "https://github.com:443/acme/app",
+        "git://github.com/acme/app",
+        "http://github.com/acme/app",
+        "file:///tmp/acme/app",
+        "https://gitlab.com/acme/app",
+        "https://github.com/acme",
+        "https://github.com/acme/app/tree/main",
+        "https://github.com/acme/app?tab=readme",
+        "https://github.com/acme/app#readme",
+        "https://github.com/acme/a pp",
+        "https://github.com/acme\\app",
+        "acme/app",
+        "github.com/acme/app",
+    ] {
+        assert_eq!(
+            parse_clone_url(line),
+            Err(CloneLineProblem::NotGithubUrl),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn clone_lines_keep_numbers_and_skip_blanks() {
+    let lines = parse_clone_lines("https://github.com/acme/app\n\n  \nnot a url\n");
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0], (1, Ok(acme_app())));
+    assert_eq!(lines[1], (4, Err(CloneLineProblem::NotGithubUrl)));
+}
+
+#[test]
+fn clone_error_line_copy_matches_l171() {
+    let url = CloneLineProblem::NotGithubUrl;
+    let public = CloneLineProblem::NotPublic;
+    assert_eq!(
+        clone_lines_error_copy(&[2], url).as_deref(),
+        Some("Line 2 is not a GitHub repository URL.")
+    );
+    assert_eq!(
+        clone_lines_error_copy(&[2, 4], url).as_deref(),
+        Some("Lines 2 and 4 are not GitHub repository URLs.")
+    );
+    assert_eq!(
+        clone_lines_error_copy(&[3], public).as_deref(),
+        Some("Line 3 can't be found or isn't public.")
+    );
+    assert_eq!(
+        clone_lines_error_copy(&[3, 5], public).as_deref(),
+        Some("Lines 3 and 5 can't be found or aren't public.")
+    );
+    assert_eq!(
+        clone_lines_error_copy(&[2, 4, 5], public).as_deref(),
+        Some("Lines 2, 4 and 5 can't be found or aren't public.")
+    );
+    assert_eq!(
+        clone_lines_error_copy(&[2, 4, 5], url).as_deref(),
+        Some("Lines 2, 4 and 5 are not GitHub repository URLs.")
+    );
+    assert_eq!(clone_lines_error_copy(&[], url), None);
+}
+
+#[test]
+fn public_check_is_anonymous_and_maps_statuses() {
+    let public = FakeLookup::answer(200, Some(59), r#"{"full_name":"acme/app","private":false}"#);
+    assert_eq!(
+        check_public(&public, &acme_app()),
+        PublicCheck::Public(acme_app())
+    );
+    assert_eq!(
+        public.urls.borrow().as_slice(),
+        ["https://api.github.com/repos/acme/app"]
+    );
+    for status in [401, 403, 404] {
+        let lookup = FakeLookup::answer(status, Some(50), "{}");
+        assert_eq!(
+            check_public(&lookup, &acme_app()),
+            PublicCheck::NotPublic,
+            "{status}"
+        );
+    }
+    let odd = FakeLookup::answer(500, Some(50), "{}");
+    assert!(matches!(
+        check_public(&odd, &acme_app()),
+        PublicCheck::Unreachable(_)
+    ));
+    let down = FakeLookup {
+        response: Err(GitHubError::Transport("offline".into())),
+        urls: RefCell::new(Vec::new()),
+    };
+    assert!(matches!(
+        check_public(&down, &acme_app()),
+        PublicCheck::Unreachable(_)
+    ));
+}
+
+#[test]
+fn public_check_rate_limited_reports_clearly() {
+    for status in [403, 429] {
+        let lookup =
+            FakeLookup::answer(status, Some(0), r#"{"message":"API rate limit exceeded"}"#);
+        assert_eq!(
+            check_public(&lookup, &acme_app()),
+            PublicCheck::RateLimited,
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn renamed_source_records_canonical_slug() {
+    let lookup = FakeLookup::answer(
+        200,
+        Some(58),
+        r#"{"full_name":"acme-org/app-two","private":false}"#,
+    );
+    assert_eq!(
+        check_public(&lookup, &acme_app()),
+        PublicCheck::Public(GithubRepoRef {
+            owner: "acme-org".into(),
+            name: "app-two".into(),
+        })
+    );
+    let private = FakeLookup::answer(200, Some(58), r#"{"full_name":"acme/app","private":true}"#);
+    assert!(matches!(
+        check_public(&private, &acme_app()),
+        PublicCheck::Unreachable(_)
+    ));
+}

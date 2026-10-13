@@ -1,0 +1,144 @@
+//! Clone from GitHub: line parser, anonymous public check, and the error
+//! line copy (clone doc L65-66, L171). No token is read or sent here.
+
+use super::*;
+use serde_json::Value;
+
+/// One problem with one numbered line in the Clone box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloneLineProblem {
+    /// Not an `https://github.com/owner/name` URL (SSH and scp forms too).
+    NotGithubUrl,
+    /// The anonymous check got 401, 403 or 404.
+    NotPublic,
+}
+
+/// Parse one Clone line. HTTPS github.com only: `.git` and one trailing
+/// slash are allowed. Userinfo, ports, `%`, `\`, query, fragment, extra
+/// path segments, SSH, scp and `git://` forms are refused.
+pub fn parse_clone_url(line: &str) -> Result<GithubRepoRef, CloneLineProblem> {
+    let line = line.trim();
+    let lower = line.to_ascii_lowercase();
+    let rest = ["https://github.com/", "https://www.github.com/"]
+        .iter()
+        .find_map(|prefix| lower.starts_with(prefix).then(|| &line[prefix.len()..]))
+        .ok_or(CloneLineProblem::NotGithubUrl)?;
+    if rest
+        .chars()
+        .any(|c| matches!(c, '@' | '%' | '\\' | '?' | '#' | ':') || c.is_whitespace())
+    {
+        return Err(CloneLineProblem::NotGithubUrl);
+    }
+    let path = rest.strip_suffix('/').unwrap_or(rest);
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let mut parts = path.split('/');
+    let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(CloneLineProblem::NotGithubUrl);
+    };
+    if !github_path_segment(owner) || !github_path_segment(name) {
+        return Err(CloneLineProblem::NotGithubUrl);
+    }
+    Ok(GithubRepoRef {
+        owner: owner.to_string(),
+        name: name.to_string(),
+    })
+}
+
+/// Numbered lines from the Clone box. Blank lines keep their number and
+/// are skipped.
+pub fn parse_clone_lines(text: &str) -> Vec<(usize, Result<GithubRepoRef, CloneLineProblem>)> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, line)| (index + 1, parse_clone_url(line)))
+        .collect()
+}
+
+/// Anonymous HTTP answer: status, rate-limit header, body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnonResponse {
+    pub status: u16,
+    pub rate_limit_remaining: Option<u64>,
+    pub body: String,
+}
+
+/// Anonymous `GET` with no Authorization header. Production lands with
+/// the Clone panel (step 6); tests use a fake.
+pub trait AnonymousLookup {
+    fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError>;
+}
+
+/// Outcome of the public check for one line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublicCheck {
+    /// Public. Holds the canonical owner/name GitHub reports (renames).
+    Public(GithubRepoRef),
+    NotPublic,
+    /// Anonymous API limit hit (403 or 429 with `X-RateLimit-Remaining: 0`).
+    /// Step 6 copy: "GitHub is limiting checks right now. Try again in a few minutes."
+    RateLimited,
+    /// Network or unexpected status. Not reported as "isn't public".
+    /// Step 6 copy: "Couldn't reach GitHub. Check your connection and try again."
+    Unreachable(String),
+}
+
+/// `GET /repos/{owner}/{name}` with no credentials.
+pub fn check_public(lookup: &impl AnonymousLookup, repo: &GithubRepoRef) -> PublicCheck {
+    let url = match github_repo_about_api_url(repo) {
+        Ok(url) => url,
+        Err(err) => return PublicCheck::Unreachable(err.to_string()),
+    };
+    let response = match lookup.get_anonymous(&url) {
+        Ok(response) => response,
+        Err(err) => return PublicCheck::Unreachable(err.to_string()),
+    };
+    match response.status {
+        403 | 429 if response.rate_limit_remaining == Some(0) => PublicCheck::RateLimited,
+        200 => canonical_public_repo(&response.body).map_or_else(
+            || PublicCheck::Unreachable("unexpected body".into()),
+            PublicCheck::Public,
+        ),
+        401 | 403 | 404 => PublicCheck::NotPublic,
+        other => PublicCheck::Unreachable(format!("GitHub HTTP status {other}")),
+    }
+}
+
+fn canonical_public_repo(body: &str) -> Option<GithubRepoRef> {
+    let value: Value = serde_json::from_str(body).ok()?;
+    if value.get("private").and_then(Value::as_bool) != Some(false) {
+        return None;
+    }
+    let full = value.get("full_name")?.as_str()?;
+    let (owner, name) = full.split_once('/')?;
+    (github_path_segment(owner) && github_path_segment(name)).then(|| GithubRepoRef {
+        owner: owner.to_string(),
+        name: name.to_string(),
+    })
+}
+
+/// A step 1 anonymous clone that the host refused for credentials reads
+/// as "isn't public" (public at check, private at clone).
+pub fn clone_refused_as_not_public(message: &str) -> bool {
+    message.contains(crate::git::ANON_CLONE_REFUSED)
+}
+
+/// The dialog error line (doc L171). One problem kind at a time: URL
+/// errors are shown before any network check runs.
+pub fn clone_lines_error_copy(lines: &[usize], problem: CloneLineProblem) -> Option<String> {
+    let (last, rest) = lines.split_last()?;
+    let list = if rest.is_empty() {
+        format!("Line {last}")
+    } else {
+        let head: Vec<String> = rest.iter().map(ToString::to_string).collect();
+        format!("Lines {} and {last}", head.join(", "))
+    };
+    let one = rest.is_empty();
+    Some(match (problem, one) {
+        (CloneLineProblem::NotGithubUrl, true) => format!("{list} is not a GitHub repository URL."),
+        (CloneLineProblem::NotGithubUrl, false) => {
+            format!("{list} are not GitHub repository URLs.")
+        }
+        (CloneLineProblem::NotPublic, true) => format!("{list} can't be found or isn't public."),
+        (CloneLineProblem::NotPublic, false) => format!("{list} can't be found or aren't public."),
+    })
+}

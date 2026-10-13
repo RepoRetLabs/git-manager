@@ -51,6 +51,9 @@ mod about;
 mod cache;
 mod chrome;
 mod clone;
+// Clone step 6 (the Clone panel) removes this gate.
+#[cfg(test)]
+mod clone_url;
 mod issue;
 mod license;
 mod oauth;
@@ -64,6 +67,8 @@ pub use about::*;
 pub use cache::*;
 pub use chrome::*;
 pub use clone::*;
+#[cfg(test)]
+pub use clone_url::*;
 pub use issue::*;
 pub use license::*;
 pub use oauth::*;
