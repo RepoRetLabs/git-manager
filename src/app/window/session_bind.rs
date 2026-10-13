@@ -83,10 +83,7 @@ pub(crate) fn handle_picker_key(
     if focus.as_ref().is_some_and(sidebar_focus_yields) {
         return glib::Propagation::Proceed;
     }
-    if focus
-        .as_ref()
-        .is_some_and(|widget| focus_is_tools_terminal(widget))
-    {
+    if focus.as_ref().is_some_and(focus_is_tools_terminal) {
         return glib::Propagation::Proceed;
     }
     if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
