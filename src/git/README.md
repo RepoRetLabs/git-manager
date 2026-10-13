@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.59"
+version: "1.2.60"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-10"
+last_updated: "2026-10-13"
 ---
 
 # src/git/
@@ -28,7 +28,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `align.rs` | Before/after line align and hunk marks; conflict compare (`align_commit_record`) highlights one commit against the merge base and records each display line's base anchor |
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone with object/checkout progress |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
-| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time; omits `.git-mgr/`; staged rename is one `Renamed` row with `renamed_from` (unstaging restores both). Ignored paths are not collected; Files dimming reads the index and ignore rules |
+| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Omits `.git-mgr/` except conflicted paths |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
 | `conflict.rs` | Merge-conflict regions, side choices, and the Use both result. |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |
@@ -39,6 +39,9 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `reset.rs` | Soft undo last unpublished commit; `tip_unpublished_from_readiness` (Ahead / NoUpstream); preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/file_restore/hunk/stash/reset tests (`#[cfg(test)]`) |
+
+In `status.rs`, a staged rename is one `Renamed` row with `renamed_from` (unstaging restores both).
+Ignored paths are not collected. Files dimming reads the index and ignore rules.
 
 ## When to add a sibling
 

@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A merge conflict in .git-mgr/data shows in the resolver, and Pull keeps the merge open.
 - The PDF link dialog opens with Copy focused.
 - The open Worklist bar floats over the Tools pane and over Versions. It stays out of the way until Worklist is showing. Those header buttons come back when the list closes.
 - A Markdown picture whose header is over the pixel limit is left out before it is decoded.

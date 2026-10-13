@@ -3328,6 +3328,69 @@ fn pull_after_discarded_merge_clears_and_merges_again() {
 }
 
 #[test]
+fn bug20_mgr_data_conflict_stays_open() {
+    let (origin, _parent, dest) = clone_fixture();
+    let dest_repo = open_repository(&dest).expect("dest");
+    set_identity(&dest_repo);
+    let local_parent = dest_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &dest_repo,
+        &[(".git-mgr/data/about.json", "{\"side\":\"local\"}\n")],
+        "local about",
+        Some(local_parent),
+        Some("HEAD"),
+        1_800_002_100,
+    );
+    drop(dest_repo);
+    let origin_repo = open_repository(origin.path()).expect("origin");
+    set_identity(&origin_repo);
+    let origin_parent = origin_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &origin_repo,
+        &[(".git-mgr/data/about.json", "{\"side\":\"origin\"}\n")],
+        "origin about",
+        Some(origin_parent),
+        Some("HEAD"),
+        1_800_002_160,
+    );
+    drop(origin_repo);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(
+        pull_upstream(&dest).expect("conflicts"),
+        PullResult::Conflicts
+    );
+    let status = load_status(&dest).expect("status");
+    assert!(status.has_conflicts());
+    assert!(status.entries.iter().any(|entry| {
+        entry.path == ".git-mgr/data/about.json"
+            && (entry.staged == Some(StatusKind::Conflicted)
+                || entry.unstaged == Some(StatusKind::Conflicted))
+    }));
+    let err = pull_upstream(&dest).expect_err("second pull");
+    assert!(err.message().contains("merge"), "{}", err.message());
+    assert!(merge_in_progress(&dest).expect("merge kept"));
+}
+
+#[test]
+fn bug20_mgr_data_edit_still_hidden() {
+    let (_origin, _parent, dest) = clone_fixture();
+    let path = dest.join(".git-mgr/data/about.json");
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+    std::fs::write(&path, "{\"dirty\":true}\n").expect("write");
+    assert!(load_status(&dest).expect("status").is_clean());
+}
+
+#[test]
 fn continue_pull_keeps_non_merged_files_out_of_conflicts() {
     let (origin, _parent, dest) = clone_fixture();
     let dest_repo = open_repository(&dest).expect("dest");

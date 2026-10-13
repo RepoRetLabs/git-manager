@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.31"
+version: "1.0.32"
 status: current
 audience:
   - ai-agents
@@ -16,7 +16,7 @@ related:
   - ../../src/worktree/undo.rs
   - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-13"
 ---
 
 # Worktree `.git-mgr` directory
@@ -59,7 +59,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 
 | Path | Function | Writer |
 |------|----------|--------|
-| `.git-mgr/` | Reserved root. Files shows this folder with the Git Manager icon (the expander stays). Listing it emits only `data/`. `load_status` still omits the whole tree. The Files menu hides Rename and Delete for this folder and for `data/`. Files under `data/` can still be renamed or deleted. | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/` | Reserved root. Files lists only `data/`. `load_status` omits the tree except a conflicted path | App (`create_dir_all` from a leaf below) |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/archive-auto.json` | Update archive automatically for this repository. Absent means follow Preferences. Not packed, not fingerprinted. | `src/library/archive_pref.rs` |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
@@ -75,6 +75,9 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
 | `.git-mgr/github/catalog-about.json` | Signed-in catalog About map (`login`, slug → description / stars / watching / forks). Paints the Ctrl+Shift+O preview immediately; `GET /repos/…` runs only when that slug is missing. Never tokens. | After a successful catalog About GET |
 
+Files shows `.git-mgr/` with the Git Manager icon (the expander stays). The Files menu hides Rename and Delete for this folder and for `data/`.
+Files under `data/` can still be renamed or deleted.
+
 When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../SECURITY.md) if the trust class changes.
 
 ---
@@ -85,10 +88,12 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 |-------|------|
 | Public GitHub repo description and counts | Access/refresh tokens, `Authorization` headers, git credentials |
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
-| Files lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). git2 status still omits every `.git-mgr` path. The file watch descends into `data/` only | User Files create/rename/delete of the `.git-mgr` or `data` directory nodes, or any path outside `data/` (`WorkdirError::AppDir`) |
+| Lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). A conflicted path is still a status row | No create/rename/delete of `.git-mgr` or `data` (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
 | Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `archive-auto.json`, `worklist/undo.json`, or any token |
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
+
+The file watch descends into `data/` only. User Files also refuse any path outside `data/`.
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
 
@@ -106,6 +111,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.32 | A conflicted `.git-mgr` path stays a status row. Other `.git-mgr` paths stay omitted (2026-10-13) |
 | 1.0.31 | Per-repository automatic archive choice in `archive-auto.json`. Absent follows Preferences and is not packed (2026-10-08) |
 | 1.0.30 | The shared-card emblem stays inside the 300px preview (2026-10-07) |
 | 1.0.29 | Repository Center list marks are 32px. The shared-card emblem stays 128px (2026-10-07) |

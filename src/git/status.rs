@@ -155,7 +155,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         let Some(path) = entry.path() else {
             continue;
         };
-        if skip_app_metadata_path(path) {
+        if skip_app_metadata_path(path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         if entry.status().contains(git2::Status::IGNORED) {
@@ -171,7 +171,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         } else {
             (path.to_string(), None)
         };
-        if skip_app_metadata_path(&row_path) {
+        if skip_app_metadata_path(&row_path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         entries.push(StatusEntry {
@@ -193,6 +193,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
 
 /// `.git-mgr` at the worktree root. Keep the name equal to
 /// [`crate::worktree::mgr::GIT_MGR_DIR`].
+/// Conflicted paths are still listed so a merge cannot hide them.
 fn skip_app_metadata_path(path: &str) -> bool {
     path == ".git-mgr" || path.starts_with(".git-mgr/")
 }
