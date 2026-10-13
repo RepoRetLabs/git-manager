@@ -2,7 +2,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -1004,12 +1003,16 @@ pub(crate) fn md_image_height_request(_intrinsic_h: i32) -> i32 {
 }
 
 fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::Picture> {
-    let abs = md_jailed_image_path(workdir, file_rel, src)?;
-    let bytes = md_read_capped_image_bytes(&abs)?;
-    if md_image_bytes_denied(&abs, &bytes) {
+    let rel = md_jailed_image_path(workdir, file_rel, src)?;
+    let loaded = crate::workdir::load_capped_bytes(workdir, &rel, media::IMAGE_BYTES_MAX);
+    let bytes = match loaded {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) | Err(_) => return None,
+    };
+    if md_image_bytes_denied(&rel, &bytes) {
         return None;
     }
-    let kind = media::preview_kind(&abs, Some(&bytes))?;
+    let kind = media::preview_kind(&rel, Some(&bytes))?;
     let texture = match kind {
         media::PreviewKind::Raster | media::PreviewKind::Svg => {
             paint::texture_from_media_bytes(kind, &bytes)?
@@ -1035,7 +1038,8 @@ fn md_jailed_image_path(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
     let root = crate::workdir::jail_abs(workdir, Path::new("")).ok()?;
     let rel = abs.strip_prefix(&root).ok()?;
     // The jail is safety::jail_preview_src, re-exported here.
-    media::jail_preview_src(workdir, rel.to_str()?).ok()
+    media::jail_preview_src(workdir, rel.to_str()?).ok()?;
+    Some(rel.to_path_buf())
 }
 
 /// Remote images stay unloaded. The button is only a placeholder.
@@ -1054,18 +1058,6 @@ fn md_remote_image_placeholder(alt: &str) -> gtk::Button {
 
 fn md_remote_image_stays_unloaded() {}
 
-fn md_read_capped_image_bytes(abs: &Path) -> Option<Vec<u8>> {
-    let len = fs::metadata(abs).ok()?.len();
-    if len > media::IMAGE_BYTES_MAX {
-        return None;
-    }
-    let bytes = fs::read(abs).ok()?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > media::IMAGE_BYTES_MAX {
-        return None;
-    }
-    Some(bytes)
-}
-
 fn md_image_bytes_denied(path: &Path, bytes: &[u8]) -> bool {
     let Some(kind) = media::preview_kind(path, Some(bytes)) else {
         return true;
@@ -1079,7 +1071,7 @@ fn md_image_bytes_denied(path: &Path, bytes: &[u8]) -> bool {
         media::PreviewKind::Svg => std::str::from_utf8(bytes)
             .map(media::svg_external_denied)
             .unwrap_or(true),
-        media::PreviewKind::Raster => false,
+        media::PreviewKind::Raster => paint::raster_header(bytes) != paint::RasterHeader::Ready,
     }
 }
 

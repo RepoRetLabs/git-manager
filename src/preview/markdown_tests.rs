@@ -970,7 +970,7 @@ fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
     let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
     let body = &rest[..end];
     assert!(body.contains("is_markdown_path"));
-    assert!(body.contains("set_visible_child_name(\"work\")"));
+    assert!(body.contains("show_work_page("));
     assert!(body.contains("MdViewMode::Split"));
     assert!(body.contains("md_nav.md_scroll.set_visible(false)"));
     assert!(body.contains("file_scroll.set_visible(true)"));
@@ -1096,7 +1096,7 @@ fn t34_fence_keeps_height_across_preview_rebuild() {
     let show = &EDITOR[show_at..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
     let md = show.find("is_markdown_path").expect("md path");
     let vis_md = show[md..]
-        .find("set_visible_child_name(\"work\")")
+        .find("show_work_page(")
         .expect("show_file shows work");
     let rebuild = show[md..]
         .find("set_md_view")

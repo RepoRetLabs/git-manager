@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.17"
+version: "1.0.18"
 status: current
 audience:
   - ai-agents
@@ -76,13 +76,16 @@ Found by Coding Bot during the Clone from GitHub exploration. Log only; not sche
 
 ## Forked paths
 
-Phase 8 FP-B. One owner each.
+Phase 8 FP-B and FP-D. One owner each.
 
 | ID | Owner | Status |
 |----|-------|--------|
 | A3 | `tree_empty_copy` in `src/app/window/files_tree.rs` | done |
 | A4 | `history_empty_copy` in `src/app/window/sidebar.rs` | done |
 | D1 | `show_commit_tab`, `hold_dirty_files_tab`, `clear_version_chrome` | done |
+| B2 | `load_capped_bytes` and `raster_header` in `src/worktree/md_preview.rs` | done |
+| D2 | `show_media_page` and `show_work_page` | done |
+| D2b | `leave_center_and_account` and `show_conflicts_tab` | done |
 
 ---
 
@@ -90,6 +93,7 @@ Phase 8 FP-B. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.18 | FP-D done. B2, D2, and D2b each have one owner (2026-10-12) |
 | 1.0.17 | FP-B done. A3, A4, and D1 each have one owner (2026-10-12) |
 | 1.0.16 | Added BUG-19. The GitHub clone confirm dialog defaults to Cancel. Log only, not scheduled (2026-10-12) |
 | 1.0.15 | Added BUG-18. The Worklist dropdown pushes Versions out of view. Future fix, not urgent (2026-10-12) |

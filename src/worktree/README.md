@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.130"
+version: "1.0.131"
 status: current
 audience:
   - developers
@@ -32,14 +32,14 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files editor. Empty state uses `set_empty_copy`. The first page reads `tree_empty_copy`. Worklist Enter opens the highlighted file. Source still scrolls with Tools open. |
+| `editor.rs` | Files editor. Empty state uses `set_empty_copy` and `tree_empty_copy`. `show_work_page` shows the work page. Enter opens the highlighted file. Source scrolls with Tools open. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
 | `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, then a cached excludes file from `git config`, then common-dir `info/exclude`, then nested `.gitignore` files. The git lookup runs on a worker and is not called from the main thread. A gitignore drops that directory's rules. The global file, exclude, or git config drops every rule, clears the cache, and rebuilds. The index reloads tracked paths. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. `deciding_rule` names the pattern that decided a path. |
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
 | `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists show 500 rows and count the rest. |
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
-| `md_preview.rs` | Markdown Preview widgets. A stable block tree updates in place. A remote image shows a placeholder and is not loaded. A local image stays inside the repository |
+| `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
 | `md_link_review.rs` | Markdown link review. Copy stays in the app. Open goes through preview safety. A script or file link is copy-only. A link inside the repository still opens here |
 | `md_link_tests.rs` | Markdown link click tests: nothing launches until Open, script and file links are copy-only, and an in-repo link still opens here (`#[cfg(test)]`) |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |

@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A Markdown picture whose header is over the pixel limit is left out before it is decoded.
 - A short Sync tracking compare stays on Sync tracking. Comparing shows only when that compare takes longer. Cancel and Apply stay at the bottom of the review, with the file lists just above them.
 - A source file still scrolls while Tools is open. An outside save keeps that scroll when it still fits.
 - Enter during the Worklist open animation opens the highlighted file. A dialog or a text field keeps Enter.

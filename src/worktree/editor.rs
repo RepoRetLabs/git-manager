@@ -4129,6 +4129,11 @@ impl EditorPane {
         }
     }
 
+    fn show_work_page(&self, md: bool) {
+        self.set_md_mode_chrome(md);
+        self.pages.set_visible_child_name("work");
+    }
+
     /// Window owns `editor_slide`. Call this when Split no longer holds the host full width.
     pub(crate) fn bind_tools_column(&self, hook: Rc<dyn Fn()>) {
         *self.on_tools_column.borrow_mut() = Some(hook);
@@ -4346,8 +4351,7 @@ impl EditorPane {
                 } else {
                     PreviewFillScroll::Top
                 });
-            self.set_md_mode_chrome(true);
-            self.pages.set_visible_child_name("work");
+            self.show_work_page(true);
             let mode = self.md_view_for_markdown();
             if md_open_covers_as_preview(self.tools_overlay.get()) {
                 self.apply_markdown_tools_preview();
@@ -4382,8 +4386,7 @@ impl EditorPane {
             }
             self.md_nav.fill_scroll.set(PreviewFillScroll::Preserve);
         } else {
-            self.set_md_mode_chrome(false);
-            self.pages.set_visible_child_name("work");
+            self.show_work_page(false);
             self.md_nav.md_scroll.set_visible(false);
             self.file_scroll.set_visible(true);
             // The Tools markdown cover turns targeting off so the editor
@@ -4421,8 +4424,7 @@ impl EditorPane {
         self.media_stamp.set(None);
         self.md_workdir.replace(None);
         self.pending_scroll.set(None);
-        self.set_md_mode_chrome(true);
-        self.pages.set_visible_child_name("work");
+        self.show_work_page(true);
         self.set_md_view(MdViewMode::Preview);
         self.md_nav.fill_scroll.set(PreviewFillScroll::Top);
         fill_markdown_preview(&self.md_box, markdown, &self.md_nav);

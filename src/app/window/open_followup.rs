@@ -104,14 +104,28 @@ pub(crate) fn after_pending_open(reload: &HistoryReload, path: &Path, then: Opti
 ///
 /// `ready` runs after the Center closes. A false result leaves the tab as it is.
 pub(crate) fn show_commit_tab(reload: &HistoryReload, ready: impl FnOnce() -> bool) -> bool {
-    super::library_picker::close_github_catalog(reload);
-    super::files_changes::set_github_account_open(reload, false);
+    leave_center_and_account(reload);
     if !ready() {
         return false;
     }
     // The subject field is on the GitHub tab.
     super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
     true
+}
+
+/// Close Repository Center, then leave the account page.
+pub(crate) fn leave_center_and_account(reload: &HistoryReload) {
+    super::library_picker::close_github_catalog(reload);
+    super::files_changes::set_github_account_open(reload, false);
+}
+
+/// Show GitHub, close the account page, then open the conflict view.
+///
+/// Does not close Repository Center. The caller already did that.
+pub(crate) fn show_conflicts_tab(reload: &HistoryReload) {
+    super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
+    super::files_changes::set_github_account_open(reload, false);
+    super::files_changes::show_open_conflict(reload);
 }
 
 fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup) {
@@ -135,9 +149,7 @@ fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup
         }
         OpenFollowup::ResolveConflicts => match resolve_followup_paths(path) {
             Ok(paths) if !paths.is_empty() => {
-                super::files_tree::show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
-                super::files_changes::set_github_account_open(reload, false);
-                super::files_changes::show_open_conflict(reload);
+                show_conflicts_tab(reload);
             }
             Ok(_) => {
                 let name = crate::recents::basename_label(path);
@@ -157,8 +169,7 @@ fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup
 
 /// Files tab, the root README, Markdown Preview. No git command.
 fn show_root_readme(reload: &HistoryReload, path: &Path) {
-    super::library_picker::close_github_catalog(reload);
-    super::files_changes::set_github_account_open(reload, false);
+    leave_center_and_account(reload);
     super::files_tree::close_file_versions(reload);
     let Some(name) = super::card_menu_gate::root_readme_name(path) else {
         reload
@@ -485,5 +496,148 @@ mod tests {
             "merge should conflict in {}",
             path.display()
         );
+    }
+
+    #[test]
+    fn center_account_close_and_conflicts_tab_have_one_helper() {
+        let src = crate::window::WINDOW_ORACLE;
+        let catalog = ["close_github_", "catalog"].concat();
+        let account = ["set_github_account_", "open"].concat();
+        let leave = ["leave_center_", "and_account"].concat();
+        let hits = calls_followed_by(src, &catalog, &account);
+        assert_eq!(hits.len(), 1, "catalog then account should be one helper");
+        assert_eq!(fn_before(src, hits[0]), leave);
+
+        let tab = ["show_repo_", "tab"].concat();
+        let conflict = ["show_open_", "conflict"].concat();
+        let helper = ["show_conflicts_", "tab"].concat();
+        let triples = conflict_triples(src, &tab, &account, &conflict);
+        assert_eq!(
+            triples.len(),
+            1,
+            "the conflict sequence should be one helper"
+        );
+        assert_eq!(fn_before(src, triples[0]), helper);
+
+        let leave_call = ["leave_center_", "and_account("].concat();
+        assert_eq!(src.matches(leave_call.as_str()).count(), 4);
+        let conflict_call = ["show_conflicts_", "tab("].concat();
+        assert_eq!(src.matches(conflict_call.as_str()).count(), 3);
+    }
+
+    fn skip_path(src: &str) -> &str {
+        let mut rest = src;
+        loop {
+            let Some(end) = rest.find("::") else {
+                return rest;
+            };
+            let ident = &rest[..end];
+            if ident.is_empty()
+                || !ident
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            {
+                return rest;
+            }
+            rest = &rest[end + 2..];
+        }
+    }
+
+    fn calls_followed_by(src: &str, first: &str, second: &str) -> Vec<usize> {
+        let mut hits = Vec::new();
+        let mut from = 0;
+        while let Some(rel) = src[from..].find(first) {
+            let at = from + rel;
+            from = at + first.len();
+            let rest = &src[at + first.len()..];
+            if !rest.starts_with('(') {
+                continue;
+            }
+            let Some(semi) = rest.find(';') else {
+                continue;
+            };
+            let after = skip_path(rest[semi + 1..].trim_start());
+            if !(after.starts_with(second) && after[second.len()..].starts_with('(')) {
+                continue;
+            }
+            let stmt_end = after.find(';').unwrap_or(after.len());
+            if after[..stmt_end].contains("false") {
+                hits.push(at);
+            }
+        }
+        hits
+    }
+
+    fn stmt_is_call(stmt: &str, name: &str) -> bool {
+        let body = skip_path(stmt.trim());
+        body.starts_with(name) && body[name.len()..].starts_with('(')
+    }
+
+    fn prev_code_line(src: &str, at: usize) -> Option<(usize, &str)> {
+        let mut end = src[..at].rfind('\n')?;
+        loop {
+            let start = src[..end].rfind('\n').map(|index| index + 1).unwrap_or(0);
+            let line = src[start..end].trim();
+            let skip = line.is_empty()
+                || line.starts_with("//")
+                || line.starts_with('#')
+                || line == "{"
+                || line == "}"
+                || line.starts_with("pub(")
+                || line.starts_with("pub ")
+                || line.starts_with("fn ");
+            if !skip {
+                return Some((start, line));
+            }
+            if start == 0 {
+                return None;
+            }
+            end = start - 1;
+        }
+    }
+
+    fn conflict_triples(src: &str, tab: &str, account: &str, conflict: &str) -> Vec<usize> {
+        let mut hits = Vec::new();
+        let mut from = 0;
+        while let Some(rel) = src[from..].find(conflict) {
+            let at = from + rel;
+            from = at + conflict.len();
+            if !src[at + conflict.len()..].starts_with('(') {
+                continue;
+            }
+            let Some((account_at, account_line)) = prev_code_line(src, at) else {
+                continue;
+            };
+            let Some((_, tab_line)) = prev_code_line(src, account_at) else {
+                continue;
+            };
+            if !stmt_is_call(account_line, account) || !account_line.contains("false") {
+                continue;
+            }
+            let tab_ok = stmt_is_call(tab_line, tab)
+                && tab_line.contains("Commits")
+                && tab_line.contains("true");
+            if tab_ok {
+                hits.push(at);
+            }
+        }
+        hits
+    }
+
+    fn fn_before<'a>(src: &'a str, at: usize) -> &'a str {
+        let head = &src[..at];
+        let mut best: Option<usize> = None;
+        for marker in ["\nfn ", "\npub(crate) fn ", "\npub fn "] {
+            if let Some(rel) = head.rfind(marker) {
+                let start = rel + marker.len();
+                if best.is_none_or(|prev| start > prev) {
+                    best = Some(start);
+                }
+            }
+        }
+        let start = best.expect("fn");
+        let rest = &src[start..];
+        let end = rest.find('(').expect("sig");
+        rest[..end].trim()
     }
 }

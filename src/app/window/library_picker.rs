@@ -4296,9 +4296,7 @@ pub(crate) fn present_github_catalog_pull_conflicts(
             reload,
             move || {
                 open_github_catalog_local(&reload, &slug);
-                show_repo_tab(&reload, crate::workdir::RepoTab::Commits, true);
-                set_github_account_open(&reload, false);
-                show_open_conflict(&reload);
+                super::open_followup::show_conflicts_tab(&reload);
             }
         ),
     );
@@ -5721,8 +5719,7 @@ pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
     if reload.editor.is_dirty() && !save_editor_file(reload) {
         return;
     }
-    close_github_catalog(reload);
-    set_github_account_open(reload, false);
+    super::open_followup::leave_center_and_account(reload);
     close_file_versions(reload);
     if reload.opened_repo.borrow().as_deref() != Some(workdir.as_path()) {
         load_history(&workdir, reload);

@@ -53,8 +53,22 @@ fn empty_nav() -> MdPreviewNav {
 }
 
 fn present(text: &str) -> (crate::test_support::TestWindow, MdPreviewNav) {
-    let _ = adw::init();
+    show_preview(empty_nav(), text)
+}
+
+fn present_file(
+    workdir: &std::path::Path,
+    file_rel: &str,
+    text: &str,
+) -> (crate::test_support::TestWindow, MdPreviewNav) {
     let nav = empty_nav();
+    *nav.workdir.borrow_mut() = Some(workdir.to_path_buf());
+    *nav.file_rel.borrow_mut() = Some(PathBuf::from(file_rel));
+    show_preview(nav, text)
+}
+
+fn show_preview(nav: MdPreviewNav, text: &str) -> (crate::test_support::TestWindow, MdPreviewNav) {
+    let _ = adw::init();
     fill_markdown_preview(&nav.md_box, text, &nav);
     let win = gtk::Window::new();
     win.set_default_size(480, 320);
@@ -296,4 +310,79 @@ fn widget_count_class(root: &gtk::Widget, class: &str) -> u32 {
         child = widget.next_sibling();
     }
     count
+}
+
+fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(width, height, image::Rgb([0x20, 0x40, 0x60]));
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .expect("png");
+    out
+}
+
+#[gtk::test]
+fn markdown_raster_over_the_pixel_cap_paints_nothing() {
+    const SRC: &str = include_str!("md_preview.rs");
+    assert!(SRC.contains("load_capped_bytes"));
+    assert!(!SRC.contains("fs::read"));
+    assert!(!SRC.contains("fs::metadata"));
+    let picture = SRC.find("fn md_image_picture").expect("picture");
+    let colors = SRC.find("struct MdCodeColors").expect("colors");
+    let body = &SRC[picture..colors];
+    assert!(body.contains("load_capped_bytes"));
+    assert!(body.contains("IMAGE_BYTES_MAX"));
+    assert!(body.contains("raster_header"));
+    assert!(body.contains("RasterHeader::Ready"));
+    assert!(body.contains("svg_external_denied"));
+    assert!(body.contains("PreviewKind::Pdf"));
+    let picture_end = body.find("fn md_jailed_image_path").expect("jail");
+    let picture_body = &body[..picture_end];
+    let denied_at = picture_body.find("md_image_bytes_denied").expect("deny");
+    let texture_at = picture_body
+        .find("texture_from_media_bytes")
+        .expect("texture");
+    assert!(
+        denied_at < texture_at,
+        "one deny check stays before the texture"
+    );
+    assert_eq!(picture_body.matches("md_image_bytes_denied").count(), 1);
+
+    let small = png_bytes(1, 1);
+    let wide = png_bytes(crate::preview::media::DECODE_PIXEL_MAX + 1, 1);
+    assert!(wide.len() < 8_192, "wide png is {} bytes", wide.len());
+    assert!(
+        u64::try_from(wide.len()).unwrap_or(u64::MAX) <= crate::preview::media::IMAGE_BYTES_MAX
+    );
+    assert_eq!(
+        crate::preview::paint::raster_header(&small),
+        crate::preview::paint::RasterHeader::Ready
+    );
+    assert_eq!(
+        crate::preview::paint::raster_header(&wide),
+        crate::preview::paint::RasterHeader::OverLimit
+    );
+
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = tmp.path();
+    std::fs::write(repo.join("small.png"), &small).expect("small");
+    std::fs::write(repo.join("wide.png"), &wide).expect("wide");
+    let (_win, nav) = present_file(repo, "note.md", "![ok](small.png)\n");
+    assert!(
+        has_picture(nav.md_box.upcast_ref()),
+        "a small raster paints"
+    );
+    assert_eq!(
+        widget_count_class(nav.md_box.upcast_ref(), "repo-md-img"),
+        1
+    );
+    let (_win, nav) = present_file(repo, "note.md", "![wide](wide.png)\n");
+    assert!(
+        !has_picture(nav.md_box.upcast_ref()),
+        "an over-limit header paints nothing"
+    );
+    assert_eq!(
+        widget_count_class(nav.md_box.upcast_ref(), "repo-md-img"),
+        0
+    );
 }

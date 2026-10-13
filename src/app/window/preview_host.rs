@@ -200,10 +200,7 @@ impl PreviewPane {
         if opened.sides {
             self.align.pair_lines.set(true);
         }
-        self.clear_hunk_chrome();
-        self.before_buf.set_text("");
-        self.after_buf.set_text("");
-        self.stack.set_visible_child_name("media");
+        self.show_media_page();
         true
     }
 
@@ -215,11 +212,15 @@ impl PreviewPane {
         if !opened.shown {
             return false;
         }
+        self.show_media_page();
+        true
+    }
+
+    fn show_media_page(&self) {
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
         self.stack.set_visible_child_name("media");
-        true
     }
 }
 
@@ -2776,5 +2777,43 @@ mod tests {
         assert!(body.contains("apply_diff_tags(&self.after_buf"));
         assert!(!body.contains("apply_highlight_tags"));
         assert!(!body.contains("diff-highlight"));
+    }
+
+    #[test]
+    fn media_and_work_pages_switch_in_one_helper() {
+        const HOST: &str = include_str!("preview_host.rs");
+        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        let media_child = ["self.stack.set_visible_child_name(\"", "media\");"].concat();
+        let media_seq = [
+            "self.clear_hunk_chrome();",
+            "self.before_buf.set_text(\"\");",
+            "self.after_buf.set_text(\"\");",
+            media_child.as_str(),
+        ]
+        .join("\n        ");
+        let media_owner = ["fn show_media_", "page"].concat();
+        let media_at = HOST.find(&media_owner).expect("media page");
+        let media_next = HOST[media_at..]
+            .find("\n    fn ")
+            .or_else(|| HOST[media_at..].find("\nimpl "))
+            .expect("after media page");
+        let media_body = &HOST[media_at..media_at + media_next];
+        assert!(media_body.contains(&media_seq), "{media_body}");
+        assert_eq!(HOST.matches(media_seq.as_str()).count(), 1);
+        let media_call = ["self.show_media_", "page()"].concat();
+        assert_eq!(HOST.matches(media_call.as_str()).count(), 2);
+
+        let work_child = ["self.pages.set_visible_child_name(\"", "work\");"].concat();
+        let work_seq = ["self.set_md_mode_chrome(md);", work_child.as_str()].join("\n        ");
+        let work_owner = ["fn show_work_", "page"].concat();
+        let work_at = EDITOR.find(&work_owner).expect("work page");
+        let work_next = EDITOR[work_at..]
+            .find("\n    /// Window owns")
+            .expect("after work page");
+        let work_body = &EDITOR[work_at..work_at + work_next];
+        assert!(work_body.contains(&work_seq), "{work_body}");
+        assert_eq!(EDITOR.matches(work_seq.as_str()).count(), 1);
+        let work_call = ["self.show_work_", "page("].concat();
+        assert_eq!(EDITOR.matches(work_call.as_str()).count(), 3);
     }
 }
