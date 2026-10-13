@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.32"
+version: "1.0.33"
 status: current
 audience:
   - ai-agents
@@ -88,11 +88,12 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 |-------|------|
 | Public GitHub repo description and counts | Access/refresh tokens, `Authorization` headers, git credentials |
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
-| Lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). A conflicted path is still a status row | No create/rename/delete of `.git-mgr` or `data` (`WorkdirError::AppDir`) |
+| Lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`) | No User Files create/rename/delete of the `.git-mgr` or `data` directory nodes (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
 | Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `archive-auto.json`, `worklist/undo.json`, or any token |
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
+A conflicted path is still a status row.
 The file watch descends into `data/` only. User Files also refuse any path outside `data/`.
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
@@ -111,6 +112,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.33 | User Files cannot create, rename, or delete the `.git-mgr` or `data` directory nodes (`WorkdirError::AppDir`) (2026-10-13) |
 | 1.0.32 | A conflicted `.git-mgr` path stays a status row. Other `.git-mgr` paths stay omitted (2026-10-13) |
 | 1.0.31 | Per-repository automatic archive choice in `archive-auto.json`. Absent follows Preferences and is not packed (2026-10-08) |
 | 1.0.30 | The shared-card emblem stays inside the 300px preview (2026-10-07) |
