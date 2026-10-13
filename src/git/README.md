@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.61"
+version: "1.2.62"
 status: current
 audience:
   - developers
@@ -28,14 +28,15 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `align.rs` | Before/after line align and hunk marks; conflict compare (`align_commit_record`) highlights one commit against the merge base and records each display line's base anchor |
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone progress, anonymous public clone (no credentials) |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
-| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Omits `.git-mgr/` except conflicted paths |
+| `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Lists `.git-mgr/data` and hides the rest of `.git-mgr` |
+| `staged_set.rs` | Staged set aside and restored byte for byte; Pull, creation commit |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
 | `conflict.rs` | Merge-conflict regions, side choices, and the Use both result. |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |
 | `file_restore.rs` | Copy blob at commit onto jailed worktree (unstaged); `load_commit_blob_bytes` for History media |
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |
 | `stash.rs` | git2 stash save (staged paths only), one or many status paths as one stash, list with files, pop, drop, one-path unstash, one-path drop, and bulk keep-side for selected Unstash |
-| `remote.rs` | Remotes, fetch, push, pull, and unpublished ahead/behind. The push button keeps the step name, such as Pushing 3 / 10. Clone lives in `resolve.rs`. |
+| `remote.rs` | Remotes, fetch, push, pull (`PullError::StagedOverlap`), and unpublished ahead/behind. The push button keeps the step name, such as Pushing 3 / 10. Clone lives in `resolve.rs`. |
 | `reset.rs` | Soft undo last unpublished commit; `tip_unpublished_from_readiness` (Ahead / NoUpstream); preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/file_restore/hunk/stash/reset tests (`#[cfg(test)]`) |

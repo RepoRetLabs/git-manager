@@ -1,13 +1,7 @@
 ---
 title: "src/github/"
-description: >-
-  Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves,
-  repo About GET/PATCH and .git-mgr About cache, PublishNeed classify,
-  GithubSyncNeed / github_sync_plan, create-repo JSON, Create-and-push
-  helpers, Ctrl+O catalog match copy, and clone_url (HTTPS clone lines,
-  test-only until the Clone panel). Open when changing protocol; not
-  window chrome.
-version: "1.1.75"
+description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL leaves, About cache, sync plans, create-repo, Create-and-push, catalog copy, and clone_url (test-only). Not window chrome.
+version: "1.1.76"
 status: current
 audience:
   - developers

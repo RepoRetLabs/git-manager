@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.33"
+version: "1.0.34"
 status: current
 audience:
   - ai-agents
@@ -32,7 +32,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | Must | Must not |
 |------|----------|
 | Keep new files on this map in the **same change set** | Store tokens, passwords, or OAuth material |
-| Stay inside the worktree; never under `.git` | List `github/`, `worklist/`, or `library.json` in Files, or any `.git-mgr` path in GitHub status |
+| Stay inside the worktree; never under `.git` | List `github/`, `worklist/`, or `library.json` in Files or Git status |
 | Use public metadata or app-owned UI state only | Treat user jailed create/delete as the write path for cache |
 | Cite [SECURITY.md](../../SECURITY.md) for writes/network | Invent a second cache home (XDG) for this tree |
 
@@ -59,7 +59,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 
 | Path | Function | Writer |
 |------|----------|--------|
-| `.git-mgr/` | Reserved root. Files lists only `data/`. `load_status` omits the tree except a conflicted path | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/` | Reserved root. Files lists only `data/`. Status lists `.git-mgr/data` and hides the rest. Staged data is set aside around Pull | App (`create_dir_all` from a leaf below) |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/archive-auto.json` | Update archive automatically for this repository. Absent means follow Preferences. Not packed, not fingerprinted. | `src/library/archive_pref.rs` |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
@@ -93,10 +93,10 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 | Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `archive-auto.json`, `worklist/undo.json`, or any token |
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
-A conflicted path is still a status row.
+Status lists `.git-mgr/data`. Other `.git-mgr` paths stay hidden unless they are conflicted. Staged `.git-mgr/data` is set aside around Pull and restored byte for byte.
 The file watch descends into `data/` only. User Files also refuse any path outside `data/`.
 
-Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
+Do not add `.git-mgr/` to the user’s `.gitignore` from the app. A user ignore cannot hide `.git-mgr/data`. The rules live in `src/git/status.rs`.
 
 Local archive zips are not stored here. They live in the visible `{projects}/archives/` directory for the projects folder that is selected now. Changing the projects folder lists only that folder's `archives/`. Zips in a previous projects folder stay on disk and show up again if that folder is selected. Each zip stores `.git-mgr/archive.json` (HEAD, worktree fingerprint, slug, remote URL with userinfo removed, date, app version). That file is not written into the worktree. Archive identity JSON is under the platform cache directory (`glib` user cache), keyed by realpath, mtime, size, and a version stamp. There is no sidecar next to the zip.
 
@@ -112,6 +112,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.34 | Status lists `.git-mgr/data`. Staged data is set aside around Pull (2026-10-13) |
 | 1.0.33 | User Files cannot create, rename, or delete the `.git-mgr` or `data` directory nodes (`WorkdirError::AppDir`) (2026-10-13) |
 | 1.0.32 | A conflicted `.git-mgr` path stays a status row. Other `.git-mgr` paths stay omitted (2026-10-13) |
 | 1.0.31 | Per-repository automatic archive choice in `archive-auto.json`. Absent follows Preferences and is not packed (2026-10-08) |
