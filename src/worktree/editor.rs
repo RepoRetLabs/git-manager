@@ -14,7 +14,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     AdjustmentExt, ButtonExt, Cast, CheckButtonExt, EditableExt, EventControllerExt, GestureExt,
-    LayoutManagerExt, PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
+    LayoutManagerExt, ObjectExt, PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -2716,6 +2716,9 @@ impl EditorPane {
     /// The new text is the floor. Scroll stays when the offset still fits.
     pub(crate) fn adopt_external_text(&self, text: &str) {
         self.disk_reload.set(true);
+        // A reload is not a new open. The open-top pin must not clamp this.
+        self.open_top_gen.set(0);
+        let saved = self.file_scroll.vadjustment().value();
         self.original.replace(Some(text.to_string()));
         let buf = self.live();
         let offset = buf.cursor_position();
@@ -2727,6 +2730,7 @@ impl EditorPane {
             let iter = buf.iter_at_offset(at);
             buf.place_cursor(&iter);
         }
+        restore_editor_scroll(self.file_scroll.downgrade(), saved, SCROLL_PLACE_TRIES);
         if let Some(rel) = self.current_rel.borrow().clone() {
             if let Some(entry) = self.undo_files.borrow_mut().get_mut(&rel) {
                 entry.floor = text.to_string();
@@ -4381,6 +4385,9 @@ impl EditorPane {
             self.pages.set_visible_child_name("work");
             self.md_nav.md_scroll.set_visible(false);
             self.file_scroll.set_visible(true);
+            // The Tools markdown cover turns targeting off so the editor
+            // does not take the wheel. A source file is that target again.
+            self.file_scroll.set_can_target(true);
             self.md_index.set_headings(Vec::new());
             self.sync_index_visible();
             if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
@@ -5334,6 +5341,25 @@ fn force_editor_top(scroll: &gtk::ScrolledWindow) {
     if room < 1.0 {
         adj.set_upper(upper);
     }
+}
+
+/// Put the source scroll back after a buffer swap.
+/// Replacing the text clamps the adjustment to the top. One later write
+/// restores the place once the new height exists. The widget is weak so
+/// a closed editor does not stay alive for the retries.
+fn restore_editor_scroll(scroll: glib::WeakRef<gtk::ScrolledWindow>, value: f64, tries: u8) {
+    glib::idle_add_local_once(move || {
+        let Some(scroll) = scroll.upgrade() else {
+            return;
+        };
+        let adj = scroll.vadjustment();
+        let max = (adj.upper() - adj.page_size()).max(0.0);
+        if max < 1.0 && tries > 0 {
+            restore_editor_scroll(scroll.downgrade(), value, tries - 1);
+            return;
+        }
+        adj.set_value(value.min(max));
+    });
 }
 
 fn schedule_scrolled_place(scroll: gtk::ScrolledWindow, place: u32) {

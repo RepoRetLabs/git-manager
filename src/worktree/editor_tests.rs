@@ -3766,6 +3766,168 @@ fn enter_during_worklist_open_keeps_the_highlighted_file() {
     drop(win);
 }
 
+fn long_source_text() -> String {
+    (1..=400)
+        .map(|i| format!("line {i} of a source file that should scroll\n"))
+        .collect()
+}
+
+/// Tools markdown cover turns editor targeting off. A source file must take
+/// the wheel again, including after that cover.
+#[gtk::test]
+fn source_file_scrolls_with_tools_open() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    pane.on_tools_overlay(true);
+    pane.set_tools_progress(1.0);
+    let md: String = (1..=30)
+        .map(|i| format!("## Heading {i}\n\nParagraph {i}.\n\n"))
+        .collect();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        &md,
+        Path::new("README.md"),
+        None,
+    );
+    let source = long_source_text();
+    pane.show_file(
+        Path::new("main.rs"),
+        "main.rs",
+        None,
+        &source,
+        Path::new("main.rs"),
+        None,
+    );
+    assert!(
+        pane.file_scroll.is_visible() && pane.file_scroll.can_target(),
+        "source scroll is not a wheel target with Tools open"
+    );
+    crate::test_support::pump_until("the open-top pin releases", || pane.open_top_gen.get() == 0);
+    let adj = pane.file_scroll.vadjustment();
+    assert!(
+        adj.upper() > adj.page_size() + 50.0,
+        "source file has nothing to scroll"
+    );
+    adj.set_value(400.0);
+    crate::test_support::pump_for(150);
+    assert!(
+        adj.value() > 200.0,
+        "source file did not stay scrolled with Tools open ({})",
+        adj.value()
+    );
+}
+
+/// An outside save must not park a source file at the top.
+#[gtk::test]
+fn source_file_scrolls_after_disk_change() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = long_source_text();
+    pane.show_file(
+        Path::new("main.rs"),
+        "main.rs",
+        None,
+        &source,
+        Path::new("main.rs"),
+        None,
+    );
+    crate::test_support::pump_until("the file can scroll", || {
+        let adj = pane.file_scroll.vadjustment();
+        pane.open_top_gen.get() == 0 && adj.upper() > adj.page_size() + 50.0
+    });
+    let adj = pane.file_scroll.vadjustment();
+    adj.set_value(400.0);
+    crate::test_support::pump_for(40);
+    assert!(adj.value() > 200.0, "setup scroll did not stick");
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    crate::test_support::pump_for(200);
+    assert!(
+        adj.value() > 200.0,
+        "disk reload left the source scroll at {}",
+        adj.value()
+    );
+    adj.set_value(520.0);
+    crate::test_support::pump_for(150);
+    assert!(
+        adj.value() > 300.0,
+        "source file did not scroll after the disk change ({})",
+        adj.value()
+    );
+}
+
+/// A newly opened source file still starts on line 1 while a coast writes
+/// the previous file's offset.
+#[gtk::test]
+fn open_top_pin_puts_a_new_source_file_at_the_top() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let first = long_source_text();
+    pane.show_file(
+        Path::new("a.rs"),
+        "a.rs",
+        None,
+        &first,
+        Path::new("a.rs"),
+        None,
+    );
+    crate::test_support::pump_until("the first file can scroll", || {
+        let adj = pane.file_scroll.vadjustment();
+        pane.open_top_gen.get() == 0 && adj.upper() > adj.page_size() + 50.0
+    });
+    let adj = pane.file_scroll.vadjustment();
+    adj.set_value((adj.upper() - adj.page_size()).max(0.0));
+    crate::test_support::pump_for(40);
+    assert!(adj.value() > 100.0, "the first file did not leave the top");
+    let second = long_source_text().replace("source file", "second file");
+    pane.show_file(
+        Path::new("b.rs"),
+        "b.rs",
+        None,
+        &second,
+        Path::new("b.rs"),
+        None,
+    );
+    let adj = pane.file_scroll.vadjustment();
+    adj.set_value(400.0);
+    crate::test_support::pump_for(40);
+    assert!(
+        pane.open_top_gen.get() != 0,
+        "the open-top pin ended before it could hold the new file"
+    );
+    assert!(
+        adj.value() <= 0.5,
+        "a new source file left the top at offset {}",
+        adj.value()
+    );
+    crate::test_support::pump_until("the open-top pin releases at line 1", || {
+        pane.open_top_gen.get() == 0
+    });
+    assert!(
+        adj.value() <= 0.5,
+        "the pin released away from the top at {}",
+        adj.value()
+    );
+    assert_eq!(
+        source_top_line(&pane),
+        0,
+        "a new source file opened away from line 1"
+    );
+}
+
 fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
     let offset = u32::try_from(body.len()).expect("offset");
     body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
