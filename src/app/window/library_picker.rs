@@ -4506,9 +4506,11 @@ pub(crate) fn restore_selected_archive(
     finish_restore(reload, &zip, &projects, &name);
 }
 
-fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, name: String) {
+pub(crate) fn build_restore_name_dialog(suggested: &str) -> (adw::AlertDialog, gtk::Entry) {
     let entry = gtk::Entry::new();
-    entry.set_text(&format!("{name}-restored"));
+    entry.set_text(suggested);
+    entry.set_activates_default(true);
+    clear_selection_on_open(&entry);
     let dialog = adw::AlertDialog::builder()
         .heading("Folder already exists")
         .body("Choose another folder name under the projects folder.")
@@ -4517,6 +4519,12 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("restore", "Restore");
     apply_confirm_keys(&dialog, ConfirmDefault::Main("restore"));
+    (dialog, entry)
+}
+
+fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, name: String) {
+    let (dialog, entry) = build_restore_name_dialog(&format!("{name}-restored"));
+    let focus_entry = entry.clone();
     dialog.connect_response(
         None,
         clone!(
@@ -4540,6 +4548,7 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
         ),
     );
     dialog.present(Some(&reload.overlay));
+    focus_dialog_entry(&dialog, &focus_entry);
 }
 
 fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &str) {
@@ -4629,7 +4638,7 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
     });
 }
 
-fn present_relink(reload: &HistoryReload, dest: PathBuf, url: String) {
+pub(crate) fn build_relink_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading("Relink origin?")
         .body("The recorded remote is missing or does not match this folder. Relink sets the local origin only.")
@@ -4637,7 +4646,12 @@ fn present_relink(reload: &HistoryReload, dest: PathBuf, url: String) {
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("relink", "Relink");
     dialog.set_response_appearance("relink", adw::ResponseAppearance::Suggested);
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+fn present_relink(reload: &HistoryReload, dest: PathBuf, url: String) {
+    let dialog = build_relink_dialog();
     dialog.connect_response(
         None,
         clone!(
@@ -4872,11 +4886,7 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
     }
 }
 
-fn confirm_archive_trash(
-    reload: &HistoryReload,
-    selected: &Rc<RefCell<Option<PathBuf>>>,
-    path: PathBuf,
-) {
+pub(crate) fn build_archive_trash_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading("Delete Archive…")
         .body("Another copy remains on this computer or in the recorded remote. This moves the archive to the trash.")
@@ -4884,7 +4894,16 @@ fn confirm_archive_trash(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("delete", "Delete Archive");
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+fn confirm_archive_trash(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    path: PathBuf,
+) {
+    let dialog = build_archive_trash_dialog();
     dialog.connect_response(
         None,
         clone!(
@@ -4902,14 +4921,9 @@ fn confirm_archive_trash(
     dialog.present(Some(&reload.overlay));
 }
 
-fn confirm_last_archive_copy(
-    reload: &HistoryReload,
-    selected: &Rc<RefCell<Option<PathBuf>>>,
-    path: PathBuf,
-    name: String,
-) {
+pub(crate) fn build_last_archive_copy_dialog(name: &str) -> (adw::AlertDialog, gtk::Entry) {
     let entry = gtk::Entry::new();
-    entry.set_placeholder_text(Some(&name));
+    entry.set_placeholder_text(Some(name));
     let dialog = adw::AlertDialog::builder()
         .heading("Delete the last copy?")
         .body(format!(
@@ -4920,7 +4934,18 @@ fn confirm_last_archive_copy(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("delete", "Delete Archive");
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    (dialog, entry)
+}
+
+fn confirm_last_archive_copy(
+    reload: &HistoryReload,
+    selected: &Rc<RefCell<Option<PathBuf>>>,
+    path: PathBuf,
+    name: String,
+) {
+    let (dialog, entry) = build_last_archive_copy_dialog(&name);
+    let focus_entry = entry.clone();
     dialog.connect_response(
         None,
         clone!(
@@ -4944,6 +4969,7 @@ fn confirm_last_archive_copy(
         ),
     );
     dialog.present(Some(&reload.overlay));
+    focus_dialog_entry(&dialog, &focus_entry);
 }
 
 fn trash_archive_zip(
@@ -5024,7 +5050,7 @@ pub(crate) fn present_archive_for_path(
     spawn_archive(reload, workdir, projects, close_after);
 }
 
-fn present_commit_first(reload: &HistoryReload, workdir: &std::path::Path) {
+pub(crate) fn build_commit_first_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading("Commit your changes first")
         .body("Close keeps a committed tree. Commit these changes, then close again.")
@@ -5033,6 +5059,11 @@ fn present_commit_first(reload: &HistoryReload, workdir: &std::path::Path) {
     dialog.add_response("commit", "Commit");
     dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
     apply_confirm_keys(&dialog, ConfirmDefault::Main("commit"));
+    dialog
+}
+
+fn present_commit_first(reload: &HistoryReload, workdir: &std::path::Path) {
+    let dialog = build_commit_first_dialog();
     let workdir = workdir.to_path_buf();
     dialog.connect_response(
         None,

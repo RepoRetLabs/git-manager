@@ -102,7 +102,9 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
 use actions::*;
 use changes_menu::*;
 use composer::*;
-pub(crate) use confirm_keys::{apply_confirm_keys, ConfirmDefault};
+pub(crate) use confirm_keys::{
+    apply_confirm_keys, clear_selection_on_open, focus_dialog_entry, ConfirmDefault,
+};
 use files_changes::*;
 use files_tree::*;
 use github_auth::*;

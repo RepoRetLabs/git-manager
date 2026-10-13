@@ -360,6 +360,18 @@ fn finish_export_stage(
     publish_staged(reload, staged, &dest, hold);
 }
 
+pub(crate) fn build_size_gate_dialog() -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Export is larger than 24.9 MB")
+        .body("Save this zip, export without Git history, or cancel. Cancel does not leave a partial file.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("save", "Save anyway");
+    dialog.add_response("without-git", "Export without Git history");
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("save"));
+    dialog
+}
+
 fn present_size_gate(
     reload: &HistoryReload,
     staged: pack::StagedPack,
@@ -375,14 +387,7 @@ fn present_size_gate(
             .add_toast(adw::Toast::new("Export cancelled."));
         return;
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Export is larger than 24.9 MB")
-        .body("Save this zip, export without Git history, or cancel. Cancel does not leave a partial file.")
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("save", "Save anyway");
-    dialog.add_response("without-git", "Export without Git history");
-    apply_confirm_keys(&dialog, ConfirmDefault::Main("save"));
+    let dialog = build_size_gate_dialog();
     let slot = Rc::new(RefCell::new(Some(staged)));
     let reload = reload.clone();
     let hold = Rc::clone(hold);

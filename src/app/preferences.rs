@@ -14,6 +14,7 @@ use gtk::glib::clone;
 use gtk::glib::object::IsA;
 use gtk::prelude::{Cast, WidgetExt};
 
+use super::window::{apply_confirm_keys, ConfirmDefault};
 use crate::recents;
 use crate::settings::{
     self, KEY_GITHUB_ACCOUNT, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
@@ -169,6 +170,18 @@ fn wire_github_account(
     ));
 }
 
+pub(crate) fn build_sign_out_dialog() -> adw::AlertDialog {
+    let ask = adw::AlertDialog::builder()
+        .heading("Sign out of GitHub?")
+        .body("Turning off GitHub Account signs you out.")
+        .build();
+    ask.add_response("cancel", "Cancel");
+    ask.add_response("sign-out", "Sign out");
+    ask.set_response_appearance("sign-out", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&ask, ConfirmDefault::Cancel);
+    ask
+}
+
 fn confirm_github_account_off(
     parent: &gtk::Widget,
     settings: &gio::Settings,
@@ -177,15 +190,7 @@ fn confirm_github_account_off(
     guard: &Rc<Cell<bool>>,
     on_sign_out: &Rc<dyn Fn()>,
 ) {
-    let ask = adw::AlertDialog::builder()
-        .heading("Sign out of GitHub?")
-        .body("Turning off GitHub Account signs you out.")
-        .build();
-    ask.add_response("cancel", "Cancel");
-    ask.add_response("sign-out", "Sign out");
-    ask.set_response_appearance("sign-out", adw::ResponseAppearance::Destructive);
-    ask.set_default_response(Some("cancel"));
-    ask.set_close_response("cancel");
+    let ask = build_sign_out_dialog();
     let window = parent
         .root()
         .and_then(|root| root.downcast::<gtk::Window>().ok());

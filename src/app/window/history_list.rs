@@ -1283,6 +1283,18 @@ pub(crate) fn restore_tooltip(branch: Option<&str>, is_tip: bool) -> String {
     }
 }
 
+pub(crate) fn build_restore_commit_dialog(heading: &str, body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("restore", "Restore");
+    dialog.set_response_appearance("restore", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 pub(crate) fn confirm_restore(
     trigger: &gtk::Button,
     repo_path: &Path,
@@ -1306,15 +1318,7 @@ pub(crate) fn confirm_restore(
             "Later commits on {branch} will be discarded. Other branches and the working tree are not changed. This cannot be undone from Git Manager."
         )
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Restore this commit?")
-        .body(body)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("restore", "Restore");
-    dialog.set_response_appearance("restore", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let dialog = build_restore_commit_dialog("Restore this commit?", &body);
     let repo_path = repo_path.to_path_buf();
     let commit_id = commit_id.to_string();
     dialog.connect_response(

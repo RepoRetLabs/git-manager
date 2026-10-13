@@ -755,6 +755,30 @@ fn unstash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
     unstash_selected_files(reload, &stash_picks, &reload.changes.stash_files_stack);
 }
 
+pub(crate) fn build_discard_picks_dialog(heading: &str, body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+pub(crate) fn build_delete_picks_dialog(heading: &str, body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("drop", "Delete");
+    dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 fn confirm_discard_picks(reload: &HistoryReload, picks: &[ChangePick]) {
     let paths: Vec<String> = picks
         .iter()
@@ -781,15 +805,7 @@ fn confirm_discard_picks(reload: &HistoryReload, picks: &[ChangePick]) {
             paths.join("\n")
         )
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(&heading)
-        .body(&body)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("discard", "Discard");
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let dialog = build_discard_picks_dialog(&heading, &body);
     dialog.connect_response(
         None,
         clone!(
@@ -855,15 +871,7 @@ fn confirm_delete_picks(reload: &HistoryReload, picks: &[ChangePick]) {
                 .join("\n")
         )
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(&heading)
-        .body(body)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("drop", "Delete");
-    dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let dialog = build_delete_picks_dialog(&heading, &body);
     dialog.connect_response(
         None,
         clone!(

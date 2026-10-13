@@ -1191,7 +1191,7 @@ fn github_tab_preview_hunk_actions_from_after_header() {
         .expect("confirm_discard_hunk");
     let dialog = &WINDOW[discard..discard + 900];
     assert!(dialog.contains("if response != \"discard\""));
-    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("ConfirmDefault::Cancel"));
     assert!(dialog.contains("ResponseAppearance::Destructive"));
     assert!(WINDOW.contains("Discard this hunk?"));
     assert!(WINDOW.contains("change-stage"));
@@ -1507,7 +1507,7 @@ fn github_tab_stash_is_confirmed() {
         .expect("confirm_stash_drop");
     let drop_dialog = &WINDOW[drop..drop + 1400];
     assert!(drop_dialog.contains("if response != \"drop\""));
-    assert!(drop_dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(drop_dialog.contains("ConfirmDefault::Cancel"));
     assert!(drop_dialog.contains("ResponseAppearance::Destructive"));
     assert!(drop_dialog.contains("apply_stash_drop_path"));
     assert!(drop_dialog.contains("git::stash_drop_path"));
@@ -2132,7 +2132,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
         .expect("confirm_undo_last_commit");
     let dialog = &WINDOW[undo..undo + 2800];
     assert!(dialog.contains("if response != \"undo\""));
-    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("ConfirmDefault::Cancel"));
     assert!(dialog.contains("git::soft_undo_last_commit"));
     assert!(dialog.contains("set_composer_message"));
     assert!(dialog.contains("preview.subject"));

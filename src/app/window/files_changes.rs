@@ -1678,6 +1678,18 @@ pub(crate) fn discard_unstaged_body(path: &str, untracked: bool) -> String {
     }
 }
 
+pub(crate) fn build_discard_unstaged_dialog(untracked: bool, path: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(discard_unstaged_heading(untracked))
+        .body(discard_unstaged_body(path, untracked))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 pub(crate) fn confirm_discard_unstaged(
     reload: &HistoryReload,
     path: &str,
@@ -1689,15 +1701,7 @@ pub(crate) fn confirm_discard_unstaged(
     };
     let untracked = kind == git::StatusKind::Untracked;
     let file = path.to_string();
-    let dialog = adw::AlertDialog::builder()
-        .heading(discard_unstaged_heading(untracked))
-        .body(discard_unstaged_body(path, untracked))
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("discard", "Discard");
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let dialog = build_discard_unstaged_dialog(untracked, path);
     dialog.connect_response(
         None,
         clone!(
@@ -1729,10 +1733,7 @@ pub(crate) fn discard_all_body() -> &'static str {
     "This restores every unstaged file to its last saved state and permanently deletes untracked files. Staged files stay."
 }
 
-pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
+pub(crate) fn build_discard_all_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(discard_all_heading())
         .body(discard_all_body())
@@ -1740,8 +1741,15 @@ pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("discard", "Discard");
     dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = build_discard_all_dialog();
     dialog.connect_response(
         None,
         clone!(
@@ -2862,7 +2870,7 @@ pub(crate) fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> 
     wrap
 }
 
-fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
+pub(crate) fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
     wrap.set_hexpand(false);
     wrap.set_size_request(UNDO_MESSAGE_WIDTH, -1);
@@ -2872,6 +2880,7 @@ fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
         .halign(gtk::Align::Start)
         .css_classes(["caption", "dim-label", "monospace"])
         .build();
+    clear_selection_on_open(&id);
     wrap.append(&id);
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("changes-composer-card");
@@ -2887,6 +2896,7 @@ fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
         .margin_bottom(2)
         .css_classes(["changes-composer-field"])
         .build();
+    clear_selection_on_open(&subject);
     card.append(&subject);
     if !preview.body.is_empty() {
         let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
@@ -2904,6 +2914,7 @@ fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
             .margin_bottom(4)
             .css_classes(["changes-composer-field"])
             .build();
+        clear_selection_on_open(&body);
         card.append(&body);
     }
     wrap.append(&card);
@@ -2937,6 +2948,25 @@ fn undo_last_commit_extra(
     extra
 }
 
+#[cfg(test)]
+pub(crate) fn build_undo_last_commit_dialog(
+    heading: &str,
+    body: &str,
+    width: i32,
+) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body(body)
+        .content_width(width)
+        .follows_content_size(true)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("undo", "Undo");
+    dialog.set_response_appearance("undo", adw::ResponseAppearance::Suggested);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
@@ -2960,8 +2990,7 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("undo", "Undo");
     dialog.set_response_appearance("undo", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
     dialog.connect_response(
         None,
         clone!(
@@ -4173,6 +4202,19 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn build_stash_drop_dialog(path: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_drop_heading())
+        .body(stash_drop_path_body(path))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("drop", "Delete");
+    dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 pub(crate) fn confirm_stash_drop(
     reload: &HistoryReload,
     index: usize,
@@ -4190,8 +4232,7 @@ pub(crate) fn confirm_stash_drop(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("drop", "Delete");
     dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
     dialog.connect_response(
         None,
         clone!(
@@ -5510,6 +5551,18 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
     }
 }
 
+pub(crate) fn build_conflict_pick_dialog(body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Write this resolution?")
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("write", "Write and stage");
+    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 pub(crate) fn confirm_conflict_pick(
     reload: &HistoryReload,
     pick: git::ConflictPick,
@@ -5534,15 +5587,7 @@ pub(crate) fn confirm_conflict_pick(
             format!("Stage the worktree copy of {rel}. This cannot be undone from Git Manager.")
         }
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Write this resolution?")
-        .body(body)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("write", "Write and stage");
-    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    let dialog = build_conflict_pick_dialog(&body);
     dialog.connect_response(
         None,
         clone!(

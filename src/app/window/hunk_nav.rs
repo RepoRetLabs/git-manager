@@ -414,6 +414,19 @@ impl PreviewPane {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn build_discard_hunk_dialog(path: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(discard_hunk_heading())
+        .body(discard_hunk_body(path))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 fn confirm_discard_hunk(
     pane: &PreviewPane,
     reload: &HistoryReload,
@@ -429,8 +442,7 @@ fn confirm_discard_hunk(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("discard", "Discard");
     dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
     dialog.connect_response(
         None,
         clone!(

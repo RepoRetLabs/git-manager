@@ -1808,14 +1808,7 @@ fn apply_github_sync_continue(
     refresh_catalog_pull_push_button(reload, path);
 }
 
-#[allow(dead_code)]
-pub(crate) fn present_push_confirm(
-    reload: &HistoryReload,
-    path: &std::path::Path,
-    remotes: &[git::RemoteInfo],
-    remote_name: &str,
-    branch: &str,
-) {
+pub(crate) fn build_push_confirm_dialog(branch: &str, remote_name: &str) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Push {branch}?"))
         .body(format!(
@@ -1826,6 +1819,18 @@ pub(crate) fn present_push_confirm(
     dialog.add_response("push", "Push");
     dialog.set_response_appearance("push", adw::ResponseAppearance::Suggested);
     apply_confirm_keys(&dialog, ConfirmDefault::Main("push"));
+    dialog
+}
+
+#[allow(dead_code)]
+pub(crate) fn present_push_confirm(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remotes: &[git::RemoteInfo],
+    remote_name: &str,
+    branch: &str,
+) {
+    let dialog = build_push_confirm_dialog(branch, remote_name);
     let path = path.to_path_buf();
     let remotes = remotes.to_vec();
     let remote_name = remote_name.to_string();
@@ -1845,6 +1850,18 @@ pub(crate) fn present_push_confirm(
     dialog.present(Some(&reload.overlay));
 }
 
+pub(crate) fn build_push_pause_dialog(body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Cannot push yet")
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("pull", "Pull");
+    dialog.set_response_appearance("pull", adw::ResponseAppearance::Suggested);
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("pull"));
+    dialog
+}
+
 pub(crate) fn present_push_pause(
     reload: &HistoryReload,
     path: &std::path::Path,
@@ -1857,18 +1874,12 @@ pub(crate) fn present_push_pause(
         Some(tip) => format!("{remote_name} is {} ({}).", tip.short_id(), tip.subject()),
         None => format!("{remote_name} has no tracking tip."),
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Cannot push yet")
-        .body(format!(
-            "HEAD is {} ({}).\n{origin_line}\nPull to merge, then Push again. This is not a force push.",
-            head.short_id(),
-            head.subject()
-        ))
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("pull", "Pull");
-    dialog.set_response_appearance("pull", adw::ResponseAppearance::Suggested);
-    apply_confirm_keys(&dialog, ConfirmDefault::Main("pull"));
+    let body = format!(
+        "HEAD is {} ({}).\n{origin_line}\nPull to merge, then Push again. This is not a force push.",
+        head.short_id(),
+        head.subject()
+    );
+    let dialog = build_push_pause_dialog(&body);
     let path = path.to_path_buf();
     dialog.connect_response(
         None,

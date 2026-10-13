@@ -510,7 +510,7 @@ pub(crate) fn finish_tools_page_close(reload: &HistoryReload, page: &adw::TabPag
     sync_close_tools_tab(reload);
 }
 
-pub(crate) fn confirm_close_busy_tools_tab(reload: &HistoryReload, page: adw::TabPage) {
+pub(crate) fn build_close_busy_tools_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(pane::tools_close_busy_tab_heading())
         .body(pane::tools_close_busy_tab_body())
@@ -518,8 +518,12 @@ pub(crate) fn confirm_close_busy_tools_tab(reload: &HistoryReload, page: adw::Ta
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("close", "Close tab");
     dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+pub(crate) fn confirm_close_busy_tools_tab(reload: &HistoryReload, page: adw::TabPage) {
+    let dialog = build_close_busy_tools_dialog();
     dialog.connect_response(
         None,
         clone!(

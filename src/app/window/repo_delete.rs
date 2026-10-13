@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 
 use super::session::HistoryReload;
+use super::{apply_confirm_keys, focus_dialog_entry, ConfirmDefault};
 use crate::git::{self};
 use crate::library::delete_copy::{self, DeleteStep, RepoCopies, TypeNameReason};
 use crate::library::{self, NeedsWorkHint};
 use crate::pack::manifest::ArchiveFreshness;
+use gtk::prelude::IsA;
 
 /// What the Delete button does after the dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +191,23 @@ fn delete_body(view: &DeleteBodyFacts) -> String {
     parts.join(" ")
 }
 
+pub(crate) fn build_delete_repo_dialog(
+    name: &str,
+    body: &str,
+    extra: &impl IsA<gtk::Widget>,
+) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Delete {name}?"))
+        .body(body)
+        .extra_child(extra)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("delete", "Delete");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
 fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBodyFacts) {
     let step = view.step;
     let name = view.name.clone();
@@ -213,15 +232,8 @@ fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBody
     } else {
         None
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(format!("Delete {name}?"))
-        .body(body)
-        .extra_child(&extra)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("delete", "Delete");
-    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    dialog.set_close_response("cancel");
+    let dialog = build_delete_repo_dialog(&name, &body, &extra);
+    let focus_entry = typed_entry.clone();
     let reload_for_response = reload.clone();
     dialog.connect_response(None, move |_, response| {
         if response != "delete" {
@@ -251,6 +263,9 @@ fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBody
         }
     });
     dialog.present(Some(&reload.overlay));
+    if let Some(entry) = focus_entry.as_ref() {
+        focus_dialog_entry(&dialog, entry);
+    }
 }
 
 fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
