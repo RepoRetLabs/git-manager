@@ -38,6 +38,8 @@ pub(crate) struct RepoPanelChrome {
     pub card_more: gtk::MenuButton,
     /// The one action place. It stays visible. One child shows at a time.
     pub slot: gtk::Box,
+    /// Long copy while a linked clone cannot push. Hidden otherwise.
+    pub push_status: gtk::Label,
     pub footer_slot: gtk::Box,
     pub target: Rc<RefCell<Option<RepoPanelTarget>>>,
     /// Face to put back when the progress bar hides.
@@ -184,6 +186,15 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     clone_split.append(&clone_repo);
     clone_split.append(&clone_more);
     let slot = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    let push_status = gtk::Label::builder()
+        .wrap(true)
+        .xalign(0.0)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["dim-label", "caption"])
+        .build();
+    push_status.set_widget_name("linked-push-status");
     let footer_slot = action_slot(super::repo_card::REPO_CARD_FOOTER_PX);
     slot.append(&sign_in);
     slot.append(&clone_split);
@@ -223,6 +234,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         card_open,
         card_more,
         slot,
+        push_status,
         footer_slot,
         target: Rc::new(RefCell::new(None)),
         slot_face,
@@ -288,7 +300,39 @@ fn action_slot(height: i32) -> gtk::Box {
 /// Pack the one action slot and the footer slot. Buttons already sit in the slot.
 pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
     actions.append(&panel.slot);
+    actions.append(&panel.push_status);
     actions.append(&panel.footer_slot);
+}
+
+/// A linked clone keeps Push visible and insensitive. The tooltip is the
+/// short copy. The status line is the same sentence the worker returns.
+/// Pull is left alone. A repository that is not linked clears the status.
+pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path::Path) {
+    let source = match crate::git::classify_push_readiness(path) {
+        Ok(crate::git::PushReadiness::Refused(crate::git::PushRefusal::LinkedClone { source })) => {
+            source
+        }
+        _ => {
+            panel.push_status.set_text("");
+            panel.push_status.set_visible(false);
+            return;
+        }
+    };
+    let status = crate::worktree::push_guard::linked_push_status(&source);
+    let tooltip = crate::worktree::push_guard::linked_push_tooltip(&source);
+    panel.push_status.set_text(&status);
+    panel.push_status.set_visible(true);
+    let blocks_push = matches!(
+        panel.primary_action.get(),
+        RepoPanelAction::Push | RepoPanelAction::PullPush | RepoPanelAction::CreateAndPush
+    );
+    if !blocks_push {
+        return;
+    }
+    panel.primary.set_visible(true);
+    panel.primary.set_sensitive(false);
+    panel.primary.remove_css_class("suggested-action");
+    panel.primary.set_tooltip_text(Some(&tooltip));
 }
 
 fn show_slot_face(panel: &RepoPanelChrome, face: github::SlotFace) {
@@ -1809,6 +1853,121 @@ mod tests {
                 scan(&root, needle, false).is_none(),
                 "{needle} remains under src"
             );
+        }
+    }
+
+    mod push_block {
+        use super::*;
+
+        fn linked_work() -> (tempfile::TempDir, std::path::PathBuf) {
+            let tmp = tempfile::tempdir().expect("tmp");
+            let work = tmp.path().join("work");
+            std::fs::create_dir_all(&work).expect("dir");
+            let status = std::process::Command::new("git")
+                .args(["init", "-q", "-b", "main"])
+                .current_dir(&work)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .expect("git");
+            assert!(status.success());
+            let run = |args: &[&str]| {
+                let status = std::process::Command::new("git")
+                    .args(args)
+                    .current_dir(&work)
+                    .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                    .env("GIT_CONFIG_NOSYSTEM", "1")
+                    .status()
+                    .expect("git");
+                assert!(status.success(), "{args:?}");
+            };
+            run(&["config", "user.name", "Tester"]);
+            run(&["config", "user.email", "tester@example.test"]);
+            let record = crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "app".into(),
+                },
+                about: Some("About".into()),
+                stars: Some(3),
+            };
+            crate::worktree::clone_record::write_clone_json(&work, &record).expect("json");
+            std::fs::write(work.join("README.md"), "hi\n").expect("readme");
+            run(&["add", "-A"]);
+            run(&["commit", "-q", "-m", "init"]);
+            (tmp, work)
+        }
+
+        #[gtk::test]
+        fn linked_push_button_insensitive_with_tooltip_and_status() {
+            let (_tmp, work) = linked_work();
+            let panel = build_repo_panel_chrome();
+            let mut facts = linked();
+            facts.sync = Some(GithubSyncNeed::Push { ahead: 1 });
+            facts.ahead = 1;
+            paint_facts(&panel, &facts);
+            assert!(panel.primary.is_sensitive(), "the view starts able to push");
+            apply_linked_clone_push(&panel, &work);
+            assert!(panel.primary.is_visible());
+            assert!(
+                !panel.primary.is_sensitive(),
+                "Push stays visible and insensitive"
+            );
+            assert_eq!(
+                panel.primary.tooltip_text().as_deref(),
+                Some("Linked to github.com/acme/app. Detach to push.")
+            );
+            assert_eq!(
+                panel.push_status.text().as_str(),
+                "This repository mirrors github.com/acme/app, so it can't push. Detach it to push your own changes."
+            );
+            assert!(panel.push_status.is_visible());
+        }
+
+        #[gtk::test]
+        fn linked_push_opens_no_confirm_and_no_network() {
+            let (_tmp, work) = linked_work();
+            let panel = build_repo_panel_chrome();
+            let mut facts = linked();
+            facts.sync = Some(GithubSyncNeed::Push { ahead: 1 });
+            facts.ahead = 1;
+            let target = RepoPanelTarget::Path(work.clone());
+            let pencil = gtk::Button::new();
+            let spin = gtk::Spinner::new();
+            let view = github::repo_panel_view(&facts);
+            paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
+            apply_linked_clone_push(&panel, &work);
+            assert!(
+                enter_action(&panel).is_none(),
+                "Enter does not run an insensitive Push"
+            );
+            assert!(
+                !panel.primary.is_sensitive(),
+                "Push stays visible and insensitive"
+            );
+            let err =
+                crate::worktree::push_guard::push_current_branch_guarded(&work, None, None, None)
+                    .expect_err("no network");
+            assert!(
+                err.to_string().contains("can't push"),
+                "refusal, not a transport error: {}",
+                err
+            );
+            let body = include_str!("repo_watch.rs");
+            let start = body
+                .find("pub(crate) fn confirm_push_existing(")
+                .expect("confirm");
+            let rest = &body[start..];
+            let end = rest.find("\npub(crate) fn ").expect("next");
+            let confirm = &rest[..end];
+            let gate = confirm.find("PushReadiness::Refused").expect("link return");
+            let fetch = confirm.find("git::fetch_remote").expect("fetch");
+            assert!(gate < fetch, "the link return is before any fetch");
+            assert!(
+                !confirm[gate..fetch].contains("add_toast"),
+                "no toast and no confirm before the return"
+            );
+            assert!(confirm[gate..fetch].contains("return;"));
         }
     }
 }

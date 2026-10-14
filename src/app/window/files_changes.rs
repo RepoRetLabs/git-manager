@@ -2180,6 +2180,7 @@ pub(crate) fn sync_github_publish_bar(
     reload.changes.publish_bar.set_visible(show_bar);
     paint_github_account_refresh(reload);
     if !show_bar {
+        reload.github_home.panel.push_status.set_visible(false);
         if github_account_view_open(reload) {
             set_github_account_open(reload, false);
         }
@@ -2251,6 +2252,7 @@ pub(crate) fn sync_github_publish_bar(
         &reload.github_home.about_spin,
         hold,
     );
+    super::repo_panel::apply_linked_clone_push(&reload.github_home.panel, &path);
     if !account_on {
         reload.github_home.panel.sign_in.set_visible(false);
     }

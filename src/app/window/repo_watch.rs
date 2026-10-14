@@ -1388,8 +1388,10 @@ pub(crate) fn confirm_push_existing(
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     }
-    if let Some(reason) = crate::worktree::push_guard::push_guard_reason(path) {
-        reload.overlay.add_toast(adw::Toast::new(&reason));
+    if matches!(
+        git::classify_push_readiness(path),
+        Ok(git::PushReadiness::Refused(_))
+    ) {
         return;
     }
     let remote_name = git::default_remote_name(remotes)

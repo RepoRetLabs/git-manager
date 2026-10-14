@@ -29,7 +29,8 @@
 //! and Push may use optional [`HttpsPlaintextAuth`]; the token is not written
 //! to git config. SSH remotes still use the SSH agent.
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
-//! fetch, push, or merge. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
+//! fetch, push, or merge. A linked clone (clone.json on HEAD) is `Refused`
+//! before that comparison, and every remote stays blocked until Detach. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
 //! are that graph (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
 //! HEAD (no rebase, no push). A fast-forward checks that tree out before the branch
 //! moves, so the worktree matches HEAD. [`add_origin`] sets `origin` once and refuses

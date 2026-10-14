@@ -289,6 +289,12 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
         &pane.about_spin,
         hold,
     );
+    if let Some(repo_panel::RepoPanelTarget::Path(path)) = target.as_ref() {
+        repo_panel::apply_linked_clone_push(&pane.panel, path);
+    } else {
+        pane.panel.push_status.set_text("");
+        pane.panel.push_status.set_visible(false);
+    }
     let account_on = crate::settings::github_account_enabled(reload.settings.as_ref());
     if !account_on {
         pane.panel.sign_in.set_visible(false);

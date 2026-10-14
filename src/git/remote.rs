@@ -582,7 +582,19 @@ impl fmt::Display for CommitTip {
     }
 }
 
+/// Why Push is refused before ahead/behind is considered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PushRefusal {
+    /// HEAD commits `.git-mgr/data/clone.json`. Every remote is blocked.
+    LinkedClone {
+        source: crate::github::GithubRepoRef,
+    },
+}
+
 /// HEAD versus the upstream tracking tip. Does not fetch, push, or merge.
+///
+/// [`PushReadiness::Refused`] is checked first. A linked clone never falls
+/// through to ahead/behind.
 #[derive(Clone, PartialEq, Eq)]
 pub enum PushReadiness {
     Even {
@@ -604,6 +616,7 @@ pub enum PushReadiness {
     NoUpstream {
         head: CommitTip,
     },
+    Refused(PushRefusal),
 }
 
 impl PushReadiness {
@@ -621,6 +634,7 @@ impl PushReadiness {
             | Self::Behind { head, .. }
             | Self::Diverged { head, .. }
             | Self::NoUpstream { head } => head,
+            Self::Refused(_) => refused_tip(),
         }
     }
 
@@ -631,9 +645,17 @@ impl PushReadiness {
             | Self::Ahead { upstream, .. }
             | Self::Behind { upstream, .. }
             | Self::Diverged { upstream, .. } => Some(upstream),
-            Self::NoUpstream { .. } => None,
+            Self::NoUpstream { .. } | Self::Refused(_) => None,
         }
     }
+}
+
+fn refused_tip() -> &'static CommitTip {
+    static TIP: std::sync::OnceLock<CommitTip> = std::sync::OnceLock::new();
+    TIP.get_or_init(|| CommitTip {
+        id: String::new(),
+        subject: String::new(),
+    })
 }
 
 /// What Push should do after classify (T6–T8). There is no force action.
@@ -651,6 +673,8 @@ pub fn push_action(readiness: &PushReadiness) -> PushAction {
         PushReadiness::Even { .. } => PushAction::SkipEven,
         PushReadiness::Ahead { .. } | PushReadiness::NoUpstream { .. } => PushAction::ConfirmPush,
         PushReadiness::Behind { .. } | PushReadiness::Diverged { .. } => PushAction::PauseForPull,
+        // Confirm returns before this. SkipEven is not shown for a link block.
+        PushReadiness::Refused(_) => PushAction::SkipEven,
     }
 }
 
@@ -704,6 +728,10 @@ impl fmt::Debug for PushReadiness {
                 .debug_struct("NoUpstream")
                 .field("head", &head.short_id())
                 .finish(),
+            Self::Refused(PushRefusal::LinkedClone { source }) => f
+                .debug_struct("Refused")
+                .field("linked", &format!("github.com/{}", source.slug()))
+                .finish(),
         }
     }
 }
@@ -724,6 +752,9 @@ impl fmt::Display for PushReadiness {
                 write!(f, "Diverged {{ head: {head}, upstream: {upstream} }}")
             }
             Self::NoUpstream { head } => write!(f, "NoUpstream {{ head: {head} }}"),
+            Self::Refused(PushRefusal::LinkedClone { source }) => {
+                write!(f, "Refused {{ linked: github.com/{} }}", source.slug())
+            }
         }
     }
 }
@@ -830,7 +861,13 @@ fn count_commits_capped(repo: &git2::Repository, tip: git2::Oid) -> usize {
 }
 
 /// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
+///
+/// A linked clone (clone.json committed on HEAD) is [`PushReadiness::Refused`]
+/// before ahead/behind. Commit and Pull do not call this to decide.
 pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
+    if let Some(source) = crate::worktree::push_guard::committed_clone_source(path) {
+        return Ok(PushReadiness::Refused(PushRefusal::LinkedClone { source }));
+    }
     let repo = open_repository(path)?;
     let head = match repo.head() {
         Ok(head) => head,
