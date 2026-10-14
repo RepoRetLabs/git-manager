@@ -6941,6 +6941,20 @@ mod tests {
         )
     }
 
+    fn header_button_labeled(header: &gtk::Widget, label: &str) -> gtk::Widget {
+        let mut found = Vec::new();
+        widgets_of_type(header, "GtkButton", &mut found);
+        found
+            .into_iter()
+            .find(|widget| {
+                widget
+                    .downcast_ref::<gtk::Button>()
+                    .and_then(|button| button.label())
+                    .is_some_and(|text| text.as_str() == label)
+            })
+            .unwrap_or_else(|| panic!("header button {label}"))
+    }
+
     fn preview_width(title: &gtk::Widget) -> i32 {
         let mut node = Some(title.clone());
         while let Some(widget) = node {
@@ -6953,7 +6967,7 @@ mod tests {
     }
 
     #[gtk::test]
-    fn center_header_puts_fix_sign_in_beside_refresh() {
+    fn center_header_puts_clone_and_fix_sign_in_beside_refresh() {
         let _windows = crate::test_support::window_permit();
         let reload = super::super::center_open::test_reload();
         let dir = tempfile::tempdir().expect("temp");
@@ -6966,17 +6980,27 @@ mod tests {
         let notes = row_named(&pane.local_list, "notes");
         reveal_catalog_sheet(&notes);
         pane.fix_sign_in.set_visible(true);
-        pump_until("fix sign-in and refresh have a size", || {
-            pane.fix_sign_in.width() > 0 && pane.refresh.width() > 0 && pane.search.width() > 0
-        });
         let header = header_bar(pane.refresh.upcast_ref()).expect("header");
+        let clone = header_button_labeled(&header, "Clone");
+        pump_until("fix sign-in, clone, and refresh have a size", || {
+            pane.fix_sign_in.width() > 0
+                && clone.width() > 0
+                && pane.refresh.width() > 0
+                && pane.search.width() > 0
+        });
         let spacing = packed_spacing(pane.refresh.upcast_ref());
         let (refresh_x, _, refresh_w, _) = box_in(&pane.refresh, &header);
+        let (clone_x, _, clone_w, _) = box_in(&clone, &header);
         let (fix_x, _, _, _) = box_in(&pane.fix_sign_in, &header);
         assert_eq!(
-            fix_x,
+            clone_x,
             refresh_x + refresh_w + spacing,
-            "Fix sign-in sits one header gap after Refresh"
+            "Clone sits one header gap after Refresh"
+        );
+        assert_eq!(
+            fix_x,
+            clone_x + clone_w + spacing,
+            "Fix sign-in sits one header gap after Clone"
         );
         let search_slot = pane.search.parent().expect("search slot");
         let (slot_x, _, slot_w, _) = box_in(&search_slot, &header);
