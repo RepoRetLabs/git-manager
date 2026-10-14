@@ -1388,6 +1388,10 @@ pub(crate) fn confirm_push_existing(
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     }
+    if let Some(reason) = crate::worktree::push_guard::push_guard_reason(path) {
+        reload.overlay.add_toast(adw::Toast::new(&reason));
+        return;
+    }
     let remote_name = git::default_remote_name(remotes)
         .unwrap_or("origin")
         .to_string();
@@ -2300,7 +2304,7 @@ pub(crate) fn execute_push(
             &worker_url,
             github::GithubNetworkReason::UserConfirm,
             |auth| {
-                git::push_current_branch_with_progress(
+                crate::worktree::push_guard::push_current_branch_guarded(
                     &path,
                     auth,
                     Some(&progress_tx),

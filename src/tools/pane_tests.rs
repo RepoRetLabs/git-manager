@@ -1881,7 +1881,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(!WINDOW.contains("can_close(false)"));
     assert!(WINDOW.contains("clone_eta_copy(popup.started.elapsed(), fraction)"));
     assert!(WINDOW.contains("execute_push(reload, &path, &remotes, &remote_name, true)"));
-    assert!(WINDOW.contains("push_current_branch_with_progress"));
+    assert!(WINDOW.contains("push_current_branch_guarded"));
     assert!(WINDOW.contains("std::thread::spawn"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")

@@ -233,3 +233,75 @@ fn push_back_copy_names_remote_and_source() {
          from. Git Manager never pushes back to the source. Add your own remote to push."
     );
 }
+
+const REPO_WATCH: &str = include_str!("../../app/window/repo_watch.rs");
+
+fn confirm_push_body() -> &'static str {
+    let start = REPO_WATCH
+        .find("pub(crate) fn confirm_push_existing(")
+        .expect("confirm_push_existing");
+    let rest = &REPO_WATCH[start..];
+    let end = rest[1..]
+        .find("\npub(crate) fn ")
+        .map_or(rest.len(), |at| at + 1);
+    &rest[..end]
+}
+
+#[test]
+fn push_worker_goes_through_the_guard() {
+    assert!(
+        REPO_WATCH.contains("push_guard::push_current_branch_guarded("),
+        "the Push worker pushes through the guard"
+    );
+    assert!(
+        !REPO_WATCH.contains("git::push_current_branch_with_progress("),
+        "no unguarded push is left in the Push worker"
+    );
+}
+
+#[test]
+fn push_reason_toasts_before_the_fetch() {
+    let body = confirm_push_body();
+    let guard = body
+        .find("push_guard::push_guard_reason(path)")
+        .expect("Push asks the guard first");
+    let fetch = body
+        .find("github_https_session_is_corrupt")
+        .expect("session check");
+    assert!(guard < fetch, "the reason shows before any network step");
+    assert!(
+        body[guard..fetch].contains("adw::Toast::new(&reason)"),
+        "the reason is the toast text"
+    );
+    assert!(body[guard..fetch].contains("return;"), "nothing is pushed");
+}
+
+#[test]
+fn refused_push_error_text_is_the_reason() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (work, _source) = linked_clone(tmp.path());
+    let reason = push_guard_reason(&work).expect("refused");
+    let err = push_current_branch_guarded(&work, None, None, None).expect_err("refused");
+    assert_eq!(
+        err.to_string(),
+        reason,
+        "the worker's error text is the same reason"
+    );
+}
+
+#[test]
+fn push_guard_module_is_compiled_in() {
+    let module = include_str!("../mod.rs");
+    assert!(
+        module.contains("pub(crate) mod preview_scroll;\npub(crate) mod push_guard;\n"),
+        "push_guard has no cfg(test) gate"
+    );
+    assert!(
+        !module.contains("when Push runs on a cloned repository"),
+        "the stale step 11 comment is gone"
+    );
+    assert!(
+        module.contains("\n\npub(crate) mod clone_record;\n"),
+        "clone_record is compiled in"
+    );
+}
