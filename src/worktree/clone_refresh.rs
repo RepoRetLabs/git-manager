@@ -10,7 +10,8 @@
 use std::path::Path;
 
 use crate::git::{
-    commit_mgr_data_paths, continue_pull, open_repository, pull_upstream, ContinuePull,
+    commit_mgr_data_paths, continue_pull, fetch_and_continue_pull, fetch_and_pull_upstream,
+    fetch_remote, open_repository, pull_upstream, ContinuePull, HttpsPlaintextAuth,
     MgrCommitMessage, MgrCommitOutcome, MgrCommitWait, PullError, PullResult, GENERATED_BY_TRAILER,
 };
 use crate::github::{anonymous_about, AnonymousLookup, GithubRepoRef};
@@ -106,6 +107,88 @@ fn fetch_fresh(workdir: &Path, lookup: &(impl AnonymousLookup + ?Sized)) -> Opti
     })
 }
 
+/// Refresh/Pull with a fetch (clone step 11b). A linked clone fetches
+/// first, then runs [`pull_and_refresh`] and records that a pull update
+/// ran (L90). Any other repository takes the plain fetch and Pull.
+pub fn fetch_and_pull_and_refresh(
+    workdir: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<PullResult, PullError> {
+    let Some(record) = committed_record(workdir) else {
+        return fetch_and_pull_upstream(workdir, remote, https_auth);
+    };
+    fetch_remote(workdir, remote, https_auth)?;
+    let (pulled, outcome) = pull_and_refresh(workdir, lookup)?;
+    record_pull_update(workdir, &record.source, &outcome);
+    Ok(pulled)
+}
+
+/// [`fetch_and_pull_and_refresh`] after a committed resolution: fetch,
+/// then [`continue_pull_and_refresh`] on a linked clone.
+pub fn fetch_and_continue_pull_and_refresh(
+    workdir: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<ContinuePull, PullError> {
+    let Some(record) = committed_record(workdir) else {
+        return fetch_and_continue_pull(workdir, remote, https_auth);
+    };
+    fetch_remote(workdir, remote, https_auth)?;
+    let (pulled, outcome) = continue_pull_and_refresh(workdir, lookup)?;
+    record_pull_update(workdir, &record.source, &outcome);
+    Ok(pulled)
+}
+
+/// Repository-private log of pull updates on a linked clone (L90). It
+/// lives under `.git/`, so it is never committed or pushed.
+pub const PULL_UPDATE_LOG_REL: &str = "git-manager/pull-updates.log";
+/// Lines kept in the pull-update log; older lines are dropped.
+const PULL_UPDATE_LOG_KEEP: usize = 200;
+
+/// One log line: when, from where, and what the refresh did. No stars.
+#[must_use]
+pub fn pull_update_line(when: &str, source: &GithubRepoRef, outcome: &RefreshOutcome) -> String {
+    let what = match outcome {
+        RefreshOutcome::Unchanged => "clone data unchanged, no commit".to_string(),
+        RefreshOutcome::Skipped => "clone data not refreshed".to_string(),
+        RefreshOutcome::Folded(oid) => format!("clone data folded into merge {oid:.7}"),
+        RefreshOutcome::Committed(oid) => format!("clone data committed as {oid:.7}"),
+        RefreshOutcome::Wait(_) => "clone data commit waiting".to_string(),
+    };
+    format!(
+        "{when} pull update ran from github.com/{}: {what}",
+        source.slug()
+    )
+}
+
+/// Append one line to the pull-update log. A write failure is ignored:
+/// the record never blocks or fails a Pull.
+fn record_pull_update(workdir: &Path, source: &GithubRepoRef, outcome: &RefreshOutcome) {
+    let Ok(repo) = open_repository(workdir) else {
+        return;
+    };
+    let when = glib::DateTime::now_local()
+        .ok()
+        .and_then(|now| now.format_iso8601().ok())
+        .map(|text| text.to_string())
+        .unwrap_or_default();
+    let path = repo.path().join(PULL_UPDATE_LOG_REL);
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<&str> = old.lines().collect();
+    let line = pull_update_line(&when, source, outcome);
+    lines.push(&line);
+    let start = lines.len().saturating_sub(PULL_UPDATE_LOG_KEEP);
+    let mut body = lines[start..].join("\n");
+    body.push('\n');
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&path, body);
+}
+
 fn finish(
     workdir: &Path,
     fresh: Option<CloneRecord>,
@@ -181,5 +264,7 @@ fn clone_json_dirty(workdir: &Path) -> bool {
         .map_or(true, |status| !status.is_empty())
 }
 
+#[cfg(test)]
+mod pull_route_tests;
 #[cfg(test)]
 mod tests;

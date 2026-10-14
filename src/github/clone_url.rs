@@ -7,6 +7,8 @@ use serde_json::Value;
 use soup::prelude::*;
 
 /// One problem with one numbered line in the Clone box.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloneLineProblem {
     /// Not an `https://github.com/owner/name` URL (SSH and scp forms too).
@@ -18,6 +20,8 @@ pub enum CloneLineProblem {
 /// Parse one Clone line. HTTPS github.com only: `.git` and one trailing
 /// slash are allowed. Userinfo, ports, `%`, `\`, query, fragment, extra
 /// path segments, SSH, scp and `git://` forms are refused.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 pub fn parse_clone_url(line: &str) -> Result<GithubRepoRef, CloneLineProblem> {
     let line = line.trim();
     let lower = line.to_ascii_lowercase();
@@ -48,6 +52,8 @@ pub fn parse_clone_url(line: &str) -> Result<GithubRepoRef, CloneLineProblem> {
 
 /// Numbered lines from the Clone box. Blank lines keep their number and
 /// are skipped.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 pub fn parse_clone_lines(text: &str) -> Vec<(usize, Result<GithubRepoRef, CloneLineProblem>)> {
     text.lines()
         .enumerate()
@@ -64,13 +70,15 @@ pub struct AnonResponse {
     pub body: String,
 }
 
-/// Anonymous `GET` with no Authorization header. Compiled in with the
-/// Clone panel; reachable from step 11. Tests use a fake.
+/// Anonymous `GET` with no Authorization header. Production is
+/// [`AnonymousSoup3Lookup`] (Pull refresh). Tests use a fake.
 pub trait AnonymousLookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError>;
 }
 
 /// Outcome of the public check for one line.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PublicCheck {
     /// Public. Holds the canonical owner/name GitHub reports (renames).
@@ -85,6 +93,8 @@ pub enum PublicCheck {
 }
 
 /// `GET /repos/{owner}/{name}` with no credentials.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 pub fn check_public(lookup: &(impl AnonymousLookup + ?Sized), repo: &GithubRepoRef) -> PublicCheck {
     let url = match github_repo_about_api_url(repo) {
         Ok(url) => url,
@@ -121,24 +131,34 @@ pub fn anonymous_request(url: &str) -> Result<soup::Message, GitHubError> {
     Ok(msg)
 }
 
+/// Seconds before an anonymous lookup gives up (clone step 11b). A
+/// timeout is a transport error, so a Pull refresh counts it as Skipped.
+pub const ANON_LOOKUP_TIMEOUT_SECS: u32 = 5;
+
 impl AnonymousLookup for AnonymousSoup3Lookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
-        let msg = anonymous_request(url)?;
-        let session = soup::Session::new();
-        session.set_user_agent(&github_user_agent());
-        let bytes = session
-            .send_and_read(&msg, gio::Cancellable::NONE)
-            .map_err(|err| GitHubError::Transport(sanitize_error_text(&err.to_string())))?;
-        let rate_limit_remaining = msg
-            .response_headers()
-            .and_then(|headers| headers.one("X-RateLimit-Remaining"))
-            .and_then(|value| value.trim().parse().ok());
-        Ok(AnonResponse {
-            status: u16::try_from(msg.status_code()).unwrap_or(0),
-            rate_limit_remaining,
-            body: String::from_utf8_lossy(bytes.as_ref()).into_owned(),
-        })
+        get_anonymous_within(url, ANON_LOOKUP_TIMEOUT_SECS)
     }
+}
+
+/// The anonymous `GET` with an I/O timeout of `secs` seconds.
+pub(super) fn get_anonymous_within(url: &str, secs: u32) -> Result<AnonResponse, GitHubError> {
+    let msg = anonymous_request(url)?;
+    let session = soup::Session::new();
+    session.set_user_agent(&github_user_agent());
+    session.set_timeout(secs);
+    let bytes = session
+        .send_and_read(&msg, gio::Cancellable::NONE)
+        .map_err(|err| GitHubError::Transport(sanitize_error_text(&err.to_string())))?;
+    let rate_limit_remaining = msg
+        .response_headers()
+        .and_then(|headers| headers.one("X-RateLimit-Remaining"))
+        .and_then(|value| value.trim().parse().ok());
+    Ok(AnonResponse {
+        status: u16::try_from(msg.status_code()).unwrap_or(0),
+        rate_limit_remaining,
+        body: String::from_utf8_lossy(bytes.as_ref()).into_owned(),
+    })
 }
 
 /// About text and stars from the anonymous `GET /repos/{owner}/{name}`
@@ -166,6 +186,8 @@ pub fn anonymous_about(
     (about, value.get("stargazers_count").and_then(Value::as_u64))
 }
 
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 fn canonical_public_repo(body: &str) -> Option<GithubRepoRef> {
     let value: Value = serde_json::from_str(body).ok()?;
     if value.get("private").and_then(Value::as_bool) != Some(false) {
@@ -181,12 +203,16 @@ fn canonical_public_repo(body: &str) -> Option<GithubRepoRef> {
 
 /// A step 1 anonymous clone that the host refused for credentials reads
 /// as "isn't public" (public at check, private at clone).
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 pub fn clone_refused_as_not_public(message: &str) -> bool {
     message.contains(crate::git::ANON_CLONE_REFUSED)
 }
 
 /// The dialog error line (doc L171). One problem kind at a time: URL
 /// errors are shown before any network check runs.
+// Clone step 11d removes this gate when the header button opens the panel.
+#[cfg(test)]
 pub fn clone_lines_error_copy(lines: &[usize], problem: CloneLineProblem) -> Option<String> {
     let (last, rest) = lines.split_last()?;
     let list = if rest.is_empty() {

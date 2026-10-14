@@ -2414,7 +2414,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !present_body.contains("present_github_create"),
         "opening the catalog must not create a repository: {present_body}"
     );
-    assert!(PICKER.contains("git::fetch_and_pull_upstream"));
+    assert!(PICKER.contains("clone_refresh::fetch_and_pull_and_refresh"));
     assert!(!PICKER.contains("fn run_github_catalog_fetch"));
     let request_check = PICKER
         .find("fn request_github_catalog_sync_check")

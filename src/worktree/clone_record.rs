@@ -6,11 +6,7 @@
 //! A source that already tracks `.git-mgr/data` gets clone.json as one
 //! commit on top of the cloned HEAD instead (R8.3).
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 use std::fs;
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -35,8 +31,6 @@ pub struct CloneRecord {
 }
 
 impl CloneRecord {
-    // Clone step 11d removes this gate when a finished clone records itself.
-    #[cfg(test)]
     /// The file body: sorted keys, two-space indent, one trailing newline.
     #[must_use]
     pub fn body(&self) -> String {
@@ -81,8 +75,6 @@ pub fn clone_json_path(workdir: &Path) -> PathBuf {
     workdir.join(CLONE_JSON_REL)
 }
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 /// Write clone.json through a temp file and a rename (R8.1). A clone of a
 /// clone overwrites the source's own record.
 pub fn write_clone_json(workdir: &Path, record: &CloneRecord) -> io::Result<()> {
@@ -93,8 +85,6 @@ pub fn write_clone_json(workdir: &Path, record: &CloneRecord) -> io::Result<()> 
     )
 }
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 fn write_with(
     dest: &Path,
     bytes: &[u8],

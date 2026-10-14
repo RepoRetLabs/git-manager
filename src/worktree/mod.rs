@@ -1,8 +1,6 @@
 //! Open worktree: jailed file tree and single-pane editor.
 
 pub(crate) mod clone_record;
-// Compiled in at clone step 11, when Pull runs on a linked clone.
-#[cfg(test)]
 pub(crate) mod clone_refresh;
 pub(crate) mod creation;
 pub(crate) mod data;

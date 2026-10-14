@@ -1711,12 +1711,18 @@ fn run_github_sync_pull_ready(
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
+                let lookup = github::AnonymousSoup3Lookup;
                 if after_merge {
-                    git::fetch_and_continue_pull(&path, &name, auth).map_err(|err| err.to_string())
+                    crate::worktree::clone_refresh::fetch_and_continue_pull_and_refresh(
+                        &path, &name, auth, &lookup,
+                    )
+                    .map_err(|err| err.to_string())
                 } else {
-                    git::fetch_and_pull_upstream(&path, &name, auth)
-                        .map(git::ContinuePull::Pulled)
-                        .map_err(|err| err.to_string())
+                    crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
+                        &path, &name, auth, &lookup,
+                    )
+                    .map(git::ContinuePull::Pulled)
+                    .map_err(|err| err.to_string())
                 }
             })
             .map_err(|err| github_https_failure_text(&err));

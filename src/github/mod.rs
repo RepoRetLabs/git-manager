@@ -51,8 +51,6 @@ mod about;
 mod cache;
 mod chrome;
 mod clone;
-// Compiled in at clone step 11, when the header button opens the panel.
-#[cfg(test)]
 mod clone_url;
 mod issue;
 mod license;
@@ -67,7 +65,6 @@ pub use about::*;
 pub use cache::*;
 pub use chrome::*;
 pub use clone::*;
-#[cfg(test)]
 pub use clone_url::*;
 pub use issue::*;
 pub use license::*;

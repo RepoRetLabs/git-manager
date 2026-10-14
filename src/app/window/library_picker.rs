@@ -4165,7 +4165,13 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                git::fetch_and_pull_upstream(&path, &name, auth).map_err(|err| err.to_string())
+                crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
+                    &path,
+                    &name,
+                    auth,
+                    &github::AnonymousSoup3Lookup,
+                )
+                .map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));

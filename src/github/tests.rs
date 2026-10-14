@@ -3791,3 +3791,43 @@ fn anonymous_about_reads_description_and_stars() {
     let gone = FakeLookup::answer(404, Some(50), "{}");
     assert_eq!(anonymous_about(&gone, &acme_app()), (None, None));
 }
+
+#[test]
+fn pull_route_lookup_times_out_on_a_stalled_server() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    // Accept, then never answer for longer than the test waits.
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        drop(stream);
+    });
+    let started = std::time::Instant::now();
+    let result = super::clone_url::get_anonymous_within(
+        &format!("http://127.0.0.1:{port}/repos/acme/app"),
+        1,
+    );
+    let waited = started.elapsed();
+    assert!(
+        matches!(result, Err(GitHubError::Transport(_))),
+        "a stalled server is a transport error: {result:?}"
+    );
+    assert!(
+        waited < std::time::Duration::from_millis(2500),
+        "gave up after the timeout: {waited:?}"
+    );
+}
+
+#[test]
+fn pull_route_lookup_timeout_is_five_seconds() {
+    assert_eq!(ANON_LOOKUP_TIMEOUT_SECS, 5);
+    let source = include_str!("clone_url.rs");
+    assert!(
+        source.contains("get_anonymous_within(url, ANON_LOOKUP_TIMEOUT_SECS)"),
+        "production uses it"
+    );
+    assert!(
+        source.contains("session.set_timeout(secs);"),
+        "the session gets the timeout"
+    );
+}
