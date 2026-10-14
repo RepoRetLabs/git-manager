@@ -1,0 +1,185 @@
+//! Clone step 9b: refresh `.git-mgr/data/clone.json` around Pull on a
+//! linked clone (clone doc L83/L84/L90, build order R9.3/R9.5-R9.7).
+//!
+//! The About text and stars are fetched before the merge. A clean merge
+//! takes the refreshed file inside its own merge commit (the fold). A
+//! fast-forward, or a Pull that brought nothing new, gets one automatic
+//! commit on top. Unchanged data makes no commit. Stars never appear in a
+//! message. A dirty clone.json is the user's, so it is left alone (BUG-20).
+
+use std::path::Path;
+
+use crate::git::{
+    commit_mgr_data_paths, continue_pull, open_repository, pull_upstream, ContinuePull,
+    MgrCommitMessage, MgrCommitOutcome, MgrCommitWait, PullError, PullResult, GENERATED_BY_TRAILER,
+};
+use crate::github::{anonymous_about, AnonymousLookup, GithubRepoRef};
+
+use super::clone_record::{write_clone_json, CloneRecord, CLONE_JSON_REL};
+
+/// What the refresh did after Pull.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RefreshOutcome {
+    /// About and stars match clone.json. No commit; only the Pull ran.
+    Unchanged,
+    /// Nothing to refresh: no linked clone.json, GitHub did not answer,
+    /// clone.json has the user's own change, or Pull left conflicts.
+    Skipped,
+    /// The refreshed clone.json went into the new merge commit.
+    Folded(git2::Oid),
+    /// One automatic commit on top (fast-forward or nothing pulled).
+    Committed(git2::Oid),
+    /// The automatic commit waits (identity, lock, ...).
+    Wait(MgrCommitWait),
+}
+
+/// Pull, then refresh clone.json (L83/L84).
+pub fn pull_and_refresh(
+    workdir: &Path,
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<(PullResult, RefreshOutcome), PullError> {
+    let fresh = fetch_fresh(workdir, lookup);
+    let before = head_oid(workdir)?;
+    let pulled = pull_upstream(workdir)?;
+    if pulled == PullResult::Conflicts {
+        return Ok((pulled, RefreshOutcome::Skipped));
+    }
+    let merged = pulled == PullResult::Merged;
+    Ok((pulled, finish(workdir, fresh, before, merged)?))
+}
+
+/// [`continue_pull`] after the user committed a resolution, then the
+/// refresh as a silent automatic commit (L84).
+pub fn continue_pull_and_refresh(
+    workdir: &Path,
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<(ContinuePull, RefreshOutcome), PullError> {
+    let fresh = fetch_fresh(workdir, lookup);
+    let before = head_oid(workdir)?;
+    let pulled = continue_pull(workdir)?;
+    let merged = match pulled {
+        ContinuePull::Conflicts => return Ok((pulled, RefreshOutcome::Skipped)),
+        ContinuePull::Pulled(result) => result == PullResult::Merged,
+        ContinuePull::Current => false,
+    };
+    Ok((pulled, finish(workdir, fresh, before, merged)?))
+}
+
+/// The L90 pull commit: names the file and why, says it is a pull
+/// byproduct, and leaves stars out.
+#[must_use]
+pub fn pull_refresh_message(source: &GithubRepoRef) -> MgrCommitMessage {
+    MgrCommitMessage {
+        subject: "chore(git-mgr): refresh the clone data after pull".to_string(),
+        purpose: format!(
+            "Automated commit made by Git Manager as a byproduct of pulling from \
+             github.com/{}. It refreshes the About text and other clone data in \
+             .git-mgr/data/clone.json.",
+            source.slug()
+        ),
+    }
+}
+
+/// The paragraph a folded merge commit gains. No stars.
+#[must_use]
+pub fn fold_note(source: &GithubRepoRef) -> String {
+    format!(
+        "Git Manager refreshed {CLONE_JSON_REL} from github.com/{} as a pull\nbyproduct.\n\n{GENERATED_BY_TRAILER}\n",
+        source.slug()
+    )
+}
+
+/// The committed record with About and stars from GitHub, or `None` when
+/// there is nothing to refresh (no record, no answer, or a dirty file).
+fn fetch_fresh(workdir: &Path, lookup: &(impl AnonymousLookup + ?Sized)) -> Option<CloneRecord> {
+    let old = committed_record(workdir)?;
+    if clone_json_dirty(workdir) {
+        return None;
+    }
+    let (Some(about), Some(stars)) = anonymous_about(lookup, &old.source) else {
+        return None;
+    };
+    Some(CloneRecord {
+        about: Some(about),
+        stars: Some(stars),
+        ..old
+    })
+}
+
+fn finish(
+    workdir: &Path,
+    fresh: Option<CloneRecord>,
+    before: git2::Oid,
+    merged: bool,
+) -> Result<RefreshOutcome, PullError> {
+    let Some(fresh) = fresh else {
+        return Ok(RefreshOutcome::Skipped);
+    };
+    // R9.6: compare records, not bytes, so key order or spacing is no change.
+    if committed_record(workdir).is_some_and(|now| now == fresh) {
+        return Ok(RefreshOutcome::Unchanged);
+    }
+    let io = |err: std::io::Error| git2::Error::from_str(&err.to_string());
+    if merged && head_oid(workdir)? != before {
+        write_clone_json(workdir, &fresh).map_err(io)?;
+        return Ok(RefreshOutcome::Folded(fold(workdir, &fresh)?));
+    }
+    write_clone_json(workdir, &fresh).map_err(io)?;
+    let message = pull_refresh_message(&fresh.source);
+    Ok(
+        match commit_mgr_data_paths(workdir, &[CLONE_JSON_REL], &message)? {
+            MgrCommitOutcome::Committed(oid) => RefreshOutcome::Committed(oid),
+            MgrCommitOutcome::Nothing => RefreshOutcome::Unchanged,
+            MgrCommitOutcome::Wait(wait) => RefreshOutcome::Wait(wait),
+        },
+    )
+}
+
+/// Rewrite the new merge commit with the refreshed clone.json: HEAD's tree
+/// plus that one blob (R9.3), the same parents, and the fold note. The
+/// user's staged set is not read, so it stays staged and out of the merge.
+fn fold(workdir: &Path, fresh: &CloneRecord) -> Result<git2::Oid, git2::Error> {
+    let repo = open_repository(workdir)?;
+    let head = repo.head()?.peel_to_commit()?;
+    let blob = repo.blob(fresh.body().as_bytes())?;
+    let mut update = git2::build::TreeUpdateBuilder::new();
+    update.upsert(CLONE_JSON_REL, blob, git2::FileMode::Blob);
+    let base = head.tree()?;
+    let tree = repo.find_tree(update.create_updated(&repo, &base)?)?;
+    let message = format!(
+        "{}\n\n{}",
+        head.message().unwrap_or_default().trim_end(),
+        fold_note(&fresh.source)
+    );
+    let oid = head.amend(Some("HEAD"), None, None, None, Some(&message), Some(&tree))?;
+    let mut index = repo.index()?;
+    index.add_path(Path::new(CLONE_JSON_REL))?;
+    index.write()?;
+    Ok(oid)
+}
+
+fn head_oid(workdir: &Path) -> Result<git2::Oid, git2::Error> {
+    let repo = open_repository(workdir)?;
+    let oid = repo.head()?.peel_to_commit()?.id();
+    Ok(oid)
+}
+
+fn committed_record(workdir: &Path) -> Option<CloneRecord> {
+    let repo = open_repository(workdir).ok()?;
+    let tree = repo.head().ok()?.peel_to_tree().ok()?;
+    let entry = tree.get_path(Path::new(CLONE_JSON_REL)).ok()?;
+    let blob = repo.find_blob(entry.id()).ok()?;
+    CloneRecord::parse(std::str::from_utf8(blob.content()).ok()?)
+}
+
+/// clone.json differs from HEAD in the index or the worktree.
+fn clone_json_dirty(workdir: &Path) -> bool {
+    let Ok(repo) = open_repository(workdir) else {
+        return true;
+    };
+    repo.status_file(Path::new(CLONE_JSON_REL))
+        .map_or(true, |status| !status.is_empty())
+}
+
+#[cfg(test)]
+mod tests;

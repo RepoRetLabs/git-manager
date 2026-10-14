@@ -3,6 +3,9 @@
 // Compiled in at clone step 11, when the header button opens the panel.
 #[cfg(test)]
 pub(crate) mod clone_record;
+// Compiled in at clone step 11, when Pull runs on a linked clone.
+#[cfg(test)]
+pub(crate) mod clone_refresh;
 pub(crate) mod creation;
 pub(crate) mod data;
 pub(crate) mod editor;
