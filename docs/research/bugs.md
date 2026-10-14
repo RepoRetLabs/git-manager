@@ -85,6 +85,8 @@ Build order v2.1 is approved. Clone step 1 starts once PV has passed review. One
 
 ## PV flakes
 
+T1 (2026-10-14): pdf_automatic_size_actual_size_and_resize and pdf_pages_refit_after_leaving_fullscreen are fixed; no test is accepted as flaky (Shaine 2026-10-14).
+
 The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
 
 pdf_automatic_size_actual_size_and_resize is a member of this batch.
@@ -113,10 +115,10 @@ Three full cargo test runs after the fix passed: 1525 passed, 0 failed, 3 ignore
 
 | Test | File | Note |
 |------|------|------|
-| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4136 | Known PDF flake. Failed 1 full run during FPD3 at 1eda1d4d. Passed alone. The 50% miss stays on its 10s wait. |
+| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4136 | Fixed in T1: waits for the automatic zoom to settle. Base 2/9 fail on one CPU, after 0/9. |
 | archive_icon_click_opens_the_archive_section | src/app/window/archive_freshness.rs:1192 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | card_toggle_follows_default_and_override | src/app/window/card_archive_menu.rs:469 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
-| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3723 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
+| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3723 | Fixed in T1: fixed pump windows replaced by condition waits. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4528 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. The shared guard is now 5000ms. Passed alone. |
 | viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4024 | Accepted as PV-class by Tarz during BUG-11. Same pump_until deadline, now 5000ms (test_support.rs:293). Passed alone. |

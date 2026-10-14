@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.537.0"
+version: "1.538.0"
 status: current
 audience:
   - ai-agents
@@ -39,7 +39,7 @@ last_updated: "2026-10-14"
 
 **preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** Clone steps 1-10, 7c and 11a-11c are done. Clone step 11d comes next. Pull asks before overwriting staged files; the Clone panel is still not user-visible.
+**Next:** Clone steps 1-10, 7c and 11a-11c and test pass T1 are done. Clone step 11d0 comes next, then 11d. The Clone panel is still not user-visible.
 Dirty .git-mgr/data on Pull goes ahead with no warning. BUG-21 approve is a warning the user can override, designed later. FP-D is done. Step 9 stays parked.
 
 ### Phase 8 plan
@@ -61,6 +61,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-14 **tests.** T1: six tests that failed only in full runs now wait on conditions or count per window; no accepted flakes remain (1.538.0). Next is 11d0.
 - 2026-10-14 **clone.** Clone step 11c: Pull shows the guided choice for staged app data that GitHub also changed, and the Push pause runs Pull off the UI thread (1.537.0). Next is 11d.
 - 2026-10-14 **clone.** Clone step 11b: Pull on a linked clone fetches, refreshes clone.json with a 5 s anonymous lookup and logs that a pull update ran (1.536.0). Next is 11c.
 - 2026-10-14 **clone.** Clone step 11a: Push goes through the push-back guard and shows the reason before any network step; clone.json reading is live (1.535.0). Next is 11b.
