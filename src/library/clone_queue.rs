@@ -26,9 +26,14 @@ pub struct CloneQueue {
 }
 
 impl CloneQueue {
-    /// A clone worker started.
-    pub fn start(&mut self, item: CloneItem) {
+    /// A clone worker started. Refused (`false`) while another clone is
+    /// running, so its cancel flag is never dropped (G2).
+    pub fn start(&mut self, item: CloneItem) -> bool {
+        if self.running.is_some() {
+            return false;
+        }
         self.running = Some(item);
+        true
     }
 
     /// The running clone ended (cloned, failed or cancelled). The batch
@@ -62,7 +67,8 @@ impl CloneQueue {
             return None;
         }
         let total = self.done + usize::from(self.running.is_some()) + self.pending.len();
-        let current = (self.done + 1).min(total);
+        // Between items nothing runs: count only the finished ones (G3).
+        let current = (self.done + usize::from(self.running.is_some())).clamp(1, total);
         Some(format!(
             "{current} of {total} · {} pending",
             self.pending.len()
@@ -126,13 +132,17 @@ mod tests {
     fn two_line_progress_counts_and_eta_sane() {
         let mut queue = CloneQueue::default();
         assert_eq!(queue.queue_line(), None, "idle has no line 2");
-        queue.start(item("o/one"));
+        assert!(queue.start(item("o/one")));
         assert_eq!(queue.queue_line().as_deref(), Some("1 of 1 · 0 pending"));
         assert_eq!(queue.pending_count(), 0);
         queue.enqueue(item("o/two"));
         assert_eq!(queue.queue_line().as_deref(), Some("1 of 2 · 1 pending"));
         queue.finish();
-        assert_eq!(queue.queue_line().as_deref(), Some("2 of 2 · 1 pending"));
+        assert_eq!(
+            queue.queue_line().as_deref(),
+            Some("1 of 2 · 1 pending"),
+            "between items (G3)"
+        );
         let tick = |current, total| CloneProgress { current, total };
         let cases = [
             (tick(0, 0), Some(Duration::ZERO)),
@@ -157,7 +167,7 @@ mod tests {
     #[test]
     fn single_clone_keeps_eta() {
         let mut queue = CloneQueue::default();
-        queue.start(item("o/one"));
+        assert!(queue.start(item("o/one")));
         let line = progress_line(
             CloneProgress {
                 current: 50,
@@ -196,7 +206,7 @@ mod tests {
         let mut queue = CloneQueue::default();
         let running = item("o/one");
         let waiting = [item("o/two"), item("o/three")];
-        queue.start(running.clone());
+        assert!(queue.start(running.clone()));
         for next in &waiting {
             queue.enqueue(next.clone());
         }
@@ -226,11 +236,91 @@ mod tests {
         assert_eq!(queue.pending_count(), 0);
         assert!(!queue.busy(), "Cancel all goes idle");
         assert_eq!(queue.queue_line(), None);
-        queue.start(item("o/four"));
+        assert!(queue.start(item("o/four")));
         assert_eq!(
             queue.queue_line().as_deref(),
             Some("1 of 1 · 0 pending"),
             "a new batch counts from 1"
         );
+    }
+
+    #[test]
+    fn start_refuses_while_a_clone_runs() {
+        let mut queue = CloneQueue::default();
+        let first = item("o/one");
+        let second = item("o/two");
+        assert!(queue.start(first.clone()));
+        assert!(!queue.start(second.clone()), "busy: refused (G2)");
+        assert_eq!(queue.cancel_all(), 1);
+        assert!(
+            first.cancel.load(Ordering::SeqCst),
+            "the running flag is kept"
+        );
+        assert!(!second.cancel.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn cancel_all_mid_transfer_stops_and_removes_the_folder() {
+        let src = tempfile::tempdir().expect("src");
+        let repo = git2::Repository::init(src.path()).expect("init");
+        let mut seed = 0x9e37_79b9_u32;
+        for n in 0..400 {
+            let mut body = String::new();
+            for _ in 0..512 {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                body.push_str(&format!("{seed:08x}"));
+            }
+            std::fs::write(src.path().join(format!("f{n}.txt")), body).expect("file");
+        }
+        let mut index = repo.index().expect("index");
+        index
+            .add_all(["*"], git2::IndexAddOption::DEFAULT, None)
+            .expect("add");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("T", "t@example.test").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "seed", &tree, &[])
+            .expect("commit");
+        let url = format!(
+            "file://{}",
+            src.path().canonicalize().expect("abs").display()
+        );
+        let projects = tempfile::tempdir().expect("projects");
+        let dest = projects.path().join("one");
+
+        let mut queue = CloneQueue::default();
+        let running = item("o/one");
+        assert!(queue.start(running.clone()));
+        queue.enqueue(item("o/two"));
+        let (tick_tx, tick_rx) = std::sync::mpsc::channel();
+        let flag = running.cancel.clone();
+        let worker_dest = dest.clone();
+        let worker = std::thread::spawn(move || {
+            git::clone_public_anonymous(&url, &worker_dest, Some(&tick_tx), Some(&flag))
+        });
+        // Wait for a transfer tick part-way through, then Cancel all (R5.2).
+        let mid = loop {
+            let tick: CloneProgress = tick_rx
+                .recv_timeout(Duration::from_secs(30))
+                .expect("a transfer tick before the clone ends");
+            if tick.current > 0 && tick.current < tick.total {
+                break tick;
+            }
+        };
+        assert_eq!(queue.cancel_all(), 2);
+        let result = worker.join().expect("worker");
+        queue.finish();
+        assert!(mid.current < mid.total, "cancelled mid-transfer");
+        assert!(
+            result
+                .as_ref()
+                .is_err_and(|err| err.message().contains("cancelled")),
+            "the running clone stops: {result:?}"
+        );
+        assert!(!dest.exists(), "no partial folder (R7.1)");
+        assert!(!queue.busy(), "count 0, button idle");
     }
 }

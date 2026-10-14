@@ -62,8 +62,8 @@ pub struct AnonResponse {
     pub body: String,
 }
 
-/// Anonymous `GET` with no Authorization header. Production lands with
-/// the Clone panel (step 6); tests use a fake.
+/// Anonymous `GET` with no Authorization header. Compiled in with the
+/// Clone panel; reachable from step 11. Tests use a fake.
 pub trait AnonymousLookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError>;
 }
@@ -75,10 +75,10 @@ pub enum PublicCheck {
     Public(GithubRepoRef),
     NotPublic,
     /// Anonymous API limit hit (403 or 429 with `X-RateLimit-Remaining: 0`).
-    /// Step 6 copy: "GitHub is limiting checks right now. Try again in a few minutes."
+    /// Panel copy: "GitHub is limiting checks right now. Try again in a few minutes."
     RateLimited,
     /// Network or unexpected status. Not reported as "isn't public".
-    /// Step 6 copy: "Couldn't reach GitHub. Check your connection and try again."
+    /// Panel copy: "Couldn't reach GitHub. Check your connection and try again."
     Unreachable(String),
 }
 

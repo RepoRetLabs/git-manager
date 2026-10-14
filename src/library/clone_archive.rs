@@ -76,21 +76,26 @@ impl std::fmt::Display for CloneArchiveError {
 
 /// Write the verified zip, then remove `temp`. Cancel writes nothing.
 ///
+/// `cancelled` is asked before packing and again just before the zip is
+/// published, so a cancel during the archive phase still stops it (G1).
 /// `temp` is removed only when its name is a clone-archive folder.
 pub fn finish_clone_archive(
     temp: &Path,
     projects: &Path,
     repo_name: &str,
-    cancelled: bool,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<PathBuf, CloneArchiveError> {
-    let result = if cancelled {
+    let result = if cancelled() {
         Err(CloneArchiveError::Cancelled)
     } else {
         match clone_archive_zip_name(repo_name) {
-            Some(file_name) => {
-                archive_write::write_verified_archive_named(temp, projects, &file_name)
-                    .map_err(CloneArchiveError::Pack)
-            }
+            Some(file_name) => match archive_write::write_verified_archive_named_unless(
+                temp, projects, &file_name, cancelled,
+            ) {
+                Ok(Some(path)) => Ok(path),
+                Ok(None) => Err(CloneArchiveError::Cancelled),
+                Err(err) => Err(CloneArchiveError::Pack(err)),
+            },
             None => Err(CloneArchiveError::Pack(PackError::UnsafePath)),
         }
     };
@@ -162,7 +167,7 @@ mod tests {
         let url = format!("file://{}", origin.canonicalize().expect("canon").display());
         crate::git::clone_repository(&url, &temp).expect("clone");
         assert!(temp.join(".git").is_dir());
-        let zip = finish_clone_archive(&temp, &projects, "app", false).expect("archive");
+        let zip = finish_clone_archive(&temp, &projects, "app", &|| false).expect("archive");
         assert!(!temp.exists());
         assert!(zip.ends_with("archives/app.zip"));
         archive_write::verify_archive(&zip).expect("verify");
@@ -179,7 +184,7 @@ mod tests {
         let again = projects.join(clone_archive_temp_name("acme/app", 12));
         crate::git::clone_repository(&url, &again).expect("second");
         fs::write(again.join("keep.txt"), b"two").expect("edit");
-        let replaced = finish_clone_archive(&again, &projects, "app", false).expect("rewrite");
+        let replaced = finish_clone_archive(&again, &projects, "app", &|| false).expect("rewrite");
         assert_eq!(replaced, zip);
         assert!(!again.exists());
         archive_write::verify_archive(&replaced).expect("rewritten");
@@ -196,7 +201,7 @@ mod tests {
         let temp = projects.join(clone_archive_temp_name("acme/app", 3));
         fs::create_dir(&temp).expect("temp");
         fs::write(temp.join("note.txt"), b"x").expect("note");
-        assert!(finish_clone_archive(&temp, projects, "app", false).is_err());
+        assert!(finish_clone_archive(&temp, projects, "app", &|| false).is_err());
         assert!(!temp.exists());
         assert_eq!(fs::read(&kept).expect("kept"), b"keep-me");
         let extras: Vec<_> = fs::read_dir(&archives)
@@ -219,11 +224,50 @@ mod tests {
         let url = format!("file://{}", origin.canonicalize().expect("canon").display());
         crate::git::clone_repository(&url, &temp).expect("clone");
         assert!(matches!(
-            finish_clone_archive(&temp, projects, "app", true),
+            finish_clone_archive(&temp, projects, "app", &|| true),
             Err(CloneArchiveError::Cancelled)
         ));
         assert!(!temp.exists());
         assert!(!projects.join("archives").join("app.zip").exists());
+    }
+
+    #[test]
+    fn cancel_during_archive_phase_publishes_nothing() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let projects = tmp.path();
+        let origin = projects.join("origin");
+        fs::create_dir(&origin).expect("origin");
+        commit_repo(&origin);
+        let archives = projects.join("archives");
+        fs::create_dir(&archives).expect("archives");
+        let kept = archives.join("app.zip");
+        fs::write(&kept, b"keep-me").expect("prior");
+        let temp = projects.join(clone_archive_temp_name("acme/app", 6));
+        let url = format!("file://{}", origin.canonicalize().expect("canon").display());
+        crate::git::clone_repository(&url, &temp).expect("clone");
+        // Not cancelled when the zip phase starts; Cancel lands while it packs.
+        let asked = std::cell::Cell::new(0);
+        let cancelled = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 1
+        };
+        assert!(matches!(
+            finish_clone_archive(&temp, projects, "app", &cancelled),
+            Err(CloneArchiveError::Cancelled)
+        ));
+        assert_eq!(asked.get(), 2, "asked again before publishing");
+        assert!(!temp.exists(), "temp clone removed");
+        assert_eq!(
+            fs::read(&kept).expect("kept"),
+            b"keep-me",
+            "old zip untouched"
+        );
+        let names: Vec<_> = fs::read_dir(&archives)
+            .expect("list")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["app.zip"], "no staged zip left behind");
     }
 
     #[test]

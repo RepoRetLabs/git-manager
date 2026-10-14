@@ -199,9 +199,9 @@ fn closing_panel_keeps_queue_running() {
     let main = parent();
     let mut queue = CloneQueue::default();
     let running = Arc::new(AtomicBool::new(false));
-    queue.start(CloneItem {
+    assert!(queue.start(CloneItem {
         cancel: running.clone(),
-    });
+    }));
     let (panel, got) = open(&main);
     set_text(&panel, "https://github.com/o/r");
     panel.cancel.emit_clicked();

@@ -497,6 +497,11 @@ fn clone_with(
             if dest.exists() {
                 let _ = fs::remove_dir_all(dest);
             }
+            // A stop from the transfer callback surfaces as an indexer
+            // error; report it as the cancel it was.
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return Err(git2::Error::from_str("clone cancelled"));
+            }
             Err(err)
         }
     }

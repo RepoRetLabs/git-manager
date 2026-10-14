@@ -388,6 +388,20 @@ pub fn write_verified_archive_named(
     projects: &Path,
     file_name: &str,
 ) -> Result<PathBuf, PackError> {
+    write_verified_archive_named_unless(workdir, projects, file_name, &|| false)?
+        .ok_or(PackError::UnsafePath)
+}
+
+/// Same as [`write_verified_archive_named`], but `stop` is asked again
+/// after the new zip verifies and before it replaces the published one.
+/// `Ok(None)` when it says stop: the staged zip is discarded and nothing
+/// is published.
+pub fn write_verified_archive_named_unless(
+    workdir: &Path,
+    projects: &Path,
+    file_name: &str,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<PathBuf>, PackError> {
     if !archive_zip_name_ok(file_name) {
         return Err(PackError::UnsafePath);
     }
@@ -398,9 +412,13 @@ pub fn write_verified_archive_named(
         staged.discard();
         return Err(err);
     }
+    if stop() {
+        staged.discard();
+        return Ok(None);
+    }
     staged.publish()?;
     verify_archive(&dest)?;
-    Ok(dest)
+    Ok(Some(dest))
 }
 
 /// One `name.zip` component. No separators and no parent escape.

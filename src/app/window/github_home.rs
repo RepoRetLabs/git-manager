@@ -2691,7 +2691,7 @@ fn do_clone_archive(
                     &temp,
                     &projects,
                     &repo_name,
-                    cancelled_worker.load(Ordering::SeqCst),
+                    &|| cancelled_worker.load(Ordering::SeqCst),
                 ) {
                     Ok(path) => CloneArchiveDone::Archived(path),
                     Err(library::clone_archive::CloneArchiveError::Cancelled) => {
@@ -2983,7 +2983,9 @@ impl CloneProgressArea {
     }
 
     fn start(&self, cancel: &Arc<AtomicBool>) {
-        self.queue
+        // The inflight flag keeps a second clone out, so this never refuses.
+        let _ = self
+            .queue
             .borrow_mut()
             .start(library::clone_queue::CloneItem {
                 cancel: cancel.clone(),
@@ -3758,10 +3760,11 @@ mod clone_progress_area_tests {
         assert!(!idle.cancel_all.is_visible(), "idle: hidden from the start");
         assert!(!idle.queue_label.is_visible());
         let busy = Rc::new(RefCell::new(CloneQueue::default()));
-        busy.borrow_mut()
+        assert!(busy
+            .borrow_mut()
             .start(crate::library::clone_queue::CloneItem {
                 cancel: Arc::new(AtomicBool::new(false)),
-            });
+            }));
         let area = CloneProgressArea::new(busy);
         assert!(
             area.cancel_all.is_visible(),

@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.63"
+version: "1.2.64"
 status: current
 audience:
   - developers
@@ -41,6 +41,8 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `reset.rs` | Soft undo last unpublished commit; `tip_unpublished_from_readiness` (Ahead / NoUpstream); preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/file_restore/hunk/stash/reset tests (`#[cfg(test)]`) |
+
+In `resolve.rs`, a stop during transfer is reported as "clone cancelled".
 
 `commit_mgr_data_paths` is the entry for an automatic `.git-mgr/data`
 commit. A path outside that directory is an error and nothing is
