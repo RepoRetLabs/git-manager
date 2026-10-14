@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.247"
+version: "1.1.248"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-14"
 ---
 
 # src/app/window/
@@ -65,7 +65,13 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, Versions, and media. `set_empty_copy` sets the empty title and body. `show_media_page` shows the media page. `mount_binary` shows the binary page. |
-| `repo_watch.rs` | Worktree file watch. A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. Git status is read off the main thread about every 2 seconds while the window is focused and about every 5 seconds when it is not. A minimised or hidden window pauses that read. File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
+| `repo_watch.rs` | Worktree file watch. |
+| | A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. |
+| | Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. |
+| | Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. |
+| | Git status is read off the main thread about every 2 seconds while the window is focused and about every 5 seconds when it is not. A minimised or hidden window pauses that read. |
+| | File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
+| | Push goes through the push-back guard. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |

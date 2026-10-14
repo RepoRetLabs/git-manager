@@ -33,6 +33,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Push refuses to send to the GitHub repository a clone came from and says why.
 - Switching PDFs while one is still drawing cancels that draw. Only the latest zoom is shown.
 
 #### Fixed
