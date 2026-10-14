@@ -17,7 +17,7 @@ mod center_row_status;
 mod center_search;
 mod changes_menu;
 mod clone_open;
-// Clone step 7 removes this gate when Clone feeds the queue.
+// Compiled in at clone step 11, when the header button opens the panel.
 #[cfg(test)]
 mod clone_panel;
 mod composer;

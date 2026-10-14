@@ -51,7 +51,7 @@ mod about;
 mod cache;
 mod chrome;
 mod clone;
-// Clone step 7 removes this gate (the Clone panel is test-only until then).
+// Compiled in at clone step 11, when the header button opens the panel.
 #[cfg(test)]
 mod clone_url;
 mod issue;

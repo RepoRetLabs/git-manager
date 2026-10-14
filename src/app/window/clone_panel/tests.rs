@@ -21,7 +21,11 @@ fn parent() -> crate::test_support::TestWindow {
 fn open(parent: &gtk::Window) -> (Rc<ClonePanel>, Rc<RefCell<Vec<GithubRepoRef>>>) {
     let got = Rc::new(RefCell::new(Vec::new()));
     let sink = got.clone();
-    let panel = present_clone_panel(parent, move |repo| sink.borrow_mut().push(repo));
+    let panel = present_clone_panel(
+        parent,
+        |_| None,
+        move |repos| sink.borrow_mut().extend(repos),
+    );
     crate::test_support::track_window(&panel.window);
     (panel, got)
 }
@@ -161,35 +165,229 @@ fn clone_panel_bad_line_shows_error_and_moves_cursor() {
 }
 
 #[gtk::test]
-fn clone_panel_more_than_one_url_waits_for_step_7() {
+fn clone_panel_queues_every_url_and_stays_open() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let main = parent();
     let (panel, got) = open(&main);
-    set_text(&panel, "https://github.com/o/a\nhttps://github.com/o/b\n\n");
+    set_text(&panel, "https://github.com/o/a\n\nhttps://github.com/o/b\n");
     panel.clone.emit_clicked();
-    assert_eq!(panel.error.label(), "Add one URL at a time for now.");
-    assert!(panel.error.is_visible());
-    assert_eq!(cursor_line(&panel), 1, "cursor on the second URL");
-    assert!(got.borrow().is_empty());
+    let slugs: Vec<String> = got.borrow().iter().map(GithubRepoRef::slug).collect();
+    assert_eq!(slugs, ["o/a", "o/b"], "every line, in line order");
+    assert!(panel.window.is_visible(), "the panel stays open");
+    assert!(!panel.error.is_visible());
+    assert_eq!(panel.view.buffer().char_count(), 0, "the box clears");
+    assert!(!panel.clone.is_sensitive(), "nothing left to submit");
 }
 
 #[gtk::test]
-fn clone_panel_clone_hands_over_one_repo_and_closes() {
+fn clone_panel_flags_duplicate_existing_and_queued() {
+    let known = |repo: &GithubRepoRef| match repo.name.as_str() {
+        "queued" => Some(Known::Queued),
+        "cloned" => Some(Known::Cloned),
+        _ => None,
+    };
+    let submit = |text: &str| clone_submit(text, &known);
+    assert_eq!(
+        submit("https://github.com/o/a\n\nhttps://github.com/O/A.git"),
+        Err(("Line 3 repeats line 1.".to_string(), 3))
+    );
+    assert_eq!(
+        submit("https://github.com/o/a\nhttps://github.com/o/queued"),
+        Err(("Line 2 is already in the queue.".to_string(), 2))
+    );
+    assert_eq!(
+        submit("https://github.com/o/cloned"),
+        Err(("Line 1 is already cloned.".to_string(), 1))
+    );
+    assert_eq!(
+        submit("not a url\nhttps://github.com/o/queued"),
+        Err(("Line 1 is not a GitHub repository URL.".to_string(), 1)),
+        "URL errors first"
+    );
+    assert_eq!(
+        submit("https://github.com/o/a").map(|repos| repos.len()),
+        Ok(1)
+    );
+}
+
+fn seed_source(dir: &std::path::Path) {
+    let repo = git2::Repository::init(dir).expect("init");
+    std::fs::write(dir.join("keep.txt"), b"yes").expect("file");
+    let mut index = repo.index().expect("index");
+    index
+        .add_path(std::path::Path::new("keep.txt"))
+        .expect("add");
+    let tree = repo
+        .find_tree(index.write_tree().expect("tree"))
+        .expect("tree");
+    let sig = git2::Signature::now("T", "t@example.test").expect("sig");
+    repo.commit(Some("HEAD"), &sig, &sig, "seed", &tree, &[])
+        .expect("commit");
+}
+
+/// Sources under `src/{name}` (`bad` has none), clones under `dst/{name}`.
+fn queue_panel(main: &gtk::Window, src: &std::path::Path, dst: &std::path::Path) -> Rc<PanelQueue> {
+    for name in ["a", "c"] {
+        let dir = src.join(name);
+        std::fs::create_dir(&dir).expect("dir");
+        seed_source(&dir);
+    }
+    let (from, to) = (src.to_path_buf(), dst.to_path_buf());
+    let to_check = to.clone();
+    let bound = present_queue_panel(
+        main,
+        Rc::new(RefCell::new(CloneQueue::default())),
+        CloneSource {
+            url_for: Box::new(move |slug| {
+                let name = slug.rsplit('/').next().unwrap_or(slug);
+                format!("file://{}", from.join(name).display())
+            }),
+            dest_for: Box::new(move |slug| to.join(slug.rsplit('/').next().unwrap_or(slug))),
+        },
+        move |repo| to_check.join(&repo.name).exists(),
+    );
+    crate::test_support::track_window(&bound.panel.window);
+    bound
+}
+
+fn run_until(done: impl Fn() -> bool) {
+    let context = glib::MainContext::default();
+    let start = std::time::Instant::now();
+    while !done() {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "queue did not drain"
+        );
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[gtk::test]
+fn queue_clones_in_order_and_keeps_the_failed_row() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let main = parent();
-    let (panel, got) = open(&main);
-    set_text(&panel, "\n https://github.com/Owner/Repo.git \n");
-    panel.clone.emit_clicked();
-    assert_eq!(
-        got.borrow().as_slice(),
-        [GithubRepoRef {
-            owner: "Owner".into(),
-            name: "Repo".into()
-        }]
+    let (src, dst) = (
+        tempfile::tempdir().expect("src"),
+        tempfile::tempdir().expect("dst"),
     );
-    assert!(!panel.window.is_visible(), "closes after Clone");
+    let bound = queue_panel(&main, src.path(), dst.path());
+    set_text(
+        &bound.panel,
+        "https://github.com/o/a\nhttps://github.com/o/bad\nhttps://github.com/o/c",
+    );
+    bound.panel.clone.emit_clicked();
+    assert!(bound.panel.rows.is_visible(), "rows show while queued");
+    assert_eq!(row_texts(&bound.panel)[0], ["o/a", "Cloning…", ""]);
+    assert_eq!(row_texts(&bound.panel)[1], ["o/bad", "Waiting", ""]);
+    run_until(|| !bound.queue.borrow().busy());
+    assert!(dst.path().join("a").join(".git").exists());
+    assert!(
+        dst.path().join("c").join(".git").exists(),
+        "the failure did not stop the rest"
+    );
+    assert!(!dst.path().join("bad").exists());
+    let rows = row_texts(&bound.panel);
+    assert_eq!(
+        rows.len(),
+        1,
+        "cloned rows leave; the failed one stays: {rows:?}"
+    );
+    assert_eq!(rows[0][0], "o/bad");
+    assert!(rows[0][1].starts_with("Couldn't clone: "), "{rows:?}");
+    assert_eq!(rows[0][2], ROW_RETRY);
+    set_text(&bound.panel, "https://github.com/o/a");
+    bound.panel.clone.emit_clicked();
+    assert_eq!(bound.panel.error.label(), "Line 1 is already cloned.");
+}
+
+#[gtk::test]
+fn clone_panel_ignores_second_submit_while_queued() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (src, dst) = (
+        tempfile::tempdir().expect("src"),
+        tempfile::tempdir().expect("dst"),
+    );
+    let bound = queue_panel(&main, src.path(), dst.path());
+    set_text(&bound.panel, "https://github.com/o/a");
+    bound.panel.clone.emit_clicked();
+    bound.panel.clone.emit_clicked();
+    assert_eq!(
+        bound.batch.borrow().rows().len(),
+        1,
+        "the cleared box adds nothing"
+    );
+    set_text(&bound.panel, "https://github.com/o/a");
+    bound.panel.clone.emit_clicked();
+    assert_eq!(bound.panel.error.label(), "Line 1 is already in the queue.");
+    set_text(&bound.panel, "https://github.com/o/c");
+    bound.panel.clone.emit_clicked();
+    assert_eq!(
+        bound.batch.borrow().rows().len(),
+        2,
+        "a new URL appends (L134)"
+    );
+    run_until(|| !bound.queue.borrow().busy());
+}
+
+#[gtk::test]
+fn row_x_cancels_only_that_row() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (src, dst) = (
+        tempfile::tempdir().expect("src"),
+        tempfile::tempdir().expect("dst"),
+    );
+    let bound = queue_panel(&main, src.path(), dst.path());
+    set_text(
+        &bound.panel,
+        "https://github.com/o/a\nhttps://github.com/o/c",
+    );
+    bound.panel.clone.emit_clicked();
+    let x = row_button(&bound.panel, 1);
+    assert_eq!(x.tooltip_text().as_deref(), Some(ROW_CANCEL_TIP));
+    x.emit_clicked();
+    assert_eq!(row_texts(&bound.panel).len(), 1, "the waiting row leaves");
+    run_until(|| !bound.queue.borrow().busy());
+    assert!(dst.path().join("a").exists());
+    assert!(!dst.path().join("c").exists(), "the X'd row never cloned");
+}
+
+fn row_button(panel: &ClonePanel, index: i32) -> gtk::Button {
+    let row = panel.rows.row_at_index(index).expect("row");
+    row.child()
+        .and_then(|line| line.last_child())
+        .and_downcast::<gtk::Button>()
+        .expect("button")
+}
+
+fn row_texts(panel: &ClonePanel) -> Vec<[String; 3]> {
+    let mut out = Vec::new();
+    let mut index = 0;
+    while let Some(row) = panel.rows.row_at_index(index) {
+        let line = row.child().expect("line");
+        let name = line
+            .first_child()
+            .and_downcast::<gtk::Label>()
+            .expect("name");
+        let state = name
+            .next_sibling()
+            .and_downcast::<gtk::Label>()
+            .expect("state");
+        let button = row_button(panel, index);
+        out.push([
+            name.label().to_string(),
+            state.label().to_string(),
+            button.label().map(|l| l.to_string()).unwrap_or_default(),
+        ]);
+        index += 1;
+    }
+    out
 }
 
 #[gtk::test]

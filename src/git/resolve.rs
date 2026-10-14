@@ -400,7 +400,7 @@ pub const ANON_CLONE_REFUSED: &str = "anonymous clone: the host asked for creden
 /// Public-only clone. No token, no credential helper, no prompt, and no
 /// SSH key. A host that asks for credentials fails with
 /// [`ANON_CLONE_REFUSED`] (`ErrorCode::Auth`).
-// Step 7 removes this gate when the Clone queue calls this entry.
+// Clone step 11 removes this gate when the header button opens the panel.
 #[cfg(test)]
 pub fn clone_public_anonymous(
     url: &str,

@@ -47,7 +47,7 @@ impl CloneQueue {
         }
     }
 
-    // Step 7 removes this gate when the Clone queue shows the pending count.
+    // Clone step 11 removes this gate when the header button opens the panel.
     #[cfg(test)]
     #[must_use]
     pub fn pending_count(&self) -> usize {
@@ -89,10 +89,22 @@ impl CloneQueue {
         flagged
     }
 
-    // Step 7 removes this gate when the Clone queue feeds pending items.
+    // Clone step 11 removes this gate when the header button opens the panel.
     #[cfg(test)]
     pub fn enqueue(&mut self, item: CloneItem) {
         self.pending.push(item);
+    }
+
+    /// Take one pending item out by its cancel flag (to start it, or for
+    /// the row's X).
+    // Clone step 11 removes this gate when the header button opens the panel.
+    #[cfg(test)]
+    pub fn take_pending(&mut self, cancel: &Arc<AtomicBool>) -> Option<CloneItem> {
+        let at = self
+            .pending
+            .iter()
+            .position(|item| Arc::ptr_eq(&item.cancel, cancel))?;
+        Some(self.pending.remove(at))
     }
 }
 

@@ -9,6 +9,9 @@ pub(crate) mod archive_write;
 pub(crate) mod archives;
 pub(crate) mod cache;
 pub(crate) mod clone_archive;
+// Clone step 11 removes this gate when the header button opens the panel.
+#[cfg(test)]
+pub(crate) mod clone_batch;
 pub(crate) mod clone_queue;
 pub(crate) mod delete_copy;
 pub(crate) mod identity_cache;

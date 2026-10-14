@@ -2,23 +2,36 @@
 //!
 //! A non-modal window: help line, monospace URL box with a gutter that
 //! numbers non-empty lines, an inline error line, Cancel and Clone.
-//! Closing it never touches running clones; they stay on the shared
-//! progress area (step 5). Step 7 feeds Clone into the queue and allows
-//! several URLs; step 11 adds the header button and Ctrl+D.
+//! Clone queues every line and the panel stays open with one row per
+//! repository (step 7): waiting, cloning, or failed with Retry. Closing
+//! it never touches running clones (R6.3). Compiled in; reachable from
+//! step 11, which adds the header button and Ctrl+D.
 
+use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::glib;
 use gtk::glib::clone;
 
-use crate::github::{clone_lines_error_copy, parse_clone_lines, CloneLineProblem, GithubRepoRef};
+use crate::github::{
+    clone_lines_error_copy, clone_refused_as_not_public, parse_clone_lines, CloneLineProblem,
+    GithubRepoRef,
+};
+use crate::library::clone_batch::{CloneBatch, RowState};
+use crate::library::clone_queue::CloneQueue;
 
 pub(crate) const PANEL_TITLE: &str = "Clone from GitHub";
 pub(crate) const PANEL_HELP: &str = "Paste public GitHub repository URLs, one per line.";
 pub(crate) const PANEL_PLACEHOLDER: &str = "https://github.com/owner/repo";
-/// Until step 7 queues several URLs, one line at a time.
-pub(crate) const ONE_URL_COPY: &str = "Add one URL at a time for now.";
+/// Row X tooltip and the row text for a repository the host refused.
+pub(crate) const ROW_CANCEL_TIP: &str = "Cancel this clone";
+pub(crate) const ROW_RETRY: &str = "Retry";
+pub(crate) const NOT_PUBLIC_COPY: &str = "Can't be found or isn't public.";
 pub(crate) const PANEL_WIDTH: i32 = 594;
 pub(crate) const PANEL_HEIGHT: i32 = 428;
 
@@ -39,9 +52,20 @@ pub(crate) fn gutter_text(text: &str) -> String {
     out.join("\n")
 }
 
-/// What Clone does with the box: the one repository to clone, or the
-/// error line and the buffer line (1-based) to put the cursor on.
-pub(crate) fn clone_submit(text: &str) -> Result<GithubRepoRef, (String, usize)> {
+/// Why a valid URL cannot be queued (R6.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Known {
+    Queued,
+    Cloned,
+}
+
+/// What Clone does with the box: the repositories to queue in line order,
+/// or the error line and the buffer line (1-based) to put the cursor on.
+/// `known` says a repository is already queued or already cloned.
+pub(crate) fn clone_submit(
+    text: &str,
+    known: &dyn Fn(&GithubRepoRef) -> Option<Known>,
+) -> Result<Vec<GithubRepoRef>, (String, usize)> {
     let lines = parse_clone_lines(text);
     let bad: Vec<usize> = lines
         .iter()
@@ -52,11 +76,28 @@ pub(crate) fn clone_submit(text: &str) -> Result<GithubRepoRef, (String, usize)>
         let copy = clone_lines_error_copy(&bad, CloneLineProblem::NotGithubUrl).unwrap_or_default();
         return Err((copy, *first));
     }
-    match lines.as_slice() {
-        [(_, Ok(repo))] => Ok(repo.clone()),
-        [_, (second, _), ..] => Err((ONE_URL_COPY.to_string(), *second)),
-        _ => Err((String::new(), 1)),
+    let mut repos: Vec<(usize, GithubRepoRef)> = Vec::new();
+    for (line, parsed) in lines {
+        let Ok(repo) = parsed else { continue };
+        let slug = repo.slug();
+        if let Some((first, _)) = repos
+            .iter()
+            .find(|(_, seen)| seen.slug().eq_ignore_ascii_case(&slug))
+        {
+            return Err((format!("Line {line} repeats line {first}."), line));
+        }
+        match known(&repo) {
+            Some(Known::Queued) => {
+                return Err((format!("Line {line} is already in the queue."), line));
+            }
+            Some(Known::Cloned) => return Err((format!("Line {line} is already cloned."), line)),
+            None => repos.push((line, repo)),
+        }
     }
+    if repos.is_empty() {
+        return Err((String::new(), 1));
+    }
+    Ok(repos.into_iter().map(|(_, repo)| repo).collect())
 }
 
 /// What a key press in the panel does.
@@ -93,13 +134,15 @@ pub(crate) struct ClonePanel {
     pub(crate) error: gtk::Label,
     pub(crate) cancel: gtk::Button,
     pub(crate) clone: gtk::Button,
+    pub(crate) rows: gtk::ListBox,
 }
 
-/// Build and present the panel over `parent`. `on_clone` gets the one
-/// valid repository; the panel then closes.
+/// Build and present the panel over `parent`. `on_clone` gets the valid
+/// repositories in line order; the box clears and the panel stays open.
 pub(crate) fn present_clone_panel(
     parent: &impl IsA<gtk::Window>,
-    on_clone: impl Fn(GithubRepoRef) + 'static,
+    known: impl Fn(&GithubRepoRef) -> Option<Known> + 'static,
+    on_clone: impl Fn(Vec<GithubRepoRef>) + 'static,
 ) -> Rc<ClonePanel> {
     let help = gtk::Label::builder()
         .label(PANEL_HELP)
@@ -175,6 +218,13 @@ pub(crate) fn present_clone_panel(
     content.append(&help);
     content.append(&scrolled);
     content.append(&error);
+    let rows = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .visible(false)
+        .build();
+    rows.update_property(&[gtk::accessible::Property::Label("Clone queue")]);
+    content.append(&rows);
     content.append(&buttons);
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
@@ -200,6 +250,7 @@ pub(crate) fn present_clone_panel(
         error,
         cancel,
         clone: clone_button,
+        rows,
     });
 
     let buffer = panel.view.buffer();
@@ -234,10 +285,10 @@ pub(crate) fn present_clone_panel(
             }
             let buffer = panel.view.buffer();
             let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-            match clone_submit(&text) {
-                Ok(repo) => {
-                    panel.window.close();
-                    on_clone(repo);
+            match clone_submit(&text, &known) {
+                Ok(repos) => {
+                    buffer.set_text("");
+                    on_clone(repos);
                 }
                 Err((copy, line)) => {
                     panel.error.set_label(&copy);
@@ -289,6 +340,214 @@ pub(crate) fn present_clone_panel(
     let buffer = panel.view.buffer();
     buffer.place_cursor(&buffer.start_iter());
     panel
+}
+
+/// Where a queued repository comes from and lands. Step 11 gives the
+/// GitHub URL and the projects folder; tests give `file://` sources.
+pub(crate) struct CloneSource {
+    pub(crate) url_for: Box<dyn Fn(&str) -> String>,
+    pub(crate) dest_for: Box<dyn Fn(&str) -> PathBuf>,
+}
+
+/// The panel bound to the shared queue: Clone queues rows, the rows' X
+/// and Retry act on them, and one worker at a time runs them (B3/B4).
+pub(crate) struct PanelQueue {
+    pub(crate) panel: Rc<ClonePanel>,
+    pub(crate) batch: Rc<RefCell<CloneBatch>>,
+    queue: Rc<RefCell<CloneQueue>>,
+    source: CloneSource,
+    worker: RefCell<Option<glib::SourceId>>,
+}
+
+/// Open the panel over `parent` on the shared `queue`. `cloned` says a
+/// repository already has a folder (R6.2).
+pub(crate) fn present_queue_panel(
+    parent: &impl IsA<gtk::Window>,
+    queue: Rc<RefCell<CloneQueue>>,
+    source: CloneSource,
+    cloned: impl Fn(&GithubRepoRef) -> bool + 'static,
+) -> Rc<PanelQueue> {
+    let batch = Rc::new(RefCell::new(CloneBatch::default()));
+    let held = batch.clone();
+    let slot: Rc<RefCell<std::rc::Weak<PanelQueue>>> = Rc::default();
+    let on_clone = {
+        let slot = slot.clone();
+        move |repos: Vec<GithubRepoRef>| {
+            let Some(bound) = slot.borrow().upgrade() else {
+                return;
+            };
+            for repo in repos {
+                let slug = repo.slug();
+                let mut batch = bound.batch.borrow_mut();
+                let mut queue = bound.queue.borrow_mut();
+                let _ = batch.add(&mut queue, &slug);
+            }
+            bound.changed();
+        }
+    };
+    let panel = present_clone_panel(
+        parent,
+        move |repo| {
+            if held.borrow().holds(&repo.slug()) {
+                Some(Known::Queued)
+            } else if cloned(repo) {
+                Some(Known::Cloned)
+            } else {
+                None
+            }
+        },
+        on_clone,
+    );
+    let bound = Rc::new(PanelQueue {
+        panel,
+        batch,
+        queue,
+        source,
+        worker: RefCell::new(None),
+    });
+    *slot.borrow_mut() = Rc::downgrade(&bound);
+    bound
+}
+
+impl PanelQueue {
+    /// Repaint the rows and start the next clone when nothing runs.
+    pub(crate) fn changed(self: &Rc<Self>) {
+        self.paint_rows();
+        if self.worker.borrow().is_some() {
+            return;
+        }
+        let next = {
+            let mut batch = self.batch.borrow_mut();
+            let mut queue = self.queue.borrow_mut();
+            batch.next(&mut queue)
+        };
+        let Some((slug, cancel)) = next else {
+            return;
+        };
+        self.paint_rows();
+        let url = (self.source.url_for)(&slug);
+        let dest = (self.source.dest_for)(&slug);
+        let (done_tx, done_rx) = mpsc::channel();
+        let flag = cancel.clone();
+        std::thread::spawn(move || {
+            let result = crate::git::clone_public_anonymous(&url, &dest, None, Some(&flag))
+                .map(|_| ())
+                .map_err(|err| row_failure_copy(err.message()));
+            let _ = done_tx.send(result);
+        });
+        let weak = Rc::downgrade(self);
+        let id = glib::timeout_add_local(Duration::from_millis(20), move || {
+            let Some(bound) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let result = match done_rx.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => Err("The clone worker stopped.".into()),
+            };
+            bound.finish(&cancel, result);
+            glib::ControlFlow::Break
+        });
+        *self.worker.borrow_mut() = Some(id);
+    }
+
+    fn finish(self: &Rc<Self>, cancel: &Arc<AtomicBool>, result: Result<(), String>) {
+        self.worker.borrow_mut().take();
+        {
+            let mut batch = self.batch.borrow_mut();
+            let mut queue = self.queue.borrow_mut();
+            batch.done(&mut queue, cancel, result);
+        }
+        self.changed();
+    }
+
+    fn paint_rows(self: &Rc<Self>) {
+        let list = &self.panel.rows;
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        let rows = self.batch.borrow().rows().to_vec();
+        list.set_visible(!rows.is_empty());
+        for row in rows {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            line.set_margin_start(12);
+            line.set_margin_end(6);
+            line.set_margin_top(6);
+            line.set_margin_bottom(6);
+            let name = gtk::Label::builder()
+                .label(&row.slug)
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                .build();
+            let state = gtk::Label::builder()
+                .label(row_state_copy(&row.state))
+                .css_classes(["dim-label", "caption"])
+                .build();
+            line.append(&name);
+            line.append(&state);
+            let slug = row.slug.clone();
+            let weak = Rc::downgrade(self);
+            let button = if matches!(row.state, RowState::Failed(_)) {
+                let retry = gtk::Button::with_label(ROW_RETRY);
+                retry.connect_clicked(move |_| {
+                    if let Some(bound) = weak.upgrade() {
+                        {
+                            let mut batch = bound.batch.borrow_mut();
+                            let mut queue = bound.queue.borrow_mut();
+                            let _ = batch.retry(&mut queue, &slug);
+                        }
+                        bound.changed();
+                    }
+                });
+                retry
+            } else {
+                let x = gtk::Button::builder()
+                    .icon_name("window-close-symbolic")
+                    .css_classes(["flat", "circular"])
+                    .tooltip_text(ROW_CANCEL_TIP)
+                    .build();
+                x.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Cancel clone of {}",
+                    row.slug
+                ))]);
+                x.connect_clicked(move |_| {
+                    if let Some(bound) = weak.upgrade() {
+                        {
+                            let mut batch = bound.batch.borrow_mut();
+                            let mut queue = bound.queue.borrow_mut();
+                            batch.cancel(&mut queue, &slug);
+                        }
+                        bound.paint_rows();
+                    }
+                });
+                x
+            };
+            line.append(&button);
+            list.append(&line);
+        }
+    }
+}
+
+/// The small state text on a row.
+#[must_use]
+pub(crate) fn row_state_copy(state: &RowState) -> String {
+    match state {
+        RowState::Waiting => "Waiting".to_string(),
+        RowState::Cloning => "Cloning…".to_string(),
+        RowState::Failed(reason) => reason.clone(),
+    }
+}
+
+/// A failed clone's row text. A host that asked for credentials reads as
+/// not public (step 2).
+#[must_use]
+pub(crate) fn row_failure_copy(message: &str) -> String {
+    if clone_refused_as_not_public(message) {
+        NOT_PUBLIC_COPY.to_string()
+    } else {
+        format!("Couldn't clone: {message}")
+    }
 }
 
 #[cfg(test)]
