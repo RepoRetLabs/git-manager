@@ -39,7 +39,7 @@ last_updated: "2026-10-13"
 
 **preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** Clone steps 1-7 are done. Next is clone steps 8-14. The Clone panel is in place but not yet user-visible (wired in step 11). PV is closed (PVd and PVb PASS).
+**Next:** Clone steps 1-7 are done. Clone steps 8-14 come next. The Clone panel is in place but not yet user-visible (wired in step 11). PV is closed (PVd and PVb PASS).
 Dirty .git-mgr/data on Pull goes ahead with no warning. BUG-21 approve is a warning the user can override, designed later. FP-D is done. Step 9 stays parked.
 
 ### Phase 8 plan
@@ -76,6 +76,13 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 - 2026-10-13 **bug-fix.** Hollow scans match the real svg_risk_denied calls (`faf2517c`). PV stays open (1.518.0). Order: PV, BUG-20b, BUG-22, BUG-23, then clone steps 1-14. v2.1 is approved.
 - 2026-10-13 **bug-fix.** Paint tests match the svg_risk_denied call (1.517.0, `f8b0693a`). The media allow is dead_code only. The approve step still waits on Shaine.
 - 2026-10-13 **bug-fix.** BUG-21 scan and binary start are done (1.516.0, `8137e3a6`). A script or an event handler opens as binary. The approve step waits on Shaine.
+- 2026-10-13 **bug-fix.** BUG-19 is done (1.515.0, `8f7cf6a9`). Enter starts Clone and Clone & Archive. Escape still cancels. Progress dialogs stay on Cancel.
+- 2026-10-13 **bug-fix.** Conflicted .git-mgr paths stay in status (1.514.0, `95fb8c78`). Pull keeps that merge open. Dirty .git-mgr/data on Pull still waits on Shaine.
+- 2026-10-13 **bug-fix.** FP-C is done (1.513.0). Dialog starting focus uses `focus_dialog_start`. The composer field captures its text view weakly.
+- 2026-10-13 **bug-fix.** BUG-11 is done (1.512.0). Icon licence text names CC-BY-SA-4.0 and older copyright stanzas drop website lines. Commit `61e1fcec`. Three PV timing flakes are named.
+- 2026-10-13 **bug-fix.** The plain path hides the Worklist bar (1.511.2). It stays unmapped until Worklist is in use. Dismiss follows the bar itself.
+- 2026-10-13 **bug-fix.** Tests guard the open Worklist bar (1.511.1). It stays on the overlay, Versions keeps its place, and dismiss follows that rect.
+- 2026-10-13 **bug-fix.** BUG-3 and BUG-18 are done (1.511.0). The open Worklist bar overlays the Tools pane and Versions. Commit `c90bb794`.
 
 ## Decisions 2026-10-10
 
