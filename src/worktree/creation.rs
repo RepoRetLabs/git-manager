@@ -153,9 +153,181 @@ mod tests {
         );
         assert_eq!(
             head_files(dir),
-            CREATION_RELS.map(str::to_string).to_vec(),
+            vec![
+                ".git-mgr/data/README.md".to_string(),
+                ".git-mgr/data/clone.json".to_string(),
+            ],
             "one commit, app files only"
         );
+    }
+
+    fn commit_file(dir: &Path, rel: &str, body: &str) {
+        write(dir, rel, body);
+        let repo = git2::Repository::open(dir).expect("repo");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new(rel)).expect("add");
+        index.write().expect("write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = repo.signature().expect("sig");
+        let parent = repo.head().expect("head").peel_to_commit().expect("parent");
+        repo.commit(Some("HEAD"), &sig, &sig, "seed", &tree, &[&parent])
+            .expect("commit");
+    }
+
+    fn unborn_with_identity() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false).initial_head("main");
+        let repo = git2::Repository::init_opts(tmp.path(), &opts).expect("init");
+        let mut config = repo.config().expect("config");
+        config
+            .set_str("user.name", "Creation Tester")
+            .expect("name");
+        config
+            .set_str("user.email", "creation@example.test")
+            .expect("email");
+        tmp
+    }
+
+    /// Path, blob, mode, and both flag words. Intent-to-add lives in
+    /// `flags_extended` (`GIT_INDEX_ENTRY_INTENT_TO_ADD`, bit 13).
+    fn index_rows(dir: &Path) -> Vec<(String, git2::Oid, u32, u16, u16)> {
+        let repo = git2::Repository::open(dir).expect("repo");
+        let index = repo.index().expect("index");
+        index
+            .iter()
+            .map(|entry| {
+                (
+                    String::from_utf8(entry.path.clone()).expect("utf8"),
+                    entry.id,
+                    entry.mode,
+                    entry.flags,
+                    entry.flags_extended,
+                )
+            })
+            .collect()
+    }
+
+    fn committed_paths(dir: &Path) -> Vec<String> {
+        let repo = git2::Repository::open(dir).expect("repo");
+        let commit = repo.head().expect("head").peel_to_commit().expect("commit");
+        let new_tree = commit.tree().expect("tree");
+        let old_tree = if commit.parent_count() == 0 {
+            let id = repo
+                .treebuilder(None)
+                .expect("builder")
+                .write()
+                .expect("empty");
+            repo.find_tree(id).expect("empty tree")
+        } else {
+            commit
+                .parent(0)
+                .expect("parent")
+                .tree()
+                .expect("parent tree")
+        };
+        let diff = repo
+            .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)
+            .expect("diff");
+        let mut paths = Vec::new();
+        for delta in diff.deltas() {
+            for side in [delta.old_file(), delta.new_file()] {
+                if let Some(path) = side.path() {
+                    let text = path.display().to_string();
+                    if !text.is_empty() && !paths.contains(&text) {
+                        paths.push(text);
+                    }
+                }
+            }
+        }
+        paths.sort();
+        paths
+    }
+
+    fn plant_user_index(dir: &Path) {
+        write(dir, ".git-mgr/data/about.json", "{\"staged\":true}\n");
+        write(dir, "outside.txt", "outside\n");
+        if !dir.join("a.txt").is_file() {
+            write(dir, "a.txt", "one\ntwo\n");
+        }
+        if !dir.join("b.txt").is_file() {
+            write(dir, "b.txt", "bee\n");
+        }
+        let repo = git2::Repository::open(dir).expect("repo");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new(".git-mgr/data/about.json"))
+            .expect("about");
+        index.add_path(Path::new("outside.txt")).expect("outside");
+        index.add_path(Path::new("a.txt")).expect("a");
+        index.add_path(Path::new("b.txt")).expect("b");
+        write(dir, ".git-mgr/data/about.json", "{\"edited\":true}\n");
+        write(dir, "a.txt", "ONE\ntwo\nthree\n");
+        let mut partial = index.get_path(Path::new("a.txt"), 0).expect("a");
+        partial.id = repo.blob(b"ONE\ntwo\n").expect("partial");
+        index.add(&partial).expect("partial");
+        let mut renamed = index.get_path(Path::new("b.txt"), 0).expect("b");
+        renamed.path = b"c.txt".to_vec();
+        index.add(&renamed).expect("rename");
+        index.remove(Path::new("b.txt"), 0).expect("rm b");
+        std::fs::rename(dir.join("b.txt"), dir.join("c.txt")).expect("mv");
+        write(dir, "d.txt", "dee\n");
+        let mut intent = index.get_path(Path::new("c.txt"), 0).expect("c");
+        intent.path = b"d.txt".to_vec();
+        intent.id = repo.blob(b"").expect("empty");
+        intent.flags_extended = 1 << 13;
+        index.add(&intent).expect("intent");
+        index.write().expect("write");
+        write(dir, ".git-mgr/data/icon.svg", "<svg/>\n");
+        write(dir, ".git-mgr/data/extra.json", "{}\n");
+        write(dir, ".git-mgr/library.json", "{}\n");
+    }
+
+    fn assert_creation_commit_is_only_app_files(dir: &Path) {
+        plant_user_index(dir);
+        write(dir, ".git-mgr/data/README.md", &app_readme());
+        write(dir, ".git-mgr/data/clone.json", "{\"source\":\"x\"}\n");
+        let before = index_rows(dir);
+        assert!(
+            before
+                .iter()
+                .any(|row| { row.0 == "d.txt" && row.4 & (1 << 13) != 0 }),
+            "fixture keeps an intent-to-add row"
+        );
+        let done = run_creation_commit(dir).expect("run");
+        assert!(
+            matches!(done, Some(MgrCommitOutcome::Committed(_))),
+            "{done:?}"
+        );
+        assert_eq!(
+            committed_paths(dir),
+            vec![
+                ".git-mgr/data/README.md".to_string(),
+                ".git-mgr/data/clone.json".to_string(),
+            ],
+            "commit tree diff is the app files only"
+        );
+        let mut after = index_rows(dir);
+        after.retain(|row| {
+            row.0 != ".git-mgr/data/README.md" && row.0 != ".git-mgr/data/clone.json"
+        });
+        assert_eq!(
+            after, before,
+            "every other index row is unchanged, including intent-to-add"
+        );
+    }
+
+    #[test]
+    fn creation_commit_takes_only_app_files() {
+        let history = repo_with_identity();
+        commit_file(history.path(), "a.txt", "one\ntwo\n");
+        commit_file(history.path(), "b.txt", "bee\n");
+        assert_creation_commit_is_only_app_files(history.path());
+
+        let unborn = unborn_with_identity();
+        assert_creation_commit_is_only_app_files(unborn.path());
     }
 
     #[test]
