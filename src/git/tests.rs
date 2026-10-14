@@ -5954,3 +5954,240 @@ fn conflicted_pull_restages_data_into_the_open_merge() {
     assert!(index.has_conflicts(), "the resolver gets the conflict");
     assert_eq!(staged_blob(&dest, rel), Some(staged), "staging preserved");
 }
+
+const MGR_README: &str = ".git-mgr/data/README.md";
+const MGR_CLONE: &str = ".git-mgr/data/clone.json";
+
+fn head_commit(dir: &Path) -> (git2::Oid, String, usize) {
+    let repo = open_repository(dir).expect("repo");
+    let commit = repo.head().expect("head").peel_to_commit().expect("commit");
+    (
+        commit.id(),
+        commit.message().unwrap_or_default().to_string(),
+        commit.parent_count(),
+    )
+}
+
+#[test]
+fn mgr_commit_takes_only_the_given_paths_with_trailer() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let (before, _, _) = head_commit(dir);
+    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
+    write_rel(dir, MGR_CLONE, "{}\n");
+    write_rel(dir, ".git-mgr/data/icon.svg", "<svg/>\n");
+    let outcome =
+        commit_mgr_data_paths(dir, &[MGR_README, MGR_CLONE], &MgrCommitMessage::creation())
+            .expect("commit");
+    assert!(
+        matches!(outcome, MgrCommitOutcome::Committed(_)),
+        "{outcome:?}"
+    );
+    let (after, message, parents) = head_commit(dir);
+    assert_ne!(after, before);
+    assert_eq!(parents, 1);
+    assert!(head_tree_has(dir, MGR_README) && head_tree_has(dir, MGR_CLONE));
+    assert!(
+        !head_tree_has(dir, ".git-mgr/data/icon.svg"),
+        "user data stays out"
+    );
+    assert!(message.starts_with("chore(git-mgr): "), "{message}");
+    assert!(
+        message.contains(&format!("- {MGR_README}\n- {MGR_CLONE}\n")),
+        "{message}"
+    );
+    assert!(message.contains(concat!("Git Manager ", env!("CARGO_PKG_VERSION"))));
+    assert!(
+        message.trim_end().ends_with(GENERATED_BY_TRAILER),
+        "{message}"
+    );
+    assert!(message.lines().all(|line| line.len() <= 72), "{message}");
+}
+
+#[test]
+fn creation_commit_restores_partial_staging() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    commit_rel(dir, "a.txt", "one\ntwo\n", 1_800_005_000);
+    commit_rel(dir, "b.txt", "bee\n", 1_800_005_060);
+    let repo = open_repository(dir).expect("repo");
+    let mut index = repo.index().expect("index");
+    index.read(true).expect("read");
+    write_rel(dir, "a.txt", "ONE\ntwo\nthree\n");
+    let mut a = index.get_path(Path::new("a.txt"), 0).expect("a");
+    a.id = repo.blob(b"ONE\ntwo\n").expect("blob");
+    index.add(&a).expect("partial");
+    let mut c = index.get_path(Path::new("b.txt"), 0).expect("b");
+    c.path = b"c.txt".to_vec();
+    index.add(&c).expect("c");
+    index.remove(Path::new("b.txt"), 0).expect("rm b");
+    std::fs::rename(dir.join("b.txt"), dir.join("c.txt")).expect("mv");
+    write_rel(dir, "d.txt", "dee\n");
+    let mut d = index.get_path(Path::new("c.txt"), 0).expect("c");
+    d.path = b"d.txt".to_vec();
+    d.id = repo.blob(b"").expect("empty");
+    d.flags_extended = 1 << 13;
+    index.add(&d).expect("ita");
+    index.write().expect("write");
+    let before_rows = index_rows(dir);
+    let old_tree = repo.head().expect("head").peel_to_tree().expect("tree");
+    let bytes = |rel: &str| std::fs::read(dir.join(rel)).expect("bytes");
+    let files = ["a.txt", "c.txt", "d.txt"].map(bytes);
+    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
+    let outcome =
+        commit_mgr_data_paths(dir, &[MGR_README], &MgrCommitMessage::creation()).expect("commit");
+    assert!(
+        matches!(outcome, MgrCommitOutcome::Committed(_)),
+        "{outcome:?}"
+    );
+    let new_tree = repo.head().expect("head").peel_to_tree().expect("tree");
+    let diff = repo
+        .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)
+        .expect("diff");
+    let changed: Vec<String> = diff
+        .deltas()
+        .filter_map(|delta| delta.new_file().path().map(|p| p.display().to_string()))
+        .collect();
+    assert_eq!(
+        changed,
+        [MGR_README],
+        "commit is HEAD plus the data path only"
+    );
+    let mut after_rows = index_rows(dir);
+    after_rows.retain(|row| row.0 != MGR_README);
+    assert_eq!(after_rows, before_rows, "staged set restored exactly");
+    assert_eq!(["a.txt", "c.txt", "d.txt"].map(bytes), files);
+}
+
+#[test]
+fn creation_commit_waits_in_merge_rebase_detached() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
+    let (tip, _, _) = head_commit(dir);
+    let git_dir = dir.join(".git");
+    let msg = MgrCommitMessage::creation();
+    std::fs::write(git_dir.join("MERGE_HEAD"), format!("{tip}\n")).expect("merge head");
+    let merge = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("merge");
+    std::fs::remove_file(git_dir.join("MERGE_HEAD")).expect("rm");
+    std::fs::create_dir_all(git_dir.join("rebase-merge")).expect("rebase");
+    let rebase = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("rebase");
+    std::fs::remove_dir_all(git_dir.join("rebase-merge")).expect("rm");
+    let repo = open_repository(dir).expect("repo");
+    repo.set_head_detached(tip).expect("detach");
+    let detached = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("detached");
+    repo.set_head("refs/heads/main").expect("attach");
+    assert_eq!(
+        [merge, rebase, detached],
+        [
+            MgrCommitOutcome::Wait(MgrCommitWait::Busy),
+            MgrCommitOutcome::Wait(MgrCommitWait::Busy),
+            MgrCommitOutcome::Wait(MgrCommitWait::DetachedHead),
+        ]
+    );
+    assert_eq!(head_commit(dir).0, tip, "no commit while waiting");
+    let later = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("later");
+    assert!(matches!(later, MgrCommitOutcome::Committed(_)), "{later:?}");
+}
+
+#[test]
+fn creation_commit_is_inaugural_on_an_empty_repo() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let repo = init_repo(tmp.path());
+    set_identity(&repo);
+    write_rel(
+        tmp.path(),
+        MGR_README,
+        "> This file is written by Git Manager.\n",
+    );
+    let outcome = commit_mgr_data_paths(tmp.path(), &[MGR_README], &MgrCommitMessage::creation())
+        .expect("commit");
+    assert!(
+        matches!(outcome, MgrCommitOutcome::Committed(_)),
+        "{outcome:?}"
+    );
+    let (_, _, parents) = head_commit(tmp.path());
+    assert_eq!(parents, 0, "inaugural commit");
+}
+
+#[test]
+fn creation_commit_waits_without_identity() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let repo = init_repo(tmp.path());
+    let mut config = repo.config().expect("config");
+    config.set_str("user.name", "").expect("name");
+    config.set_str("user.email", "").expect("email");
+    write_rel(
+        tmp.path(),
+        MGR_README,
+        "> This file is written by Git Manager.\n",
+    );
+    let outcome = commit_mgr_data_paths(tmp.path(), &[MGR_README], &MgrCommitMessage::creation())
+        .expect("wait");
+    assert_eq!(outcome, MgrCommitOutcome::Wait(MgrCommitWait::NoIdentity));
+    assert!(repo.head().is_err(), "no fallback identity, no commit");
+}
+
+#[test]
+fn creation_commit_runs_no_hooks() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let hooks = dir.join(".git").join("hooks-live");
+    std::fs::create_dir_all(&hooks).expect("hooks");
+    let marker = dir.join("hook-ran");
+    let hook = hooks.join("pre-commit");
+    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).expect("hook");
+    let mut perms = std::fs::metadata(&hook).expect("meta").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+    std::fs::set_permissions(&hook, perms).expect("chmod");
+    let repo = open_repository(dir).expect("repo");
+    repo.config()
+        .expect("config")
+        .set_str("core.hooksPath", hooks.to_str().expect("utf8"))
+        .expect("hooks path");
+    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
+    let outcome =
+        commit_mgr_data_paths(dir, &[MGR_README], &MgrCommitMessage::creation()).expect("commit");
+    assert!(
+        matches!(outcome, MgrCommitOutcome::Committed(_)),
+        "{outcome:?}"
+    );
+    assert!(!marker.exists(), "RULES: no repo hooks");
+}
+
+#[test]
+fn mgr_commit_refuses_paths_outside_data() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let (tip, _, _) = head_commit(dir);
+    write_rel(dir, ".git-mgr/library.json", "{}\n");
+    for rel in [".git-mgr/library.json", "src/main.rs", ".git-mgr/data/../x"] {
+        let result = commit_mgr_data_paths(dir, &[rel], &MgrCommitMessage::creation());
+        assert!(
+            matches!(&result, Err(err) if err.message().contains("not a .git-mgr/data path")),
+            "{rel}: {result:?}"
+        );
+    }
+    assert_eq!(head_commit(dir).0, tip);
+}
+
+#[test]
+fn mgr_commit_waits_on_index_lock_and_skips_unchanged() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
+    let lock = dir.join(".git").join("index.lock");
+    std::fs::write(&lock, "").expect("lock");
+    let msg = MgrCommitMessage::creation();
+    let locked = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("locked");
+    std::fs::remove_file(&lock).expect("unlock");
+    assert_eq!(locked, MgrCommitOutcome::Wait(MgrCommitWait::IndexLocked));
+    let first = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("first");
+    assert!(matches!(first, MgrCommitOutcome::Committed(_)), "{first:?}");
+    let again = commit_mgr_data_paths(dir, &[MGR_README, MGR_CLONE], &msg).expect("again");
+    assert_eq!(
+        again,
+        MgrCommitOutcome::Nothing,
+        "unchanged and missing paths"
+    );
+}

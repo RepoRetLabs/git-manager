@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -5623,9 +5623,12 @@ fn write_repo_icon_readme_now(
     let name = recents::basename_label(workdir);
     let purpose = crate::worktree::data::repo_icon_readme_purpose(workdir);
     let workdir_text = workdir.display().to_string();
-    let icon_text = crate::worktree::data::repo_icon_path(workdir)
-        .display()
-        .to_string();
+    // Repo-relative, so the committed README names no local folder.
+    let icon_text = format!(
+        "{}/{}",
+        crate::worktree::mgr::GIT_MGR_DIR,
+        crate::worktree::data::REPO_ICON_REL
+    );
     let slug_owned = slug.map(str::to_string);
     let body = crate::worktree::data::render_repo_icon_readme(
         crate::app::help::repository_icon_help_body(),
@@ -5647,7 +5650,8 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
     std::thread::spawn(move || {
         let slug = readme_slug_from_remotes(&workdir);
         let outcome = write_repo_icon_readme_now(&workdir, slug.as_deref());
-        let _ = tx.send((workdir, outcome));
+        let creation = crate::worktree::creation::run_creation_commit(&workdir);
+        let _ = tx.send((workdir, outcome, creation));
     });
     let rx = Rc::new(RefCell::new(rx));
     glib::timeout_add_local(
@@ -5656,11 +5660,14 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
             #[strong]
             reload,
             move || match rx.borrow_mut().try_recv() {
-                Ok((workdir, outcome)) => {
+                Ok((workdir, outcome, creation)) => {
                     glib::idle_add_local_once(clone!(
                         #[strong]
                         reload,
-                        move || follow_repo_icon_readme(&reload, &workdir, outcome)
+                        move || {
+                            follow_creation_commit(&reload, &workdir, creation);
+                            follow_repo_icon_readme(&reload, &workdir, outcome);
+                        }
                     ));
                     glib::ControlFlow::Break
                 }
@@ -5669,6 +5676,52 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
             }
         ),
     );
+}
+
+thread_local! {
+    /// Repositories already asked for Name and Email by the creation commit
+    /// this session. Cancel waits until the next session or Git action.
+    static CREATION_IDENTITY_ASKED: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+}
+
+/// L54: commit landed, wait and log, or ask once for Name and Email (L53).
+fn follow_creation_commit(
+    reload: &HistoryReload,
+    workdir: &Path,
+    creation: Result<Option<git::MgrCommitOutcome>, git2::Error>,
+) {
+    use crate::worktree::creation;
+    match creation {
+        Ok(Some(git::MgrCommitOutcome::Committed(_))) => creation::clear_waits(workdir),
+        Ok(Some(git::MgrCommitOutcome::Wait(wait))) => {
+            if let Some(line) = creation::note_wait(workdir, wait) {
+                eprintln!("{line}");
+            }
+            if wait != git::MgrCommitWait::NoIdentity
+                || reload.opened_repo.borrow().as_deref() != Some(workdir)
+            {
+                return;
+            }
+            let first =
+                CREATION_IDENTITY_ASKED.with(|asked| asked.borrow_mut().insert(workdir.into()));
+            if !first {
+                return;
+            }
+            let path = workdir.to_path_buf();
+            with_worktree_git_identity(
+                reload,
+                workdir,
+                "Could not save Name and Email",
+                clone!(
+                    #[strong]
+                    reload,
+                    move || schedule_repo_icon_readme(&reload, &path)
+                ),
+            );
+        }
+        Ok(None | Some(git::MgrCommitOutcome::Nothing)) => {}
+        Err(err) => eprintln!("git-mgr creation commit: {err}"),
+    }
 }
 
 fn follow_repo_icon_readme(
@@ -6133,6 +6186,25 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    #[test]
+    fn icon_readme_names_no_local_folder() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let body = std::fs::read_to_string({
+            super::write_repo_icon_readme_now(tmp.path(), None).expect("write");
+            crate::worktree::data::repo_icon_readme_path(tmp.path())
+        })
+        .expect("readme");
+        let local = tmp.path().display().to_string();
+        assert!(
+            !body.contains(&local),
+            "committed README must not name {local}"
+        );
+        assert!(
+            body.contains("**Icon file:** .git-mgr/data/icon.svg"),
+            "{body}"
+        );
+    }
 
     fn assert_logo_not_insensitive(button: &gtk::Button, image: &gtk::Image) {
         assert!(button.is_sensitive(), "logo button stays sensitive");

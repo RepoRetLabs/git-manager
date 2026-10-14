@@ -16,7 +16,6 @@ last_updated: "2026-10-08"
 # Repository icon
 
 **Repository:** {{name}}
-**Folder:** {{workdir}}
 **Icon file:** {{icon_path}}
 **GitHub:** {{slug}}
 
