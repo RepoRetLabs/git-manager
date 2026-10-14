@@ -17,6 +17,9 @@ mod center_row_status;
 mod center_search;
 mod changes_menu;
 mod clone_open;
+// Clone step 7 removes this gate when Clone feeds the queue.
+#[cfg(test)]
+mod clone_panel;
 mod composer;
 mod confirm_keys;
 mod files_changes;
