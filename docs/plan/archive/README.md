@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.43"
+version: "1.0.44"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-14"
 ---
 
 # docs/plan/archive/
@@ -29,6 +29,8 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [preview-registry-v1](./preview-registry-v1/) | 2026-10-14 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
+| [workboard-log-2026-10](./workboard-log-2026-10/) | 2026-10-14 | [WORKBOARD.md](../../WORKBOARD.md) |
 | [gitignore-sync-v1](./gitignore-sync-v1/) | 2026-10-12 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [kit/RULES.md](../../../kit/RULES.md) |
 | [repository-panel-unify-v1](./repository-panel-unify-v1/) | 2026-10-08 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [window](../../../src/app/window/README.md) |
 | [repository-center-unify-v1](./repository-center-unify-v1/) | 2026-10-07 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |

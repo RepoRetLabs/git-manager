@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.104"
+version: "1.0.105"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-14"
 ---
 
 # docs/plan/
@@ -36,6 +36,8 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [archive/preview-registry-v1](./archive/preview-registry-v1/) | done | Preview registry PR1-PR8 and the PDF settings gear note. PR9 stays deferred on the board. Archaeology. |
+| [archive/workboard-log-2026-10](./archive/workboard-log-2026-10/) | done | Older workboard progress-log lines and the finished Phase 8 plan. Archaeology. |
 | [archive/gitignore-sync-v1](./archive/gitignore-sync-v1/) | done | Sync tracking compare, review, and index apply. Phase table moved off the board. Archaeology. |
 | [archive/repository-panel-unify-v1](./archive/repository-panel-unify-v1/) | done | Shared repository card, P0a through P41f. Phase table moved off the board. Archaeology. |
 | [archive/repository-center-unify-v1](./archive/repository-center-unify-v1/) | done | Repository Center + RM unify U1–U5. U1 `8c1a48c` through U5 `ceb6aed`. Archaeology. |
@@ -90,6 +92,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.105 | Index the preview-registry-v1 and workboard-log-2026-10 archive packs (2026-10-14) |
 | 1.0.104 | The two new archive rows say the phase tables moved off the board (2026-10-12) |
 | 1.0.103 | Indexed archived gitignore-sync-v1 and repository-panel-unify-v1 (2026-10-12) |
 | 1.0.102 | Program repository-center-unify-v1 complete; annex archived (2026-10-07) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.41"
+version: "1.0.42"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ./git-manager-feature-enhancement-list.md
   - ./README.md
   - ../WORKBOARD.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-14"
 ---
 
 # Git Manager — bugs backlog
@@ -89,11 +89,8 @@ T1 (2026-10-14): pdf_automatic_size_actual_size_and_resize and pdf_pages_refit_a
 
 The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
 
-pdf_automatic_size_actual_size_and_resize is a member of this batch.
-
 Measured 2026-10-13. Baseline had 4 timeouts at test_support.rs:293.
 Two are the 10s PDF wait, now media_view.rs:4267 (pdf_automatic_size_actual_size_and_resize, "50% stays after the window grows").
-That wait is still 10000ms. A miss now names zoom, half, zoom state, and whether chrome is queued.
 The other two were moved_excludes_file_still_dims_after_the_watch_moves and canvas_and_picture_map_the_rotated_letter_link, each at 2000ms.
 Step 2 recorded 2 PVLATE waits in changing_owner_runs_the_lookup_again, ready after 2414ms and 2783ms (max 2783ms).
 pdf_tile_keeps_scroll_and_page_size and pdf_huge_zoom_draws_a_tile_and_drops_it_on_zoom returned once page points were known, while the open measure was still in flight.
@@ -115,10 +112,10 @@ Three full cargo test runs after the fix passed: 1525 passed, 0 failed, 3 ignore
 
 | Test | File | Note |
 |------|------|------|
-| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4136 | Fixed in T1: waits for the automatic zoom to settle. Base 2/9 fail on one CPU, after 0/9. |
+| pdf_automatic_size_actual_size_and_resize | src/preview/media_view.rs:4136 | Hardened with condition waits. Seen 2/9 on base once and 0/27 on a later true revert. |
 | archive_icon_click_opens_the_archive_section | src/app/window/archive_freshness.rs:1192 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | card_toggle_follows_default_and_override | src/app/window/card_archive_menu.rs:469 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
-| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3723 | Fixed in T1: fixed pump windows replaced by condition waits. |
+| pdf_pages_refit_after_leaving_fullscreen | src/preview/media_view.rs:3723 | Hardened with condition waits. Seen 2/9 on base once and 0/27 on a later true revert. |
 | pdf_settings_gear_sets_zoom_and_leaves_versions_put | src/worktree/editor_tests.rs:3261 | Timing flake. Failed in full cold-build runs after 17efd8ea. Passed alone. |
 | pdf_scrolled_page_sharpens_after_zoom | src/preview/media_view.rs:4528 | PV timing flake. wait_pdf_laid_out timed out at 2000ms. The shared guard is now 5000ms. Passed alone. |
 | viewer_keys_actual_size_fit_and_zoom | src/preview/media_view.rs:4024 | Accepted as PV-class by Tarz during BUG-11. Same pump_until deadline, now 5000ms (test_support.rs:293). Passed alone. |
@@ -198,6 +195,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.42 | PDF size and fullscreen-refit rows record 2/9 on base once and 0/27 on a later true revert, after condition waits (2026-10-14) |
 | 1.0.41 | BUG-23b. Undo last commit, stash file delete and discard hunk use the tested builders. Enter in the Delete repository name field is tested (2026-10-13) |
 | 1.0.40 | BUG-23 is done (`3cfdcdeb`, `8c5a4e50`). Safe confirms run their main button. Destructive confirms stay on Cancel. Clone step 1 waits on PV only (2026-10-13) |
 | 1.0.39 | BUG-22 is done (`09043ea1`). Caret refocus tests wait for an active window. BUG-20 cites status.rs:231 and remote.rs:~952-960 (2026-10-13) |
