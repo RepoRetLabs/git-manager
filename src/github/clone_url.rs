@@ -141,6 +141,31 @@ impl AnonymousLookup for AnonymousSoup3Lookup {
     }
 }
 
+/// About text and stars from the anonymous `GET /repos/{owner}/{name}`
+/// (clone step 8, doc L83). Any other answer, the rate limit included,
+/// gives `(None, None)`: the clone still records its source (R8.4).
+pub fn anonymous_about(
+    lookup: &(impl AnonymousLookup + ?Sized),
+    repo: &GithubRepoRef,
+) -> (Option<String>, Option<u64>) {
+    let Ok(url) = github_repo_about_api_url(repo) else {
+        return (None, None);
+    };
+    let Ok(response) = lookup.get_anonymous(&url) else {
+        return (None, None);
+    };
+    let value: Option<Value> = (response.status == 200)
+        .then(|| serde_json::from_str(&response.body).ok())
+        .flatten();
+    let Some(value) = value else {
+        return (None, None);
+    };
+    let about = value
+        .get("description")
+        .map(|text| text.as_str().unwrap_or_default().to_string());
+    (about, value.get("stargazers_count").and_then(Value::as_u64))
+}
+
 fn canonical_public_repo(body: &str) -> Option<GithubRepoRef> {
     let value: Value = serde_json::from_str(body).ok()?;
     if value.get("private").and_then(Value::as_bool) != Some(false) {

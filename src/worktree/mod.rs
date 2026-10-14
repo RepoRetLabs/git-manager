@@ -1,5 +1,8 @@
 //! Open worktree: jailed file tree and single-pane editor.
 
+// Compiled in at clone step 11, when the header button opens the panel.
+#[cfg(test)]
+pub(crate) mod clone_record;
 pub(crate) mod creation;
 pub(crate) mod data;
 pub(crate) mod editor;

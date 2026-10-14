@@ -3760,3 +3760,34 @@ fn anonymous_request_sends_no_credentials() {
         std::sync::Arc::new(AnonymousSoup3Lookup);
     let _ = production;
 }
+
+#[test]
+fn anonymous_about_reads_description_and_stars() {
+    let public = FakeLookup::answer(
+        200,
+        Some(59),
+        r#"{"full_name":"acme/app","private":false,"description":"Demo","stargazers_count":12}"#,
+    );
+    assert_eq!(
+        anonymous_about(&public, &acme_app()),
+        (Some("Demo".to_string()), Some(12))
+    );
+    assert_eq!(
+        public.urls.borrow().as_slice(),
+        ["https://api.github.com/repos/acme/app"]
+    );
+    let blank = FakeLookup::answer(
+        200,
+        Some(59),
+        r#"{"description":null,"stargazers_count":0}"#,
+    );
+    assert_eq!(
+        anonymous_about(&blank, &acme_app()),
+        (Some(String::new()), Some(0)),
+        "a null About is stored empty"
+    );
+    let limited = FakeLookup::answer(403, Some(0), r#"{"message":"API rate limit exceeded"}"#);
+    assert_eq!(anonymous_about(&limited, &acme_app()), (None, None));
+    let gone = FakeLookup::answer(404, Some(50), "{}");
+    assert_eq!(anonymous_about(&gone, &acme_app()), (None, None));
+}
