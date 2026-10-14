@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.62"
+version: "1.2.63"
 status: current
 audience:
   - developers
@@ -31,6 +31,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Lists `.git-mgr/data` and hides the rest of `.git-mgr` |
 | `staged_set.rs` | Staged set aside and restored byte for byte; Pull, creation commit |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
+| `mgr_commit.rs` | `commit_mgr_data_paths` commits paths under `.git-mgr/data` only, restores the staged set, and ends with `Generated-by: Git Manager`. |
 | `conflict.rs` | Merge-conflict regions, side choices, and the Use both result. |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |
 | `file_restore.rs` | Copy blob at commit onto jailed worktree (unstaged); `load_commit_blob_bytes` for History media |
@@ -40,6 +41,14 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `reset.rs` | Soft undo last unpublished commit; `tip_unpublished_from_readiness` (Ahead / NoUpstream); preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/file_restore/hunk/stash/reset tests (`#[cfg(test)]`) |
+
+`commit_mgr_data_paths` is the entry for an automatic `.git-mgr/data`
+commit. A path outside that directory is an error and nothing is
+written. It waits without writing when identity is unset, HEAD is
+detached, or the repository is busy, conflicted, or index-locked.
+Missing paths are skipped. The tree is HEAD plus those paths. The
+user's staged set is restored byte for byte. Author and committer are
+the repository signature.
 
 In `status.rs`, a staged rename is one `Renamed` row with `renamed_from` (unstaging restores both).
 Ignored paths are not collected. Files dimming reads the index and ignore rules.

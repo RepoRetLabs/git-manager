@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.34"
+version: "1.0.35"
 status: current
 audience:
   - ai-agents
@@ -66,7 +66,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
 | `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening the file restores Undo/Redo in the same groups as the open editor when the bytes still match the saved baseline. A different baseline drops that path and keeps the file text. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
 | `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Files lists this folder and the files under it, and may open, edit, and save those files. Files may not create, rename, or delete this folder. Later features add files here. | `src/worktree/data.rs` |
-| `.git-mgr/data/README.md` | How-to for this worktree. Generated from `src/app/help/repository_icon.md` with the repository name, purpose, folder, `{workdir}/.git-mgr/data/icon.svg`, and GitHub `owner/name` when known. The app writes it in the background after the repository opens and after **Change icon** when the file is missing or starts with the Git Manager banner. A file without that banner is left alone. **Icon info** uses the same write, then opens Markdown Preview. No tokens and no cache paths. | Open worktree / **Change icon** / **Icon info** via `ensure_repo_icon_readme` |
+| `.git-mgr/data/README.md` | How-to for this worktree. Generated from `src/app/help/repository_icon.md` with the repository name, purpose, the repo-relative path `.git-mgr/data/icon.svg`, and GitHub `owner/name` when known. The app writes it in the background after the repository opens and after **Change icon** when the file is missing or starts with the Git Manager banner. A file without that banner is left alone. **Icon info** uses the same write, then opens Markdown Preview. No local folder, no tokens, and no cache paths. A creation commit of the app-written files may follow; see below. | Open worktree / **Change icon** / **Icon info** via `ensure_repo_icon_readme` |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
 | `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px), a cloned Repository Center list row (32px), an unlinked **Open now** or **Local Repositories** row (32px), the Repository Center emblem (128px), and the Repository Management emblem (128px). A cloud row keeps the GitHub mark. The list row stays the Adwaita 50px header. The emblem does not span the 300px preview. The push highlight stays on that row. Conflict Local and Pull marks stay themed. Deleting `icon.svg` clears the painted texture and those marks fall back at once. Cached by absolute path and mtime. Decode with the preview SVG path (64 KiB cap; no external refs). The logo click is **Change icon** and writes only this path. The **⋯** menu also has **Change icon**. A leading spacer matches that button so the logo stays centered; the spacer hides with the menu. Uncloned GitHub icons stay deferred. Never tokens. | User / **Change icon** / Files save under `data/` / AI install into this path |
@@ -94,6 +94,17 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
 Status lists `.git-mgr/data`. Other `.git-mgr` paths stay hidden unless they are conflicted. Staged `.git-mgr/data` is set aside around Pull and restored byte for byte.
+
+When the README carries the app banner and HEAD tracks nothing under
+`.git-mgr/data`, the app makes one creation commit of app-written files
+only. It includes `.git-mgr/data/README.md` and `.git-mgr/data/clone.json`
+when those files exist and differ from HEAD. The icon, About, and every
+other file stay out. The repository's Git identity signs it. The message
+names the files, states the app version, and ends with
+`Generated-by: Git Manager`. It waits and writes nothing when name or
+email is unset, HEAD is detached, a merge or rebase is in progress, the
+index has conflicts, or the index is locked. The third blocked try is
+logged. A missing file is skipped.
 The file watch descends into `data/` only. User Files also refuse any path outside `data/`.
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. A user ignore cannot hide `.git-mgr/data`. The rules live in `src/git/status.rs`.
@@ -112,6 +123,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.35 | One creation commit of app-written `.git-mgr/data` files, with trailer `Generated-by: Git Manager` (2026-10-13) |
 | 1.0.34 | Status lists `.git-mgr/data`. Staged data is set aside around Pull (2026-10-13) |
 | 1.0.33 | User Files cannot create, rename, or delete the `.git-mgr` or `data` directory nodes (`WorkdirError::AppDir`) (2026-10-13) |
 | 1.0.32 | A conflicted `.git-mgr` path stays a status row. Other `.git-mgr` paths stay omitted (2026-10-13) |

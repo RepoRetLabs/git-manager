@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
-description: Template for .git-mgr/data/README.md. Icon info fills the repository name, folder, icon path, and GitHub slug.
-version: "1.0.6"
+description: Template for .git-mgr/data/README.md. Icon info fills the repository name, the repo-relative icon path, and GitHub slug.
+version: "1.0.7"
 status: current
 audience:
   - users
@@ -10,7 +10,7 @@ doc_type: other
 related:
   - ./README.md
   - ../../../docs/project_build/git-mgr-dir.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-13"
 ---
 
 # Repository icon
