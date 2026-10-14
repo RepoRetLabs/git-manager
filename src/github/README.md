@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL leaves, About cache, sync plans, create-repo, Create-and-push, catalog copy, and clone_url (test-only). Not window chrome.
-version: "1.1.79"
+version: "1.1.80"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-14"
 ---
 
 # src/github/
@@ -35,7 +35,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
-| `clone_url.rs` | Clone line parser (HTTPS github.com only), anonymous public check, `AnonymousSoup3Lookup` (no credentials), L171 error line. The cfg(test) gate now names step 11 |
+| `clone_url.rs` | Clone line parser (HTTPS github.com only), anonymous public check, `anonymous_about`, `AnonymousSoup3Lookup` (no credentials), L171 error line. The cfg(test) gate names step 11 |
 | `chrome.rs` | Account copy, publish-name marks, and Create Name GET allow (`UserConfirm`) |
 | `panel.rs` | GTK-free panel view. Same facts paint both panels. Pull & Push when behind and ahead. Open Link dims a missing link. Archive follows archive state, not the label. Open to Commit when the tree is dirty and nothing is to sync |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
