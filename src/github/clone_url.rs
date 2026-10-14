@@ -2,7 +2,9 @@
 //! line copy (clone doc L65-66, L171). No token is read or sent here.
 
 use super::*;
+use gtk::gio;
 use serde_json::Value;
+use soup::prelude::*;
 
 /// One problem with one numbered line in the Clone box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +85,7 @@ pub enum PublicCheck {
 }
 
 /// `GET /repos/{owner}/{name}` with no credentials.
-pub fn check_public(lookup: &impl AnonymousLookup, repo: &GithubRepoRef) -> PublicCheck {
+pub fn check_public(lookup: &(impl AnonymousLookup + ?Sized), repo: &GithubRepoRef) -> PublicCheck {
     let url = match github_repo_about_api_url(repo) {
         Ok(url) => url,
         Err(err) => return PublicCheck::Unreachable(err.to_string()),
@@ -100,6 +102,42 @@ pub fn check_public(lookup: &impl AnonymousLookup, repo: &GithubRepoRef) -> Publ
         ),
         401 | 403 | 404 => PublicCheck::NotPublic,
         other => PublicCheck::Unreachable(format!("GitHub HTTP status {other}")),
+    }
+}
+
+/// Production lookup (clone step 7c). Each call makes its own libsoup
+/// session on the calling thread: no token store, no Authorization.
+pub struct AnonymousSoup3Lookup;
+
+/// The anonymous `GET`: GitHub JSON headers and never credentials.
+pub fn anonymous_request(url: &str) -> Result<soup::Message, GitHubError> {
+    let msg = soup::Message::new("GET", url)
+        .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+    let Some(headers) = msg.request_headers() else {
+        return Err(GitHubError::Transport("missing request headers".into()));
+    };
+    headers.replace("Accept", ACCEPT_GITHUB_JSON);
+    headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
+    Ok(msg)
+}
+
+impl AnonymousLookup for AnonymousSoup3Lookup {
+    fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
+        let msg = anonymous_request(url)?;
+        let session = soup::Session::new();
+        session.set_user_agent(&github_user_agent());
+        let bytes = session
+            .send_and_read(&msg, gio::Cancellable::NONE)
+            .map_err(|err| GitHubError::Transport(sanitize_error_text(&err.to_string())))?;
+        let rate_limit_remaining = msg
+            .response_headers()
+            .and_then(|headers| headers.one("X-RateLimit-Remaining"))
+            .and_then(|value| value.trim().parse().ok());
+        Ok(AnonResponse {
+            status: u16::try_from(msg.status_code()).unwrap_or(0),
+            rate_limit_remaining,
+            body: String::from_utf8_lossy(bytes.as_ref()).into_owned(),
+        })
     }
 }
 

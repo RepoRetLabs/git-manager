@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex};
 
 use gtk::gdk::Key;
 
@@ -18,12 +18,68 @@ fn parent() -> crate::test_support::TestWindow {
     crate::test_support::TestWindow::adopt(window.upcast())
 }
 
+/// Answers by repository name: `gone` and `gone2` 404, `busy` the rate
+/// limit, `down` no network, anything else public. Never opens a socket.
+/// A gated fake waits for one message per call.
+#[derive(Default)]
+struct Fake {
+    urls: Mutex<Vec<String>>,
+    gate: Option<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl crate::github::AnonymousLookup for Fake {
+    fn get_anonymous(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        if let Some(gate) = &self.gate {
+            let _ = gate.lock().expect("gate").recv();
+        }
+        self.urls.lock().expect("urls").push(url.to_string());
+        let full = url.trim_start_matches("https://api.github.com/repos/");
+        let answer = |status, remaining, body: String| {
+            Ok(crate::github::AnonResponse {
+                status,
+                rate_limit_remaining: remaining,
+                body,
+            })
+        };
+        match full.rsplit('/').next().unwrap_or_default() {
+            "gone" | "gone2" => answer(404, Some(50), "{}".into()),
+            "busy" => answer(403, Some(0), "{}".into()),
+            "down" => Err(crate::github::GitHubError::Transport("offline".into())),
+            _ => answer(
+                200,
+                Some(50),
+                format!(r#"{{"full_name":"{full}","private":false}}"#),
+            ),
+        }
+    }
+}
+
+fn gated() -> (Arc<Fake>, mpsc::Sender<()>) {
+    let (tx, rx) = mpsc::channel();
+    let fake = Fake {
+        gate: Some(Mutex::new(rx)),
+        ..Fake::default()
+    };
+    (Arc::new(fake), tx)
+}
+
 fn open(parent: &gtk::Window) -> (Rc<ClonePanel>, Rc<RefCell<Vec<GithubRepoRef>>>) {
+    open_with(parent, Arc::new(Fake::default()))
+}
+
+fn open_with(
+    parent: &gtk::Window,
+    lookup: Arc<Fake>,
+) -> (Rc<ClonePanel>, Rc<RefCell<Vec<GithubRepoRef>>>) {
     let got = Rc::new(RefCell::new(Vec::new()));
     let sink = got.clone();
     let panel = present_clone_panel(
         parent,
         |_| None,
+        lookup,
         move |repos| sink.borrow_mut().extend(repos),
     );
     crate::test_support::track_window(&panel.window);
@@ -32,6 +88,41 @@ fn open(parent: &gtk::Window) -> (Rc<ClonePanel>, Rc<RefCell<Vec<GithubRepoRef>>
 
 fn set_text(panel: &ClonePanel, text: &str) {
     panel.view.buffer().set_text(text);
+}
+
+/// Press Clone and wait for the public check to finish.
+fn submit(panel: &ClonePanel) {
+    panel.clone.emit_clicked();
+    run_until(|| !panel.checking());
+}
+
+/// The gutter labels, one per buffer line.
+fn gutter_labels(panel: &ClonePanel) -> Vec<gtk::Label> {
+    let mut out = Vec::new();
+    let mut child = panel.gutter.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        out.push(widget.downcast::<gtk::Label>().expect("label"));
+    }
+    out
+}
+
+fn gutter_numbers(panel: &ClonePanel) -> String {
+    let numbers: Vec<String> = gutter_labels(panel)
+        .iter()
+        .map(|label| label.label().to_string())
+        .collect();
+    numbers.join("\n")
+}
+
+/// Buffer lines (1-based) whose gutter number has the `error` class.
+fn red_lines(panel: &ClonePanel) -> Vec<usize> {
+    gutter_labels(panel)
+        .iter()
+        .enumerate()
+        .filter(|(_, label)| label.has_css_class("error"))
+        .map(|(index, _)| index + 1)
+        .collect()
 }
 
 fn cursor_line(panel: &ClonePanel) -> i32 {
@@ -126,10 +217,10 @@ fn clone_panel_clone_insensitive_without_a_line() {
     assert!(!panel.clone.is_sensitive(), "empty");
     set_text(&panel, " \n\t\n");
     assert!(!panel.clone.is_sensitive(), "blank lines only");
-    assert_eq!(panel.gutter.label(), "\n\n");
+    assert_eq!(gutter_numbers(&panel), "\n\n");
     set_text(&panel, "\nhttps://github.com/o/r");
     assert!(panel.clone.is_sensitive());
-    assert_eq!(panel.gutter.label(), "\n1");
+    assert_eq!(gutter_numbers(&panel), "\n1");
     set_text(&panel, "");
     panel.clone.emit_clicked();
     assert!(got.borrow().is_empty(), "insensitive Clone does nothing");
@@ -171,7 +262,7 @@ fn clone_panel_queues_every_url_and_stays_open() {
     let main = parent();
     let (panel, got) = open(&main);
     set_text(&panel, "https://github.com/o/a\n\nhttps://github.com/o/b\n");
-    panel.clone.emit_clicked();
+    submit(&panel);
     let slugs: Vec<String> = got.borrow().iter().map(GithubRepoRef::slug).collect();
     assert_eq!(slugs, ["o/a", "o/b"], "every line, in line order");
     assert!(panel.window.is_visible(), "the panel stays open");
@@ -245,6 +336,7 @@ fn queue_panel(main: &gtk::Window, src: &std::path::Path, dst: &std::path::Path)
             }),
             dest_for: Box::new(move |slug| to.join(slug.rsplit('/').next().unwrap_or(slug))),
         },
+        Arc::new(Fake::default()),
         move |repo| to_check.join(&repo.name).exists(),
     );
     crate::test_support::track_window(&bound.panel.window);
@@ -278,7 +370,7 @@ fn queue_clones_in_order_and_keeps_the_failed_row() {
         &bound.panel,
         "https://github.com/o/a\nhttps://github.com/o/bad\nhttps://github.com/o/c",
     );
-    bound.panel.clone.emit_clicked();
+    submit(&bound.panel);
     assert!(bound.panel.rows.is_visible(), "rows show while queued");
     assert_eq!(row_texts(&bound.panel)[0], ["o/a", "Cloning…", ""]);
     assert_eq!(row_texts(&bound.panel)[1], ["o/bad", "Waiting", ""]);
@@ -314,7 +406,7 @@ fn clone_panel_ignores_second_submit_while_queued() {
     );
     let bound = queue_panel(&main, src.path(), dst.path());
     set_text(&bound.panel, "https://github.com/o/a");
-    bound.panel.clone.emit_clicked();
+    submit(&bound.panel);
     bound.panel.clone.emit_clicked();
     assert_eq!(
         bound.batch.borrow().rows().len(),
@@ -325,11 +417,10 @@ fn clone_panel_ignores_second_submit_while_queued() {
     bound.panel.clone.emit_clicked();
     assert_eq!(bound.panel.error.label(), "Line 1 is already in the queue.");
     set_text(&bound.panel, "https://github.com/o/c");
-    bound.panel.clone.emit_clicked();
-    assert_eq!(
-        bound.batch.borrow().rows().len(),
-        2,
-        "a new URL appends (L134)"
+    submit(&bound.panel);
+    assert!(
+        bound.batch.borrow().holds("o/c"),
+        "a new URL appends (L134); o/a may finish during the check"
     );
     run_until(|| !bound.queue.borrow().busy());
 }
@@ -348,7 +439,7 @@ fn row_x_cancels_only_that_row() {
         &bound.panel,
         "https://github.com/o/a\nhttps://github.com/o/c",
     );
-    bound.panel.clone.emit_clicked();
+    submit(&bound.panel);
     let x = row_button(&bound.panel, 1);
     assert_eq!(x.tooltip_text().as_deref(), Some(ROW_CANCEL_TIP));
     x.emit_clicked();
@@ -466,4 +557,178 @@ fn clone_panel_tab_order_box_cancel_clone() {
         ],
         "Tab: box, Cancel, Clone"
     );
+}
+
+#[test]
+fn clone_check_copy_follows_the_approved_wording() {
+    use PublicCheck::{NotPublic, RateLimited, Unreachable};
+    let public = || {
+        PublicCheck::Public(GithubRepoRef {
+            owner: "o".into(),
+            name: "a".into(),
+        })
+    };
+    assert_eq!(
+        check_copy(&[(3, NotPublic), (4, public()), (5, NotPublic)]),
+        Some((
+            "Lines 3 and 5 can't be found or aren't public.".to_string(),
+            vec![3, 5]
+        ))
+    );
+    assert_eq!(
+        check_copy(&[(2, NotPublic), (4, NotPublic), (5, NotPublic)]).map(|(copy, _)| copy),
+        Some("Lines 2, 4 and 5 can't be found or aren't public.".to_string()),
+        "no Oxford comma"
+    );
+    assert_eq!(
+        check_copy(&[(1, RateLimited), (2, Unreachable("x".into()))]),
+        Some((
+            "GitHub is limiting checks right now. Try again in a few minutes.".to_string(),
+            Vec::new()
+        ))
+    );
+    assert_eq!(
+        check_copy(&[(1, public()), (2, Unreachable("x".into()))]),
+        Some((
+            "Couldn't reach GitHub. Check your connection and try again.".to_string(),
+            Vec::new()
+        ))
+    );
+    assert_eq!(
+        check_copy(&[(1, RateLimited), (2, NotPublic)]).map(|(_, bad)| bad),
+        Some(vec![2]),
+        "a line GitHub answered for comes first"
+    );
+    assert_eq!(check_copy(&[(1, public())]), None);
+}
+
+#[gtk::test]
+fn clone_panel_private_lines_turn_red_and_nothing_queues() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let fake = Arc::new(Fake::default());
+    let (panel, got) = open_with(&main, fake.clone());
+    let text = "https://github.com/o/a\nhttps://github.com/o/gone\n\nhttps://github.com/o/gone2";
+    set_text(&panel, text);
+    submit(&panel);
+    assert_eq!(
+        panel.error.label(),
+        "Lines 2 and 4 can't be found or aren't public."
+    );
+    assert!(panel.error.is_visible());
+    assert_eq!(red_lines(&panel), [2, 4], "only the bad numbers");
+    assert!(gutter_labels(&panel)[0].has_css_class("dim-label"));
+    assert_eq!(cursor_line(&panel), 1, "cursor at the first bad line");
+    assert!(
+        got.borrow().is_empty(),
+        "nothing queues until every line passes"
+    );
+    assert_eq!(
+        panel.view.buffer().line_count(),
+        4,
+        "the box keeps the text"
+    );
+    assert_eq!(
+        fake.urls.lock().expect("urls").as_slice(),
+        [
+            "https://api.github.com/repos/o/a",
+            "https://api.github.com/repos/o/gone",
+            "https://api.github.com/repos/o/gone2",
+        ]
+    );
+    set_text(&panel, "https://github.com/o/a");
+    assert!(red_lines(&panel).is_empty(), "red clears on an edit");
+    assert!(!panel.error.is_visible());
+}
+
+#[gtk::test]
+fn clone_panel_bad_url_number_turns_red() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let fake = Arc::new(Fake::default());
+    let (panel, _) = open_with(&main, fake.clone());
+    set_text(&panel, "https://github.com/o/a\nnope\n\ngit@github.com:o/b");
+    panel.clone.emit_clicked();
+    assert_eq!(red_lines(&panel), [2, 4]);
+    assert!(!panel.checking(), "URL errors need no network");
+    assert!(fake.urls.lock().expect("urls").is_empty());
+}
+
+#[gtk::test]
+fn clone_panel_rate_limit_and_network_copy() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (panel, got) = open(&main);
+    set_text(&panel, "https://github.com/o/busy");
+    submit(&panel);
+    assert_eq!(panel.error.label(), RATE_LIMITED_COPY);
+    assert!(red_lines(&panel).is_empty(), "not the line's fault");
+    set_text(&panel, "https://github.com/o/down");
+    submit(&panel);
+    assert_eq!(panel.error.label(), UNREACHABLE_COPY);
+    assert!(red_lines(&panel).is_empty());
+    assert!(got.borrow().is_empty());
+}
+
+#[gtk::test]
+fn clone_panel_spinner_keeps_clone_width_while_checking() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (fake, release) = gated();
+    let (panel, got) = open_with(&main, fake.clone());
+    set_text(&panel, "https://www.github.com/o/a");
+    run_until(|| panel.clone.width() > 0);
+    let width = panel.clone.width();
+    panel.clone.emit_clicked();
+    assert!(panel.checking());
+    assert_eq!(
+        panel.clone.child().as_ref(),
+        Some(panel.spinner.upcast_ref::<gtk::Widget>()),
+        "the spinner replaces the label"
+    );
+    assert_eq!(panel.spinner.width_request(), 16);
+    assert_eq!(panel.clone.size_request().0, width, "Clone keeps its width");
+    panel.clone.emit_clicked();
+    release.send(()).expect("release");
+    release
+        .send(())
+        .expect("a spare release for any second check");
+    run_until(|| !panel.checking());
+    let until = std::time::Instant::now() + Duration::from_millis(200);
+    run_until(|| std::time::Instant::now() > until);
+    assert_eq!(
+        fake.urls.lock().expect("urls").len(),
+        1,
+        "a second press while checking runs no second check"
+    );
+    assert_eq!(panel.clone.label().as_deref(), Some("Clone"));
+    assert_eq!(panel.clone.size_request(), (-1, -1));
+    let slugs: Vec<String> = got.borrow().iter().map(GithubRepoRef::slug).collect();
+    assert_eq!(slugs, ["o/a"], "www.github.com is accepted");
+}
+
+#[gtk::test]
+fn clone_panel_edit_while_checking_drops_the_result() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (fake, release) = gated();
+    let (panel, got) = open_with(&main, fake);
+    set_text(&panel, "https://github.com/o/gone");
+    panel.clone.emit_clicked();
+    assert!(panel.checking());
+    set_text(&panel, "https://github.com/o/a");
+    assert!(!panel.checking(), "an edit stops the spinner");
+    assert_eq!(panel.clone.label().as_deref(), Some("Clone"));
+    release.send(()).expect("release");
+    let until = std::time::Instant::now() + Duration::from_millis(300);
+    run_until(|| std::time::Instant::now() > until);
+    assert!(!panel.error.is_visible(), "the late answer is dropped");
+    assert!(red_lines(&panel).is_empty());
+    assert!(got.borrow().is_empty());
+    assert_eq!(panel.view.buffer().line_count(), 1);
 }

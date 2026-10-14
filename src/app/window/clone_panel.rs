@@ -3,11 +3,13 @@
 //! A non-modal window: help line, monospace URL box with a gutter that
 //! numbers non-empty lines, an inline error line, Cancel and Clone.
 //! Clone queues every line and the panel stays open with one row per
-//! repository (step 7): waiting, cloning, or failed with Retry. Closing
+//! repository (step 7): waiting, cloning, or failed with Retry. Before it
+//! queues, Clone checks each line anonymously on a worker thread with a
+//! spinner on the button (step 7c). Closing
 //! it never touches running clones (R6.3). Compiled in; reachable from
 //! step 11, which adds the header button and Ctrl+D.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
@@ -19,8 +21,8 @@ use gtk::glib;
 use gtk::glib::clone;
 
 use crate::github::{
-    clone_lines_error_copy, clone_refused_as_not_public, parse_clone_lines, CloneLineProblem,
-    GithubRepoRef,
+    check_public, clone_lines_error_copy, clone_refused_as_not_public, parse_clone_lines,
+    AnonymousLookup, CloneLineProblem, GithubRepoRef, PublicCheck,
 };
 use crate::library::clone_batch::{CloneBatch, RowState};
 use crate::library::clone_queue::CloneQueue;
@@ -32,7 +34,15 @@ pub(crate) const PANEL_PLACEHOLDER: &str = "https://github.com/owner/repo";
 pub(crate) const ROW_CANCEL_TIP: &str = "Cancel this clone";
 pub(crate) const ROW_RETRY: &str = "Retry";
 pub(crate) const NOT_PUBLIC_COPY: &str = "Can't be found or isn't public.";
+pub(crate) const RATE_LIMITED_COPY: &str =
+    "GitHub is limiting checks right now. Try again in a few minutes.";
+pub(crate) const UNREACHABLE_COPY: &str =
+    "Couldn't reach GitHub. Check your connection and try again.";
+pub(crate) const CHECKING_LABEL: &str = "Checking repositories";
 pub(crate) const PANEL_WIDTH: i32 = 594;
+
+/// The anonymous public check the panel runs off the window thread.
+pub(crate) type Lookup = Arc<dyn AnonymousLookup + Send + Sync>;
 pub(crate) const PANEL_HEIGHT: i32 = 428;
 
 /// Gutter text: non-empty lines are numbered 1, 2, 3 in order; blank
@@ -65,7 +75,7 @@ pub(crate) enum Known {
 pub(crate) fn clone_submit(
     text: &str,
     known: &dyn Fn(&GithubRepoRef) -> Option<Known>,
-) -> Result<Vec<GithubRepoRef>, (String, usize)> {
+) -> Result<Vec<(usize, GithubRepoRef)>, (String, usize)> {
     let lines = parse_clone_lines(text);
     let bad: Vec<usize> = lines
         .iter()
@@ -97,7 +107,53 @@ pub(crate) fn clone_submit(
     if repos.is_empty() {
         return Err((String::new(), 1));
     }
-    Ok(repos.into_iter().map(|(_, repo)| repo).collect())
+    Ok(repos)
+}
+
+/// The error line after the public check, and the buffer lines (1-based)
+/// whose gutter numbers turn red. Lines GitHub answered for come first;
+/// a rate limit or a network failure is not the line's fault, so it marks
+/// no line.
+#[must_use]
+pub(crate) fn check_copy(checked: &[(usize, PublicCheck)]) -> Option<(String, Vec<usize>)> {
+    let hidden: Vec<usize> = checked
+        .iter()
+        .filter(|(_, check)| *check == PublicCheck::NotPublic)
+        .map(|(line, _)| *line)
+        .collect();
+    if let Some(copy) = clone_lines_error_copy(&hidden, CloneLineProblem::NotPublic) {
+        return Some((copy, hidden));
+    }
+    if checked
+        .iter()
+        .any(|(_, check)| *check == PublicCheck::RateLimited)
+    {
+        return Some((RATE_LIMITED_COPY.to_string(), Vec::new()));
+    }
+    checked
+        .iter()
+        .any(|(_, check)| matches!(check, PublicCheck::Unreachable(_)))
+        .then(|| (UNREACHABLE_COPY.to_string(), Vec::new()))
+}
+
+/// Number the gutter: one label per buffer line, so a bad line's number
+/// can carry the `error` class (doc L171).
+pub(crate) fn paint_gutter(gutter: &gtk::Box, text: &str, bad: &[usize]) {
+    while let Some(child) = gutter.first_child() {
+        gutter.remove(&child);
+    }
+    for (index, number) in gutter_text(text).split('\n').enumerate() {
+        let label = gtk::Label::builder()
+            .label(number)
+            .xalign(1.0)
+            .css_classes(["monospace", "dim-label"])
+            .build();
+        if bad.contains(&(index + 1)) {
+            label.remove_css_class("dim-label");
+            label.add_css_class("error");
+        }
+        gutter.append(&label);
+    }
 }
 
 /// What a key press in the panel does.
@@ -129,12 +185,45 @@ pub(crate) fn panel_key(key: gtk::gdk::Key, ctrl: bool, in_box: bool) -> PanelKe
 pub(crate) struct ClonePanel {
     pub(crate) window: adw::Window,
     pub(crate) view: gtk::TextView,
-    pub(crate) gutter: gtk::Label,
+    pub(crate) gutter: gtk::Box,
     pub(crate) help: gtk::Label,
     pub(crate) error: gtk::Label,
     pub(crate) cancel: gtk::Button,
     pub(crate) clone: gtk::Button,
     pub(crate) rows: gtk::ListBox,
+    pub(crate) spinner: adw::Spinner,
+    /// Bumped by every edit, so a check that finishes late is dropped.
+    check: Cell<u64>,
+    checking: Cell<bool>,
+}
+
+impl ClonePanel {
+    /// A public check is running and Clone shows the spinner.
+    #[must_use]
+    pub(crate) fn checking(&self) -> bool {
+        self.checking.get()
+    }
+
+    fn show_spinner(&self, on: bool) {
+        self.checking.set(on);
+        if on {
+            let width = self.clone.width();
+            self.clone.set_size_request(width, -1);
+            self.clone.set_child(Some(&self.spinner));
+            self.clone
+                .update_property(&[gtk::accessible::Property::Label(CHECKING_LABEL)]);
+        } else {
+            self.clone.set_label("Clone");
+            self.clone.set_size_request(-1, -1);
+            self.clone.reset_property(gtk::AccessibleProperty::Label);
+        }
+    }
+
+    fn mark_lines(&self, bad: &[usize]) {
+        let buffer = self.view.buffer();
+        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+        paint_gutter(&self.gutter, &text, bad);
+    }
 }
 
 /// Build and present the panel over `parent`. `on_clone` gets the valid
@@ -142,6 +231,7 @@ pub(crate) struct ClonePanel {
 pub(crate) fn present_clone_panel(
     parent: &impl IsA<gtk::Window>,
     known: impl Fn(&GithubRepoRef) -> Option<Known> + 'static,
+    lookup: Lookup,
     on_clone: impl Fn(Vec<GithubRepoRef>) + 'static,
 ) -> Rc<ClonePanel> {
     let help = gtk::Label::builder()
@@ -161,16 +251,15 @@ pub(crate) fn present_clone_panel(
         .right_margin(6)
         .build();
     view.update_property(&[gtk::accessible::Property::Label("Repository URLs")]);
-    let gutter = gtk::Label::builder()
-        .xalign(1.0)
-        .yalign(0.0)
-        .css_classes(["monospace", "dim-label"])
+    let gutter = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Start)
         .margin_start(6)
         .margin_end(6)
         .margin_top(6)
         .focusable(false)
         .build();
-    gutter.set_label("");
+    paint_gutter(&gutter, "", &[]);
     view.set_gutter(gtk::TextWindowType::Left, Some(&gutter));
     let placeholder = gtk::Label::builder()
         .label(PANEL_PLACEHOLDER)
@@ -251,9 +340,16 @@ pub(crate) fn present_clone_panel(
         cancel,
         clone: clone_button,
         rows,
+        spinner: adw::Spinner::builder()
+            .width_request(16)
+            .height_request(16)
+            .build(),
+        check: Cell::new(0),
+        checking: Cell::new(false),
     });
 
     let buffer = panel.view.buffer();
+    let edited = Rc::downgrade(&panel);
     buffer.connect_changed(clone!(
         #[weak(rename_to = gutter)]
         panel.gutter,
@@ -265,10 +361,16 @@ pub(crate) fn present_clone_panel(
         placeholder,
         move |buffer| {
             let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-            gutter.set_label(&gutter_text(&text));
+            paint_gutter(&gutter, &text, &[]);
             placeholder.set_visible(text.is_empty());
             clone_button.set_sensitive(text.lines().any(|line| !line.trim().is_empty()));
             error.set_visible(false);
+            if let Some(panel) = edited.upgrade() {
+                panel.check.set(panel.check.get() + 1);
+                if panel.checking() {
+                    panel.show_spinner(false);
+                }
+            }
         }
     ));
 
@@ -280,26 +382,66 @@ pub(crate) fn present_clone_panel(
             let Some(panel) = weak.upgrade() else {
                 return;
             };
-            if !panel.clone.is_sensitive() {
+            if !panel.clone.is_sensitive() || panel.checking() {
                 return;
             }
             let buffer = panel.view.buffer();
             let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-            match clone_submit(&text, &known) {
-                Ok(repos) => {
-                    buffer.set_text("");
-                    on_clone(repos);
-                }
+            let repos = match clone_submit(&text, &known) {
+                Ok(repos) => repos,
                 Err((copy, line)) => {
-                    panel.error.set_label(&copy);
-                    panel.error.set_visible(!copy.is_empty());
-                    let line = i32::try_from(line.saturating_sub(1)).unwrap_or(0);
-                    if let Some(start) = buffer.iter_at_line(line) {
-                        buffer.place_cursor(&start);
-                    }
-                    panel.view.grab_focus();
+                    let urls: Vec<usize> = parse_clone_lines(&text)
+                        .into_iter()
+                        .filter(|(_, parsed)| parsed.is_err())
+                        .map(|(line, _)| line)
+                        .collect();
+                    let bad = match (copy.is_empty(), urls.is_empty()) {
+                        (true, _) => Vec::new(),
+                        (false, true) => vec![line],
+                        (false, false) => urls,
+                    };
+                    show_error(&panel, &copy, &bad, Some(line));
+                    return;
                 }
-            }
+            };
+            let todo = repos.clone();
+            let lookup = lookup.clone();
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let checked: Vec<(usize, PublicCheck)> = todo
+                    .iter()
+                    .map(|(line, repo)| (*line, check_public(lookup.as_ref(), repo)))
+                    .collect();
+                let _ = tx.send(checked);
+            });
+            let ticket = panel.check.get();
+            panel.show_spinner(true);
+            let weak = Rc::downgrade(&panel);
+            let on_clone = on_clone.clone();
+            glib::timeout_add_local(Duration::from_millis(20), move || {
+                let Some(panel) = weak.upgrade() else {
+                    return glib::ControlFlow::Break;
+                };
+                if panel.check.get() != ticket {
+                    return glib::ControlFlow::Break;
+                }
+                let checked = match rx.try_recv() {
+                    Ok(checked) => checked,
+                    Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        vec![(0, PublicCheck::Unreachable("check stopped".into()))]
+                    }
+                };
+                panel.show_spinner(false);
+                match check_copy(&checked) {
+                    Some((copy, bad)) => show_error(&panel, &copy, &bad, bad.first().copied()),
+                    None => {
+                        panel.view.buffer().set_text("");
+                        on_clone(repos.iter().map(|(_, repo)| repo.clone()).collect());
+                    }
+                }
+                glib::ControlFlow::Break
+            });
         }
     };
     let run = Rc::new(run);
@@ -342,6 +484,22 @@ pub(crate) fn present_clone_panel(
     panel
 }
 
+/// Show `copy` on the error line, redden the `bad` gutter numbers, and put
+/// the cursor at the start of buffer line `cursor` (1-based).
+fn show_error(panel: &ClonePanel, copy: &str, bad: &[usize], cursor: Option<usize>) {
+    panel.error.set_label(copy);
+    panel.error.set_visible(!copy.is_empty());
+    panel.mark_lines(bad);
+    let buffer = panel.view.buffer();
+    if let Some(line) = cursor {
+        let line = i32::try_from(line.saturating_sub(1)).unwrap_or(0);
+        if let Some(start) = buffer.iter_at_line(line) {
+            buffer.place_cursor(&start);
+        }
+    }
+    panel.view.grab_focus();
+}
+
 /// Where a queued repository comes from and lands. Step 11 gives the
 /// GitHub URL and the projects folder; tests give `file://` sources.
 pub(crate) struct CloneSource {
@@ -365,6 +523,7 @@ pub(crate) fn present_queue_panel(
     parent: &impl IsA<gtk::Window>,
     queue: Rc<RefCell<CloneQueue>>,
     source: CloneSource,
+    lookup: Lookup,
     cloned: impl Fn(&GithubRepoRef) -> bool + 'static,
 ) -> Rc<PanelQueue> {
     let batch = Rc::new(RefCell::new(CloneBatch::default()));
@@ -396,6 +555,7 @@ pub(crate) fn present_queue_panel(
                 None
             }
         },
+        lookup,
         on_clone,
     );
     let bound = Rc::new(PanelQueue {

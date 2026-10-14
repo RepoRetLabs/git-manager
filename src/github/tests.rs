@@ -3747,3 +3747,16 @@ fn renamed_source_records_canonical_slug() {
         PublicCheck::Unreachable(_)
     ));
 }
+
+#[test]
+fn anonymous_request_sends_no_credentials() {
+    let msg = anonymous_request("https://api.github.com/repos/acme/app").expect("message");
+    let headers = msg.request_headers().expect("headers");
+    assert_eq!(headers.one("Authorization"), None, "no token header");
+    assert_eq!(headers.one("Cookie"), None);
+    assert_eq!(headers.one("Accept").as_deref(), Some(ACCEPT_GITHUB_JSON));
+    assert_eq!(msg.method().as_deref(), Some("GET"));
+    let production: std::sync::Arc<dyn AnonymousLookup + Send + Sync> =
+        std::sync::Arc::new(AnonymousSoup3Lookup);
+    let _ = production;
+}
