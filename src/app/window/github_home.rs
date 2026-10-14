@@ -2978,6 +2978,7 @@ impl CloneProgressArea {
                 paint_clone_area(busy, line.as_deref(), button, &label);
             }
         ));
+        area.sync();
         area
     }
 
@@ -3748,6 +3749,26 @@ mod clone_progress_area_tests {
 
     use super::CloneProgressArea;
     use crate::library::clone_queue::CloneQueue;
+
+    #[gtk::test]
+    fn clone_area_paints_queue_state_on_new() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let idle = CloneProgressArea::new(Rc::new(RefCell::new(CloneQueue::default())));
+        assert!(!idle.cancel_all.is_visible(), "idle: hidden from the start");
+        assert!(!idle.queue_label.is_visible());
+        let busy = Rc::new(RefCell::new(CloneQueue::default()));
+        busy.borrow_mut()
+            .start(crate::library::clone_queue::CloneItem {
+                cancel: Arc::new(AtomicBool::new(false)),
+            });
+        let area = CloneProgressArea::new(busy);
+        assert!(
+            area.cancel_all.is_visible(),
+            "busy queue: shown from the start"
+        );
+        assert_eq!(area.queue_label.label(), "1 of 1 · 0 pending");
+    }
 
     #[gtk::test]
     fn cancel_all_sits_top_right_only_while_busy() {
