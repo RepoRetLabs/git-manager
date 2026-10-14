@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.105"
+version: "1.0.106"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,8 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Archaeology at [archive/](./archive/README.md).
+**Open annex:** none. Active program: clone (v2.1, steps 1-14), board-only, paused after 11e. Archaeology at [archive/](./archive/README.md).  
+**Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
 
@@ -92,6 +93,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.106 | Name the active clone program and its planned documents (2026-10-14) |
 | 1.0.105 | Index the preview-registry-v1 and workboard-log-2026-10 archive packs (2026-10-14) |
 | 1.0.104 | The two new archive rows say the phase tables moved off the board (2026-10-12) |
 | 1.0.103 | Indexed archived gitignore-sync-v1 and repository-panel-unify-v1 (2026-10-12) |

@@ -1,7 +1,7 @@
 ---
 title: "workboard-log-2026-10"
 description: "Workboard progress-log lines and the finished Phase 8 plan, moved verbatim when the log was trimmed to the newest clone lines."
-version: "1.0.0"
+version: "1.1.0"
 status: done
 audience:
   - ai-agents
@@ -23,6 +23,14 @@ Moved from the workboard on 2026-10-14. Lines are verbatim, newest first.
 
 ## Progress log lines
 
+- 2026-10-14 **clone.** Clone step 7c: Clone checks each line anonymously with a spinner, and bad line numbers turn red (1.530.0). Next is clone steps 8-14.
+- 2026-10-13 **clone.** Clone steps 1-7 are done (1.529.0). The panel queues every URL with per-item cancel and retry, still test-only until step 11. Next is clone steps 8-14.
+- 2026-10-13 **clone.** Clone step 7a: cancel stops Clone & Archive before the zip is published (1.528.0). Next is clone step 7b, then steps 8-14.
+- 2026-10-13 **clone.** Clone step 6: the Clone panel is in place but not yet user-visible (wired in step 11) (1.527.0). Next is clone steps 7-14.
+- 2026-10-13 **clone.** Clone step 5: shared progress area and Cancel all (1.526.0, `345c53a6`). Next is clone steps 6-14.
+- 2026-10-13 **clone.** Clone step 4: a new .git-mgr/data is committed once, app-written files only (1.525.0, `bb423bda`, `04298a7d`, `bd64b52c`). Next is clone steps 5-14.
+- 2026-10-13 **clone.** Clone step 3: `.git-mgr/data` is normal repo content and staged data is set aside on Pull (1.525.0, `02d877c4`).
+- 2026-10-13 **clone.** Clone step 2: URL parser and anonymous public check (1.524.0, `00998c72`). HTTPS github.com only; private, missing and rate-limited lines are told apart. PVd and PVb PASS.
 - 2026-10-13 **clone.** Clone step 1: anonymous clone access (1.523.0, `d7dea6b0`). A public clone sends no token, helper, prompt, or SSH key.
 - 2026-10-13 **bug-fix.** BUG-23b is done (1.522.1, `644be152`). Undo, stash delete, and discard hunk use the tested builders. Enter in the Delete name field does not delete.
 - 2026-10-13 **bug-fix.** BUG-23 is done (1.522.0, `3cfdcdeb`, `8c5a4e50`). Enter runs Save anyway, Push, Pull, Restore, and Commit. Other confirms stay on Cancel. Next is PV, then clone steps 1-14.
@@ -56,4 +64,5 @@ Shaine approved this order. The living list stays [bugs.md](../../../research/bu
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Moved eight more clone lines (steps 2-7c) verbatim when 1.543.0 trimmed the log (2026-10-14) |
 | 1.0.0 | Trimmed the workboard progress log to the newest clone lines and moved the finished Phase 8 plan here (2026-10-14) |
