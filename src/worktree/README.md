@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.135"
+version: "1.0.136"
 status: current
 audience:
   - developers
@@ -31,6 +31,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `creation.rs` | Creation commit of app-written `.git-mgr/data` files when the README carries the app banner and HEAD tracks nothing under that tree. User files such as the icon and About stay out. |
 | `clone_record.rs` | clone.json record and its commit; test-gated until clone step 11 |
+| `clone_refresh.rs` | clone.json refresh around Pull: fold into the merge or one commit on top, skip when unchanged, no stars; test-gated until clone step 11 |
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |

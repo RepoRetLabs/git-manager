@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.532.0"
+version: "1.533.0"
 status: current
 audience:
   - ai-agents
@@ -39,7 +39,7 @@ last_updated: "2026-10-14"
 
 **preview-registry.** Steps 1 through 8 are done. Text and Markdown are read-only rows. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. A file nothing else matches shows the binary page. Step 9, later preview types, stays parked.
 
-**Next:** Clone steps 1-8, 7c and 9a are done. Clone steps 9b-14 come next. The Clone panel is in place but not yet user-visible (wired in step 11). PV is closed (PVd and PVb PASS).
+**Next:** Clone steps 1-9 and 7c are done. Clone step 10 comes next. The Clone panel is in place but not yet user-visible (wired in step 11). PV is closed (PVd and PVb PASS).
 Dirty .git-mgr/data on Pull goes ahead with no warning. BUG-21 approve is a warning the user can override, designed later. FP-D is done. Step 9 stays parked.
 
 ### Phase 8 plan
@@ -61,7 +61,10 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-14 **clone.** Clone step 9b: Pull refreshes clone.json on a linked clone, folded into the merge or one commit on top, no stars, test-only until step 11 (1.533.0). Next is clone step 10.
 - 2026-10-14 **clone.** Clone step 9a: a staged file that also changed on GitHub gets Keep mine, Take theirs or Open in editor, test-only until step 11 (1.532.0). Next is clone step 9b.
+- Clone step 9a copy: the buttons Keep mine / Take theirs / Open in editor and the side-by-side plain-label layout are Shaine-approved (2026-10-13, via Tarz);
+  the column labels, heading, Take theirs warning and Cancel are Tarz defaults pending Shaine.
 - 2026-10-14 **clone.** Clone step 8: a clone writes .git-mgr/data/clone.json (source, About, stars), committed once with the creation commit or on top (1.531.0). Next is clone steps 9-14.
 - 2026-10-14 **clone.** Clone step 7c: Clone checks each line anonymously with a spinner, and bad line numbers turn red (1.530.0). Next is clone steps 8-14.
 - 2026-10-13 **clone.** Clone steps 1-7 are done (1.529.0). The panel queues every URL with per-item cancel and retry, still test-only until step 11. Next is clone steps 8-14.
@@ -111,7 +114,7 @@ Shaine approved this order. The living list stays [bugs.md](./research/bugs.md).
 | ID | Note |
 |----|------|
 | preview-registry | Steps 1 through 8 are done. Step 9 stays parked. Text and read-only Markdown are registered, and a file nothing else matches shows the binary page. The editor keeps editing, undo, and scroll. A remote image shows a placeholder and is not loaded. A local image stays inside the repository. PDF draws run on a keyed job. A newer zoom drops the older draw, and switching files cancels it. Fit, Fill, and the zoom chrome stay on the media page. A corrupt PDF still falls back to the binary page. A link still opens only after the review. SVG pictures rasterize off the window. An external reference is refused before the picture is read and is not fetched. The long edge stays within 4096 pixels. Raster images decode off the window, and switching files cancels the older decode. Closing the preview frees it while that decode is still running. A file past the cap says it is too large and can be opened outside the app. Files, History, and Markdown mount through one host. A header that names a different kind is not decoded as the extension. Later types (CSV grids, Office, notebooks, zip and 7z, and video) stay parked as step 9. Open, close, resize, and refresh stay on that host. Preview never executes embedded content. A Markdown link outside the repository waits for Open. |
-| bug-fix | FP-D is done (B2, D2, D2b). BUG-20b, BUG-22 and BUG-23 are done. Clone steps 1-8, 7c and 9a are done. PV is closed. Next is clone step 9b. Build order v2.1 is approved 2026-10-13. |
+| bug-fix | FP-D is done (B2, D2, D2b). BUG-20b, BUG-22 and BUG-23 are done. Clone steps 1-9 and 7c are done. PV is closed. Next is clone step 10. Build order v2.1 is approved 2026-10-13. |
 | github-clone | Scoped in docs/research/clone-from-github.md 1.32 (not yet certified). 14 build steps (1-14) in the v2.1 order; BUG-19, once step 0, moved to the bug-fix phase. Approved 2026-10-13. |
 | image-video-security | After the bug-fix phase, github-clone, and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase, github-clone, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
