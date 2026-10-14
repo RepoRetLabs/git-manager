@@ -1122,7 +1122,7 @@ mod tests {
         let gate = Arc::clone(&sync.walk_gate);
         crate::test_support::pump_until_for(
             || format!("walks entered {count}, now {}", gate.entered()),
-            5_000,
+            30_000,
             || gate.entered() >= count,
         );
     }
@@ -1131,7 +1131,7 @@ mod tests {
         let gate = Arc::clone(&sync.walk_gate);
         crate::test_support::pump_until_for(
             || "the cancelled walk left".to_string(),
-            5_000,
+            30_000,
             || gate.idle(),
         );
     }
@@ -1186,18 +1186,20 @@ mod tests {
         sync.button.set_visible(true);
         let _release = ReleaseHold(Arc::clone(&sync.walk_gate));
         sync.walk_gate.set_hold(true);
+        let started = std::time::Instant::now();
         sync.start_compare();
         assert!(face_is_sync(&sync));
-        crate::test_support::pump_for(150);
-        assert!(
-            face_is_sync(&sync),
-            "Comparing showed before the wait, label {}",
-            sync.label.text()
-        );
+        // Wait on the face itself, then prove it waited. A fixed pump window
+        // can overrun the 300ms wait on a loaded run.
         crate::test_support::pump_until_for(
             || format!("busy face {}", sync.label.text()),
-            2_000,
+            30_000,
             || sync.busy_face.get(),
+        );
+        assert!(
+            started.elapsed() >= BUSY_FACE_WAIT,
+            "Comparing showed after {:?}, before the wait",
+            started.elapsed()
         );
         assert_eq!(sync.label.text().as_str(), COMPARE_LABEL);
         assert!(

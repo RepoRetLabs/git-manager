@@ -4085,6 +4085,15 @@ mod open_in_files_tests {
             .expect("commit");
     }
 
+    /// Stops the Files refresh path log even when an assert fails first.
+    struct StopPathLog;
+
+    impl Drop for StopPathLog {
+        fn drop(&mut self) {
+            set_record_files_disk_paths(false);
+        }
+    }
+
     fn pump_watch(why: &str, ready: impl FnMut() -> bool) {
         let label = why.to_string();
         crate::test_support::pump_until_for(
@@ -5348,12 +5357,27 @@ mod open_in_files_tests {
         pump_watch("deep x.toml is listed", || {
             listed_dim(&reload, "deep/a/b/x.toml").is_some()
         });
-        pump_ms(400);
         assert!(!row_dimmed(&reload, "deep/a/b/x.toml"));
-        reset_files_disk_refresh_count();
+        // Earlier tests share this thread's counters, so prove the unwatched
+        // write was dropped: one inotify queue delivers events in order, so
+        // once the later watched sentinel arrives, z.txt would have too.
+        clear_files_disk_paths();
+        set_record_files_disk_paths(true);
+        let _stop_path_log = StopPathLog;
         std::fs::write(wide.join("d0").join("z.txt"), "z\n").expect("unwatched");
-        pump_ms(500);
-        assert_eq!(files_disk_refresh_count(), 0);
+        let sentinel = work.join("deep").join("a").join("b").join("sentinel.txt");
+        std::fs::write(&sentinel, "s\n").expect("watched sentinel");
+        pump_watch(
+            "the watched sentinel arrives after the unwatched write",
+            || files_disk_paths().contains(&sentinel),
+        );
+        assert!(
+            !files_disk_paths()
+                .iter()
+                .any(|path| path.starts_with(&wide)),
+            "a write past the watch cap reached the Files refresh: {:?}",
+            files_disk_paths()
+        );
         atomic_write(
             &work.join("deep").join("a").join("b").join(".gitignore"),
             "*.toml\n",
@@ -5361,6 +5385,7 @@ mod open_in_files_tests {
         expect_dim(&reload, "deep rename", "deep/a/b/x.toml", true);
         toggle_tree_dir(&reload, Path::new("deep/a/b"));
         assert!(!worktree_dir_watched(&reload, Path::new("deep/a/b")));
+        unload_repository(&reload);
     }
 
     fn menu_labels(menu: &gio::Menu) -> Vec<String> {

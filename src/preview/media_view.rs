@@ -2205,14 +2205,6 @@ mod tests {
         crate::test_support::pump_until("the page is laid out", || pdf_page_is_laid_out(view));
     }
 
-    fn wait_pdf_laid_out_ms(view: &MediaView, ms: u64) {
-        crate::test_support::pump_until_for(
-            || "the page is laid out".to_string(),
-            ms,
-            || pdf_page_is_laid_out(view),
-        );
-    }
-
     /// True once the open measure has stored the page count and the low-res
     /// texture. `page_pt` alone is not enough: the points job sets it first.
     fn pdf_page_is_laid_out(view: &MediaView) -> bool {
@@ -2358,8 +2350,68 @@ mod tests {
         win.set_child(Some(&view.root));
         win.present();
         let win = crate::test_support::TestWindow::adopt(win);
-        pump_ms(180);
+        wait_root_shown(view);
         win
+    }
+
+    /// The preview root is mapped with a size. A fixed pump window can end
+    /// first on a loaded run.
+    fn wait_root_shown(view: &MediaView) {
+        crate::test_support::pump_until("the preview is shown", || {
+            view.root.is_mapped() && view.root.width() > 0 && view.root.height() > 0
+        });
+    }
+
+    /// The open zoom matches the automatic choice for the current viewport.
+    fn open_matches_automatic(view: &MediaView) -> bool {
+        let Some((tw, th)) = view.first_tex_size() else {
+            return false;
+        };
+        let (pt_w, pt_h) = view.page_points();
+        let (vw, vh) = view.viewport();
+        let expect = pdf_automatic_zoom(
+            tw,
+            th,
+            pt_w,
+            pt_h,
+            vw,
+            vh,
+            view.display_scale(),
+            view.pdf.auto.get(),
+        );
+        zoom_state(view) == "auto" && (view.displayed_scale() - expect).abs() < 0.04
+    }
+
+    /// Laid out, chrome settled, and the automatic zoom applied. Layout can
+    /// finish before the viewport stops changing.
+    fn wait_pdf_automatic(view: &MediaView) {
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the automatic zoom settled (scale {}, view {:?})",
+                    view.displayed_scale(),
+                    view.viewport()
+                )
+            },
+            30_000,
+            || {
+                pdf_page_is_laid_out(view)
+                    && !view.chrome_queued.get()
+                    && open_matches_automatic(view)
+            },
+        );
+    }
+
+    /// The pages box fits the view and the first page took its size request.
+    fn pdf_pages_fit(view: &MediaView) -> bool {
+        let pictures = view.pictures.borrow();
+        let Some(picture) = pictures.first() else {
+            return false;
+        };
+        let (ask, _) = picture.size_request();
+        !view.chrome_queued.get()
+            && view.pages_box.width() <= view.scroll.width()
+            && picture.width() == ask
     }
 
     #[gtk::test]
@@ -3728,24 +3780,25 @@ mod tests {
         win.set_child(Some(&view.root));
         win.present();
         let win = crate::test_support::TestWindow::adopt(win);
-        pump_ms(300);
+        wait_root_shown(&view);
         assert!(view.show(PreviewKind::Pdf, &four_page_pdf()));
-        pump_ms(800);
+        wait_pdf_laid_out(&view);
         view.apply_fit_width();
-        pump_ms(600);
+        crate::test_support::pump_until("the pages fit the width", || pdf_pages_fit(&view));
         let narrow = view.scroll.width();
 
+        // Without a window manager the size never changes, so these two waits
+        // may run out; that path skips below.
         win.fullscreen();
-        pump_ms(800);
-        let mut wide = view.scroll.width();
+        let widened = || view.scroll.width() > narrow;
         let mut restore_size = false;
-        if wide <= narrow {
+        if !crate::test_support::try_pump_until_for(5_000, widened) {
             win.unfullscreen();
             win.set_default_size(1300, 950);
-            pump_ms(800);
-            wide = view.scroll.width();
+            crate::test_support::try_pump_until_for(5_000, widened);
             restore_size = true;
         }
+        let wide = view.scroll.width();
         if wide <= narrow {
             eprintln!(
                 "pdf_pages_refit_after_leaving_fullscreen: no window manager \
@@ -3758,7 +3811,17 @@ mod tests {
         } else {
             win.unfullscreen();
         }
-        pump_ms(300);
+        crate::test_support::pump_until_for(
+            || {
+                format!(
+                    "the pages refit after leaving fullscreen (view {}, box {})",
+                    view.scroll.width(),
+                    view.pages_box.width()
+                )
+            },
+            30_000,
+            || view.scroll.width() < wide && pdf_pages_fit(&view),
+        );
         let view_w = view.scroll.width();
         let box_w = view.pages_box.width();
         assert!(
@@ -4139,7 +4202,7 @@ mod tests {
         let win = present(&view, 480, 360);
         let portrait = one_page_pdf(72, 144);
         assert!(view.show(PreviewKind::Pdf, &portrait));
-        wait_pdf_laid_out_ms(&view, 10_000);
+        wait_pdf_automatic(&view);
         assert!(!view.is_pdf_stack(), "one page stays on the canvas");
         assert_open_matches_automatic(&view);
         let actual = view.pdf_actual_zoom();
@@ -4159,7 +4222,7 @@ mod tests {
 
         let wide_page = one_page_pdf(360, 90);
         assert!(view.show(PreviewKind::Pdf, &wide_page));
-        wait_pdf_laid_out_ms(&view, 10_000);
+        wait_pdf_automatic(&view);
         assert_open_matches_automatic(&view);
         let (tw, th) = view.first_tex_size().expect("landscape");
         let (vw, vh) = view.viewport();
@@ -4173,7 +4236,7 @@ mod tests {
 
         let tall = two_page_tall_pdf();
         assert!(view.show(PreviewKind::Pdf, &tall));
-        wait_pdf_laid_out_ms(&view, 10_000);
+        wait_pdf_automatic(&view);
         assert!(view.is_pdf_stack());
         assert_open_matches_automatic(&view);
         assert!(

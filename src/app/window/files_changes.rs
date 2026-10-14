@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -1292,7 +1292,8 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
         sync_edited_file_menu(reload);
         return;
     }
-    note_changes_repaint();
+    #[cfg(test)]
+    note_changes_repaint(reload);
     clear_listbox(&reload.changes.unstaged);
     clear_listbox(&reload.changes.staged);
     clear_listbox(&reload.changes.conflicts);
@@ -1615,22 +1616,20 @@ mod fingerprint_tests {
     }
 }
 
+/// Counts on this window only, so another test's repository cannot move it.
 #[cfg(test)]
-static CHANGES_REPAINTS: AtomicU32 = AtomicU32::new(0);
-
-fn note_changes_repaint() {
-    #[cfg(test)]
-    CHANGES_REPAINTS.fetch_add(1, Ordering::Relaxed);
+fn note_changes_repaint(reload: &HistoryReload) {
+    reload.status_gate.repaints.fetch_add(1, Ordering::Relaxed);
 }
 
 #[cfg(test)]
-pub(crate) fn changes_repaint_count() -> u32 {
-    CHANGES_REPAINTS.load(Ordering::Relaxed)
+pub(crate) fn changes_repaint_count(reload: &HistoryReload) -> u32 {
+    reload.status_gate.repaints.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]
-pub(crate) fn reset_changes_repaint_count() {
-    CHANGES_REPAINTS.store(0, Ordering::Relaxed);
+pub(crate) fn reset_changes_repaint_count(reload: &HistoryReload) {
+    reload.status_gate.repaints.store(0, Ordering::Relaxed);
 }
 
 pub(crate) fn clear_listbox(list: &gtk::ListBox) {

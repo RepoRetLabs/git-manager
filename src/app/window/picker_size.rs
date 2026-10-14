@@ -3015,6 +3015,11 @@ fn pump_until(why: &str, ready: impl FnMut() -> bool) {
     crate::test_support::pump_until(why, ready);
 }
 
+/// Deadline for a window to show and settle. Each wait ends on a condition.
+/// Paint ticks can come about once a second when the display is slow to
+/// confirm a frame, so a loaded run needs more than ten seconds.
+const SETTLE_MS: u64 = 30_000;
+
 /// Two after-paint ticks with the same non-zero size.
 fn wait_until_size_is_stable(widget: &impl IsA<gtk::Widget>) {
     let watched: gtk::Widget = widget.clone().upcast();
@@ -3046,7 +3051,7 @@ fn wait_until_size_is_stable(widget: &impl IsA<gtk::Widget>) {
                 watched_wait.height()
             )
         },
-        10_000,
+        SETTLE_MS,
         || {
             clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
             ticks.get() >= 2
@@ -3092,6 +3097,19 @@ fn present_child(
     window.set_child(Some(child));
     window.present();
     let window = crate::test_support::TestWindow::adopt(window);
+    wait_child_shown(child);
+    window
+}
+
+/// Put `child` in a window that is already shown, then wait as
+/// [`present_child`] does. Mapping a new window goes through the window
+/// manager each time, which is the slow step on a loaded display.
+fn show_in(window: &gtk::Window, child: &impl IsA<gtk::Widget>) {
+    window.set_child(Some(child));
+    wait_child_shown(child);
+}
+
+fn wait_child_shown(child: &impl IsA<gtk::Widget>) {
     crate::test_support::pump_until_for(
         || {
             format!(
@@ -3101,11 +3119,10 @@ fn present_child(
                 child.height()
             )
         },
-        10_000,
+        SETTLE_MS,
         || child.is_mapped() && child.width() > 0 && child.height() > 0,
     );
     wait_until_size_is_stable(child);
-    window
 }
 
 /// A busy main loop must not report a mapped child that still has no size.
@@ -3443,7 +3460,7 @@ fn wait_until_archive_slot_ys_match(
                 slot_places(&slot_wait, &footer_wait, &about_wait, &root_wait)
             )
         },
-        10_000,
+        SETTLE_MS,
         || {
             clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
             ticks.get() >= 2
@@ -3700,6 +3717,13 @@ fn assert_repo_card_slots_keep_their_place() {
     ];
     let mut heights = Vec::new();
     let mut places: Option<(f32, f32, f32)> = None;
+    // One card window and one catalog window for all fourteen states.
+    let card_window = present_child(&gtk::Box::new(gtk::Orientation::Vertical, 0), 299, 700);
+    let port_window = present_child(
+        &gtk::Box::new(gtk::Orientation::Vertical, 0),
+        300,
+        GITHUB_CATALOG_SHELL_HEIGHT,
+    );
     for kind in kinds {
         let about = build_github_about_editor();
         let card = super::repo_card::build_repo_card(&about.root);
@@ -3708,7 +3732,7 @@ fn assert_repo_card_slots_keep_their_place() {
         let view = crate::github::repo_panel_view(&card_state_facts(kind));
         super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
         super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
-        let window = present_child(&card.root, 299, 700);
+        show_in(&card_window, &card.root);
         let (_, height, _, _) = card.root.measure(gtk::Orientation::Vertical, 275);
         assert!(height > 0, "{kind} did not measure");
         assert_eq!(
@@ -3758,7 +3782,7 @@ fn assert_repo_card_slots_keep_their_place() {
             // be the signal that layout finished.
             crate::test_support::pump_until_for(
                 || "Archive locally has its width".to_string(),
-                10_000,
+                SETTLE_MS,
                 move || {
                     primary
                         .compute_bounds(&primary)
@@ -3781,7 +3805,6 @@ fn assert_repo_card_slots_keep_their_place() {
                 "Archive locally ellipsized at {REPO_CARD_CONTENT_WIDTH}"
             );
         }
-        drop(window);
 
         let about = build_github_about_editor();
         let card = super::repo_card::build_repo_card(&about.root);
@@ -3791,7 +3814,7 @@ fn assert_repo_card_slots_keep_their_place() {
         super::repo_panel::paint_repo_panel(&panel, &view, None, &about.button, &about.spin, false);
         super::repo_card::place_repo_card_page(&card.root, super::repo_card::RepoCardSlot::Center);
         let scroll = catalog_preview_port(&card.root);
-        let port = present_child(&scroll, 300, GITHUB_CATALOG_SHELL_HEIGHT);
+        show_in(&port_window, &scroll);
         let vertical = scroll.vadjustment();
         assert!(
             vertical.upper() <= vertical.page_size(),
@@ -3799,7 +3822,6 @@ fn assert_repo_card_slots_keep_their_place() {
             vertical.upper(),
             vertical.page_size()
         );
-        drop(port);
     }
     let first = heights[0].1;
     assert!(

@@ -7,10 +7,12 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-/// Per-window status-read counter and hold. Tests do not share one process flag.
+/// Per-window status-read and Changes-repaint counters, and the hold. Tests
+/// do not share one process flag.
 #[cfg(test)]
 pub(crate) struct StatusGate {
     pub(crate) runs: std::sync::atomic::AtomicU32,
+    pub(crate) repaints: std::sync::atomic::AtomicU32,
     pub(crate) hold: std::sync::Mutex<bool>,
     pub(crate) cv: std::sync::Condvar,
 }
@@ -20,6 +22,7 @@ impl StatusGate {
     pub(crate) fn new() -> Self {
         Self {
             runs: std::sync::atomic::AtomicU32::new(0),
+            repaints: std::sync::atomic::AtomicU32::new(0),
             hold: std::sync::Mutex::new(false),
             cv: std::sync::Condvar::new(),
         }

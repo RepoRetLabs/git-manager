@@ -2905,6 +2905,9 @@ mod live_status_tests {
 
     #[gtk::test]
     fn collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint() {
+        // Every wait below ends on a condition; the deadline only bounds a
+        // loaded :0 run, so a passing run is not slower.
+        const SETTLE_MS: u64 = 30_000;
         let _windows = crate::test_support::window_permit();
         let reload = crate::window::center_open::test_reload();
         if !window_manager_present() {
@@ -2926,7 +2929,7 @@ mod live_status_tests {
             .borrow()
             .contains_key(Path::new("nested"));
         assert!(!watched, "a collapsed folder stays off the file watches");
-        reset_changes_repaint_count();
+        reset_changes_repaint_count(&reload);
         reset_status_run_count(&reload);
         let window = host_window(&reload);
         let Some(blur) = blur_window(&window) else {
@@ -2943,7 +2946,7 @@ mod live_status_tests {
         let hold = blur.clone();
         crate::test_support::pump_until_for(
             || "the shown repository window stays unfocused".to_string(),
-            2_000,
+            SETTLE_MS,
             move || {
                 if watch.is_active() {
                     hold.present();
@@ -2963,7 +2966,7 @@ mod live_status_tests {
                     window.is_active()
                 )
             },
-            2_000,
+            SETTLE_MS,
             || status_poll_armed(&reload),
         );
         let runs = status_run_count(&reload);
@@ -2972,14 +2975,14 @@ mod live_status_tests {
                 format!(
                     "an unchanged status read finished, runs {}, repaints {}",
                     status_run_count(&reload),
-                    changes_repaint_count()
+                    changes_repaint_count(&reload)
                 )
             },
-            7_000,
+            SETTLE_MS,
             || status_run_count(&reload) > runs && !reload.status_inflight.get(),
         );
         assert_eq!(
-            changes_repaint_count(),
+            changes_repaint_count(&reload),
             0,
             "an unchanged status does not repaint the Changes list"
         );
@@ -2996,7 +2999,7 @@ mod live_status_tests {
                     reload.status_inflight.get()
                 )
             },
-            4_000,
+            SETTLE_MS,
             || {
                 let debounce_idle = reload.files_debounce.borrow().is_none();
                 let excludes_idle = reload.git_excludes_poll.borrow().is_none()
@@ -3015,7 +3018,7 @@ mod live_status_tests {
             },
         );
         assert_eq!(
-            changes_repaint_count(),
+            changes_repaint_count(&reload),
             0,
             "settling watches does not repaint an unchanged Changes list"
         );
@@ -3026,7 +3029,7 @@ mod live_status_tests {
         std::fs::write(work.join("nested").join("live.txt"), "live\n").expect("edit");
         let watch = window.clone();
         let hold = blur.clone();
-        let showed = crate::test_support::try_pump_until_for(7_000, || {
+        let showed = crate::test_support::try_pump_until_for(SETTLE_MS, || {
             if watch.is_active() {
                 hold.present();
             }
@@ -3046,13 +3049,17 @@ mod live_status_tests {
             "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
             window.is_active(),
             status_run_count(&reload),
-            changes_repaint_count(),
+            changes_repaint_count(&reload),
             files_disk_paths()
         );
+        // Other tests on this GTK thread can log their own paths here.
+        let ours: Vec<_> = files_disk_paths()
+            .into_iter()
+            .filter(|path| path.starts_with(&work))
+            .collect();
         assert!(
-            files_disk_paths().is_empty(),
-            "a collapsed folder edit is not a file watch, paths {:?}",
-            files_disk_paths()
+            ours.is_empty(),
+            "a collapsed folder edit is not a file watch, paths {ours:?}"
         );
         assert!(
             !window.is_active(),
