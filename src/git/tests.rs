@@ -6191,3 +6191,268 @@ fn mgr_commit_waits_on_index_lock_and_skips_unchanged() {
         "unchanged and missing paths"
     );
 }
+
+const CHOOSER_REL: &str = ".git-mgr/data/about.json";
+
+/// Upstream changes `CHOOSER_REL`; this clone stages its own version.
+fn chooser_fixture(merge: bool) -> (tempfile::TempDir, tempfile::TempDir, PathBuf, git2::Oid) {
+    let (origin, parent, dest) = clone_fixture();
+    commit_rel(
+        origin.path(),
+        CHOOSER_REL,
+        "{\"theirs\":true}\n",
+        1_800_005_000,
+    );
+    if merge {
+        commit_rel(&dest, "mine.txt", "mine\n", 1_800_005_060);
+    }
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    write_rel(&dest, CHOOSER_REL, "{\"mine\":true}\n");
+    stage_path(&dest, Path::new(CHOOSER_REL)).expect("stage");
+    let mine = staged_blob(&dest, CHOOSER_REL).expect("staged");
+    (origin, parent, dest, mine)
+}
+
+fn head_blob(dir: &Path, rel: &str) -> Option<git2::Oid> {
+    let repo = open_repository(dir).expect("repo");
+    let tree = repo.head().expect("head").peel_to_tree().expect("tree");
+    tree.get_path(Path::new(rel)).ok().map(|item| item.id())
+}
+
+fn choose(dir: &Path, choice: StagedChoice) -> Result<PullResult, PullError> {
+    pull_with_choices(dir, &[(CHOOSER_REL.to_string(), choice)])
+}
+
+#[test]
+fn chooser_keep_mine_pulls_and_keeps_mine_staged() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(false);
+    let pulled = choose(&dest, StagedChoice::KeepMine);
+    assert!(matches!(pulled, Ok(PullResult::FastForward)), "{pulled:?}");
+    let theirs = head_blob(&dest, CHOOSER_REL);
+    assert!(theirs.is_some_and(|id| id != mine), "HEAD takes theirs");
+    assert_eq!(
+        staged_blob(&dest, CHOOSER_REL),
+        Some(mine),
+        "mine staged on top"
+    );
+    assert_eq!(
+        fs::read_to_string(dest.join(CHOOSER_REL)).expect("read"),
+        "{\"mine\":true}\n",
+        "worktree keeps mine"
+    );
+}
+
+#[test]
+fn chooser_keep_mine_on_the_merge_path() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(true);
+    let pulled = choose(&dest, StagedChoice::KeepMine);
+    assert!(matches!(pulled, Ok(PullResult::Merged)), "{pulled:?}");
+    assert!(head_tree_has(&dest, "mine.txt"));
+    assert_ne!(
+        head_blob(&dest, CHOOSER_REL),
+        Some(mine),
+        "the merge takes theirs"
+    );
+    assert!(head_tree_has(&dest, CHOOSER_REL), "the merge takes theirs");
+    assert_eq!(
+        staged_blob(&dest, CHOOSER_REL),
+        Some(mine),
+        "mine staged after the merge"
+    );
+}
+
+#[test]
+fn chooser_keep_mine_keeps_partial_worktree_bytes() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(false);
+    write_rel(&dest, CHOOSER_REL, "{\"mine\":true,\"unstaged\":1}\n");
+    let pulled = choose(&dest, StagedChoice::KeepMine);
+    assert!(pulled.is_ok(), "{pulled:?}");
+    assert_eq!(
+        staged_blob(&dest, CHOOSER_REL),
+        Some(mine),
+        "staged blob exact"
+    );
+    assert_eq!(
+        fs::read_to_string(dest.join(CHOOSER_REL)).expect("read"),
+        "{\"mine\":true,\"unstaged\":1}\n",
+        "unstaged bytes exact"
+    );
+}
+
+#[test]
+fn chooser_take_theirs_discards_mine() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(false);
+    let pulled = choose(&dest, StagedChoice::TakeTheirs);
+    assert!(matches!(pulled, Ok(PullResult::FastForward)), "{pulled:?}");
+    let theirs = head_blob(&dest, CHOOSER_REL);
+    assert_eq!(staged_blob(&dest, CHOOSER_REL), theirs, "index is theirs");
+    assert_ne!(theirs, Some(mine));
+    assert_eq!(
+        fs::read_to_string(dest.join(CHOOSER_REL)).expect("read"),
+        "{\"theirs\":true}\n",
+        "worktree is theirs"
+    );
+}
+
+#[test]
+fn chooser_open_in_editor_writes_staged_conflict() {
+    let (_origin, _parent, dest, _mine) = chooser_fixture(false);
+    let pulled = choose(&dest, StagedChoice::OpenInEditor);
+    assert!(matches!(pulled, Ok(PullResult::FastForward)), "{pulled:?}");
+    let repo = open_repository(&dest).expect("repo");
+    assert!(
+        merge_head_oid(&repo).expect("merge head").is_none(),
+        "no MERGE_HEAD"
+    );
+    assert!(
+        repo.index().expect("index").has_conflicts(),
+        "staged-only conflict"
+    );
+    let sides = load_conflict_sides(&dest, &dest.join(CHOOSER_REL)).expect("sides");
+    assert_eq!(
+        sides.ours.as_deref(),
+        Some("{\"mine\":true}\n"),
+        "stage 2 is mine"
+    );
+    assert_eq!(
+        sides.theirs.as_deref(),
+        Some("{\"theirs\":true}\n"),
+        "stage 3 is theirs"
+    );
+    assert_eq!(sides.ancestor, None, "no base: HEAD lacked the file");
+}
+
+#[test]
+fn chooser_unanswered_path_changes_nothing() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(false);
+    let (before, _, _) = head_commit(&dest);
+    let pulled = pull_with_choices(&dest, &[]);
+    assert!(
+        matches!(pulled, Err(PullError::StagedOverlap(_))),
+        "{pulled:?}"
+    );
+    assert_eq!(head_commit(&dest).0, before, "nothing pulled");
+    assert_eq!(
+        staged_blob(&dest, CHOOSER_REL),
+        Some(mine),
+        "index untouched"
+    );
+}
+
+#[test]
+fn chooser_copy_uses_plain_words() {
+    assert_eq!(
+        [CHOOSER_MINE_LABEL, CHOOSER_THEIRS_LABEL],
+        ["Your version", "GitHub version"]
+    );
+    assert_eq!(
+        [
+            CHOOSER_KEEP_MINE,
+            CHOOSER_TAKE_THEIRS,
+            CHOOSER_OPEN_IN_EDITOR
+        ],
+        ["Keep mine", "Take theirs", "Open in editor"]
+    );
+    let discarding: Vec<_> = [
+        StagedChoice::KeepMine,
+        StagedChoice::TakeTheirs,
+        StagedChoice::OpenInEditor,
+    ]
+    .into_iter()
+    .filter(|choice| choice.discards_mine())
+    .collect();
+    assert_eq!(
+        discarding,
+        [StagedChoice::TakeTheirs],
+        "only Take theirs discards mine"
+    );
+    assert_eq!(
+        take_theirs_warning(CHOOSER_REL),
+        format!("Your staged version of {CHOOSER_REL} will be discarded.")
+    );
+    assert_eq!(
+        chooser_heading(CHOOSER_REL),
+        format!("{CHOOSER_REL} also changed on GitHub")
+    );
+}
+
+#[test]
+fn linked_pull_keeps_merge_with_resolved_clone_json() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(
+        origin.path(),
+        MGR_CLONE,
+        "{\"source\":\"theirs\"}\n",
+        1_800_005_100,
+    );
+    commit_rel(&dest, MGR_CLONE, "{\"source\":\"mine\"}\n", 1_800_005_160);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let pulled = pull_upstream(&dest);
+    assert!(matches!(pulled, Ok(PullResult::Conflicts)), "{pulled:?}");
+    write_rel(&dest, MGR_CLONE, "{\"source\":\"resolved\"}\n");
+    stage_path(&dest, Path::new(MGR_CLONE)).expect("resolve");
+    let resolved = staged_blob(&dest, MGR_CLONE).expect("resolved");
+    let again = pull_upstream(&dest);
+    assert!(again.is_err(), "the open merge blocks Pull: {again:?}");
+    let repo = open_repository(&dest).expect("repo");
+    assert!(
+        merge_head_oid(&repo).expect("merge head").is_some(),
+        "MERGE_HEAD kept"
+    );
+    assert_eq!(
+        staged_blob(&dest, MGR_CLONE),
+        Some(resolved),
+        "resolution kept"
+    );
+}
+
+#[test]
+fn linked_pull_refuses_detached_head() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "theirs.txt", "theirs\n", 1_800_005_200);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let repo = open_repository(&dest).expect("repo");
+    let head = repo.head().expect("head").target().expect("oid");
+    repo.set_head_detached(head).expect("detach");
+    let pulled = pull_upstream(&dest);
+    assert_eq!(
+        pulled
+            .as_ref()
+            .map_err(|err| err.message().to_string())
+            .err()
+            .as_deref(),
+        Some("detached HEAD"),
+        "clear block: {pulled:?}"
+    );
+    assert_eq!(
+        repo.head().expect("head").target(),
+        Some(head),
+        "nothing moved"
+    );
+}
+
+#[test]
+fn linked_pull_leaves_dirty_mgr_data_uncommitted() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(&dest, CHOOSER_REL, "{\"v\":1}\n", 1_800_005_300);
+    commit_rel(origin.path(), "theirs.txt", "theirs\n", 1_800_005_260);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    write_rel(&dest, CHOOSER_REL, "{\"v\":2}\n");
+    let committed = head_blob(&dest, CHOOSER_REL);
+    let pulled = pull_upstream(&dest);
+    assert!(
+        matches!(pulled, Ok(PullResult::Merged)),
+        "BUG-20 goes ahead: {pulled:?}"
+    );
+    assert!(head_tree_has(&dest, "theirs.txt"));
+    assert_eq!(
+        head_blob(&dest, CHOOSER_REL),
+        committed,
+        "the merge lacks the edit"
+    );
+    assert_eq!(
+        fs::read_to_string(dest.join(CHOOSER_REL)).expect("read"),
+        "{\"v\":2}\n",
+        "the edit stays in the worktree"
+    );
+}

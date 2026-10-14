@@ -93,6 +93,9 @@ mod reset;
 mod resolve;
 mod restore;
 mod staged_set;
+// Compiled in at clone step 11, when Pull opens the chooser (R9.4).
+#[cfg(test)]
+mod staged_choice;
 mod stash;
 mod status;
 mod walk;
@@ -108,6 +111,8 @@ pub use remote::*;
 pub use reset::*;
 pub use resolve::*;
 pub use restore::*;
+#[cfg(test)]
+pub use staged_choice::*;
 pub use stash::*;
 pub use status::*;
 pub use walk::*;
