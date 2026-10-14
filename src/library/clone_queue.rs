@@ -47,6 +47,8 @@ impl CloneQueue {
         }
     }
 
+    // Test-only. Units 11e through 14 do not call this from production.
+    #[cfg(test)]
     #[must_use]
     pub fn pending_count(&self) -> usize {
         self.pending.len()

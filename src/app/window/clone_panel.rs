@@ -185,6 +185,8 @@ pub(crate) struct ClonePanel {
     pub(crate) window: adw::Window,
     pub(crate) view: gtk::TextView,
     pub(crate) gutter: gtk::Box,
+    // Test-only handle. The label stays packed in the dialog.
+    #[cfg(test)]
     pub(crate) help: gtk::Label,
     pub(crate) error: gtk::Label,
     pub(crate) cancel: gtk::Button,
@@ -334,6 +336,7 @@ pub(crate) fn present_clone_panel(
         window,
         view,
         gutter,
+        #[cfg(test)]
         help,
         error,
         cancel,
@@ -598,6 +601,8 @@ pub(crate) fn present_queue_panel(
 
 impl PanelQueue {
     /// The window queue this panel clones into.
+    // Test-only. Later units enqueue through the window's clone_queue.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn queue_handle(&self) -> Rc<RefCell<CloneQueue>> {
         Rc::clone(&self.queue)
