@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -2375,175 +2375,45 @@ pub(crate) fn do_github_clone(
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    if reload.github_clone_inflight.get() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A clone is already in progress."));
-        return;
-    }
-    reload.github_clone_inflight.set(true);
-    let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
-    let bar = area.bar.clone();
-    let progress = adw::AlertDialog::builder()
-        .heading(format!("Cloning {slug}"))
-        .body(github::github_clone_confirm_body(&recents::display_path(
-            dest,
-        )))
-        .build();
-    progress.set_extra_child(Some(&area.root));
-    progress.add_response("cancel", "Cancel");
-    progress.set_close_response("cancel");
-    progress.set_default_response(Some("cancel"));
-    let cancelled = Arc::new(AtomicBool::new(false));
-    area.start(&cancelled);
-    progress.connect_response(
-        Some("cancel"),
-        clone!(
-            #[strong]
-            cancelled,
-            move |_, _| {
-                cancelled.store(true, Ordering::SeqCst);
-            }
-        ),
-    );
-    progress.present(Some(&reload.overlay));
-    let url = url.to_string();
-    let dest = dest.to_path_buf();
-    let (tick_tx, tick_rx) = mpsc::channel();
-    let (done_tx, done_rx) = mpsc::channel();
-    let cancelled_worker = cancelled.clone();
-    std::thread::spawn(move || {
-        let result =
+    let owner = ensure_clone_owner(reload);
+    let slug_owned = slug.to_string();
+    let url_owned = url.to_string();
+    let dest_owned = dest.to_path_buf();
+    let busy = Arc::clone(&reload.clone_record_busy);
+    let slug_for_run = slug_owned.clone();
+    let run = Arc::new(move |cancel: &Arc<AtomicBool>| {
+        let url = url_owned.clone();
+        let dest = dest_owned.clone();
+        let cloned =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(
-                    &url,
-                    &dest,
-                    auth,
-                    Some(&tick_tx),
-                    Some(&cancelled_worker),
-                )
-                .map_err(|err| err.to_string())
+                git::clone_repository_with_progress(&url, &dest, auth, None, Some(cancel))
+                    .map_err(|err| err.to_string())
             })
+            .map(|_| dest.clone())
             .map_err(|err| github_https_failure_text(&err));
-        let _ = done_tx.send(result);
+        match cloned {
+            Ok(path) => record_finished_clone(&busy, &slug_for_run, &path).map(|()| path),
+            Err(err) => Err(err),
+        }
     });
-    let started = Rc::new(Cell::new(None::<Instant>));
-    let determinate = Rc::new(Cell::new(false));
-    let pulse = Rc::new(RefCell::new(None::<glib::SourceId>));
-    let pulse_id = glib::timeout_add_local(
-        Duration::from_millis(100),
-        clone!(
-            #[strong]
-            bar,
-            #[strong]
-            determinate,
-            move || {
-                if !determinate.get() {
-                    bar.pulse();
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
-    *pulse.borrow_mut() = Some(pulse_id);
-    let tick_rx = RefCell::new(tick_rx);
-    let done_rx = RefCell::new(done_rx);
-    let cloned_slug = slug.to_string();
-    glib::timeout_add_local(
-        Duration::from_millis(50),
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            bar,
-            #[strong]
-            area,
-            #[strong]
-            progress,
-            #[strong]
-            started,
-            #[strong]
-            determinate,
-            #[strong]
-            pulse,
-            #[strong]
-            cancelled,
-            #[strong]
-            cloned_slug,
-            move || {
-                loop {
-                    let tick = tick_rx.borrow_mut().try_recv();
-                    let Ok(tick) = tick else {
-                        break;
-                    };
-                    apply_clone_progress(&bar, &started, &determinate, tick);
-                }
-                let done = done_rx.borrow_mut().try_recv();
-                match done {
-                    Ok(result) => {
-                        let pulse_id = pulse.borrow_mut().take();
-                        if let Some(id) = pulse_id {
-                            id.remove();
-                        }
-                        reload.github_clone_inflight.set(false);
-                        area.finish();
-                        match result {
-                            Ok(path) => {
-                                finish_github_clone_ok(&reload, &cloned_slug, &path, then);
-                            }
-                            Err(err)
-                                if cancelled.load(Ordering::SeqCst)
-                                    || err.contains("cancelled") =>
-                            {
-                                reload
-                                    .overlay
-                                    .add_toast(adw::Toast::new("Clone cancelled."));
-                            }
-                            Err(err) if present_if_github_session_error(&reload, &err) => {}
-                            Err(err) => reload
-                                .overlay
-                                .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
-                        }
-                        progress.close();
-                        glib::ControlFlow::Break
-                    }
-                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        let pulse_id = pulse.borrow_mut().take();
-                        if let Some(id) = pulse_id {
-                            id.remove();
-                        }
-                        progress.close();
-                        reload.github_clone_inflight.set(false);
-                        area.finish();
-                        if cancelled.load(Ordering::SeqCst) {
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new("Clone cancelled."));
-                        } else {
-                            reload.overlay.add_toast(adw::Toast::new(
-                                "Could not clone: the clone worker stopped.",
-                            ));
-                        }
-                        glib::ControlFlow::Break
-                    }
-                }
-            }
-        ),
-    );
+    let reload_ok = reload.clone();
+    let on_ok = Rc::new(move |landed_slug: &str, path: &Path| {
+        finish_github_clone_ok(&reload_ok, landed_slug, path, then);
+    });
+    if owner.enqueue_with(
+        &slug_owned,
+        Some(super::clone_panel::CloneJob {
+            run,
+            on_ok,
+            on_end: None,
+        }),
+    ) {
+        present_queue_progress(reload);
+    }
 }
 
 pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
-    }
-    if library::clone_archive::clone_archive_refused(
-        reload.export_busy.get(),
-        reload.github_clone_inflight.get(),
-    ) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("An archive or clone is already running."));
         return;
     }
     let repo = reload
@@ -2594,7 +2464,7 @@ pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
     dialog.present(Some(&reload.overlay));
 }
 
-fn do_clone_archive(
+pub(crate) fn do_clone_archive(
     reload: &HistoryReload,
     slug: &str,
     repo_name: &str,
@@ -2602,15 +2472,6 @@ fn do_clone_archive(
     projects: &Path,
 ) {
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
-    }
-    if library::clone_archive::clone_archive_refused(
-        reload.export_busy.get(),
-        reload.github_clone_inflight.get(),
-    ) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("An archive or clone is already running."));
         return;
     }
     let Some(zip_name) = library::clone_archive::clone_archive_zip_name(repo_name) else {
@@ -2629,187 +2490,114 @@ fn do_clone_archive(
             .add_toast(adw::Toast::new("A clone archive folder is already there."));
         return;
     }
+    let owner = ensure_clone_owner(reload);
+    let slug_owned = slug.to_string();
+    let url_owned = url.to_string();
+    let projects_owned = projects.to_path_buf();
+    let repo_owned = repo_name.to_string();
+    let zip_label = zip_name;
+    let run = Arc::new(move |cancel: &Arc<AtomicBool>| {
+        let url = url_owned.clone();
+        let temp = temp.clone();
+        let projects = projects_owned.clone();
+        let repo_name = repo_owned.clone();
+        let cloned =
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
+                git::clone_repository_with_progress(&url, &temp, auth, None, Some(cancel))
+                    .map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
+        match cloned {
+            Err(err) => {
+                library::clone_archive::wipe_clone_temp(&temp);
+                Err(err)
+            }
+            Ok(_) => {
+                library::clone_archive::finish_clone_archive(&temp, &projects, &repo_name, &|| {
+                    cancel.load(Ordering::SeqCst)
+                })
+                .map_err(|err| err.to_string())
+            }
+        }
+    });
+    let reload_ok = reload.clone();
+    let on_ok = Rc::new(move |_slug: &str, path: &Path| {
+        refresh_archives_after_clone(&reload_ok);
+        reload_ok.overlay.add_toast(adw::Toast::new(&format!(
+            "Archived {}",
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(zip_label.as_str())
+        )));
+    });
+    let reload_end = reload.clone();
+    let on_end = Rc::new(move || end_clone_archive(&reload_end));
     reload.export_busy.set(true);
-    reload.github_clone_inflight.set(true);
     super::sidebar::sync_repo_chrome(reload);
+    if owner.enqueue_with(
+        &slug_owned,
+        Some(super::clone_panel::CloneJob {
+            run,
+            on_ok,
+            on_end: Some(on_end),
+        }),
+    ) {
+        present_queue_progress(reload);
+    } else {
+        end_clone_archive(reload);
+    }
+}
+
+/// One progress dialog for the window queue. Cancel all stops every queued clone.
+fn present_queue_progress(reload: &HistoryReload) {
+    if reload.clone_progress_open.get() {
+        return;
+    }
+    reload.clone_progress_open.set(true);
     let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
-    let bar = area.bar.clone();
+    let tick = git::CloneProgress {
+        current: 0,
+        total: 0,
+    };
+    area.bar
+        .set_text(Some(&library::clone_queue::progress_line(tick, None)));
     let progress = adw::AlertDialog::builder()
-        .heading(format!("Clone & Archive {slug}"))
-        .body("This clones into a temporary folder, writes the archive, and removes that folder.")
+        .heading("Cloning")
+        .body("Clones run one at a time.")
         .build();
     progress.set_extra_child(Some(&area.root));
     progress.add_response("cancel", "Cancel");
     progress.set_close_response("cancel");
     progress.set_default_response(Some("cancel"));
-    let cancelled = Arc::new(AtomicBool::new(false));
-    area.start(&cancelled);
+    let queue = Rc::clone(&reload.clone_queue);
     progress.connect_response(
         Some("cancel"),
         clone!(
             #[strong]
-            cancelled,
+            queue,
             move |_, _| {
-                cancelled.store(true, Ordering::SeqCst);
+                queue.borrow_mut().cancel_all();
             }
         ),
     );
     progress.present(Some(&reload.overlay));
-    let url = url.to_string();
-    let projects = projects.to_path_buf();
-    let repo_name = repo_name.to_string();
-    let zip_label = zip_name.clone();
-    let (tick_tx, tick_rx) = mpsc::channel();
-    let (phase_tx, phase_rx) = mpsc::channel::<()>();
-    let (done_tx, done_rx) = mpsc::channel();
-    let cancelled_worker = cancelled.clone();
-    std::thread::spawn(move || {
-        let cloned =
-            run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(
-                    &url,
-                    &temp,
-                    auth,
-                    Some(&tick_tx),
-                    Some(&cancelled_worker),
-                )
-                .map_err(|err| err.to_string())
-            })
-            .map_err(|err| github_https_failure_text(&err));
-        let outcome = match cloned {
-            Err(err) => {
-                library::clone_archive::wipe_clone_temp(&temp);
-                if cancelled_worker.load(Ordering::SeqCst) || err.contains("cancelled") {
-                    CloneArchiveDone::Cancelled
-                } else {
-                    CloneArchiveDone::Failed(err)
-                }
-            }
-            Ok(_) => {
-                let _ = phase_tx.send(());
-                match library::clone_archive::finish_clone_archive(
-                    &temp,
-                    &projects,
-                    &repo_name,
-                    &|| cancelled_worker.load(Ordering::SeqCst),
-                ) {
-                    Ok(path) => CloneArchiveDone::Archived(path),
-                    Err(library::clone_archive::CloneArchiveError::Cancelled) => {
-                        CloneArchiveDone::Cancelled
-                    }
-                    Err(err) => CloneArchiveDone::Failed(err.to_string()),
-                }
-            }
+    let bar = area.bar.clone();
+    let reload_flag = reload.clone();
+    let queue_watch = Rc::clone(&reload.clone_queue);
+    glib::timeout_add_local(Duration::from_millis(100), move || {
+        let tick = git::CloneProgress {
+            current: 0,
+            total: 0,
         };
-        let _ = done_tx.send(outcome);
+        bar.set_text(Some(&library::clone_queue::progress_line(tick, None)));
+        let busy = queue_watch.borrow().busy();
+        if !busy {
+            reload_flag.clone_progress_open.set(false);
+            progress.close();
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
     });
-    let started = Rc::new(Cell::new(None::<Instant>));
-    let determinate = Rc::new(Cell::new(false));
-    let pulse = Rc::new(RefCell::new(None::<glib::SourceId>));
-    let pulse_id = glib::timeout_add_local(
-        Duration::from_millis(100),
-        clone!(
-            #[strong]
-            bar,
-            #[strong]
-            determinate,
-            move || {
-                if !determinate.get() {
-                    bar.pulse();
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
-    *pulse.borrow_mut() = Some(pulse_id);
-    let tick_rx = RefCell::new(tick_rx);
-    let phase_rx = RefCell::new(phase_rx);
-    let done_rx = RefCell::new(done_rx);
-    let zip_label = Rc::new(zip_label);
-    glib::timeout_add_local(
-        Duration::from_millis(50),
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            bar,
-            #[strong]
-            area,
-            #[strong]
-            progress,
-            #[strong]
-            started,
-            #[strong]
-            determinate,
-            #[strong]
-            pulse,
-            #[strong]
-            zip_label,
-            move || {
-                while let Ok(tick) = tick_rx.borrow_mut().try_recv() {
-                    apply_clone_progress(&bar, &started, &determinate, tick);
-                }
-                if phase_rx.borrow_mut().try_recv().is_ok() {
-                    determinate.set(false);
-                    bar.set_text(Some("Archiving…"));
-                    bar.set_fraction(0.0);
-                }
-                match done_rx.borrow_mut().try_recv() {
-                    Ok(result) => {
-                        if let Some(id) = pulse.borrow_mut().take() {
-                            id.remove();
-                        }
-                        end_clone_archive(&reload);
-                        area.finish();
-                        match result {
-                            CloneArchiveDone::Archived(path) => {
-                                refresh_archives_after_clone(&reload);
-                                reload.overlay.add_toast(adw::Toast::new(&format!(
-                                    "Archived {}",
-                                    path.file_name()
-                                        .and_then(|name| name.to_str())
-                                        .unwrap_or(zip_label.as_str())
-                                )));
-                            }
-                            CloneArchiveDone::Cancelled => {
-                                reload
-                                    .overlay
-                                    .add_toast(adw::Toast::new("Clone cancelled."));
-                            }
-                            CloneArchiveDone::Failed(text) => {
-                                if !present_if_github_session_error(&reload, &text) {
-                                    reload.overlay.add_toast(adw::Toast::new(&format!(
-                                        "Could not archive the clone: {text}"
-                                    )));
-                                }
-                            }
-                        }
-                        progress.close();
-                        glib::ControlFlow::Break
-                    }
-                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        if let Some(id) = pulse.borrow_mut().take() {
-                            id.remove();
-                        }
-                        end_clone_archive(&reload);
-                        area.finish();
-                        progress.close();
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Could not archive the clone."));
-                        glib::ControlFlow::Break
-                    }
-                }
-            }
-        ),
-    );
-}
-
-enum CloneArchiveDone {
-    Archived(PathBuf),
-    Cancelled,
-    Failed(String),
 }
 
 pub(crate) fn clone_archive_row_shown(reload: &HistoryReload, slug: &str) -> bool {
@@ -2840,10 +2628,8 @@ pub(crate) fn clone_archive_row_shown(reload: &HistoryReload, slug: &str) -> boo
         library::restore::active_worktree_matches(&projects, &identity, opened.as_deref());
     library::clone_archive::clone_archive_shown(true, matched)
 }
-
 fn end_clone_archive(reload: &HistoryReload) {
     reload.export_busy.set(false);
-    reload.github_clone_inflight.set(false);
     super::sidebar::sync_repo_chrome(reload);
     super::archive_auto::note_archive_hold_cleared(reload);
 }
@@ -2895,29 +2681,18 @@ fn finish_github_clone_ok(
     super::clone_open::finish(reload, slug, path, then);
 }
 
-fn apply_clone_progress(
-    bar: &gtk::ProgressBar,
-    started: &Rc<Cell<Option<Instant>>>,
-    determinate: &Rc<Cell<bool>>,
-    tick: git::CloneProgress,
-) {
-    if started.get().is_none() {
-        started.set(Some(Instant::now()));
+/// The window's one queue owner. Catalog clone, Clone & Archive, and the panel share it.
+pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_panel::PanelQueue> {
+    let existing = reload.clone_owner.borrow().clone();
+    if let Some(owner) = existing {
+        return owner;
     }
-    let fraction = git::clone_progress_fraction(tick);
-    if fraction > 0.0 {
-        determinate.set(true);
-        bar.set_fraction(fraction);
-    }
-    let elapsed = started.get().map(|start| start.elapsed());
-    bar.set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
-}
-
-/// Open the Clone panel on this window's queue. A second open reuses that queue.
-pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel::PanelQueue> {
     let projects = crate::settings::load_projects_folder(reload.settings.as_ref())
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    crate::worktree::clone_record::wipe_clone_temps(&projects);
+    let idle = !reload.clone_queue.borrow().busy();
+    if idle {
+        crate::worktree::clone_record::wipe_clone_temps(&projects);
+    }
     let parent = app_window_parent();
     let known = {
         let locals = reload.github_catalog_locals.borrow().clone();
@@ -2931,6 +2706,7 @@ pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel:
         super::clone_panel::production_clone_source(&projects),
         Arc::new(crate::github::AnonymousSoup3Lookup),
         known,
+        false,
     );
     let busy = Arc::clone(&reload.clone_record_busy);
     bound.set_record(Arc::new(move |slug, dest| {
@@ -2945,7 +2721,15 @@ pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel:
         )));
         let _ = slug;
     }));
+    *reload.clone_owner.borrow_mut() = Some(Rc::clone(&bound));
+    bound
+}
+
+/// Open the Clone panel on this window's queue. A second open reuses that queue.
+pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel::PanelQueue> {
+    let bound = ensure_clone_owner(reload);
     bound.panel.window.present();
+    bound.panel.view.grab_focus();
     bound
 }
 
@@ -3052,8 +2836,9 @@ impl CloneProgressArea {
         area
     }
 
+    #[cfg(test)]
     fn start(&self, cancel: &Arc<AtomicBool>) {
-        // The inflight flag keeps a second clone out, so this never refuses.
+        // Tests paint a busy queue. Catalog clones enqueue instead of starting here.
         let _ = self
             .queue
             .borrow_mut()
@@ -3063,6 +2848,7 @@ impl CloneProgressArea {
         self.sync();
     }
 
+    #[cfg(test)]
     fn finish(&self) {
         self.queue.borrow_mut().finish();
         self.sync();

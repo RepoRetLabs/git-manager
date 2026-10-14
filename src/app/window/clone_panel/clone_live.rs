@@ -351,6 +351,7 @@ fn finish_hooks_fill_library_toast_and_record() {
         },
         Arc::new(PublicFake),
         |_| false,
+        true,
     );
     crate::test_support::track_window(&bound.panel.window);
     let recorded = Arc::new(AtomicBool::new(false));
@@ -383,7 +384,7 @@ fn finish_hooks_fill_library_toast_and_record() {
     }
     assert!(dest.join(".git").exists(), "the clone lands on its dest");
     let home = include_str!("../github_home.rs");
-    let open = fn_body(home, "fn open_clone_panel");
+    let open = fn_body(home, "fn ensure_clone_owner");
     assert!(open.contains("fill_library"), "landing fills the library");
     assert!(open.contains("Cloned "), "landing toasts the clone");
     assert!(

@@ -867,7 +867,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_repos_inflight: Rc::new(Cell::new(false)),
         github_repos_fetch_gen: Rc::new(Cell::new(0)),
         github_repos_network_ok: Rc::new(Cell::new(false)),
-        github_clone_inflight: Rc::new(Cell::new(false)),
+        clone_owner: Rc::new(RefCell::new(None)),
+        clone_progress_open: Rc::new(Cell::new(false)),
         clone_queue: Rc::new(RefCell::new(
             crate::library::clone_queue::CloneQueue::default(),
         )),

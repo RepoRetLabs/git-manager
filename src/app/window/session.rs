@@ -347,7 +347,10 @@ pub(crate) struct HistoryReload {
     pub(crate) github_repos_inflight: Rc<Cell<bool>>,
     pub(crate) github_repos_fetch_gen: Rc<Cell<u64>>,
     pub(crate) github_repos_network_ok: Rc<Cell<bool>>,
-    pub(crate) github_clone_inflight: Rc<Cell<bool>>,
+    /// One queue owner for this window. Catalog clone and Clone & Archive enqueue here.
+    pub(crate) clone_owner: Rc<RefCell<Option<Rc<super::clone_panel::PanelQueue>>>>,
+    /// True while the shared clone progress dialog is open.
+    pub(crate) clone_progress_open: Rc<Cell<bool>>,
     /// One clone queue for this window. A second Clone panel uses this queue.
     pub(crate) clone_queue: Rc<RefCell<crate::library::clone_queue::CloneQueue>>,
     /// Paths whose clone.json commit is still running. Pull waits on these.

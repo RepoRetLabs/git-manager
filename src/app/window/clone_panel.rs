@@ -9,9 +9,14 @@
 //! it never touches running clones (R6.3). The header button and Ctrl+D open it.
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(test)]
+use std::sync::Mutex;
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
@@ -234,6 +239,7 @@ pub(crate) fn present_clone_panel(
     known: impl Fn(&GithubRepoRef) -> Option<Known> + 'static,
     lookup: Lookup,
     on_clone: impl Fn(Vec<GithubRepoRef>) + 'static,
+    show: bool,
 ) -> Rc<ClonePanel> {
     let help = gtk::Label::builder()
         .label(PANEL_HELP)
@@ -479,8 +485,10 @@ pub(crate) fn present_clone_panel(
         }
     ));
     panel.window.add_controller(keys);
-    panel.window.present();
-    panel.view.grab_focus();
+    if show {
+        panel.window.present();
+        panel.view.grab_focus();
+    }
     let buffer = panel.view.buffer();
     buffer.place_cursor(&buffer.start_iter());
     panel
@@ -531,6 +539,16 @@ fn clone_staging_dest(dest: &std::path::Path) -> PathBuf {
     dest.with_file_name(format!(".gm-clone-{name}"))
 }
 
+/// One queued catalog or archive clone. The panel's own rows leave this empty
+/// and use the anonymous source. The run closure does the whole clone.
+pub(crate) struct CloneJob {
+    pub(crate) run: Arc<dyn Fn(&Arc<AtomicBool>) -> Result<PathBuf, String> + Send + Sync>,
+    /// UI thread, after a successful run. The path is the one `run` returned.
+    pub(crate) on_ok: Rc<dyn Fn(&str, &Path)>,
+    /// UI thread after success or failure, once per attempt.
+    pub(crate) on_end: Option<Rc<dyn Fn()>>,
+}
+
 /// The panel bound to the shared queue: Clone queues rows, the rows' X
 /// and Retry act on them, and one worker at a time runs them (B3/B4).
 pub(crate) struct PanelQueue {
@@ -543,6 +561,17 @@ pub(crate) struct PanelQueue {
     record: RefCell<Option<Arc<dyn Fn(&str, &PathBuf) -> Result<(), String> + Send + Sync>>>,
     /// Runs on the UI thread after a clone is recorded: library refresh and toast.
     on_landed: RefCell<Rc<dyn Fn(&str, &PathBuf)>>,
+    /// Catalog and Clone & Archive jobs, keyed by slug. A failure stays for Retry.
+    jobs: RefCell<HashMap<String, CloneJob>>,
+    /// Start and finish order. Tests read this. One worker appends it.
+    #[cfg(test)]
+    pub(crate) trace: Arc<Mutex<Vec<String>>>,
+    /// When set, enqueue adds a waiting row and does not start the worker.
+    #[cfg(test)]
+    pub(crate) defer_start: Cell<bool>,
+    /// Clones inside `run` at once. More than one means the queue overlapped.
+    #[cfg(test)]
+    active: Arc<AtomicUsize>,
 }
 
 /// Open the panel over `parent` on the shared `queue`. `cloned` says a
@@ -553,6 +582,7 @@ pub(crate) fn present_queue_panel(
     source: CloneSource,
     lookup: Lookup,
     cloned: impl Fn(&GithubRepoRef) -> bool + 'static,
+    show: bool,
 ) -> Rc<PanelQueue> {
     let batch = Rc::new(RefCell::new(CloneBatch::default()));
     let held = batch.clone();
@@ -585,6 +615,7 @@ pub(crate) fn present_queue_panel(
         },
         lookup,
         on_clone,
+        show,
     );
     let bound = Rc::new(PanelQueue {
         panel,
@@ -594,6 +625,13 @@ pub(crate) fn present_queue_panel(
         worker: RefCell::new(None),
         record: RefCell::new(None),
         on_landed: RefCell::new(Rc::new(|_, _| {})),
+        jobs: RefCell::new(HashMap::new()),
+        #[cfg(test)]
+        trace: Arc::new(Mutex::new(Vec::new())),
+        #[cfg(test)]
+        defer_start: Cell::new(false),
+        #[cfg(test)]
+        active: Arc::new(AtomicUsize::new(0)),
     });
     *slot.borrow_mut() = Rc::downgrade(&bound);
     bound
@@ -619,8 +657,45 @@ impl PanelQueue {
         *self.on_landed.borrow_mut() = on_landed;
     }
 
+    /// Queue `slug`. `job` replaces the anonymous clone for that slug.
+    /// A slug that is already waiting or cloning is left as it is.
+    pub(crate) fn enqueue_with(self: &Rc<Self>, slug: &str, job: Option<CloneJob>) -> bool {
+        let added = {
+            let mut batch = self.batch.borrow_mut();
+            let mut queue = self.queue.borrow_mut();
+            batch.add(&mut queue, slug)
+        };
+        if !added {
+            return false;
+        }
+        if let Some(job) = job {
+            self.jobs.borrow_mut().insert(slug.to_string(), job);
+        }
+        self.changed();
+        true
+    }
+
+    /// Queue a failed slug again. The job stored for that slug is kept.
+    #[cfg(test)]
+    pub(crate) fn retry_slug(self: &Rc<Self>, slug: &str) -> bool {
+        let added = {
+            let mut batch = self.batch.borrow_mut();
+            let mut queue = self.queue.borrow_mut();
+            batch.retry(&mut queue, slug)
+        };
+        if added {
+            self.changed();
+        }
+        added
+    }
+
     /// Repaint the rows and start the next clone when nothing runs.
     pub(crate) fn changed(self: &Rc<Self>) {
+        #[cfg(test)]
+        if self.defer_start.get() {
+            self.paint_rows();
+            return;
+        }
         self.paint_rows();
         if self.worker.borrow().is_some() {
             return;
@@ -640,27 +715,57 @@ impl PanelQueue {
         let flag = cancel.clone();
         let record = self.record.borrow().clone();
         let slug_for_record = slug.clone();
+        let custom = self
+            .jobs
+            .borrow()
+            .get(&slug)
+            .map(|job| Arc::clone(&job.run));
+        #[cfg(test)]
+        let trace = Arc::clone(&self.trace);
+        #[cfg(test)]
+        let active = Arc::clone(&self.active);
         std::thread::spawn(move || {
-            let staging = clone_staging_dest(&dest);
-            let _ = std::fs::remove_dir_all(&staging);
-            let result = crate::git::clone_public_anonymous(&url, &staging, None, Some(&flag))
-                .and_then(|_| {
-                    if dest.exists() {
-                        let _ = std::fs::remove_dir_all(&staging);
-                        return Err(git2::Error::from_str("destination already exists"));
-                    }
-                    std::fs::rename(&staging, &dest)
-                        .map_err(|err| git2::Error::from_str(&err.to_string()))
-                })
-                .map(|_| ())
-                .map_err(|err| row_failure_copy(err.message()));
-            let result = match result {
-                Ok(()) => match record {
-                    Some(record) => record(&slug_for_record, &dest),
-                    None => Ok(()),
-                },
-                Err(err) => Err(err),
+            #[cfg(test)]
+            {
+                let now = active.fetch_add(1, Ordering::SeqCst);
+                let mut log = trace.lock().expect("trace");
+                log.push(format!("start {slug_for_record}"));
+                if now > 0 {
+                    log.push("overlap".to_string());
+                }
+            }
+            let result = if let Some(run) = custom {
+                run(&flag)
+            } else {
+                let staging = clone_staging_dest(&dest);
+                let _ = std::fs::remove_dir_all(&staging);
+                let cloned = crate::git::clone_public_anonymous(&url, &staging, None, Some(&flag))
+                    .and_then(|_| {
+                        if dest.exists() {
+                            let _ = std::fs::remove_dir_all(&staging);
+                            return Err(git2::Error::from_str("destination already exists"));
+                        }
+                        std::fs::rename(&staging, &dest)
+                            .map_err(|err| git2::Error::from_str(&err.to_string()))
+                    })
+                    .map(|_| dest.clone())
+                    .map_err(|err| row_failure_copy(err.message()));
+                match cloned {
+                    Ok(path) => match record {
+                        Some(record) => record(&slug_for_record, &path).map(|()| path),
+                        None => Ok(path),
+                    },
+                    Err(err) => Err(err),
+                }
             };
+            #[cfg(test)]
+            {
+                active.fetch_sub(1, Ordering::SeqCst);
+                trace
+                    .lock()
+                    .expect("trace")
+                    .push(format!("finish {slug_for_record}"));
+            }
             let _ = done_tx.send(result);
         });
         let weak = Rc::downgrade(self);
@@ -679,7 +784,7 @@ impl PanelQueue {
         *self.worker.borrow_mut() = Some(id);
     }
 
-    fn finish(self: &Rc<Self>, cancel: &Arc<AtomicBool>, result: Result<(), String>) {
+    fn finish(self: &Rc<Self>, cancel: &Arc<AtomicBool>, result: Result<PathBuf, String>) {
         self.worker.borrow_mut().take();
         let slug = self
             .batch
@@ -687,16 +792,31 @@ impl PanelQueue {
             .rows()
             .iter()
             .find_map(|row| Arc::ptr_eq(&row.cancel, cancel).then(|| row.slug.clone()));
+        let status = result.as_ref().map(|_| ()).map_err(Clone::clone);
         {
             let mut batch = self.batch.borrow_mut();
             let mut queue = self.queue.borrow_mut();
-            batch.done(&mut queue, cancel, result.clone());
+            batch.done(&mut queue, cancel, status);
         }
-        if result.is_ok() {
+        if let Some(slug) = slug.clone() {
+            let end = self
+                .jobs
+                .borrow()
+                .get(&slug)
+                .and_then(|job| job.on_end.clone());
+            if let Some(end) = end {
+                end();
+            }
+        }
+        if let Ok(path) = result {
             if let Some(slug) = slug {
-                let dest = (self.source.dest_for)(&slug);
-                let landed = self.on_landed.borrow().clone();
-                landed(&slug, &dest);
+                let job = self.jobs.borrow_mut().remove(&slug);
+                if let Some(job) = job {
+                    (job.on_ok)(&slug, &path);
+                } else {
+                    let landed = self.on_landed.borrow().clone();
+                    landed(&slug, &path);
+                }
             }
         }
         self.changed();
@@ -791,6 +911,8 @@ pub(crate) fn row_failure_copy(message: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod clone_join_queue;
 #[cfg(test)]
 mod clone_live;
 #[cfg(test)]

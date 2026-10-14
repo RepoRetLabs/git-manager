@@ -17,7 +17,9 @@ pub fn clone_archive_shown(uncloned: bool, local_match: bool) -> bool {
     uncloned && !local_match
 }
 
-/// A pack, restore, or clone already holds the window.
+/// A pack or restore already holds the window. Clone no longer refuses here:
+/// catalog clone and Clone & Archive share the window queue.
+#[cfg(test)]
 #[must_use]
 pub fn clone_archive_refused(export_busy: bool, clone_inflight: bool) -> bool {
     export_busy || clone_inflight

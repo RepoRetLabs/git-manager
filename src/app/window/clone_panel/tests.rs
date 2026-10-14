@@ -81,6 +81,7 @@ fn open_with(
         |_| None,
         lookup,
         move |repos| sink.borrow_mut().extend(repos),
+        true,
     );
     crate::test_support::track_window(&panel.window);
     (panel, got)
@@ -338,6 +339,7 @@ fn queue_panel(main: &gtk::Window, src: &std::path::Path, dst: &std::path::Path)
         },
         Arc::new(Fake::default()),
         move |repo| to_check.join(&repo.name).exists(),
+        true,
     );
     crate::test_support::track_window(&bound.panel.window);
     bound
