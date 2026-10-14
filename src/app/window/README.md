@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.251"
+version: "1.1.252"
 status: current
 audience:
   - developers
@@ -54,7 +54,8 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | A path row paints the linked-clone push block after the card. |
 | `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter follows Restore or Open. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
-| `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. Anonymous public check with a spinner; bad gutter numbers red. One worker at a time. Test-only until step 11 |
+| `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. Anonymous public check with a spinner; bad gutter numbers red. One worker at a time |
+| | Opened from the header, the sidebar, and Ctrl+D on the window queue |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, Enter on the highlighted row, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, and a check when the archive matches the latest commit and the tree is clean. Loaded in the background. Fixed width |
 | `center_search.rs` | Header search in Repository Center. Typed words narrow the lists, and matching archives appear under Archived. Accented letters stay in the box. On Archived Repositories the search stays inactive |

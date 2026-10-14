@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.540.0"
+version: "1.541.0"
 status: current
 audience:
   - ai-agents
@@ -40,11 +40,12 @@ last_updated: "2026-10-14"
 **clone.** Clone from GitHub, built in the v2.1 order (steps 1-14). Scope: docs/research/clone-from-github.md (not yet certified).
 preview-registry is archived in [preview-registry-v1](./plan/archive/preview-registry-v1/).
 
-**Next:** Clone steps 1-10, 7c, 11a-11c, 11d0, and test pass T1 are done. Clone step 11d comes next. The Clone panel is still not user-visible.
-Dirty .git-mgr/data on Pull goes ahead with no warning. BUG-21 approve is a warning the user can override, designed later.
+**Next:** Clone steps 1-10, 7c, 11a-11d, and test pass T1 are done. Clone step 11e comes next.
+Unstaged dirty .git-mgr/data on Pull goes ahead with no warning. Staged overlapping data prompts via the chooser. BUG-21 approve is a warning the user can override, designed later.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-14 **clone.** Step 11d: the Clone panel opens from the header, the sidebar, and Ctrl+D on a window-owned queue (1.541.0). Next is 11e.
 - 2026-10-14 **clone.** Step 11d0: a linked clone blocks every push until Detach. Supersedes build-order v2.1 L433, R10.3, and R10.4 own-remotes-while-linked (1.540.0). Next is 11d.
 - 2026-10-14 **docs.** Workboard archive pack: preview-registry PR1-PR8 archived, Primary is clone, older log lines moved to workboard-log-2026-10 (1.539.0).
 - 2026-10-14 **tests.** T1: six tests that failed only in full runs now wait on conditions or count per window; no accepted flakes remain (1.538.0). Next is 11d0.
@@ -89,7 +90,7 @@ Dirty .git-mgr/data on Pull goes ahead with no warning. BUG-21 approve is a warn
 | ID | Note |
 |----|------|
 | preview-registry PR9 | `deferred`. CSV grids, Office, notebooks, zip and 7z, and video register the same way when a program starts them. PR1-PR8: [archive](./plan/archive/preview-registry-v1/) |
-| bug-fix | FP-D is done (B2, D2, D2b). BUG-20b, BUG-22 and BUG-23 are done. Clone steps 1-10, 7c, 11a and 11b are done. PV is closed. Next is clone step 11c. Build order v2.1 is approved 2026-10-13 |
+| bug-fix | FP-D is done (B2, D2, D2b). BUG-20b, BUG-22 and BUG-23 are done. Clone steps 1-10, 7c, and 11a-11d are done. PV is closed. Next is clone step 11e. Build order v2.1 is approved 2026-10-13 |
 | github-clone | Scoped in docs/research/clone-from-github.md 1.32 (not yet certified). 14 build steps (1-14) in the v2.1 order; BUG-19, once step 0, moved to the bug-fix phase. Approved 2026-10-13. |
 | image-video-security | After the bug-fix phase, github-clone, and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
 | branch-management | Phase, after the bug-fix phase, github-clone, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
