@@ -185,23 +185,29 @@ mod tests {
             .find("\npub(crate) fn confirm_clone_archive")
             .expect("after do_github_clone");
         let body = &rest[..end];
+        let sig_end = body.find(") {").expect("do_github_clone signature");
+        let signature = &body[..sig_end];
+        assert!(signature.contains("then:"));
+        assert!(signature.contains("CloneThen"));
+        assert_eq!(body.matches("finish_github_clone_ok").count(), 1);
+        assert!(!body.contains("open_row_path"));
         let ok_at = body.find("Ok(path)").expect("ok arm");
         let err_at = body[ok_at..].find("Err(").expect("err arm");
-        let ok_arm = &body[ok_at..ok_at + err_at];
-        assert!(ok_arm.contains("then"));
-        assert!(ok_arm.contains("finish_github_clone_ok"));
-        assert_eq!(body.matches("finish_github_clone_ok").count(), 1);
-        let after_ok = &body[ok_at + err_at..];
-        assert!(!after_ok.contains("clone_open"));
-        assert!(!after_ok.contains("open_row_path"));
-        let disconnected = after_ok.find("Disconnected").expect("disconnected");
-        assert!(!after_ok[disconnected..].contains("clone_open"));
-        assert!(!after_ok[disconnected..].contains("open_row_path"));
+        let worker = &body[ok_at..ok_at + err_at];
+        assert!(!worker.contains("then"));
+        assert!(!worker.contains("finish_github_clone_ok"));
+        let on_ok_at = body.find("let on_ok").expect("on_ok");
+        let enqueue_at = body[on_ok_at..].find("enqueue_with").expect("enqueue");
+        let on_ok_closure = &body[on_ok_at..on_ok_at + enqueue_at];
+        assert!(on_ok_closure.contains("finish_github_clone_ok"));
+        let after_enqueue = &body[on_ok_at + enqueue_at..];
+        let job_at = after_enqueue.find("CloneJob").expect("CloneJob");
+        assert!(after_enqueue[job_at..].contains("on_ok"));
         let finish_at = home
             .find("fn finish_github_clone_ok")
             .expect("finish_github_clone_ok");
         let finish_end = home[finish_at..]
-            .find("\nfn apply_clone_progress")
+            .find("fn ensure_clone_owner")
             .expect("after finish");
         let finish_body = &home[finish_at..finish_at + finish_end];
         assert!(finish_body.contains("clone_open::finish"));
