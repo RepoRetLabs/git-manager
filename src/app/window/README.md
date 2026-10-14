@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.252"
+version: "1.1.253"
 status: current
 audience:
   - developers
@@ -25,7 +25,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | File | Function |
 |------|----------|
 | `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. History's first page reads `history_empty_copy`. |
-| `session.rs` | Window session state: History reload, panes, and the Files list scroll hold. |
+| `session.rs` | Window session state: History reload, panes, the Files list scroll hold, and the one clone queue owner. |
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
 | `archive_center.rs` | Archived Repositories page. The preview is the shared card: colour app logo, archived date, passive freshness mark, fixed About, Restore, and the zip size. Restore shows Restoring…, then Open, and does not open the repository by itself. Export, Show in Files, and Delete Archive are under **⋯**. Rows show each repository's icon. An archive with no folder on this computer has Restore. Back stays visible. Arrows move the list. Enter follows Restore or Open. Escape returns to Repository Center. |
 | `archive_freshness.rs` | Archive freshness for the open worktree, the selected clone, and the archives preview. The kind-row icon shows the status and opens its own archive popover |
@@ -40,7 +40,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
-| `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Clone progress: Cancel all top-right, the bar, then the queue line |
+| `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Catalog clone and Clone & Archive enqueue on the window queue |
 | `card_menu_gate.rs` | When the card shows Open and its menu, and when Archive & Close may run. Missing projects, unknown status, or a busy or dirty repository turns it off |
 | `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the repository folder |
 | `repo_card.rs` | Shared card: colour app logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Repository Center, Repository Management, and Archived Repositories share the width and padding. Long About text wraps and is clipped |
@@ -54,7 +54,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | A path row paints the linked-clone push block after the card. |
 | `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter follows Restore or Open. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
-| `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. Anonymous public check with a spinner; bad gutter numbers red. One worker at a time |
+| `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. One worker. Catalog and archive jobs share it |
 | | Opened from the header, the sidebar, and Ctrl+D on the window queue |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, Enter on the highlighted row, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, and a check when the archive matches the latest commit and the tree is clean. Loaded in the background. Fixed width |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.541.0"
+version: "1.542.0"
 status: current
 audience:
   - ai-agents
@@ -40,11 +40,12 @@ last_updated: "2026-10-14"
 **clone.** Clone from GitHub, built in the v2.1 order (steps 1-14). Scope: docs/research/clone-from-github.md (not yet certified).
 preview-registry is archived in [preview-registry-v1](./plan/archive/preview-registry-v1/).
 
-**Next:** Clone steps 1-10, 7c, 11a-11d, and test pass T1 are done. Clone step 11e comes next.
+**Next:** Clone steps 1-10, 7c, 11a-11e, and test pass T1 are done. Clone step 11f comes next.
 Unstaged dirty .git-mgr/data on Pull goes ahead with no warning. Staged overlapping data prompts via the chooser. BUG-21 approve is a warning the user can override, designed later.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-14 **clone.** Step 11e: catalog clone and Clone & Archive enqueue on the window queue and run one at a time (1.542.0). Next is 11f.
 - 2026-10-14 **clone.** Step 11d: the Clone panel opens from the header, the sidebar, and Ctrl+D on a window-owned queue (1.541.0). Next is 11e.
 - 2026-10-14 **clone.** Step 11d0: a linked clone blocks every push until Detach. Supersedes build-order v2.1 L433, R10.3, and R10.4 own-remotes-while-linked (1.540.0). Next is 11d.
 - 2026-10-14 **docs.** Workboard archive pack: preview-registry PR1-PR8 archived, Primary is clone, older log lines moved to workboard-log-2026-10 (1.539.0).

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Catalog clone and Clone & Archive wait in one queue and run one at a time. A second clone no longer stops with "already in progress".
 - The Clone panel opens from Repository Center, the sidebar, and Ctrl+D, and clones public GitHub repositories into the projects folder.
 - Pull asks whether to keep your staged app data, take GitHub's, or open it in the editor when both changed.
 - A remote image in Markdown shows a placeholder and is not loaded.
