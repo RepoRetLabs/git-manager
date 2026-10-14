@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL leaves, About cache, sync plans, create-repo, Create-and-push, catalog copy, and clone_url (test-only). Not window chrome.
-version: "1.1.80"
+description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL leaves, About cache, sync plans, create-repo, Create-and-push, catalog copy, and clone_url. Not window chrome.
+version: "1.1.81"
 status: current
 audience:
   - developers
@@ -35,7 +35,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
-| `clone_url.rs` | Clone line parser (HTTPS github.com only), anonymous public check, `anonymous_about`, `AnonymousSoup3Lookup` (no credentials), L171 error line. The cfg(test) gate names step 11 |
+| `clone_url.rs` | Clone line parser, `anonymous_about`, `AnonymousSoup3Lookup` (no credentials, 5 s timeout), L171 error line. Line parser and public check are item-gated until clone step 11d |
 | `chrome.rs` | Account copy, publish-name marks, and Create Name GET allow (`UserConfirm`) |
 | `panel.rs` | GTK-free panel view. Same facts paint both panels. Pull & Push when behind and ahead. Open Link dims a missing link. Archive follows archive state, not the label. Open to Commit when the tree is dirty and nothing is to sync |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
