@@ -2382,23 +2382,20 @@ pub(crate) fn do_github_clone(
         return;
     }
     reload.github_clone_inflight.set(true);
-    let bar = gtk::ProgressBar::builder()
-        .show_text(true)
-        .text("Cloning…")
-        .hexpand(true)
-        .build();
-    bar.update_property(&[gtk::accessible::Property::Label("Clone progress")]);
+    let area = CloneProgressArea::new(shared_clone_queue());
+    let bar = area.bar.clone();
     let progress = adw::AlertDialog::builder()
         .heading(format!("Cloning {slug}"))
         .body(github::github_clone_confirm_body(&recents::display_path(
             dest,
         )))
         .build();
-    progress.set_extra_child(Some(&bar));
+    progress.set_extra_child(Some(&area.root));
     progress.add_response("cancel", "Cancel");
     progress.set_close_response("cancel");
     progress.set_default_response(Some("cancel"));
     let cancelled = Arc::new(AtomicBool::new(false));
+    area.start(&cancelled);
     progress.connect_response(
         Some("cancel"),
         clone!(
@@ -2460,6 +2457,8 @@ pub(crate) fn do_github_clone(
             #[strong]
             bar,
             #[strong]
+            area,
+            #[strong]
             progress,
             #[strong]
             started,
@@ -2487,6 +2486,7 @@ pub(crate) fn do_github_clone(
                             id.remove();
                         }
                         reload.github_clone_inflight.set(false);
+                        area.finish();
                         match result {
                             Ok(path) => {
                                 finish_github_clone_ok(&reload, &cloned_slug, &path, then);
@@ -2515,6 +2515,7 @@ pub(crate) fn do_github_clone(
                         }
                         progress.close();
                         reload.github_clone_inflight.set(false);
+                        area.finish();
                         if cancelled.load(Ordering::SeqCst) {
                             reload
                                 .overlay
@@ -2631,21 +2632,18 @@ fn do_clone_archive(
     reload.export_busy.set(true);
     reload.github_clone_inflight.set(true);
     super::sidebar::sync_repo_chrome(reload);
-    let bar = gtk::ProgressBar::builder()
-        .show_text(true)
-        .text("Cloning…")
-        .hexpand(true)
-        .build();
-    bar.update_property(&[gtk::accessible::Property::Label("Clone progress")]);
+    let area = CloneProgressArea::new(shared_clone_queue());
+    let bar = area.bar.clone();
     let progress = adw::AlertDialog::builder()
         .heading(format!("Clone & Archive {slug}"))
         .body("This clones into a temporary folder, writes the archive, and removes that folder.")
         .build();
-    progress.set_extra_child(Some(&bar));
+    progress.set_extra_child(Some(&area.root));
     progress.add_response("cancel", "Cancel");
     progress.set_close_response("cancel");
     progress.set_default_response(Some("cancel"));
     let cancelled = Arc::new(AtomicBool::new(false));
+    area.start(&cancelled);
     progress.connect_response(
         Some("cancel"),
         clone!(
@@ -2736,6 +2734,8 @@ fn do_clone_archive(
             #[strong]
             bar,
             #[strong]
+            area,
+            #[strong]
             progress,
             #[strong]
             started,
@@ -2760,6 +2760,7 @@ fn do_clone_archive(
                             id.remove();
                         }
                         end_clone_archive(&reload);
+                        area.finish();
                         match result {
                             CloneArchiveDone::Archived(path) => {
                                 refresh_archives_after_clone(&reload);
@@ -2792,6 +2793,7 @@ fn do_clone_archive(
                             id.remove();
                         }
                         end_clone_archive(&reload);
+                        area.finish();
                         progress.close();
                         reload
                             .overlay
@@ -2903,21 +2905,112 @@ fn apply_clone_progress(
         started.set(Some(Instant::now()));
     }
     let fraction = git::clone_progress_fraction(tick);
-    let mut text = git::clone_progress_copy(tick);
     if fraction > 0.0 {
         determinate.set(true);
         bar.set_fraction(fraction);
-        if let Some(start) = started.get() {
-            text = format!(
-                "{text} · {}",
-                git::clone_eta_copy(start.elapsed(), fraction)
-            );
-        }
-    } else {
-        bar.set_text(Some(&text));
-        return;
     }
-    bar.set_text(Some(&text));
+    let elapsed = started.get().map(|start| start.elapsed());
+    bar.set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
+}
+
+thread_local! {
+    /// The one clone queue behind every progress area in this window.
+    static CLONE_QUEUE: Rc<RefCell<library::clone_queue::CloneQueue>> = Rc::default();
+}
+
+fn shared_clone_queue() -> Rc<RefCell<library::clone_queue::CloneQueue>> {
+    CLONE_QUEUE.with(Rc::clone)
+}
+
+/// Shared clone progress area (step 5): **Cancel all** top-right, the bar
+/// with line 1, and line 2 (queue progress) under it.
+#[derive(Clone)]
+struct CloneProgressArea {
+    root: gtk::Box,
+    bar: gtk::ProgressBar,
+    queue_label: gtk::Label,
+    cancel_all: gtk::Button,
+    queue: Rc<RefCell<library::clone_queue::CloneQueue>>,
+}
+
+impl CloneProgressArea {
+    fn new(queue: Rc<RefCell<library::clone_queue::CloneQueue>>) -> Self {
+        let cancel_all = gtk::Button::builder()
+            .label("Cancel all")
+            .tooltip_text("Stop the running clone and clear the queue")
+            .halign(gtk::Align::End)
+            .hexpand(true)
+            .visible(false)
+            .build();
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        top.append(&cancel_all);
+        let bar = gtk::ProgressBar::builder()
+            .show_text(true)
+            .text("Cloning…")
+            .hexpand(true)
+            .build();
+        bar.update_property(&[gtk::accessible::Property::Label("Clone progress")]);
+        let queue_label = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["dim-label", "caption"])
+            .visible(false)
+            .build();
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        root.append(&top);
+        root.append(&bar);
+        root.append(&queue_label);
+        let area = Self {
+            root,
+            bar,
+            queue_label,
+            cancel_all,
+            queue,
+        };
+        area.cancel_all.connect_clicked(clone!(
+            #[strong(rename_to = queue)]
+            area.queue,
+            #[weak(rename_to = label)]
+            area.queue_label,
+            move |button| {
+                queue.borrow_mut().cancel_all();
+                let busy = queue.borrow().busy();
+                let line = queue.borrow().queue_line();
+                paint_clone_area(busy, line.as_deref(), button, &label);
+            }
+        ));
+        area
+    }
+
+    fn start(&self, cancel: &Arc<AtomicBool>) {
+        self.queue
+            .borrow_mut()
+            .start(library::clone_queue::CloneItem {
+                cancel: cancel.clone(),
+            });
+        self.sync();
+    }
+
+    fn finish(&self) {
+        self.queue.borrow_mut().finish();
+        self.sync();
+    }
+
+    fn sync(&self) {
+        let busy = self.queue.borrow().busy();
+        let line = self.queue.borrow().queue_line();
+        paint_clone_area(busy, line.as_deref(), &self.cancel_all, &self.queue_label);
+    }
+}
+
+fn paint_clone_area(
+    busy: bool,
+    line: Option<&str>,
+    cancel_all: &gtk::Button,
+    queue_label: &gtk::Label,
+) {
+    cancel_all.set_visible(busy);
+    queue_label.set_visible(line.is_some());
+    queue_label.set_label(line.unwrap_or(""));
 }
 
 fn path_has_origin(path: &std::path::Path) -> bool {
@@ -3641,5 +3734,55 @@ mod bug19_clone_confirm_tests {
             dialog.response_appearance("archive"),
             adw::ResponseAppearance::Suggested
         );
+    }
+}
+
+#[cfg(test)]
+mod clone_progress_area_tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    use gtk::prelude::*;
+
+    use super::CloneProgressArea;
+    use crate::library::clone_queue::CloneQueue;
+
+    #[gtk::test]
+    fn cancel_all_sits_top_right_only_while_busy() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let queue = Rc::new(RefCell::new(CloneQueue::default()));
+        let area = CloneProgressArea::new(queue.clone());
+        let top = area.root.first_child().expect("top row");
+        assert_eq!(
+            top.last_child().as_ref(),
+            Some(area.cancel_all.upcast_ref::<gtk::Widget>()),
+            "Cancel all is the last widget of the top row"
+        );
+        assert_eq!(area.cancel_all.halign(), gtk::Align::End, "right");
+        assert!(area.cancel_all.hexpands(), "pushed to the right edge");
+        assert_eq!(
+            top.next_sibling().as_ref(),
+            Some(area.bar.upcast_ref::<gtk::Widget>()),
+            "the row sits above the bar"
+        );
+        assert_eq!(area.cancel_all.label().as_deref(), Some("Cancel all"));
+        assert!(!area.cancel_all.is_visible(), "hidden at idle");
+        assert!(!area.queue_label.is_visible());
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        area.start(&cancel);
+        assert!(area.cancel_all.is_visible(), "shown while running");
+        assert_eq!(area.queue_label.label(), "1 of 1 · 0 pending");
+        area.cancel_all.emit_clicked();
+        assert!(
+            cancel.load(Ordering::SeqCst),
+            "Cancel all sets the clone's flag"
+        );
+        area.finish();
+        assert!(!area.cancel_all.is_visible(), "hidden again at idle");
+        assert!(!area.queue_label.is_visible());
     }
 }
