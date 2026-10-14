@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.64"
+version: "1.2.65"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-14"
 ---
 
 # src/git/
@@ -30,6 +30,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Lists `.git-mgr/data` and hides the rest of `.git-mgr` |
 | `staged_set.rs` | Staged set aside and restored byte for byte; Pull, creation commit |
+| `staged_choice.rs` | R9.4 chooser at the git level: Keep mine, Take theirs, Open in editor (staged-only conflict). Test-gated until clone step 11 |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
 | `mgr_commit.rs` | `commit_mgr_data_paths` commits paths under `.git-mgr/data` only, restores the staged set, and ends with `Generated-by: Git Manager`. |
 | `conflict.rs` | Merge-conflict regions, side choices, and the Use both result. |
