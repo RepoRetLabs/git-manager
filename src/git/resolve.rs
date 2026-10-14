@@ -400,8 +400,6 @@ pub const ANON_CLONE_REFUSED: &str = "anonymous clone: the host asked for creden
 /// Public-only clone. No token, no credential helper, no prompt, and no
 /// SSH key. A host that asks for credentials fails with
 /// [`ANON_CLONE_REFUSED`] (`ErrorCode::Auth`).
-// Clone step 11 removes this gate when the header button opens the panel.
-#[cfg(test)]
 pub fn clone_public_anonymous(
     url: &str,
     dest: &Path,
@@ -414,7 +412,6 @@ pub fn clone_public_anonymous(
 #[derive(Clone, Copy)]
 enum CloneAccess<'a> {
     Account(Option<&'a super::HttpsPlaintextAuth>),
-    #[cfg(test)]
     Anonymous,
 }
 
@@ -439,7 +436,6 @@ fn clone_with(
             Some(super::git_authenticator(https_auth)),
             git2::Config::open_default()?,
         ),
-        #[cfg(test)]
         CloneAccess::Anonymous => (None, git2::Config::new()?),
     };
     let mut repo_builder = git2::build::RepoBuilder::new();

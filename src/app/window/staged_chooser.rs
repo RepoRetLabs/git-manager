@@ -1,4 +1,4 @@
-//! The R9.4 chooser on Pull (clone step 11c, build order step 9 addendum).
+//! The R9.4 chooser on Pull (staged choice, build order step 9 addendum).
 //!
 //! When Pull stops on staged paths that GitHub also changed, each path gets
 //! one dialog: Your version beside GitHub version, and Keep mine, Take

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Per-window status-read and Changes-repaint counters, and the hold. Tests
 /// do not share one process flag.
@@ -348,6 +348,10 @@ pub(crate) struct HistoryReload {
     pub(crate) github_repos_fetch_gen: Rc<Cell<u64>>,
     pub(crate) github_repos_network_ok: Rc<Cell<bool>>,
     pub(crate) github_clone_inflight: Rc<Cell<bool>>,
+    /// One clone queue for this window. A second Clone panel uses this queue.
+    pub(crate) clone_queue: Rc<RefCell<crate::library::clone_queue::CloneQueue>>,
+    /// Paths whose clone.json commit is still running. Pull waits on these.
+    pub(crate) clone_record_busy: Arc<Mutex<HashSet<PathBuf>>>,
     pub(crate) github_catalog_list: Rc<RefCell<Option<gtk::ListBox>>>,
     pub(crate) github_catalog_empty: Rc<RefCell<Option<gtk::Label>>>,
     pub(crate) github_catalog_pane: Rc<RefCell<Option<GithubCatalogPane>>>,

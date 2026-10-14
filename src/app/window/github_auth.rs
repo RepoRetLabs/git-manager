@@ -672,6 +672,21 @@ mod github_sign_in_session {
         assert!(AUTH.contains("present_github_catalog"));
         assert!(HOME.contains("present_github_session_invalid"));
         assert!(PICKER.contains("header.pack_start(&fix_sign_in)"));
+        assert!(PICKER.contains("header.pack_start(&refresh)"));
+        assert!(PICKER.contains("header.pack_start(&clone_header)"));
+        let refresh_at = PICKER
+            .find("header.pack_start(&refresh)")
+            .expect("refresh packed");
+        let clone_at = PICKER
+            .find("header.pack_start(&clone_header)")
+            .expect("clone packed");
+        let fix_at = PICKER
+            .find("header.pack_start(&fix_sign_in)")
+            .expect("fix packed");
+        assert!(
+            refresh_at < clone_at && clone_at < fix_at,
+            "Clone sits between Refresh and Fix sign-in"
+        );
         assert!(PICKER.contains("present_github_fix_sign_in"));
     }
 

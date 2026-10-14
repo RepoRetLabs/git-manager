@@ -43,7 +43,7 @@ pub fn pull_and_refresh(
     refresh_around(workdir, lookup, pull_upstream)
 }
 
-/// The R9.4 Pull with one answer per overlapping path (clone step 11c),
+/// The R9.4 Pull with one answer per overlapping path (staged choice),
 /// already fetched. A linked clone refreshes and records it, as Pull does.
 pub fn pull_with_choices_and_refresh(
     workdir: &Path,
@@ -133,7 +133,7 @@ fn fetch_fresh(workdir: &Path, lookup: &(impl AnonymousLookup + ?Sized)) -> Opti
     })
 }
 
-/// Refresh/Pull with a fetch (clone step 11b). A linked clone fetches
+/// Refresh/Pull with a fetch. A linked clone fetches
 /// first, then runs [`pull_and_refresh`] and records that a pull update
 /// ran (L90). Any other repository takes the plain fetch and Pull.
 pub fn fetch_and_pull_and_refresh(

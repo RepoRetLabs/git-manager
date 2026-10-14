@@ -17,8 +17,6 @@ mod center_row_status;
 mod center_search;
 mod changes_menu;
 mod clone_open;
-// Compiled in at clone step 11, when the header button opens the panel.
-#[cfg(test)]
 mod clone_panel;
 mod composer;
 mod confirm_keys;
@@ -870,6 +868,12 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_repos_fetch_gen: Rc::new(Cell::new(0)),
         github_repos_network_ok: Rc::new(Cell::new(false)),
         github_clone_inflight: Rc::new(Cell::new(false)),
+        clone_queue: Rc::new(RefCell::new(
+            crate::library::clone_queue::CloneQueue::default(),
+        )),
+        clone_record_busy: std::sync::Arc::new(std::sync::Mutex::new(
+            std::collections::HashSet::new(),
+        )),
         github_catalog_list: Rc::new(RefCell::new(None)),
         github_catalog_empty: Rc::new(RefCell::new(None)),
         github_catalog_pane: Rc::new(RefCell::new(None)),

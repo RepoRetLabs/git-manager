@@ -6,8 +6,7 @@
 //! repository (step 7): waiting, cloning, or failed with Retry. Before it
 //! queues, Clone checks each line anonymously on a worker thread with a
 //! spinner on the button (step 7c). Closing
-//! it never touches running clones (R6.3). Compiled in; reachable from
-//! step 11, which adds the header button and Ctrl+D.
+//! it never touches running clones (R6.3). The header button and Ctrl+D open it.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -500,11 +499,33 @@ fn show_error(panel: &ClonePanel, copy: &str, bad: &[usize], cursor: Option<usiz
     panel.view.grab_focus();
 }
 
-/// Where a queued repository comes from and lands. Step 11 gives the
+/// Where a queued repository comes from and lands. Production gives the
 /// GitHub URL and the projects folder; tests give `file://` sources.
 pub(crate) struct CloneSource {
     pub(crate) url_for: Box<dyn Fn(&str) -> String>,
     pub(crate) dest_for: Box<dyn Fn(&str) -> PathBuf>,
+}
+
+/// Production source: `https://github.com/{owner}/{name}.git` into `projects/<name>`.
+#[must_use]
+pub(crate) fn production_clone_source(projects: &std::path::Path) -> CloneSource {
+    let projects = projects.to_path_buf();
+    CloneSource {
+        url_for: Box::new(|slug| format!("https://github.com/{slug}.git")),
+        dest_for: Box::new(move |slug| {
+            let name = slug.rsplit('/').next().unwrap_or(slug);
+            projects.join(name)
+        }),
+    }
+}
+
+/// Clone beside the final folder, then rename. Startup deletes leftovers.
+fn clone_staging_dest(dest: &std::path::Path) -> PathBuf {
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("repo");
+    dest.with_file_name(format!(".gm-clone-{name}"))
 }
 
 /// The panel bound to the shared queue: Clone queues rows, the rows' X
@@ -515,6 +536,10 @@ pub(crate) struct PanelQueue {
     queue: Rc<RefCell<CloneQueue>>,
     source: CloneSource,
     worker: RefCell<Option<glib::SourceId>>,
+    /// Runs on the clone worker after the files land, before the row clears.
+    record: RefCell<Option<Arc<dyn Fn(&str, &PathBuf) -> Result<(), String> + Send + Sync>>>,
+    /// Runs on the UI thread after a clone is recorded: library refresh and toast.
+    on_landed: RefCell<Rc<dyn Fn(&str, &PathBuf)>>,
 }
 
 /// Open the panel over `parent` on the shared `queue`. `cloned` says a
@@ -564,12 +589,31 @@ pub(crate) fn present_queue_panel(
         queue,
         source,
         worker: RefCell::new(None),
+        record: RefCell::new(None),
+        on_landed: RefCell::new(Rc::new(|_, _| {})),
     });
     *slot.borrow_mut() = Rc::downgrade(&bound);
     bound
 }
 
 impl PanelQueue {
+    /// The window queue this panel clones into.
+    #[must_use]
+    pub(crate) fn queue_handle(&self) -> Rc<RefCell<CloneQueue>> {
+        Rc::clone(&self.queue)
+    }
+
+    pub(crate) fn set_record(
+        &self,
+        record: Arc<dyn Fn(&str, &PathBuf) -> Result<(), String> + Send + Sync>,
+    ) {
+        *self.record.borrow_mut() = Some(record);
+    }
+
+    pub(crate) fn set_on_landed(&self, on_landed: Rc<dyn Fn(&str, &PathBuf)>) {
+        *self.on_landed.borrow_mut() = on_landed;
+    }
+
     /// Repaint the rows and start the next clone when nothing runs.
     pub(crate) fn changed(self: &Rc<Self>) {
         self.paint_rows();
@@ -589,10 +633,29 @@ impl PanelQueue {
         let dest = (self.source.dest_for)(&slug);
         let (done_tx, done_rx) = mpsc::channel();
         let flag = cancel.clone();
+        let record = self.record.borrow().clone();
+        let slug_for_record = slug.clone();
         std::thread::spawn(move || {
-            let result = crate::git::clone_public_anonymous(&url, &dest, None, Some(&flag))
+            let staging = clone_staging_dest(&dest);
+            let _ = std::fs::remove_dir_all(&staging);
+            let result = crate::git::clone_public_anonymous(&url, &staging, None, Some(&flag))
+                .and_then(|_| {
+                    if dest.exists() {
+                        let _ = std::fs::remove_dir_all(&staging);
+                        return Err(git2::Error::from_str("destination already exists"));
+                    }
+                    std::fs::rename(&staging, &dest)
+                        .map_err(|err| git2::Error::from_str(&err.to_string()))
+                })
                 .map(|_| ())
                 .map_err(|err| row_failure_copy(err.message()));
+            let result = match result {
+                Ok(()) => match record {
+                    Some(record) => record(&slug_for_record, &dest),
+                    None => Ok(()),
+                },
+                Err(err) => Err(err),
+            };
             let _ = done_tx.send(result);
         });
         let weak = Rc::downgrade(self);
@@ -613,10 +676,23 @@ impl PanelQueue {
 
     fn finish(self: &Rc<Self>, cancel: &Arc<AtomicBool>, result: Result<(), String>) {
         self.worker.borrow_mut().take();
+        let slug = self
+            .batch
+            .borrow()
+            .rows()
+            .iter()
+            .find_map(|row| Arc::ptr_eq(&row.cancel, cancel).then(|| row.slug.clone()));
         {
             let mut batch = self.batch.borrow_mut();
             let mut queue = self.queue.borrow_mut();
-            batch.done(&mut queue, cancel, result);
+            batch.done(&mut queue, cancel, result.clone());
+        }
+        if result.is_ok() {
+            if let Some(slug) = slug {
+                let dest = (self.source.dest_for)(&slug);
+                let landed = self.on_landed.borrow().clone();
+                landed(&slug, &dest);
+            }
         }
         self.changed();
     }
@@ -710,5 +786,7 @@ pub(crate) fn row_failure_copy(message: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod clone_live;
 #[cfg(test)]
 mod tests;

@@ -1,4 +1,4 @@
-//! Push block for a linked clone (clone step 11d0).
+//! Push block for a linked clone (11d0).
 //!
 //! A repository whose HEAD commit contains `.git-mgr/data/clone.json` is
 //! linked to that source. Every push to every remote is refused until Detach

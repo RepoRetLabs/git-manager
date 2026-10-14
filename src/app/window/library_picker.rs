@@ -1337,6 +1337,31 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     pane.github_box.append(&github_heading);
     pane.github_box.append(&empty);
     pane.github_box.append(&list);
+    let clone_group = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    clone_group.set_widget_name("clone-from-github-group");
+    let clone_heading = gtk::Label::builder()
+        .label("Clone from GitHub")
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    let clone_empty = gtk::Label::builder()
+        .label("No cloned repositories")
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    let clone_group_button = gtk::Button::with_label("Clone");
+    clone_group_button.set_widget_name("clone-from-github-empty");
+    clone_group_button.set_halign(gtk::Align::Start);
+    clone_group_button.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            let _ = super::github_home::open_clone_panel(&reload);
+        }
+    ));
+    clone_group.append(&clone_heading);
+    clone_group.append(&clone_empty);
+    clone_group.append(&clone_group_button);
     let local_heading = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_LOCAL_HEADING)
         .halign(gtk::Align::Start)
@@ -1360,6 +1385,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     sections.append(&search_empty);
     sections.append(&pane.open_box);
     sections.append(&pane.github_box);
+    sections.append(&clone_group);
     sections.append(&pane.local_box);
     sections.append(&archive_box);
     sections.append(&footer_list);
@@ -1393,9 +1419,20 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     header.set_title_widget(Some(&archives_page.heading));
     archives_page.back.set_sensitive(false);
     archives_page.sign_in.set_visible(false);
+    let clone_header = gtk::Button::with_label("Clone");
+    clone_header.add_css_class("flat");
+    clone_header.set_tooltip_text(Some("Clone from GitHub"));
+    clone_header.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            let _ = super::github_home::open_clone_panel(&reload);
+        }
+    ));
     header.pack_start(&archives_page.back);
     header.pack_start(&archives_page.sign_in);
     header.pack_start(&refresh);
+    header.pack_start(&clone_header);
     header.pack_start(&fix_sign_in);
     header.pack_end(&search_slot);
     let view = adw::ToolbarView::new();
@@ -1659,6 +1696,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .is_some_and(|pane| github_about_is_editing(&pane.about))
             {
                 return glib::Propagation::Proceed;
+            }
+            if ctrl_d_opens_clone(key, mods) {
+                let _ = super::github_home::open_clone_panel(&reload);
+                return glib::Propagation::Stop;
             }
             let on_archive = reload
                 .github_catalog_stack
@@ -4107,10 +4148,27 @@ pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
 }
 
 fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
+    run_github_catalog_pull_with(reload, slug, Vec::new());
+}
+
+fn run_github_catalog_pull_with(
+    reload: &HistoryReload,
+    slug: &str,
+    choices: Vec<(String, git::StagedChoice)>,
+) {
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
     };
+    if choices.is_empty()
+        && super::repo_watch::wait_for_clone_record(reload, &path, {
+            let reload = reload.clone();
+            let slug = slug.to_string();
+            move || run_github_catalog_pull_ready(&reload, &slug)
+        })
+    {
+        return;
+    }
     if super::repo_busy::refuse_if_busy(reload, &path) {
         return;
     }
@@ -4162,16 +4220,25 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
     reload.github_catalog_update_gen.set(gen);
     let fetch_slug = slug.to_string();
     let (tx, rx) = mpsc::channel();
+    let choices_for_worker = choices.clone();
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
-                    &path,
-                    &name,
-                    auth,
-                    &github::AnonymousSoup3Lookup,
-                )
-                .map_err(|err| err.to_string())
+                let lookup = github::AnonymousSoup3Lookup;
+                let pulled = if choices_for_worker.is_empty() {
+                    crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
+                        &path, &name, auth, &lookup,
+                    )
+                    .map(git::ContinuePull::Pulled)
+                } else {
+                    crate::worktree::clone_refresh::pull_with_choices_and_refresh(
+                        &path,
+                        &choices_for_worker,
+                        &lookup,
+                    )
+                    .map(git::ContinuePull::Pulled)
+                };
+                super::staged_chooser::pull_step(pulled)
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
@@ -4186,6 +4253,32 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
                     guard.take();
+                    let result = match result {
+                        Ok(super::staged_chooser::PullStep::Chooser(paths)) => {
+                            super::repo_watch::finish_push_progress(&reload, &path, false);
+                            let again = reload.clone();
+                            let slug = fetch_slug.clone();
+                            super::staged_chooser::present_staged_chooser(
+                                &reload,
+                                &path,
+                                paths,
+                                move |picked| {
+                                    run_github_catalog_pull_with(&again, &slug, picked);
+                                },
+                            );
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Pulled(
+                            pull,
+                        ))) => Ok(pull),
+                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Conflicts)) => {
+                            Ok(git::PullResult::Conflicts)
+                        }
+                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Current)) => {
+                            Err("Already up to date.".into())
+                        }
+                        Err(err) => Err(err),
+                    };
                     super::repo_watch::finish_push_progress(&reload, &path, false);
                     apply_github_catalog_pull(&reload, gen, &fetch_slug, &path, &repo_name, result);
                     glib::ControlFlow::Break
@@ -5381,6 +5474,15 @@ pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
             "Could not open repository: {err}"
         ))),
     }
+}
+
+/// Ctrl+D opens Clone from GitHub, including while the search box is focused.
+#[must_use]
+pub(crate) fn ctrl_d_opens_clone(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {
+    key == gtk::gdk::Key::d
+        && mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+        && !mods.contains(gtk::gdk::ModifierType::SHIFT_MASK)
+        && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
 }
 
 pub(crate) fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {

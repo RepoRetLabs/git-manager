@@ -109,7 +109,7 @@ fn push_guard_module_is_compiled_in() {
     );
     assert!(
         !module.contains("when Push runs on a cloned repository"),
-        "the stale step 11 comment is gone"
+        "the stale push-guard comment is gone"
     );
     assert!(
         module.contains("\n\npub(crate) mod clone_record;\n"),

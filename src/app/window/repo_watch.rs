@@ -1610,6 +1610,35 @@ struct PullFollow {
     then_push: bool,
 }
 
+/// Pull waits while the clone-record commit is still running.
+pub(crate) fn wait_for_clone_record(
+    reload: &HistoryReload,
+    path: &Path,
+    again: impl Fn() + 'static,
+) -> bool {
+    if !crate::worktree::clone_record::clone_record_commit_running(&reload.clone_record_busy, path)
+    {
+        return false;
+    }
+    reload.overlay.add_toast(adw::Toast::new(
+        crate::worktree::clone_record::CLONE_RECORD_WAIT,
+    ));
+    let reload = reload.clone();
+    let path = path.to_path_buf();
+    glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+        let still = crate::worktree::clone_record::clone_record_commit_running(
+            &reload.clone_record_busy,
+            &path,
+        );
+        if still {
+            return glib::ControlFlow::Continue;
+        }
+        again();
+        glib::ControlFlow::Break
+    });
+    true
+}
+
 /// After the conflict-resolution commit, pull whatever is still upstream.
 /// Files the merge can combine are not left conflicted.
 pub(crate) fn resume_pull_after_merge_commit(reload: &HistoryReload, path: &Path) {
@@ -1636,6 +1665,14 @@ fn start_github_sync_pull(
     remotes: &[git::RemoteInfo],
     follow: PullFollow,
 ) {
+    if wait_for_clone_record(reload, path, {
+        let reload = reload.clone();
+        let path = path.to_path_buf();
+        let remotes = remotes.to_vec();
+        move || start_github_sync_pull(&reload, &path, &remotes, follow)
+    }) {
+        return;
+    }
     if super::repo_busy::refuse_if_busy(reload, path) {
         return;
     }
@@ -1932,7 +1969,7 @@ pub(crate) fn present_push_pause(
                     return;
                 }
                 // On a worker, through the linked-clone refresh and the
-                // R9.4 chooser, like the Pull button (clone step 11c).
+                // R9.4 chooser, like the Pull button.
                 let remotes = git::list_remotes(&path).unwrap_or_default();
                 run_github_sync_pull(&reload, &path, &remotes);
             }

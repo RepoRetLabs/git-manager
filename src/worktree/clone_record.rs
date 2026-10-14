@@ -12,8 +12,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 use crate::git::{MgrCommitMessage, MgrCommitOutcome};
 use crate::github::GithubRepoRef;
 
@@ -107,8 +105,33 @@ fn write_with(
     result
 }
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
+/// Shown while Pull waits for the clone-record commit. Pending Shaine.
+pub const CLONE_RECORD_WAIT: &str =
+    "This repository is still recording its clone. Pull will start when that finishes.";
+
+/// True while `record_clone` is committing `path`. Pull waits instead of fetching.
+#[must_use]
+pub fn clone_record_commit_running(
+    busy: &std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>,
+    path: &Path,
+) -> bool {
+    busy.lock().ok().is_some_and(|set| set.contains(path))
+}
+
+/// Remove leftover `.gm-clone-*` directories under the projects folder.
+pub fn wipe_clone_temps(projects: &Path) {
+    let Ok(entries) = fs::read_dir(projects) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(".gm-clone-") {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// The R8.3 commit message: `chore`, names the source.
 #[must_use]
 pub fn clone_record_message(source: &GithubRepoRef) -> MgrCommitMessage {
@@ -123,8 +146,6 @@ pub fn clone_record_message(source: &GithubRepoRef) -> MgrCommitMessage {
     }
 }
 
-// Clone step 11d removes this gate when a finished clone records itself.
-#[cfg(test)]
 /// Step 8 after a clone lands: write clone.json, then commit it. A source
 /// that tracks `.git-mgr/data` gets one commit with clone.json alone
 /// (R8.3). Otherwise the creation commit takes it with the README; until

@@ -2382,7 +2382,7 @@ pub(crate) fn do_github_clone(
         return;
     }
     reload.github_clone_inflight.set(true);
-    let area = CloneProgressArea::new(shared_clone_queue());
+    let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
     let bar = area.bar.clone();
     let progress = adw::AlertDialog::builder()
         .heading(format!("Cloning {slug}"))
@@ -2632,7 +2632,7 @@ fn do_clone_archive(
     reload.export_busy.set(true);
     reload.github_clone_inflight.set(true);
     super::sidebar::sync_repo_chrome(reload);
-    let area = CloneProgressArea::new(shared_clone_queue());
+    let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
     let bar = area.bar.clone();
     let progress = adw::AlertDialog::builder()
         .heading(format!("Clone & Archive {slug}"))
@@ -2913,13 +2913,83 @@ fn apply_clone_progress(
     bar.set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
 }
 
-thread_local! {
-    /// The one clone queue behind every progress area in this window.
-    static CLONE_QUEUE: Rc<RefCell<library::clone_queue::CloneQueue>> = Rc::default();
+/// Open the Clone panel on this window's queue. A second open reuses that queue.
+pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel::PanelQueue> {
+    let projects = crate::settings::load_projects_folder(reload.settings.as_ref())
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    crate::worktree::clone_record::wipe_clone_temps(&projects);
+    let parent = app_window_parent();
+    let known = {
+        let locals = reload.github_catalog_locals.borrow().clone();
+        move |repo: &crate::github::GithubRepoRef| {
+            locals.contains_key(&repo.slug().to_ascii_lowercase())
+        }
+    };
+    let bound = super::clone_panel::present_queue_panel(
+        &parent,
+        Rc::clone(&reload.clone_queue),
+        super::clone_panel::production_clone_source(&projects),
+        Arc::new(crate::github::AnonymousSoup3Lookup),
+        known,
+    );
+    let busy = Arc::clone(&reload.clone_record_busy);
+    bound.set_record(Arc::new(move |slug, dest| {
+        record_finished_clone(&busy, slug, dest)
+    }));
+    let landed = reload.clone();
+    bound.set_on_landed(Rc::new(move |slug, dest| {
+        super::library_picker::fill_library(&landed);
+        landed.overlay.add_toast(adw::Toast::new(&format!(
+            "Cloned {}",
+            recents::basename_label(dest)
+        )));
+        let _ = slug;
+    }));
+    bound.panel.window.present();
+    bound
 }
 
-fn shared_clone_queue() -> Rc<RefCell<library::clone_queue::CloneQueue>> {
-    CLONE_QUEUE.with(Rc::clone)
+fn app_window_parent() -> gtk::Window {
+    for widget in gtk::Window::list_toplevels() {
+        if let Ok(window) = widget.downcast::<adw::ApplicationWindow>() {
+            return window.upcast();
+        }
+    }
+    gtk::Window::new()
+}
+
+fn record_finished_clone(
+    busy: &Arc<std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>>,
+    slug: &str,
+    dest: &std::path::Path,
+) -> Result<(), String> {
+    let Some((owner, name)) = slug.split_once('/') else {
+        return Err("The clone source is not owner/name.".into());
+    };
+    let repo = crate::github::GithubRepoRef {
+        owner: owner.to_string(),
+        name: name.to_string(),
+    };
+    {
+        let mut set = busy
+            .lock()
+            .map_err(|_| "Pull could not wait for the clone record.".to_string())?;
+        set.insert(dest.to_path_buf());
+    }
+    let (about, stars) =
+        crate::github::anonymous_about(&crate::github::AnonymousSoup3Lookup, &repo);
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: repo,
+        about,
+        stars,
+    };
+    let recorded = crate::worktree::clone_record::record_clone(dest, &record)
+        .map(|_| ())
+        .map_err(|err| err.message().to_string());
+    if let Ok(mut set) = busy.lock() {
+        set.remove(dest);
+    }
+    recorded
 }
 
 /// Shared clone progress area (step 5): **Cancel all** top-right, the bar
