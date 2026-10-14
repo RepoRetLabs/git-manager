@@ -504,7 +504,7 @@ pub fn push_current_branch_with_progress(
     Ok((remote_name, dst))
 }
 
-fn push_target(
+pub(crate) fn push_target(
     repo: &git2::Repository,
     branch: &str,
     remotes: &[RemoteInfo],
