@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.249"
+version: "1.1.250"
 status: current
 audience:
   - developers
@@ -65,7 +65,8 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, Versions, and media. `set_empty_copy` sets the empty title and body. `show_media_page` shows the media page. `mount_binary` shows the binary page. |
-| `repo_watch.rs` | Worktree file watch. |
+| `staged_chooser.rs` | Pull's guided choice for staged app data GitHub also changed: side-by-side sizes, Keep mine / Take theirs / Open in editor, Cancel by default. |
+| `repo_watch.rs` | Worktree file watch, GitHub sync Pull on a worker (also from the Push pause). |
 | | A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. |
 | | Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. |
 | | Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. |
