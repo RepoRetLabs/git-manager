@@ -37,7 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Six tests that failed only in full test runs now wait for what they check.
 - Pull from the Push pause runs in the background like the Pull button.
 - Pull on a cloned repository refreshes its About text and stars from GitHub. If GitHub does not answer within 5 seconds, Pull goes ahead without it.
-- Push refuses to send to the GitHub repository a clone came from and says why.
+- A linked clone cannot push to any remote until it is detached.
 - Switching PDFs while one is still drawing cancels that draw. Only the latest zoom is shown.
 
 #### Fixed

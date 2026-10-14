@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.250"
+version: "1.1.251"
 status: current
 audience:
   - developers
@@ -38,6 +38,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | `files_tree.rs` | Files tree. Dims ignored paths; tracked folders and `.git-mgr` stay normal. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |
+| | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Clone progress: Cancel all top-right, the bar, then the queue line |
 | `card_menu_gate.rs` | When the card shows Open and its menu, and when Archive & Close may run. Missing projects, unknown status, or a busy or dirty repository turns it off |
@@ -47,8 +48,10 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push from Repository Center stays there |
+| | A linked clone keeps Push visible and insensitive, with the long status line and the short tooltip. |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Ctrl+Enter use `dispatch_repo_panel` |
+| | A path row paints the linked-clone push block after the card. |
 | `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter follows Restore or Open. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
 | `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. Anonymous public check with a spinner; bad gutter numbers red. One worker at a time. Test-only until step 11 |
@@ -72,7 +75,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | Config matches that directory or the common git directory. Both are cached when the repository opens. The extra excludes path is read on a worker and applied when it returns. |
 | | Git status is read off the main thread about every 2 seconds while the window is focused and about every 5 seconds when it is not. A minimised or hidden window pauses that read. |
 | | File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
-| | Push goes through the push-back guard; Pull on a linked clone refreshes clone.json. |
+| | A linked clone returns from Push before any fetch. Every remote is refused until Detach. Pull still refreshes clone.json. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
 | `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
