@@ -11,8 +11,9 @@ use std::path::Path;
 
 use crate::git::{
     commit_mgr_data_paths, continue_pull, fetch_and_continue_pull, fetch_and_pull_upstream,
-    fetch_remote, open_repository, pull_upstream, ContinuePull, HttpsPlaintextAuth,
-    MgrCommitMessage, MgrCommitOutcome, MgrCommitWait, PullError, PullResult, GENERATED_BY_TRAILER,
+    fetch_remote, open_repository, pull_upstream, pull_with_choices, ContinuePull,
+    HttpsPlaintextAuth, MgrCommitMessage, MgrCommitOutcome, MgrCommitWait, PullError, PullResult,
+    StagedChoice, GENERATED_BY_TRAILER,
 };
 use crate::github::{anonymous_about, AnonymousLookup, GithubRepoRef};
 
@@ -39,9 +40,34 @@ pub fn pull_and_refresh(
     workdir: &Path,
     lookup: &(impl AnonymousLookup + ?Sized),
 ) -> Result<(PullResult, RefreshOutcome), PullError> {
+    refresh_around(workdir, lookup, pull_upstream)
+}
+
+/// The R9.4 Pull with one answer per overlapping path (clone step 11c),
+/// already fetched. A linked clone refreshes and records it, as Pull does.
+pub fn pull_with_choices_and_refresh(
+    workdir: &Path,
+    choices: &[(String, StagedChoice)],
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<PullResult, PullError> {
+    let pull = |path: &Path| pull_with_choices(path, choices);
+    let Some(record) = committed_record(workdir) else {
+        return pull(workdir);
+    };
+    let (pulled, outcome) = refresh_around(workdir, lookup, pull)?;
+    record_pull_update(workdir, &record.source, &outcome);
+    Ok(pulled)
+}
+
+/// Fetch About first, run `pull`, then fold or commit the refresh (L84).
+fn refresh_around(
+    workdir: &Path,
+    lookup: &(impl AnonymousLookup + ?Sized),
+    pull: impl FnOnce(&Path) -> Result<PullResult, PullError>,
+) -> Result<(PullResult, RefreshOutcome), PullError> {
     let fresh = fetch_fresh(workdir, lookup);
     let before = head_oid(workdir)?;
-    let pulled = pull_upstream(workdir)?;
+    let pulled = pull(workdir)?;
     if pulled == PullResult::Conflicts {
         return Ok((pulled, RefreshOutcome::Skipped));
     }

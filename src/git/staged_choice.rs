@@ -25,6 +25,49 @@ pub fn take_theirs_warning(path: &str) -> String {
     format!("Your staged version of {path} will be discarded.")
 }
 
+/// Sizes for the chooser's two columns. `None` mine is a staged
+/// deletion; `None` theirs means GitHub removed the file.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ChooserSides {
+    pub mine_bytes: Option<u64>,
+    pub theirs_bytes: Option<u64>,
+}
+
+impl ChooserSides {
+    /// A staged deletion has nothing to open, so Open in editor is hidden.
+    #[must_use]
+    pub fn mine_deleted(&self) -> bool {
+        self.mine_bytes.is_none()
+    }
+}
+
+/// Mine from the index (stage 0) and theirs from the upstream tracking
+/// tip, for one overlapping path. Reads only.
+pub fn chooser_sides(path: &Path, rel: &str) -> Result<ChooserSides, git2::Error> {
+    let repo = open_repository(path)?;
+    let mine_bytes = repo
+        .index()?
+        .get_path(Path::new(rel), 0)
+        .map(|entry| u64::from(entry.file_size));
+    let head = repo.head()?;
+    let head_name = head
+        .name()
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?;
+    let upstream = repo.branch_upstream_name(head_name)?;
+    let tip = repo.refname_to_id(upstream.as_str().unwrap_or_default())?;
+    let theirs_bytes = repo
+        .find_commit(tip)?
+        .tree()?
+        .get_path(Path::new(rel))
+        .ok()
+        .and_then(|entry| repo.find_blob(entry.id()).ok())
+        .map(|blob| blob.size() as u64);
+    Ok(ChooserSides {
+        mine_bytes,
+        theirs_bytes,
+    })
+}
+
 /// One answer from the chooser.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StagedChoice {

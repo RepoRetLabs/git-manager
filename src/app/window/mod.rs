@@ -47,6 +47,7 @@ mod session_bind;
 #[cfg(test)]
 pub(crate) use session_bind::menu_host_child_position;
 mod sidebar;
+mod staged_chooser;
 mod sync_chain;
 mod tools_host;
 mod version_menu;

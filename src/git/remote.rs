@@ -863,7 +863,7 @@ pub enum PullError {
     /// Any libgit2 or state refusal ("dirty worktree", "merge in progress", ...).
     Git(git2::Error),
     /// A staged path also changes upstream (clone doc L54). Nothing was
-    /// changed. Clone step 9 (R9.4) turns this into the guided choice.
+    /// changed. Pull shows the guided choice for these paths (R9.4).
     StagedOverlap(StagedOverlap),
 }
 
@@ -875,8 +875,7 @@ pub struct StagedOverlap {
 
 impl StagedOverlap {
     /// The paths the R9.4 chooser offers Keep mine / Take theirs / Open in
-    /// editor for. Clone step 9 (R9.4 chooser) removes this gate.
-    #[cfg(test)]
+    /// editor for.
     pub fn paths(&self) -> &[String] {
         &self.paths
     }

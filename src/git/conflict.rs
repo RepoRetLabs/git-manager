@@ -868,6 +868,22 @@ pub fn merge_commit_times(path: &Path) -> Result<Option<(i64, i64)>, git2::Error
     Ok(Some((local_time, pull_time)))
 }
 
+/// Dates for the resolver's two sides. With `MERGE_HEAD`: HEAD and
+/// `MERGE_HEAD`. Without (a staged conflict from the R9.4 chooser): no
+/// local commit, and Pull is HEAD, which already holds GitHub's version.
+pub fn conflict_side_times(path: &Path) -> Result<(Option<i64>, Option<i64>), git2::Error> {
+    if let Some((local, pull)) = merge_commit_times(path)? {
+        return Ok((Some(local), Some(pull)));
+    }
+    let repo = open_repository(path)?;
+    let pull = match repo.head() {
+        Ok(head) => Some(head.peel_to_commit()?.time().seconds()),
+        Err(err) if is_unborn_or_missing_head(&err) => None,
+        Err(err) => return Err(err),
+    };
+    Ok((None, pull))
+}
+
 fn short_oid(oid: git2::Oid) -> String {
     oid.to_string().chars().take(7).collect()
 }

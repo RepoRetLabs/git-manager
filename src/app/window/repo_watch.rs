@@ -1650,17 +1650,20 @@ fn start_github_sync_pull(
             #[strong]
             reload,
             move || {
-                run_github_sync_pull_ready(&reload, &path_buf, &remotes, follow);
+                run_github_sync_pull_ready(&reload, &path_buf, &remotes, follow, Vec::new());
             }
         ),
     );
 }
 
+/// `choices` is empty on the first try. After the R9.4 chooser it holds
+/// one answer per staged path, and Pull runs again without a new fetch.
 fn run_github_sync_pull_ready(
     reload: &HistoryReload,
     path: &Path,
     remotes: &[git::RemoteInfo],
     follow: PullFollow,
+    choices: Vec<(String, git::StagedChoice)>,
 ) {
     if super::repo_busy::refuse_if_busy(reload, path) {
         return;
@@ -1706,24 +1709,29 @@ fn run_github_sync_pull_ready(
     let repo_name = recents::basename_label(&path);
     let after_merge = follow.after_merge;
     let then_push = follow.then_push;
+    let remotes = remotes.to_vec();
     begin_push_progress(reload, &path, "Pulling…", false);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
                 let lookup = github::AnonymousSoup3Lookup;
-                if after_merge {
+                let pulled = if !choices.is_empty() {
+                    crate::worktree::clone_refresh::pull_with_choices_and_refresh(
+                        &path, &choices, &lookup,
+                    )
+                    .map(git::ContinuePull::Pulled)
+                } else if after_merge {
                     crate::worktree::clone_refresh::fetch_and_continue_pull_and_refresh(
                         &path, &name, auth, &lookup,
                     )
-                    .map_err(|err| err.to_string())
                 } else {
                     crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
                         &path, &name, auth, &lookup,
                     )
                     .map(git::ContinuePull::Pulled)
-                    .map_err(|err| err.to_string())
-                }
+                };
+                super::staged_chooser::pull_step(pulled)
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
@@ -1738,6 +1746,27 @@ fn run_github_sync_pull_ready(
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
                     guard.take();
+                    let result = match result {
+                        Ok(super::staged_chooser::PullStep::Chooser(paths)) => {
+                            finish_push_progress(&reload, &path, false);
+                            let again = reload.clone();
+                            let repo = path.clone();
+                            let remotes = remotes.clone();
+                            super::staged_chooser::present_staged_chooser(
+                                &reload,
+                                &path,
+                                paths,
+                                move |picked| {
+                                    run_github_sync_pull_ready(
+                                        &again, &repo, &remotes, follow, picked,
+                                    );
+                                },
+                            );
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::Done(done)) => Ok(done),
+                        Err(err) => Err(err),
+                    };
                     apply_github_sync_continue(&reload, &path, result, then_push, &repo_name);
                     glib::ControlFlow::Break
                 }
@@ -1900,27 +1929,10 @@ pub(crate) fn present_push_pause(
                 if response != "pull" {
                     return;
                 }
-                match git::pull_upstream(&path) {
-                    Ok(git::PullResult::FastForward) => {
-                        reload.overlay.add_toast(adw::Toast::new(
-                            "Pulled (fast-forward). Push again if you have commits to publish.",
-                        ));
-                    }
-                    Ok(git::PullResult::Merged) => {
-                        reload.overlay.add_toast(adw::Toast::new(
-                            "Merged into this branch. Push again to publish.",
-                        ));
-                    }
-                    Ok(git::PullResult::Conflicts) => {
-                        reload.overlay.add_toast(adw::Toast::new(
-                            "Pull left conflicts. Resolve them in Changes, then commit.",
-                        ));
-                    }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}"))),
-                }
-                reload_history_scope(&path, &reload);
+                // On a worker, through the linked-clone refresh and the
+                // R9.4 chooser, like the Pull button (clone step 11c).
+                let remotes = git::list_remotes(&path).unwrap_or_default();
+                run_github_sync_pull(&reload, &path, &remotes);
             }
         ),
     );
