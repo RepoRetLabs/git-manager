@@ -330,6 +330,238 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
     button
 }
 
+const CLONE_LINK_ROW_NAME: &str = "clone-link-menu-row";
+const CLONE_LINK_SEP_NAME: &str = "clone-link-menu-sep";
+
+pub(crate) fn sync_clone_link_menu(icon_menu: &gtk::MenuButton, path: Option<&Path>) {
+    let Some(popover) = icon_menu.popover() else {
+        return;
+    };
+    let Some(rows) = popover.child().and_then(|c| c.downcast::<gtk::Box>().ok()) else {
+        return;
+    };
+    let mut node = rows.first_child();
+    while let Some(child) = node {
+        node = child.next_sibling();
+        let name = child.widget_name();
+        if name == CLONE_LINK_ROW_NAME || name == CLONE_LINK_SEP_NAME {
+            rows.remove(&child);
+        }
+    }
+    let Some(state) = path.and_then(crate::worktree::clone_record::read_clone_state) else {
+        return;
+    };
+    let (label, action, icon) = if state.linked {
+        (
+            "Detach from GitHub Source",
+            "win.detach-github-source",
+            "network-offline-symbolic",
+        )
+    } else {
+        (
+            "Restore Link",
+            "win.restore-github-link",
+            "insert-link-symbolic",
+        )
+    };
+    let row = repo_icon_menu_row(&popover, label, action, icon);
+    row.set_widget_name(CLONE_LINK_ROW_NAME);
+    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    sep.set_widget_name(CLONE_LINK_SEP_NAME);
+    rows.prepend(&sep);
+    rows.prepend(&row);
+}
+
+#[must_use]
+pub(crate) fn build_detach_source_dialog() -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Detach from GitHub source?")
+        .body(
+            "This repo moves to Local Repositories and stops pulling from its source. \
+             Its clone history is kept, and you can restore the link later.",
+        )
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("detach", "Detach");
+    dialog.set_response_appearance("detach", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Main("detach"));
+    dialog
+}
+
+#[must_use]
+pub(crate) fn build_restore_link_dialog(source: &github::GithubRepoRef) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Restore link to source?")
+        .body(format!(
+            "This repo moves back to Clone from GitHub and pulls updates from {}.",
+            source.slug()
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("restore", "Restore");
+    dialog.set_response_appearance("restore", adw::ResponseAppearance::Destructive);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog
+}
+
+pub(crate) fn present_detach_source_dialog(reload: &HistoryReload, path: &Path) {
+    let Some(state) = crate::worktree::clone_record::read_clone_state(path) else {
+        return;
+    };
+    if !state.linked {
+        return;
+    }
+    let dialog = build_detach_source_dialog();
+    let target = path.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "detach" {
+                    return;
+                }
+                execute_detach_source(&reload, &target);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn present_or_run_restore_link(reload: &HistoryReload, path: &Path) {
+    let Some(state) = crate::worktree::clone_record::read_clone_state(path) else {
+        return;
+    };
+    if state.linked {
+        return;
+    }
+    if !crate::worktree::clone_record::clone_history_diverged(path) {
+        execute_restore_link(reload, path);
+        return;
+    }
+    let dialog = build_restore_link_dialog(&state.record.source);
+    let target = path.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "restore" {
+                    return;
+                }
+                execute_restore_link(&reload, &target);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn execute_detach_source(reload: &HistoryReload, path: &Path) {
+    match crate::worktree::clone_record::detach_clone_source(path) {
+        Ok((record, _)) => {
+            let repos = reload.github_repos.borrow().clone();
+            if let Some(snap) = library::cache::snapshot_library_row(path, &repos) {
+                let _ = library::cache::store_library_row_cache(path, &snap);
+            }
+            reload.github_catalog_panel_cache.borrow_mut().remove(path);
+            reload.github_catalog_sync_checked.borrow_mut().remove(path);
+            reload.github_unreachable_clones.borrow_mut().remove(path);
+            *reload.github_catalog_selected.borrow_mut() = None;
+            if reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .is_some_and(|open| catalog_same_path(open, path))
+            {
+                super::repo_watch::reload_history_scope(path, reload);
+                sync_github_home(reload);
+                refresh_github_sync_check(reload);
+            }
+            if let (Some(list), Some(empty)) = (
+                reload.github_catalog_list.borrow().clone(),
+                reload.github_catalog_empty.borrow().clone(),
+            ) {
+                fill_github_catalog_rows(reload, &list, &empty, false);
+                if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                    pane.open_list.unselect_all();
+                    pane.local_list.unselect_all();
+                    list.unselect_all();
+                    if !select_catalog_path(&pane.open_list, path) {
+                        select_catalog_path(&pane.local_list, path);
+                    }
+                    paint_catalog_current(reload);
+                }
+            }
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Detached from {}",
+                record.source.slug()
+            )));
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not detach repository: {err}"
+            )));
+        }
+    }
+}
+
+pub(crate) fn execute_restore_link(reload: &HistoryReload, path: &Path) {
+    match crate::worktree::clone_record::restore_clone_source(path) {
+        Ok((record, _)) => {
+            let repos = reload.github_repos.borrow().clone();
+            if let Some(snap) = library::cache::snapshot_library_row(path, &repos) {
+                let _ = library::cache::store_library_row_cache(path, &snap);
+            }
+            reload.github_catalog_panel_cache.borrow_mut().remove(path);
+            reload.github_catalog_sync_checked.borrow_mut().remove(path);
+            reload.github_unreachable_clones.borrow_mut().remove(path);
+            let slug = record.source.slug();
+            *reload.github_catalog_selected.borrow_mut() = Some(slug.clone());
+            if reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .is_some_and(|open| catalog_same_path(open, path))
+            {
+                super::repo_watch::reload_history_scope(path, reload);
+                sync_github_home(reload);
+                refresh_github_sync_check(reload);
+            }
+            if let (Some(list), Some(empty)) = (
+                reload.github_catalog_list.borrow().clone(),
+                reload.github_catalog_empty.borrow().clone(),
+            ) {
+                fill_github_catalog_rows(reload, &list, &empty, false);
+                if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                    pane.local_list.unselect_all();
+                    if reload
+                        .opened_repo
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|open| catalog_same_path(open, path))
+                    {
+                        if let Some(row) = pane.open_list.row_at_index(0) {
+                            pane.open_list.select_row(Some(&row));
+                        }
+                    } else {
+                        pane.open_list.unselect_all();
+                        select_github_catalog_slug(&list, &slug, false);
+                    }
+                    paint_catalog_current(reload);
+                }
+            }
+            reload.overlay.add_toast(adw::Toast::new("Link restored"));
+        }
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not restore link: {err}")));
+        }
+    }
+}
+
 pub(crate) const ARCHIVE_CLOSE_ICON: &str = "io.github.gitmanager.archive-close-symbolic";
 pub(crate) const ARCHIVE_ICON: &str = "package-x-generic-symbolic";
 
@@ -857,6 +1089,11 @@ pub(crate) fn present_git_identity_dialog(
 }
 
 pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
+    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
+        if state.linked {
+            return Some(state.record.source);
+        }
+    }
     let remotes = git::list_remotes(path).ok()?;
     github::github_repo_from_remotes(
         remotes
@@ -2307,6 +2544,7 @@ fn build_github_catalog_preview(
     let about = about_editor.view.clone();
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
+    let about_source_info = about_editor.source_info.clone();
     let about_spin = about_editor.spin.clone();
     let stars = about_editor.stars.clone();
     let watching = about_editor.watching.clone();
@@ -2375,6 +2613,7 @@ fn build_github_catalog_preview(
         about,
         about_edit,
         about_cancel,
+        about_source_info,
         about_spin,
         stars,
         watching,
@@ -2529,25 +2768,31 @@ pub(crate) fn fill_github_catalog_rows(
             shown.push(slug.to_ascii_lowercase());
             list.append(&library_github_repo_row(reload, repo, local_path));
         }
-        for (path, link) in &links {
-            if active
-                .as_ref()
-                .is_some_and(|open| catalog_same_path(open, path))
-            {
-                continue;
-            }
-            let slug = catalog_slug_for_link(link, &cache);
-            if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
-                continue;
-            }
-            if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
-                continue;
-            }
-            let repo = catalog_repo_for_link(&cache, link);
-            locals.insert(slug.to_ascii_lowercase(), path.clone());
-            shown.push(slug.to_ascii_lowercase());
-            list.append(&library_github_repo_row(reload, &repo, Some(path.clone())));
+    }
+    for (path, link) in &links {
+        if !signed_in
+            && !crate::worktree::clone_record::read_clone_state(path)
+                .is_some_and(|state| state.linked)
+        {
+            continue;
         }
+        if active
+            .as_ref()
+            .is_some_and(|open| catalog_same_path(open, path))
+        {
+            continue;
+        }
+        let slug = catalog_slug_for_link(link, &cache);
+        if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+            continue;
+        }
+        if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
+            continue;
+        }
+        let repo = catalog_repo_for_link(&cache, link);
+        locals.insert(slug.to_ascii_lowercase(), path.clone());
+        shown.push(slug.to_ascii_lowercase());
+        list.append(&library_github_repo_row(reload, &repo, Some(path.clone())));
     }
     if let Some(path) = active.as_ref() {
         pane.open_box.set_visible(true);
@@ -2618,7 +2863,10 @@ pub(crate) fn fill_github_catalog_rows(
         list.set_visible(false);
     } else {
         empty.set_visible(false);
-        list.set_visible(signed_in && github_rows > 0);
+        list.set_visible(github_rows > 0);
+        if github_rows > 0 {
+            pane.github_box.set_visible(true);
+        }
     }
     pane.open_list.unselect_all();
     pane.local_list.unselect_all();
@@ -2796,6 +3044,15 @@ fn catalog_worktree_paths(reload: &HistoryReload) -> Vec<PathBuf> {
 }
 
 fn catalog_github_link(path: &Path) -> Option<github::GithubRepoRef> {
+    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
+        if state.linked {
+            return Some(state.record.source);
+        }
+        return library_github_ref(path).filter(|r| {
+            !(r.owner.eq_ignore_ascii_case(&state.record.source.owner)
+                && r.name.eq_ignore_ascii_case(&state.record.source.name))
+        });
+    }
     library::cache::load_library_row_cache(path)
         .as_ref()
         .and_then(library::cache::LibraryRowSnapshot::github_ref)
@@ -3622,16 +3879,34 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         pane.logo.set_icon_name(Some(APP_ICON));
     }
     paint_repo_icon_actions(&pane, true);
+    sync_clone_link_menu(&pane.icon_menu, Some(&path));
+    let clone_state = crate::worktree::clone_record::read_clone_state(&path);
+    super::github_home::sync_clone_source_info(&pane.about_source_info, clone_state.as_ref());
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
     super::files_reveal::name_show_in_files(&pane.icon_menu, &pane.title.text());
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
-    let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
-    catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &description);
-    pane.about_edit.set_visible(true);
-    paint_catalog_about_counts(&pane, 0, 0, 0);
+    if let Some(state) = clone_state.as_ref().filter(|s| !s.linked) {
+        let key = state.record.source.slug().to_ascii_lowercase();
+        let cached_about = github::load_repo_about_cache(&path, &state.record.source)
+            .or_else(|| reload.github_catalog_about.borrow().get(&key).cloned());
+        if let Some(about) = cached_about {
+            catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &about.description);
+            paint_catalog_about_counts(&pane, about.stars, about.watching, about.forks);
+        } else {
+            let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
+            catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &description);
+            paint_catalog_about_counts(&pane, 0, 0, 0);
+        }
+        pane.about_edit.set_visible(false);
+    } else {
+        let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
+        catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &description);
+        pane.about_edit.set_visible(true);
+        paint_catalog_about_counts(&pane, 0, 0, 0);
+    }
     set_github_catalog_about_loading(&pane, false);
     if opened_here {
         let mut stored = reload.github_catalog_create_name.borrow_mut();
@@ -3651,6 +3926,8 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
         pane.logo.set_icon_name(Some(APP_ICON));
         paint_repo_icon_actions(&pane, false);
+        sync_clone_link_menu(&pane.icon_menu, None);
+        super::github_home::sync_clone_source_info(&pane.about_source_info, None);
         pane.logo
             .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
         *reload.github_catalog_selected.borrow_mut() = None;
@@ -3673,6 +3950,11 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.logo.set_icon_name(Some("github-symbolic"));
     }
     paint_repo_icon_actions(&pane, local.is_some());
+    sync_clone_link_menu(&pane.icon_menu, local.as_deref());
+    let clone_state = local
+        .as_deref()
+        .and_then(crate::worktree::clone_record::read_clone_state);
+    super::github_home::sync_clone_source_info(&pane.about_source_info, clone_state.as_ref());
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
     *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
@@ -4075,6 +4357,7 @@ fn apply_github_catalog_sync_check(
     }
     match result {
         Ok((facts, snapshot)) => {
+            reload.github_unreachable_clones.borrow_mut().remove(&path);
             reload
                 .github_catalog_sync_checked
                 .borrow_mut()
@@ -4090,6 +4373,14 @@ fn apply_github_catalog_sync_check(
             super::center_row_status::paint_facts_for(reload, &path);
         }
         Err(err) => {
+            if crate::worktree::clone_record::read_clone_state(&path)
+                .is_some_and(|state| state.linked)
+            {
+                reload
+                    .github_unreachable_clones
+                    .borrow_mut()
+                    .insert(path.clone());
+            }
             reload
                 .github_catalog_sync_checked
                 .borrow_mut()
@@ -4344,6 +4635,14 @@ fn apply_github_catalog_pull(
     }
     match result {
         Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
+            if git::load_conflicts(path).is_ok_and(|files| !files.is_empty()) {
+                super::open_followup::open_then(
+                    reload,
+                    path,
+                    super::open_followup::OpenFollowup::ResolveConflicts,
+                );
+                return;
+            }
             note_catalog_sync_pulled(reload, path);
             reload
                 .overlay
@@ -7410,6 +7709,106 @@ mod tests {
         let stopped = press_center_mods(&dialog, gtk::gdk::Key::b, gtk::gdk::ModifierType::empty());
         assert!(!stopped, "a focused printable key proceeds");
         assert_eq!(pane.search.text().as_str(), "a");
+        close_github_catalog(&reload);
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn center_clone_detach_and_restore_link_move_card_and_preserve_about() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let work = dir.path().join("cargo");
+        init_worktree(&work);
+        let source = github::GithubRepoRef {
+            owner: "rust-lang".to_string(),
+            name: "cargo".to_string(),
+        };
+        let record = crate::worktree::clone_record::CloneRecord {
+            source: source.clone(),
+            about: Some("The Rust package manager".to_string()),
+            stars: Some(12800),
+        };
+        crate::worktree::clone_record::record_clone(&work, &record).expect("record clone");
+        crate::worktree::creation::run_creation_commit(&work).expect("creation commit");
+        let repo = git2::Repository::open(&work).expect("repo");
+        repo.remote("origin", "https://github.com/rust-lang/cargo.git")
+            .expect("origin");
+        let about = github::GithubRepoAbout {
+            description: "The Rust package manager".to_string(),
+            stars: 12800,
+            watching: 50,
+            forks: 2400,
+        };
+        github::store_repo_about_cache(&work, &source, &about).expect("about cache");
+        settings::store_projects_folder(reload.settings.as_ref(), Some(dir.path()))
+            .expect("projects folder");
+
+        let window = show_test_window(&reload);
+        present_github_catalog(&reload);
+        let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+        let list = reload.github_catalog_list.borrow().clone().expect("list");
+        assert_eq!(
+            list_row_count(&list),
+            1,
+            "linked clone starts in GitHub list"
+        );
+        assert_eq!(list_row_count(&pane.local_list), 0);
+
+        let pop = pane.icon_menu.popover().expect("popover");
+        let rows = pop
+            .child()
+            .expect("rows")
+            .downcast::<gtk::Box>()
+            .expect("box");
+        let first = rows.first_child().expect("first row");
+        assert_eq!(first.widget_name().as_str(), super::CLONE_LINK_ROW_NAME);
+        let first_btn = first.downcast::<gtk::Button>().expect("button");
+        assert_eq!(
+            first_btn.action_name().as_deref(),
+            Some("win.detach-github-source")
+        );
+        assert!(!pane.about_source_info.is_visible());
+
+        super::execute_detach_source(&reload, &work);
+        assert_eq!(list_row_count(&list), 0);
+        assert_eq!(
+            list_row_count(&pane.local_list),
+            1,
+            "detached clone moves to Local Repositories"
+        );
+        assert!(
+            pane.local_list.selected_row().is_some(),
+            "selection stays on the moved repository"
+        );
+        assert_eq!(
+            pane.stars.text().as_str(),
+            "12800",
+            "frozen stars preserved"
+        );
+        assert!(
+            pane.about_source_info.is_visible(),
+            "detached clone shows original source info button"
+        );
+        assert_eq!(
+            pane.about_source_info.icon_name().as_deref(),
+            Some("help-about-symbolic")
+        );
+        let first_after = rows.first_child().expect("first row after detach");
+        let btn = first_after.downcast::<gtk::Button>().expect("button");
+        assert_eq!(
+            btn.action_name().as_deref(),
+            Some("win.restore-github-link")
+        );
+
+        super::execute_restore_link(&reload, &work);
+        assert_eq!(
+            list_row_count(&list),
+            1,
+            "restored clone moves back out of Local Repositories"
+        );
+        assert_eq!(list_row_count(&pane.local_list), 0);
+        assert!(!pane.about_source_info.is_visible());
         close_github_catalog(&reload);
         window.set_visible(false);
     }

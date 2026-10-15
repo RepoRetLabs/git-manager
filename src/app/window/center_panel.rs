@@ -291,9 +291,16 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
     );
     if let Some(repo_panel::RepoPanelTarget::Path(path)) = target.as_ref() {
         repo_panel::apply_linked_clone_push(&pane.panel, path);
+        let unreachable = reload.github_unreachable_clones.borrow().contains(path);
+        repo_panel::apply_unreachable_clone_source(&pane.panel, path, unreachable);
+        if crate::worktree::clone_record::read_clone_state(path).is_some() {
+            pane.about_edit.set_visible(false);
+        }
     } else {
         pane.panel.push_status.set_text("");
         pane.panel.push_status.set_visible(false);
+        pane.panel.source_banner.set_revealed(false);
+        pane.panel.source_banner.set_visible(false);
     }
     let account_on = crate::settings::github_account_enabled(reload.settings.as_ref());
     if !account_on {

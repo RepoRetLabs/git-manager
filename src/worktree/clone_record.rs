@@ -28,6 +28,13 @@ pub struct CloneRecord {
     pub stars: Option<u64>,
 }
 
+/// Parsed `clone.json` together with whether the source link is active.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CloneState {
+    pub record: CloneRecord,
+    pub linked: bool,
+}
+
 impl CloneRecord {
     /// The file body: sorted keys, two-space indent, one trailing newline.
     #[must_use]
@@ -48,23 +55,63 @@ impl CloneRecord {
         body
     }
 
-    /// Read a body back. `None` for anything that is not a version 1 record.
+    /// The file body when detached from the GitHub source (`"linked": false`).
     #[must_use]
-    pub fn parse(body: &str) -> Option<Self> {
+    pub fn detached_body(&self) -> String {
+        let value = serde_json::json!({
+            "version": CLONE_JSON_VERSION,
+            "linked": false,
+            "source": {
+                "host": "github.com",
+                "owner": self.source.owner,
+                "name": self.source.name,
+                "url": format!("https://github.com/{}", self.source.slug()),
+            },
+            "about": self.about,
+            "stars": self.stars,
+        });
+        let mut body = serde_json::to_string_pretty(&value).unwrap_or_default();
+        body.push('\n');
+        body
+    }
+
+    /// Read a body and its link state. `None` for anything that is not a version 1 record.
+    #[must_use]
+    pub fn parse_state(body: &str) -> Option<CloneState> {
         let value: Value = serde_json::from_str(body).ok()?;
         if value.get("version")?.as_u64()? != CLONE_JSON_VERSION {
             return None;
         }
         let source = value.get("source")?;
         let field = |key: &str| source.get(key)?.as_str().map(str::to_string);
-        Some(Self {
-            source: GithubRepoRef {
-                owner: field("owner")?,
-                name: field("name")?,
+        let explicitly_unlinked = value.get("linked").and_then(Value::as_bool) == Some(false)
+            || source.get("linked").and_then(Value::as_bool) == Some(false)
+            || value.get("detached").and_then(Value::as_bool) == Some(true)
+            || source.get("detached").and_then(Value::as_bool) == Some(true);
+        Some(CloneState {
+            record: Self {
+                source: GithubRepoRef {
+                    owner: field("owner")?,
+                    name: field("name")?,
+                },
+                about: value.get("about")?.as_str().map(str::to_string),
+                stars: value.get("stars")?.as_u64(),
             },
-            about: value.get("about")?.as_str().map(str::to_string),
-            stars: value.get("stars")?.as_u64(),
+            linked: !explicitly_unlinked,
         })
+    }
+
+    /// Read a body back. `None` for anything that is not a version 1 record.
+    #[cfg_attr(not(test), allow(dead_code))]
+    #[must_use]
+    pub fn parse(body: &str) -> Option<Self> {
+        Self::parse_state(body).map(|state| state.record)
+    }
+
+    /// Read a body back only when the source link is active (`linked: true`).
+    #[must_use]
+    pub fn parse_linked(body: &str) -> Option<Self> {
+        Self::parse_state(body).and_then(|state| state.linked.then_some(state.record))
     }
 }
 
@@ -81,6 +128,37 @@ pub fn write_clone_json(workdir: &Path, record: &CloneRecord) -> io::Result<()> 
         record.body().as_bytes(),
         |file, bytes| file.write_all(bytes),
     )
+}
+
+/// Write a detached `clone.json` (`"linked": false`) atomically.
+pub fn write_detached_clone_json(workdir: &Path, record: &CloneRecord) -> io::Result<()> {
+    write_with(
+        &clone_json_path(workdir),
+        record.detached_body().as_bytes(),
+        |file, bytes| file.write_all(bytes),
+    )
+}
+
+/// Read `clone.json` state from the `HEAD` commit blob (or worktree file if unborn).
+#[must_use]
+pub fn read_clone_state(workdir: &Path) -> Option<CloneState> {
+    if let Ok(repo) = git2::Repository::open(workdir) {
+        if let Ok(head) = repo.head() {
+            if let Ok(tree) = head.peel_to_tree() {
+                if let Ok(entry) = tree.get_path(Path::new(CLONE_JSON_REL)) {
+                    if let Ok(blob) = repo.find_blob(entry.id()) {
+                        if let Ok(body) = std::str::from_utf8(blob.content()) {
+                            if let Some(state) = CloneRecord::parse_state(body) {
+                                return Some(state);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let body = fs::read_to_string(clone_json_path(workdir)).ok()?;
+    CloneRecord::parse_state(&body)
 }
 
 fn write_with(
@@ -160,6 +238,159 @@ pub fn record_clone(
         return crate::git::commit_mgr_data_paths(workdir, &[CLONE_JSON_REL], &message).map(Some);
     }
     super::creation::run_creation_commit(workdir)
+}
+
+/// The R12.4 commit message when detaching from the GitHub source.
+#[must_use]
+pub fn detach_clone_message(source: &GithubRepoRef) -> MgrCommitMessage {
+    MgrCommitMessage {
+        subject: "chore(git-mgr): detach from the GitHub clone source".to_string(),
+        purpose: format!(
+            "Automated commit made by Git Manager when detaching this repository \
+             from github.com/{}. It keeps the clone history in .git-mgr/data/clone.json \
+             so the link can be restored later.",
+            source.slug()
+        ),
+    }
+}
+
+/// The R12.4 commit message when restoring the link to the GitHub source.
+#[must_use]
+pub fn restore_clone_message(source: &GithubRepoRef) -> MgrCommitMessage {
+    MgrCommitMessage {
+        subject: "chore(git-mgr): restore the GitHub clone source link".to_string(),
+        purpose: format!(
+            "Automated commit made by Git Manager when restoring the link to \
+             github.com/{} in .git-mgr/data/clone.json.",
+            source.slug()
+        ),
+    }
+}
+
+/// Detach a cloned repository from its GitHub source: rewrite `clone.json`
+/// with `"linked": false`, remove any remote pointing at the source, and
+/// commit `clone.json` so it is never left dirty.
+pub fn detach_clone_source(workdir: &Path) -> Result<(CloneRecord, MgrCommitOutcome), git2::Error> {
+    let state = read_clone_state(workdir)
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    write_detached_clone_json(workdir, &state.record)
+        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    if let Ok(remotes) = crate::git::list_remotes(workdir) {
+        let target_key = format!("github.com/{}", state.record.source.slug()).to_ascii_lowercase();
+        let names: Vec<&str> = remotes
+            .iter()
+            .filter(|r| super::push_guard::normalize_remote_url(&r.url) == target_key)
+            .map(|r| r.name.as_str())
+            .collect();
+        if !names.is_empty() {
+            let _ = crate::git::remove_named_remotes(workdir, &names);
+        }
+    }
+    let message = detach_clone_message(&state.record.source);
+    let outcome = commit_clone_link_change(workdir, &message)?;
+    Ok((state.record, outcome))
+}
+
+/// Restore a detached clone's link to its GitHub source: rewrite `clone.json`
+/// as linked, restore `origin` if no remote points at the source, and commit
+/// `clone.json` so it is never left dirty.
+pub fn restore_clone_source(
+    workdir: &Path,
+) -> Result<(CloneRecord, MgrCommitOutcome), git2::Error> {
+    let state = read_clone_state(workdir)
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    write_clone_json(workdir, &state.record)
+        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let target_key = format!("github.com/{}", state.record.source.slug()).to_ascii_lowercase();
+    let has_source_remote = crate::git::list_remotes(workdir)
+        .map(|remotes| {
+            remotes
+                .iter()
+                .any(|r| super::push_guard::normalize_remote_url(&r.url) == target_key)
+        })
+        .unwrap_or(false);
+    if !has_source_remote {
+        let url = format!("https://github.com/{}.git", state.record.source.slug());
+        let _ = crate::git::set_origin_and_upstream(workdir, &url);
+    }
+    let message = restore_clone_message(&state.record.source);
+    let outcome = commit_clone_link_change(workdir, &message)?;
+    Ok((state.record, outcome))
+}
+
+fn commit_clone_link_change(
+    workdir: &Path,
+    message: &MgrCommitMessage,
+) -> Result<MgrCommitOutcome, git2::Error> {
+    match crate::git::commit_mgr_data_paths(workdir, &[CLONE_JSON_REL], message)? {
+        MgrCommitOutcome::Wait(crate::git::MgrCommitWait::NoIdentity) => {
+            let repo = git2::Repository::open(workdir)?;
+            let mut config = repo.config()?;
+            let _ = config.set_str("user.name", "Git Manager");
+            let _ = config.set_str("user.email", "git-manager@localhost");
+            drop(config);
+            drop(repo);
+            crate::git::commit_mgr_data_paths(workdir, &[CLONE_JSON_REL], message)
+        }
+        other => Ok(other),
+    }
+}
+
+/// True when local history has diverged from the clone source (e.g. non-automated
+/// local commits exist since the clone base, or upstream has diverged).
+#[must_use]
+pub fn clone_history_diverged(workdir: &Path) -> bool {
+    let Ok(repo) = git2::Repository::open(workdir) else {
+        return false;
+    };
+    let Ok(head) = repo.head() else {
+        return false;
+    };
+    let Some(head_oid) = head.target() else {
+        return false;
+    };
+    if let Some((ahead, behind)) = crate::git::unpublished_ahead_behind(workdir) {
+        if ahead > 0 && behind > 0 {
+            return true;
+        }
+    }
+    let Ok(mut walk) = repo.revwalk() else {
+        return false;
+    };
+    if walk.push(head_oid).is_err() {
+        return false;
+    }
+    let _ = walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME);
+    for oid in walk.flatten() {
+        let Ok(commit) = repo.find_commit(oid) else {
+            continue;
+        };
+        let msg = commit.message().unwrap_or_default();
+        if msg.contains(crate::git::GENERATED_BY_TRAILER) {
+            if msg.contains("record the clone source")
+                || msg.contains("add Git Manager repository data")
+            {
+                return false;
+            }
+            continue;
+        }
+        let Ok(tree) = commit.tree() else {
+            continue;
+        };
+        if tree.get_path(Path::new(CLONE_JSON_REL)).is_ok() {
+            let parent_had_clone = commit
+                .parent(0)
+                .ok()
+                .and_then(|p| p.tree().ok())
+                .is_some_and(|t| t.get_path(Path::new(CLONE_JSON_REL)).is_ok());
+            if parent_had_clone {
+                return true;
+            }
+            return false;
+        }
+        return false;
+    }
+    false
 }
 
 #[cfg(test)]

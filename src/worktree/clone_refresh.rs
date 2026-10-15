@@ -239,6 +239,9 @@ fn finish(
         write_clone_json(workdir, &fresh).map_err(io)?;
         return Ok(RefreshOutcome::Folded(fold_in(&repo, &fresh)?));
     }
+    if repo.index()?.has_conflicts() {
+        return Ok(RefreshOutcome::Wait(crate::git::MgrCommitWait::Conflicts));
+    }
     drop(repo);
     write_clone_json(workdir, &fresh).map_err(io)?;
     let message = pull_refresh_message(&fresh.source);
@@ -293,7 +296,7 @@ fn committed_record_in(repo: &git2::Repository) -> Option<CloneRecord> {
     let tree = repo.head().ok()?.peel_to_tree().ok()?;
     let entry = tree.get_path(Path::new(CLONE_JSON_REL)).ok()?;
     let blob = repo.find_blob(entry.id()).ok()?;
-    CloneRecord::parse(std::str::from_utf8(blob.content()).ok()?)
+    CloneRecord::parse_linked(std::str::from_utf8(blob.content()).ok()?)
 }
 
 /// clone.json differs from HEAD in the index or the worktree.

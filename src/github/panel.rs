@@ -67,6 +67,8 @@ pub enum RepoPanelAction {
     OpenToCommit,
     /// Create would apply, but HEAD is unborn or detached.
     RefuseUnborn,
+    /// Detach a cloned repository whose source is unreachable.
+    DetachSource,
 }
 
 /// Why the primary is busy. Idle means the sync label can show.

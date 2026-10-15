@@ -156,6 +156,15 @@ mod dialogs {
         assert_keys(&last, "cancel");
         assert!(!entry.activates_default());
         assert_keys(&library_picker::build_commit_first_dialog(), "commit");
+        assert_keys(&library_picker::build_detach_source_dialog(), "detach");
+        let source = crate::github::GithubRepoRef {
+            owner: "rust-lang".to_string(),
+            name: "cargo".to_string(),
+        };
+        assert_keys(
+            &library_picker::build_restore_link_dialog(&source),
+            "cancel",
+        );
     }
 
     fn assert_main(

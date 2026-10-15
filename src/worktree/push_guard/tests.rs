@@ -242,4 +242,42 @@ mod push_block {
         pull_upstream(&work).expect("pull stays allowed");
         assert_refused(&work);
     }
+
+    #[test]
+    fn detached_clone_allows_own_remotes_and_blocks_original_source() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let (work, _source) = linked_clone(tmp.path());
+        assert!(check_remote(&work, "origin").is_err());
+
+        crate::worktree::clone_record::detach_clone_source(&work).expect("detach");
+        let own = bare(tmp.path(), "own.git");
+        run_git(&work, &["remote", "add", "origin", &url_of(&own)]);
+        run_git(&work, &["push", "-q", "-u", "origin", "main"]);
+        fs::write(work.join("local.txt"), "after detach\n").expect("write");
+        run_git(&work, &["add", "local.txt"]);
+        run_git(&work, &["commit", "-q", "-m", "after detach"]);
+
+        assert!(
+            check_remote(&work, "origin").is_ok(),
+            "detached clone allows pushing to own remote"
+        );
+        let ready = classify_push_readiness(&work).expect("classify");
+        assert!(ready.may_push(), "detached clone may push to own remote");
+        push_current_branch_guarded(&work, None, None, None).expect("push to own remote succeeds");
+
+        run_git(
+            &work,
+            &["remote", "add", "upstream", "https://github.com/acme/app"],
+        );
+        assert_eq!(
+            check_remote(&work, "upstream").expect_err("source still blocked"),
+            linked_push_status(&acme()),
+            "pushing back to the original GitHub source stays blocked after Detach"
+        );
+        run_git(
+            &work,
+            &["remote", "set-url", "origin", "git@github.com:ACME/APP.git"],
+        );
+        assert_refused(&work);
+    }
 }

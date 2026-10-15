@@ -1397,6 +1397,9 @@ pub(crate) fn confirm_push_existing(
     let remote_name = git::default_remote_name(remotes)
         .unwrap_or("origin")
         .to_string();
+    if crate::worktree::push_guard::check_remote(path, &remote_name).is_err() {
+        return;
+    }
     let url = remotes
         .iter()
         .find(|remote| remote.name == remote_name)
@@ -1828,14 +1831,28 @@ fn apply_github_sync_continue(
     repo_name: &str,
 ) {
     finish_push_progress(reload, path, false);
-    let landed = matches!(
-        result,
-        Ok(git::ContinuePull::Pulled(
-            git::PullResult::FastForward | git::PullResult::Merged
-        ))
-    );
+    let staged_conflicts = git::load_conflicts(path).is_ok_and(|files| !files.is_empty());
+    let open_resolver = staged_conflicts
+        && matches!(
+            result,
+            Ok(git::ContinuePull::Pulled(
+                git::PullResult::FastForward | git::PullResult::Merged
+            ))
+        );
+    let landed = !staged_conflicts
+        && matches!(
+            result,
+            Ok(git::ContinuePull::Pulled(
+                git::PullResult::FastForward | git::PullResult::Merged
+            ))
+        );
     let settled = match result {
         Ok(git::ContinuePull::Current) => true,
+        Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged))
+            if staged_conflicts =>
+        {
+            false
+        }
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
             reload
                 .overlay
@@ -1882,6 +1899,13 @@ fn apply_github_sync_continue(
             let status = reload.changes.last.borrow().clone();
             sync_github_publish_bar(reload, status.as_ref());
         }
+    }
+    if open_resolver {
+        super::open_followup::open_then(
+            reload,
+            path,
+            super::open_followup::OpenFollowup::ResolveConflicts,
+        );
     }
     refresh_catalog_pull_push_button(reload, path);
 }

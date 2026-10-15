@@ -6321,6 +6321,47 @@ fn chooser_open_in_editor_writes_staged_conflict() {
         "stage 3 is theirs"
     );
     assert_eq!(sides.ancestor, None, "no base: HEAD lacked the file");
+    let marker_text = sides
+        .result
+        .as_deref()
+        .expect("worktree file has conflict markers");
+    assert!(
+        marker_text.contains("<<<<<<<")
+            && marker_text.contains("=======")
+            && marker_text.contains(">>>>>>>"),
+        "OpenInEditor writes conflict markers for the full conflict resolver: {marker_text:?}"
+    );
+    assert_eq!(
+        conflict_regions(marker_text).len(),
+        1,
+        "Conflict 1 of 1 is ready for Local / Pull / Use Both / Hunk selection / Stage resolution"
+    );
+    let hunks = conflict_keep_hunks(
+        sides.ancestor.as_deref(),
+        sides.ours.as_deref(),
+        sides.theirs.as_deref(),
+    );
+    assert_eq!(hunks.len(), 1);
+    let both = render_kept_hunks(
+        sides.ancestor.as_deref(),
+        &hunks,
+        &[Some(ConflictRegionChoice::Both)],
+    );
+    assert!(
+        both.text.contains("{\"mine\":true}") && both.text.contains("{\"theirs\":true}"),
+        "Use Both combines Local and Pull hunks: {:?}",
+        both.text
+    );
+    std::fs::write(dest.join(CHOOSER_REL), &both.text).expect("write resolved");
+    stage_path(&dest, Path::new(CHOOSER_REL)).expect("stage");
+    assert!(
+        !open_repository(&dest)
+            .expect("repo")
+            .index()
+            .expect("index")
+            .has_conflicts(),
+        "Stage resolution clears the index conflict"
+    );
 }
 
 #[test]

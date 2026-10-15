@@ -1183,6 +1183,34 @@ pub(crate) fn wire_window(
         ));
         window.add_action(&repo_icon_prompt);
     }
+    {
+        let detach_source = gio::SimpleAction::new("detach-github-source", None);
+        detach_source.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let Some(path) = repo_action_target(&reload) else {
+                    return;
+                };
+                super::library_picker::present_detach_source_dialog(&reload, &path);
+            }
+        ));
+        window.add_action(&detach_source);
+    }
+    {
+        let restore_link = gio::SimpleAction::new("restore-github-link", None);
+        restore_link.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let Some(path) = repo_action_target(&reload) else {
+                    return;
+                };
+                super::library_picker::present_or_run_restore_link(&reload, &path);
+            }
+        ));
+        window.add_action(&restore_link);
+    }
     window.add_action(&reload.fetch);
     window.add_action(&reload.export_repository);
     window.add_action(&reload.archives_action);

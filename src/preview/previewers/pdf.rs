@@ -561,7 +561,10 @@ impl MediaView {
         }
     }
     pub(crate) fn apply_open_pdf(&self) {
-        self.zoom_mode.set(ZoomMode::Automatic);
+        if self.zoom_mode.get() != ZoomMode::Automatic {
+            self.reapply_pdf_zoom(false);
+            return;
+        }
         // Width 1 is the unallocated viewport. Automatic there shows 1%.
         if !self.viewport_width_ready() {
             self.queue_chrome_sync();

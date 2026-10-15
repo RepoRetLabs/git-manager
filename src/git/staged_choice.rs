@@ -140,7 +140,7 @@ pub fn pull_with_choices(
             put_back(&repo, &workdir, item)?;
         }
         if !undo && item.choice == StagedChoice::OpenInEditor {
-            write_staged_conflict(&repo, item)?;
+            write_staged_conflict(&repo, &workdir, item)?;
         }
     }
     pulled
@@ -186,7 +186,11 @@ fn put_back(repo: &git2::Repository, workdir: &Path, item: &Saved) -> Result<(),
 }
 
 /// Stages 1/2/3 (base / mine / theirs) for the resolver. No MERGE_HEAD.
-fn write_staged_conflict(repo: &git2::Repository, item: &Saved) -> Result<(), git2::Error> {
+fn write_staged_conflict(
+    repo: &git2::Repository,
+    workdir: &Path,
+    item: &Saved,
+) -> Result<(), git2::Error> {
     let theirs = repo
         .head()?
         .peel_to_tree()?
@@ -225,7 +229,73 @@ fn write_staged_conflict(repo: &git2::Repository, item: &Saved) -> Result<(), gi
     for entry in &conflicts {
         index.add(entry)?;
     }
-    index.write()
+    index.write()?;
+    if let Some(markers) =
+        staged_conflict_marker_text(repo, item, template.id, theirs.map(|(id, _)| id))?
+    {
+        write_file(&workdir.join(&item.rel), markers.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn staged_conflict_marker_text(
+    repo: &git2::Repository,
+    item: &Saved,
+    ours_oid: git2::Oid,
+    theirs_oid: Option<git2::Oid>,
+) -> Result<Option<String>, git2::Error> {
+    if super::mgr_data_image(&item.rel) {
+        return Ok(None);
+    }
+    let ours_blob = repo.find_blob(ours_oid)?;
+    if ours_blob.is_binary() || item.bytes.as_ref().is_some_and(|bytes| bytes.contains(&0)) {
+        return Ok(None);
+    }
+    let ours =
+        String::from_utf8_lossy(item.bytes.as_deref().unwrap_or_else(|| ours_blob.content()))
+            .into_owned();
+    let ancestor = match item.base {
+        Some(id) => {
+            let blob = repo.find_blob(id)?;
+            if blob.is_binary() {
+                return Ok(None);
+            }
+            Some(String::from_utf8_lossy(blob.content()).into_owned())
+        }
+        None => None,
+    };
+    let theirs = match theirs_oid {
+        Some(id) => {
+            let blob = repo.find_blob(id)?;
+            if blob.is_binary() {
+                return Ok(None);
+            }
+            Some(String::from_utf8_lossy(blob.content()).into_owned())
+        }
+        None => None,
+    };
+    let hunks = super::conflict_keep_hunks(ancestor.as_deref(), Some(&ours), theirs.as_deref());
+    let choices = vec![None; hunks.len()];
+    let rendered = super::render_kept_hunks(ancestor.as_deref(), &hunks, &choices).text;
+    if !super::conflict_regions(&rendered).is_empty() {
+        return Ok(Some(rendered));
+    }
+    let pull = theirs.as_deref().unwrap_or("");
+    if ours == pull {
+        return Ok(Some(ours));
+    }
+    let mut out = String::from("<<<<<<< HEAD\n");
+    out.push_str(&ours);
+    if !ours.is_empty() && !ours.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("=======\n");
+    out.push_str(pull);
+    if !pull.is_empty() && !pull.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(">>>>>>> MERGE_HEAD\n");
+    Ok(Some(out))
 }
 
 fn write_file(file: &Path, bytes: &[u8]) -> Result<(), git2::Error> {

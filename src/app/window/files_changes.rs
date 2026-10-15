@@ -2253,6 +2253,12 @@ pub(crate) fn sync_github_publish_bar(
         hold,
     );
     super::repo_panel::apply_linked_clone_push(&reload.github_home.panel, &path);
+    let unreachable = reload.github_unreachable_clones.borrow().contains(&path);
+    super::repo_panel::apply_unreachable_clone_source(
+        &reload.github_home.panel,
+        &path,
+        unreachable,
+    );
     if !account_on {
         reload.github_home.panel.sign_in.set_visible(false);
     }

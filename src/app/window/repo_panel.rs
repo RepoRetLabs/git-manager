@@ -38,6 +38,8 @@ pub(crate) struct RepoPanelChrome {
     pub card_more: gtk::MenuButton,
     /// The one action place. It stays visible. One child shows at a time.
     pub slot: gtk::Box,
+    /// Non-modal warning when a cloned repository's source cannot be reached.
+    pub source_banner: adw::Banner,
     /// Long copy while a linked clone cannot push. Hidden otherwise.
     pub push_status: gtk::Label,
     pub footer_slot: gtk::Box,
@@ -186,6 +188,12 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
     clone_split.append(&clone_repo);
     clone_split.append(&clone_more);
     let slot = action_slot(super::repo_card::REPO_CARD_ACTION_PX);
+    let source_banner = adw::Banner::builder()
+        .title("The source repository can't be reached.")
+        .revealed(false)
+        .visible(false)
+        .build();
+    source_banner.set_widget_name("clone-source-unreachable-banner");
     let push_status = gtk::Label::builder()
         .wrap(true)
         .xalign(0.0)
@@ -234,6 +242,7 @@ pub(crate) fn build_repo_panel_chrome() -> RepoPanelChrome {
         card_open,
         card_more,
         slot,
+        source_banner,
         push_status,
         footer_slot,
         target: Rc::new(RefCell::new(None)),
@@ -299,9 +308,42 @@ fn action_slot(height: i32) -> gtk::Box {
 
 /// Pack the one action slot and the footer slot. Buttons already sit in the slot.
 pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
+    actions.append(&panel.source_banner);
     actions.append(&panel.slot);
     actions.append(&panel.push_status);
     actions.append(&panel.footer_slot);
+}
+
+/// When a linked clone's source cannot be reached, show the non-modal banner
+/// ("The source repository can't be reached.") and change the dynamic button
+/// to Detach in normal style (not blue, not red), which opens the Detach confirm.
+pub(crate) fn apply_unreachable_clone_source(
+    panel: &RepoPanelChrome,
+    path: &std::path::Path,
+    unreachable: bool,
+) {
+    let linked = unreachable
+        && crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked);
+    panel.source_banner.set_visible(linked);
+    panel.source_banner.set_revealed(linked);
+    if !linked {
+        return;
+    }
+    panel.primary.set_label("Detach");
+    panel
+        .primary
+        .update_property(&[gtk::accessible::Property::Label("Detach")]);
+    panel.primary.set_visible(true);
+    panel.primary.set_sensitive(true);
+    panel.primary.remove_css_class("suggested-action");
+    panel.primary.remove_css_class("destructive-action");
+    panel
+        .primary
+        .set_tooltip_text(Some("Detach from GitHub source"));
+    *panel.target.borrow_mut() = Some(RepoPanelTarget::Path(path.to_path_buf()));
+    panel.primary_action.set(RepoPanelAction::DetachSource);
+    panel.slot_face.set(github::SlotFace::Primary);
+    show_slot_face(panel, github::SlotFace::Primary);
 }
 
 /// A linked clone keeps Push visible and insensitive. The tooltip is the
@@ -852,6 +894,12 @@ pub(crate) fn dispatch_repo_panel(
                 &path,
                 super::open_followup::OpenFollowup::ShowCommit,
             );
+        }
+        RepoPanelAction::DetachSource => {
+            let Some(path) = path else {
+                return;
+            };
+            super::library_picker::present_detach_source_dialog(reload, &path);
         }
     }
 }
@@ -1968,6 +2016,41 @@ mod tests {
                 "no toast and no confirm before the return"
             );
             assert!(confirm[gate..fetch].contains("return;"));
+        }
+
+        #[gtk::test]
+        fn unreachable_clone_source_shows_banner_and_detach_action() {
+            let (_tmp, work) = linked_work();
+            let panel = build_repo_panel_chrome();
+            let facts = linked();
+            paint_facts(&panel, &facts);
+            assert!(!panel.source_banner.is_visible());
+
+            apply_unreachable_clone_source(&panel, &work, true);
+            assert!(panel.source_banner.is_visible());
+            assert!(panel.source_banner.is_revealed());
+            assert_eq!(
+                panel.source_banner.title().as_str(),
+                "The source repository can't be reached."
+            );
+            assert_eq!(panel.primary.label().as_deref(), Some("Detach"));
+            assert!(panel.primary.is_sensitive());
+            assert!(!panel.primary.has_css_class("suggested-action"));
+            assert!(!panel.primary.has_css_class("destructive-action"));
+            assert_eq!(
+                enter_action(&panel),
+                Some((
+                    RepoPanelAction::DetachSource,
+                    RepoPanelTarget::Path(work.clone())
+                ))
+            );
+
+            crate::worktree::clone_record::detach_clone_source(&work).expect("detach");
+            apply_unreachable_clone_source(&panel, &work, true);
+            assert!(
+                !panel.source_banner.is_visible(),
+                "banner hides once the clone is detached"
+            );
         }
     }
 }

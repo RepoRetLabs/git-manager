@@ -384,6 +384,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_update_gen: Rc<Cell<u64>>,
     /// Paths whose one catalog `ls-remote` already finished.
     pub(crate) github_catalog_sync_checked: Rc<RefCell<HashSet<PathBuf>>>,
+    /// Linked clones whose source repository could not be reached.
+    pub(crate) github_unreachable_clones: Rc<RefCell<HashSet<PathBuf>>>,
     /// Bumped when Refresh supersedes an in-flight catalog `ls-remote`.
     pub(crate) github_catalog_sync_gen: Rc<Cell<u64>>,
     /// Worktree whose catalog `ls-remote` is running. One at a time.
@@ -551,6 +553,7 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) about: gtk::TextView,
     pub(crate) about_edit: gtk::Button,
     pub(crate) about_cancel: gtk::Button,
+    pub(crate) about_source_info: gtk::MenuButton,
     pub(crate) about_spin: gtk::Spinner,
     pub(crate) stars: gtk::Label,
     pub(crate) watching: gtk::Label,
@@ -636,6 +639,7 @@ pub(crate) struct GitHubHomePane {
     pub(crate) about_text: gtk::TextView,
     pub(crate) about_edit: gtk::Button,
     pub(crate) about_cancel: gtk::Button,
+    pub(crate) about_source_info: gtk::MenuButton,
     pub(crate) about_stars: gtk::Label,
     pub(crate) about_watching: gtk::Label,
     pub(crate) about_forks: gtk::Label,

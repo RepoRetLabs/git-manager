@@ -111,6 +111,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let about_editor = build_github_about_editor();
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
+    let about_source_info = about_editor.source_info.clone();
     let about_text = about_editor.view.clone();
     let about_stars = about_editor.stars.clone();
     let about_watching = about_editor.watching.clone();
@@ -278,6 +279,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         about_text,
         about_edit,
         about_cancel,
+        about_source_info,
         about_stars,
         about_watching,
         about_forks,
@@ -570,6 +572,7 @@ fn apply_github_sync_check(
     reload.github_home.sync_check_inflight.set(false);
     match result {
         Ok(facts) if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) => {
+            reload.github_unreachable_clones.borrow_mut().remove(&path);
             reload
                 .github_catalog_sync_facts
                 .borrow_mut()
@@ -583,6 +586,14 @@ fn apply_github_sync_check(
             paint_catalog_pull_push_if_open(reload, &path);
         }
         Err(err) => {
+            if crate::worktree::clone_record::read_clone_state(&path)
+                .is_some_and(|state| state.linked)
+            {
+                reload
+                    .github_unreachable_clones
+                    .borrow_mut()
+                    .insert(path.clone());
+            }
             if reload.github_home.sync_checked_path.borrow().as_deref() == Some(path.as_path()) {
                 reload.github_home.sync_checked_path.borrow_mut().take();
             }
@@ -658,8 +669,17 @@ fn persist_github_about(
 
 pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) {
     bind_github_about(reload);
+    let opened_path = reload.opened_repo.borrow().clone();
+    super::library_picker::sync_clone_link_menu(
+        &reload.github_home.account_icon_menu,
+        opened_path.as_deref(),
+    );
+    let clone_state = opened_path
+        .as_deref()
+        .and_then(crate::worktree::clone_record::read_clone_state);
+    sync_clone_source_info(&reload.github_home.about_source_info, clone_state.as_ref());
     let repo = github_home_repo(reload);
-    let repo_open = reload.opened_repo.borrow().is_some();
+    let repo_open = opened_path.is_some();
     let local = repo.is_none() && repo_open;
     let show = repo_open;
     let slug = repo.as_ref().map(github::GithubRepoRef::slug);
@@ -686,11 +706,9 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
             hydrate_github_about(reload, repo);
             overlay_pending_open_about(reload);
             if !reload.github_about_loaded.get() {
-                let description = reload
-                    .opened_repo
-                    .borrow()
-                    .as_ref()
-                    .and_then(|path| crate::worktree::data::load_local_about(path))
+                let description = opened_path
+                    .as_deref()
+                    .and_then(crate::worktree::data::load_local_about)
                     .unwrap_or_default();
                 *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
                     description,
@@ -702,19 +720,22 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
             }
         }
     } else if local {
-        let description = reload
-            .opened_repo
-            .borrow()
-            .as_ref()
-            .and_then(|path| crate::worktree::data::load_local_about(path))
-            .unwrap_or_default();
-        *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
-            description,
-            stars: 0,
-            watching: 0,
-            forks: 0,
-        });
-        reload.github_about_loaded.set(true);
+        if let Some(state) = clone_state.as_ref() {
+            hydrate_github_about(reload, &state.record.source);
+        }
+        if !reload.github_about_loaded.get() {
+            let description = opened_path
+                .as_deref()
+                .and_then(crate::worktree::data::load_local_about)
+                .unwrap_or_default();
+            *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
+                description,
+                stars: 0,
+                watching: 0,
+                forks: 0,
+            });
+            reload.github_about_loaded.set(true);
+        }
     }
     paint_github_repo_kind(reload, show);
     paint_account_title(reload);
@@ -795,7 +816,16 @@ fn paint_github_about_text(reload: &HistoryReload, description: &str) {
 }
 
 pub(crate) fn paint_github_about(reload: &HistoryReload, show: bool) {
-    reload.github_home.about_edit.set_sensitive(show);
+    let is_clone = reload
+        .opened_repo
+        .borrow()
+        .as_deref()
+        .and_then(crate::worktree::clone_record::read_clone_state)
+        .is_some();
+    reload
+        .github_home
+        .about_edit
+        .set_sensitive(show && !is_clone);
     if !show {
         paint_github_about_text(reload, "");
         reload.github_home.about_stars.set_text("0");
@@ -958,6 +988,8 @@ pub(crate) struct GithubAboutEditor {
     pub button: gtk::Button,
     /// Shown beside Save. Drops the unsaved text.
     pub cancel: gtk::Button,
+    /// Shown on detached clones to display the original GitHub source and link.
+    pub source_info: gtk::MenuButton,
     /// The framed description. Read-only until Edit, then the same view.
     pub view: gtk::TextView,
     /// Scrolled frame around [`Self::view`].
@@ -1010,6 +1042,16 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .css_classes(["flat", "circular", "change-github-about-edit"])
         .build();
     cancel.update_property(&[gtk::accessible::Property::Label("Cancel About")]);
+    let source_info = gtk::MenuButton::builder()
+        .icon_name("help-about-symbolic")
+        .has_frame(false)
+        .visible(false)
+        .width_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
+        .height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
+        .css_classes(["flat", "circular", "clone-source-info"])
+        .build();
+    source_info.set_widget_name("clone-source-info");
+    source_info.update_property(&[gtk::accessible::Property::Label("Original GitHub source")]);
     let spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
         .halign(gtk::Align::End)
@@ -1039,6 +1081,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     header.append(&heading);
     header.append(&counts);
     header.append(&spin);
+    header.append(&source_info);
     header.append(&cancel);
     header.append(&button);
     let view = gtk::TextView::builder()
@@ -1092,6 +1135,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         root,
         button,
         cancel,
+        source_info,
         view,
         frame,
         spin,
@@ -1099,6 +1143,36 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         watching,
         forks,
     }
+}
+
+pub(crate) fn sync_clone_source_info(
+    info: &gtk::MenuButton,
+    state: Option<&crate::worktree::clone_record::CloneState>,
+) {
+    let Some(state) = state.filter(|s| !s.linked) else {
+        info.set_visible(false);
+        return;
+    };
+    let slug = state.record.source.slug();
+    let url = format!("https://github.com/{slug}");
+    let tip = format!("Originally cloned from {slug} ({url})");
+    info.set_tooltip_text(Some(&tip));
+    info.update_property(&[gtk::accessible::Property::Label(&tip)]);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    col.set_margin_top(6);
+    col.set_margin_bottom(6);
+    col.set_margin_start(8);
+    col.set_margin_end(8);
+    let source_label = gtk::Label::builder()
+        .label(format!("Cloned from {slug}"))
+        .xalign(0.0)
+        .build();
+    let link_label = gtk::LinkButton::builder().uri(&url).label(&url).build();
+    col.append(&source_label);
+    col.append(&link_label);
+    let pop = gtk::Popover::builder().has_arrow(true).child(&col).build();
+    info.set_popover(Some(&pop));
+    info.set_visible(true);
 }
 
 pub(crate) fn paint_about_readout(view: &gtk::TextView, description: &str) {

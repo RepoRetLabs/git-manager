@@ -340,3 +340,98 @@ fn record_clone_waits_without_identity() {
     assert!(clone_json_path(&dir).exists(), "kept for the next try");
     assert_eq!(commit_count(&dir), 1);
 }
+
+#[test]
+fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    write(&dir, README_REL, &app_readme());
+    record_clone(&dir, &record(Some("Frozen about"), Some(42))).expect("record");
+    run_creation_commit(&dir).expect("creation");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    repo.remote_set_url("origin", "https://github.com/acme/app.git")
+        .expect("set origin");
+    assert!(tree_is_clean(&dir));
+    assert_eq!(
+        read_clone_state(&dir),
+        Some(CloneState {
+            record: record(Some("Frozen about"), Some(42)),
+            linked: true,
+        })
+    );
+    assert!(!clone_history_diverged(&dir));
+
+    let (detached_rec, outcome) = detach_clone_source(&dir).expect("detach");
+    assert_eq!(detached_rec, record(Some("Frozen about"), Some(42)));
+    assert!(matches!(outcome, MgrCommitOutcome::Committed(_)));
+    assert!(
+        tree_is_clean(&dir),
+        "clone.json is never left dirty after Detach"
+    );
+    assert_eq!(
+        read_clone_state(&dir),
+        Some(CloneState {
+            record: record(Some("Frozen about"), Some(42)),
+            linked: false,
+        })
+    );
+    assert!(
+        crate::git::list_remotes(&dir)
+            .expect("remotes")
+            .iter()
+            .all(|r| r.name != "origin"),
+        "origin pointing at source is removed on Detach"
+    );
+    assert!(
+        !clone_history_diverged(&dir),
+        "automated detach commit does not count as user divergence"
+    );
+
+    let (restored_rec, restore_outcome) = restore_clone_source(&dir).expect("restore");
+    assert_eq!(restored_rec, record(Some("Frozen about"), Some(42)));
+    assert!(matches!(restore_outcome, MgrCommitOutcome::Committed(_)));
+    assert!(
+        tree_is_clean(&dir),
+        "clone.json is never left dirty after Restore Link"
+    );
+    assert_eq!(
+        read_clone_state(&dir),
+        Some(CloneState {
+            record: record(Some("Frozen about"), Some(42)),
+            linked: true,
+        })
+    );
+    let remotes = crate::git::list_remotes(&dir).expect("remotes");
+    assert!(
+        remotes
+            .iter()
+            .any(|r| r.name == "origin" && r.url == "https://github.com/acme/app.git"),
+        "Restore Link restores origin to the source URL"
+    );
+
+    detach_clone_source(&dir).expect("detach again");
+    write(&dir, "user.txt", "user work\n");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    let mut index = repo.index().expect("index");
+    index.add_path(Path::new("user.txt")).expect("add");
+    index.write().expect("write");
+    let tree = repo
+        .find_tree(index.write_tree().expect("tree"))
+        .expect("tree");
+    let sig = repo.signature().expect("sig");
+    let parent_commit = repo.head().expect("head").peel_to_commit().expect("parent");
+    repo.commit(
+        Some("HEAD"),
+        &sig,
+        &sig,
+        "feat: local commit",
+        &tree,
+        &[&parent_commit],
+    )
+    .expect("user commit");
+    assert!(
+        clone_history_diverged(&dir),
+        "non-automated local commit after clone marks history diverged"
+    );
+}
