@@ -118,6 +118,19 @@ pub fn progress_line(tick: CloneProgress, elapsed: Option<Duration>) -> String {
     }
 }
 
+impl CloneQueue {
+    /// Condensed label for the Repository Center header **Clone** button.
+    #[must_use]
+    pub fn header_button_label(&self) -> String {
+        if !self.busy() {
+            return "Clone".to_string();
+        }
+        let total = self.done + usize::from(self.running.is_some()) + self.pending.len();
+        let current = (self.done + usize::from(self.running.is_some())).clamp(1, total);
+        format!("Clone ({current}/{total})")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,17 +153,21 @@ mod tests {
     fn two_line_progress_counts_and_eta_sane() {
         let mut queue = CloneQueue::default();
         assert_eq!(queue.queue_line(), None, "idle has no line 2");
+        assert_eq!(queue.header_button_label(), "Clone");
         assert!(queue.start(item("o/one")));
         assert_eq!(queue.queue_line().as_deref(), Some("1 of 1 · 0 pending"));
+        assert_eq!(queue.header_button_label(), "Clone (1/1)");
         assert_eq!(queue.pending_count(), 0);
         queue.enqueue(item("o/two"));
         assert_eq!(queue.queue_line().as_deref(), Some("1 of 2 · 1 pending"));
+        assert_eq!(queue.header_button_label(), "Clone (1/2)");
         queue.finish();
         assert_eq!(
             queue.queue_line().as_deref(),
             Some("1 of 2 · 1 pending"),
             "between items (G3)"
         );
+        assert_eq!(queue.header_button_label(), "Clone (1/2)");
         let tick = |current, total| CloneProgress { current, total };
         let cases = [
             (tick(0, 0), Some(Duration::ZERO)),

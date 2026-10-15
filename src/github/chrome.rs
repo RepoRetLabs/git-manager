@@ -131,7 +131,7 @@ impl AccountChrome {
     pub const GITHUB_SESSION_INVALID_TOAST: &'static str =
         "GitHub session is invalid. Sign out and Sign in again.";
     /// Repository Center header button after that toast.
-    pub const GITHUB_FIX_SIGN_IN: &'static str = "Fix sign-in error";
+    pub const GITHUB_FIX_SIGN_IN: &'static str = "Fix sign-in";
     /// Confirm heading before the device-code sign-in dialog.
     pub const GITHUB_FIX_SIGN_IN_HEADING: &'static str = "Sign out and sign in";
     /// Confirm body. The dialog uses the same alert sizing as Sign in with GitHub.

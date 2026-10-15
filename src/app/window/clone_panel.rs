@@ -237,6 +237,7 @@ pub(crate) struct ClonePanel {
     pub(crate) error: gtk::Label,
     pub(crate) cancel: gtk::Button,
     pub(crate) clone: gtk::Button,
+    pub(crate) progress_slot: gtk::Box,
     pub(crate) rows: gtk::ListBox,
     pub(crate) spinner: adw::Spinner,
     /// Bumped by every edit, so a check that finishes late is dropped.
@@ -355,12 +356,17 @@ pub(crate) fn present_clone_panel(
     content.append(&help);
     content.append(&scrolled);
     content.append(&error);
+    let progress_slot = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .visible(false)
+        .build();
     let rows = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .visible(false)
         .build();
     rows.update_property(&[gtk::accessible::Property::Label("Clone queue")]);
+    content.append(&progress_slot);
     content.append(&rows);
     content.append(&buttons);
     let toolbar = adw::ToolbarView::new();
@@ -390,6 +396,7 @@ pub(crate) fn present_clone_panel(
         error,
         cancel,
         clone: clone_button,
+        progress_slot,
         rows,
         spinner: adw::Spinner::builder()
             .width_request(16)
@@ -596,6 +603,7 @@ pub(crate) struct CloneJob {
 /// and Retry act on them, and one worker at a time runs them (B3/B4).
 pub(crate) struct PanelQueue {
     pub(crate) panel: Rc<ClonePanel>,
+    pub(crate) progress: super::github_home::CloneProgressArea,
     pub(crate) batch: Rc<RefCell<CloneBatch>>,
     queue: Rc<RefCell<CloneQueue>>,
     source: CloneSource,
@@ -604,6 +612,8 @@ pub(crate) struct PanelQueue {
     record: RefCell<Option<Arc<dyn Fn(&str, &PathBuf) -> Result<(), String> + Send + Sync>>>,
     /// Runs on the UI thread after a clone is recorded: library refresh and toast.
     on_landed: RefCell<Rc<dyn Fn(&str, &PathBuf)>>,
+    /// Runs on the UI thread whenever queue or row state changes.
+    on_state_change: RefCell<Rc<dyn Fn()>>,
     /// Catalog and Clone & Archive jobs, keyed by slug. A failure stays for Retry.
     jobs: RefCell<HashMap<String, CloneJob>>,
     /// Live transfer progress from the active clone worker.
@@ -665,15 +675,19 @@ pub(crate) fn present_queue_panel(
         on_clone,
         show,
     );
+    let progress = super::github_home::CloneProgressArea::new(Rc::clone(&queue));
+    panel.progress_slot.append(&progress.root);
     let (tick_tx, tick_rx) = mpsc::channel();
     let bound = Rc::new(PanelQueue {
         panel,
+        progress: progress.clone(),
         batch,
         queue,
         source,
         worker: RefCell::new(None),
         record: RefCell::new(None),
         on_landed: RefCell::new(Rc::new(|_, _| {})),
+        on_state_change: RefCell::new(Rc::new(|| {})),
         jobs: RefCell::new(HashMap::new()),
         tick_tx,
         tick_rx: RefCell::new(tick_rx),
@@ -690,6 +704,13 @@ pub(crate) fn present_queue_panel(
         active: Arc::new(AtomicUsize::new(0)),
     });
     *slot.borrow_mut() = Rc::downgrade(&bound);
+    let cancel_weak = Rc::downgrade(&bound);
+    progress.cancel_all.connect_clicked(move |_| {
+        if let Some(bound) = cancel_weak.upgrade() {
+            bound.batch.borrow_mut().sweep();
+            bound.paint_rows();
+        }
+    });
     bound
 }
 
@@ -711,6 +732,32 @@ impl PanelQueue {
 
     pub(crate) fn set_on_landed(&self, on_landed: Rc<dyn Fn(&str, &PathBuf)>) {
         *self.on_landed.borrow_mut() = on_landed;
+    }
+
+    pub(crate) fn set_on_state_change(&self, on_state_change: Rc<dyn Fn()>) {
+        *self.on_state_change.borrow_mut() = on_state_change;
+    }
+
+    fn sync_progress(&self) {
+        self.progress.sync();
+        let busy = self.queue.borrow().busy();
+        self.panel.progress_slot.set_visible(busy);
+        if busy {
+            let (tick, elapsed) = self.current_progress();
+            let fraction = crate::git::clone_progress_fraction(tick);
+            if fraction > 0.0 {
+                self.progress.bar.set_fraction(fraction);
+            } else {
+                self.progress.bar.pulse();
+            }
+            self.progress
+                .bar
+                .set_text(Some(&crate::library::clone_queue::progress_line(
+                    tick, elapsed,
+                )));
+        }
+        let notify = self.on_state_change.borrow().clone();
+        notify();
     }
 
     /// Sender for transfer progress ticks from a custom [`CloneJob`] worker.
@@ -867,7 +914,7 @@ impl PanelQueue {
             let Some(bound) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            bound.drain_ticks();
+            bound.sync_progress();
             let result = match done_rx.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
@@ -919,6 +966,7 @@ impl PanelQueue {
     }
 
     fn paint_rows(self: &Rc<Self>) {
+        self.sync_progress();
         let list = &self.panel.rows;
         while let Some(child) = list.first_child() {
             list.remove(&child);

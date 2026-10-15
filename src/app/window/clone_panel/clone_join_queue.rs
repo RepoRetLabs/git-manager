@@ -215,3 +215,46 @@ fn ensure_clone_owner_tracks_live_locals_and_progress_ticks() {
     window.set_visible(false);
     owner.panel.window.set_visible(false);
 }
+
+#[gtk::test]
+fn header_clone_button_shows_condensed_progress_and_panel_mounts_progress_area() {
+    let _windows = crate::test_support::window_permit();
+    let (reload, window) = harness();
+    crate::app::window::library_picker::present_github_catalog(&reload);
+    let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
+    assert_eq!(pane.clone_header_label.label().as_str(), "Clone");
+
+    let owner = ensure_clone_owner(&reload);
+    owner.panel.window.present();
+    assert!(!owner.panel.progress_slot.is_visible());
+    owner.defer_start.set(true);
+    assert!(owner.enqueue_with("acme/one", Some(fast_job("one", false))));
+    assert!(owner.enqueue_with("acme/two", Some(fast_job("two", false))));
+    assert!(
+        owner.panel.progress_slot.is_visible(),
+        "ClonePanel shows the shared progress area while queued"
+    );
+    assert!(owner.progress.cancel_all.is_visible());
+    assert_eq!(
+        owner.progress.queue_label.label().as_str(),
+        "1 of 2 · 2 pending"
+    );
+    assert_eq!(
+        pane.clone_header_label.label().as_str(),
+        "Clone (1/2)",
+        "Repository Center header Clone button shows condensed progress"
+    );
+
+    owner.progress.cancel_all.emit_clicked();
+    assert!(!owner.panel.progress_slot.is_visible());
+    assert!(owner.batch.borrow().rows().is_empty());
+    assert_eq!(
+        pane.clone_header_label.label().as_str(),
+        "Clone",
+        "Cancel all returns the header Clone button to idle"
+    );
+
+    crate::app::window::library_picker::close_github_catalog(&reload);
+    window.set_visible(false);
+    owner.panel.window.set_visible(false);
+}

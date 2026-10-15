@@ -2585,8 +2585,17 @@ fn present_queue_progress(reload: &HistoryReload) {
         clone!(
             #[strong]
             queue,
+            #[strong]
+            reload,
             move |_, _| {
                 queue.borrow_mut().cancel_all();
+                let owner = reload.clone_owner.borrow().clone();
+                if let Some(owner) = owner {
+                    owner.batch.borrow_mut().sweep();
+                    owner.changed();
+                } else {
+                    super::library_picker::sync_catalog_clone_header(&reload);
+                }
             }
         ),
     );
@@ -2752,6 +2761,10 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
             recents::basename_label(dest)
         )));
     }));
+    let state_reload = reload.clone();
+    bound.set_on_state_change(Rc::new(move || {
+        super::library_picker::sync_catalog_clone_header(&state_reload);
+    }));
     *reload.clone_owner.borrow_mut() = Some(Rc::clone(&bound));
     bound
 }
@@ -2820,16 +2833,16 @@ fn record_finished_clone(
 /// Shared clone progress area (step 5): **Cancel all** top-right, the bar
 /// with line 1, and line 2 (queue progress) under it.
 #[derive(Clone)]
-struct CloneProgressArea {
-    root: gtk::Box,
-    bar: gtk::ProgressBar,
-    queue_label: gtk::Label,
-    cancel_all: gtk::Button,
+pub(crate) struct CloneProgressArea {
+    pub(crate) root: gtk::Box,
+    pub(crate) bar: gtk::ProgressBar,
+    pub(crate) queue_label: gtk::Label,
+    pub(crate) cancel_all: gtk::Button,
     queue: Rc<RefCell<library::clone_queue::CloneQueue>>,
 }
 
 impl CloneProgressArea {
-    fn new(queue: Rc<RefCell<library::clone_queue::CloneQueue>>) -> Self {
+    pub(crate) fn new(queue: Rc<RefCell<library::clone_queue::CloneQueue>>) -> Self {
         let cancel_all = gtk::Button::builder()
             .label("Cancel all")
             .tooltip_text("Stop the running clone and clear the queue")
@@ -2895,7 +2908,7 @@ impl CloneProgressArea {
         self.sync();
     }
 
-    fn sync(&self) {
+    pub(crate) fn sync(&self) {
         let busy = self.queue.borrow().busy();
         let line = self.queue.borrow().queue_line();
         paint_clone_area(busy, line.as_deref(), &self.cancel_all, &self.queue_label);

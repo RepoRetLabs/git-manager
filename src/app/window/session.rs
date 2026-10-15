@@ -216,7 +216,7 @@ pub(crate) struct HistoryReload {
     pub(crate) picker_anim_gen: Rc<Cell<u32>>,
     pub(crate) account_menu: gio::Menu,
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
-    /// GitHub rejected the saved session. Repository Center shows **Fix sign-in error**.
+    /// GitHub rejected the saved session. Repository Center shows **Fix sign-in**.
     pub(crate) github_sign_in_repair: Rc<Cell<bool>>,
     /// A token is stored. Signed-in chrome also needs the public login.
     pub(crate) github_token_saved: Rc<Cell<bool>>,
@@ -568,8 +568,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh: gtk::Button,
     pub(crate) refresh_icon: gtk::Image,
     pub(crate) refresh_spin: gtk::Spinner,
-    pub(crate) refresh_label: gtk::Label,
-    /// Beside Refresh. Visible while `github_sign_in_repair` is set.
+    pub(crate) clone_header_label: gtk::Label,
+    /// Beside Clone. Visible while `github_sign_in_repair` is set.
     pub(crate) fix_sign_in: gtk::Button,
     /// Header search, fixed at the right beside the window controls.
     /// Inactive on Archived Repositories.

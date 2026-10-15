@@ -1253,15 +1253,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh_mark.set_size_request(16, 16);
     refresh_mark.set_child(Some(&refresh_icon));
     refresh_mark.add_overlay(&refresh_spin);
-    let refresh_label = gtk::Label::builder()
-        .label(github::GITHUB_CATALOG_REFRESH)
-        .build();
-    let refresh_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    refresh_inner.set_valign(gtk::Align::Center);
-    refresh_inner.append(&refresh_mark);
-    refresh_inner.append(&refresh_label);
     let refresh = gtk::Button::builder()
-        .child(&refresh_inner)
+        .child(&refresh_mark)
         .tooltip_text(crate::chrome::tooltip_with_shortcuts(
             "Refresh",
             &["<Control>r", "F5"],
@@ -1271,6 +1264,23 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_REFRESH,
     )]);
+    let clone_icon = gtk::Image::from_icon_name("list-add-symbolic");
+    clone_icon.set_pixel_size(16);
+    clone_icon.set_valign(gtk::Align::Center);
+    let clone_header_label = gtk::Label::builder()
+        .label(reload.clone_queue.borrow().header_button_label())
+        .valign(gtk::Align::Center)
+        .build();
+    let clone_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    clone_inner.set_valign(gtk::Align::Center);
+    clone_inner.append(&clone_icon);
+    clone_inner.append(&clone_header_label);
+    let clone_header = gtk::Button::builder()
+        .child(&clone_inner)
+        .tooltip_text("Clone public GitHub repositories by URL")
+        .css_classes(["flat"])
+        .build();
+    clone_header.update_property(&[gtk::accessible::Property::Label("Clone from GitHub")]);
     let fix_sign_in = gtk::Button::builder()
         .label(github::AccountChrome::GITHUB_FIX_SIGN_IN)
         .css_classes(["suggested-action"])
@@ -1313,7 +1323,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         refresh.clone(),
         refresh_icon.clone(),
         refresh_spin.clone(),
-        refresh_label.clone(),
+        clone_header_label.clone(),
         fix_sign_in.clone(),
         search.clone(),
         search_state.clone(),
@@ -1419,9 +1429,6 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     header.set_title_widget(Some(&archives_page.heading));
     archives_page.back.set_sensitive(false);
     archives_page.sign_in.set_visible(false);
-    let clone_header = gtk::Button::with_label("Clone");
-    clone_header.add_css_class("flat");
-    clone_header.set_tooltip_text(Some("Clone from GitHub"));
     clone_header.connect_clicked(clone!(
         #[strong]
         reload,
@@ -2060,13 +2067,19 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     });
 }
 
+pub(crate) fn sync_catalog_clone_header(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    let label = reload.clone_queue.borrow().header_button_label();
+    pane.clone_header_label.set_text(&label);
+}
+
 pub(crate) fn begin_github_catalog_refresh_progress(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
     pane.refresh.set_sensitive(false);
-    pane.refresh_label
-        .set_text(github::GITHUB_CATALOG_REFRESHING);
     pane.refresh
         .update_property(&[gtk::accessible::Property::Label(
             github::GITHUB_CATALOG_REFRESHING,
@@ -2086,7 +2099,6 @@ pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
     pane.refresh_spin.stop();
     pane.refresh_spin.set_opacity(0.0);
     pane.refresh_icon.set_opacity(1.0);
-    pane.refresh_label.set_text(github::GITHUB_CATALOG_REFRESH);
     pane.refresh
         .update_property(&[gtk::accessible::Property::Label(
             github::GITHUB_CATALOG_REFRESH,
@@ -2273,7 +2285,7 @@ fn build_github_catalog_preview(
     refresh: gtk::Button,
     refresh_icon: gtk::Image,
     refresh_spin: gtk::Spinner,
-    refresh_label: gtk::Label,
+    clone_header_label: gtk::Label,
     fix_sign_in: gtk::Button,
     search: gtk::SearchEntry,
     search_state: super::center_search::SearchState,
@@ -2376,7 +2388,7 @@ fn build_github_catalog_preview(
         refresh,
         refresh_icon,
         refresh_spin,
-        refresh_label,
+        clone_header_label,
         fix_sign_in,
         search,
         search_state,
@@ -6947,10 +6959,19 @@ mod tests {
         found
             .into_iter()
             .find(|widget| {
-                widget
-                    .downcast_ref::<gtk::Button>()
-                    .and_then(|button| button.label())
-                    .is_some_and(|text| text.as_str() == label)
+                let Some(button) = widget.downcast_ref::<gtk::Button>() else {
+                    return false;
+                };
+                if button.label().is_some_and(|text| text.as_str() == label) {
+                    return true;
+                }
+                let mut labels = Vec::new();
+                widgets_of_type(widget, "GtkLabel", &mut labels);
+                labels.iter().any(|child| {
+                    child
+                        .downcast_ref::<gtk::Label>()
+                        .is_some_and(|lbl| lbl.label().as_str() == label)
+                })
             })
             .unwrap_or_else(|| panic!("header button {label}"))
     }
@@ -6989,6 +7010,28 @@ mod tests {
                 && pane.search.width() > 0
         });
         let spacing = packed_spacing(pane.refresh.upcast_ref());
+        let mut refresh_labels = Vec::new();
+        widgets_of_type(pane.refresh.upcast_ref(), "GtkLabel", &mut refresh_labels);
+        assert!(
+            refresh_labels.is_empty(),
+            "Refresh is icon-only (no label inside the button)"
+        );
+        assert!(pane.refresh.has_css_class("flat"));
+        assert_eq!(pane.refresh_icon.pixel_size(), 16);
+        assert!(clone.has_css_class("flat"));
+        assert_eq!(
+            clone.tooltip_text().as_deref(),
+            Some("Clone public GitHub repositories by URL")
+        );
+        let mut clone_icons = Vec::new();
+        widgets_of_type(&clone, "GtkImage", &mut clone_icons);
+        assert_eq!(clone_icons.len(), 1);
+        let clone_icon = clone_icons[0]
+            .downcast_ref::<gtk::Image>()
+            .expect("clone icon");
+        assert_eq!(clone_icon.icon_name().as_deref(), Some("list-add-symbolic"));
+        assert_eq!(clone_icon.pixel_size(), 16);
+        assert_eq!(pane.fix_sign_in.label().as_deref(), Some("Fix sign-in"));
         let (refresh_x, _, refresh_w, _) = box_in(&pane.refresh, &header);
         let (clone_x, _, clone_w, _) = box_in(&clone, &header);
         let (fix_x, _, _, _) = box_in(&pane.fix_sign_in, &header);
