@@ -203,6 +203,9 @@ fn ctrl_d_opens_clone_dialog_from_search_focus() {
         opened,
         "Ctrl+D from the focused search box opens Clone from GitHub"
     );
+    if let Some(owner) = reload.clone_owner.borrow().as_ref() {
+        owner.panel.window.set_visible(false);
+    }
     window.set_visible(false);
 }
 
@@ -270,7 +273,20 @@ fn panel_queue_is_window_owned() {
     let _windows = crate::test_support::window_permit();
     let reload = crate::app::window::center_open::test_reload();
     let first = crate::app::window::github_home::open_clone_panel(&reload);
+    assert!(
+        first.panel.window.hides_on_close(),
+        "window hides on close so re-presenting never hits a destroyed GtkWindow"
+    );
+    first.panel.cancel.emit_clicked();
+    assert!(
+        !first.panel.window.is_visible(),
+        "first Cancel closes the panel"
+    );
     let second = crate::app::window::github_home::open_clone_panel(&reload);
+    assert!(
+        second.panel.window.is_visible(),
+        "re-opening presents the panel again"
+    );
     assert!(
         Rc::ptr_eq(&first.queue_handle(), &reload.clone_queue),
         "the first panel uses the window queue"
@@ -279,8 +295,19 @@ fn panel_queue_is_window_owned() {
         Rc::ptr_eq(&second.queue_handle(), &reload.clone_queue),
         "a second panel reuses the window queue"
     );
-    first.panel.window.set_visible(false);
-    second.panel.window.set_visible(false);
+    gtk::prelude::WidgetExt::activate_action(&second.panel.window, "window.close", None)
+        .expect("window.close action");
+    assert!(
+        !second.panel.window.is_visible(),
+        "headerbar close button (window.close) still closes after re-present"
+    );
+    let third = crate::app::window::github_home::open_clone_panel(&reload);
+    assert!(third.panel.window.is_visible());
+    third.panel.cancel.emit_clicked();
+    assert!(
+        !third.panel.window.is_visible(),
+        "Cancel still closes on subsequent re-presents"
+    );
 }
 
 #[test]
@@ -379,6 +406,10 @@ fn finish_hooks_fill_library_toast_and_record() {
         || recorded.load(Ordering::SeqCst) && toasted.get(),
     );
     assert!(dest.join(".git").exists(), "the clone lands on its dest");
+    assert!(
+        !bound.panel.window.is_visible(),
+        "the panel closes automatically once the queued clone finishes cleanly"
+    );
     let home = include_str!("github_home.rs");
     let open = fn_body(home, "fn ensure_clone_owner");
     assert!(open.contains("fill_library"), "landing fills the library");
@@ -604,6 +635,39 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
         !pane.about_edit.is_visible(),
         "linked clone About is read-only on the center card"
     );
+    let expected_mirror =
+        "This repository mirrors github.com/acme/widget, so it can't push. Detach it to push your own changes.";
+    assert!(
+        pane.about_source_info.is_visible(),
+        "Center card shows info icon beside About for linked clone"
+    );
+    assert_eq!(
+        pane.about_source_info.icon_name().as_deref(),
+        Some("help-about-symbolic")
+    );
+    assert_eq!(
+        pane.about_source_info.tooltip_text().as_deref(),
+        Some(expected_mirror)
+    );
+    let center_header = pane
+        .about_source_info
+        .parent()
+        .and_downcast::<gtk::Box>()
+        .expect("about header");
+    let center_heading = center_header
+        .first_child()
+        .and_downcast::<gtk::Label>()
+        .expect("About heading");
+    assert_eq!(center_heading.text().as_str(), "About");
+    assert_eq!(
+        center_heading.next_sibling().as_ref(),
+        Some(pane.about_source_info.upcast_ref::<gtk::Widget>()),
+        "info icon sits immediately to the right of the About heading"
+    );
+    assert!(
+        pane.panel.push_status.parent().is_none(),
+        "push_status label is no longer mounted below the dynamic button"
+    );
     assert_eq!(
         crate::app::window::github_home::github_repo_for_path(&dest),
         Some(source.clone()),
@@ -626,6 +690,22 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
     assert!(
         !reload.github_home.about_edit.is_visible(),
         "Right Panel About edit button is hidden on a linked clone"
+    );
+    assert!(
+        reload.github_home.about_source_info.is_visible(),
+        "Repository Management card shows info icon beside About for linked clone"
+    );
+    assert_eq!(
+        reload
+            .github_home
+            .about_source_info
+            .tooltip_text()
+            .as_deref(),
+        Some(expected_mirror)
+    );
+    assert!(
+        reload.github_home.panel.push_status.parent().is_none(),
+        "Repository Management does not mount push_status below the dynamic button"
     );
     assert_eq!(
         crate::app::window::github_home::github_home_repo(&reload),

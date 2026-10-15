@@ -7976,7 +7976,18 @@ mod tests {
             first_btn.action_name().as_deref(),
             Some("win.detach-github-source")
         );
-        assert!(!pane.about_source_info.is_visible());
+        assert!(
+            pane.about_source_info.is_visible(),
+            "linked clone shows mirror info icon beside About"
+        );
+        assert_eq!(
+            pane.about_source_info.icon_name().as_deref(),
+            Some("help-about-symbolic")
+        );
+        assert_eq!(
+            pane.about_source_info.tooltip_text().as_deref(),
+            Some("This repository mirrors github.com/rust-lang/cargo, so it can't push. Detach it to push your own changes.")
+        );
 
         super::execute_detach_source(&reload, &work);
         assert_eq!(list_row_count(&pane.clone_list), 0);
@@ -8002,6 +8013,10 @@ mod tests {
             pane.about_source_info.icon_name().as_deref(),
             Some("help-about-symbolic")
         );
+        assert_eq!(
+            pane.about_source_info.tooltip_text().as_deref(),
+            Some("Originally cloned from rust-lang/cargo (https://github.com/rust-lang/cargo)")
+        );
         let first_after = rows.first_child().expect("first row after detach");
         let btn = first_after.downcast::<gtk::Button>().expect("button");
         assert_eq!(
@@ -8020,7 +8035,11 @@ mod tests {
             "selection stays on the restored repository in Clone from GitHub"
         );
         assert_eq!(list_row_count(&pane.local_list), 0);
-        assert!(!pane.about_source_info.is_visible());
+        assert!(pane.about_source_info.is_visible());
+        assert_eq!(
+            pane.about_source_info.tooltip_text().as_deref(),
+            Some("This repository mirrors github.com/rust-lang/cargo, so it can't push. Detach it to push your own changes.")
+        );
         close_github_catalog(&reload);
         window.set_visible(false);
     }

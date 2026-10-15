@@ -343,7 +343,7 @@ impl EditorPane {
             .xalign(0.0)
             .halign(gtk::Align::Start)
             .hexpand(false)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["heading"])
             .build();
         let menu_label = gtk::Label::builder()
@@ -351,7 +351,7 @@ impl EditorPane {
             .xalign(0.0)
             .halign(gtk::Align::Start)
             .hexpand(false)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["heading"])
             .build();
         let save = header_icon_button(
@@ -410,16 +410,19 @@ impl EditorPane {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .build();
+        let clear_pins_icon = gtk::Image::from_icon_name("user-trash-symbolic");
+        clear_pins_icon.set_pixel_size(16);
         let clear_pins = gtk::Button::builder()
-            .label("Clear all Pins")
+            .child(&clear_pins_icon)
             .halign(gtk::Align::End)
             .valign(gtk::Align::Center)
             .has_frame(false)
             .sensitive(false)
             .visible(false)
             .css_classes(["flat", "file-edited-clear-pins"])
-            .tooltip_text("Remove every pin from this repository")
+            .tooltip_text("Clear all pins")
             .build();
+        clear_pins.update_property(&[gtk::accessible::Property::Label("Clear all pins")]);
         let copy_icon = gtk::Image::from_icon_name("edit-copy-symbolic");
         copy_icon.set_pixel_size(16);
         let copy_done = gtk::Label::builder()
@@ -427,6 +430,7 @@ impl EditorPane {
             .css_classes(["file-edited-copied-label"])
             .build();
         let copy_path_stack = gtk::Stack::builder()
+            .hhomogeneous(false)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .transition_duration(200)
             .build();
@@ -1240,6 +1244,12 @@ impl EditorPane {
         let watch = pane.clone();
         pane.header_row
             .connect_notify_local(Some("width"), move |_, _| watch.sync_path_cap());
+        let watch = pane.clone();
+        pane.edited_bar_slot
+            .connect_map(move |_| watch.sync_edited_bar_use());
+        let watch = pane.clone();
+        pane.edited_bar_slot
+            .connect_unmap(move |_| watch.sync_edited_bar_use());
         pane.path_menu.connect_clicked(clone!(
             #[strong]
             pane,
@@ -1253,7 +1263,7 @@ impl EditorPane {
         pane.copy_path.connect_clicked(clone!(
             #[strong]
             pane,
-            move |_| pane.copy_worklist_path()
+            move |_| pane.copy_header_path()
         ));
         let copy_flash = pane.copy_path_flash.clone();
         pane.copy_path.connect_destroy(move |_| {
@@ -2933,9 +2943,19 @@ impl EditorPane {
 
     /// The overlay bar is only mapped while the path stack shows Worklist.
     fn sync_edited_bar_use(&self) {
-        let shown = self.path_stack.visible_child_name().as_deref() == Some("menu");
+        let on_menu = self.path_stack.visible_child_name().as_deref() == Some("menu");
+        let shown = on_menu
+            && (self.edited_bar_slot.is_mapped()
+                || self
+                    .menu_host
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|host| !host.is_mapped()));
         self.edited_bar.set_visible(shown);
         self.path_menu.set_can_focus(shown);
+        if !shown && (self.edited_open.get() || self.edited_panel.is_visible()) {
+            self.close_edited_menu();
+        }
     }
 
     #[must_use]
@@ -3055,11 +3075,17 @@ impl EditorPane {
         ) else {
             return;
         };
-        let width = width.max(
-            self.menu_button_text_px()
-                .saturating_add(self.copy_path_width())
-                .saturating_add(self.clear_pins_width()),
-        );
+        let room = edited_overlay_room(host.width(), x);
+        let full_bar_w = self
+            .menu_button_text_px()
+            .saturating_add(self.copy_path_width())
+            .saturating_add(self.clear_pins_width());
+        let width = if room > 0 {
+            width.max(full_bar_w.min(room))
+        } else {
+            width.max(full_bar_w)
+        };
+        self.condense_edited_rows_for_width(width);
         self.edited_target.set(target_h);
         self.assign_edited_scroll_content(width, target_h);
         self.edited_scroll
@@ -3311,10 +3337,15 @@ impl EditorPane {
 
     /// Size the rows once, before the click, so open does not measure or resize.
     fn prepare_edited_body(&self, rows: i32) {
+        let room = self.worklist_overlay_room();
+        if room > 0 {
+            self.condense_edited_rows_for_width(room);
+        }
         let width = self.edited_target_w().max(1);
         if width <= 1 {
             return;
         }
+        self.condense_edited_rows_for_width(width);
         if rows == self.edited_rows_n.get()
             && width == self.edited_w.get()
             && self.edited_target.get() > 1
@@ -3334,6 +3365,26 @@ impl EditorPane {
             self.edited_rows.set_size_request(-1, full);
         }
         self.assign_edited_scroll_content(width, visible);
+    }
+
+    fn condense_edited_rows_for_width(&self, list_width: i32) {
+        let rows = self.edited_rows_shown.borrow();
+        let mut child = self.edited_rows.first_child();
+        let mut index = 0usize;
+        while let Some(widget) = child {
+            if let Some(row) = rows.get(index) {
+                if let Some(label) = edited_row_label_widget(&widget) {
+                    let row_chrome = if row.current { 98 } else { 74 };
+                    let text_budget = list_width.saturating_sub(row_chrome);
+                    let shown = condense_label_for_px(&label, &row.label, text_budget);
+                    if label.text().as_str() != shown {
+                        label.set_label(&shown);
+                    }
+                }
+            }
+            index += 1;
+            child = widget.next_sibling();
+        }
     }
 
     /// Set the list scroll's content size. GTK asserts if a new maximum is
@@ -3414,7 +3465,6 @@ impl EditorPane {
         self.clear_pins.set_opacity(0.0);
         self.copy_path.set_visible(true);
         self.copy_path.set_opacity(0.0);
-        self.menu_label.set_max_width_chars(-1);
         self.edited_bar.add_css_class("file-edited-open");
         self.path_menu.add_css_class("file-edited-open");
         self.edited_panel.add_css_class("file-edited-joined");
@@ -3653,34 +3703,62 @@ impl EditorPane {
     /// Full path width. An ellipsized label's allocated width stops near 30
     /// characters, which left the open header wider than the list.
     fn menu_button_text_px(&self) -> i32 {
+        if self.path_menu.width() > 1
+            && !self.edited_open.get()
+            && !self.edited_bar.has_css_class("file-edited-open")
+        {
+            return self.path_menu.width();
+        }
         let text = self.menu_label.text();
         let layout = self.menu_label.create_pango_layout(Some(&text));
         let (text_w, _) = layout.pixel_size();
-        let (_, label_nat, _, _) = self.menu_label.measure(gtk::Orientation::Horizontal, -1);
+        // 8px left + 8px right padding + 4px spacing + 12px arrow = 32px.
+        let button_w = text_w.saturating_add(32);
         let (_, button_nat, _, _) = self.path_menu.measure(gtk::Orientation::Horizontal, -1);
-        let chrome = button_nat.saturating_sub(label_nat).max(0);
-        text_w.saturating_add(chrome).max(button_nat).max(1)
+        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
+            button_w.max(1)
+        } else {
+            button_w.max(button_nat).max(1)
+        }
     }
 
     fn rows_text_px(&self) -> i32 {
         let mut text_w = 0;
+        let mut child = self.edited_rows.first_child();
+        if child.is_some() {
+            while let Some(widget) = child {
+                if let Some(label) = edited_row_label_widget(&widget) {
+                    let text = label.text();
+                    let layout = label.create_pango_layout(Some(&text));
+                    let (w, _) = layout.pixel_size();
+                    text_w = text_w.max(w);
+                }
+                child = widget.next_sibling();
+            }
+            // Copy button (30px), pin button (32px), and row horizontal padding (12px).
+            return text_w.saturating_add(74).max(1);
+        }
         for row in self.edited_rows_shown.borrow().iter() {
             let layout = self.menu_label.create_pango_layout(Some(&row.label));
             let (w, _) = layout.pixel_size();
             text_w = text_w.max(w);
         }
         let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
-        // Pin button and the row's horizontal padding sit beside the name.
-        text_w.saturating_add(48).max(rows_nat)
+        text_w.saturating_add(74).max(rows_nat)
     }
 
     fn edited_target_w(&self) -> i32 {
-        let button_w = self.menu_button_text_px();
         let room = self.worklist_overlay_room();
         let trailing = self
             .copy_path_width()
             .saturating_add(self.clear_pins_width());
-        worklist_shared_width(button_w, self.rows_text_px(), trailing, room)
+        let button_w = self.menu_button_text_px();
+        let capped_button_w = if room > 0 {
+            button_w.min(room.saturating_sub(trailing).max(1))
+        } else {
+            button_w
+        };
+        worklist_shared_width(capped_button_w, self.rows_text_px(), trailing, room)
     }
 
     /// Host room from the closed slot, the same cap the list uses.
@@ -3694,11 +3772,15 @@ impl EditorPane {
             .map(|bounds| bounds.x().round() as i32)
             .unwrap_or(0);
         let room = edited_overlay_room(host.width(), origin);
-        let button_w = self.menu_button_text_px().max(1);
         if room <= 0 {
             return 0;
         }
-        room.max(button_w)
+        let slot_w = self
+            .edited_bar_slot
+            .width()
+            .max(self.edited_bar_slot.size_request().0)
+            .max(1);
+        room.max(slot_w)
     }
 
     /// Animate the overlay bar width. The list, when it is up, uses that width.
@@ -3814,7 +3896,40 @@ impl EditorPane {
         if let Some(display) = gtk::gdk::Display::default() {
             display.clipboard().set_text(&text);
         }
+        if let Some(index) = self.edited_hover.get().or_else(|| self.edited_nav.get()) {
+            if let Some(row_widget) = self.edited_row_widget(index) {
+                if let Some((copy_btn, copy_stack)) = edited_row_copy_widgets(&row_widget) {
+                    flash_copy_button(&copy_btn, &copy_stack);
+                    return;
+                }
+            }
+        }
         self.flash_copy_path();
+    }
+
+    fn copy_header_path(&self) {
+        let Some(rel) = self
+            .current_rel
+            .borrow()
+            .as_ref()
+            .and_then(|path| path.to_str().map(str::to_owned))
+            .or_else(|| self.worklist_copy_rel())
+        else {
+            return;
+        };
+        let text = worklist_copy_text(&rel);
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(&text);
+        }
+        self.flash_copy_path();
+    }
+
+    fn copy_row_path(rel: &str, copy_btn: &gtk::Button, copy_stack: &gtk::Stack) {
+        let text = worklist_copy_text(rel);
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(&text);
+        }
+        flash_copy_button(copy_btn, copy_stack);
     }
 
     /// Crossfade the copy icon to **Copied**, then restore it.
@@ -3916,8 +4031,8 @@ impl EditorPane {
         self.edited_arrow.set_visible(menu.active);
         let changed = self.edited_rows_shown.borrow().as_slice() != menu.rows.as_slice();
         if changed {
-            self.fill_edited_rows(&menu.rows);
             *self.edited_rows_shown.borrow_mut() = menu.rows.clone();
+            self.fill_edited_rows(&menu.rows);
             self.edited_rows_n.set(-1);
         }
         self.path_stack
@@ -3957,7 +4072,10 @@ impl EditorPane {
             .header
             .tooltip_text()
             .map(|text| text.to_string())
-            .unwrap_or_default();
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| self.header_path.borrow().clone());
+        self.header
+            .set_tooltip_text((!path.is_empty()).then_some(path.as_str()));
         let tip = if path.is_empty() {
             edited_menu_button_label("").to_string()
         } else if menu_active {
@@ -3971,6 +4089,9 @@ impl EditorPane {
 
     /// Keep the path in the viewer half, and clear of the mode cluster.
     fn sync_path_cap(&self) {
+        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
+            return;
+        }
         let max_px = self.path_limit_px();
         if max_px <= 0 && self.header_row.width() <= 1 {
             return;
@@ -3982,13 +4103,20 @@ impl EditorPane {
         } else {
             0
         };
-        let chars = label_chars_for_px(&self.header, max_px.saturating_sub(arrow));
-        self.header.set_max_width_chars(chars);
-        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
-            self.menu_label.set_max_width_chars(-1);
-        } else {
-            self.menu_label.set_max_width_chars(chars);
+        let text_px = max_px.saturating_sub(arrow);
+        let chars = label_chars_for_px(&self.header, text_px);
+        let display_path = self.header_path.borrow().clone();
+        if !display_path.is_empty() {
+            let condensed = condense_label_for_px(&self.header, &display_path, text_px);
+            if self.header.text().as_str() != condensed {
+                self.header.set_label(&condensed);
+            }
+            if self.menu_label.text().as_str() != condensed {
+                self.menu_label.set_label(&condensed);
+            }
         }
+        self.header.set_max_width_chars(chars);
+        self.menu_label.set_max_width_chars(chars);
         self.sync_edited_bar_slot();
     }
 
@@ -4374,6 +4502,7 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         self.preview_host.close(self);
+        self.media.note_raster_target(None, None);
         self.media.clear();
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
@@ -5835,14 +5964,80 @@ fn edited_row_span(rows: &gtk::Box, index: usize) -> Option<(f64, f64)> {
     None
 }
 
+fn edited_row_label_widget(row_widget: &gtk::Widget) -> Option<gtk::Label> {
+    let path_btn = row_widget.first_child()?.downcast::<gtk::Button>().ok()?;
+    let line = path_btn.child()?.downcast::<gtk::Box>().ok()?;
+    line.first_child()?.downcast::<gtk::Label>().ok()
+}
+
+fn edited_row_copy_widgets(row_widget: &gtk::Widget) -> Option<(gtk::Button, gtk::Stack)> {
+    let path_btn = row_widget.first_child()?;
+    let copy_btn = path_btn.next_sibling()?.downcast::<gtk::Button>().ok()?;
+    let copy_stack = copy_btn.child()?.downcast::<gtk::Stack>().ok()?;
+    Some((copy_btn, copy_stack))
+}
+
+fn flash_copy_button(copy_btn: &gtk::Button, copy_stack: &gtk::Stack) {
+    copy_stack.set_visible_child_name("copied");
+    copy_btn.add_css_class("copied");
+    copy_btn.set_tooltip_text(Some("Copied"));
+    copy_btn.update_property(&[gtk::accessible::Property::Label("Copied")]);
+    let btn = copy_btn.clone();
+    let stack = copy_stack.clone();
+    glib::timeout_add_local_once(Duration::from_millis(1600), move || {
+        stack.set_visible_child_name("copy");
+        btn.remove_css_class("copied");
+        btn.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+            "Copy path",
+            "<Control>c",
+        )));
+        btn.update_property(&[gtk::accessible::Property::Label("Copy path")]);
+    });
+}
+
+fn edited_row_tooltip(root: Option<&Path>, row: &EditedFileMenuRow) -> String {
+    if let Some(repo) = root {
+        let home = std::env::var_os("HOME");
+        if let Ok(tip) = super::workdir::file_path_tooltip(
+            repo,
+            Path::new(&row.rel),
+            home.as_deref().map(Path::new),
+        ) {
+            if !tip.is_empty() {
+                return tip;
+            }
+        }
+    }
+    row.label.clone()
+}
+
+fn condense_label_for_px(label: &gtk::Label, display_path: &str, max_px: i32) -> String {
+    if max_px <= 0 {
+        return display_path.to_string();
+    }
+    let max_chars = label_chars_for_px(label, max_px) as usize;
+    let candidates = worklist_path_candidates(display_path);
+    for candidate in &candidates {
+        let layout = label.create_pango_layout(Some(candidate));
+        let (w, _) = layout.pixel_size();
+        if w <= max_px && candidate.chars().count() <= max_chars {
+            return candidate.clone();
+        }
+    }
+    condense_worklist_path(display_path, max_chars)
+}
+
 fn fill_edited_rows_into(pane: &EditorPane, rows_box: &gtk::Box, rows: &[EditedFileMenuRow]) {
     clear_box(rows_box);
+    let root = pane.edited_root.borrow().clone();
     for (index, row) in rows.iter().enumerate() {
+        let tip = edited_row_tooltip(root.as_deref(), row);
         let label = gtk::Label::builder()
             .label(&row.label)
             .xalign(0.0)
             .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .tooltip_text(&tip)
             .build();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&label);
@@ -5855,11 +6050,40 @@ fn fill_edited_rows_into(pane: &EditorPane, rows_box: &gtk::Box, rows: &[EditedF
             .child(&line)
             .has_frame(false)
             .hexpand(true)
+            .tooltip_text(&tip)
             .css_classes(["flat", "file-edited-path"])
             .build();
         let rel = row.rel.clone();
         let pick_pane = pane.clone();
         path_btn.connect_clicked(move |_| pick_pane.queue_edited_pick(rel.clone()));
+        let row_copy_icon = gtk::Image::from_icon_name("edit-copy-symbolic");
+        row_copy_icon.set_pixel_size(16);
+        let row_copy_done = gtk::Label::builder()
+            .label("Copied")
+            .css_classes(["file-edited-copied-label"])
+            .build();
+        let row_copy_stack = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(200)
+            .build();
+        row_copy_stack.add_named(&row_copy_icon, Some("copy"));
+        row_copy_stack.add_named(&row_copy_done, Some("copied"));
+        row_copy_stack.set_visible_child_name("copy");
+        let copy_btn = gtk::Button::builder()
+            .child(&row_copy_stack)
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .tooltip_text(chrome::tooltip_with_shortcut("Copy path", "<Control>c"))
+            .css_classes(["flat", "file-edited-copy-path", "file-edited-row-copy"])
+            .build();
+        copy_btn.update_property(&[gtk::accessible::Property::Label("Copy path")]);
+        let copy_rel = row.rel.clone();
+        let copy_btn_ref = copy_btn.clone();
+        let copy_stack_ref = row_copy_stack.clone();
+        copy_btn.connect_clicked(move |_| {
+            EditorPane::copy_row_path(&copy_rel, &copy_btn_ref, &copy_stack_ref);
+        });
         let pin_btn = gtk::Button::from_icon_name("view-pin-symbolic");
         pin_btn.set_has_frame(false);
         pin_btn.set_valign(gtk::Align::Center);
@@ -5878,6 +6102,7 @@ fn fill_edited_rows_into(pane: &EditorPane, rows_box: &gtk::Box, rows: &[EditedF
         let item = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         item.add_css_class("file-edited-row");
         item.append(&path_btn);
+        item.append(&copy_btn);
         item.append(&pin_btn);
         let hover = gtk::EventControllerMotion::new();
         let hover_pane = pane.clone();

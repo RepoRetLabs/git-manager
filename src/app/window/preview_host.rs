@@ -52,6 +52,7 @@ impl PreviewPane {
         }
         self.before_buf.set_text("");
         self.after_buf.set_text("");
+        self.media.note_raster_target(None, None);
         self.media.clear();
         self.current_path.borrow_mut().take();
         self.last_sides.borrow_mut().take();

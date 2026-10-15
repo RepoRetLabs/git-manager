@@ -741,3 +741,69 @@ fn paint_gutter_reuses_existing_labels_on_same_line_edit() {
         "same-line edit reuses the existing gutter label widget"
     );
 }
+
+#[gtk::test]
+fn placeholder_and_empty_cursor_align_with_pasted_text() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (panel, _got) = open(&main);
+    crate::test_support::pump_for(50);
+
+    let empty_labels = gutter_labels(&panel);
+    assert_eq!(empty_labels.len(), 1);
+    assert_eq!(empty_labels[0].width_chars(), 1);
+    let empty_gutter_width = empty_labels[0].measure(gtk::Orientation::Horizontal, -1).0;
+
+    let start = panel.view.buffer().start_iter();
+    let loc = panel.view.iter_location(&start);
+    let (empty_x, empty_y) =
+        panel
+            .view
+            .buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
+
+    let overlay = panel
+        .view
+        .parent()
+        .and_downcast::<gtk::Overlay>()
+        .expect("overlay");
+    let row = overlay
+        .first_child()
+        .and_then(|child| child.next_sibling())
+        .and_downcast::<gtk::Box>()
+        .expect("placeholder row");
+    let placeholder = row
+        .last_child()
+        .and_downcast::<gtk::Label>()
+        .expect("placeholder label");
+    assert_eq!(placeholder.label().as_str(), PANEL_PLACEHOLDER);
+    let pt = placeholder
+        .compute_point(&panel.view, &gtk::graphene::Point::new(0.0, 0.0))
+        .expect("placeholder coordinates");
+    assert_eq!(
+        (pt.x().round() as i32, pt.y().round() as i32),
+        (empty_x, empty_y),
+        "placeholder text aligns with the TextView start coordinate"
+    );
+
+    set_text(&panel, PANEL_PLACEHOLDER);
+    crate::test_support::pump_for(50);
+    let pasted_labels = gutter_labels(&panel);
+    assert_eq!(
+        pasted_labels[0].measure(gtk::Orientation::Horizontal, -1).0,
+        empty_gutter_width,
+        "gutter width stays constant between empty and 1-digit line numbers"
+    );
+    let pasted_start = panel.view.buffer().start_iter();
+    let pasted_loc = panel.view.iter_location(&pasted_start);
+    let (pasted_x, pasted_y) = panel.view.buffer_to_window_coords(
+        gtk::TextWindowType::Widget,
+        pasted_loc.x(),
+        pasted_loc.y(),
+    );
+    assert_eq!(
+        (pasted_x, pasted_y),
+        (empty_x, empty_y),
+        "pasted text starts at the exact same position as the placeholder"
+    );
+}

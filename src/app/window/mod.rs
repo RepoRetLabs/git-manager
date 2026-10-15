@@ -730,6 +730,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let picker_host = gtk::Overlay::new();
     picker_host.set_child(Some(&toolbar));
+    editor.bind_menu_host(&picker_host);
+    preview.version_menu.bind_host(&picker_host);
     picker_host.add_overlay(&picker_panel);
 
     let toast_overlay = adw::ToastOverlay::new();

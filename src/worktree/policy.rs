@@ -574,6 +574,45 @@ pub fn edited_file_label(rel: &str) -> String {
     }
 }
 
+/// Progressive path candidates for Worklist labels, starting with the full path
+/// and then trimming directory segments from the top-level directory down
+/// toward the nearest directory before the file name.
+#[must_use]
+pub fn worklist_path_candidates(display_path: &str) -> Vec<String> {
+    if display_path.is_empty() || display_path == "./" {
+        return vec![display_path.to_string()];
+    }
+    let rel = display_path.strip_prefix("./").unwrap_or(display_path);
+    let parts: Vec<&str> = rel.split('/').filter(|part| !part.is_empty()).collect();
+    if parts.len() <= 1 {
+        return vec![display_path.to_string()];
+    }
+    let mut out = Vec::with_capacity(parts.len());
+    out.push(display_path.to_string());
+    for drop_count in 1..parts.len() {
+        out.push(format!("…/{}", parts[drop_count..].join("/")));
+    }
+    out
+}
+
+/// Condense a Worklist path to fit within `max_chars` by trimming top-level
+/// directory segments first and keeping the directories nearest to the file.
+/// If even `…/<filename>` exceeds `max_chars`, returns that last candidate so
+/// the widget's end-ellipsization keeps the label within bounds.
+#[must_use]
+pub fn condense_worklist_path(display_path: &str, max_chars: usize) -> String {
+    let candidates = worklist_path_candidates(display_path);
+    for candidate in &candidates {
+        if candidate.chars().count() <= max_chars {
+            return candidate.clone();
+        }
+    }
+    candidates
+        .into_iter()
+        .last()
+        .unwrap_or_else(|| display_path.to_string())
+}
+
 /// Clipboard text for a Worklist path. Same `./<rel>` string as the row.
 #[must_use]
 pub fn worklist_copy_text(rel: &str) -> String {

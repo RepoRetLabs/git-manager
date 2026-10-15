@@ -162,6 +162,7 @@ pub(crate) fn paint_gutter(gutter: &gtk::Box, text: &str, bad: &[usize]) {
                         let fresh = gtk::Label::builder()
                             .label(number)
                             .xalign(1.0)
+                            .width_chars(1)
                             .css_classes(["monospace", "dim-label"])
                             .build();
                         gutter.append(&fresh);
@@ -173,6 +174,7 @@ pub(crate) fn paint_gutter(gutter: &gtk::Box, text: &str, bad: &[usize]) {
                 let fresh = gtk::Label::builder()
                     .label(number)
                     .xalign(1.0)
+                    .width_chars(1)
                     .css_classes(["monospace", "dim-label"])
                     .build();
                 gutter.append(&fresh);
@@ -310,6 +312,16 @@ pub(crate) fn present_clone_panel(
         .build();
     paint_gutter(&gutter, "", &[]);
     view.set_gutter(gtk::TextWindowType::Left, Some(&gutter));
+    let placeholder_gutter = gtk::Label::builder()
+        .xalign(1.0)
+        .width_chars(1)
+        .css_classes(["monospace", "dim-label"])
+        .margin_start(6)
+        .margin_end(6)
+        .margin_top(6)
+        .can_target(false)
+        .focusable(false)
+        .build();
     let placeholder = gtk::Label::builder()
         .label(PANEL_PLACEHOLDER)
         .css_classes(["monospace", "dim-label"])
@@ -320,9 +332,18 @@ pub(crate) fn present_clone_panel(
         .can_target(false)
         .focusable(false)
         .build();
+    let placeholder_row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .can_target(false)
+        .focusable(false)
+        .build();
+    placeholder_row.append(&placeholder_gutter);
+    placeholder_row.append(&placeholder);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&view));
-    overlay.add_overlay(&placeholder);
+    overlay.add_overlay(&placeholder_row);
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&overlay)
         .vexpand(true)
@@ -375,6 +396,7 @@ pub(crate) fn present_clone_panel(
     let window = adw::Window::builder()
         .title(PANEL_TITLE)
         .modal(false)
+        .hide_on_close(true)
         .transient_for(parent)
         .default_width(PANEL_WIDTH)
         .default_height(PANEL_HEIGHT)
@@ -382,11 +404,14 @@ pub(crate) fn present_clone_panel(
         .content(&toolbar)
         .build();
     window.set_default_widget(Some(&clone_button));
+    window.connect_realize(clone!(
+        #[weak]
+        clone_button,
+        move |window| window.set_default_widget(Some(&clone_button))
+    ));
     // GTK drops the default widget's style class after the button is gone
     // otherwise (a CRITICAL at teardown).
     window.connect_unrealize(|window| window.set_default_widget(None::<&gtk::Widget>));
-    #[cfg(test)]
-    crate::test_support::track_window(&window);
     let panel = Rc::new(ClonePanel {
         window,
         view,
@@ -416,11 +441,11 @@ pub(crate) fn present_clone_panel(
         #[weak(rename_to = clone_button)]
         panel.clone,
         #[weak]
-        placeholder,
+        placeholder_row,
         move |buffer| {
             let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
             paint_gutter(&gutter, &text, &[]);
-            placeholder.set_visible(text.is_empty());
+            placeholder_row.set_visible(text.is_empty());
             clone_button.set_sensitive(text.lines().any(|line| !line.trim().is_empty()));
             error.set_visible(false);
             if let Some(panel) = edited.upgrade() {
@@ -513,6 +538,16 @@ pub(crate) fn present_clone_panel(
         panel.window,
         move |_| window.close()
     ));
+    let hidden = Rc::downgrade(&panel);
+    panel.window.connect_hide(move |_| {
+        if let Some(panel) = hidden.upgrade() {
+            panel.check.set(panel.check.get() + 1);
+            if panel.checking() {
+                panel.show_spinner(false);
+            }
+            panel.error.set_visible(false);
+        }
+    });
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
@@ -951,6 +986,7 @@ impl PanelQueue {
                 end();
             }
         }
+        let ok = result.is_ok();
         if let Ok(path) = result {
             if let Some(slug) = slug {
                 let job = self.jobs.borrow_mut().remove(&slug);
@@ -963,6 +999,14 @@ impl PanelQueue {
             }
         }
         self.changed();
+        if ok
+            && !self.queue.borrow().busy()
+            && self.batch.borrow().rows().is_empty()
+            && !self.panel.checking()
+            && self.panel.view.buffer().char_count() == 0
+        {
+            self.panel.window.close();
+        }
     }
 
     fn paint_rows(self: &Rc<Self>) {

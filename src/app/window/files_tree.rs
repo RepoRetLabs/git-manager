@@ -1005,6 +1005,10 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
     let Some(rel) = reload.editor.current_rel() else {
         return false;
     };
+    if !open_file_exists_on_disk(&repo, &rel) {
+        close_deleted_open_file(reload, &rel);
+        return true;
+    }
     if let Some(stored) = reload.editor.stored_mtime() {
         let current = editor_disk_mtime(&repo, &rel);
         let mtime_ok = current.is_some_and(|disk| editor::autosave_mtime_matches(stored, disk));
@@ -1222,6 +1226,10 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
     let Some(rel) = reload.editor.current_rel() else {
         return;
     };
+    if !open_file_exists_on_disk(&repo, &rel) {
+        close_deleted_open_file(reload, &rel);
+        return;
+    }
     if reload.editor.versions.is_active() {
         return;
     }
@@ -1296,6 +1304,57 @@ fn refresh_open_media_from_disk(reload: &HistoryReload, repo: &Path, rel: &Path)
     }
     reload.editor.refresh_shown_media(rel, &bytes);
     reload.editor.note_media_stamp(mtime);
+}
+
+fn open_file_exists_on_disk(repo: &Path, rel: &Path) -> bool {
+    workdir::jail_abs(repo, rel)
+        .ok()
+        .and_then(|abs| std::fs::symlink_metadata(abs).ok())
+        .is_some_and(|meta| !meta.file_type().is_dir())
+}
+
+fn close_deleted_open_file(reload: &HistoryReload, rel: &Path) {
+    reload.editor.cancel_autosave();
+    reload.editor.drop_undo_path(rel);
+    if reload.changes.tree_current.borrow().as_deref() == Some(rel) {
+        reload.changes.tree_current.replace(None);
+    }
+    if reload.changes.tree_cursor.borrow().as_deref() == Some(rel) {
+        reload.changes.tree_cursor.replace(None);
+    }
+    let picks: Vec<PathBuf> = reload
+        .changes
+        .tree_picks
+        .borrow()
+        .iter()
+        .filter(|path| path.as_path() != rel)
+        .cloned()
+        .collect();
+    reload.changes.tree_picks.replace(picks.clone());
+    highlight_tree_place(reload);
+    close_file_versions(reload);
+    reload.content_host.set_visible_child_name("editor");
+    if picks.len() >= 2 {
+        reload.editor.show_none(
+            &tree_picks_empty_title(picks.len()),
+            tree_picks_empty_body(picks.len()),
+        );
+    } else {
+        let (title, body) = tree_empty_copy();
+        reload.editor.show_none(title, body);
+    }
+}
+
+fn sync_deleted_open_file(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    if !open_file_exists_on_disk(&repo, &rel) {
+        close_deleted_open_file(reload, &rel);
+    }
 }
 
 pub(crate) fn refresh_tree(reload: &HistoryReload) {
@@ -1416,6 +1475,7 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
         apply_files_tree_scroll(&hold, &reload.changes.files, &scroll.vadjustment());
     }
     schedule_files_tree_scroll_settle(reload);
+    sync_deleted_open_file(reload);
 }
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
@@ -2195,9 +2255,12 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
     };
     match workdir::load_file(&repo, rel) {
         Ok(file) => present_worktree_file(reload, &repo, &file),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
+        Err(err) => {
+            deselect_tree_editor(reload);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not open file: {err}")));
+        }
     }
 }
 
@@ -2529,6 +2592,7 @@ pub(crate) fn show_file_version_at(reload: &HistoryReload, index: usize) {
 }
 
 pub(crate) fn show_repository_editor(reload: &HistoryReload) {
+    sync_deleted_open_file(reload);
     if reload.editor.versions.is_active() {
         return;
     }
@@ -2564,10 +2628,7 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     };
     match workdir::load_file(&repo, &rel) {
         Ok(file) => present_worktree_file(reload, &repo, &file),
-        Err(_) => {
-            let (title, body) = tree_empty_copy();
-            reload.editor.show_none(title, body);
-        }
+        Err(_) => deselect_tree_editor(reload),
     }
 }
 
@@ -3583,6 +3644,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 reload.changes.tree_current.replace(None);
                 reload.changes.tree_cursor.replace(None);
                 reload.changes.tree_picks.replace(Vec::new());
+                deselect_tree_editor(&reload);
                 refresh_changes(&reload);
                 refresh_tree(&reload);
                 if let Some(err) = err {
@@ -5556,5 +5618,50 @@ mod open_in_files_tests {
             .borrow()
             .iter()
             .all(|path| !path.starts_with("sel")));
+    }
+
+    #[gtk::test]
+    fn deleted_selected_file_stops_preview_container_and_clears_selection() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("gone.txt"), "hello\n").expect("write gone.txt");
+        std::fs::write(work.join("second.txt"), "world\n").expect("write second.txt");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        select_tree_path(&reload, Path::new("gone.txt"), false);
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("gone.txt"))
+        );
+        assert_eq!(
+            reload.changes.tree_current.borrow().as_deref(),
+            Some(Path::new("gone.txt"))
+        );
+
+        std::fs::remove_file(work.join("gone.txt")).expect("remove gone.txt");
+        refresh_open_file_from_disk(&reload);
+        assert!(reload.editor.current_rel().is_none());
+        assert!(reload.changes.tree_current.borrow().is_none());
+        assert!(reload.changes.tree_picks.borrow().is_empty());
+
+        select_tree_path(&reload, Path::new("second.txt"), false);
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("second.txt"))
+        );
+        std::fs::remove_file(work.join("second.txt")).expect("remove second.txt");
+        select_tree_path_apply(&reload, Path::new("second.txt"), false);
+        assert!(reload.editor.current_rel().is_none());
+        assert!(reload.changes.tree_current.borrow().is_none());
+        assert!(reload.changes.tree_picks.borrow().is_empty());
     }
 }

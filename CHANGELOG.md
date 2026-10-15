@@ -48,6 +48,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Deleting a selected file stops its preview and clears the selection so it does not keep trying to load.
+- Worklist shows a trash icon for clearing all pins, a copy-path icon on each hovered or highlighted row, condensed long paths with full-path tooltips, and stays below the Open Repository list.
+- Clone from GitHub aligns URL text with its placeholder, closes the dialog when starting a clone, and places linked and detached source info on an icon beside About.
 - Enter confirms Save anyway, Push, Pull, Restore, and Commit. Other confirm dialogs stay on Cancel, and Tab or the arrow keys can reach the other button. Dialog text is not selected when it opens.
 - During an open merge, Pull keeps that merge when the app folder still has uncommitted changes, including a resolved file that is not committed yet.
 - An SVG with a script or an event handler such as onload opens as a binary file instead of a picture.

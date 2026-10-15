@@ -1051,7 +1051,6 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let heading = gtk::Label::builder()
         .label("About")
         .halign(gtk::Align::Start)
-        .hexpand(true)
         .xalign(0.0)
         .css_classes(["heading"])
         .build();
@@ -1078,6 +1077,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let source_info = gtk::MenuButton::builder()
         .icon_name("help-about-symbolic")
         .has_frame(false)
+        .valign(gtk::Align::Center)
         .visible(false)
         .width_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
         .height_request(super::repo_card::REPO_CARD_ABOUT_HEADER_PX)
@@ -1100,6 +1100,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let counts = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     counts.set_valign(gtk::Align::Center);
     counts.set_halign(gtk::Align::End);
+    counts.set_hexpand(true);
     counts.add_css_class("change-github-about-counts");
     counts.append(&stars_pair);
     counts.append(&about_count_dot());
@@ -1112,9 +1113,9 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     header.set_vexpand(false);
     header.add_css_class("repo-card-slot");
     header.append(&heading);
+    header.append(&source_info);
     header.append(&counts);
     header.append(&spin);
-    header.append(&source_info);
     header.append(&cancel);
     header.append(&button);
     let view = gtk::TextView::builder()
@@ -1182,27 +1183,41 @@ pub(crate) fn sync_clone_source_info(
     info: &gtk::MenuButton,
     state: Option<&crate::worktree::clone_record::CloneState>,
 ) {
-    let Some(state) = state.filter(|s| !s.linked) else {
+    let Some(state) = state else {
         info.set_visible(false);
         return;
     };
-    let slug = state.record.source.slug();
-    let url = format!("https://github.com/{slug}");
-    let tip = format!("Originally cloned from {slug} ({url})");
-    info.set_tooltip_text(Some(&tip));
-    info.update_property(&[gtk::accessible::Property::Label(&tip)]);
     let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
     col.set_margin_top(6);
     col.set_margin_bottom(6);
     col.set_margin_start(8);
     col.set_margin_end(8);
-    let source_label = gtk::Label::builder()
-        .label(format!("Cloned from {slug}"))
-        .xalign(0.0)
-        .build();
-    let link_label = gtk::LinkButton::builder().uri(&url).label(&url).build();
-    col.append(&source_label);
-    col.append(&link_label);
+    if state.linked {
+        let status = crate::worktree::push_guard::linked_push_status(&state.record.source);
+        info.set_tooltip_text(Some(&status));
+        info.update_property(&[gtk::accessible::Property::Label(&status)]);
+        let status_label = gtk::Label::builder()
+            .label(&status)
+            .wrap(true)
+            .max_width_chars(36)
+            .xalign(0.0)
+            .build();
+        status_label.set_widget_name("linked-push-status");
+        col.append(&status_label);
+    } else {
+        let slug = state.record.source.slug();
+        let url = format!("https://github.com/{slug}");
+        let tip = format!("Originally cloned from {slug} ({url})");
+        info.set_tooltip_text(Some(&tip));
+        info.update_property(&[gtk::accessible::Property::Label(&tip)]);
+        let source_label = gtk::Label::builder()
+            .label(format!("Cloned from {slug}"))
+            .xalign(0.0)
+            .build();
+        let link_label = gtk::LinkButton::builder().uri(&url).label(&url).build();
+        col.append(&source_label);
+        col.append(&link_label);
+    }
     let pop = gtk::Popover::builder().has_arrow(true).child(&col).build();
     info.set_popover(Some(&pop));
     info.set_visible(true);
@@ -2863,6 +2878,11 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
             locals.insert(slug.to_ascii_lowercase(), dest.clone());
         }
         super::library_picker::fill_library(&landed);
+        let list = landed.github_catalog_list.borrow().clone();
+        let empty = landed.github_catalog_empty.borrow().clone();
+        if let (Some(list), Some(empty)) = (list, empty) {
+            super::library_picker::fill_github_catalog_rows(&landed, &list, &empty, false);
+        }
         landed.overlay.add_toast(adw::Toast::new(&format!(
             "Cloned {}",
             recents::basename_label(dest)

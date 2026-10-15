@@ -290,13 +290,16 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
         hold,
     );
     if let Some(repo_panel::RepoPanelTarget::Path(path)) = target.as_ref() {
+        let clone_state = crate::worktree::clone_record::read_clone_state(path);
+        super::github_home::sync_clone_source_info(&pane.about_source_info, clone_state.as_ref());
         repo_panel::apply_linked_clone_push(&pane.panel, path);
         let unreachable = reload.github_unreachable_clones.borrow().contains(path);
         repo_panel::apply_unreachable_clone_source(&pane.panel, path, unreachable);
-        if crate::worktree::clone_record::read_clone_state(path).is_some() {
+        if clone_state.is_some() {
             pane.about_edit.set_visible(false);
         }
     } else {
+        super::github_home::sync_clone_source_info(&pane.about_source_info, None);
         pane.panel.push_status.set_text("");
         pane.panel.push_status.set_visible(false);
         pane.panel.source_banner.set_revealed(false);

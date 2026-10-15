@@ -310,7 +310,6 @@ fn action_slot(height: i32) -> gtk::Box {
 pub(crate) fn mount_repo_panel(actions: &gtk::Box, panel: &RepoPanelChrome) {
     actions.append(&panel.source_banner);
     actions.append(&panel.slot);
-    actions.append(&panel.push_status);
     actions.append(&panel.footer_slot);
 }
 

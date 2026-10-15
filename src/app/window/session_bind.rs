@@ -352,6 +352,8 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             sync_path_button_hint(&reload);
             if open {
                 picker_debug(|| "toggle open".to_string());
+                reload.editor.dismiss_edited_menu();
+                reload.preview.version_menu.dismiss();
                 fill_library(&reload);
                 if !open_picker_dropdown(&reload) {
                     picker_debug(|| "toggle open: placement failed, revert".to_string());
@@ -1292,6 +1294,9 @@ pub(crate) fn wire_window(
             #[strong]
             reload,
             move |_, _| {
+                if reload.picker_open.get() {
+                    return;
+                }
                 if reload.preview.version_bar.is_visible() {
                     reload.preview.dismiss_version_message();
                     reload.editor.dismiss_edited_menu();
@@ -1336,8 +1341,15 @@ pub(crate) fn wire_window(
         window.add_action(&copy_worklist);
         reload.editor.connect_worklist_open(clone!(
             #[strong]
+            reload,
+            #[strong]
             window,
-            move |open| sync_worklist_copy_accel(&window, open)
+            move |open| {
+                if open && reload.picker_open.get() {
+                    reload.path_button.set_active(false);
+                }
+                sync_worklist_copy_accel(&window, open);
+            }
         ));
         reload.editor.connect_worklist_github(clone!(
             #[strong]

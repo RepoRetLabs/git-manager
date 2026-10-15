@@ -2110,7 +2110,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("finish clone");
     let finish_rest = &WINDOW[finish..];
     let finish_end = finish_rest
-        .find("\nfn ")
+        .find("\npub(crate) fn ")
+        .or_else(|| finish_rest.find("\nfn "))
         .expect("function after finish clone");
     let finish_body = &finish_rest[..finish_end];
     assert!(
@@ -2696,7 +2697,8 @@ fn finished_clone_opens_only_when_asked() {
         .expect("finish clone");
     let finish_rest = &WINDOW[finish..];
     let finish_end = finish_rest
-        .find("\nfn ")
+        .find("\npub(crate) fn ")
+        .or_else(|| finish_rest.find("\nfn "))
         .expect("function after finish clone");
     let body = &finish_rest[..finish_end];
     assert!(!body.contains("load_history"));

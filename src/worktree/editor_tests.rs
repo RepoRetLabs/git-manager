@@ -1383,7 +1383,8 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("EditedMenuNav::Close"));
     assert!(BIND.contains("EditedMenuNav::Unpin"));
     assert!(BIND.contains("worklist-pin"));
-    assert!(EDITOR.contains("Clear all Pins"));
+    assert!(EDITOR.contains("Clear all pins"));
+    assert!(EDITOR.contains("user-trash-symbolic"));
     let bar = EDITOR.find("edited_bar.append(&path_menu)").expect("bar");
     let pin = EDITOR[bar..]
         .find("edited_bar.append(&header_pin)")
@@ -4203,6 +4204,247 @@ fn plain_path_hides_the_worklist_bar() {
         Some("menu")
     );
     assert!(pane.path_menu.can_focus(), "worklist bar is not focusable");
+    pane.header_row.set_visible(false);
+    crate::test_support::pump_until("unmapping header hides the worklist bar", || {
+        !pane.edited_bar.is_visible() && !pane.edited_bar.is_mapped()
+    });
+    assert!(
+        !pane.path_menu.can_focus(),
+        "unmapped header left the worklist bar focusable"
+    );
+    pane.header_row.set_visible(true);
+    crate::test_support::pump_until("remapping header restores the worklist bar", || {
+        pane.edited_bar.is_visible() && pane.edited_bar.is_mapped()
+    });
+    drop(win);
+}
+
+#[test]
+fn picker_dropdown_stacks_above_worklist_overlay() {
+    const WINDOW_MOD: &str = include_str!("../app/window/mod.rs");
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    let host = WINDOW_MOD
+        .find("let picker_host = gtk::Overlay::new();")
+        .expect("picker_host");
+    let host_block = &WINDOW_MOD[host..host + 320];
+    let bind_worklist = host_block
+        .find("editor.bind_menu_host(&picker_host)")
+        .expect("worklist bound before picker");
+    let bind_versions = host_block
+        .find("preview.version_menu.bind_host(&picker_host)")
+        .expect("version menu bound before picker");
+    let add_picker = host_block
+        .find("picker_host.add_overlay(&picker_panel)")
+        .expect("picker added last");
+    assert!(
+        bind_worklist < add_picker && bind_versions < add_picker,
+        "picker_panel must be added after Worklist and Versions so Ctrl+O stacks on top: {host_block}"
+    );
+    let toggled = BIND
+        .find("reload.path_button.connect_toggled")
+        .expect("path_button toggled");
+    let toggled_block = &BIND[toggled..toggled + 640];
+    assert!(
+        toggled_block.contains("reload.editor.dismiss_edited_menu()"),
+        "opening the repository list must dismiss an open Worklist"
+    );
+}
+
+#[test]
+fn worklist_path_condensation_trims_from_top_level_first() {
+    let nested = "./src/app/window/components/worklist_dropdown.rs";
+    assert_eq!(
+        worklist_path_candidates(nested),
+        vec![
+            "./src/app/window/components/worklist_dropdown.rs",
+            "…/app/window/components/worklist_dropdown.rs",
+            "…/window/components/worklist_dropdown.rs",
+            "…/components/worklist_dropdown.rs",
+            "…/worklist_dropdown.rs",
+        ]
+    );
+    assert_eq!(condense_worklist_path(nested, 60), nested);
+    assert_eq!(
+        condense_worklist_path(nested, 46),
+        "…/app/window/components/worklist_dropdown.rs"
+    );
+    assert_eq!(
+        condense_worklist_path(nested, 42),
+        "…/window/components/worklist_dropdown.rs"
+    );
+    assert_eq!(
+        condense_worklist_path(nested, 35),
+        "…/components/worklist_dropdown.rs"
+    );
+    assert_eq!(condense_worklist_path(nested, 25), "…/worklist_dropdown.rs");
+    assert_eq!(condense_worklist_path(nested, 8), "…/worklist_dropdown.rs");
+    assert_eq!(worklist_path_candidates("./README.md"), vec!["./README.md"]);
+    assert_eq!(condense_worklist_path("./README.md", 5), "./README.md");
+    assert_eq!(worklist_path_candidates("./"), vec!["./"]);
+    assert_eq!(worklist_path_candidates(""), vec![""]);
+}
+
+#[gtk::test]
+fn worklist_dropdown_condenses_top_dirs_and_keeps_full_path_tooltip() {
+    use gtk::prelude::{Cast, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let column = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    column.set_hexpand(false);
+    column.set_halign(gtk::Align::Start);
+    column.set_size_request(280, -1);
+    column.append(&pane.stack);
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row_box.append(&column);
+    row_box.append(&spacer);
+    let host = gtk::Overlay::new();
+    host.set_child(Some(&row_box));
+    pane.bind_menu_host(&host);
+    let win = gtk::Window::new();
+    win.set_default_size(340, 460);
+    win.set_child(Some(&host));
+    win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
+    host.connect_get_child_position(gtk::glib::clone!(
+        #[strong]
+        pane,
+        move |_, child| {
+            crate::window::menu_host_child_position(
+                child,
+                None,
+                (0, 0, 1, 1),
+                pane.edited_menu_rect(),
+                pane.edited_bar_rect(),
+            )
+        }
+    ));
+    let open_rel = "packages/workspace/features/settings/deeply/nested/config_panel.rs";
+    let open_display = format!("./{open_rel}");
+    let open_tip =
+        "./code/git-manager/packages/workspace/features/settings/deeply/nested/config_panel.rs";
+    pane.show_file(
+        Path::new(open_rel),
+        &open_display,
+        Some(open_tip),
+        "fn main() {}\n",
+        Path::new(open_rel),
+        None,
+    );
+    let row_rel = "crates/engine/subsystem/controllers/handlers/worklist_item_handler.rs";
+    let row_full_label = format!("./{row_rel}");
+    let row = |rel: &str, modified_ms: i64| EditedCandidate {
+        rel: rel.to_string(),
+        staged: None,
+        unstaged: Some(EditedFileKind::Modified),
+        modified_ms,
+    };
+    pane.set_edited_candidates(
+        None,
+        vec![row(open_rel, 20), row(row_rel, 50), row("src/lib.rs", 10)],
+    );
+    crate::test_support::pump_until("narrow worklist mapped", || {
+        pane.header_row.width() > 150 && host.width() > 200 && pane.path_menu.is_mapped()
+    });
+    pane.sync_path_cap();
+    let header_tip = pane
+        .path_menu
+        .tooltip_text()
+        .map(|t| t.to_string())
+        .unwrap_or_default();
+    assert!(
+        header_tip.contains(open_tip),
+        "header tooltip must keep the full path, got: {header_tip}"
+    );
+    let closed_text = pane.menu_label.text().to_string();
+    let closed_max_chars = pane.menu_label.max_width_chars();
+    assert!(
+        closed_text.starts_with("…/") && closed_text.ends_with("config_panel.rs"),
+        "closed header should condense from top-level directories first, got: {closed_text}"
+    );
+    assert!(
+        !closed_text.starts_with("./packages/"),
+        "top-level directory should be truncated first: {closed_text}"
+    );
+    pane.toggle_edited_menu();
+    crate::test_support::pump_until("worklist opened in narrow host", || {
+        let playing = pane
+            .edited_anim
+            .borrow()
+            .as_ref()
+            .is_some_and(|anim| anim.state() == adw::AnimationState::Playing);
+        pane.edited_open.get() && !playing
+    });
+    assert_eq!(
+        pane.menu_label.text().as_str(),
+        closed_text.as_str(),
+        "opening Worklist must keep the exact same header display as closed"
+    );
+    assert_eq!(
+        pane.menu_label.max_width_chars(),
+        closed_max_chars,
+        "opening Worklist must keep the exact same header truncate cap as closed"
+    );
+    assert_eq!(
+        pane.clear_pins.tooltip_text().as_deref(),
+        Some("Clear all pins")
+    );
+    assert!(
+        pane.clear_pins
+            .child()
+            .and_then(|w| w.downcast::<gtk::Image>().ok())
+            .and_then(|img| img.icon_name())
+            .as_deref()
+            == Some("user-trash-symbolic"),
+        "Clear all pins must use a symbolic icon button"
+    );
+    let first_row = pane.edited_rows.first_child().expect("first worklist row");
+    let path_btn = first_row
+        .first_child()
+        .and_then(|w| w.downcast::<gtk::Button>().ok())
+        .expect("row path button");
+    let row_copy_btn = path_btn
+        .next_sibling()
+        .and_then(|w| w.downcast::<gtk::Button>().ok())
+        .expect("row copy button left of pin");
+    let row_pin_btn = row_copy_btn
+        .next_sibling()
+        .and_then(|w| w.downcast::<gtk::Button>().ok())
+        .expect("row pin button right of copy");
+    assert!(row_copy_btn.has_css_class("file-edited-copy-path"));
+    assert!(row_copy_btn.has_css_class("file-edited-row-copy"));
+    assert!(row_pin_btn.has_css_class("file-edited-pin"));
+    let row_label = edited_row_label_widget(&first_row).expect("row label");
+    let shown_row_text = row_label.text().to_string();
+    assert!(
+        shown_row_text.starts_with("…/") && shown_row_text.ends_with("worklist_item_handler.rs"),
+        "row label should condense from top-level directory down, got: {shown_row_text}"
+    );
+    assert!(
+        !shown_row_text.starts_with("./crates/"),
+        "top-level directory must be trimmed first in row label: {shown_row_text}"
+    );
+    assert_eq!(
+        path_btn.tooltip_text().as_deref(),
+        Some(row_full_label.as_str()),
+        "row button tooltip must always show the full path"
+    );
+    assert_eq!(
+        row_label.tooltip_text().as_deref(),
+        Some(row_full_label.as_str()),
+        "row label tooltip must always show the full path"
+    );
+    let (_, _, bar_w, _) = pane.edited_bar_rect();
+    let (_, _, list_w, _) = pane.edited_menu_rect();
+    assert_eq!(bar_w, list_w);
+    assert!(
+        bar_w <= host.width(),
+        "open worklist bar {bar_w} must stay within host width {}",
+        host.width()
+    );
     drop(win);
 }
 

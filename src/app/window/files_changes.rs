@@ -2181,6 +2181,7 @@ pub(crate) fn sync_github_publish_bar(
     paint_github_account_refresh(reload);
     if !show_bar {
         reload.github_home.panel.push_status.set_visible(false);
+        reload.github_home.about_source_info.set_visible(false);
         if github_account_view_open(reload) {
             set_github_account_open(reload, false);
         }
@@ -2217,6 +2218,10 @@ pub(crate) fn sync_github_publish_bar(
     };
     drop(stored);
     let clone_state = crate::worktree::clone_record::read_clone_state(&path);
+    super::github_home::sync_clone_source_info(
+        &reload.github_home.about_source_info,
+        clone_state.as_ref(),
+    );
     let is_linked_clone = clone_state.as_ref().is_some_and(|state| state.linked);
     let linked = super::github_home::github_home_repo(reload).is_some();
     let checking = reload.github_home.sync_check_inflight.get() && github_account_view_open(reload);
@@ -4611,9 +4616,12 @@ pub(crate) fn show_change_sides(
                 reload.preview.enter_hunk_mode(reload, side);
             }
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+        Err(err) => {
+            deselect_change_file_preview(reload);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not load file: {err}")));
+        }
     }
 }
 
