@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.545.0"
+version: "1.546.0"
 status: current
 audience:
   - ai-agents
@@ -52,9 +52,9 @@ Earlier step logs (`1..11d`) are archived in [workboard-log-2026-10](./plan/arch
 | `T1` | Six full-run tests wait on conditions or count per window | `done` | `0ab92ad3` | — |
 | `11d0` | Linked clone blocks every push until Detach | `done` | `ad9a1d6e` | Supersedes v2.1 L433, R10.3, R10.4 own-remotes-while-linked |
 | `11d` | Clone panel opens from header, sidebar, and Ctrl+D on window-owned queue | `done` | `708ac07c` · `4b48f2ab` | — |
-| `11e-T2` | **Step A:** Fix 4 T2 PDF/UI flakes (`pdf_huge_zoom`, `pdf_tile`, `f2_rename`, `closed_reviews_are_freed`), update `WINDOW_ORACLE`, verify 11e + revert-checks | `done` | `17f65555` · `47efec12` | 1,688 passed, 0 failed; all 3 11e revert-checks verified |
-| `11e-qa` | **Step B:** Clone/Pull QA & perf fixes (`ensure_clone_owner` dynamic `known` & `github_catalog_locals`, real queue progress, gutter redraw reuse, `clone_refresh` repo handle reuse) | `active` | — | Audit findings on landed 1–11e code |
-| `11f` | **Step C:** Header slots (`Refresh` 16px icon-only, `Clone`, `Fix sign-in`), Clone-button condensed progress & shared progress area | `open` | — | — |
+| `11e-T2` | **Step A:** Fix 4 T2 PDF/UI flakes (`pdf_huge_zoom`, `pdf_tile`, `f2_rename`, `closed_reviews_are_freed`), update `WINDOW_ORACLE`, verify 11e + revert-checks | `done` | `17f65555` · `47efec12` · `dac95367` | 1,688 passed, 0 failed; all 3 11e revert-checks verified |
+| `11e-qa` | **Step B:** Clone/Pull QA & perf fixes (`ensure_clone_owner` dynamic `known` & `github_catalog_locals`, real queue progress, gutter redraw reuse, `clone_refresh` repo handle reuse) | `done` | — | Audit findings on landed 1–11e code fixed & tested |
+| `11f` | **Step C:** Header slots (`Refresh` 16px icon-only, `Clone`, `Fix sign-in`), Clone-button condensed progress & shared progress area | `active` | — | — |
 | `12` | **Step D1:** Detach from GitHub Source / Restore Link menu, confirmations, `clone.json` link commit, section move, invalid-URL banner | `open` | — | — |
 | `12b` | **Step D2:** Full-resolution conflict resolver for overlapping paths / `OpenInEditor` staged conflicts | `open` | — | — |
 | `13` | **Step E1:** Clone from GitHub group rows, card & right-panel integration (read-only About, stars, source link, Pull default) | `open` | — | — |
@@ -62,7 +62,8 @@ Earlier step logs (`1..11d`) are archived in [workboard-log-2026-10](./plan/arch
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-14 **clone.** Step A (`11e-T2`) done (1.545.0): root-cause fixes in `sharp.rs`, `media_view.rs`, `files_tree.rs`, `tracking_review.rs`, `clone_panel`, `github_home.rs`, `staged_chooser`, and `WINDOW_ORACLE`; 11e revert-checks 1–3 verified; full `cargo test --all-targets` passed (1,688 passed, 0 failed, 3 ignored) + all Domain A/B gates green. Step B (`11e-qa`) active.
+- 2026-10-14 **clone.** Step B (`11e-qa`) done (1.546.0): dynamic `known` + `github_catalog_locals` update in `ensure_clone_owner`, live `CloneProgress` ticks wired into `PanelQueue` and `present_queue_progress`, gutter label reuse in `paint_gutter`, and `git2::Repository::open` deduplication in `clone_refresh.rs`. Step C (`11f`) active.
+- 2026-10-14 **clone.** Step A (`11e-T2`) done (1.545.0, `dac95367`): root-cause fixes in `sharp.rs`, `media_view.rs`, `files_tree.rs`, `tracking_review.rs`, `clone_panel`, `github_home.rs`, `staged_chooser`, and `WINDOW_ORACLE`; 11e revert-checks 1–3 verified; full `cargo test --all-targets` passed (1,688 passed, 0 failed, 3 ignored) + all Domain A/B gates green.
 - 2026-10-14 **clone.** Board cleaned (1.544.0): completed steps `8..11d` and Phase 8 bug-fix summary archived to `workboard-log-2026-10`; Step A (`11e-T2`) active.
 - 2026-10-14 **clone.** Combined build landed through 11e (`17f65555`, `83cac5c9`, `47efec12`); 11e full-suite verification and revert-checks tracked under `11e-T2`.
 

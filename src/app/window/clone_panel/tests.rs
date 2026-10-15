@@ -723,3 +723,21 @@ fn clone_panel_edit_while_checking_drops_the_result() {
     assert!(got.borrow().is_empty());
     assert_eq!(panel.view.buffer().line_count(), 1);
 }
+
+#[gtk::test]
+fn paint_gutter_reuses_existing_labels_on_same_line_edit() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let (panel, _got) = open(&main);
+    set_text(&panel, "https://github.com/o/a");
+    let first = gutter_labels(&panel);
+    assert_eq!(first.len(), 1);
+    set_text(&panel, "https://github.com/o/abcdef");
+    let second = gutter_labels(&panel);
+    assert_eq!(second.len(), 1);
+    assert_eq!(
+        first[0], second[0],
+        "same-line edit reuses the existing gutter label widget"
+    );
+}

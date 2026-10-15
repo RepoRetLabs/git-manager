@@ -65,8 +65,7 @@ fn refresh_around(
     lookup: &(impl AnonymousLookup + ?Sized),
     pull: impl FnOnce(&Path) -> Result<PullResult, PullError>,
 ) -> Result<(PullResult, RefreshOutcome), PullError> {
-    let fresh = fetch_fresh(workdir, lookup);
-    let before = head_oid(workdir)?;
+    let (before, fresh) = pre_pull_state(workdir, lookup)?;
     let pulled = pull(workdir)?;
     if pulled == PullResult::Conflicts {
         return Ok((pulled, RefreshOutcome::Skipped));
@@ -81,8 +80,7 @@ pub fn continue_pull_and_refresh(
     workdir: &Path,
     lookup: &(impl AnonymousLookup + ?Sized),
 ) -> Result<(ContinuePull, RefreshOutcome), PullError> {
-    let fresh = fetch_fresh(workdir, lookup);
-    let before = head_oid(workdir)?;
+    let (before, fresh) = pre_pull_state(workdir, lookup)?;
     let pulled = continue_pull(workdir)?;
     let merged = match pulled {
         ContinuePull::Conflicts => return Ok((pulled, RefreshOutcome::Skipped)),
@@ -116,21 +114,28 @@ pub fn fold_note(source: &GithubRepoRef) -> String {
     )
 }
 
-/// The committed record with About and stars from GitHub, or `None` when
-/// there is nothing to refresh (no record, no answer, or a dirty file).
-fn fetch_fresh(workdir: &Path, lookup: &(impl AnonymousLookup + ?Sized)) -> Option<CloneRecord> {
-    let old = committed_record(workdir)?;
-    if clone_json_dirty(workdir) {
-        return None;
-    }
-    let (Some(about), Some(stars)) = anonymous_about(lookup, &old.source) else {
-        return None;
-    };
-    Some(CloneRecord {
-        about: Some(about),
-        stars: Some(stars),
-        ..old
-    })
+/// Open the repository once before `pull` to read `HEAD`, the committed
+/// `clone.json` record, and whether `clone.json` is clean, then fetch About
+/// and stars from GitHub when eligible.
+fn pre_pull_state(
+    workdir: &Path,
+    lookup: &(impl AnonymousLookup + ?Sized),
+) -> Result<(git2::Oid, Option<CloneRecord>), PullError> {
+    let repo = open_repository(workdir)?;
+    let before = head_oid_in(&repo)?;
+    let clean_record = committed_record_in(&repo).filter(|_| !clone_json_dirty_in(&repo));
+    drop(repo);
+    let fresh = clean_record.and_then(|old| {
+        let (Some(about), Some(stars)) = anonymous_about(lookup, &old.source) else {
+            return None;
+        };
+        Some(CloneRecord {
+            about: Some(about),
+            stars: Some(stars),
+            ..old
+        })
+    });
+    Ok((before, fresh))
 }
 
 /// Refresh/Pull with a fetch. A linked clone fetches
@@ -224,15 +229,17 @@ fn finish(
     let Some(fresh) = fresh else {
         return Ok(RefreshOutcome::Skipped);
     };
+    let io = |err: std::io::Error| git2::Error::from_str(&err.to_string());
+    let repo = open_repository(workdir)?;
     // R9.6: compare records, not bytes, so key order or spacing is no change.
-    if committed_record(workdir).is_some_and(|now| now == fresh) {
+    if committed_record_in(&repo).is_some_and(|now| now == fresh) {
         return Ok(RefreshOutcome::Unchanged);
     }
-    let io = |err: std::io::Error| git2::Error::from_str(&err.to_string());
-    if merged && head_oid(workdir)? != before {
+    if merged && head_oid_in(&repo)? != before {
         write_clone_json(workdir, &fresh).map_err(io)?;
-        return Ok(RefreshOutcome::Folded(fold(workdir, &fresh)?));
+        return Ok(RefreshOutcome::Folded(fold_in(&repo, &fresh)?));
     }
+    drop(repo);
     write_clone_json(workdir, &fresh).map_err(io)?;
     let message = pull_refresh_message(&fresh.source);
     Ok(
@@ -247,14 +254,13 @@ fn finish(
 /// Rewrite the new merge commit with the refreshed clone.json: HEAD's tree
 /// plus that one blob (R9.3), the same parents, and the fold note. The
 /// user's staged set is not read, so it stays staged and out of the merge.
-fn fold(workdir: &Path, fresh: &CloneRecord) -> Result<git2::Oid, git2::Error> {
-    let repo = open_repository(workdir)?;
+fn fold_in(repo: &git2::Repository, fresh: &CloneRecord) -> Result<git2::Oid, git2::Error> {
     let head = repo.head()?.peel_to_commit()?;
     let blob = repo.blob(fresh.body().as_bytes())?;
     let mut update = git2::build::TreeUpdateBuilder::new();
     update.upsert(CLONE_JSON_REL, blob, git2::FileMode::Blob);
     let base = head.tree()?;
-    let tree = repo.find_tree(update.create_updated(&repo, &base)?)?;
+    let tree = repo.find_tree(update.create_updated(repo, &base)?)?;
     let message = format!(
         "{}\n\n{}",
         head.message().unwrap_or_default().trim_end(),
@@ -267,14 +273,23 @@ fn fold(workdir: &Path, fresh: &CloneRecord) -> Result<git2::Oid, git2::Error> {
     Ok(oid)
 }
 
+#[cfg(test)]
 fn head_oid(workdir: &Path) -> Result<git2::Oid, git2::Error> {
     let repo = open_repository(workdir)?;
+    head_oid_in(&repo)
+}
+
+fn head_oid_in(repo: &git2::Repository) -> Result<git2::Oid, git2::Error> {
     let oid = repo.head()?.peel_to_commit()?.id();
     Ok(oid)
 }
 
 fn committed_record(workdir: &Path) -> Option<CloneRecord> {
     let repo = open_repository(workdir).ok()?;
+    committed_record_in(&repo)
+}
+
+fn committed_record_in(repo: &git2::Repository) -> Option<CloneRecord> {
     let tree = repo.head().ok()?.peel_to_tree().ok()?;
     let entry = tree.get_path(Path::new(CLONE_JSON_REL)).ok()?;
     let blob = repo.find_blob(entry.id()).ok()?;
@@ -282,10 +297,7 @@ fn committed_record(workdir: &Path) -> Option<CloneRecord> {
 }
 
 /// clone.json differs from HEAD in the index or the worktree.
-fn clone_json_dirty(workdir: &Path) -> bool {
-    let Ok(repo) = open_repository(workdir) else {
-        return true;
-    };
+fn clone_json_dirty_in(repo: &git2::Repository) -> bool {
     repo.status_file(Path::new(CLONE_JSON_REL))
         .map_or(true, |status| !status.is_empty())
 }

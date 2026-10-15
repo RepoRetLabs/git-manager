@@ -180,3 +180,38 @@ fn no_already_in_progress_message() {
         "the inflight flag is gone"
     );
 }
+
+#[gtk::test]
+fn ensure_clone_owner_tracks_live_locals_and_progress_ticks() {
+    let _windows = crate::test_support::window_permit();
+    let (reload, window) = harness();
+    let owner = ensure_clone_owner(&reload);
+    reload
+        .github_catalog_locals
+        .borrow_mut()
+        .insert("acme/later".to_string(), PathBuf::from("/tmp/later"));
+    owner
+        .panel
+        .view
+        .buffer()
+        .set_text("https://github.com/acme/later");
+    owner.panel.clone.emit_clicked();
+    assert_eq!(
+        owner.panel.error.label().as_str(),
+        "Line 1 is already cloned.",
+        "known closure reads live github_catalog_locals"
+    );
+    owner
+        .tick_sender()
+        .send(crate::git::CloneProgress {
+            current: 4,
+            total: 10,
+        })
+        .expect("send tick");
+    let (tick, elapsed) = owner.current_progress();
+    assert_eq!(tick.current, 4);
+    assert_eq!(tick.total, 10);
+    assert!(elapsed.is_some());
+    window.set_visible(false);
+    owner.panel.window.set_visible(false);
+}

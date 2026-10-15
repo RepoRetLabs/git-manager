@@ -141,22 +141,63 @@ pub(crate) fn check_copy(checked: &[(usize, PublicCheck)]) -> Option<(String, Ve
 }
 
 /// Number the gutter: one label per buffer line, so a bad line's number
-/// can carry the `error` class (doc L171).
+/// can carry the `error` class (doc L171). Reuses existing child labels
+/// across edits to avoid tearing down and reallocating widgets on every
+/// keystroke.
 pub(crate) fn paint_gutter(gutter: &gtk::Box, text: &str, bad: &[usize]) {
-    while let Some(child) = gutter.first_child() {
-        gutter.remove(&child);
-    }
+    let mut cursor = gutter.first_child();
     for (index, number) in gutter_text(text).split('\n').enumerate() {
-        let label = gtk::Label::builder()
-            .label(number)
-            .xalign(1.0)
-            .css_classes(["monospace", "dim-label"])
-            .build();
+        let label = match cursor.take() {
+            Some(widget) => {
+                cursor = widget.next_sibling();
+                match widget.downcast::<gtk::Label>() {
+                    Ok(existing) => {
+                        if existing.label().as_str() != number {
+                            existing.set_label(number);
+                        }
+                        existing
+                    }
+                    Err(other) => {
+                        gutter.remove(&other);
+                        let fresh = gtk::Label::builder()
+                            .label(number)
+                            .xalign(1.0)
+                            .css_classes(["monospace", "dim-label"])
+                            .build();
+                        gutter.append(&fresh);
+                        fresh
+                    }
+                }
+            }
+            None => {
+                let fresh = gtk::Label::builder()
+                    .label(number)
+                    .xalign(1.0)
+                    .css_classes(["monospace", "dim-label"])
+                    .build();
+                gutter.append(&fresh);
+                fresh
+            }
+        };
         if bad.contains(&(index + 1)) {
-            label.remove_css_class("dim-label");
-            label.add_css_class("error");
+            if label.has_css_class("dim-label") {
+                label.remove_css_class("dim-label");
+            }
+            if !label.has_css_class("error") {
+                label.add_css_class("error");
+            }
+        } else {
+            if label.has_css_class("error") {
+                label.remove_css_class("error");
+            }
+            if !label.has_css_class("dim-label") {
+                label.add_css_class("dim-label");
+            }
         }
-        gutter.append(&label);
+    }
+    while let Some(extra) = cursor {
+        cursor = extra.next_sibling();
+        gutter.remove(&extra);
     }
 }
 
@@ -565,6 +606,11 @@ pub(crate) struct PanelQueue {
     on_landed: RefCell<Rc<dyn Fn(&str, &PathBuf)>>,
     /// Catalog and Clone & Archive jobs, keyed by slug. A failure stays for Retry.
     jobs: RefCell<HashMap<String, CloneJob>>,
+    /// Live transfer progress from the active clone worker.
+    tick_tx: mpsc::Sender<crate::git::CloneProgress>,
+    tick_rx: RefCell<mpsc::Receiver<crate::git::CloneProgress>>,
+    started: Cell<Option<std::time::Instant>>,
+    last_tick: Cell<crate::git::CloneProgress>,
     /// Start and finish order. Tests read this. One worker appends it.
     #[cfg(test)]
     pub(crate) trace: Arc<Mutex<Vec<String>>>,
@@ -619,6 +665,7 @@ pub(crate) fn present_queue_panel(
         on_clone,
         show,
     );
+    let (tick_tx, tick_rx) = mpsc::channel();
     let bound = Rc::new(PanelQueue {
         panel,
         batch,
@@ -628,6 +675,13 @@ pub(crate) fn present_queue_panel(
         record: RefCell::new(None),
         on_landed: RefCell::new(Rc::new(|_, _| {})),
         jobs: RefCell::new(HashMap::new()),
+        tick_tx,
+        tick_rx: RefCell::new(tick_rx),
+        started: Cell::new(None),
+        last_tick: Cell::new(crate::git::CloneProgress {
+            current: 0,
+            total: 0,
+        }),
         #[cfg(test)]
         trace: Arc::new(Mutex::new(Vec::new())),
         #[cfg(test)]
@@ -657,6 +711,41 @@ impl PanelQueue {
 
     pub(crate) fn set_on_landed(&self, on_landed: Rc<dyn Fn(&str, &PathBuf)>) {
         *self.on_landed.borrow_mut() = on_landed;
+    }
+
+    /// Sender for transfer progress ticks from a custom [`CloneJob`] worker.
+    #[must_use]
+    pub(crate) fn tick_sender(&self) -> mpsc::Sender<crate::git::CloneProgress> {
+        self.tick_tx.clone()
+    }
+
+    /// Drain pending transfer progress ticks and return `(latest_tick, elapsed)`.
+    #[must_use]
+    pub(crate) fn current_progress(&self) -> (crate::git::CloneProgress, Option<Duration>) {
+        self.drain_ticks();
+        let tick = self.last_tick.get();
+        let elapsed = self.started.get().map(|start| start.elapsed());
+        (tick, elapsed)
+    }
+
+    fn drain_ticks(&self) {
+        let rx = self.tick_rx.borrow_mut();
+        while let Ok(tick) = rx.try_recv() {
+            if self.started.get().is_none() && (tick.current > 0 || tick.total > 0) {
+                self.started.set(Some(std::time::Instant::now()));
+            }
+            self.last_tick.set(tick);
+        }
+    }
+
+    fn reset_progress(&self) {
+        let rx = self.tick_rx.borrow_mut();
+        while rx.try_recv().is_ok() {}
+        self.started.set(None);
+        self.last_tick.set(crate::git::CloneProgress {
+            current: 0,
+            total: 0,
+        });
     }
 
     /// Queue `slug`. `job` replaces the anonymous clone for that slug.
@@ -710,10 +799,12 @@ impl PanelQueue {
         let Some((slug, cancel)) = next else {
             return;
         };
+        self.reset_progress();
         self.paint_rows();
         let url = (self.source.url_for)(&slug);
         let dest = (self.source.dest_for)(&slug);
         let (done_tx, done_rx) = mpsc::channel();
+        let tick_tx = self.tick_tx.clone();
         let flag = cancel.clone();
         let record = self.record.borrow().clone();
         let slug_for_record = slug.clone();
@@ -741,17 +832,18 @@ impl PanelQueue {
             } else {
                 let staging = clone_staging_dest(&dest);
                 let _ = std::fs::remove_dir_all(&staging);
-                let cloned = crate::git::clone_public_anonymous(&url, &staging, None, Some(&flag))
-                    .and_then(|_| {
-                        if dest.exists() {
-                            let _ = std::fs::remove_dir_all(&staging);
-                            return Err(git2::Error::from_str("destination already exists"));
-                        }
-                        std::fs::rename(&staging, &dest)
-                            .map_err(|err| git2::Error::from_str(&err.to_string()))
-                    })
-                    .map(|_| dest.clone())
-                    .map_err(|err| row_failure_copy(err.message()));
+                let cloned =
+                    crate::git::clone_public_anonymous(&url, &staging, Some(&tick_tx), Some(&flag))
+                        .and_then(|_| {
+                            if dest.exists() {
+                                let _ = std::fs::remove_dir_all(&staging);
+                                return Err(git2::Error::from_str("destination already exists"));
+                            }
+                            std::fs::rename(&staging, &dest)
+                                .map_err(|err| git2::Error::from_str(&err.to_string()))
+                        })
+                        .map(|_| dest.clone())
+                        .map_err(|err| row_failure_copy(err.message()));
                 match cloned {
                     Ok(path) => match record {
                         Some(record) => record(&slug_for_record, &path).map(|()| path),
@@ -775,6 +867,7 @@ impl PanelQueue {
             let Some(bound) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
+            bound.drain_ticks();
             let result = match done_rx.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
@@ -788,6 +881,7 @@ impl PanelQueue {
 
     fn finish(self: &Rc<Self>, cancel: &Arc<AtomicBool>, result: Result<PathBuf, String>) {
         self.worker.borrow_mut().take();
+        self.reset_progress();
         let slug = self
             .batch
             .borrow()

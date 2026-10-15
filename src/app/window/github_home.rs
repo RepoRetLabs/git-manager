@@ -2376,6 +2376,7 @@ pub(crate) fn do_github_clone(
         return;
     }
     let owner = ensure_clone_owner(reload);
+    let tick_tx = owner.tick_sender();
     let slug_owned = slug.to_string();
     let url_owned = url.to_string();
     let dest_owned = dest.to_path_buf();
@@ -2384,9 +2385,10 @@ pub(crate) fn do_github_clone(
     let run = Arc::new(move |cancel: &Arc<AtomicBool>| {
         let url = url_owned.clone();
         let dest = dest_owned.clone();
+        let tick_tx = tick_tx.clone();
         let cloned =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(&url, &dest, auth, None, Some(cancel))
+                git::clone_repository_with_progress(&url, &dest, auth, Some(&tick_tx), Some(cancel))
                     .map_err(|err| err.to_string())
             })
             .map(|_| dest.clone())
@@ -2491,6 +2493,7 @@ pub(crate) fn do_clone_archive(
         return;
     }
     let owner = ensure_clone_owner(reload);
+    let tick_tx = owner.tick_sender();
     let slug_owned = slug.to_string();
     let url_owned = url.to_string();
     let projects_owned = projects.to_path_buf();
@@ -2501,9 +2504,10 @@ pub(crate) fn do_clone_archive(
         let temp = temp.clone();
         let projects = projects_owned.clone();
         let repo_name = repo_owned.clone();
+        let tick_tx = tick_tx.clone();
         let cloned =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(&url, &temp, auth, None, Some(cancel))
+                git::clone_repository_with_progress(&url, &temp, auth, Some(&tick_tx), Some(cancel))
                     .map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err));
@@ -2555,12 +2559,18 @@ fn present_queue_progress(reload: &HistoryReload) {
     }
     reload.clone_progress_open.set(true);
     let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
-    let tick = git::CloneProgress {
-        current: 0,
-        total: 0,
+    let (tick, elapsed) = {
+        let owner = reload.clone_owner.borrow().clone();
+        owner.map(|owner| owner.current_progress()).unwrap_or((
+            git::CloneProgress {
+                current: 0,
+                total: 0,
+            },
+            None,
+        ))
     };
     area.bar
-        .set_text(Some(&library::clone_queue::progress_line(tick, None)));
+        .set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
     let progress = adw::AlertDialog::builder()
         .heading("Cloning")
         .body("Clones run one at a time.")
@@ -2581,15 +2591,30 @@ fn present_queue_progress(reload: &HistoryReload) {
         ),
     );
     progress.present(Some(&reload.overlay));
-    let bar = area.bar.clone();
+    let area_watch = area.clone();
     let reload_flag = reload.clone();
     let queue_watch = Rc::clone(&reload.clone_queue);
     glib::timeout_add_local(Duration::from_millis(100), move || {
-        let tick = git::CloneProgress {
-            current: 0,
-            total: 0,
+        area_watch.sync();
+        let (tick, elapsed) = {
+            let owner = reload_flag.clone_owner.borrow().clone();
+            owner.map(|owner| owner.current_progress()).unwrap_or((
+                git::CloneProgress {
+                    current: 0,
+                    total: 0,
+                },
+                None,
+            ))
         };
-        bar.set_text(Some(&library::clone_queue::progress_line(tick, None)));
+        let fraction = git::clone_progress_fraction(tick);
+        if fraction > 0.0 {
+            area_watch.bar.set_fraction(fraction);
+        } else {
+            area_watch.bar.pulse();
+        }
+        area_watch
+            .bar
+            .set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
         let busy = queue_watch.borrow().busy();
         if !busy {
             reload_flag.clone_progress_open.set(false);
@@ -2695,9 +2720,12 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
     }
     let parent = app_window_parent(reload);
     let known = {
-        let locals = reload.github_catalog_locals.borrow().clone();
+        let locals = Rc::clone(&reload.github_catalog_locals);
+        let dest_projects = projects.clone();
         move |repo: &crate::github::GithubRepoRef| {
-            locals.contains_key(&repo.slug().to_ascii_lowercase())
+            let key = repo.slug().to_ascii_lowercase();
+            let in_catalog = locals.borrow().contains_key(&key);
+            in_catalog || dest_projects.join(&repo.name).exists()
         }
     };
     let bound = super::clone_panel::present_queue_panel(
@@ -2714,12 +2742,15 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
     }));
     let landed = reload.clone();
     bound.set_on_landed(Rc::new(move |slug, dest| {
+        {
+            let mut locals = landed.github_catalog_locals.borrow_mut();
+            locals.insert(slug.to_ascii_lowercase(), dest.clone());
+        }
         super::library_picker::fill_library(&landed);
         landed.overlay.add_toast(adw::Toast::new(&format!(
             "Cloned {}",
             recents::basename_label(dest)
         )));
-        let _ = slug;
     }));
     *reload.clone_owner.borrow_mut() = Some(Rc::clone(&bound));
     bound
