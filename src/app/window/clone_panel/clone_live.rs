@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use adw::prelude::{AdwDialogExt, AlertDialogExt};
 use gtk::prelude::*;
@@ -374,14 +373,11 @@ fn finish_hooks_fill_library_toast_and_record() {
         .buffer()
         .set_text("https://github.com/o/app");
     bound.panel.clone.emit_clicked();
-    let start = Instant::now();
-    while !recorded.load(Ordering::SeqCst) || !toasted.get() {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "finish hooks did not record and land"
-        );
-        let _ = gtk::glib::MainContext::default().iteration(true);
-    }
+    crate::test_support::pump_until_for(
+        || "finish hooks record and land".to_string(),
+        20_000,
+        || recorded.load(Ordering::SeqCst) && toasted.get(),
+    );
     assert!(dest.join(".git").exists(), "the clone lands on its dest");
     let home = include_str!("../github_home.rs");
     let open = fn_body(home, "fn ensure_clone_owner");

@@ -2693,7 +2693,7 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
     if idle {
         crate::worktree::clone_record::wipe_clone_temps(&projects);
     }
-    let parent = app_window_parent();
+    let parent = app_window_parent(reload);
     let known = {
         let locals = reload.github_catalog_locals.borrow().clone();
         move |repo: &crate::github::GithubRepoRef| {
@@ -2733,13 +2733,23 @@ pub(crate) fn open_clone_panel(reload: &HistoryReload) -> Rc<super::clone_panel:
     bound
 }
 
-fn app_window_parent() -> gtk::Window {
+fn app_window_parent(reload: &HistoryReload) -> gtk::Window {
+    if let Some(window) = reload
+        .overlay
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+    {
+        return window;
+    }
     for widget in gtk::Window::list_toplevels() {
         if let Ok(window) = widget.downcast::<adw::ApplicationWindow>() {
             return window.upcast();
         }
     }
-    gtk::Window::new()
+    let window = gtk::Window::new();
+    #[cfg(test)]
+    crate::test_support::track_window(&window);
+    window
 }
 
 fn record_finished_clone(

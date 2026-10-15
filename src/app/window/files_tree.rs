@@ -3377,8 +3377,8 @@ fn entry_focus_targets(entry: &gtk::Entry) -> Vec<gtk::Widget> {
 }
 
 /// Remember the caret when focus leaves and put it back after focus selects all.
-fn arm_rename_caret_keeper(entry: &gtk::Entry) {
-    let saved = Rc::new(Cell::new(None::<(i32, i32)>));
+fn arm_rename_caret_keeper(entry: &gtk::Entry, initial_bounds: (i32, i32)) {
+    let saved = Rc::new(Cell::new(Some(initial_bounds)));
     let Some(text) = entry.delegate() else {
         return;
     };
@@ -3409,7 +3409,7 @@ fn arm_rename_caret_keeper(entry: &gtk::Entry) {
     });
 }
 
-fn release_basename_focus(state: &BasenameFocusState) {
+fn release_basename_focus(state: &BasenameFocusState, bounds: (i32, i32)) {
     let held = std::mem::take(&mut *state.watches.borrow_mut());
     if held.is_empty() {
         return;
@@ -3426,7 +3426,7 @@ fn release_basename_focus(state: &BasenameFocusState) {
     let Some(entry) = state.entry.upgrade() else {
         return;
     };
-    arm_rename_caret_keeper(&entry);
+    arm_rename_caret_keeper(&entry, bounds);
 }
 
 /// Keep `bounds` selected after focus settles.
@@ -3437,6 +3437,7 @@ fn release_basename_focus(state: &BasenameFocusState) {
 /// after the first reapply, and when the four-frame tick ends. A later refocus
 /// puts back the caret the user left, instead of the basename.
 fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
+    let initial = entry.text().to_string();
     let state = Rc::new(BasenameFocusState {
         watches: RefCell::new(Vec::new()),
         entry: entry.downgrade(),
@@ -3446,14 +3447,18 @@ fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
         let focus = gtk::EventControllerFocus::new();
         let entry = entry.downgrade();
         let state_enter = Rc::clone(&state);
+        let initial_enter = initial.clone();
         focus.connect_enter(move |_| {
             let entry = entry.clone();
             let state_enter = Rc::clone(&state_enter);
+            let initial_enter = initial_enter.clone();
             glib::idle_add_local_once(move || {
                 if let Some(entry) = entry.upgrade() {
-                    entry.select_region(start, end);
+                    if entry.text().as_str() == initial_enter.as_str() {
+                        entry.select_region(start, end);
+                    }
                 }
-                release_basename_focus(&state_enter);
+                release_basename_focus(&state_enter, (start, end));
             });
         });
         target.add_controller(focus.clone());
@@ -3465,11 +3470,20 @@ fn select_basename_after_focus(entry: &gtk::Entry, start: i32, end: i32) {
     let frames = Cell::new(0u8);
     let state_tick = Rc::clone(&state);
     entry.add_tick_callback(move |widget, _| {
+        if widget.text().as_str() != initial.as_str() {
+            release_basename_focus(&state_tick, (start, end));
+            return glib::ControlFlow::Break;
+        }
+        let focused =
+            widget.has_focus() || widget.delegate().is_some_and(|inner| inner.has_focus());
+        if !focused {
+            return glib::ControlFlow::Continue;
+        }
         let n = frames.get().saturating_add(1);
         frames.set(n);
         widget.select_region(start, end);
         if n >= 4 {
-            release_basename_focus(&state_tick);
+            release_basename_focus(&state_tick, (start, end));
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
@@ -3827,6 +3841,7 @@ mod open_in_files_tests {
         thief.present();
         let stolen = thief.clone();
         crate::test_support::pump_until("other window is active", move || stolen.is_active());
+        drop(thief);
         activate_test_window(&window);
         assert!(entry.grab_focus(), "entry is focused again");
         crate::test_support::pump_for(200);
@@ -4268,6 +4283,7 @@ mod open_in_files_tests {
         );
         let window = app_window(&reload);
         window.present();
+        activate_test_window(window.upcast_ref());
         select_tree_path(&reload, Path::new("notes.txt"), false);
         let win = window.clone();
         let files = reload.clone();

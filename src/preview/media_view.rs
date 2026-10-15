@@ -943,7 +943,7 @@ impl MediaView {
             tile.set_can_target(false);
             tile.set_focusable(false);
             tile.set_visible(false);
-            tile.set_can_shrink(false);
+            tile.set_can_shrink(true);
             tile.set_content_fit(gtk::ContentFit::Fill);
             tile.set_halign(gtk::Align::Start);
             tile.set_valign(gtk::Align::Start);
@@ -2208,7 +2208,7 @@ mod tests {
     /// True once the open measure has stored the page count and the low-res
     /// texture. `page_pt` alone is not enough: the points job sets it first.
     fn pdf_page_is_laid_out(view: &MediaView) -> bool {
-        if view.pdf.open_measure.get() {
+        if view.pdf.open_measure.get() || view.chrome_queued.get() {
             return false;
         }
         if view.pages.get() > 1 {
@@ -4888,7 +4888,7 @@ mod tests {
         let (pt_w, pt_h) = view.page_points();
         assert!(pdf::pdf_needs_tile(pt_w, pt_h, px));
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
-        pump_pdf(&view, 5_000, "a sharp tile is on the page", || {
+        pump_pdf(&view, 30_000, "a sharp tile is on the page", || {
             view.canvas.tile_px().is_some() && view.pdf.inflight.get() == 0
         });
         let (tile_w, tile_h) = view.canvas.tile_px().expect("tile");
@@ -5012,12 +5012,15 @@ mod tests {
         wait_pdf_laid_out(&view);
         assert!(view.is_pdf_stack());
         set_zoom(&view, view.pdf_actual_zoom() * 8.0);
+        crate::test_support::pump_until("zoom scroll settles", || {
+            view.pending_scroll.get().is_none() && !view.chrome_queued.get()
+        });
         let before = Rc::new(RefCell::new(None));
         let slot = Rc::clone(&before);
         let wait = view.clone();
         crate::test_support::pump_until_for(
             move || pdf_sharp_wait(&wait, "a sharp tile lands"),
-            5_000,
+            30_000,
             || {
                 let ready = view.pdf.sharp_timer.borrow().is_none()
                     && view.pdf.inflight.get() == 0

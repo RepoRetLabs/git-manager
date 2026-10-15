@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.42"
+version: "1.0.43"
 status: current
 audience:
   - ai-agents
@@ -86,6 +86,7 @@ Build order v2.1 is approved. Clone step 1 starts once PV has passed review. One
 ## PV flakes
 
 T1 (2026-10-14): pdf_automatic_size_actual_size_and_resize and pdf_pages_refit_after_leaving_fullscreen are fixed; no test is accepted as flaky (Shaine 2026-10-14).
+T2 (2026-10-14): pdf_huge_zoom_draws_a_tile_and_drops_it_on_zoom, pdf_tile_keeps_scroll_and_page_size, f2_rename_selects_the_basename_and_keeps_typing, and closed_reviews_are_freed are fixed at root cause (`sharp_step` cancellation guard, `tile.set_can_shrink(true)`, rename caret-keeper initial bounds + focus/edit tick guard, dialog unmap wait + tracked `ClonePanel` windows + `test_support` pump serialization). Full `cargo test --all-targets` passes 1,688/1,688.
 
 The preview-view flaky-test batch is GTK timing. A full `cargo test` run can fail one of these. The same test passes when run alone.
 
@@ -195,6 +196,7 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.43 | T2 done: root-cause fixes for PDF sharp-step cancellation, tile shrink/scroll layout, F2 rename caret/focus tick, `closed_reviews_are_freed` unmap wait, and `clone_panel` window tracking / pump serialization; 1,688/1,688 full-suite pass (2026-10-14) |
 | 1.0.42 | PDF size and fullscreen-refit rows record 2/9 on base once and 0/27 on a later true revert, after condition waits (2026-10-14) |
 | 1.0.41 | BUG-23b. Undo last commit, stash file delete and discard hunk use the tested builders. Enter in the Delete repository name field is tested (2026-10-13) |
 | 1.0.40 | BUG-23 is done (`3cfdcdeb`, `8c5a4e50`). Safe confirms run their main button. Destructive confirms stay on Cancel. Clone step 1 waits on PV only (2026-10-13) |

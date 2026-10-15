@@ -4737,6 +4737,7 @@ fn inspect_stash_pop_marks_identical_and_diverge() {
         StashPathKind::Head
     );
     assert!(after_stash.needs_resolution());
+    assert_eq!(after_stash.resolution_count(), 1);
     std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("same");
     let same = inspect_stash_pop(tmp.path(), 0).expect("inspect identical");
     assert_eq!(same.paths.len(), 1);

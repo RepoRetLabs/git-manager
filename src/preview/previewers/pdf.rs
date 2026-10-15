@@ -53,6 +53,7 @@ pub(crate) struct PdfSession {
     pub(in crate::preview) sharp_clock: Rc<Cell<u64>>,
     pub(in crate::preview) shown_step: Rc<RefCell<Vec<Option<i32>>>>,
     pub(in crate::preview) shown_tile: Rc<RefCell<Vec<Option<PdfTile>>>>,
+    pub(in crate::preview) sharp_step: Rc<Cell<Option<i32>>>,
     pub(in crate::preview) zoom_gen: Arc<AtomicU64>,
     /// Draws and reads for this open file. Preview owns this runner.
     pub(in crate::preview) runner: JobRunner,
@@ -116,6 +117,7 @@ impl PdfSession {
             sharp_clock: Rc::new(Cell::new(0)),
             shown_step: Rc::new(RefCell::new(Vec::new())),
             shown_tile: Rc::new(RefCell::new(Vec::new())),
+            sharp_step: Rc::new(Cell::new(None)),
             zoom_gen: Arc::new(AtomicU64::new(0)),
             runner: JobRunner::new(),
             sharp_jobs: Rc::new(RefCell::new(Vec::new())),

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.543.0"
+version: "1.545.0"
 status: current
 audience:
   - ai-agents
@@ -37,41 +37,41 @@ last_updated: "2026-10-14"
 
 ## Active program
 
-**clone.** Clone from GitHub, built in the v2.1 order (steps 1-14). Scope: docs/research/clone-from-github.md (not yet certified).
-preview-registry is archived in [preview-registry-v1](./plan/archive/preview-registry-v1/).
+**clone.** Clone from GitHub, built in the v2.1 order (steps 1-14). Scope: `docs/research/clone-from-github.md` (certified and moved at step 14).
+Earlier step logs (`1..11d`) are archived in [workboard-log-2026-10](./plan/archive/workboard-log-2026-10/).
 
-**Build:** paused at the user's request (2026-10-14). No builds or tests run until it resumes.
-**Next:** Steps 1-10 (with 7a-7c), 11a-11c and test pass T1 are done. 11d0 and 11d are done with gates and revert-checks.
-11e code landed (`17f65555`, `83cac5c9`, `47efec12`); its full-suite gate stopped on the T2 flake pdf_huge_zoom. Revert-checks pending.
-Remaining: 11f (header slots, Clone-button progress), 12 (Detach / Restore), full-resolution resolver (12b/13a), 13, 14 (docs).
-Unstaged dirty .git-mgr/data on Pull goes ahead with no warning. Staged overlapping data prompts via the chooser. BUG-21 approve is a warning the user can override, designed later.
+- **L4 docs to update (Step 14):** `README.md` · `CLI-GUIDE.md` · `SECURITY.md` · `kit/RULES.md` · `docs/project_build/git-mgr-dir.md` · `docs/project_build/src-map.md` · `CHANGELOG.md`
+- **Decisions:** Unstaged dirty `.git-mgr/data` on Pull goes ahead with no warning. Staged overlapping data prompts via the chooser (buttons `Keep mine` / `Take theirs` / `Open in editor` and side-by-side plain-label layout approved 2026-10-13). BUG-21 approve is a warning the user can override, designed later.
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| `1..10` | Anonymous clone, URL check, staged set-aside, `.git-mgr/data` commit, progress area, Clone panel, queue/cancel/retry, `clone.json` record, Pull choice & refresh, push-back guard | `done` | `d7dea6b0`..`00301173` | Archived log: [workboard-log-2026-10](./plan/archive/workboard-log-2026-10/) |
+| `11a..11c` | Live push-back guard, linked-clone Pull refresh, staged-overlap chooser on Pull | `done` | `b0359342`..`36da20b2` | — |
+| `T1` | Six full-run tests wait on conditions or count per window | `done` | `0ab92ad3` | — |
+| `11d0` | Linked clone blocks every push until Detach | `done` | `ad9a1d6e` | Supersedes v2.1 L433, R10.3, R10.4 own-remotes-while-linked |
+| `11d` | Clone panel opens from header, sidebar, and Ctrl+D on window-owned queue | `done` | `708ac07c` · `4b48f2ab` | — |
+| `11e-T2` | **Step A:** Fix 4 T2 PDF/UI flakes (`pdf_huge_zoom`, `pdf_tile`, `f2_rename`, `closed_reviews_are_freed`), update `WINDOW_ORACLE`, verify 11e + revert-checks | `done` | `17f65555` · `47efec12` | 1,688 passed, 0 failed; all 3 11e revert-checks verified |
+| `11e-qa` | **Step B:** Clone/Pull QA & perf fixes (`ensure_clone_owner` dynamic `known` & `github_catalog_locals`, real queue progress, gutter redraw reuse, `clone_refresh` repo handle reuse) | `active` | — | Audit findings on landed 1–11e code |
+| `11f` | **Step C:** Header slots (`Refresh` 16px icon-only, `Clone`, `Fix sign-in`), Clone-button condensed progress & shared progress area | `open` | — | — |
+| `12` | **Step D1:** Detach from GitHub Source / Restore Link menu, confirmations, `clone.json` link commit, section move, invalid-URL banner | `open` | — | — |
+| `12b` | **Step D2:** Full-resolution conflict resolver for overlapping paths / `OpenInEditor` staged conflicts | `open` | — | — |
+| `13` | **Step E1:** Clone from GitHub group rows, card & right-panel integration (read-only About, stars, source link, Pull default) | `open` | — | — |
+| `14` | **Step E2:** Flatten 4th-layer test dirs, certify/move `clone-from-github.md`, update L4 owners & `CHANGELOG.md` | `open` | — | Program complete + certification |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-14 **clone.** Combined build landed through 11e; 11e verification pends on the T2 pdf_huge_zoom flake. Build paused (1.543.0). Next is 11e verification, then 11f.
-- 2026-10-14 **clone.** Step 11e: catalog clone and Clone & Archive enqueue on the window queue and run one at a time (1.542.0). Next is 11f.
-- 2026-10-14 **clone.** Step 11d: the Clone panel opens from the header, the sidebar, and Ctrl+D on a window-owned queue (1.541.0). Next is 11e.
-- 2026-10-14 **clone.** Step 11d0: a linked clone blocks every push until Detach. Supersedes build-order v2.1 L433, R10.3, and R10.4 own-remotes-while-linked (1.540.0). Next is 11d.
-- 2026-10-14 **docs.** Workboard archive pack: preview-registry PR1-PR8 archived, Primary is clone, older log lines moved to workboard-log-2026-10 (1.539.0).
-- 2026-10-14 **tests.** T1: six tests that failed only in full runs now wait on conditions or count per window; no accepted flakes remain (1.538.0). Next is 11d0.
-- 2026-10-14 **clone.** Clone step 11c: Pull shows the guided choice for staged app data that GitHub also changed, and the Push pause runs Pull off the UI thread (1.537.0). Next is 11d.
-- 2026-10-14 **clone.** Clone step 11b: Pull on a linked clone fetches, refreshes clone.json with a 5 s anonymous lookup and logs that a pull update ran (1.536.0). Next is 11c.
-- 2026-10-14 **clone.** Clone step 11a: Push goes through the push-back guard and shows the reason before any network step; clone.json reading is live (1.535.0). Next is 11b.
-- 2026-10-14 **clone.** Clone step 10: a cloned repo never pushes back to its source, matched by URL and kept after Detach, test-only until step 11 (1.534.0). Next is clone step 11.
-- 2026-10-14 **clone.** Clone step 9b: Pull refreshes clone.json on a linked clone, folded into the merge or one commit on top, no stars, test-only until step 11 (1.533.0). Next is clone step 10.
-- 2026-10-14 **clone.** Clone step 9a: a staged file that also changed on GitHub gets Keep mine, Take theirs or Open in editor, test-only until step 11 (1.532.0). Next is clone step 9b.
-- Clone step 9a copy: the buttons Keep mine / Take theirs / Open in editor and the side-by-side plain-label layout are Shaine-approved (2026-10-13, via Tarz);
-  the column labels, heading, Take theirs warning and Cancel are Tarz defaults pending Shaine.
-- 2026-10-14 **clone.** Clone step 8: a clone writes .git-mgr/data/clone.json (source, About, stars), committed once with the creation commit or on top (1.531.0). Next is clone steps 9-14.
+- 2026-10-14 **clone.** Step A (`11e-T2`) done (1.545.0): root-cause fixes in `sharp.rs`, `media_view.rs`, `files_tree.rs`, `tracking_review.rs`, `clone_panel`, `github_home.rs`, `staged_chooser`, and `WINDOW_ORACLE`; 11e revert-checks 1–3 verified; full `cargo test --all-targets` passed (1,688 passed, 0 failed, 3 ignored) + all Domain A/B gates green. Step B (`11e-qa`) active.
+- 2026-10-14 **clone.** Board cleaned (1.544.0): completed steps `8..11d` and Phase 8 bug-fix summary archived to `workboard-log-2026-10`; Step A (`11e-T2`) active.
+- 2026-10-14 **clone.** Combined build landed through 11e (`17f65555`, `83cac5c9`, `47efec12`); 11e full-suite verification and revert-checks tracked under `11e-T2`.
 
 ### Planned documents
 
 | Doc | Status |
 |-----|--------|
-| docs/research/clone-from-github.md | Clone spec, untracked, not certified. Certified and moved per files.md at program complete; build-order doc edits to it stay deferred until tracked |
-| Step 14 user docs | Clone sections of the package README, CLI guide and module notes; written when step 14 lands |
-
-Deferred in this program: T2 PDF/UI flakes (pdf_huge_zoom, pdf_tile, f2_rename, closed_reviews_are_freed), fixed properly, never marked known-flaky.
+| `docs/research/clone-from-github.md` | Clone spec, untracked, not certified. Certified and moved per `files.md` at step 14 |
+| Step 14 user docs | Clone sections of `README.md`, `CLI-GUIDE.md`, `SECURITY.md`, `kit/RULES.md`, `git-mgr-dir.md`, `src-map.md`, and `CHANGELOG.md`; written at step 14 |
 
 ## Decisions 2026-10-10
 
@@ -96,10 +96,8 @@ Deferred in this program: T2 PDF/UI flakes (pdf_huge_zoom, pdf_tile, f2_rename, 
 | ID | Note |
 |----|------|
 | preview-registry PR9 | `deferred`. CSV grids, Office, notebooks, zip and 7z, and video register the same way when a program starts them. PR1-PR8: [archive](./plan/archive/preview-registry-v1/) |
-| bug-fix | FP-D is done (B2, D2, D2b). BUG-20b, BUG-22 and BUG-23 are done. Clone 1-10 and 11a-11d are done; 11e verification pends. PV is closed. Build order v2.1 is approved 2026-10-13 |
-| github-clone | Scoped in docs/research/clone-from-github.md 1.32 (not yet certified). 14 build steps (1-14) in the v2.1 order; BUG-19, once step 0, moved to the bug-fix phase. Approved 2026-10-13. |
-| image-video-security | After the bug-fix phase, github-clone, and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
-| branch-management | Phase, after the bug-fix phase, github-clone, video support, and the security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
+| image-video-security | After `clone` and video support. Memory-safe decoders with fuzzing. Reject files that do not cleanly parse as their claimed format. Cap resolution and memory before decoding. Sandbox the decoder. Watch for polyglot files. Limit video stream size. Use the OS media framework, not a bundled codec stack. The viewer parses and displays, and never executes. |
+| branch-management | Phase, after `clone`, video support, and security hardening. Branches show in history but cannot be created, deleted, or merged. Add create and delete, simple git plumbing, with the UI mostly confirmation dialogs, and a built-in merge, not an external tool. Merge reuses the conflict resolver from pull, push, and pull-request conflicts: hunk-by-hunk A/B comparison, choose or combine hunks, and conflict-to-conflict navigation, fed a different pair of commits. Watch for merge-commit metadata the conflict UI may not show today, such as the branch names being joined. Not yet scoped. Coding Bot evaluates it before any build. |
 | IMG | Image versioning and comparison. PARKED / EXPLORING, NOT APPROVED FOR BUILD. Git already stores every image blob, so the history exists. The work is rendering comparisons of past versions, side-by-side or an overlay toggle. Versions is not built to compare images or show past image versions today. Nothing is queued until Shaine approves. |
 
 Explored items: see docs/research/ (archive-browsing.md, data-utility.md, jupyter-notebooks.md, multi-user.md, office-preview.md, pdf-text-selection-search.md, sql-syntax.md).

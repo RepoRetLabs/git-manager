@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gtk::prelude::*;
 
@@ -14,11 +14,7 @@ use crate::app::window::session::HistoryReload;
 use crate::library::clone_batch::RowState;
 
 fn pump_until(why: &str, ready: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !ready() {
-        assert!(start.elapsed() < Duration::from_secs(20), "{why} timed out");
-        let _ = gtk::glib::MainContext::default().iteration(true);
-    }
+    crate::test_support::pump_until_for(|| why.to_string(), 20_000, ready);
 }
 
 fn harness() -> (HistoryReload, gtk::Window) {

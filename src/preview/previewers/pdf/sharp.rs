@@ -323,6 +323,7 @@ impl MediaView {
         };
         let generation = self.pdf.zoom_gen.load(Ordering::Acquire);
         self.clear_sharp_jobs();
+        self.pdf.sharp_step.set(Some(step));
         self.pdf
             .runner
             .advance(self.pdf.sharp_key.as_str(), generation);
@@ -383,7 +384,9 @@ impl MediaView {
                 })
                 .collect()
         };
-        if stale.is_empty() {
+        let stale_inflight =
+            !self.pdf.sharp_jobs.borrow().is_empty() && self.pdf.sharp_step.get() != Some(step);
+        if stale.is_empty() && !stale_inflight {
             return;
         }
         self.clear_sharp_jobs();
@@ -615,6 +618,7 @@ impl MediaView {
         self.clear_read_jobs();
     }
     fn clear_sharp_jobs(&self) {
+        self.pdf.sharp_step.set(None);
         let jobs = {
             let mut slot = self.pdf.sharp_jobs.borrow_mut();
             std::mem::take(&mut *slot)
@@ -812,6 +816,9 @@ impl MediaView {
             return;
         };
         self.store_sharp(done.page, done.step, done.tile, texture.clone(), nbytes);
+        if done.step != pdf_render_step(self.displayed_scale(), self.display_scale()) {
+            return;
+        }
         let px = pdf_px_per_pt(self.displayed_scale(), self.display_scale());
         self.show_sharp(done.page, done.step, done.tile, &texture, px);
     }

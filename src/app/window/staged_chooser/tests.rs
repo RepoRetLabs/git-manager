@@ -111,6 +111,7 @@ fn sample_sides() -> git::ChooserSides {
 
 #[gtk::test]
 fn staged_chooser_defaults_to_cancel() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let dialog = build_staged_choice_dialog("notes.txt", &sample_sides());
     assert_eq!(
@@ -127,6 +128,7 @@ fn staged_chooser_defaults_to_cancel() {
 
 #[gtk::test]
 fn staged_chooser_offers_the_9a_buttons() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let dialog = build_staged_choice_dialog("notes.txt", &sample_sides());
     assert_eq!(
@@ -153,6 +155,7 @@ fn staged_chooser_offers_the_9a_buttons() {
 
 #[gtk::test]
 fn staged_chooser_hides_open_in_editor_for_a_staged_deletion() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let sides = git::ChooserSides {
         mine_bytes: None,
@@ -168,6 +171,7 @@ fn staged_chooser_hides_open_in_editor_for_a_staged_deletion() {
 
 #[gtk::test]
 fn staged_chooser_columns_sit_side_by_side_with_no_selected_text() {
+    let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let dialog = build_staged_choice_dialog("notes.txt", &sample_sides());
     let extra = dialog.extra_child().expect("columns");

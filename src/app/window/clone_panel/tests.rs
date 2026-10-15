@@ -272,7 +272,7 @@ fn clone_panel_queues_every_url_and_stays_open() {
     assert!(!panel.clone.is_sensitive(), "nothing left to submit");
 }
 
-#[gtk::test]
+#[test]
 fn clone_panel_flags_duplicate_existing_and_queued() {
     let known = |repo: &GithubRepoRef| match repo.name.as_str() {
         "queued" => Some(Known::Queued),
@@ -346,16 +346,7 @@ fn queue_panel(main: &gtk::Window, src: &std::path::Path, dst: &std::path::Path)
 }
 
 fn run_until(done: impl Fn() -> bool) {
-    let context = glib::MainContext::default();
-    let start = std::time::Instant::now();
-    while !done() {
-        assert!(
-            start.elapsed() < Duration::from_secs(30),
-            "queue did not drain"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    crate::test_support::pump_until_for(|| "queue drains".to_string(), 30_000, done);
 }
 
 #[gtk::test]
@@ -700,8 +691,7 @@ fn clone_panel_spinner_keeps_clone_width_while_checking() {
         .send(())
         .expect("a spare release for any second check");
     run_until(|| !panel.checking());
-    let until = std::time::Instant::now() + Duration::from_millis(200);
-    run_until(|| std::time::Instant::now() > until);
+    crate::test_support::pump_for(200);
     assert_eq!(
         fake.urls.lock().expect("urls").len(),
         1,
@@ -727,8 +717,7 @@ fn clone_panel_edit_while_checking_drops_the_result() {
     assert!(!panel.checking(), "an edit stops the spinner");
     assert_eq!(panel.clone.label().as_deref(), Some("Clone"));
     release.send(()).expect("release");
-    let until = std::time::Instant::now() + Duration::from_millis(300);
-    run_until(|| std::time::Instant::now() > until);
+    crate::test_support::pump_for(300);
     assert!(!panel.error.is_visible(), "the late answer is dropped");
     assert!(red_lines(&panel).is_empty());
     assert!(got.borrow().is_empty());

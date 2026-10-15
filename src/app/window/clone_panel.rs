@@ -338,6 +338,8 @@ pub(crate) fn present_clone_panel(
     // GTK drops the default widget's style class after the button is gone
     // otherwise (a CRITICAL at teardown).
     window.connect_unrealize(|window| window.set_default_widget(None::<&gtk::Widget>));
+    #[cfg(test)]
+    crate::test_support::track_window(&window);
     let panel = Rc::new(ClonePanel {
         window,
         view,

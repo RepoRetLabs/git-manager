@@ -1233,6 +1233,9 @@ mod tests {
             ArchiveFreshness::OutOfDate,
         ))));
         super::paint_card_archive_icon(&card.archive, &stored, Some(path.as_path()), None);
+        pump_until("archive button is mapped", || {
+            card.archive.button.is_mapped()
+        });
         card.archive.button.emit_clicked();
         pump_until("archive menu is mapped", || {
             card.archive.popover.is_mapped()

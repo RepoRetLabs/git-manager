@@ -1,7 +1,7 @@
 ---
 title: "workboard-log-2026-10"
 description: "Workboard progress-log lines and the finished Phase 8 plan, moved verbatim when the log was trimmed to the newest clone lines."
-version: "1.1.0"
+version: "1.2.0"
 status: done
 audience:
   - ai-agents
@@ -23,6 +23,19 @@ Moved from the workboard on 2026-10-14. Lines are verbatim, newest first.
 
 ## Progress log lines
 
+- 2026-10-14 **clone.** Step 11d: the Clone panel opens from the header, the sidebar, and Ctrl+D on a window-owned queue (1.541.0). Next is 11e.
+- 2026-10-14 **clone.** Step 11d0: a linked clone blocks every push until Detach. Supersedes build-order v2.1 L433, R10.3, and R10.4 own-remotes-while-linked (1.540.0). Next is 11d.
+- 2026-10-14 **docs.** Workboard archive pack: preview-registry PR1-PR8 archived, Primary is clone, older log lines moved to workboard-log-2026-10 (1.539.0).
+- 2026-10-14 **tests.** T1: six tests that failed only in full runs now wait on conditions or count per window; no accepted flakes remain (1.538.0). Next is 11d0.
+- 2026-10-14 **clone.** Clone step 11c: Pull shows the guided choice for staged app data that GitHub also changed, and the Push pause runs Pull off the UI thread (1.537.0). Next is 11d.
+- 2026-10-14 **clone.** Clone step 11b: Pull on a linked clone fetches, refreshes clone.json with a 5 s anonymous lookup and logs that a pull update ran (1.536.0). Next is 11c.
+- 2026-10-14 **clone.** Clone step 11a: Push goes through the push-back guard and shows the reason before any network step; clone.json reading is live (1.535.0). Next is 11b.
+- 2026-10-14 **clone.** Clone step 10: a cloned repo never pushes back to its source, matched by URL and kept after Detach, test-only until step 11 (1.534.0). Next is clone step 11.
+- 2026-10-14 **clone.** Clone step 9b: Pull refreshes clone.json on a linked clone, folded into the merge or one commit on top, no stars, test-only until step 11 (1.533.0). Next is clone step 10.
+- 2026-10-14 **clone.** Clone step 9a: a staged file that also changed on GitHub gets Keep mine, Take theirs or Open in editor, test-only until step 11 (1.532.0). Next is clone step 9b.
+- Clone step 9a copy: the buttons Keep mine / Take theirs / Open in editor and the side-by-side plain-label layout are Shaine-approved (2026-10-13, via Tarz);
+  the column labels, heading, Take theirs warning and Cancel are Tarz defaults pending Shaine.
+- 2026-10-14 **clone.** Clone step 8: a clone writes .git-mgr/data/clone.json (source, About, stars), committed once with the creation commit or on top (1.531.0). Next is clone steps 9-14.
 - 2026-10-14 **clone.** Clone step 7c: Clone checks each line anonymously with a spinner, and bad line numbers turn red (1.530.0). Next is clone steps 8-14.
 - 2026-10-13 **clone.** Clone steps 1-7 are done (1.529.0). The panel queues every URL with per-item cancel and retry, still test-only until step 11. Next is clone steps 8-14.
 - 2026-10-13 **clone.** Clone step 7a: cancel stops Clone & Archive before the zip is published (1.528.0). Next is clone step 7b, then steps 8-14.
@@ -50,7 +63,7 @@ Moved from the workboard on 2026-10-14. Lines are verbatim, newest first.
 
 ## Phase 8 plan (finished)
 
-FP-C is done. The order below is kept as it stood on the board.
+FP-C is done. FP-D is done (B2, D2, D2b). BUG-20b, BUG-22, and BUG-23 are done. PV is closed. Build order v2.1 is approved 2026-10-13. The order below is kept as it stood on the board.
 
 Shaine approved this order. The living list stays [bugs.md](../../../research/bugs.md).
 
@@ -64,5 +77,6 @@ Shaine approved this order. The living list stays [bugs.md](../../../research/bu
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Moved completed clone steps 8-11d log lines and finished bug-fix note verbatim from WORKBOARD 1.544.0 (2026-10-14) |
 | 1.1.0 | Moved eight more clone lines (steps 2-7c) verbatim when 1.543.0 trimmed the log (2026-10-14) |
 | 1.0.0 | Trimmed the workboard progress log to the newest clone lines and moved the finished Phase 8 plan here (2026-10-14) |

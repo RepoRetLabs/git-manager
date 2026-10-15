@@ -1669,10 +1669,11 @@ mod tests {
         let _ = adw::init();
         let win = adw::Window::new();
         win.set_default_size(960, 760);
+        let host = crate::test_support::TestWindow::adopt(win.clone().upcast());
         win.present();
         crate::test_support::pump_until_for(
             || format!("host {}x{}", win.width(), win.height()),
-            10_000,
+            30_000,
             || win.width() == 960 && win.height() == 760,
         );
         let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
@@ -1696,7 +1697,7 @@ mod tests {
             review.dialog.present(Some(&win));
             crate::test_support::pump_until_for(
                 || format!("content {}", review.dialog.content_width()),
-                10_000,
+                30_000,
                 || review.dialog.content_width() == DIALOG_W && review.dialog.is_mapped(),
             );
             let root = review.dialog.upcast_ref::<gtk::Widget>();
@@ -1711,10 +1712,15 @@ mod tests {
                 start: scroll(root, "tracking-start-scroll"),
                 check: review.rows.first().expect("review row").1.downgrade(),
             };
+            let closing = parts.dialog.clone();
             review.dialog.close();
             drop(review);
+            crate::test_support::pump_until_for(
+                || "closed review dialog unmapped".to_string(),
+                30_000,
+                || !closing.upgrade().is_some_and(|d| d.is_mapped()),
+            );
             closed.push(parts);
-            crate::test_support::drain_pending();
         }
         let lingering = |parts: &Closed| {
             parts.dialog.upgrade().is_some()
@@ -1728,7 +1734,7 @@ mod tests {
                 let alive = closed.iter().filter(|parts| lingering(parts)).count();
                 format!("{alive} closed reviews still alive")
             },
-            2_000,
+            30_000,
             || closed.iter().all(|parts| !lingering(parts)),
         );
         for parts in &closed {
@@ -1754,6 +1760,7 @@ mod tests {
             );
         }
         drop(win);
+        drop(host);
         crate::test_support::drain_pending();
     }
 
