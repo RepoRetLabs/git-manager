@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.548.0"
+version: "1.549.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-10-14"
 # Workboard
 
 **Updated:** 2026-10-14  
-**Primary program:** clone  
+**Primary program:** none  
 **Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -37,11 +37,7 @@ last_updated: "2026-10-14"
 
 ## Active program
 
-**clone.** Clone from GitHub, built in the v2.1 order (steps 1-14). Scope: `docs/research/clone-from-github.md` (certified and moved at step 14).
-Earlier step logs (`1..11d`) are archived in [workboard-log-2026-10](./plan/archive/workboard-log-2026-10/).
-
-- **L4 docs to update (Step 14):** `README.md` · `CLI-GUIDE.md` · `SECURITY.md` · `kit/RULES.md` · `docs/project_build/git-mgr-dir.md` · `docs/project_build/src-map.md` · `CHANGELOG.md`
-- **Decisions:** Unstaged dirty `.git-mgr/data` on Pull goes ahead with no warning. Staged overlapping data prompts via the chooser (buttons `Keep mine` / `Take theirs` / `Open in editor` and side-by-side plain-label layout approved 2026-10-13). BUG-21 approve is a warning the user can override, designed later.
+No active program. Latest completed program: **clone** ([archive/clone-v1](./plan/archive/clone-v1/)).
 
 ### Phases
 
@@ -55,14 +51,15 @@ Earlier step logs (`1..11d`) are archived in [workboard-log-2026-10](./plan/arch
 | `11e-T2` | **Step A:** Fix 4 T2 PDF/UI flakes (`pdf_huge_zoom`, `pdf_tile`, `f2_rename`, `closed_reviews_are_freed`), update `WINDOW_ORACLE`, verify 11e + revert-checks | `done` | `17f65555` · `47efec12` · `dac95367` | 1,688 passed, 0 failed; all 3 11e revert-checks verified |
 | `11e-qa` | **Step B:** Clone/Pull QA & perf fixes (`ensure_clone_owner` dynamic `known` & `github_catalog_locals`, real queue progress, gutter redraw reuse, `clone_refresh` repo handle reuse) | `done` | `f7af3f47` | Audit findings on landed 1–11e code fixed & tested |
 | `11f` | **Step C:** Header slots (`Refresh` 16px icon-only, `Clone`, `Fix sign-in`), Clone-button condensed progress & shared progress area | `done` | `b8f83067` | Icon-only Refresh, 16px `list-add-symbolic` Clone button with condensed progress, `Fix sign-in` label, `CloneProgressArea` mounted in `ClonePanel` |
-| `12` | **Step D1:** Detach from GitHub Source / Restore Link menu, confirmations, `clone.json` link commit, section move, invalid-URL banner | `done` | — | Detach/Restore Link menus, dialogs, `linked: false/true` commit, `Original source` popover, own-remote push guard, `source_banner` + `Detach` primary action |
-| `12b` | **Step D2:** Full-resolution conflict resolver for overlapping paths / `OpenInEditor` staged conflicts | `done` | — | `write_staged_conflict` writes conflict markers for `OpenInEditor` so `Conflict 1 of N`, `Local`/`Pull`/`Use Both`/Hunk selection, and `Stage resolution` work end-to-end |
-| `13` | **Step E1:** Clone from GitHub group rows, card & right-panel integration (read-only About, stars, source link, Pull default) | `active` | — | — |
-| `14` | **Step E2:** Flatten 4th-layer test dirs, certify/move `clone-from-github.md`, update L4 owners & `CHANGELOG.md` | `open` | — | Program complete + certification |
+| `12` | **Step D1:** Detach from GitHub Source / Restore Link menu, confirmations, `clone.json` link commit, section move, invalid-URL banner | `done` | `61dcaeb5` | Detach/Restore Link menus, dialogs, `linked: false/true` commit, `Original source` popover, own-remote push guard, `source_banner` + `Detach` primary action |
+| `12b` | **Step D2:** Full-resolution conflict resolver for overlapping paths / `OpenInEditor` staged conflicts | `done` | `61dcaeb5` | `write_staged_conflict` writes conflict markers for `OpenInEditor` so `Conflict 1 of N`, `Local`/`Pull`/`Use Both`/Hunk selection, and `Stage resolution` work end-to-end |
+| `13` | **Step E1:** Clone from GitHub group rows, card & right-panel integration (read-only About, stars, source link, Pull default) | `done` | — | `clone_list` in `GithubCatalogPane`, `clone_record_about`, `github_repo_for_path`, `Pull` default action on linked clones |
+| `14` | **Step E2:** Flatten 4th-layer test dirs, certify/move `clone-from-github.md`, update L4 owners & `CHANGELOG.md` | `done` | — | 6 4th-layer test dirs flattened, `clone-v1` archived, L4 owners & `CHANGELOG.md` updated, certified |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-14 **clone.** Step D (`12` & `12b`) done (1.548.0): `CloneState` (`linked: true/false`), `detach_clone_source` / `restore_clone_source`, `Detach from GitHub Source` / `Restore Link` context menu items & confirmation dialogs, detached `Original source` info popover (`help-about-symbolic`), `check_remote` push guard (allows own remotes after Detach while blocking the original `github.com/{owner}/{name}` source), unreachable-source banner (`The source repository can't be reached.`) + `Detach` button in right panel, and full-resolution staged conflict markers (`write_staged_conflict` + `OpenFollowup::ResolveConflicts`) for `OpenInEditor`. Step E (`13` & `14`) active.
+- 2026-10-14 **clone.** Step E (`13` & `14`) done (1.549.0): `Clone from GitHub` sidebar group (`clone_list`, `clone_empty`, `clone_group_button`) in `GithubCatalogPane`, read-only About & stars from `clone.json` (`clone_record_about`), GitHub source link (`github_repo_for_path`), `Pull` default action on linked clones, 6 4th-layer test directories flattened into 3rd-layer `*_tests.rs` files, `clone-from-github.md` certified and archived to `docs/plan/archive/clone-v1/`, and L4 owners (`README.md`, `CLI-GUIDE.md`, `SECURITY.md`, `kit/RULES.md`, `git-mgr-dir.md`, `src-map.md`, `CHANGELOG.md`) updated. Program complete.
+- 2026-10-14 **clone.** Step D (`12` & `12b`) done (1.548.0, `61dcaeb5`): `CloneState` (`linked: true/false`), `detach_clone_source` / `restore_clone_source`, `Detach from GitHub Source` / `Restore Link` context menu items & confirmation dialogs, detached `Original source` info popover (`help-about-symbolic`), `check_remote` push guard (allows own remotes after Detach while blocking the original `github.com/{owner}/{name}` source), unreachable-source banner (`The source repository can't be reached.`) + `Detach` button in right panel, and full-resolution staged conflict markers (`write_staged_conflict` + `OpenFollowup::ResolveConflicts`) for `OpenInEditor`. Step E (`13` & `14`) active.
 - 2026-10-14 **clone.** Step C (`11f`) done (1.547.0, `b8f83067`): icon-only 16px `Refresh` button, `Clone` header button (`list-add-symbolic` 16px + label + 6px gap, tooltip `"Clone public GitHub repositories by URL"`, accessible label `"Clone from GitHub"`, condensed `Clone (current/total)` progress), `Fix sign-in` label (`GITHUB_FIX_SIGN_IN`), and `CloneProgressArea` mounted inside `ClonePanel`. Step D (`12` & `12b`) active.
 - 2026-10-14 **clone.** Step B (`11e-qa`) done (1.546.0, `f7af3f47`): dynamic `known` + `github_catalog_locals` update in `ensure_clone_owner`, live `CloneProgress` ticks wired into `PanelQueue` and `present_queue_progress`, gutter label reuse in `paint_gutter`, and `git2::Repository::open` deduplication in `clone_refresh.rs`. Step C (`11f`) active.
 - 2026-10-14 **clone.** Step A (`11e-T2`) done (1.545.0, `dac95367`): root-cause fixes in `sharp.rs`, `media_view.rs`, `files_tree.rs`, `tracking_review.rs`, `clone_panel`, `github_home.rs`, `staged_chooser`, and `WINDOW_ORACLE`; 11e revert-checks 1–3 verified; full `cargo test --all-targets` passed (1,688 passed, 0 failed, 3 ignored) + all Domain A/B gates green.
@@ -113,11 +110,11 @@ Maintenance: docs/research/ and this board are checked each weekday for archive 
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| clone | 2026-10-14 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [git-mgr-dir.md](./project_build/git-mgr-dir.md) · [clone-v1](./plan/archive/clone-v1/) |
 | preview-registry-v1 | 2026-10-14 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [preview-registry-v1](./plan/archive/preview-registry-v1/) |
 | gitignore-sync-v1 | 2026-10-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [kit/RULES.md](../kit/RULES.md) · [gitignore-sync-v1](./plan/archive/gitignore-sync-v1/) |
 | repository-panel-unify-v1 | 2026-10-08 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/repository-panel-unify-v1](./plan/archive/repository-panel-unify-v1/) |
 | repository-center-unify-v1 | 2026-10-07 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/repository-center-unify-v1](./plan/archive/repository-center-unify-v1/) |
-| archive-export-v1 | 2026-10-06 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/archive-export-v1](./plan/archive/archive-export-v1/) |
 
 ---
 

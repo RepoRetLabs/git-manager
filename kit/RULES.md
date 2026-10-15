@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.201"
+version: "2.7.202"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-14"
 ---
 
 # Repository Maintenance Rules
@@ -172,6 +172,9 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository Center search | `src/app/window/center_search.rs` — header search, row scores, and Archived matches while a query is typed. The search stays inactive on Archived Repositories |
 | Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop. On Archived Repositories, arrows move that list and Enter follows Restore or Open |
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
+| Clone from GitHub panel, URL parser, queue, and batch runner | `src/app/window/clone_panel.rs`, `src/library/clone_url.rs`, `src/library/clone_queue.rs`, `src/library/clone_batch.rs` — `Ctrl+D` and the Repository Center header/sidebar **Clone** button; public `https://github.com/owner/repo` validation, collision `-2`/`-3` suffixing, serial FIFO queue shared with catalog and archive clones, **Detach from GitHub Source** confirm, and **Restore Link** |
+| Linked-clone `.git-mgr/data/clone.json` record, Pull metadata refresh, push guard, and staged-overlap chooser | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/worktree/push_guard.rs`, `src/git/staged_set.rs`, `src/git/staged_choice.rs`, `src/app/window/staged_chooser.rs` — `0600` atomic write, `clone: save GitHub source metadata` initial commit, Pull metadata fold or fallback commit, push refusal while `linked: true` and to original `source` after Detach, and R9.4 chooser when Pull collides with staged `.git-mgr/data` files |
+| clone-v1 annex | [docs/plan/archive/clone-v1/](../docs/plan/archive/clone-v1/) — done; public URL clone dialog & FIFO queue, `.git-mgr/data/clone.json`, linked-clone push guard, Detach/Restore Link, Pull refresh & staged-overlap chooser, and `Clone from GitHub` sidebar group |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`). Right-click Expand and Collapse show only on a folder that has children. Expand opens that folder and the folders directly inside it, and each of those is watched. A folder already opened further down stays open, including when a folder in between was closed with the arrow. Collapse closes that folder and everything under it, and those watches stop. A file, an empty folder, and empty space do not show those items |
 | Changes list | `src/app/window/files_changes.rs` — Git status for the open repository is read off the main thread. While the window is focused that read is about every 2 seconds, and about every 5 seconds when it is not. A minimised or hidden window pauses it. A file watch uses that same read, one at a time, and a read waits while that repository is busy with a git operation. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. That fingerprint includes each modified, added, or untracked file's time and size, read on the status worker, so editing that file again refreshes the open diff. Focusing the window reads again immediately |
@@ -391,6 +394,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.202 | Map Clone from GitHub (`clone_panel.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`), `.git-mgr/data/clone.json` (`clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`), staged-overlap chooser (`staged_set.rs`, `staged_choice.rs`, `staged_chooser.rs`), and archived `clone-v1` annex (2026-10-14) |
 | 2.7.201 | Link review again names the host, the address, and the warnings. Copy stays in the app. Open is separate. A script or file link has Copy only (2026-10-13) |
 | 2.7.200 | The link review names the theme monospace font, whole-line scroll, visible scrollbar, no own background, and theme colours (2026-10-13) |
 | 2.7.199 | Name `focus_dialog_start` as the one dialog starting-focus helper (2026-10-13) |

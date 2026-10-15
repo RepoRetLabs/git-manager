@@ -280,7 +280,7 @@ fn staged_chooser_resolver_dates_without_merge_head() {
     let (local, pull) = git::conflict_side_times(&clone).expect("times");
     assert_eq!(local, None, "no local commit date without MERGE_HEAD");
     assert!(pull.is_some(), "Pull is HEAD, which holds GitHub's version");
-    let source = include_str!("../files_changes.rs");
+    let source = include_str!("files_changes.rs");
     assert!(
         source.contains("git::conflict_side_times(&repo).unwrap_or((None, None))"),
         "the resolver uses the side times"
@@ -293,7 +293,7 @@ fn staged_chooser_resolver_dates_without_merge_head() {
 
 #[test]
 fn staged_chooser_is_wired_into_pull() {
-    let watch = include_str!("../repo_watch.rs");
+    let watch = include_str!("repo_watch.rs");
     assert!(
         watch.contains("clone_refresh::pull_with_choices_and_refresh("),
         "answers run Pull"
@@ -323,8 +323,8 @@ fn staged_chooser_is_wired_into_pull() {
 
 #[test]
 fn staged_chooser_gates_are_gone() {
-    let git_mod = include_str!("../../../git/mod.rs");
-    let remote = include_str!("../../../git/remote.rs");
+    let git_mod = include_str!("../../git/mod.rs");
+    let remote = include_str!("../../git/remote.rs");
     assert!(
         git_mod.contains("mod restore;\nmod staged_choice;\nmod staged_set;\n"),
         "staged_choice has no gate"

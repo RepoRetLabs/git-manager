@@ -1056,8 +1056,11 @@ pub(crate) fn row_failure_copy(message: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "clone_panel_join_queue_tests.rs"]
 mod clone_join_queue;
 #[cfg(test)]
+#[path = "clone_panel_live_tests.rs"]
 mod clone_live;
 #[cfg(test)]
+#[path = "clone_panel_tests.rs"]
 mod tests;

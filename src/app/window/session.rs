@@ -565,6 +565,10 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) open_list: gtk::ListBox,
     /// **On GitHub**. Hidden while signed out. The open repository is not in this list.
     pub(crate) github_box: gtk::Box,
+    /// **Clone from GitHub**. Linked clones in the projects folder, excluding the open one.
+    pub(crate) clone_list: gtk::ListBox,
+    pub(crate) clone_empty: gtk::Label,
+    pub(crate) clone_group_button: gtk::Button,
     /// **Local Repositories**. Unlinked projects-folder worktrees, excluding the open one.
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,

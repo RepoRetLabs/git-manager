@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.26"
+version: "1.1.27"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-14"
 ---
 
 # git-manager — as-built src map
@@ -38,12 +38,15 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/app/settings.rs` | GSettings + uninstalled schema |
 | `src/app/preferences.rs` | Preferences dialog |
 | `src/app/theme.rs` | Light / follow / dark |
-| `src/app/window/` | `tree_empty_copy`, `history_empty_copy`, `show_commit_tab`, `hold_dirty_files_tab`, `clear_version_chrome`, `show_media_page`, `leave_center_and_account`, `show_conflicts_tab` |
-| `src/git/` | align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore |
+| `src/app/window/` | `tree_empty_copy`, `history_empty_copy`, `show_commit_tab`, `hold_dirty_files_tab`, `clear_version_chrome`, `show_media_page`, `leave_center_and_account`, `show_conflicts_tab`, `clone_panel`, `staged_chooser` |
+| `src/git/` | align, resolve, walk, status, staged_set, staged_choice, commit, mgr_commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore |
 | `src/github/` | OAuth, secret, repo list, About cache, pull, issue, clone, chrome leaves |
 | `src/pack/` | Zip export: push-parity worktree, sanitized `.git/`, forced `.git-mgr/data/**`, atomic temp rename |
 | `src/worktree/workdir.rs` | Jailed tree writes (skips `.git` and `.git-mgr`) |
 | `src/worktree/mgr.rs` | Reserved worktree `.git-mgr` name and root path |
+| `src/worktree/clone_record.rs` | `.git-mgr/data/clone.json` schema, `0600` atomic write, `CloneState`, detach/restore mutators, and pull-update log |
+| `src/worktree/clone_refresh.rs` | Linked-clone Pull metadata refresh (5 s `GET /repos/{owner}/{repo}`), merge-commit fold or fallback commit, and staged-overlap detection |
+| `src/worktree/push_guard.rs` | Linked-clone push refusal (`check_push_allowed`, `check_remote`: blocks all remotes while `linked: true` and blocks the original `source` remote after Detach) |
 | `src/worktree/editor.rs` | Files editor, jailed Save and Discard. `show_work_page` shows the work page. Empty state uses `set_empty_copy` |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
 | `src/worktree/md_split.rs` | Markdown split layout |
@@ -72,6 +75,9 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/tools/terminal.rs` | VTE PTY |
 | `src/tools/slide.rs` | Shared overlay clip/translate layout and spring (Preview, chrome, Index row) |
 | `src/library/mod.rs` | Projects-folder list |
+| `src/library/clone_url.rs` | Public GitHub URL parsing, normalization, and collision destination suffixing |
+| `src/library/clone_queue.rs` | Shared clone progress area and FIFO queue state |
+| `src/library/clone_batch.rs` | Serial FIFO clone batch runner shared across panel, catalog, and archive clones |
 | `src/library/recents.rs` | Recent paths |
 | `src/build/cargo.sh` | Meson cargo wrapper |
 | `src/build/certify.py` | Pre/post certificates |
@@ -99,6 +105,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.27 | Add `clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`, `clone_panel.rs`, `staged_set.rs`, `staged_choice.rs`, `mgr_commit.rs`, and `staged_chooser.rs` (2026-10-14) |
 | 1.1.26 | Markdown image cap and header check. Media, work, Center, and conflict switches each have one helper (2026-10-12) |
 | 1.1.25 | Files and History empty copy, and the tab-switch helpers (2026-10-12) |
 | 1.1.24 | Empty-page copy, the binary sentence, and the binary page switch (2026-10-12) |

@@ -307,15 +307,33 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     }
 }
 
-pub(crate) fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {
-    let path = reload.opened_repo.borrow();
-    let path = path.as_ref()?;
+pub(crate) fn github_repo_for_path(path: &Path) -> Option<github::GithubRepoRef> {
+    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
+        if state.linked {
+            return Some(state.record.source);
+        }
+        let remotes = git::list_remotes(path).ok()?;
+        let prefer = git::default_remote_name(&remotes).map(str::to_string);
+        return github::github_repo_from_remotes(
+            remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
+            prefer.as_deref(),
+        )
+        .filter(|r| {
+            !(r.owner.eq_ignore_ascii_case(&state.record.source.owner)
+                && r.name.eq_ignore_ascii_case(&state.record.source.name))
+        });
+    }
     let remotes = git::list_remotes(path).ok()?;
     let prefer = git::default_remote_name(&remotes).map(str::to_string);
     github::github_repo_from_remotes(
         remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
         prefer.as_deref(),
     )
+}
+
+pub(crate) fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {
+    let path = reload.opened_repo.borrow();
+    github_repo_for_path(path.as_ref()?)
 }
 
 pub(crate) fn github_home_base_head(reload: &HistoryReload) -> (Option<String>, Option<String>) {
@@ -486,13 +504,15 @@ pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool)
     if !github::github_sync_check_is_allowed(github::GithubNetworkReason::FirstEnter) {
         return;
     }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
     let login = settings::load_github_login(reload.settings.as_ref());
     if login.trim().is_empty() {
         return;
     }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
+    let is_linked_clone =
+        crate::worktree::clone_record::read_clone_state(&path).is_some_and(|state| state.linked);
     let (_publish, need, _ahead, _behind) =
         github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
     if need == github::GithubSyncNeed::CreateAndPush {
@@ -527,11 +547,14 @@ pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool)
     let (tx, rx) = mpsc::channel();
     let failed_path = path.clone();
     std::thread::spawn(move || {
-        let result =
+        let result = if is_linked_clone {
+            git::catalog_sync_facts_counted(&path, None).map_err(|err| err.to_string())
+        } else {
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
                 git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
             })
-            .map_err(|err| github_https_failure_text(&err));
+            .map_err(|err| github_https_failure_text(&err))
+        };
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -737,10 +760,19 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
             reload.github_about_loaded.set(true);
         }
     }
+    if let (Some(path), Some(state)) = (opened_path.as_deref(), clone_state.as_ref()) {
+        if show {
+            let cached = reload.github_about.borrow().clone();
+            let about = super::library_picker::clone_record_about(path, state, cached);
+            *reload.github_about.borrow_mut() = Some(about);
+            reload.github_about_loaded.set(true);
+        }
+    }
     paint_github_repo_kind(reload, show);
     paint_account_title(reload);
     paint_github_about(reload, show);
-    if show && signed_in && repo.is_some() && github_account_view_open(reload) {
+    let is_linked_clone = clone_state.as_ref().is_some_and(|state| state.linked);
+    if show && signed_in && repo.is_some() && !is_linked_clone && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
     }
 }
@@ -826,6 +858,7 @@ pub(crate) fn paint_github_about(reload: &HistoryReload, show: bool) {
         .github_home
         .about_edit
         .set_sensitive(show && !is_clone);
+    reload.github_home.about_edit.set_visible(show && !is_clone);
     if !show {
         paint_github_about_text(reload, "");
         reload.github_home.about_stars.set_text("0");

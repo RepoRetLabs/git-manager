@@ -41,6 +41,7 @@ Working identity (never `org.gnome.*`):
 | Stash work | Stage files, then Stash. Expand a stash to review files; Unstash or Delete | **GitHub** tab |
 | Stage or discard a hunk | After header on the GitHub-tab preview | **GitHub** tab Before/After |
 | Edit a change in Files | GitHub-tab row opens the Files editor | **GitHub** tab **Edit in Files** |
+| Clone public GitHub repositories by URL | **Clone** (**Ctrl+D**) in **Repository Center** queues one or more public `https://github.com/owner/repo` repositories under **Clone from GitHub**, records `.git-mgr/data/clone.json`, and refuses pushes until **Detach from GitHub Source** | **Repository Center** (**Ctrl+Shift+O**) |
 | Push | Explicit GitHub-tab action | GitHub account ([SECURITY.md](./SECURITY.md)) |
 | Sign in with GitHub | Device flow; tokens in libsecret | Primary menu |
 | Open from Files | Right-click a worktree | Optional `git-manager-nautilus` |

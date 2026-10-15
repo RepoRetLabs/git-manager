@@ -170,7 +170,7 @@ fn failed_item_keeps_retry() {
 
 #[test]
 fn no_already_in_progress_message() {
-    let src = include_str!("../github_home.rs");
+    let src = include_str!("github_home.rs");
     assert!(
         !src.contains("A clone is already in progress."),
         "the inflight refusal toast is gone"

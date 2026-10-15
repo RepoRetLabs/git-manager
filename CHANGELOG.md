@@ -10,6 +10,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repositories cloned by URL appear under **Clone from GitHub** in Repository Center, show their read-only About text, stars, and GitHub source link from `clone.json`, and default to **Pull** even when signed out.
+- **Detach from GitHub Source** on a cloned repository's **⋯** menu converts it into a local repository, unlocks pushing to your own remote (while still blocking pushes to the original GitHub source), and shows an **Original source** info popover; **Restore Link** relinks it back under **Clone from GitHub**.
+- Choosing **Open in editor** when a pull overlaps staged `.git-mgr/data` files opens those files in the full conflict resolver with **Local**, **Pull**, **Use Both**, and hunk selection.
+- The Repository Center header shows an icon-only **Refresh** button, a **Clone** button (`Ctrl+D`) that displays `Clone (current/total)` while a batch runs, and **Fix sign-in** when the GitHub session needs renewal.
 - Catalog clone and Clone & Archive wait in one queue and run one at a time. A second clone no longer stops with "already in progress".
 - The Clone panel opens from Repository Center, the sidebar, and Ctrl+D, and clones public GitHub repositories into the projects folder.
 - Pull asks whether to keep your staged app data, take GitHub's, or open it in the editor when both changed.

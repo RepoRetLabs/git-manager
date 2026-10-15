@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.253"
+version: "1.1.254"
 status: current
 audience:
   - developers
@@ -54,8 +54,10 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | A path row paints the linked-clone push block after the card. |
 | `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter follows Restore or Open. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
-| `clone_panel.rs` | Clone from GitHub panel: numbered URL box, queue rows, X, and Retry. One worker. Catalog and archive jobs share it |
-| | Opened from the header, the sidebar, and Ctrl+D on the window queue |
+| `clone_panel.rs` | Clone from GitHub panel (`Ctrl+D`): numbered URL box, queue rows, X, Retry, Detach from GitHub Source, and Restore Link. One worker; catalog and archive jobs share it |
+| `clone_panel_tests.rs` | `clone_panel` dialog, action-bar, and detach/restore GTK tests (`#[cfg(test)]`) |
+| `clone_panel_live_tests.rs` | `clone_panel` live local-clone and `Clone from GitHub` sidebar group GTK tests (`#[cfg(test)]`) |
+| `clone_panel_join_queue_tests.rs` | `clone_panel` active-batch join-queue and retry GTK tests (`#[cfg(test)]`) |
 | `center_open.rs` | Opening from Repository Center rows: the named open button on each local row, double-click, Enter on the highlighted row, and Ctrl+O while the list has focus. Elsewhere Ctrl+O still opens the repository list. |
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, and a check when the archive matches the latest commit and the tree is clean. Loaded in the background. Fixed width |
 | `center_search.rs` | Header search in Repository Center. Typed words narrow the lists, and matching archives appear under Archived. Accented letters stay in the box. On Archived Repositories the search stays inactive |
@@ -70,6 +72,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, Versions, and media. `set_empty_copy` sets the empty title and body. `show_media_page` shows the media page. `mount_binary` shows the binary page. |
 | `staged_chooser.rs` | Pull's guided choice for staged app data GitHub also changed: side-by-side sizes, Keep mine / Take theirs / Open in editor, Cancel by default. |
+| `staged_chooser_tests.rs` | `staged_chooser` modal dialog GTK tests (`#[cfg(test)]`) |
 | `repo_watch.rs` | Worktree file watch, GitHub sync Pull on a worker (also from the Push pause). |
 | | A gitignore, each global ignore file's folder, exclude, git config, or the index drops the affected rules, clears the cache, rebuilds, and refreshes the Files list. |
 | | Several of those in one moment all apply. Moving the global ignore file moves that watch. The index matches the open repository's git directory. |

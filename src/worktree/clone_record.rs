@@ -394,4 +394,5 @@ pub fn clone_history_diverged(workdir: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "clone_record_tests.rs"]
 mod tests;

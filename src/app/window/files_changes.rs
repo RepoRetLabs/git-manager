@@ -2216,6 +2216,8 @@ pub(crate) fn sync_github_publish_bar(
         None
     };
     drop(stored);
+    let clone_state = crate::worktree::clone_record::read_clone_state(&path);
+    let is_linked_clone = clone_state.as_ref().is_some_and(|state| state.linked);
     let linked = super::github_home::github_home_repo(reload).is_some();
     let checking = reload.github_home.sync_check_inflight.get() && github_account_view_open(reload);
     let busy_kind = reload.repo_busy.kind(&path);
@@ -2234,7 +2236,7 @@ pub(crate) fn sync_github_publish_bar(
         ahead: class.as_ref().map(|class| class.ahead).unwrap_or(0),
         behind: class.as_ref().map(|class| class.behind).unwrap_or(0),
         // Account off hides Sign in. The primary stays the sync or archive action.
-        signed_in: signed_in || !account_on,
+        signed_in: signed_in || !account_on || is_linked_clone,
         inflight,
         archive,
         archive_offer,
@@ -2259,6 +2261,10 @@ pub(crate) fn sync_github_publish_bar(
         &path,
         unreachable,
     );
+    if clone_state.is_some() {
+        reload.github_home.about_edit.set_visible(false);
+        reload.github_home.about_edit.set_sensitive(false);
+    }
     if !account_on {
         reload.github_home.panel.sign_in.set_visible(false);
     }

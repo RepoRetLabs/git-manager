@@ -85,17 +85,27 @@ pub(crate) fn classify_repo_sync(
         Some(basename.as_str()),
         head_born,
     );
+    let is_linked_clone =
+        crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked);
+    let publish = if is_linked_clone {
+        github::PublishNeed::PushExisting
+    } else {
+        plan.need
+    };
     let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
     let (ahead, behind, catalog_need) = github_sync_graph(catalog, local_ahead, local_behind);
     let has_conflicts = head.is_some_and(|head| head.has_conflicts);
     let dirty = head.is_some_and(|head| head.dirty);
-    let need =
-        github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
-    let offer = github::repository_remote_offer(pairs.iter().copied(), login, head_born);
+    let need = github::github_sync_plan(publish, has_conflicts, dirty, ahead, behind, catalog_need);
+    let offer = if is_linked_clone {
+        github::RepositoryRemoteOffer::PullPush
+    } else {
+        github::repository_remote_offer(pairs.iter().copied(), login, head_born)
+    };
     Ok(RepoSyncClass {
         remotes,
         suggested_name: plan.suggested_name,
-        publish: plan.need,
+        publish,
         offer,
         head_born,
         ahead,

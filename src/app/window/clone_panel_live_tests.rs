@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use adw::prelude::{AdwDialogExt, AlertDialogExt};
+use adw::prelude::{AdwDialogExt, AlertDialogExt, PreferencesRowExt};
 use gtk::prelude::*;
 
 use super::{present_queue_panel, production_clone_source, CloneSource, PANEL_TITLE};
@@ -246,8 +246,8 @@ fn pull_waits_for_clone_creation_commit() {
         "Pull does not start until the clone record finishes"
     );
     reload.clone_record_busy.lock().expect("busy").remove(&path);
-    let watch = include_str!("../repo_watch.rs");
-    let picker = include_str!("../library_picker.rs");
+    let watch = include_str!("repo_watch.rs");
+    let picker = include_str!("library_picker.rs");
     for (src, name) in [
         (watch, "fn start_github_sync_pull"),
         (picker, "fn run_github_catalog_pull_with"),
@@ -379,7 +379,7 @@ fn finish_hooks_fill_library_toast_and_record() {
         || recorded.load(Ordering::SeqCst) && toasted.get(),
     );
     assert!(dest.join(".git").exists(), "the clone lands on its dest");
-    let home = include_str!("../github_home.rs");
+    let home = include_str!("github_home.rs");
     let open = fn_body(home, "fn ensure_clone_owner");
     assert!(open.contains("fill_library"), "landing fills the library");
     assert!(open.contains("Cloned "), "landing toasts the clone");
@@ -464,7 +464,7 @@ fn catalog_pull_overlap_opens_chooser() {
         opened,
         "catalog Pull opens the staged chooser for an overlapping file"
     );
-    let picker = include_str!("../library_picker.rs");
+    let picker = include_str!("library_picker.rs");
     let body = fn_body(picker, "fn run_github_catalog_pull_with");
     assert!(
         body.contains("present_staged_chooser"),
@@ -478,7 +478,7 @@ fn catalog_pull_overlap_opens_chooser() {
 
 #[test]
 fn clone_record_attrs_below_docs() {
-    let src = include_str!("../../../worktree/clone_record.rs");
+    let src = include_str!("../../worktree/clone_record.rs");
     assert!(
         !src.contains("#[cfg(test)]\n///"),
         "no test gate sits above a doc comment"
@@ -503,4 +503,159 @@ fn clone_record_attrs_below_docs() {
         "record_clone stays public"
     );
     assert!(!record.contains("#[cfg(test)]"));
+}
+
+#[gtk::test]
+fn linked_clone_populates_clone_group_card_and_right_panel() {
+    let _windows = crate::test_support::window_permit();
+    let reload = crate::app::window::center_open::test_reload();
+    let root = tempfile::tempdir().expect("root");
+    let dest = root.path().join("widget");
+    std::fs::create_dir_all(&dest).expect("dest");
+    git(&dest, &["init", "--initial-branch=main"]);
+    git(&dest, &["config", "user.name", "Tester"]);
+    git(&dest, &["config", "user.email", "t@example.test"]);
+    std::fs::write(dest.join("README.md"), "# Widget\n").expect("readme");
+    let data_dir = dest.join(".git-mgr/data");
+    std::fs::create_dir_all(&data_dir).expect("data dir");
+    std::fs::write(
+        data_dir.join("README.md"),
+        format!(
+            "{}\n\n# Repository icon\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        ),
+    )
+    .expect("icon readme");
+    git(&dest, &["add", "README.md"]);
+    git(&dest, &["commit", "-m", "initial"]);
+
+    let source = crate::github::GithubRepoRef {
+        owner: "acme".to_string(),
+        name: "widget".to_string(),
+    };
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: source.clone(),
+        about: Some("Cloned library summary".to_string()),
+        stars: Some(42),
+    };
+    crate::worktree::clone_record::record_clone(&dest, &record).expect("record clone");
+    git(
+        &dest,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/widget.git",
+        ],
+    );
+    git(&dest, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(&dest, &["branch", "--set-upstream-to=origin/main", "main"]);
+
+    crate::app::settings::store_projects_folder(reload.settings.as_ref(), Some(root.path()))
+        .expect("store projects folder");
+    let window = present_center(&reload);
+    let pane = reload
+        .github_catalog_pane
+        .borrow()
+        .clone()
+        .expect("center pane");
+    let github_list = reload
+        .github_catalog_list
+        .borrow()
+        .clone()
+        .expect("github list");
+
+    assert!(
+        pane.clone_list.is_visible(),
+        "Clone from GitHub list is visible when a linked clone is present"
+    );
+    assert!(
+        !pane.clone_empty.is_visible(),
+        "empty label hides when a linked clone is present"
+    );
+    assert!(
+        !pane.clone_group_button.is_visible(),
+        "empty Clone button hides when a linked clone is present"
+    );
+    let clone_row = pane
+        .clone_list
+        .row_at_index(0)
+        .expect("row in Clone from GitHub");
+    let clone_title = clone_row
+        .downcast_ref::<adw::ActionRow>()
+        .expect("action row")
+        .title();
+    assert_eq!(clone_title.as_str(), "acme/widget");
+    assert!(
+        github_list.row_at_index(0).is_none(),
+        "linked clone is not duplicated in On GitHub"
+    );
+    assert!(
+        pane.local_list.row_at_index(0).is_none(),
+        "linked clone is not in Local while linked"
+    );
+
+    pane.clone_list.select_row(Some(&clone_row));
+    let buf = pane.about.buffer();
+    let about_text = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+    assert_eq!(about_text.as_str(), "Cloned library summary");
+    assert_eq!(pane.stars.text().as_str(), "42");
+    assert!(
+        !pane.about_edit.is_visible(),
+        "linked clone About is read-only on the center card"
+    );
+    assert_eq!(
+        crate::app::window::github_home::github_repo_for_path(&dest),
+        Some(source.clone()),
+        "source link resolves from clone.json"
+    );
+    assert_eq!(
+        pane.panel.primary.label().as_deref(),
+        Some("Pull"),
+        "Pull is the default primary action on a linked clone even when signed out"
+    );
+    assert!(pane.panel.primary.is_sensitive());
+
+    *reload.opened_repo.borrow_mut() = Some(dest.clone());
+    crate::app::window::github_home::sync_github_about_chrome(&reload, false);
+    crate::app::window::github_home::paint_github_about(&reload, true);
+    let home_buf = reload.github_home.about_text.buffer();
+    let home_about = home_buf.text(&home_buf.start_iter(), &home_buf.end_iter(), false);
+    assert_eq!(home_about.as_str(), "Cloned library summary");
+    assert_eq!(reload.github_home.about_stars.text().as_str(), "42");
+    assert!(
+        !reload.github_home.about_edit.is_visible(),
+        "Right Panel About edit button is hidden on a linked clone"
+    );
+    assert_eq!(
+        crate::app::window::github_home::github_home_repo(&reload),
+        Some(source),
+        "Right Panel source link uses clone.json source"
+    );
+
+    *reload.opened_repo.borrow_mut() = None;
+    crate::app::window::library_picker::execute_detach_source(&reload, &dest);
+    assert!(
+        pane.clone_list.row_at_index(0).is_none(),
+        "detaching moves the clone out of Clone from GitHub"
+    );
+    assert!(
+        pane.local_list.row_at_index(0).is_some(),
+        "detaching moves the clone into Local"
+    );
+    assert!(pane.clone_empty.is_visible());
+    assert!(pane.clone_group_button.is_visible());
+
+    crate::app::window::library_picker::execute_restore_link(&reload, &dest);
+    assert!(
+        pane.clone_list.row_at_index(0).is_some(),
+        "restoring the link moves the clone back into Clone from GitHub"
+    );
+    assert!(
+        pane.local_list.row_at_index(0).is_none(),
+        "restoring the link removes the clone from Local"
+    );
+
+    crate::app::window::library_picker::close_github_catalog(&reload);
+    window.set_visible(false);
 }

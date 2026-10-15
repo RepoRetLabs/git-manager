@@ -86,7 +86,7 @@ fn assert_refused(work: &Path) {
     assert!(!again.may_push(), "a linked clone may not push");
 }
 
-const REPO_WATCH: &str = include_str!("../../app/window/repo_watch.rs");
+const REPO_WATCH: &str = include_str!("../app/window/repo_watch.rs");
 
 #[test]
 fn push_worker_goes_through_the_guard() {
@@ -102,7 +102,7 @@ fn push_worker_goes_through_the_guard() {
 
 #[test]
 fn push_guard_module_is_compiled_in() {
-    let module = include_str!("../mod.rs");
+    let module = include_str!("mod.rs");
     assert!(
         module.contains("pub(crate) mod preview_scroll;\npub(crate) mod push_guard;\n"),
         "push_guard has no cfg(test) gate"

@@ -364,17 +364,33 @@ pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path:
     let tooltip = crate::worktree::push_guard::linked_push_tooltip(&source);
     panel.push_status.set_text(&status);
     panel.push_status.set_visible(true);
-    let blocks_push = matches!(
-        panel.primary_action.get(),
-        RepoPanelAction::Push | RepoPanelAction::PullPush | RepoPanelAction::CreateAndPush
-    );
-    if !blocks_push {
-        return;
+    match panel.primary_action.get() {
+        RepoPanelAction::Push | RepoPanelAction::CreateAndPush => {
+            panel.primary.set_visible(true);
+            panel.primary.set_sensitive(false);
+            panel.primary.remove_css_class("suggested-action");
+            panel.primary.set_tooltip_text(Some(&tooltip));
+        }
+        RepoPanelAction::PullPush
+        | RepoPanelAction::OpenToCommit
+        | RepoPanelAction::Archive
+        | RepoPanelAction::UpdateArchive
+        | RepoPanelAction::None
+            if panel.row.is_visible() && !panel.check_spin.is_visible() =>
+        {
+            panel.primary.set_label("Pull");
+            panel
+                .primary
+                .update_property(&[gtk::accessible::Property::Label("Pull")]);
+            super::library_picker::preview_button_may_ellipsize(&panel.primary);
+            panel.primary.set_tooltip_text(Some("Pull from GitHub"));
+            panel.primary.set_visible(true);
+            panel.primary.set_sensitive(true);
+            panel.primary.add_css_class("suggested-action");
+            panel.primary_action.set(RepoPanelAction::Pull);
+        }
+        _ => {}
     }
-    panel.primary.set_visible(true);
-    panel.primary.set_sensitive(false);
-    panel.primary.remove_css_class("suggested-action");
-    panel.primary.set_tooltip_text(Some(&tooltip));
 }
 
 fn show_slot_face(panel: &RepoPanelChrome, face: github::SlotFace) {

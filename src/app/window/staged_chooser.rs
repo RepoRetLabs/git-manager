@@ -158,4 +158,5 @@ fn ask(
 }
 
 #[cfg(test)]
+#[path = "staged_chooser_tests.rs"]
 mod tests;

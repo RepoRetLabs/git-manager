@@ -147,4 +147,5 @@ pub fn push_current_branch_guarded(
 }
 
 #[cfg(test)]
+#[path = "push_guard_tests.rs"]
 mod tests;

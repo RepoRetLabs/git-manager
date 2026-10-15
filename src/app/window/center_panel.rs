@@ -386,6 +386,8 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
         let open = opened
             .as_deref()
             .is_some_and(|open| super::library_picker::catalog_same_path(open, &path));
+        let is_linked_clone = crate::worktree::clone_record::read_clone_state(&path)
+            .is_some_and(|state| state.linked);
         let kind = if open {
             CenterRowKind::OpenLinked { path: path.clone() }
         } else {
@@ -398,9 +400,10 @@ fn center_cache(reload: &HistoryReload, pane: &GithubCatalogPane) -> CenterPaint
             &path,
             &opened,
             &slug,
-            signed_in,
+            signed_in || is_linked_clone,
             &login,
             check_possible,
+            is_linked_clone,
         );
     }
     let about_fetching = about_fetching(reload, &slug);
@@ -484,19 +487,26 @@ fn unopened_local_snapshot(
     hint: Option<crate::library::NeedsWorkHint>,
 ) -> CatalogPanelSnapshot {
     let head_born = unopened_head_born(hint);
-    let (offer, linked) = match crate::git::list_remotes(path) {
-        Ok(remotes) => {
-            let pairs: Vec<(&str, &str)> = remotes
-                .iter()
-                .map(|remote| (remote.name.as_str(), remote.url.as_str()))
-                .collect();
-            let offer = github::repository_remote_offer(pairs.iter().copied(), login, head_born);
-            let linked = remotes
-                .iter()
-                .any(|remote| github::parse_github_repo_url(&remote.url).is_some());
-            (offer, linked)
+    let is_linked_clone =
+        crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked);
+    let (offer, linked) = if is_linked_clone {
+        (RepositoryRemoteOffer::PullPush, true)
+    } else {
+        match crate::git::list_remotes(path) {
+            Ok(remotes) => {
+                let pairs: Vec<(&str, &str)> = remotes
+                    .iter()
+                    .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+                    .collect();
+                let offer =
+                    github::repository_remote_offer(pairs.iter().copied(), login, head_born);
+                let linked = remotes
+                    .iter()
+                    .any(|remote| github::parse_github_repo_url(&remote.url).is_some());
+                (offer, linked)
+            }
+            Err(_) => (RepositoryRemoteOffer::PullPush, false),
         }
-        Err(_) => (RepositoryRemoteOffer::PullPush, false),
     };
     let publish = match offer {
         RepositoryRemoteOffer::CreateAndPush => PublishNeed::CreateAndPush,
@@ -601,6 +611,7 @@ fn local_cache(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn worktree_cache(
     reload: &HistoryReload,
     pane: &GithubCatalogPane,
@@ -611,6 +622,7 @@ fn worktree_cache(
     signed_in: bool,
     login: &str,
     check_possible: bool,
+    is_linked_clone: bool,
 ) -> CenterPaintCache {
     let (head, open_work) = open_row_facts(reload, path, opened);
     let stored = reload
@@ -619,10 +631,10 @@ fn worktree_cache(
         .get(path)
         .copied();
     let saved = saved_row_hint(path);
-    let snap = if check_possible {
+    let snap = if check_possible && !is_linked_clone {
         stored
     } else {
-        Some(local_settled_snapshot(path, login, saved))
+        stored.or_else(|| Some(local_settled_snapshot(path, login, saved)))
     };
     let work = row_work(open_work, snap.and_then(|snap| snap.head), saved);
     let inflight_here = reload
@@ -635,7 +647,7 @@ fn worktree_cache(
         kind,
         signed_in,
         inflight: transfer_inflight(reload, Some(path)),
-        checking: check_possible && (inflight_here || snap.is_none()),
+        checking: inflight_here || (check_possible && !is_linked_clone && snap.is_none()),
         archive,
         archive_offer,
         about_fetching: about_fetching(reload, slug),

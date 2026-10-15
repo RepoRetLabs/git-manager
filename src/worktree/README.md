@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.142"
+version: "1.0.143"
 status: current
 audience:
   - developers
@@ -31,8 +31,12 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `creation.rs` | Creation commit of app-written `.git-mgr/data` files when the README carries the app banner and HEAD tracks nothing under that tree. User files such as the icon and About stay out. |
 | `clone_record.rs` | clone.json record; reading, writing, and the record commit are live |
+| `clone_record_tests.rs` | `clone_record` unit tests (`#[cfg(test)]`) |
 | `clone_refresh.rs` | clone.json refresh around Pull and the chooser's second Pull, live on linked clones: fetch first, fold or one commit, skip when unchanged, no stars, pull-update log |
-| `push_guard.rs` | Linked clone: clone.json on HEAD refuses every push to every remote until Detach. Commit and Pull stay allowed. Worker and status share one sentence. |
+| `clone_refresh_tests.rs` | `clone_refresh` unit tests (`#[cfg(test)]`) |
+| `clone_refresh_pull_route_tests.rs` | Linked-clone Pull routing and auth-isolation tests (`#[cfg(test)]`) |
+| `push_guard.rs` | Linked clone: clone.json on HEAD refuses every push to every remote until Detach, and refuses the original source remote after Detach. Commit and Pull stay allowed. Worker and status share one sentence. |
+| `push_guard_tests.rs` | `push_guard` unit tests (`#[cfg(test)]`) |
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |

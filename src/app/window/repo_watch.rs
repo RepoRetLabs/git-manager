@@ -1898,6 +1898,7 @@ fn apply_github_sync_continue(
         if settled {
             let status = reload.changes.last.borrow().clone();
             sync_github_publish_bar(reload, status.as_ref());
+            sync_github_about_chrome(reload, super::library_picker::catalog_signed_in(reload));
         }
     }
     if open_resolver {

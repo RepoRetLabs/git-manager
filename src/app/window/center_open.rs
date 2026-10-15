@@ -126,6 +126,7 @@ pub(crate) fn list_has_focus(reload: &HistoryReload) -> bool {
     };
     widget_in_list(&focus, &pane.open_list)
         || github_list.is_some_and(|list| widget_in_list(&focus, &list))
+        || widget_in_list(&focus, &pane.clone_list)
         || widget_in_list(&focus, &pane.local_list)
         || widget_in_list(&focus, &pane.archive_list)
 }
@@ -186,6 +187,7 @@ pub(crate) fn selected_row(reload: &HistoryReload) -> Option<gtk::ListBoxRow> {
     let github_list = reload.github_catalog_list.borrow().clone();
     shown_selected(&pane.open_list)
         .or_else(|| github_list.as_ref().and_then(shown_selected))
+        .or_else(|| shown_selected(&pane.clone_list))
         .or_else(|| shown_selected(&pane.local_list))
 }
 

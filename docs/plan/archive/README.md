@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.44"
+version: "1.0.45"
 status: current
 audience:
   - ai-agents
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [clone-v1](./clone-v1/) | 2026-10-14 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 | [preview-registry-v1](./preview-registry-v1/) | 2026-10-14 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [workboard-log-2026-10](./workboard-log-2026-10/) | 2026-10-14 | [WORKBOARD.md](../../WORKBOARD.md) |
 | [gitignore-sync-v1](./gitignore-sync-v1/) | 2026-10-12 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [kit/RULES.md](../../../kit/RULES.md) |

@@ -150,7 +150,7 @@ pub fn fetch_and_pull_and_refresh(
     let Some(record) = committed_record(workdir) else {
         return fetch_and_pull_upstream(workdir, remote, https_auth);
     };
-    fetch_remote(workdir, remote, https_auth)?;
+    fetch_remote(workdir, remote, None)?;
     let (pulled, outcome) = pull_and_refresh(workdir, lookup)?;
     record_pull_update(workdir, &record.source, &outcome);
     Ok(pulled)
@@ -167,7 +167,7 @@ pub fn fetch_and_continue_pull_and_refresh(
     let Some(record) = committed_record(workdir) else {
         return fetch_and_continue_pull(workdir, remote, https_auth);
     };
-    fetch_remote(workdir, remote, https_auth)?;
+    fetch_remote(workdir, remote, None)?;
     let (pulled, outcome) = continue_pull_and_refresh(workdir, lookup)?;
     record_pull_update(workdir, &record.source, &outcome);
     Ok(pulled)
@@ -306,6 +306,8 @@ fn clone_json_dirty_in(repo: &git2::Repository) -> bool {
 }
 
 #[cfg(test)]
+#[path = "clone_refresh_pull_route_tests.rs"]
 mod pull_route_tests;
 #[cfg(test)]
+#[path = "clone_refresh_tests.rs"]
 mod tests;

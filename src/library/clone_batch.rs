@@ -155,4 +155,5 @@ impl CloneBatch {
 }
 
 #[cfg(test)]
+#[path = "clone_batch_tests.rs"]
 mod tests;

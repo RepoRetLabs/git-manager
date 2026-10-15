@@ -251,8 +251,8 @@ fn pull_update_line_names_source_and_outcome() {
 
 #[test]
 fn pull_buttons_route_through_the_refresh() {
-    let watch = include_str!("../../app/window/repo_watch.rs");
-    let picker = include_str!("../../app/window/library_picker.rs");
+    let watch = include_str!("../app/window/repo_watch.rs");
+    let picker = include_str!("../app/window/library_picker.rs");
     assert!(
         watch.contains("clone_refresh::fetch_and_pull_and_refresh("),
         "Refresh/Pull"
@@ -283,8 +283,8 @@ fn pull_buttons_route_through_the_refresh() {
 
 #[test]
 fn refresh_and_lookup_modules_are_compiled_in() {
-    let worktree = include_str!("../mod.rs");
-    let github = include_str!("../../github/mod.rs");
+    let worktree = include_str!("mod.rs");
+    let github = include_str!("../github/mod.rs");
     assert!(
         worktree.contains("\npub(crate) mod clone_record;\npub(crate) mod clone_refresh;\n"),
         "no gate"

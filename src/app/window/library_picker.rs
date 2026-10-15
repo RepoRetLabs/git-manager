@@ -486,6 +486,7 @@ pub(crate) fn execute_detach_source(reload: &HistoryReload, path: &Path) {
                 fill_github_catalog_rows(reload, &list, &empty, false);
                 if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
                     pane.open_list.unselect_all();
+                    pane.clone_list.unselect_all();
                     pane.local_list.unselect_all();
                     list.unselect_all();
                     if !select_catalog_path(&pane.open_list, path) {
@@ -542,12 +543,14 @@ pub(crate) fn execute_restore_link(reload: &HistoryReload, path: &Path) {
                         .as_ref()
                         .is_some_and(|open| catalog_same_path(open, path))
                     {
+                        list.unselect_all();
+                        pane.clone_list.unselect_all();
                         if let Some(row) = pane.open_list.row_at_index(0) {
                             pane.open_list.select_row(Some(&row));
                         }
                     } else {
                         pane.open_list.unselect_all();
-                        select_github_catalog_slug(&list, &slug, false);
+                        select_github_catalog_slug_in(&list, &pane.clone_list, &slug, false);
                     }
                     paint_catalog_current(reload);
                 }
@@ -1591,24 +1594,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         .halign(gtk::Align::Start)
         .css_classes(["dim-label"])
         .build();
-    let clone_empty = gtk::Label::builder()
-        .label("No cloned repositories")
-        .halign(gtk::Align::Start)
-        .css_classes(["dim-label"])
-        .build();
-    let clone_group_button = gtk::Button::with_label("Clone");
-    clone_group_button.set_widget_name("clone-from-github-empty");
-    clone_group_button.set_halign(gtk::Align::Start);
-    clone_group_button.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            let _ = super::github_home::open_clone_panel(&reload);
-        }
-    ));
     clone_group.append(&clone_heading);
-    clone_group.append(&clone_empty);
-    clone_group.append(&clone_group_button);
+    clone_group.append(&pane.clone_list);
+    clone_group.append(&pane.clone_empty);
+    clone_group.append(&pane.clone_group_button);
     let local_heading = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_LOCAL_HEADING)
         .halign(gtk::Align::Start)
@@ -1711,6 +1700,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     apply_github_catalog_dialog_size(&dialog);
     super::center_search::bind_list(&pane.open_list, &search_state);
     super::center_search::bind_list(&list, &search_state);
+    super::center_search::bind_list(&pane.clone_list, &search_state);
     super::center_search::bind_list(&pane.local_list, &search_state);
     super::center_search::bind_list(&archive_list, &search_state);
     fix_sign_in.connect_clicked(clone!(
@@ -1720,6 +1710,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         dialog,
         move |_| present_github_fix_sign_in(&reload, &dialog)
     ));
+    let clone_list = pane.clone_list.clone();
     let local_list = pane.local_list.clone();
     let open_list = pane.open_list.clone();
     refresh.connect_clicked(clone!(
@@ -1730,16 +1721,16 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         move |_| {
             if catalog_stack.visible_child_name().as_deref() == Some(archive_center::ARCHIVE_PAGE) {
                 show_archived_repositories(&reload, catalog_signed_in(&reload));
-            } else if catalog_signed_in(&reload) {
-                activate_github_refresh(&reload);
             } else {
-                repaint_github_catalog_if_open(&reload);
+                activate_github_refresh(&reload);
             }
         }
     ));
     list.connect_row_selected(clone!(
         #[strong]
         reload,
+        #[strong]
+        clone_list,
         #[strong]
         local_list,
         #[strong]
@@ -1753,7 +1744,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             if row.is_none()
-                && (local_list.selected_row().is_some()
+                && (clone_list.selected_row().is_some()
+                    || local_list.selected_row().is_some()
                     || open_list.selected_row().is_some()
                     || footer_list.selected_row().is_some()
                     || archive_list.selected_row().is_some())
@@ -1761,6 +1753,48 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             if row.is_some() {
+                clone_list.unselect_all();
+                local_list.unselect_all();
+                open_list.unselect_all();
+                footer_list.unselect_all();
+                archive_list.unselect_all();
+            }
+            let slug = row.and_then(|row| {
+                row.downcast_ref::<adw::ActionRow>()
+                    .map(|r| r.title().to_string())
+            });
+            paint_github_catalog_preview(&reload, slug.as_deref());
+            sync_repo_chrome(&reload);
+        }
+    ));
+    clone_list.connect_row_selected(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        list,
+        #[strong]
+        local_list,
+        #[strong]
+        open_list,
+        #[strong]
+        footer_list,
+        #[strong]
+        archive_list,
+        move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
+            if row.is_none()
+                && (list.selected_row().is_some()
+                    || local_list.selected_row().is_some()
+                    || open_list.selected_row().is_some()
+                    || footer_list.selected_row().is_some()
+                    || archive_list.selected_row().is_some())
+            {
+                return;
+            }
+            if row.is_some() {
+                list.unselect_all();
                 local_list.unselect_all();
                 open_list.unselect_all();
                 footer_list.unselect_all();
@@ -1780,6 +1814,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         list,
         #[strong]
+        clone_list,
+        #[strong]
         local_list,
         #[strong]
         footer_list,
@@ -1793,6 +1829,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             };
             list.unselect_all();
+            clone_list.unselect_all();
             local_list.unselect_all();
             footer_list.unselect_all();
             archive_list.unselect_all();
@@ -1810,6 +1847,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         list,
         #[strong]
+        clone_list,
+        #[strong]
         open_list,
         #[strong]
         footer_list,
@@ -1823,6 +1862,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             list.unselect_all();
+            clone_list.unselect_all();
             open_list.unselect_all();
             footer_list.unselect_all();
             archive_list.unselect_all();
@@ -1835,6 +1875,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         reload,
         #[strong]
         list,
+        #[strong]
+        clone_list,
         #[strong]
         open_list,
         #[strong]
@@ -1850,6 +1892,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             list.unselect_all();
+            clone_list.unselect_all();
             open_list.unselect_all();
             local_list.unselect_all();
             archive_list.unselect_all();
@@ -1858,6 +1901,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     archive_list.connect_row_selected(clone!(
         #[strong]
         list,
+        #[strong]
+        clone_list,
         #[strong]
         open_list,
         #[strong]
@@ -1874,12 +1919,23 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return;
             }
             list.unselect_all();
+            clone_list.unselect_all();
             open_list.unselect_all();
             local_list.unselect_all();
             footer_list.unselect_all();
         }
     ));
     list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            activate_github_catalog_primary(&reload, action.title().as_str());
+        }
+    ));
+    clone_list.connect_row_activated(clone!(
         #[strong]
         reload,
         move |_, row| {
@@ -1921,6 +1977,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         dialog,
         #[strong]
         list,
+        #[strong]
+        clone_list,
         #[strong]
         local_list,
         #[strong]
@@ -1973,6 +2031,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     let keep = catalog_shown_selection(
                         &open_list,
                         &list,
+                        &clone_list,
                         &local_list,
                         archive_rows.as_ref(),
                     );
@@ -2063,6 +2122,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
                 let in_list = super::center_search::focus_in_list(focus.as_ref(), &open_list)
                     || super::center_search::focus_in_list(focus.as_ref(), &list)
+                    || super::center_search::focus_in_list(focus.as_ref(), &clone_list)
                     || super::center_search::focus_in_list(focus.as_ref(), &local_list)
                     || super::center_search::focus_in_list(focus.as_ref(), &footer_list)
                     || archive_rows.as_ref().is_some_and(|rows| {
@@ -2103,6 +2163,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                         catalog_local_key(
                             &open_list,
                             &list,
+                            &clone_list,
                             &local_list,
                             archive_rows.as_ref(),
                             &footer_list,
@@ -2116,6 +2177,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             } else if catalog_local_key(
                 &open_list,
                 &list,
+                &clone_list,
                 &local_list,
                 archive_rows.as_ref(),
                 &footer_list,
@@ -2127,7 +2189,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             if footer_selected {
                 return glib::Propagation::Proceed;
             }
-            let nudge_list = [&open_list, &list, &local_list]
+            let nudge_list = [&open_list, &list, &clone_list, &local_list]
                 .into_iter()
                 .find(|rows| {
                     rows.selected_row()
@@ -2290,6 +2352,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             return;
         }
         if let Some(row) = open_list.selected_row() {
+            grab_row_when_mapped(&focus_reload, row);
+            return;
+        }
+        if let Some(row) = clone_list.selected_row() {
             grab_row_when_mapped(&focus_reload, row);
             return;
         }
@@ -2559,6 +2625,27 @@ fn build_github_catalog_preview(
     open_box.set_visible(false);
     let github_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     github_box.set_visible(false);
+    let clone_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list"])
+        .visible(false)
+        .build();
+    super::center_open::connect_row_double_click(reload, &clone_list);
+    let clone_empty = gtk::Label::builder()
+        .label("No cloned repositories")
+        .halign(gtk::Align::Start)
+        .css_classes(["dim-label"])
+        .build();
+    let clone_group_button = gtk::Button::with_label("Clone");
+    clone_group_button.set_widget_name("clone-from-github-empty");
+    clone_group_button.set_halign(gtk::Align::Start);
+    clone_group_button.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            let _ = super::github_home::open_clone_panel(&reload);
+        }
+    ));
     let local_list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
@@ -2622,6 +2709,9 @@ fn build_github_catalog_preview(
         open_box,
         open_list,
         github_box,
+        clone_list,
+        clone_empty,
+        clone_group_button,
         local_box,
         local_list,
         refresh,
@@ -2717,6 +2807,7 @@ pub(crate) fn fill_github_catalog_rows(
     }
     clear_catalog_list(list);
     clear_catalog_list(&pane.open_list);
+    clear_catalog_list(&pane.clone_list);
     clear_catalog_list(&pane.local_list);
     let cache = reload.github_repos.borrow().clone();
     if github::github_picker_should_read_remotes(&cache) {
@@ -2752,10 +2843,34 @@ pub(crate) fn fill_github_catalog_rows(
         .or_else(|| active_link.as_ref().map(github::GithubRepoRef::slug));
     let mut locals = HashMap::new();
     let mut shown: Vec<String> = Vec::new();
+    for (path, link) in &links {
+        if !crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked)
+        {
+            continue;
+        }
+        let slug = catalog_slug_for_link(link, &cache);
+        locals.insert(slug.to_ascii_lowercase(), path.clone());
+        shown.push(slug.to_ascii_lowercase());
+        if active
+            .as_ref()
+            .is_some_and(|open| catalog_same_path(open, path))
+        {
+            continue;
+        }
+        if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+            continue;
+        }
+        let repo = catalog_repo_for_link(&cache, link);
+        pane.clone_list
+            .append(&library_github_repo_row(reload, &repo, Some(path.clone())));
+    }
     if signed_in {
         for repo in &cache {
             let slug = repo.slug();
             if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+                continue;
+            }
+            if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
                 continue;
             }
             let local_path = links.iter().find_map(|(path, link)| {
@@ -2768,32 +2883,30 @@ pub(crate) fn fill_github_catalog_rows(
             shown.push(slug.to_ascii_lowercase());
             list.append(&library_github_repo_row(reload, repo, local_path));
         }
+        for (path, link) in &links {
+            if active
+                .as_ref()
+                .is_some_and(|open| catalog_same_path(open, path))
+            {
+                continue;
+            }
+            let slug = catalog_slug_for_link(link, &cache);
+            if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
+                continue;
+            }
+            if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
+                continue;
+            }
+            let repo = catalog_repo_for_link(&cache, link);
+            locals.insert(slug.to_ascii_lowercase(), path.clone());
+            shown.push(slug.to_ascii_lowercase());
+            list.append(&library_github_repo_row(reload, &repo, Some(path.clone())));
+        }
     }
-    for (path, link) in &links {
-        if !signed_in
-            && !crate::worktree::clone_record::read_clone_state(path)
-                .is_some_and(|state| state.linked)
-        {
-            continue;
-        }
-        if active
-            .as_ref()
-            .is_some_and(|open| catalog_same_path(open, path))
-        {
-            continue;
-        }
-        let slug = catalog_slug_for_link(link, &cache);
-        if !github::catalog_github_row_visible(&slug, active_slug.as_deref()) {
-            continue;
-        }
-        if shown.iter().any(|have| have.eq_ignore_ascii_case(&slug)) {
-            continue;
-        }
-        let repo = catalog_repo_for_link(&cache, link);
-        locals.insert(slug.to_ascii_lowercase(), path.clone());
-        shown.push(slug.to_ascii_lowercase());
-        list.append(&library_github_repo_row(reload, &repo, Some(path.clone())));
-    }
+    let has_clones = list_row_count(&pane.clone_list) > 0;
+    pane.clone_list.set_visible(has_clones);
+    pane.clone_empty.set_visible(!has_clones);
+    pane.clone_group_button.set_visible(!has_clones);
     if let Some(path) = active.as_ref() {
         pane.open_box.set_visible(true);
         if let Some(link) = active_link.as_ref() {
@@ -2869,6 +2982,7 @@ pub(crate) fn fill_github_catalog_rows(
         }
     }
     pane.open_list.unselect_all();
+    pane.clone_list.unselect_all();
     pane.local_list.unselect_all();
     list.unselect_all();
     let restored_local = keep_local.as_ref().is_some_and(|path| {
@@ -2894,23 +3008,28 @@ pub(crate) fn fill_github_catalog_rows(
                 pane.open_list.select_row(Some(&row));
             }
         } else {
-            select_github_catalog_slug(list, slug, false);
+            select_github_catalog_slug_in(list, &pane.clone_list, slug, false);
         }
     } else if let Some(row) = super::center_search::first_shown(&pane.open_list) {
         pane.open_list.select_row(Some(&row));
     } else if let Some(slug) = github::github_catalog_initial_slug(None, None, &cache) {
-        select_github_catalog_slug(list, &slug, false);
+        select_github_catalog_slug_in(list, &pane.clone_list, &slug, false);
+    } else if let Some(row) = super::center_search::first_shown(&pane.clone_list) {
+        pane.clone_list.select_row(Some(&row));
     } else if let Some(row) = super::center_search::first_shown(&pane.local_list) {
         pane.local_list.select_row(Some(&row));
     }
     let any_selected = pane.open_list.selected_row().is_some()
         || list.selected_row().is_some()
+        || pane.clone_list.selected_row().is_some()
         || pane.local_list.selected_row().is_some();
     if !any_selected {
         if let Some(row) = super::center_search::first_shown(&pane.open_list) {
             pane.open_list.select_row(Some(&row));
         } else if let Some(row) = super::center_search::first_shown(list) {
             list.select_row(Some(&row));
+        } else if let Some(row) = super::center_search::first_shown(&pane.clone_list) {
+            pane.clone_list.select_row(Some(&row));
         } else if let Some(row) = super::center_search::first_shown(&pane.local_list) {
             pane.local_list.select_row(Some(&row));
         }
@@ -2921,6 +3040,7 @@ pub(crate) fn fill_github_catalog_rows(
     paint_catalog_current(reload);
     if keep_focus {
         let open_list = pane.open_list.clone();
+        let clone_list = pane.clone_list.clone();
         let local_list = pane.local_list.clone();
         let list = list.clone();
         let focus_reload = reload.clone();
@@ -2931,6 +3051,7 @@ pub(crate) fn fill_github_catalog_rows(
             if let Some(row) = open_list
                 .selected_row()
                 .or_else(|| list.selected_row())
+                .or_else(|| clone_list.selected_row())
                 .or_else(|| local_list.selected_row())
             {
                 grab_row_when_mapped(&focus_reload, row);
@@ -3094,10 +3215,11 @@ fn clear_catalog_list(list: &gtk::ListBox) {
 fn catalog_shown_selection(
     open_list: &gtk::ListBox,
     github_list: &gtk::ListBox,
+    clone_list: &gtk::ListBox,
     local_list: &gtk::ListBox,
     archive_list: Option<&gtk::ListBox>,
 ) -> Option<gtk::ListBoxRow> {
-    for list in [open_list, github_list, local_list] {
+    for list in [open_list, github_list, clone_list, local_list] {
         if let Some(row) = list
             .selected_row()
             .filter(super::center_search::row_is_shown)
@@ -3140,6 +3262,7 @@ fn apply_catalog_search(reload: &HistoryReload, select_first: bool) {
     let lists = [
         &pane.open_list,
         &github,
+        &pane.clone_list,
         &pane.local_list,
         &pane.archive_list,
     ];
@@ -3155,11 +3278,13 @@ fn apply_catalog_search(reload: &HistoryReload, select_first: bool) {
     pane.archive_box.set_visible(archive_hits);
     let any = super::center_search::shown_count(&pane.open_list) > 0
         || super::center_search::shown_count(&github) > 0
+        || super::center_search::shown_count(&pane.clone_list) > 0
         || super::center_search::shown_count(&pane.local_list) > 0
         || archive_hits;
     if !any {
         pane.open_list.unselect_all();
         github.unselect_all();
+        pane.clone_list.unselect_all();
         pane.local_list.unselect_all();
         pane.archive_list.unselect_all();
         unselect_catalog_footer(reload);
@@ -3176,6 +3301,7 @@ fn apply_catalog_search(reload: &HistoryReload, select_first: bool) {
     let shown = catalog_shown_selection(
         &pane.open_list,
         &github,
+        &pane.clone_list,
         &pane.local_list,
         Some(&pane.archive_list),
     );
@@ -3339,7 +3465,14 @@ fn paint_catalog_current(reload: &HistoryReload) {
     let row = pane
         .open_list
         .selected_row()
-        .or_else(|| reload.github_catalog_list.borrow().clone()?.selected_row());
+        .or_else(|| {
+            reload
+                .github_catalog_list
+                .borrow()
+                .as_ref()
+                .and_then(gtk::ListBox::selected_row)
+        })
+        .or_else(|| pane.clone_list.selected_row());
     let slug = row.and_then(|row| {
         row.downcast::<adw::ActionRow>()
             .ok()
@@ -3381,6 +3514,7 @@ pub(crate) fn open_catalog_worktree_then(
 fn catalog_local_key(
     open_list: &gtk::ListBox,
     github_list: &gtk::ListBox,
+    clone_list: &gtk::ListBox,
     local_list: &gtk::ListBox,
     archive_list: Option<&gtk::ListBox>,
     footer: &gtk::ListBox,
@@ -3398,6 +3532,9 @@ fn catalog_local_key(
     }
     if catalog_section_shown(github_list) {
         sections.push(github_list.clone());
+    }
+    if catalog_section_shown(clone_list) {
+        sections.push(clone_list.clone());
     }
     if catalog_section_shown(local_list) {
         sections.push(local_list.clone());
@@ -3623,6 +3760,11 @@ pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Pa
     let Some(list) = reload.github_catalog_list.borrow().clone() else {
         return;
     };
+    let clone_list = reload
+        .github_catalog_pane
+        .borrow()
+        .as_ref()
+        .map(|pane| pane.clone_list.clone());
     let Some(slug) = reload
         .github_catalog_locals
         .borrow()
@@ -3632,20 +3774,22 @@ pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Pa
         return;
     };
     let highlight = github::github_catalog_row_push_highlight(ahead);
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
-            i += 1;
-            continue;
-        };
-        if !action.title().eq_ignore_ascii_case(&slug) {
-            i += 1;
-            continue;
+    for target in std::iter::once(&list).chain(clone_list.iter()) {
+        let mut i = 0;
+        while let Some(row) = target.row_at_index(i) {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                i += 1;
+                continue;
+            };
+            if !action.title().eq_ignore_ascii_case(&slug) {
+                i += 1;
+                continue;
+            };
+            if let Some(mark) = catalog_row_mark(action) {
+                set_catalog_row_push_highlight(action, &mark, highlight);
+            }
+            return;
         }
-        if let Some(mark) = catalog_row_mark(action) {
-            set_catalog_row_push_highlight(action, &mark, highlight);
-        }
-        return;
     }
 }
 
@@ -3668,25 +3812,37 @@ fn button_with_class(row: &adw::ActionRow, class: &str) -> Option<gtk::Button> {
     walk(row.upcast_ref(), class)
 }
 
-fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str, focus: bool) {
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if row
-            .downcast_ref::<adw::ActionRow>()
-            .is_some_and(|action| action.title().eq_ignore_ascii_case(slug))
-        {
-            list.select_row(Some(&row));
-            if focus {
-                catalog_focus_selected_row(list);
+fn select_github_catalog_slug_in(
+    list: &gtk::ListBox,
+    clone_list: &gtk::ListBox,
+    slug: &str,
+    focus: bool,
+) {
+    for target in [list, clone_list] {
+        let mut i = 0;
+        while let Some(row) = target.row_at_index(i) {
+            if row
+                .downcast_ref::<adw::ActionRow>()
+                .is_some_and(|action| action.title().eq_ignore_ascii_case(slug))
+            {
+                target.select_row(Some(&row));
+                if focus {
+                    catalog_focus_selected_row(target);
+                }
+                return;
             }
-            return;
+            i += 1;
         }
-        i += 1;
     }
-    if let Some(row) = list.row_at_index(0) {
-        list.select_row(Some(&row));
+    if let Some(row) = list.row_at_index(0).or_else(|| clone_list.row_at_index(0)) {
+        let owner = if list.row_at_index(0).is_some() {
+            list
+        } else {
+            clone_list
+        };
+        owner.select_row(Some(&row));
         if focus {
-            catalog_focus_selected_row(list);
+            catalog_focus_selected_row(owner);
         }
     }
 }
@@ -3857,6 +4013,34 @@ pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
     paint_github_catalog_about(reload, &pane, &slug, &about);
 }
 
+pub(crate) fn clone_record_about(
+    path: &Path,
+    state: &crate::worktree::clone_record::CloneState,
+    cached: Option<github::GithubRepoAbout>,
+) -> github::GithubRepoAbout {
+    let disk = github::load_repo_about_cache(path, &state.record.source).or(cached);
+    let description = state
+        .record
+        .about
+        .clone()
+        .or_else(|| disk.as_ref().map(|a| a.description.clone()))
+        .or_else(|| crate::worktree::data::load_local_about(path))
+        .unwrap_or_default();
+    let stars = state
+        .record
+        .stars
+        .or_else(|| disk.as_ref().map(|a| a.stars))
+        .unwrap_or(0);
+    let watching = disk.as_ref().map_or(0, |a| a.watching);
+    let forks = disk.as_ref().map_or(0, |a| a.forks);
+    github::GithubRepoAbout {
+        description,
+        stars,
+        watching,
+        forks,
+    }
+}
+
 pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     let _size = CatalogSizeHold(reload);
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
@@ -3890,16 +4074,10 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
     if let Some(state) = clone_state.as_ref().filter(|s| !s.linked) {
         let key = state.record.source.slug().to_ascii_lowercase();
-        let cached_about = github::load_repo_about_cache(&path, &state.record.source)
-            .or_else(|| reload.github_catalog_about.borrow().get(&key).cloned());
-        if let Some(about) = cached_about {
-            catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &about.description);
-            paint_catalog_about_counts(&pane, about.stars, about.watching, about.forks);
-        } else {
-            let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
-            catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &description);
-            paint_catalog_about_counts(&pane, 0, 0, 0);
-        }
+        let cached = reload.github_catalog_about.borrow().get(&key).cloned();
+        let about = clone_record_about(&path, state, cached);
+        catalog_about_paint_text(reload, &pane, &path.to_string_lossy(), &about.description);
+        paint_catalog_about_counts(&pane, about.stars, about.watching, about.forks);
         pane.about_edit.set_visible(false);
     } else {
         let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
@@ -3970,7 +4148,20 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.subtitle
         .set_text(&github::github_catalog_row_subtitle(private, cloned));
     if let Some(path) = local.as_ref() {
-        if let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) {
+        if let Some(state) = clone_state.as_ref() {
+            let cached = reload.github_catalog_about.borrow().get(&key).cloned();
+            let about = clone_record_about(path, state, cached);
+            reload
+                .github_catalog_about
+                .borrow_mut()
+                .insert(key.clone(), about);
+            reload
+                .github_catalog_about_fetched
+                .borrow_mut()
+                .insert(key.clone());
+        } else if let Some(repo) =
+            github::parse_github_repo_url(&format!("https://github.com/{slug}"))
+        {
             if let Some(about) = github::load_repo_about_cache(path, &repo) {
                 reload
                     .github_catalog_about
@@ -3983,7 +4174,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
             }
         }
     }
-    pane.about_edit.set_visible(true);
+    pane.about_edit.set_visible(clone_state.is_none());
     if let Some(about) = reload.github_catalog_about.borrow().get(&key).cloned() {
         paint_github_catalog_about(reload, &pane, slug, &about);
         set_github_catalog_about_loading(&pane, false);
@@ -3994,7 +4185,9 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         catalog_about_paint_text(reload, &pane, &key, "");
         paint_catalog_about_counts(&pane, 0, 0, 0);
     }
-    refresh_github_catalog_about(reload, slug);
+    if clone_state.as_ref().is_none_or(|state| !state.linked) {
+        refresh_github_catalog_about(reload, slug);
+    }
     super::center_panel::paint_center_selection(reload);
     super::archive_freshness::request_archive_freshness(reload);
 }
@@ -4240,6 +4433,8 @@ pub(crate) fn request_github_catalog_sync_check(reload: &HistoryReload, path: &P
 
 fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     let path = path.to_path_buf();
+    let is_linked_clone =
+        crate::worktree::clone_record::read_clone_state(&path).is_some_and(|state| state.linked);
     let login = settings::load_github_login(reload.settings.as_ref());
     let repos = reload.github_repos.borrow().clone();
     let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
@@ -4257,11 +4452,14 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
                         .map(|remote| remote.url.clone())
                 })
                 .unwrap_or_default();
-            let facts =
+            let facts = if is_linked_clone {
+                git::catalog_sync_facts_counted(&path, None).map_err(|err| err.to_string())?
+            } else {
                 run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
                     git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
                 })
-                .map_err(|err| github_https_failure_text(&err))?;
+                .map_err(|err| github_https_failure_text(&err))?
+            };
             let snapshot = super::center_panel::snapshot_from_path(&path, &login, &repos, facts)?;
             Ok((facts, snapshot))
         })();
@@ -4619,6 +4817,13 @@ fn apply_github_catalog_pull(
     repo_name: &str,
     result: Result<git::PullResult, String>,
 ) {
+    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
+        let key = slug.to_ascii_lowercase();
+        let cached = reload.github_catalog_about.borrow().get(&key).cloned();
+        let about = clone_record_about(path, &state, cached);
+        reload.github_catalog_about.borrow_mut().insert(key, about);
+        repaint_open_catalog_about(reload);
+    }
     if center_shows_path(reload, path) {
         super::center_panel::paint_center_selection(reload);
     }
@@ -5894,6 +6099,7 @@ fn refresh_catalog_list_icons(reload: &HistoryReload, workdir: &Path) {
         return;
     };
     refresh_catalog_marks(&pane.open_list, workdir);
+    refresh_catalog_marks(&pane.clone_list, workdir);
     refresh_catalog_marks(&pane.local_list, workdir);
 }
 
@@ -6252,13 +6458,7 @@ pub(crate) fn open_panel_on_github(
     match target {
         super::repo_panel::RepoPanelTarget::Slug(slug) => open_github_catalog_browser(reload, slug),
         super::repo_panel::RepoPanelTarget::Path(path) => {
-            let remotes = git::list_remotes(path).unwrap_or_default();
-            let repo = github::github_repo_from_remotes(
-                remotes
-                    .iter()
-                    .map(|remote| (remote.name.as_str(), remote.url.as_str())),
-                Some("origin"),
-            );
+            let repo = super::github_home::github_repo_for_path(path);
             if let Some(repo) = repo {
                 open_github_catalog_browser(reload, &repo.slug());
             } else {
@@ -6945,7 +7145,10 @@ mod tests {
         );
         let sections = gtk::Box::new(gtk::Orientation::Vertical, 0);
         sections.append(&open_list);
+        let clone_list = gtk::ListBox::new();
+        clone_list.set_visible(false);
         sections.append(&github_list);
+        sections.append(&clone_list);
         sections.append(&local_list);
         sections.append(&footer);
         let scroll = gtk::ScrolledWindow::new();
@@ -6959,6 +7162,7 @@ mod tests {
         });
         open_list.unselect_all();
         github_list.unselect_all();
+        clone_list.unselect_all();
         local_list.unselect_all();
         footer.unselect_all();
 
@@ -6967,6 +7171,7 @@ mod tests {
         assert!(catalog_local_key(
             &open_list,
             &github_list,
+            &clone_list,
             &local_list,
             None,
             &footer,
@@ -6982,6 +7187,7 @@ mod tests {
         assert!(catalog_local_key(
             &open_list,
             &github_list,
+            &clone_list,
             &local_list,
             None,
             &footer,
@@ -6996,6 +7202,7 @@ mod tests {
         assert!(catalog_local_key(
             &open_list,
             &github_list,
+            &clone_list,
             &local_list,
             None,
             &footer,
@@ -7748,10 +7955,11 @@ mod tests {
         present_github_catalog(&reload);
         let pane = reload.github_catalog_pane.borrow().clone().expect("pane");
         let list = reload.github_catalog_list.borrow().clone().expect("list");
+        assert_eq!(list_row_count(&list), 0);
         assert_eq!(
-            list_row_count(&list),
+            list_row_count(&pane.clone_list),
             1,
-            "linked clone starts in GitHub list"
+            "linked clone starts in Clone from GitHub list"
         );
         assert_eq!(list_row_count(&pane.local_list), 0);
 
@@ -7771,7 +7979,7 @@ mod tests {
         assert!(!pane.about_source_info.is_visible());
 
         super::execute_detach_source(&reload, &work);
-        assert_eq!(list_row_count(&list), 0);
+        assert_eq!(list_row_count(&pane.clone_list), 0);
         assert_eq!(
             list_row_count(&pane.local_list),
             1,
@@ -7803,9 +8011,13 @@ mod tests {
 
         super::execute_restore_link(&reload, &work);
         assert_eq!(
-            list_row_count(&list),
+            list_row_count(&pane.clone_list),
             1,
-            "restored clone moves back out of Local Repositories"
+            "restored clone moves back to Clone from GitHub"
+        );
+        assert!(
+            pane.clone_list.selected_row().is_some(),
+            "selection stays on the restored repository in Clone from GitHub"
         );
         assert_eq!(list_row_count(&pane.local_list), 0);
         assert!(!pane.about_source_info.is_visible());
