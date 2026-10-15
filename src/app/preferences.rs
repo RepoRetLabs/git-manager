@@ -17,8 +17,8 @@ use gtk::prelude::{Cast, WidgetExt};
 use super::window::{apply_confirm_keys, ConfirmDefault};
 use crate::recents;
 use crate::settings::{
-    self, KEY_GITHUB_ACCOUNT, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
-    KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
+    self, KEY_GITHUB_ACCOUNT, KEY_OPEN_TOOLS_WHEN_WIDE, KEY_PIN_ROOT_README, KEY_SHOW_INDEX,
+    KEY_SHOW_LINE_NUMBERS, KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
@@ -60,6 +60,14 @@ pub fn present(
         .build();
     bind_switch_row(settings, KEY_WRAP_TEXT, &wrap_lines, false);
     display.add(&wrap_lines);
+    let open_tools_wide = adw::SwitchRow::builder()
+        .title("Open Tools on a wide window")
+        .subtitle(
+            "When the file area fits the document column three times, open Tools beside the document.",
+        )
+        .build();
+    bind_switch_row(settings, KEY_OPEN_TOOLS_WHEN_WIDE, &open_tools_wide, false);
+    display.add(&open_tools_wide);
     page.add(&display);
 
     let repository = adw::PreferencesGroup::builder().title("Repository").build();

@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.143"
+version: "1.0.145"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-15"
 ---
 
 # src/worktree/
@@ -26,7 +26,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | Jailed worktree list, create, delete, copy, and rename. |
+| `workdir.rs` | Jailed worktree list, first-chunk head load (`load_file_head`), create, delete, copy, move (`move_path`), and rename. |
 | `mgr.rs` | Reserved `.git-mgr` directory name, root path, `is_mgr_rel`, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `creation.rs` | Creation commit of app-written `.git-mgr/data` files when the README carries the app banner and HEAD tracks nothing under that tree. User files such as the icon and About stay out. |
@@ -40,7 +40,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files editor. Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. Worklist bar and list share the overlay. |
+| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. Worklist bar and list share the overlay. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
 | `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, then a cached excludes file from `git config`, then common-dir `info/exclude`, then nested `.gitignore` files. The git lookup runs on a worker and is not called from the main thread. A gitignore drops that directory's rules. The global file, exclude, or git config drops every rule, clears the cache, and rebuilds. The index reloads tracked paths. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. `deciding_rule` names the pattern that decided a path. |
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |

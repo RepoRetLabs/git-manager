@@ -151,6 +151,7 @@ pub(crate) struct PreviewPane {
     pub(crate) slide_progress: Rc<Cell<f64>>,
     pub(crate) slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     pub(crate) slide_gen: Rc<Cell<u32>>,
+    pub(crate) editor_slide: Rc<RefCell<Option<PreviewSlideLayout>>>,
     pub(crate) extra_slides: Rc<RefCell<Vec<PreviewSlideLayout>>>,
     pub(crate) slide_clock: Rc<RefCell<Option<gtk::Widget>>>,
     pub(crate) slide_wrap_hold: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
@@ -317,6 +318,11 @@ pub(crate) struct HistoryReload {
     pub(crate) ignore_tools: Rc<Cell<bool>>,
     pub(crate) tools_extent_sig: Rc<Cell<u64>>,
     pub(crate) tools_width_tick: Rc<Cell<bool>>,
+    pub(crate) tools_clamp_px: Rc<Cell<i32>>,
+    pub(crate) tools_wide_room: Rc<Cell<bool>>,
+    pub(crate) tools_deployed_width: Rc<Cell<i32>>,
+    pub(crate) open_tools_when_wide: Rc<Cell<bool>>,
+    pub(crate) tools_wide_closed_latch: Rc<Cell<bool>>,
     pub(crate) sidebar_stack: gtk::Stack,
     pub(crate) content_host: gtk::Stack,
     pub(crate) sidebar_mode: Rc<Cell<git::SidebarMode>>,
@@ -837,5 +843,13 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_scroll: Rc<TreeScrollHold>,
     pub(crate) tree_filter: gtk::SearchEntry,
     pub(crate) tree_index: Rc<RefCell<Vec<PathBuf>>>,
+    pub(crate) tree_index_ready: Rc<Cell<bool>>,
+    pub(crate) tree_index_inflight: Rc<Cell<bool>>,
+    pub(crate) tree_index_gen: Rc<Cell<u64>>,
+    pub(crate) tree_filter_queued: Rc<Cell<bool>>,
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
+    /// Worktree-relative path of an active in-tree drag (`None` when idle).
+    pub(crate) tree_drag_source: Rc<RefCell<Option<PathBuf>>>,
+    /// True after Escape or hovering the source row cancels the active drag.
+    pub(crate) tree_drag_cancelled: Rc<Cell<bool>>,
 }

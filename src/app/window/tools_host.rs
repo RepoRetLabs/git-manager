@@ -32,6 +32,12 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
     let want_show = pane::tools_pane_show_sidebar(mode);
     let want_collapsed = pane::tools_pane_collapsed(mode);
     let animates = pane::tools_preview_slide_animates(prev, mode);
+    if !want_show && pane::tools_pane_show_sidebar(prev) {
+        reload.tools_wide_closed_latch.set(true);
+    }
+    if pane::tools_slide_at_rest(reload.preview.slide_progress.get()) {
+        sync_tools_wide_room(reload);
+    }
     if want_show {
         ensure_tools_terminal_tab(reload);
         // Pin first: collapsing otherwise hides the sidebar, then
@@ -40,6 +46,7 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
         if split.is_collapsed() != want_collapsed {
             split.set_collapsed(want_collapsed);
         }
+        sync_tools_pane_width(reload);
         if !split.shows_sidebar() {
             split.set_show_sidebar(true);
         }
@@ -89,6 +96,64 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
     sync_close_tools_tab(reload);
 }
 
+pub(crate) fn measure_tools_clamp_px(widget: &gtk::Widget) -> i32 {
+    let settings = widget.settings();
+    adw::LengthUnit::Pt
+        .to_px(f64::from(editor::MD_PREVIEW_CLAMP_PT), Some(&settings))
+        .round()
+        .max(1.0) as i32
+}
+
+pub(crate) fn refresh_tools_clamp_px(reload: &HistoryReload) {
+    let clamp_px = measure_tools_clamp_px(reload.tools_split.upcast_ref());
+    if reload.tools_clamp_px.replace(clamp_px) == clamp_px {
+        return;
+    }
+    if pane::tools_slide_at_rest(reload.preview.slide_progress.get()) {
+        sync_tools_wide_room(reload);
+        if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+            sync_tools_pane_width(reload);
+        }
+    }
+}
+
+pub(crate) fn sync_tools_wide_room(reload: &HistoryReload) {
+    let total = reload.tools_split.width();
+    if total <= 0 {
+        return;
+    }
+    let clamp_px = reload.tools_clamp_px.get();
+    let was_wide = reload.tools_wide_room.get();
+    let wide = pane::tools_wide_room(total, clamp_px, was_wide);
+    let deployed = pane::tools_deployed_width(total, clamp_px, wide);
+    reload.tools_deployed_width.set(deployed);
+    reload.preview.set_wide_column(wide, clamp_px);
+    reload.editor.set_tools_wide(wide, clamp_px);
+    if wide != was_wide {
+        reload.tools_wide_room.set(wide);
+    }
+}
+
+pub(crate) fn maybe_auto_open_tools_when_wide(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let progress = reload.preview.slide_progress.get();
+    if !pane::tools_slide_at_rest(progress) {
+        return;
+    }
+    sync_tools_wide_room(reload);
+    if pane::tools_should_auto_open(
+        reload.open_tools_when_wide.get(),
+        reload.tools_wide_closed_latch.get(),
+        reload.tools_mode.get(),
+        reload.tools_wide_room.get(),
+        progress,
+    ) {
+        apply_tools_pane_mode(reload, ToolsPaneMode::Temporary);
+    }
+}
+
 pub(crate) fn sync_tools_pane_width(reload: &HistoryReload) {
     let mode = reload.tools_mode.get();
     if !pane::tools_overlay_width_follows_progress(mode) {
@@ -99,12 +164,24 @@ pub(crate) fn sync_tools_pane_width(reload: &HistoryReload) {
         return;
     }
     let progress = reload.preview.slide_progress.get();
-    let sig = pane::tools_extent_sig(mode, total, progress);
+    if pane::tools_slide_at_rest(progress) {
+        sync_tools_wide_room(reload);
+    }
+    let deployed = if reload.tools_deployed_width.get() > 0 {
+        reload.tools_deployed_width.get()
+    } else {
+        pane::tools_deployed_width(
+            total,
+            reload.tools_clamp_px.get(),
+            reload.tools_wide_room.get(),
+        )
+    };
+    let sig = pane::tools_extent_sig(mode, total, deployed, progress);
     if sig == reload.tools_extent_sig.get() {
         return;
     }
     reload.tools_extent_sig.set(sig);
-    let (min, max, frac) = pane::tools_sidebar_extent(mode, total, progress);
+    let (min, max, frac) = pane::tools_sidebar_extent(mode, total, deployed, progress);
     reload.tools_split.set_min_sidebar_width(min);
     reload.tools_split.set_max_sidebar_width(max);
     reload.tools_split.set_sidebar_width_fraction(frac);
@@ -431,6 +508,7 @@ pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
     bind_tools_tab_exit(reload, &page);
     bind_tools_tab_session(reload, &page, serial);
     bind_tools_tab_busy(reload, &page);
+    reload.tools_tabs.set_selected_page(&page);
     ensure_tools_busy_poll(reload);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
     sync_close_tools_tab(reload);
@@ -505,6 +583,7 @@ pub(crate) fn finish_tools_page_close(reload: &HistoryReload, page: &adw::TabPag
             reload.tools_tab_serial.set(0);
             reload.tools_repo_last.borrow_mut().clear();
         }
+        reload.tools_wide_closed_latch.set(true);
         apply_tools_pane_mode(reload, pane::tools_hide(reload.tools_mode.get()));
     }
     sync_close_tools_tab(reload);

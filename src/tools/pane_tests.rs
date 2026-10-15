@@ -100,38 +100,38 @@ fn tools_half_width_is_half_content() {
 #[test]
 fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 1.0),
+        tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 500, 1.0),
         (TOOLS_MIN, 500.0, 0.5)
     );
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Temporary, 800, 1.0),
+        tools_sidebar_extent(ToolsPaneMode::Temporary, 800, 400, 1.0),
         (TOOLS_MIN, 400.0, 0.5)
     );
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 2.0),
+        tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 500, 2.0),
         (TOOLS_MIN, TOOLS_MAX, 0.5)
     );
     assert!(tools_cover_is_full(2.0));
     assert!(!tools_cover_is_full(1.0));
     assert_eq!(
-        tools_extent_sig(ToolsPaneMode::Temporary, 800, 2.0),
-        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 2.0)
+        tools_extent_sig(ToolsPaneMode::Temporary, 800, 400, 2.0),
+        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 500, 2.0)
     );
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Persistent, 1000, 1.0),
+        tools_sidebar_extent(ToolsPaneMode::Persistent, 1000, 500, 1.0),
         (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
     );
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Persistent, 800, 1.0),
+        tools_sidebar_extent(ToolsPaneMode::Persistent, 800, 400, 1.0),
         (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
     );
     assert_eq!(
-        tools_extent_sig(ToolsPaneMode::Persistent, 800, 1.0),
-        tools_extent_sig(ToolsPaneMode::Persistent, 1000, 1.0)
+        tools_extent_sig(ToolsPaneMode::Persistent, 800, 400, 1.0),
+        tools_extent_sig(ToolsPaneMode::Persistent, 1000, 500, 1.0)
     );
     assert_ne!(
-        tools_extent_sig(ToolsPaneMode::Temporary, 800, 1.0),
-        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0)
+        tools_extent_sig(ToolsPaneMode::Temporary, 800, 400, 1.0),
+        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 500, 1.0)
     );
     assert!(tools_overlay_closes_by_translate());
     assert!(tools_overlay_width_follows_progress(
@@ -139,22 +139,161 @@ fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
     ));
     assert!(!tools_overlay_width_follows_progress(ToolsPaneMode::Hidden));
     assert_eq!(
-        tools_sidebar_extent(ToolsPaneMode::Hidden, 1000, 0.5),
+        tools_sidebar_extent(ToolsPaneMode::Hidden, 1000, 500, 0.5),
         tools_width_preset()
     );
     assert_ne!(
-        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0),
-        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 2.0)
+        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 500, 1.0),
+        tools_extent_sig(ToolsPaneMode::Temporary, 1000, 500, 2.0)
     );
 }
 
 #[test]
 fn tools_overlay_lock_width_grows_from_half_to_full() {
-    assert_eq!(tools_overlay_lock_width(0.0, 1000), 500);
-    assert_eq!(tools_overlay_lock_width(1.0, 1000), 500);
-    assert_eq!(tools_overlay_lock_width(1.5, 1000), 750);
-    assert_eq!(tools_overlay_lock_width(2.0, 1000), 1000);
-    assert_eq!(tools_overlay_lock_width(2.0, 0), 1);
+    assert_eq!(tools_overlay_lock_width(0.0, 1000, 500), 500);
+    assert_eq!(tools_overlay_lock_width(1.0, 1000, 500), 500);
+    assert_eq!(tools_overlay_lock_width(1.5, 1000, 500), 750);
+    assert_eq!(tools_overlay_lock_width(2.0, 1000, 500), 1000);
+    assert_eq!(tools_overlay_lock_width(2.0, 0, 1), 1);
+}
+
+#[test]
+fn tools_wide_room_budget_and_leave_hysteresis() {
+    assert_eq!(TOOLS_WIDE_COLUMNS, 3);
+    assert_eq!(TOOLS_WIDE_LEAVE_PX, 48);
+    let clamp = 675;
+    let enter = clamp * TOOLS_WIDE_COLUMNS;
+    assert_eq!(enter, 2025);
+    // Under the line: does not enter.
+    assert!(!tools_wide_room(enter - 1, clamp, false));
+    // Exactly 3 * clamp: enters and stays.
+    assert!(tools_wide_room(enter, clamp, false));
+    assert!(tools_wide_room(enter, clamp, true));
+    // Above the line: enters and stays.
+    assert!(tools_wide_room(enter + 200, clamp, false));
+    assert!(tools_wide_room(enter + 200, clamp, true));
+    // Inside the 48px leave band: stays wide once entered, does not enter from narrow.
+    assert!(tools_wide_room(enter - 1, clamp, true));
+    assert!(tools_wide_room(enter - TOOLS_WIDE_LEAVE_PX, clamp, true));
+    assert!(!tools_wide_room(enter - TOOLS_WIDE_LEAVE_PX, clamp, false));
+    // More than 48px below the line: leaves wide.
+    assert!(!tools_wide_room(
+        enter - TOOLS_WIDE_LEAVE_PX - 1,
+        clamp,
+        true
+    ));
+    // Non-positive inputs never report wide.
+    assert!(!tools_wide_room(0, clamp, true));
+    assert!(!tools_wide_room(enter, 0, true));
+}
+
+#[test]
+fn tools_wide_deployed_column_leaves_two_pane_host() {
+    let clamp = 675;
+    let content = 2200;
+    let wide = tools_wide_room(content, clamp, false);
+    assert!(wide);
+    let deployed = tools_deployed_width(content, clamp, wide);
+    assert_eq!(deployed, clamp);
+    let inset = tools_empty_inset(1.0, content, deployed);
+    assert_eq!(inset, clamp);
+    let leftover = content - inset;
+    assert_eq!(leftover, content - clamp);
+    assert!(leftover >= 2 * clamp);
+    // Lock width stays at clamp_px across 0..=1, grows to full content at 2.0.
+    assert_eq!(tools_overlay_lock_width(0.0, content, deployed), clamp);
+    assert_eq!(tools_overlay_lock_width(0.5, content, deployed), clamp);
+    assert_eq!(tools_overlay_lock_width(1.0, content, deployed), clamp);
+    assert_eq!(tools_overlay_lock_width(2.0, content, deployed), content);
+    assert_eq!(tools_empty_inset(2.0, content, deployed), content);
+    assert_eq!(
+        tools_sidebar_extent(ToolsPaneMode::Temporary, content, deployed, 1.0),
+        (TOOLS_MIN, f64::from(clamp), TOOLS_FRACTION)
+    );
+    assert_eq!(
+        tools_sidebar_extent(ToolsPaneMode::Temporary, content, deployed, 2.0),
+        (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
+    );
+    assert_eq!(
+        tools_sidebar_extent(ToolsPaneMode::Persistent, content, deployed, 1.0),
+        (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
+    );
+    assert!(tools_preview_after_only(ToolsPaneMode::Persistent));
+    // DPI change changes deployed width and therefore tools_extent_sig.
+    let hi_dpi_deployed = tools_deployed_width(content, 775, true);
+    assert_ne!(
+        tools_extent_sig(ToolsPaneMode::Temporary, content, deployed, 1.0),
+        tools_extent_sig(ToolsPaneMode::Temporary, content, hi_dpi_deployed, 1.0)
+    );
+}
+
+#[test]
+fn tools_should_auto_open_checks_pref_latch_mode_width_and_rest() {
+    let clamp = 675;
+    let under = tools_wide_room(2024, clamp, false);
+    let on_line = tools_wide_room(2025, clamp, false);
+    assert!(!under);
+    assert!(on_line);
+    // Preference off.
+    assert!(!tools_should_auto_open(
+        false,
+        false,
+        ToolsPaneMode::Hidden,
+        on_line,
+        0.0
+    ));
+    // Session latch set.
+    assert!(!tools_should_auto_open(
+        true,
+        true,
+        ToolsPaneMode::Hidden,
+        on_line,
+        0.0
+    ));
+    // Tools already visible.
+    assert!(!tools_should_auto_open(
+        true,
+        false,
+        ToolsPaneMode::Temporary,
+        on_line,
+        1.0
+    ));
+    assert!(!tools_should_auto_open(
+        true,
+        false,
+        ToolsPaneMode::Persistent,
+        on_line,
+        0.0
+    ));
+    // Width under the line.
+    assert!(!tools_should_auto_open(
+        true,
+        false,
+        ToolsPaneMode::Hidden,
+        under,
+        0.0
+    ));
+    // Width on the line at rest.
+    assert!(tools_should_auto_open(
+        true,
+        false,
+        ToolsPaneMode::Hidden,
+        on_line,
+        0.0
+    ));
+    // Not at rest (mid-spring).
+    assert!(!tools_should_auto_open(
+        true,
+        false,
+        ToolsPaneMode::Hidden,
+        on_line,
+        0.4
+    ));
+    // Off-to-on preference edge clears the latch.
+    assert!(tools_wide_pref_clears_latch(false, true));
+    assert!(!tools_wide_pref_clears_latch(true, true));
+    assert!(!tools_wide_pref_clears_latch(true, false));
+    assert!(!tools_wide_pref_clears_latch(false, false));
 }
 
 #[test]
@@ -197,10 +336,12 @@ fn tools_preview_slide_overlay_not_dock() {
 
 #[test]
 fn tools_preview_slide_x_pushes_after_left() {
-    assert_eq!(tools_preview_slide_x(0.0, 1000), 0.0);
-    assert_eq!(tools_preview_slide_x(1.0, 1000), -500.0);
-    assert_eq!(tools_preview_slide_x(0.5, 1000), -250.0);
-    assert_eq!(tools_preview_slide_x(2.0, 1000), -1000.0);
+    assert_eq!(tools_preview_slide_x(0.0, 1000, 500), 0.0);
+    assert_eq!(tools_preview_slide_x(1.0, 1000, 500), -500.0);
+    assert_eq!(tools_preview_slide_x(0.5, 1000, 500), -250.0);
+    assert_eq!(tools_preview_slide_x(2.0, 1000, 500), -1000.0);
+    assert_eq!(tools_preview_slide_x(1.0, 2100, 675), -675.0);
+    assert_eq!(tools_preview_slide_x(2.0, 2100, 675), -2100.0);
     assert!(tools_preview_slide_settled(1.0, 1.0));
     assert!(!tools_preview_slide_settled(0.0, 1.0));
 }
@@ -450,11 +591,15 @@ fn t10_tools_split_dimming_stays_transparent() {
 
 #[test]
 fn tools_empty_inset_recenters_in_remaining_half() {
-    assert_eq!(tools_empty_inset(0.0, 1000), 0);
-    assert_eq!(tools_empty_inset(1.0, 1000), 500);
-    assert_eq!(tools_empty_inset(0.5, 1000), 250);
-    assert_eq!(tools_empty_inset(2.0, 1000), 1000);
-    assert_eq!(tools_empty_inset(1.0, 0), 0);
+    assert_eq!(tools_empty_inset(0.0, 1000, 500), 0);
+    assert_eq!(tools_empty_inset(1.0, 1000, 500), 500);
+    assert_eq!(tools_empty_inset(0.5, 1000, 500), 250);
+    assert_eq!(tools_empty_inset(2.0, 1000, 500), 1000);
+    assert_eq!(tools_empty_inset(1.0, 0, 1), 0);
+    assert_eq!(tools_empty_inset(0.5, 2100, 675), 338);
+    assert_eq!(tools_empty_inset(1.0, 2100, 675), 675);
+    assert_eq!(tools_empty_inset(1.5, 2100, 675), 1388);
+    assert_eq!(tools_empty_inset(2.0, 2100, 675), 2100);
 }
 
 #[test]
@@ -2206,4 +2351,27 @@ fn t15_terminal_should_spawn_only_with_cwd() {
 fn t16_tools_live_pty_after_unload_is_zero() {
     assert_eq!(tools_live_pty_after_unload(0), 0);
     assert_eq!(tools_live_pty_after_unload(4), 0);
+}
+
+#[test]
+fn add_tools_terminal_tab_selects_new_page_before_focus() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("pub(crate) fn add_tools_terminal_tab")
+        .expect("add_tools_terminal_tab");
+    let end = WINDOW[start..]
+        .find("pub(crate) fn activate_new_tools_tab")
+        .expect("activate_new_tools_tab");
+    let body = &WINDOW[start..start + end];
+    let append_at = body
+        .find("reload.tools_tabs.append(&child)")
+        .expect("append");
+    let select_at = body
+        .find("reload.tools_tabs.set_selected_page(&page)")
+        .expect("select new page");
+    let focus_at = body
+        .find("grab_tools_terminal_focus(reload)")
+        .expect("focus");
+    assert!(append_at < select_at);
+    assert!(select_at < focus_at);
 }

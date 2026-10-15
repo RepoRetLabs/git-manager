@@ -955,7 +955,13 @@ pub(crate) fn build_changes_pane(
         tree_scroll: Rc::new(TreeScrollHold::new()),
         tree_filter,
         tree_index: Rc::new(RefCell::new(Vec::new())),
+        tree_index_ready: Rc::new(Cell::new(false)),
+        tree_index_inflight: Rc::new(Cell::new(false)),
+        tree_index_gen: Rc::new(Cell::new(0)),
+        tree_filter_queued: Rc::new(Cell::new(false)),
         clipboard: Rc::new(RefCell::new(Vec::new())),
+        tree_drag_source: Rc::new(RefCell::new(None)),
+        tree_drag_cancelled: Rc::new(Cell::new(false)),
     }
 }
 

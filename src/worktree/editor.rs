@@ -259,6 +259,7 @@ pub(crate) struct EditorPane {
     /// One view mode for every markdown file. Split until the user picks another.
     md_view_session: Rc<Cell<MdViewMode>>,
     tools_overlay: Rc<Cell<bool>>,
+    tools_wide: Rc<Cell<bool>>,
     md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
@@ -298,6 +299,19 @@ pub(crate) struct EditorPane {
     index_last_preview_width: Rc<Cell<i32>>,
     work_page: gtk::Overlay,
     preview_slide: PreviewSlideLayout,
+    compare_layout: MdSplitLayout,
+    compare_split: gtk::Box,
+    compare_left_buf: sourceview5::Buffer,
+    compare_right_buf: sourceview5::Buffer,
+    compare_left_view: sourceview5::View,
+    compare_right_view: sourceview5::View,
+    compare_left_scroll: gtk::ScrolledWindow,
+    compare_right_scroll: gtk::ScrolledWindow,
+    compare_left_title: gtk::Label,
+    compare_right_title: gtk::Label,
+    compare_pair: Rc<RefCell<Option<(PathBuf, PathBuf)>>>,
+    compare_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
+    compare_anim_gen: Rc<Cell<u32>>,
 }
 
 /// Width a header slot reserves. The allocated width is the content box.
@@ -1046,6 +1060,19 @@ impl EditorPane {
         pages.add_named(&work_page, Some("work"));
         pages.add_named(&binary, Some("binary"));
         pages.add_named(&media.root, Some("media"));
+        let (
+            compare_layout,
+            compare_split,
+            compare_left_buf,
+            compare_right_buf,
+            compare_left_view,
+            compare_right_view,
+            compare_left_scroll,
+            compare_right_scroll,
+            compare_left_title,
+            compare_right_title,
+        ) = build_compare_page(settings, wrap_text.clone(), slide_wrap_frozen.clone());
+        pages.add_named(&compare_split, Some("compare"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
         pages.set_vexpand(true);
@@ -1206,6 +1233,7 @@ impl EditorPane {
             md_view: Rc::new(Cell::new(MdViewMode::Split)),
             md_view_session: Rc::new(Cell::new(MdViewMode::Split)),
             tools_overlay: Rc::new(Cell::new(false)),
+            tools_wide: Rc::new(Cell::new(false)),
             md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
             md_painted,
@@ -1240,6 +1268,19 @@ impl EditorPane {
             index_last_preview_width: Rc::new(Cell::new(0)),
             work_page,
             preview_slide,
+            compare_layout,
+            compare_split,
+            compare_left_buf,
+            compare_right_buf,
+            compare_left_view,
+            compare_right_view,
+            compare_left_scroll,
+            compare_right_scroll,
+            compare_left_title,
+            compare_right_title,
+            compare_pair: Rc::new(RefCell::new(None)),
+            compare_anim: Rc::new(RefCell::new(None)),
+            compare_anim_gen: Rc::new(Cell::new(0)),
         };
         let watch = pane.clone();
         pane.header_row
@@ -1641,7 +1682,6 @@ impl EditorPane {
     fn scroll_sync_live(&self) -> bool {
         self.scroll_sync.get()
             && self.md_view.get() == MdViewMode::Split
-            && !self.tools_overlay.get()
             && !self.covering_split.get()
             && self.preview_visible()
             && self.editor_visible()
@@ -1956,7 +1996,7 @@ impl EditorPane {
         let chrome = versions_header_shown(
             header_open,
             self.md_mode.is_visible(),
-            self.tools_overlay.get(),
+            self.tools_overlay.get() && !self.tools_wide.get(),
             self.markdown_preview_shown(),
         );
         self.versions.set_visible(chrome);
@@ -2012,7 +2052,7 @@ impl EditorPane {
     fn split_half_visible(&self) -> bool {
         self.md_mode.is_visible()
             && !self.covering_split.get()
-            && !self.tools_overlay.get()
+            && (!self.tools_overlay.get() || self.tools_wide.get())
             && self.md_view.get() == MdViewMode::Split
     }
 
@@ -2223,7 +2263,10 @@ impl EditorPane {
     /// lines reflow with the pane, in the editor and while viewing a file.
     pub(crate) fn freeze_wrap_for_slide(&self, _freeze: bool) {
         self.slide_wrap_frozen.set(false);
-        apply_wrap(&self.view, self.wrap_text.get());
+        let wrap = self.wrap_text.get();
+        apply_wrap(&self.view, wrap);
+        apply_wrap(&self.compare_left_view, wrap);
+        apply_wrap(&self.compare_right_view, wrap);
     }
 
     #[must_use]
@@ -4385,7 +4428,7 @@ impl EditorPane {
             undo_redo_header_shown(
                 open,
                 self.md_mode.is_visible(),
-                self.tools_overlay.get(),
+                self.tools_overlay.get() && !self.tools_wide.get(),
                 self.markdown_editor_shown(),
                 self.markdown_preview_shown(),
                 self.split_closing_under_tools(),
@@ -4484,7 +4527,164 @@ impl EditorPane {
         }
     }
 
+    #[must_use]
+    pub(crate) fn compare_showing(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("compare")
+    }
+
+    #[must_use]
+    pub(crate) fn shows_compare(&self, left: &Path, right: &Path) -> bool {
+        self.compare_showing()
+            && self
+                .compare_pair
+                .borrow()
+                .as_ref()
+                .is_some_and(|(a, b)| a == left && b == right)
+    }
+
+    fn stop_compare_slide(&self) {
+        self.compare_anim_gen
+            .set(self.compare_anim_gen.get().wrapping_add(1));
+        if let Some(anim) = self.compare_anim.borrow_mut().take() {
+            anim.pause();
+        }
+    }
+
+    fn clear_compare_page(&self) {
+        self.stop_compare_slide();
+        let was_compare = self.compare_pair.borrow_mut().take().is_some();
+        if was_compare {
+            self.compare_left_buf.set_text("");
+            self.compare_right_buf.set_text("");
+            self.compare_layout.set_progress(0.0);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn show_compare_files(
+        &self,
+        left_rel: &Path,
+        left_display: &str,
+        left_tooltip: Option<&str>,
+        left_text: &str,
+        right_rel: &Path,
+        right_display: &str,
+        right_tooltip: Option<&str>,
+        right_text: &str,
+    ) {
+        let same_pair = self.shows_compare(left_rel, right_rel);
+        self.stop_compare_slide();
+        self.release_embedded_help();
+        self.hide_find();
+        self.clear_buffer();
+        let header_display = format!("{left_display}  ·  {right_display}");
+        let header_tip = match (left_tooltip, right_tooltip) {
+            (Some(l), Some(r)) => Some(format!("{l}  ·  {r}")),
+            (Some(l), None) => Some(l.to_string()),
+            (None, Some(r)) => Some(r.to_string()),
+            (None, None) => None,
+        };
+        self.set_path_header(&header_display, header_tip.as_deref());
+        self.current_rel
+            .borrow_mut()
+            .replace(left_rel.to_path_buf());
+        self.sync_gitignore_button(None);
+        self.refresh_edited_menu();
+        self.set_md_mode_chrome(false);
+        self.md_workdir.replace(None);
+        self.drop_markdown_preview();
+        self.md_index.set_headings(Vec::new());
+        self.sync_index_visible();
+        self.preview_host.close(self);
+        self.media.note_raster_target(None, None);
+        self.media.clear();
+        self.media_stamp.set(None);
+        self.pending_scroll.set(None);
+
+        let lang_mgr = sourceview5::LanguageManager::default();
+        let left_lang = lang_mgr.guess_language(Some(left_rel), None);
+        let right_lang = lang_mgr.guess_language(Some(right_rel), None);
+        self.compare_left_buf
+            .set_highlight_syntax(editor_highlights(left_text.len()));
+        self.compare_left_buf.set_language(left_lang.as_ref());
+        self.compare_left_buf.set_text(left_text);
+        self.compare_right_buf
+            .set_highlight_syntax(editor_highlights(right_text.len()));
+        self.compare_right_buf.set_language(right_lang.as_ref());
+        self.compare_right_buf.set_text(right_text);
+
+        self.compare_left_title.set_label(left_display);
+        self.compare_left_title.set_tooltip_text(left_tooltip);
+        self.compare_right_title.set_label(right_display);
+        self.compare_right_title.set_tooltip_text(right_tooltip);
+        if !same_pair {
+            editor_scroll_to_top(&self.compare_left_scroll);
+            editor_scroll_to_top(&self.compare_right_scroll);
+        }
+        *self.compare_pair.borrow_mut() = Some((left_rel.to_path_buf(), right_rel.to_path_buf()));
+        self.compare_layout.set_stack_full(false);
+        self.pages.set_visible_child_name("compare");
+        self.sync_tools_column();
+        self.sync_file_versions(false, false);
+        self.sync_file_nav();
+        self.sync_undo_redo();
+        if !same_pair {
+            self.play_compare_open_slide();
+        }
+    }
+
+    fn play_compare_open_slide(&self) {
+        self.stop_compare_slide();
+        if !self.compare_split.is_mapped() {
+            self.compare_layout.set_progress(0.0);
+            return;
+        }
+        self.compare_layout.set_progress(pane::TOOLS_SLIDE_FULL);
+        let layout = self.compare_layout.clone();
+        let target = adw::CallbackAnimationTarget::new(move |value| {
+            layout.set_progress(value);
+        });
+        let anim =
+            crate::slide::overlay_spring(&self.compare_split, pane::TOOLS_SLIDE_FULL, 0.0, target);
+        let gen = self.compare_anim_gen.get();
+        let pane = self.clone();
+        anim.connect_done(move |_| {
+            if pane.compare_anim_gen.get() != gen {
+                return;
+            }
+            pane.compare_anim.borrow_mut().take();
+            pane.compare_layout.set_progress(0.0);
+        });
+        *self.compare_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
+    pub(crate) fn complete_background_compare_load(&self, rel: &Path, full_text: &str) {
+        if !self.compare_showing() {
+            return;
+        }
+        let pair = self.compare_pair.borrow().clone();
+        let Some((left, right)) = pair else {
+            return;
+        };
+        if left == rel {
+            let val = self.compare_left_scroll.vadjustment().value();
+            self.compare_left_buf
+                .set_highlight_syntax(editor_highlights(full_text.len()));
+            self.compare_left_buf.set_text(full_text);
+            self.compare_left_scroll.vadjustment().set_value(val);
+        }
+        if right == rel {
+            let val = self.compare_right_scroll.vadjustment().value();
+            self.compare_right_buf
+                .set_highlight_syntax(editor_highlights(full_text.len()));
+            self.compare_right_buf.set_text(full_text);
+            self.compare_right_scroll.vadjustment().set_value(val);
+        }
+    }
+
     pub(crate) fn show_none(&self, title: &str, description: &str) {
+        self.clear_compare_page();
         self.release_embedded_help();
         self.hide_find();
         self.clear_buffer();
@@ -4536,6 +4736,7 @@ impl EditorPane {
         abs_tooltip: Option<&str>,
         message: &str,
     ) {
+        self.clear_compare_page();
         self.release_embedded_help();
         self.hide_find();
         self.clear_buffer();
@@ -4605,6 +4806,7 @@ impl EditorPane {
         kind: PreviewKind,
         sides: bool,
     ) {
+        self.clear_compare_page();
         if sides {
             self.md_split.queue_allocate();
         }
@@ -4641,6 +4843,7 @@ impl EditorPane {
         language_path: &Path,
         workdir: Option<&Path>,
     ) {
+        self.clear_compare_page();
         self.release_embedded_help();
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
@@ -4693,7 +4896,7 @@ impl EditorPane {
                 });
             self.show_work_page(true);
             let mode = self.md_view_for_markdown();
-            if md_open_covers_as_preview(self.tools_overlay.get()) {
+            if md_open_covers_as_preview(self.tools_overlay.get() && !self.tools_wide.get()) {
                 self.apply_markdown_tools_preview();
             } else {
                 if self.covering_split.get() {
@@ -4752,6 +4955,7 @@ impl EditorPane {
     /// **Icon info** writes `.git-mgr/data/README.md` instead of calling this.
     #[allow(dead_code)]
     pub(crate) fn show_repository_icon_help(&self, markdown: &str) {
+        self.clear_compare_page();
         self.cancel_autosave();
         self.hide_find();
         self.current_rel.borrow_mut().take();
@@ -4891,7 +5095,7 @@ impl EditorPane {
         if !self.md_mode.is_visible() {
             return;
         }
-        if self.tools_overlay.get() && mode == MdViewMode::Split {
+        if self.tools_overlay.get() && !self.tools_wide.get() && mode == MdViewMode::Split {
             self.md_view.set(MdViewMode::Split);
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
@@ -4908,7 +5112,7 @@ impl EditorPane {
             self.hold_embedded_preview();
             return;
         }
-        if self.tools_overlay.get() && self.covering_split.get() {
+        if self.tools_overlay.get() && !self.tools_wide.get() && self.covering_split.get() {
             self.md_view.set(mode);
             self.set_covering_split_view(mode);
             self.md_split_layout
@@ -5076,6 +5280,35 @@ impl EditorPane {
         self.md_view_syncing.set(false);
     }
 
+    pub(crate) fn set_tools_wide(&self, wide: bool, clamp_px: i32) {
+        self.chrome_slide.set_wide_column(wide, clamp_px);
+        if self.tools_wide.replace(wide) == wide {
+            return;
+        }
+        if !self.tools_overlay.get() {
+            return;
+        }
+        if wide {
+            if self.covering_split.get() {
+                self.covering_split.set(false);
+                self.covering_editor_front.set(false);
+            }
+            self.split_btn.set_sensitive(true);
+            self.md_split_layout.set_progress(0.0);
+            self.chrome_slide.set_progress(0.0);
+            if self.md_mode.is_visible() {
+                let mode = self.md_view_for_markdown();
+                self.set_md_view(mode);
+            }
+            self.sync_tools_column();
+            self.sync_tools_header_chrome();
+            self.sync_path_cap();
+        } else {
+            self.on_tools_overlay(true);
+            self.sync_tools_column();
+        }
+    }
+
     /// Native Split under Tools. Preview stays put; Editor slides with the pane.
     /// Other files follow the column inset instead.
     #[must_use]
@@ -5087,11 +5320,14 @@ impl EditorPane {
 
     pub(crate) fn set_tools_progress(&self, progress: f64) {
         self.index_tools_progress.set(progress);
-        let follow_tuck = !(self.tools_overlay.get()
-            && self.covering_split.get()
-            && self.covering_editor_front.get());
+        let follow_tuck = !self.tools_wide.get()
+            && !(self.tools_overlay.get()
+                && self.covering_split.get()
+                && self.covering_editor_front.get());
         if follow_tuck {
             self.md_split_layout.set_progress(progress);
+        } else if self.tools_wide.get() {
+            self.md_split_layout.set_progress(0.0);
         }
         if !self.tools_overlay.get() && self.covering_split.get() {
             // Split: keep half width so Preview holds and Editor can slide out.
@@ -5155,11 +5391,14 @@ impl EditorPane {
     /// under the Tools overlay.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
-        if !self.md_mode.is_visible() {
+        if !self.md_mode.is_visible() || self.tools_wide.get() {
             self.split_btn.set_sensitive(true);
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
+            self.recompute_index_kind();
+            self.sync_index_visible();
             self.sync_tools_header_chrome();
+            self.sync_path_cap();
             return;
         }
         if open && self.md_view.get() == MdViewMode::Split && !self.covering_split.get() {
@@ -5189,7 +5428,10 @@ impl EditorPane {
     /// session switch. Uses the remembered mode. Preview and Editor fill the
     /// column beside Tools. Split restores the full host so Preview meets the pane.
     pub(crate) fn apply_markdown_tools_preview(&self) {
-        if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
+        if !self.md_mode.is_visible()
+            || self.tools_wide.get()
+            || !md_open_covers_as_preview(self.tools_overlay.get())
+        {
             return;
         }
         let mode = self.md_view_for_markdown();
@@ -5217,7 +5459,7 @@ impl EditorPane {
             return;
         }
         let mode = self.md_view_for_markdown();
-        if self.tools_overlay.get() {
+        if self.tools_overlay.get() && !self.tools_wide.get() {
             self.apply_markdown_tools_preview();
             return;
         }
@@ -5231,7 +5473,7 @@ impl EditorPane {
     /// Tools is already open: keep the editor tucked at the overlay's progress.
     /// A file open must not leave both panes side by side under the pane.
     fn pin_split_tuck(&self) {
-        if !self.tools_overlay.get() {
+        if !self.tools_overlay.get() || self.tools_wide.get() {
             return;
         }
         let progress = self.index_tools_progress.get();
@@ -5399,6 +5641,74 @@ impl EditorPane {
         // After the text is in. A watch during set_text would rebuild preview
         // and record the replay as new edits.
         self.watch_file_buffer(rel, &buf);
+    }
+
+    /// Replace an initial first-chunk slice with the full file bytes read off the UI thread.
+    /// Keeps cursor/scroll place and replays any persisted undo stack against the full disk baseline.
+    pub(crate) fn complete_background_file_load(
+        &self,
+        rel: &Path,
+        full_text: &str,
+        workdir: Option<&Path>,
+    ) {
+        if self.current_rel().as_deref() != Some(rel) || self.is_dirty() {
+            return;
+        }
+        let Some(buf) = self
+            .undo_files
+            .borrow()
+            .get(rel)
+            .map(|entry| entry.buf.clone())
+        else {
+            return;
+        };
+        let loaded = full_text.to_string();
+        let plan = workdir.and_then(|root| self.take_undo_restore(root, rel, &loaded));
+        let base = plan
+            .as_ref()
+            .map(|plan| plan.floor.clone())
+            .unwrap_or_else(|| loaded.clone());
+        let cursor_offset = buf.iter_at_mark(&buf.get_insert()).offset();
+        let scroll_val = self.file_scroll.vadjustment().value();
+        self.disk_reload.set(true);
+        self.history_applying.set(true);
+        buf.begin_irreversible_action();
+        buf.set_text(&base);
+        buf.end_irreversible_action();
+        if let Some(plan) = &plan {
+            replay_undo_plan(&buf, plan);
+        }
+        if !editor_highlights(full_text.len()) {
+            buf.set_highlight_syntax(false);
+        }
+        let clamped_offset = cursor_offset.clamp(0, buf.char_count());
+        let iter = buf.iter_at_offset(clamped_offset);
+        buf.place_cursor(&iter);
+        self.history_applying.set(false);
+        self.disk_reload.set(false);
+        if let Some(plan) = plan {
+            if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
+                entry.floor.clone_from(&plan.floor);
+                entry.original.clone_from(&plan.original);
+                entry.captured.clone_from(&loaded);
+                entry.undo.clone_from(&plan.undo);
+                entry.redo.clone_from(&plan.redo);
+            }
+            self.original.replace(Some(plan.original));
+        } else if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
+            entry.floor.clone_from(&loaded);
+            entry.original.clone_from(&loaded);
+            entry.captured.clone_from(&loaded);
+            entry.undo.clear();
+            entry.redo.clear();
+            self.original.replace(Some(loaded));
+        }
+        self.file_scroll.vadjustment().set_value(scroll_val);
+        self.sync_dirty_while_typing();
+        self.sync_undo_redo();
+        if self.preview_visible() {
+            self.rebuild_markdown_preview();
+        }
     }
 
     /// `None` when there is no entry, or the file bytes are not the saved baseline.
@@ -6223,7 +6533,7 @@ fn bind_display(
 /// that is 675px (`506 × 96/72`). A larger text scale draws it wider
 /// (about 775px near 110 DPI). AdwClamp centers Preview once the pane is
 /// wider than this. A narrower pane still gives the child the full width.
-const MD_PREVIEW_CLAMP_PT: i32 = 46 * 11;
+pub(crate) const MD_PREVIEW_CLAMP_PT: i32 = 46 * 11;
 
 fn apply_wrap(view: &sourceview5::View, wrap: bool) {
     if wrap {
@@ -6233,6 +6543,109 @@ fn apply_wrap(view: &sourceview5::View, wrap: bool) {
         view.set_wrap_mode(gtk::WrapMode::None);
         view.set_pixels_inside_wrap(0);
     }
+}
+
+#[allow(clippy::type_complexity)]
+fn build_compare_page(
+    settings: Option<&gio::Settings>,
+    wrap_text: Rc<Cell<bool>>,
+    slide_wrap_frozen: Rc<Cell<bool>>,
+) -> (
+    MdSplitLayout,
+    gtk::Box,
+    sourceview5::Buffer,
+    sourceview5::Buffer,
+    sourceview5::View,
+    sourceview5::View,
+    gtk::ScrolledWindow,
+    gtk::ScrolledWindow,
+    gtk::Label,
+    gtk::Label,
+) {
+    let build_side = |is_right: bool| {
+        let buf = sourceview5::Buffer::builder().enable_undo(false).build();
+        theme::bind_sourceview_scheme(&buf);
+        let view = sourceview5::View::builder()
+            .buffer(&buf)
+            .editable(false)
+            .cursor_visible(false)
+            .monospace(true)
+            .show_line_numbers(false)
+            .highlight_current_line(false)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .enable_snippets(false)
+            .left_margin(8)
+            .right_margin(8)
+            .top_margin(8)
+            .bottom_margin(8)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+        view.add_css_class("repo-editor");
+        bind_display(
+            &view,
+            settings,
+            wrap_text.clone(),
+            slide_wrap_frozen.clone(),
+        );
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            .overlay_scrolling(true)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&view)
+            .build();
+        editor_disable_scroll_to_focus(&scroll);
+        let title = gtk::Label::builder()
+            .label("")
+            .xalign(0.0)
+            .halign(gtk::Align::Start)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(6)
+            .margin_bottom(6)
+            .css_classes(["heading", "caption"])
+            .build();
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        col.set_hexpand(true);
+        col.set_vexpand(true);
+        if is_right {
+            col.add_css_class("md-split-editor");
+            col.add_css_class("pane-rule-start");
+        } else {
+            col.add_css_class("md-split-preview");
+        }
+        col.append(&title);
+        col.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        col.append(&scroll);
+        (buf, view, scroll, title, col)
+    };
+    let (left_buf, left_view, left_scroll, left_title, left_col) = build_side(false);
+    let (right_buf, right_view, right_scroll, right_title, right_col) = build_side(true);
+    let layout = MdSplitLayout::new();
+    let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    split.set_overflow(gtk::Overflow::Hidden);
+    split.set_hexpand(true);
+    split.set_vexpand(true);
+    split.set_layout_manager(Some(layout.clone()));
+    // Right column first so left column paints on top while right slides out from underneath.
+    split.append(&right_col);
+    split.append(&left_col);
+    (
+        layout,
+        split,
+        left_buf,
+        right_buf,
+        left_view,
+        right_view,
+        left_scroll,
+        right_scroll,
+        left_title,
+        right_title,
+    )
 }
 
 #[cfg(test)]

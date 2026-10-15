@@ -42,6 +42,11 @@
       <summary>Show Index</summary>
       <description>When true, the markdown heading Index is shown on the Files work page (Viewer and Split). Default false (collapsed). The header Index button and Ctrl+I toggle this key.</description>
     </key>
+    <key name="open-tools-when-wide" type="b">
+      <default>false</default>
+      <summary>Open Tools on a wide window</summary>
+      <description>When the file area fits the document column three times, open Tools beside the document. Default false.</description>
+    </key>
     <key name="recent-repositories" type="as">
       <default>[]</default>
       <summary>Recent repository paths</summary>

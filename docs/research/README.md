@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.14"
+version: "1.0.15"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-15"
 ---
 
 # docs/research/
@@ -45,6 +45,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
+| [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference |
 | [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
 
 ## When to add a sibling
@@ -57,6 +58,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.15 | Index `wide-tools-column.md` (2026-10-15) |
 | 1.0.14 | Index `repo-kit-rules-enhancement.md`; `clone-from-github.md` moved to the `clone-v1` archive pack (2026-10-14) |
 | 1.0.13 | pdf-settings-gear moved to the preview-registry-v1 archive pack (2026-10-14) |
 | 1.0.12 | Index pdf-text-selection-search. The PDF settings row says moved (2026-10-12) |

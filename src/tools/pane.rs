@@ -372,6 +372,11 @@ pub fn tools_width_preset() -> (f64, f64, f64) {
 
 /// Half the content-region width. Overlay uses max; dock clamps to min..=max,
 /// so callers set min=max to this value.
+/// Three document columns: two for a side-by-side document and one for Tools.
+pub const TOOLS_WIDE_COLUMNS: i32 = 3;
+/// Hysteresis band (px) below `TOOLS_WIDE_COLUMNS * clamp_px` before leaving the wide layout.
+pub const TOOLS_WIDE_LEAVE_PX: i32 = 48;
+
 #[must_use]
 pub fn tools_half_width(content_width: i32) -> i32 {
     if content_width <= 0 {
@@ -380,19 +385,70 @@ pub fn tools_half_width(content_width: i32) -> i32 {
     (f64::from(content_width) * TOOLS_FRACTION).round().max(1.0) as i32
 }
 
-/// Overlay width: half at slide progress 1, full preview at progress 2.
+/// Whether `content_px` fits three document columns (`clamp_px`), with a
+/// [`TOOLS_WIDE_LEAVE_PX`] leave band so resizing on the boundary does not flip every pixel.
 #[must_use]
-pub fn tools_overlay_lock_width(progress: f64, content_width: i32) -> i32 {
+pub fn tools_wide_room(content_px: i32, clamp_px: i32, currently_wide: bool) -> bool {
+    if content_px <= 0 || clamp_px <= 0 {
+        return false;
+    }
+    let enter = clamp_px.saturating_mul(TOOLS_WIDE_COLUMNS);
+    if currently_wide {
+        content_px >= enter.saturating_sub(TOOLS_WIDE_LEAVE_PX)
+    } else {
+        content_px >= enter
+    }
+}
+
+/// Deployed Tools column width at rest (progress 1): `clamp_px` when the wide
+/// room holds, otherwise half of `content_width`.
+#[must_use]
+pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool) -> i32 {
     if content_width <= 0 {
         return 1;
     }
-    let half = tools_half_width(content_width);
+    if wide && clamp_px > 0 {
+        clamp_px.min(content_width).max(1)
+    } else {
+        tools_half_width(content_width)
+    }
+}
+
+/// Whether Tools should auto-open on a wide window at rest.
+#[must_use]
+pub fn tools_should_auto_open(
+    open_when_wide: bool,
+    user_closed_latch: bool,
+    mode: ToolsPaneMode,
+    wide_room: bool,
+    slide_progress: f64,
+) -> bool {
+    open_when_wide
+        && !user_closed_latch
+        && mode == ToolsPaneMode::Hidden
+        && wide_room
+        && tools_slide_at_rest(slide_progress)
+}
+
+/// Turning `open-tools-when-wide` from off to on clears the session latch.
+#[must_use]
+pub fn tools_wide_pref_clears_latch(was_on: bool, now_on: bool) -> bool {
+    !was_on && now_on
+}
+
+/// Overlay width: deployed column at slide progress 1, full preview at progress 2.
+#[must_use]
+pub fn tools_overlay_lock_width(progress: f64, content_width: i32, deployed_width: i32) -> i32 {
+    if content_width <= 0 {
+        return 1;
+    }
+    let base = deployed_width.clamp(1, content_width);
     if progress <= 1.0 {
-        return half;
+        return base;
     }
     let t = (progress - 1.0).clamp(0.0, 1.0);
-    let extra = f64::from(content_width.saturating_sub(half)) * t;
-    (f64::from(half) + extra).round() as i32
+    let extra = f64::from(content_width.saturating_sub(base)) * t;
+    (f64::from(base) + extra).round() as i32
 }
 
 /// Close translates the rest-width overlay off-screen. Shrinking width reflows
@@ -414,13 +470,14 @@ pub fn tools_cover_is_full(cover_progress: f64) -> bool {
     cover_progress + 0.001 >= TOOLS_SLIDE_FULL
 }
 
-/// Overlay min stays small so the window can shrink. Half locks max to half
-/// the split; full uses TOOLS_MAX so collapsed Adwaita clamps to the split
+/// Overlay min stays small so the window can shrink. Rest locks max to the
+/// deployed column; full uses TOOLS_MAX so collapsed Adwaita clamps to the split
 /// width and tracks live resize. Docked keeps a wide clamp + fraction 0.5.
 #[must_use]
 pub fn tools_sidebar_extent(
     mode: ToolsPaneMode,
     content_width: i32,
+    deployed_width: i32,
     cover_progress: f64,
 ) -> (f64, f64, f64) {
     match mode {
@@ -429,7 +486,11 @@ pub fn tools_sidebar_extent(
             let max = if tools_cover_is_full(cover_progress) {
                 TOOLS_MAX
             } else {
-                f64::from(tools_overlay_lock_width(cover_progress, content_width))
+                f64::from(tools_overlay_lock_width(
+                    cover_progress,
+                    content_width,
+                    deployed_width,
+                ))
             };
             (TOOLS_MIN, max, TOOLS_FRACTION)
         }
@@ -438,9 +499,14 @@ pub fn tools_sidebar_extent(
 }
 
 /// Skip redundant min/max writes. Full overlay and dock ignore pixel width
-/// (max is TOOLS_MAX). Half overlay follows live half-width.
+/// (max is TOOLS_MAX). Temporary overlay follows the deployed lock width.
 #[must_use]
-pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress: f64) -> u64 {
+pub fn tools_extent_sig(
+    mode: ToolsPaneMode,
+    content_width: i32,
+    deployed_width: i32,
+    cover_progress: f64,
+) -> u64 {
     let tag = match mode {
         ToolsPaneMode::Hidden => 0_u64,
         ToolsPaneMode::Temporary => {
@@ -455,7 +521,7 @@ pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress:
     let width = if mode == ToolsPaneMode::Persistent || tools_cover_is_full(cover_progress) {
         0
     } else {
-        tools_overlay_lock_width(cover_progress, content_width).max(0) as u64
+        tools_overlay_lock_width(cover_progress, content_width, deployed_width).max(0) as u64
     };
     (tag << 32) | width
 }
@@ -547,19 +613,37 @@ pub fn tools_preview_slide_animates(from: ToolsPaneMode, to: ToolsPaneMode) -> b
     )
 }
 
-/// Horizontal offset for the Before|After pair (LTR: negative is left).
-#[must_use]
-pub fn tools_preview_slide_x(progress: f64, content_width: i32) -> f64 {
-    -progress.clamp(0.0, TOOLS_SLIDE_FULL) * f64::from(tools_half_width(content_width))
+fn tools_slide_px(progress: f64, content_width: i32, deployed_width: i32) -> f64 {
+    let progress = progress.clamp(0.0, TOOLS_SLIDE_FULL);
+    let full = f64::from(content_width.max(1));
+    let base = f64::from(deployed_width.clamp(1, content_width.max(1)));
+    if progress <= 1.0 {
+        progress * base
+    } else {
+        base + (progress - 1.0) * (full - base)
+    }
 }
 
-/// End inset so an empty StatusPage recenters in the remaining overlay space.
+/// Horizontal offset for the Before|After pair (LTR: negative is left).
+#[must_use]
+pub fn tools_preview_slide_x(progress: f64, content_width: i32, deployed_width: i32) -> f64 {
+    let px = tools_slide_px(progress, content_width, deployed_width);
+    if px == 0.0 {
+        0.0
+    } else {
+        -px
+    }
+}
+
+/// End inset so an empty StatusPage or wide document host fits the remaining overlay space.
 /// Docked mode uses progress 0 (the split already shrinks the content).
 #[must_use]
-pub fn tools_empty_inset(progress: f64, content_width: i32) -> i32 {
-    let inset = (progress.clamp(0.0, TOOLS_SLIDE_FULL) * f64::from(tools_half_width(content_width)))
-        .round() as i32;
-    inset.min(content_width.max(0)).max(0)
+pub fn tools_empty_inset(progress: f64, content_width: i32, deployed_width: i32) -> i32 {
+    if content_width <= 0 {
+        return 0;
+    }
+    let inset = tools_slide_px(progress, content_width, deployed_width).round() as i32;
+    inset.clamp(0, content_width)
 }
 
 #[must_use]

@@ -748,19 +748,6 @@ fn placeholder_and_empty_cursor_align_with_pasted_text() {
     let _ = adw::init();
     let main = parent();
     let (panel, _got) = open(&main);
-    crate::test_support::pump_for(50);
-
-    let empty_labels = gutter_labels(&panel);
-    assert_eq!(empty_labels.len(), 1);
-    assert_eq!(empty_labels[0].width_chars(), 1);
-    let empty_gutter_width = empty_labels[0].measure(gtk::Orientation::Horizontal, -1).0;
-
-    let start = panel.view.buffer().start_iter();
-    let loc = panel.view.iter_location(&start);
-    let (empty_x, empty_y) =
-        panel
-            .view
-            .buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
 
     let overlay = panel
         .view
@@ -777,6 +764,26 @@ fn placeholder_and_empty_cursor_align_with_pasted_text() {
         .and_downcast::<gtk::Label>()
         .expect("placeholder label");
     assert_eq!(placeholder.label().as_str(), PANEL_PLACEHOLDER);
+    crate::test_support::pump_until("placeholder allocated", || {
+        placeholder.width() > 0
+            && panel.view.width() > 0
+            && placeholder
+                .compute_point(&panel.view, &gtk::graphene::Point::new(0.0, 0.0))
+                .is_some_and(|pt| pt.x() > 0.0)
+    });
+
+    let empty_labels = gutter_labels(&panel);
+    assert_eq!(empty_labels.len(), 1);
+    assert_eq!(empty_labels[0].width_chars(), 1);
+    let empty_gutter_width = empty_labels[0].measure(gtk::Orientation::Horizontal, -1).0;
+
+    let start = panel.view.buffer().start_iter();
+    let loc = panel.view.iter_location(&start);
+    let (empty_x, empty_y) =
+        panel
+            .view
+            .buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
+
     let pt = placeholder
         .compute_point(&panel.view, &gtk::graphene::Point::new(0.0, 0.0))
         .expect("placeholder coordinates");

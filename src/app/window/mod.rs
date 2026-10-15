@@ -374,6 +374,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
     let editor_slide = PreviewSlideLayout::inset();
+    preview.set_editor_slide(editor_slide.clone());
     let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
     content_host.add_named(&editor_clip, Some("editor"));
     let github_slide = PreviewSlideLayout::inset();
@@ -842,6 +843,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ignore_tools: Rc::new(Cell::new(false)),
         tools_extent_sig: Rc::new(Cell::new(0)),
         tools_width_tick: Rc::new(Cell::new(false)),
+        tools_clamp_px: Rc::new(Cell::new(measure_tools_clamp_px(tools_split.upcast_ref()))),
+        tools_wide_room: Rc::new(Cell::new(false)),
+        tools_deployed_width: Rc::new(Cell::new(0)),
+        open_tools_when_wide: Rc::new(Cell::new(settings::open_tools_when_wide(settings.as_ref()))),
+        tools_wide_closed_latch: Rc::new(Cell::new(false)),
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),

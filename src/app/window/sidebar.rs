@@ -876,6 +876,10 @@ pub(crate) fn handle_sidebar_key(
             }
         }
     }
+    if key == gtk::gdk::Key::Escape && tree_drag_in_progress(reload) {
+        cancel_active_tree_drag(reload);
+        return glib::Propagation::Stop;
+    }
     if key == gtk::gdk::Key::Escape && reload.editor.find_bar_revealed() {
         reload.editor.hide_find();
         return glib::Propagation::Stop;
@@ -903,6 +907,7 @@ pub(crate) fn handle_sidebar_key(
         return glib::Propagation::Proceed;
     }
     if key == gtk::gdk::Key::Escape && pane::tools_escape_hides(reload.tools_mode.get(), in_tools) {
+        reload.tools_wide_closed_latch.set(true);
         apply_tools_pane_mode(reload, pane::tools_hide(reload.tools_mode.get()));
         return glib::Propagation::Stop;
     }

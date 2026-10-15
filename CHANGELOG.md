@@ -10,6 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Selecting two files on the Files tab opens them side by side with independent scrolling and the Tools spring motion; three or more selections show **N files selected**.
+- On a wide window that fits three document columns, the Tools pane opens as a third column beside Markdown Split and Before/After views, and Preferences → Display adds **Open Tools on a wide window**.
 - Repositories cloned by URL appear under **Clone from GitHub** in Repository Center, show their read-only About text, stars, and GitHub source link from `clone.json`, and default to **Pull** even when signed out.
 - **Detach from GitHub Source** on a cloned repository's **⋯** menu converts it into a local repository, unlocks pushing to your own remote (while still blocking pushes to the original GitHub source), and shows an **Original source** info popover; **Restore Link** relinks it back under **Clone from GitHub**.
 - Choosing **Open in editor** when a pull overlaps staged `.git-mgr/data` files opens those files in the full conflict resolver with **Local**, **Pull**, **Use Both**, and hunk selection.
@@ -48,6 +50,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Dragging a file or folder in the Files tree moves it by default, copies while Control is held, and cancels on Escape or when hovering back over the source row.
+- Large files paint their first slice immediately and load the rest in the background, and the Files filter searches in the background so typing stays responsive.
+- New tab in the Tools pane selects and focuses the new terminal tab right away.
 - Deleting a selected file stops its preview and clears the selection so it does not keep trying to load.
 - Worklist shows a trash icon for clearing all pins, a copy-path icon on each hovered or highlighted row, condensed long paths with full-path tooltips, and stays below the Open Repository list.
 - Clone from GitHub aligns URL text with its placeholder, closes the dialog when starting a clone, and places linked and detached source info on an icon beside About.

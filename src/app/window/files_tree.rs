@@ -63,8 +63,9 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.tree_cursor.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     reload.changes.tree_rows.replace(Vec::new());
-    reload.changes.tree_index.replace(Vec::new());
+    reset_tree_index_state(reload);
     reload.changes.clipboard.replace(Vec::new());
+    finish_tree_drag(reload);
     if !reload.changes.tree_filter.text().is_empty() {
         reload.changes.tree_filter.set_text("");
     }
@@ -95,6 +96,16 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
         scroll.vadjustment().set_value(0.0);
     }
     rebuild_ignore_set(reload);
+}
+
+pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
+    reload.changes.tree_index.replace(Vec::new());
+    reload.changes.tree_index_ready.set(false);
+    reload.changes.tree_index_inflight.set(false);
+    reload
+        .changes
+        .tree_index_gen
+        .set(reload.changes.tree_index_gen.get().wrapping_add(1));
 }
 
 /// Replace the Files dimming snapshot in one assignment.
@@ -226,6 +237,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.editor.clear_file_nav();
     reload.changes.current.replace(None);
     reload.changes.cursor.replace(None);
+    finish_tree_drag(reload);
     reload.history_cursor.set(None);
     replace_rows(&[], reload);
     reload.ignore_branch.set(true);
@@ -233,6 +245,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.branches.set_sensitive(false);
     reload.ignore_branch.set(false);
     reload.stack.set_visible_child_name("empty");
+    reload.tools_wide_closed_latch.set(true);
     apply_tools_pane_mode(reload, ToolsPaneMode::Hidden);
     if pane::tools_reset_expanded_on_hide(true) {
         reload.tools_expanded.set(false);
@@ -297,15 +310,19 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         move |_| {
             clear_files_typeahead(&reload);
-            apply_tree_rows(&reload);
+            schedule_tree_filter(&reload);
         }
     ));
-    let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
+    let drop = gtk::DropTarget::new(
+        glib::Type::INVALID,
+        gtk::gdk::DragAction::MOVE | gtk::gdk::DragAction::COPY,
+    );
     drop.set_types(&[gtk::gdk::FileList::static_type(), String::static_type()]);
     drop.set_preload(true);
     let drop_track = Rc::new(RefCell::new(TreeDropTrack {
         folder: None,
         timer: None,
+        left_source: false,
     }));
     drop.connect_accept(|_, gdk_drop| {
         let formats = gdk_drop.formats();
@@ -317,10 +334,17 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         #[strong]
         drop_track,
-        move |_, _x, y| {
+        move |target, _x, y| {
+            if reload.changes.tree_drag_cancelled.get() {
+                clear_tree_drop_hover(&reload, &drop_track);
+                return gtk::gdk::DragAction::empty();
+            }
             set_files_drop_highlight(&reload, true);
             update_tree_drop_hover(&reload, &drop_track, y);
-            gtk::gdk::DragAction::COPY
+            if reload.changes.tree_drag_cancelled.get() {
+                return gtk::gdk::DragAction::empty();
+            }
+            tree_drop_action_for_target(target)
         }
     ));
     drop.connect_motion(clone!(
@@ -328,10 +352,17 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         #[strong]
         drop_track,
-        move |_, _x, y| {
+        move |target, _x, y| {
+            if reload.changes.tree_drag_cancelled.get() {
+                clear_tree_drop_hover(&reload, &drop_track);
+                return gtk::gdk::DragAction::empty();
+            }
             set_files_drop_highlight(&reload, true);
             update_tree_drop_hover(&reload, &drop_track, y);
-            gtk::gdk::DragAction::COPY
+            if reload.changes.tree_drag_cancelled.get() {
+                return gtk::gdk::DragAction::empty();
+            }
+            tree_drop_action_for_target(target)
         }
     ));
     drop.connect_leave(clone!(
@@ -346,10 +377,22 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         #[strong]
         drop_track,
-        move |_, value, _x, y| {
+        move |target, value, _x, y| {
+            if reload.changes.tree_drag_cancelled.get() || tree_drop_hits_source(&reload, y) {
+                clear_tree_drop_hover(&reload, &drop_track);
+                finish_tree_drag(&reload);
+                return false;
+            }
+            let op = tree_drop_op_for_target(target);
             let dest = tree_drop_dest(&reload, y);
             clear_tree_drop_hover(&reload, &drop_track);
-            paste_drop_value(&reload, value, &dest)
+            let handled = if op == workdir::TreeDropOp::Copy {
+                paste_drop_value(&reload, value, &dest)
+            } else {
+                apply_drop_value(&reload, value, &dest, op)
+            };
+            finish_tree_drag(&reload);
+            handled
         }
     ));
     reload.changes.files.set_vexpand(true);
@@ -1335,10 +1378,9 @@ fn close_deleted_open_file(reload: &HistoryReload, rel: &Path) {
     close_file_versions(reload);
     reload.content_host.set_visible_child_name("editor");
     if picks.len() >= 2 {
-        reload.editor.show_none(
-            &tree_picks_empty_title(picks.len()),
-            tree_picks_empty_body(picks.len()),
-        );
+        show_tree_picks_preview(reload);
+    } else if let [only] = picks.as_slice() {
+        select_tree_path_apply(reload, only, false);
     } else {
         let (title, body) = tree_empty_copy();
         reload.editor.show_none(title, body);
@@ -1363,7 +1405,24 @@ pub(crate) fn refresh_tree(reload: &HistoryReload) {
         rebuild_ignore_set(reload);
     }
     reload.changes.tree_index.replace(Vec::new());
+    reload.changes.tree_index_ready.set(false);
+    reload.changes.tree_index_inflight.set(false);
+    reload
+        .changes
+        .tree_index_gen
+        .set(reload.changes.tree_index_gen.get().wrapping_add(1));
     apply_tree_rows(reload);
+}
+
+fn schedule_tree_filter(reload: &HistoryReload) {
+    if reload.changes.tree_filter_queued.replace(true) {
+        return;
+    }
+    let reload = reload.clone();
+    glib::idle_add_local_once(move || {
+        reload.changes.tree_filter_queued.set(false);
+        apply_tree_rows(&reload);
+    });
 }
 
 pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
@@ -1380,17 +1439,64 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
     };
     let query = reload.changes.tree_filter.text().to_string();
     if workdir::tree_filter_active(&query) {
-        if reload.changes.tree_index.borrow().is_empty() {
-            match workdir::list_all_files(&repo) {
-                Ok(files) => {
-                    reload.changes.tree_index.replace(files);
-                }
-                Err(err) => {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
-                    return;
-                }
+        if !reload.changes.tree_index_ready.get() {
+            if !reload.changes.tree_index_inflight.replace(true) {
+                let gen = reload.changes.tree_index_gen.get().wrapping_add(1);
+                reload.changes.tree_index_gen.set(gen);
+                let reload_bg = reload.clone();
+                let repo_bg = repo.clone();
+                let repo_check = repo.clone();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let walked = workdir::list_all_files(&repo_bg);
+                    let _ = tx.send(walked);
+                });
+                glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+                    match rx.try_recv() {
+                        Ok(walked) => {
+                            if reload_bg.changes.tree_index_gen.get() != gen {
+                                return glib::ControlFlow::Break;
+                            }
+                            reload_bg.changes.tree_index_inflight.set(false);
+                            if reload_bg.opened_repo.borrow().as_deref()
+                                != Some(repo_check.as_path())
+                            {
+                                return glib::ControlFlow::Break;
+                            }
+                            match walked {
+                                Ok(files) => {
+                                    reload_bg.changes.tree_index.replace(files);
+                                    reload_bg.changes.tree_index_ready.set(true);
+                                    apply_tree_rows(&reload_bg);
+                                }
+                                Err(err) => {
+                                    reload_bg.overlay.add_toast(adw::Toast::new(&format!(
+                                        "Could not list files: {err}"
+                                    )));
+                                }
+                            }
+                            glib::ControlFlow::Break
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            reload_bg.changes.tree_index_inflight.set(false);
+                            glib::ControlFlow::Break
+                        }
+                    }
+                });
+            }
+            if reload.changes.tree_index.borrow().is_empty() {
+                let seed: Vec<PathBuf> = reload
+                    .changes
+                    .tree_rows
+                    .borrow()
+                    .iter()
+                    .map(|row| row.node.rel.clone())
+                    .collect();
+                let rows =
+                    workdir::filter_tree_rows(&seed, &query, &reload.changes.expanded.borrow());
+                fill_tree_rows(reload, rows);
+                return;
             }
         }
         let rows = workdir::filter_tree_rows(
@@ -1631,13 +1737,38 @@ pub(crate) fn append_tree_row(
     widget.update_property(&[gtk::accessible::Property::Label(&a11y)]);
     if let Some(repo) = reload.opened_repo.borrow().clone() {
         let abs = repo.join(&row.node.rel);
+        let src_rel = row.node.rel.clone();
         let source = gtk::DragSource::new();
-        source.set_actions(gtk::gdk::DragAction::COPY);
-        source.connect_prepare(move |_, _, _| {
-            let file = gio::File::for_path(&abs);
-            let list = gtk::gdk::FileList::from_array(&[file]);
-            Some(gtk::gdk::ContentProvider::for_value(&list.to_value()))
-        });
+        source.set_actions(gtk::gdk::DragAction::MOVE | gtk::gdk::DragAction::COPY);
+        source.connect_prepare(clone!(
+            #[strong]
+            reload,
+            move |_, _, _| {
+                reload
+                    .changes
+                    .tree_drag_source
+                    .replace(Some(src_rel.clone()));
+                reload.changes.tree_drag_cancelled.set(false);
+                let file = gio::File::for_path(&abs);
+                let list = gtk::gdk::FileList::from_array(&[file]);
+                Some(gtk::gdk::ContentProvider::for_value(&list.to_value()))
+            }
+        ));
+        source.connect_drag_end(clone!(
+            #[strong]
+            reload,
+            move |_, _, _| {
+                finish_tree_drag(&reload);
+            }
+        ));
+        source.connect_drag_cancel(clone!(
+            #[strong]
+            reload,
+            move |_, _, _| {
+                cancel_active_tree_drag(&reload);
+                false
+            }
+        ));
         widget.add_controller(source);
     }
     // DragSource first; click after so capture hits press before drag.
@@ -2201,6 +2332,11 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
                 .show_none(&tree_picks_empty_title(0), tree_picks_empty_body(0));
         }
         [only] => select_tree_path_apply(reload, only, false),
+        [left, right]
+            if !tree_current_is_dir(reload, left) && !tree_current_is_dir(reload, right) =>
+        {
+            show_tree_compare_files(reload, left, right);
+        }
         picks => {
             let n = picks.len();
             close_file_versions(reload);
@@ -2210,6 +2346,93 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
                 .show_none(&tree_picks_empty_title(n), tree_picks_empty_body(n));
         }
     }
+}
+
+fn compare_side_summary(repo: &Path, file: &workdir::WorktreeFile) -> String {
+    if let Some(text) = file.text.as_deref() {
+        return text.to_owned();
+    }
+    let display = workdir::file_display_path(repo, &file.rel)
+        .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
+    if file.binary {
+        binary_message(&display)
+    } else {
+        format!("{display} is not shown as text.")
+    }
+}
+
+pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right: &Path) {
+    close_file_versions(reload);
+    restore_tools_half_for_file_preview(reload);
+    reload.content_host.set_visible_child_name("editor");
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let (Ok(left_head), Ok(right_head)) = (
+        workdir::load_file_head(&repo, left),
+        workdir::load_file_head(&repo, right),
+    ) else {
+        reload
+            .editor
+            .show_none(&tree_picks_empty_title(2), tree_picks_empty_body(2));
+        return;
+    };
+    let left_display = workdir::file_display_path(&repo, left)
+        .unwrap_or_else(|_| left.to_string_lossy().into_owned());
+    let right_display = workdir::file_display_path(&repo, right)
+        .unwrap_or_else(|_| right.to_string_lossy().into_owned());
+    let left_tip = files_header_tooltip(&repo, left);
+    let right_tip = files_header_tooltip(&repo, right);
+    let left_text = compare_side_summary(&repo, &left_head.file);
+    let right_text = compare_side_summary(&repo, &right_head.file);
+    reload.editor.show_compare_files(
+        left,
+        &left_display,
+        left_tip.as_deref(),
+        &left_text,
+        right,
+        &right_display,
+        right_tip.as_deref(),
+        &right_text,
+    );
+    if left_head.truncated {
+        spawn_full_compare_file_load(reload, &repo, left);
+    }
+    if right_head.truncated {
+        spawn_full_compare_file_load(reload, &repo, right);
+    }
+}
+
+fn spawn_full_compare_file_load(reload: &HistoryReload, repo: &Path, rel: &Path) {
+    let reload = reload.clone();
+    let repo_buf = repo.to_path_buf();
+    let repo_check = repo.to_path_buf();
+    let rel_buf = rel.to_path_buf();
+    let rel_check = rel.to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let loaded = workdir::load_file(&repo_buf, &rel_buf);
+        let _ = tx.send(loaded);
+    });
+    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        match rx.try_recv() {
+            Ok(loaded) => {
+                if reload.opened_repo.borrow().as_deref() != Some(repo_check.as_path()) {
+                    return glib::ControlFlow::Break;
+                }
+                if let Ok(file) = loaded {
+                    if let Some(text) = file.text.as_deref() {
+                        reload
+                            .editor
+                            .complete_background_compare_load(&rel_check, text);
+                    }
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        }
+    });
 }
 
 pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
@@ -2253,8 +2476,13 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    match workdir::load_file(&repo, rel) {
-        Ok(file) => present_worktree_file(reload, &repo, &file),
+    match workdir::load_file_head(&repo, rel) {
+        Ok(head) => {
+            present_worktree_file(reload, &repo, &head.file);
+            if head.truncated {
+                spawn_full_worktree_file_load(reload, &repo, rel);
+            }
+        }
         Err(err) => {
             deselect_tree_editor(reload);
             reload
@@ -2262,6 +2490,48 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
                 .add_toast(adw::Toast::new(&format!("Could not open file: {err}")));
         }
     }
+}
+
+fn spawn_full_worktree_file_load(reload: &HistoryReload, repo: &Path, rel: &Path) {
+    let reload = reload.clone();
+    let repo_buf = repo.to_path_buf();
+    let repo_check = repo.to_path_buf();
+    let rel_buf = rel.to_path_buf();
+    let rel_check = rel.to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let loaded = workdir::load_file(&repo_buf, &rel_buf);
+        let _ = tx.send(loaded);
+    });
+    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        match rx.try_recv() {
+            Ok(loaded) => {
+                if reload.opened_repo.borrow().as_deref() != Some(repo_check.as_path()) {
+                    return glib::ControlFlow::Break;
+                }
+                if reload.changes.tree_current.borrow().as_deref() != Some(rel_check.as_path()) {
+                    return glib::ControlFlow::Break;
+                }
+                if let Ok(file) = loaded {
+                    if let Some(text) = file.text.as_deref() {
+                        reload.editor.complete_background_file_load(
+                            &rel_check,
+                            text,
+                            Some(&repo_check),
+                        );
+                        if let Some(mtime) = editor_disk_mtime(&repo_check, &rel_check) {
+                            reload.editor.set_file_mtime(mtime, false);
+                        }
+                    } else {
+                        paint_worktree_file(&reload, &repo_check, &file);
+                    }
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        }
+    });
 }
 
 pub(crate) fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
@@ -2602,6 +2872,14 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     }
     let picks = reload.changes.tree_picks.borrow().clone();
     if picks.len() >= 2 {
+        if let [left, right] = picks.as_slice() {
+            if !tree_current_is_dir(reload, left) && !tree_current_is_dir(reload, right) {
+                if !reload.editor.shows_compare(left, right) {
+                    show_tree_compare_files(reload, left, right);
+                }
+                return;
+            }
+        }
         reload.editor.show_none(
             &tree_picks_empty_title(picks.len()),
             tree_picks_empty_body(picks.len()),
@@ -2626,8 +2904,13 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    match workdir::load_file(&repo, &rel) {
-        Ok(file) => present_worktree_file(reload, &repo, &file),
+    match workdir::load_file_head(&repo, &rel) {
+        Ok(head) => {
+            present_worktree_file(reload, &repo, &head.file);
+            if head.truncated {
+                spawn_full_worktree_file_load(reload, &repo, &rel);
+            }
+        }
         Err(_) => deselect_tree_editor(reload),
     }
 }
@@ -3018,12 +3301,22 @@ fn paste_os_uri_list(reload: &HistoryReload, dest: PathBuf) {
 }
 
 fn paste_drop_value(reload: &HistoryReload, value: &glib::Value, dest: &Path) -> bool {
+    apply_drop_value(reload, value, dest, workdir::TreeDropOp::Copy)
+}
+
+fn apply_drop_value(
+    reload: &HistoryReload,
+    value: &glib::Value,
+    dest: &Path,
+    op: workdir::TreeDropOp,
+) -> bool {
     if let Ok(list) = value.get::<gtk::gdk::FileList>() {
-        paste_gio_files(reload, &list.files(), dest);
+        let paths: Vec<PathBuf> = list.files().iter().filter_map(gio::File::path).collect();
+        apply_drop_paths(reload, &paths, dest, op);
         return true;
     }
     if let Ok(text) = value.get::<String>() {
-        paste_abs_paths(reload, &workdir::paths_from_uri_list(&text), dest);
+        apply_drop_paths(reload, &workdir::paths_from_uri_list(&text), dest, op);
         return true;
     }
     false
@@ -3035,10 +3328,48 @@ pub(crate) fn paste_gio_files(reload: &HistoryReload, files: &[gio::File], dest:
 }
 
 fn paste_abs_paths(reload: &HistoryReload, paths: &[PathBuf], dest: &Path) {
+    apply_drop_paths(reload, paths, dest, workdir::TreeDropOp::Copy);
+}
+
+fn apply_drop_paths(
+    reload: &HistoryReload,
+    paths: &[PathBuf],
+    dest: &Path,
+    op: workdir::TreeDropOp,
+) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let mut moved_last = None;
     for src in paths {
+        if op == workdir::TreeDropOp::Move {
+            if let Some(src_rel) = workdir::worktree_rel_for_abs(&repo, src) {
+                match workdir::move_path(&repo, &src_rel, dest) {
+                    Ok(dest_rel) => {
+                        if dest_rel != src_rel {
+                            retarget_tree_paths(reload, &src_rel, &dest_rel);
+                            if let Some(cur) = reload.editor.current_rel() {
+                                let next = workdir::retarget_rel(&cur, &src_rel, &dest_rel);
+                                if next != cur {
+                                    let display = workdir::file_display_path(&repo, &next)
+                                        .unwrap_or_else(|_| next.display().to_string());
+                                    let tooltip = files_header_tooltip(&repo, &next);
+                                    reload.editor.retarget(&next, &display, tooltip.as_deref());
+                                }
+                            }
+                            reload.editor.retarget_undo_paths(&src_rel, &dest_rel);
+                            moved_last = Some(dest_rel);
+                        }
+                    }
+                    Err(err) => {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new(&format!("Could not move: {err}")));
+                    }
+                }
+                continue;
+            }
+        }
         let name = src
             .file_name()
             .and_then(|name| name.to_str())
@@ -3052,25 +3383,94 @@ fn paste_abs_paths(reload: &HistoryReload, paths: &[PathBuf], dest: &Path) {
     }
     refresh_changes(reload);
     refresh_tree(reload);
+    if let Some(dest_rel) = moved_last {
+        select_tree_path(reload, &dest_rel, false);
+    }
+}
+
+fn tree_drop_ctrl_held(target: &gtk::DropTarget) -> bool {
+    if target
+        .current_event_state()
+        .contains(gtk::gdk::ModifierType::CONTROL_MASK)
+    {
+        return true;
+    }
+    target.current_drop().is_some_and(|drop| {
+        drop.actions() == gtk::gdk::DragAction::COPY
+            && !drop.actions().contains(gtk::gdk::DragAction::MOVE)
+    })
+}
+
+fn tree_drop_op_for_target(target: &gtk::DropTarget) -> workdir::TreeDropOp {
+    workdir::tree_drop_op(tree_drop_ctrl_held(target))
+}
+
+fn tree_drop_action_for_target(target: &gtk::DropTarget) -> gtk::gdk::DragAction {
+    match tree_drop_op_for_target(target) {
+        workdir::TreeDropOp::Copy => gtk::gdk::DragAction::COPY,
+        workdir::TreeDropOp::Move => gtk::gdk::DragAction::MOVE,
+    }
+}
+
+pub(crate) fn tree_drag_in_progress(reload: &HistoryReload) -> bool {
+    reload.changes.tree_drag_source.borrow().is_some()
+        || reload
+            .changes
+            .files
+            .has_css_class(workdir::FILES_DROP_TARGET_CLASS)
+}
+
+pub(crate) fn cancel_active_tree_drag(reload: &HistoryReload) {
+    reload.changes.tree_drag_cancelled.set(true);
+    apply_tree_drop_visuals(reload, None);
+    set_files_drop_highlight(reload, false);
+}
+
+pub(crate) fn finish_tree_drag(reload: &HistoryReload) {
+    reload.changes.tree_drag_source.replace(None);
+    reload.changes.tree_drag_cancelled.set(false);
 }
 
 struct TreeDropTrack {
     folder: Option<PathBuf>,
     timer: Option<glib::SourceId>,
+    left_source: bool,
+}
+
+fn tree_row_rel_at_y(reload: &HistoryReload, y: f64) -> Option<PathBuf> {
+    let row = reload.changes.files.row_at_y(y as i32)?;
+    let rel = change_row_path(&row)?;
+    Some(PathBuf::from(rel))
+}
+
+fn tree_drop_hits_source(reload: &HistoryReload, y: f64) -> bool {
+    let src = reload.changes.tree_drag_source.borrow().clone();
+    let row = tree_row_rel_at_y(reload, y);
+    workdir::tree_drag_hover_cancels_on_source(src.as_deref(), row.as_deref())
 }
 
 fn tree_drop_hover_at(reload: &HistoryReload, y: f64) -> workdir::TreeDropHover {
-    if let Some(row) = reload.changes.files.row_at_y(y as i32) {
-        if let Some(rel) = change_row_path(&row) {
-            let path = PathBuf::from(rel);
-            let is_dir = current_tree_is_dir(reload, &path);
-            return workdir::tree_drop_hover(Some(&path), is_dir);
-        }
+    if let Some(path) = tree_row_rel_at_y(reload, y) {
+        let is_dir = current_tree_is_dir(reload, &path);
+        return workdir::tree_drop_hover(Some(&path), is_dir);
     }
     workdir::tree_drop_hover(None, false)
 }
 
 fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>, y: f64) {
+    let src = reload.changes.tree_drag_source.borrow().clone();
+    let row = tree_row_rel_at_y(reload, y);
+    if workdir::tree_drag_hover_cancels_on_source(src.as_deref(), row.as_deref()) {
+        let left_source = track.borrow().left_source;
+        clear_tree_drop_hover(reload, track);
+        if left_source {
+            reload.changes.tree_drag_cancelled.set(true);
+        }
+        return;
+    }
+    if src.is_some() {
+        track.borrow_mut().left_source = true;
+    }
     let hover = tree_drop_hover_at(reload, y);
     apply_tree_drop_visuals(reload, Some(&hover));
     let folder = workdir::tree_drop_expand_folder(&hover).map(Path::to_path_buf);
@@ -3079,6 +3479,7 @@ fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTra
 
 fn clear_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>) {
     cancel_tree_drop_expand(track);
+    track.borrow_mut().left_source = false;
     apply_tree_drop_visuals(reload, None);
     set_files_drop_highlight(reload, false);
 }

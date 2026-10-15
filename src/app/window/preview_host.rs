@@ -368,6 +368,24 @@ impl PreviewPane {
         self.extra_slides.borrow_mut().push(layout);
     }
 
+    pub(crate) fn set_editor_slide(&self, layout: PreviewSlideLayout) {
+        *self.editor_slide.borrow_mut() = Some(layout);
+    }
+
+    pub(crate) fn set_wide_column(&self, wide: bool, clamp_px: i32) {
+        self.preview_slide.set_wide_column(wide, clamp_px);
+        self.empty_slide.set_wide_column(wide, clamp_px);
+        self.binary_slide.set_wide_column(wide, clamp_px);
+        self.media_slide.set_wide_column(wide, clamp_px);
+        let editor_slide = self.editor_slide.borrow().clone();
+        if let Some(slide) = editor_slide {
+            slide.set_wide_column(wide, clamp_px);
+        }
+        for slide in self.extra_slides.borrow().iter() {
+            slide.set_wide_column(wide, clamp_px);
+        }
+    }
+
     pub(crate) fn set_slide_clock(&self, widget: gtk::Widget) {
         *self.slide_clock.borrow_mut() = Some(widget);
     }
@@ -1670,6 +1688,7 @@ pub(crate) fn build_preview_pane(
         slide_progress: Rc::new(Cell::new(0.0)),
         slide_anim: Rc::new(RefCell::new(None)),
         slide_gen: Rc::new(Cell::new(0)),
+        editor_slide: Rc::new(RefCell::new(None)),
         extra_slides: Rc::new(RefCell::new(Vec::new())),
         slide_clock: Rc::new(RefCell::new(None)),
         slide_wrap_hold: Rc::new(RefCell::new(None)),

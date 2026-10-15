@@ -656,10 +656,39 @@ pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {
     }
 }
 
-/// Hold this long over a folder during COPY drag before it expands.
+/// Hold this long over a folder during a drag before it expands.
 pub const TREE_DROP_EXPAND_MS: u64 = 1000;
 
-/// Pointer place while a COPY drag is over the Files list.
+/// Drop operation for a Files tree drop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeDropOp {
+    Move,
+    Copy,
+}
+
+/// Control held during a drop copies; a plain drop moves.
+#[must_use]
+pub fn tree_drop_op(ctrl_held: bool) -> TreeDropOp {
+    if ctrl_held {
+        TreeDropOp::Copy
+    } else {
+        TreeDropOp::Move
+    }
+}
+
+/// Hovering the source row cancels an in-progress drag.
+#[must_use]
+pub fn tree_drag_hover_cancels_on_source(
+    source: Option<&Path>,
+    hovered_row: Option<&Path>,
+) -> bool {
+    match (source, hovered_row) {
+        (Some(src), Some(row)) => src == row,
+        _ => false,
+    }
+}
+
+/// Pointer place while a drag is over the Files list.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TreeDropHover {
     /// Folder row: selected-style highlight; expand after [`TREE_DROP_EXPAND_MS`].
@@ -1508,6 +1537,76 @@ pub fn retarget_rel(current: &Path, from: &Path, to: &Path) -> PathBuf {
     }
 }
 
+/// Move a worktree file or folder into `dest_parent`.
+///
+/// Folders move with `fs::rename` just like files. Moving into the same parent
+/// is a no-op; moving a folder into itself or a child returns `InsideSource`.
+pub fn move_path(
+    workdir: &Path,
+    src_rel: &Path,
+    dest_parent: &Path,
+) -> Result<PathBuf, WorkdirError> {
+    if src_rel.as_os_str().is_empty() {
+        return Err(WorkdirError::InvalidName);
+    }
+    refuse_mgr_dir_mutation(src_rel)?;
+    let name = src_rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(WorkdirError::InvalidName)?;
+    validate_name(name)?;
+    let src = jail_abs(workdir, src_rel)?;
+    if !src.exists() {
+        return Err(WorkdirError::NotFound);
+    }
+    let parent = jail_abs(workdir, dest_parent)?;
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let dest_rel = if dest_parent.as_os_str().is_empty() {
+        PathBuf::from(name)
+    } else {
+        dest_parent.join(name)
+    };
+    refuse_mgr_dir_mutation(&dest_rel)?;
+    rel_is_safe(&dest_rel)?;
+    if dest_rel == *src_rel {
+        return Ok(dest_rel);
+    }
+    if src.is_dir() && (dest_parent == src_rel || dest_parent.starts_with(src_rel)) {
+        return Err(WorkdirError::InsideSource);
+    }
+    let dest = parent.join(name);
+    if src.is_dir() {
+        let src_canon = fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+        if is_under(&src_canon, &dest) {
+            return Err(WorkdirError::InsideSource);
+        }
+    }
+    if dest.exists() {
+        return Err(WorkdirError::Exists);
+    }
+    fs::rename(&src, &dest).map_err(io_err)?;
+    Ok(dest_rel)
+}
+
+/// Map an absolute path back to its worktree-relative path when it lives inside `workdir`.
+#[must_use]
+pub fn worktree_rel_for_abs(workdir: &Path, abs: &Path) -> Option<PathBuf> {
+    if let Ok(rel) = abs.strip_prefix(workdir) {
+        if !rel.as_os_str().is_empty() && rel_is_safe(rel).is_ok() {
+            return Some(rel.to_path_buf());
+        }
+    }
+    let canon_root = fs::canonicalize(workdir).ok()?;
+    let canon_abs = fs::canonicalize(abs).ok()?;
+    let rel = canon_abs.strip_prefix(&canon_root).ok()?;
+    if rel.as_os_str().is_empty() || rel_is_safe(rel).is_err() {
+        return None;
+    }
+    Some(rel.to_path_buf())
+}
+
 pub fn copy_path(
     workdir: &Path,
     src_rel: &Path,
@@ -1630,6 +1729,8 @@ pub struct WorktreeFile {
 
 /// Files larger than this are not loaded into the editor.
 pub(crate) const EDITOR_TEXT_MAX: u64 = 2 * 1024 * 1024;
+/// First slice painted before the remainder of a large file is read off the UI thread.
+pub const FIRST_CHUNK_BYTES: usize = 64 * 1024;
 
 pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirError> {
     let abs = jail_abs(workdir, rel)?;
@@ -1665,6 +1766,94 @@ pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirErro
             text: None,
             binary: false,
             editable: false,
+        }),
+    }
+}
+
+/// Initial slice of a worktree file plus whether a background pass should read the rest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeFileHead {
+    pub file: WorktreeFile,
+    pub truncated: bool,
+}
+
+/// Valid UTF-8 prefix of a byte chunk cut at an arbitrary byte count.
+/// Strips up to 3 trailing continuation bytes when the chunk boundary lands
+/// inside a multi-byte scalar; returns `None` if earlier bytes are not UTF-8.
+#[must_use]
+pub fn trim_utf8_chunk(bytes: &[u8]) -> Option<&str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Some(text),
+        Err(err) => {
+            if err.error_len().is_some() {
+                None
+            } else {
+                std::str::from_utf8(&bytes[..err.valid_up_to()]).ok()
+            }
+        }
+    }
+}
+
+pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, WorkdirError> {
+    use std::io::Read as _;
+    let abs = jail_abs(workdir, rel)?;
+    if abs.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let len = fs::metadata(&abs).map(|meta| meta.len()).unwrap_or(0);
+    if len > EDITOR_TEXT_MAX {
+        return Ok(WorktreeFileHead {
+            file: WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: None,
+                binary: false,
+                editable: false,
+            },
+            truncated: false,
+        });
+    }
+    if len <= FIRST_CHUNK_BYTES as u64 {
+        return load_file(workdir, rel).map(|file| WorktreeFileHead {
+            file,
+            truncated: false,
+        });
+    }
+    let handle = fs::File::open(&abs).map_err(io_err)?;
+    let mut bytes = Vec::with_capacity(FIRST_CHUNK_BYTES);
+    handle
+        .take(FIRST_CHUNK_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .map_err(io_err)?;
+    let truncated = u64::try_from(bytes.len()).unwrap_or(0) < len;
+    if bytes.contains(&0) {
+        return Ok(WorktreeFileHead {
+            file: WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: None,
+                binary: true,
+                editable: false,
+            },
+            truncated: false,
+        });
+    }
+    match trim_utf8_chunk(&bytes) {
+        Some(slice) => Ok(WorktreeFileHead {
+            file: WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: Some(slice.to_owned()),
+                binary: false,
+                editable: true,
+            },
+            truncated,
+        }),
+        None => Ok(WorktreeFileHead {
+            file: WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: None,
+                binary: false,
+                editable: false,
+            },
+            truncated: false,
         }),
     }
 }

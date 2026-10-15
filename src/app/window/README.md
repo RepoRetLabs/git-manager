@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.254"
+version: "1.1.256"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-15"
 ---
 
 # src/app/window/
@@ -36,7 +36,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `confirm_keys.rs` | Confirm defaults. Enter runs Save anyway, Push, Pull, Restore, or Commit. Other confirms stay on Cancel. Escape cancels. Dialog text is not selected when it opens. |
 | `sidebar.rs` | Files, GitHub, History tabs. `history_empty_copy` is the History empty page. One focus list and one text check. A click on the preview, left pane, or toolbar leaves the terminal. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
-| `files_tree.rs` | Files tree. Dims ignored paths; tracked folders and `.git-mgr` stay normal. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
+| `files_tree.rs` | Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk + background file load, and two-file side-by-side compare. Dims ignored paths; tracked folders and `.git-mgr` stay normal. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
 | `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
@@ -81,7 +81,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
 | | A linked clone returns from Push before any fetch. Every remote is refused until Detach. Pull still refreshes clone.json. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
-| `tools_host.rs` | Tools overlay host: tabs, maximize, busy poll, and terminal focus. |
+| `tools_host.rs` | Tools overlay host: tabs, maximize, wide-column clamp measurement and auto-open latch, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
 
 ## When to add a sibling

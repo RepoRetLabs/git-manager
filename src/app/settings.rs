@@ -35,6 +35,8 @@ pub const KEY_PIN_ROOT_README: &str = "pin-root-readme";
 pub const KEY_GITHUB_ACCOUNT: &str = "github-account";
 /// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+I toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
+/// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
+pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
 pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
 /// Last used Git `user.name` for Initiate Git autofill. Identity string, not a secret.
@@ -84,6 +86,7 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_SCROLL_SYNC,
     KEY_PIN_ROOT_README,
     KEY_SHOW_INDEX,
+    KEY_OPEN_TOOLS_WHEN_WIDE,
     crate::recents::KEY_RECENT_REPOSITORIES,
     KEY_PROJECTS_FOLDER,
     KEY_GIT_USER_NAME,
@@ -549,6 +552,11 @@ pub fn pin_root_readme(settings: Option<&gio::Settings>) -> bool {
 #[must_use]
 pub fn show_index(settings: Option<&gio::Settings>) -> bool {
     read_bool(settings, KEY_SHOW_INDEX, false)
+}
+
+#[must_use]
+pub fn open_tools_when_wide(settings: Option<&gio::Settings>) -> bool {
+    read_bool(settings, KEY_OPEN_TOOLS_WHEN_WIDE, false)
 }
 
 /// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.

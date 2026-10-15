@@ -1982,8 +1982,8 @@ fn t30_sync_only_in_split_without_tools_overlay() {
     let live = EDITOR.find("fn scroll_sync_live").expect("live");
     let body = &EDITOR[live..live + 280];
     assert!(body.contains("MdViewMode::Split"));
-    assert!(body.contains("tools_overlay"));
-    assert!(body.contains("covering_split"));
+    assert!(!body.contains("tools_overlay"));
+    assert!(body.contains("!self.covering_split.get()"));
     assert!(EDITOR.contains("fn push_scroll_sync"));
     assert!(EDITOR.contains("if !self.scroll_sync_live()"));
 }
@@ -4647,4 +4647,106 @@ fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
     body.extend_from_slice(payload);
     body.extend_from_slice(b"\nendobj\n");
     offset
+}
+
+#[gtk::test]
+fn wide_tools_column_keeps_markdown_split_and_editor_controls() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Heading\n\nBody text.\n",
+        Path::new("README.md"),
+        None,
+    );
+    pane.set_md_view(MdViewMode::Split);
+    pane.set_tools_wide(true, 675);
+    pane.on_tools_overlay(true);
+    pane.set_tools_progress(1.0);
+    assert!(
+        !pane.covering_split.get(),
+        "wide Tools column must not cover Markdown Split at deployed rest"
+    );
+    assert!(!pane.holds_preview_static());
+    assert!(pane.split_btn.is_sensitive());
+    assert!(pane.versions.is_visible());
+    assert!(pane.undo.is_visible());
+    assert!(pane.redo.is_visible());
+
+    // Narrow layout folds Split into Preview under Tools.
+    pane.set_tools_wide(false, 675);
+    assert!(
+        pane.covering_split.get(),
+        "narrow Tools layout must fold Markdown Split into Preview"
+    );
+    assert!(pane.holds_preview_static());
+    assert!(!pane.split_btn.is_sensitive());
+    assert!(!pane.versions.is_visible());
+    assert!(!pane.undo.is_visible());
+
+    // Returning to wide layout restores Split side by side beside Tools.
+    pane.set_tools_wide(true, 675);
+    assert!(!pane.covering_split.get());
+    assert!(!pane.holds_preview_static());
+    assert!(pane.split_btn.is_sensitive());
+    assert!(pane.versions.is_visible());
+    assert!(pane.undo.is_visible());
+}
+
+#[gtk::test]
+fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "./src/left.rs",
+        Some("./code/git-manager/src/left.rs"),
+        "fn left() {}\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        Some("./code/git-manager/src/right.rs"),
+        "fn right() {}\n",
+    );
+    assert!(pane.compare_showing());
+    assert!(pane.shows_compare(Path::new("src/left.rs"), Path::new("src/right.rs")));
+    assert_eq!(pane.compare_left_title.text().as_str(), "./src/left.rs");
+    assert_eq!(pane.compare_right_title.text().as_str(), "./src/right.rs");
+    assert_eq!(
+        pane.compare_left_buf
+            .text(
+                &pane.compare_left_buf.start_iter(),
+                &pane.compare_left_buf.end_iter(),
+                false,
+            )
+            .as_str(),
+        "fn left() {}\n"
+    );
+    assert_eq!(
+        pane.compare_right_buf
+            .text(
+                &pane.compare_right_buf.start_iter(),
+                &pane.compare_right_buf.end_iter(),
+                false,
+            )
+            .as_str(),
+        "fn right() {}\n"
+    );
+    // Scroll adjustments are independent (no scroll sync between the two files).
+    assert_ne!(
+        pane.compare_left_scroll.vadjustment(),
+        pane.compare_right_scroll.vadjustment()
+    );
+
+    const EDITOR: &str = include_str!("editor.rs");
+    let play = EDITOR
+        .find("fn play_compare_open_slide")
+        .expect("play_compare_open_slide");
+    let play_body = &EDITOR[play..play + 800];
+    assert!(play_body.contains("overlay_spring"));
+    assert!(play_body.contains("TOOLS_SLIDE_FULL"));
+
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("show_tree_compare_files"));
 }

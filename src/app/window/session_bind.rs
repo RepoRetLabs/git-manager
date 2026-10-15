@@ -182,6 +182,9 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| {
             let next = pane::tools_toggle(reload.tools_mode.get());
+            if next == ToolsPaneMode::Hidden {
+                reload.tools_wide_closed_latch.set(true);
+            }
             apply_tools_pane_mode(&reload, next);
         }
     ));
@@ -195,6 +198,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             let next = if button.is_active() {
                 pane::tools_open(reload.tools_mode.get())
             } else {
+                reload.tools_wide_closed_latch.set(true);
                 pane::tools_hide(reload.tools_mode.get())
             };
             apply_tools_pane_mode(&reload, next);
@@ -231,6 +235,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             #[strong]
             reload,
             move |_, _| {
+                if pane::tools_slide_at_rest(reload.preview.slide_progress.get()) {
+                    sync_tools_wide_room(&reload);
+                    maybe_auto_open_tools_when_wide(&reload);
+                }
                 if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
                     sync_tools_pane_width(&reload);
                 }
@@ -243,12 +251,54 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             #[strong]
             reload,
             move |_, _| {
+                if pane::tools_slide_at_rest(reload.preview.slide_progress.get()) {
+                    sync_tools_wide_room(&reload);
+                    maybe_auto_open_tools_when_wide(&reload);
+                }
                 if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
                     sync_tools_pane_width(&reload);
                 }
             }
         ),
     );
+    reload.tools_split.connect_scale_factor_notify(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            refresh_tools_clamp_px(&reload);
+            maybe_auto_open_tools_when_wide(&reload);
+        }
+    ));
+    reload.tools_split.settings().connect_notify_local(
+        Some("gtk-xft-dpi"),
+        clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                refresh_tools_clamp_px(&reload);
+                maybe_auto_open_tools_when_wide(&reload);
+            }
+        ),
+    );
+    if let Some(settings) = reload.settings.clone() {
+        if settings::key_ready(&settings, settings::KEY_OPEN_TOOLS_WHEN_WIDE) {
+            settings.connect_changed(
+                Some(settings::KEY_OPEN_TOOLS_WHEN_WIDE),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |settings, _| {
+                        let now_on = settings::open_tools_when_wide(Some(settings));
+                        let was_on = reload.open_tools_when_wide.replace(now_on);
+                        if pane::tools_wide_pref_clears_latch(was_on, now_on) {
+                            reload.tools_wide_closed_latch.set(false);
+                            maybe_auto_open_tools_when_wide(&reload);
+                        }
+                    }
+                ),
+            );
+        }
+    }
     tools_new_tab.connect_clicked(clone!(
         #[strong]
         reload,

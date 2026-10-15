@@ -2626,3 +2626,122 @@ fn t14_folder_open_keeps_files_list_scroll() {
     assert!(WINDOW.contains("tree_scroll_after_rebuild"));
     assert!(WINDOW.contains("fn resync_tree_list"));
 }
+
+#[test]
+fn move_path_moves_files_and_folders_and_guards_subtrees() {
+    let tmp = tree();
+    fs::create_dir_all(tmp.path().join("docs/sub")).expect("docs");
+    fs::write(tmp.path().join("docs/sub/note.md"), "note\n").expect("note");
+    fs::create_dir_all(tmp.path().join("target_dir")).expect("target_dir");
+
+    // Moving a file into a folder moves it instead of copying.
+    let moved_file =
+        move_path(tmp.path(), Path::new("README.md"), Path::new("src")).expect("move file");
+    assert_eq!(moved_file, PathBuf::from("src/README.md"));
+    assert!(!tmp.path().join("README.md").exists());
+    assert!(tmp.path().join("src/README.md").exists());
+
+    // Moving into the same parent folder is a no-op.
+    let same = move_path(tmp.path(), Path::new("src/README.md"), Path::new("src")).expect("same");
+    assert_eq!(same, PathBuf::from("src/README.md"));
+    assert!(tmp.path().join("src/README.md").exists());
+
+    // Moving a folder into itself or a child folder is refused.
+    assert!(matches!(
+        move_path(tmp.path(), Path::new("docs"), Path::new("docs")),
+        Err(WorkdirError::InsideSource)
+    ));
+    assert!(matches!(
+        move_path(tmp.path(), Path::new("docs"), Path::new("docs/sub")),
+        Err(WorkdirError::InsideSource)
+    ));
+
+    // Moving a folder into another folder moves the folder and its contents.
+    let moved_dir =
+        move_path(tmp.path(), Path::new("docs"), Path::new("target_dir")).expect("move dir");
+    assert_eq!(moved_dir, PathBuf::from("target_dir/docs"));
+    assert!(!tmp.path().join("docs").exists());
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("target_dir/docs/sub/note.md")).expect("read"),
+        "note\n"
+    );
+
+    // worktree_rel_for_abs maps in-worktree paths and rejects outside paths.
+    assert_eq!(
+        worktree_rel_for_abs(tmp.path(), &tmp.path().join("target_dir/docs")),
+        Some(PathBuf::from("target_dir/docs"))
+    );
+    let outside = tempfile::tempdir().expect("outside");
+    assert_eq!(worktree_rel_for_abs(tmp.path(), outside.path()), None);
+}
+
+#[test]
+fn tree_drag_op_and_cancel_policy() {
+    assert_eq!(tree_drop_op(false), TreeDropOp::Move);
+    assert_eq!(tree_drop_op(true), TreeDropOp::Copy);
+    assert!(tree_drag_hover_cancels_on_source(
+        Some(Path::new("src/main.rs")),
+        Some(Path::new("src/main.rs"))
+    ));
+    assert!(!tree_drag_hover_cancels_on_source(
+        Some(Path::new("src/main.rs")),
+        Some(Path::new("README.md"))
+    ));
+    assert!(!tree_drag_hover_cancels_on_source(
+        None,
+        Some(Path::new("README.md"))
+    ));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("tree_drop_op_for_target"));
+    assert!(WINDOW.contains("cancel_active_tree_drag"));
+    assert!(WINDOW.contains("tree_drag_hover_cancels_on_source"));
+    assert!(WINDOW.contains("workdir::move_path"));
+}
+
+#[test]
+fn load_file_head_reads_first_chunk_and_trims_utf8_boundary() {
+    let tmp = tree();
+    let small = load_file_head(tmp.path(), Path::new("README.md")).expect("small");
+    assert!(!small.truncated);
+    assert_eq!(small.file.text.as_deref(), Some("hi\n"));
+    assert!(small.file.editable);
+
+    // Build a file larger than FIRST_CHUNK_BYTES with a multi-byte scalar straddling the cut.
+    let mut bytes = vec![b'a'; FIRST_CHUNK_BYTES - 1];
+    bytes.extend_from_slice("é".as_bytes()); // 2 bytes: [0xc3, 0xa9], cut lands after 0xc3
+    bytes.extend_from_slice(b"tail-after-first-chunk\n");
+    fs::write(tmp.path().join("chunked.txt"), &bytes).expect("chunked");
+
+    let head = load_file_head(tmp.path(), Path::new("chunked.txt")).expect("head");
+    assert!(head.truncated);
+    assert!(head.file.editable);
+    assert_eq!(
+        head.file.text.as_deref().map(str::len),
+        Some(FIRST_CHUNK_BYTES - 1)
+    );
+
+    let full = load_file(tmp.path(), Path::new("chunked.txt")).expect("full");
+    assert_eq!(full.text.as_deref().map(str::len), Some(bytes.len()));
+
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("load_file_head"));
+    assert!(WINDOW.contains("spawn_full_worktree_file_load"));
+    assert!(WINDOW.contains("complete_background_file_load"));
+}
+
+#[test]
+fn tree_filter_defers_walk_off_ui_thread() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let changed_at = WINDOW
+        .find("reload.changes.tree_filter.connect_changed")
+        .expect("connect_changed");
+    let changed_body = &WINDOW[changed_at..changed_at + 260];
+    assert!(changed_body.contains("schedule_tree_filter"));
+
+    let apply_at = WINDOW.find("pub(crate) fn apply_tree_rows").expect("apply");
+    let fill_at = WINDOW.find("pub(crate) fn fill_tree_rows").expect("fill");
+    let apply_body = &WINDOW[apply_at..fill_at];
+    assert!(apply_body.contains("std::thread::spawn"));
+    assert!(apply_body.contains("workdir::list_all_files"));
+    assert!(apply_body.contains("tree_index_ready"));
+}

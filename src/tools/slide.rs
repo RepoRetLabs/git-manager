@@ -66,8 +66,13 @@ mod preview_slide_layout {
     pub struct PreviewSlideLayout {
         pub progress: Cell<f64>,
         /// Empty StatusPage: shrink the child into the remaining overlay space
-        /// so its contents recenter. Before|After uses a full-width translate.
+        /// so its contents recenter. Before|After uses a full-width translate
+        /// unless [`Self::wide`] is true.
         pub inset: Cell<bool>,
+        /// Wide window room: every content page insets by [`Self::clamp_px`].
+        pub wide: Cell<bool>,
+        /// Document column width in logical pixels (`MD_PREVIEW_CLAMP_PT`).
+        pub clamp_px: Cell<i32>,
         /// When false, allocate only at rest (0 / 1 / 2) so SourceView wrap
         /// does not reflow every spring frame.
         pub live: Cell<bool>,
@@ -108,19 +113,29 @@ mod preview_slide_layout {
                 return;
             }
             let progress = self.layout_progress.get();
-            if self.inset.get() {
-                let inset = pane::tools_empty_inset(progress, width);
-                let child_w = (width - inset).max(1);
-                let x = if widget.direction() == gtk::TextDirection::Rtl {
-                    f64::from(inset)
-                } else {
-                    0.0
-                };
-                child.allocate(child_w, height, baseline, slide_transform(x));
+            let span = self.span.get();
+            if span == 0 {
+                let deployed =
+                    pane::tools_deployed_width(width, self.clamp_px.get(), self.wide.get());
+                if self.inset.get() || self.wide.get() {
+                    let inset = pane::tools_empty_inset(progress, width, deployed);
+                    let child_w = (width - inset).max(1);
+                    let x = if widget.direction() == gtk::TextDirection::Rtl {
+                        f64::from(inset)
+                    } else {
+                        0.0
+                    };
+                    child.allocate(child_w, height, baseline, slide_transform(x));
+                    return;
+                }
+                let mut x = pane::tools_preview_slide_x(progress, width, deployed);
+                if widget.direction() == gtk::TextDirection::Rtl {
+                    x = -x;
+                }
+                child.allocate(width, height, baseline, slide_transform(x));
                 return;
             }
-            let span = self.span.get();
-            if self.fill.get() && span > 0 {
+            if self.fill.get() {
                 let mut x = span_row_fill_x(progress, span);
                 let child_w = span_row_fill_width(width, span, progress);
                 if widget.direction() == gtk::TextDirection::Rtl {
@@ -129,15 +144,11 @@ mod preview_slide_layout {
                 child.allocate(child_w, height, baseline, slide_transform(x));
                 return;
             }
-            let mut x = if span > 0 {
-                span_slide_x(progress, span)
-            } else {
-                pane::tools_preview_slide_x(progress, width)
-            };
+            let mut x = span_slide_x(progress, span);
             if widget.direction() == gtk::TextDirection::Rtl {
                 x = -x;
             }
-            let child_w = if span > 0 { span.max(width) } else { width };
+            let child_w = span.max(width);
             child.allocate(child_w, height, baseline, slide_transform(x));
         }
     }
@@ -173,6 +184,14 @@ impl PreviewSlideLayout {
         let layout = Self::span(px);
         layout.imp().fill.set(true);
         layout
+    }
+
+    pub(crate) fn set_wide_column(&self, wide: bool, clamp_px: i32) {
+        let imp = self.imp();
+        let changed = imp.wide.replace(wide) != wide || imp.clamp_px.replace(clamp_px) != clamp_px;
+        if changed {
+            self.layout_changed();
+        }
     }
 
     pub(crate) fn set_progress(&self, progress: f64) {

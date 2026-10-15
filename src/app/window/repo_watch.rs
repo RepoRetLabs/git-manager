@@ -2580,6 +2580,7 @@ pub(crate) fn load_history_then(
         restore_repo_view(reload, &path);
     }
     sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
+    maybe_auto_open_tools_when_wide(reload);
     schedule_repo_icon_readme(reload, &path);
     super::archive_auto::note_archive_activity(reload);
     then
