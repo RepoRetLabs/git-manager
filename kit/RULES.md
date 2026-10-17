@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
-description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.202"
+description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
+version: "2.7.203"
 status: current
 audience:
   - developers
@@ -25,10 +25,11 @@ related:
   - rules/security.md
   - rules/versioning-and-git.md
   - rules/verification-and-ops.md
+  - rules/testing.md
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-16"
 ---
 
 # Repository Maintenance Rules
@@ -63,6 +64,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | When a coding agent is used: establish thin L0 habitat (`AGENTS.md`) and map it ([HABITAT](./agents/HABITAT.md)) | Invent host folder trees; paste `kit/rules/*` into `AGENTS.md` / `CLAUDE.md` |
 | Fill [language surface inventory](#language-surface-inventory); run declared style + SAST before complete | Paste the full multi-language SAST table without inventory evidence |
 | Verify before sharing contract or behavior changes ([verification-and-ops](./rules/verification-and-ops.md)) | Claim complete when a **declared** style or SAST gate was skipped or failed |
+| A behaviour fix ships with a fail-first proof ([testing](./rules/testing.md)): the test failed without the fix and passed with it, and the failure is that assertion | Raise a timeout, sleep, retry, or mark a test flaky; ship an assert that still passes with the fix reverted |
 | When `certification/` is maintained: regenerate the pair **before and after** compile from the build recipes; **track** `last_certification.json` / `.txt` (and `.pre.*`); gitignore only `certification/logs/`. Portable [security.md](./rules/security.md) gitignores the pair; this adopter tracks it ([certification/README.md](../certification/README.md)). | Gitignore the certificate pair; treat certification as a product launcher / install gate |
 | Keep the root `README.md` on the [landing](./MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter) shape: **Overview** then **Operator prompts** (no frontmatter) | Put Overview/Operator prompts on package READMEs; paste `kit/rules/*` or upstream kit adopt fences into a product landing |
 | Unique rules only; cite, don’t reprint; last citation remains; `doc_type` set stays ([density](./MARKDOWN-STANDARD.md#density-force-and-incorporation) · [contracts](./rules/contracts.md#incorporation)) | Delete the last citation of an owner; fork a second full statement of an owned rule |
@@ -226,6 +228,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Versioning, CHANGELOG rules, git | [rules/versioning-and-git.md](./rules/versioning-and-git.md) |
 | Git recording (this repo) | [Git recording](#git-recording-this-repository) — default branch, identity, remotes; commit law stays in [versioning-and-git](./rules/versioning-and-git.md) |
 | Verification, completion, checklist | [rules/verification-and-ops.md](./rules/verification-and-ops.md) |
+| Testing gates | [rules/testing.md](./rules/testing.md) — fail-first proof for a behaviour fix; policy, not Domain A/B |
+| Test practice (as-built) | [docs/project_build/testing.md](../docs/project_build/testing.md) — settle helpers and isolated runs; not L4 law |
 | Project history (**required**) | Project root [CHANGELOG.md](../CHANGELOG.md) |
 | Kit version history (upstream) | [CHANGELOG.md](./CHANGELOG.md) under `## repo-kit` |
 | Standards kit baseline | [Kit baseline](#kit-baseline) in this file (version + source) |
@@ -279,7 +283,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 |-------------|----------------------|
 | Docs only | [Author checklist](./MARKDOWN-STANDARD.md#author-checklist) (including [density](./MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations of used owners remain |
 | New navigable directory (intentional files) | Directory-index `README.md` (file → function) in the same change set ([files.md](./rules/files.md)); **forward-only** — missing historical indexes are not a failed gate; **not** Domain A/B |
-| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.14.0 — **do not** paste kit release history |
+| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.15.0 — **do not** paste kit release history |
 | Multi-phase / workboard | Update [docs/WORKBOARD.md](../docs/WORKBOARD.md) in the **same change set**; do not paste live phase tables into PLAN-CONCEPT |
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
@@ -290,7 +294,8 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Security / SAST (Python) | `python3 -m bandit -r src/nautilus` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
 | Formal certification | [certification/README.md](../certification/README.md): `src/build/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
-| Public behavior (Rust) | `cargo test --all-targets` — **not** Domain A/B |
+| Behaviour fix | Fail-first proof ([testing](./rules/testing.md)): the test failed without the fix and passed with it; the failure is the assertion. Policy, not Domain A/B. Historical tests are not a failed complete |
+| Public behavior (Rust) | `cargo test --all-targets` — **not** Domain A/B. A behaviour fix still needs the fail-first proof above |
 
 Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add C/C++ style or SAST rows while that surface is absent. Wrapper under `docs/` is not a declared surface. `certify.py` remains a helper (not the Python product row).
 
@@ -322,6 +327,7 @@ Policy owner: [versioning-and-git](./rules/versioning-and-git.md). This table is
 | [rules/security.md](./rules/security.md) | Trust baseline; inventory; SAST; certification |
 | [rules/versioning-and-git.md](./rules/versioning-and-git.md) | Version surfaces; CHANGELOG; commits; AI disclosure |
 | [rules/verification-and-ops.md](./rules/verification-and-ops.md) | Verify table; completion; cadence; anti-patterns; checklist |
+| [rules/testing.md](./rules/testing.md) | Fail-first proof for a behaviour fix; policy, not Domain A/B |
 | [rules/ai-docs-workspace.md](./rules/ai-docs-workspace.md) | Root `docs/` AI resource workspace (research, workboard, plan, project_build, resources) |
 | [rules/workboard.md](./rules/workboard.md) | Multi-phase execution: single board, phase ship, annex archive, agent resume |
 | [rules/continuity.md](./rules/continuity.md) | Optional surgical-edit overlay policy (no product paths in kit defaults) |
@@ -370,11 +376,11 @@ After initiation, `SETUP.md` is gone. Projects still need a durable record of **
 
 | Field | Value |
 |-------|--------|
-| Adopted kit version | `2.14.0` |
-| Adopted on | `2026-09-10` |
+| Adopted kit version | `2.15.0` |
+| Adopted on | `2026-10-16` |
 | Kit source | https://github.com/shainemeister/repo-kit |
 
-Published GitHub `main` as of 2026-09-18 is **2.13.0**. This tree keeps the in-tree **2.14.0** payload (`files.md` 1.1.0 `src/` home). Do not invent a second Kit source URL. Publishing 2.14.0 is deferred (workboard `publish-kit-2.14.0`).
+Published GitHub `main` as of 2026-09-18 is **2.13.0**. This tree keeps the in-tree **2.15.0** payload (`rules/testing.md` 1.0.0 fail-first policy; `files.md` 1.1.0 `src/` home). Do not invent a second Kit source URL. Publishing this baseline is deferred (workboard `publish-kit-2.14.0`).
 
 **Kit source** is always **https://github.com/shainemeister/repo-kit** for this standards kit (not a free-form alternate). Forks that deliberately diverge document their own source.
 
@@ -394,6 +400,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.203 | Cite fail-first testing gates (`rules/testing.md`); baseline 2.15.0. Policy, not Domain A/B (2026-10-16) |
 | 2.7.202 | Map Clone from GitHub (`clone_panel.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`), `.git-mgr/data/clone.json` (`clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`), staged-overlap chooser (`staged_set.rs`, `staged_choice.rs`, `staged_chooser.rs`), and archived `clone-v1` annex (2026-10-14) |
 | 2.7.201 | Link review again names the host, the address, and the warnings. Copy stays in the app. Open is separate. A script or file link has Copy only (2026-10-13) |
 | 2.7.200 | The link review names the theme monospace font, whole-line scroll, visible scrollbar, no own background, and theme colours (2026-10-13) |

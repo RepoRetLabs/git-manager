@@ -98,6 +98,7 @@ Declare **only** this row when the repo ships C / C++ product sources. Docs-only
 | Change type | Minimum verification |
 |-------------|----------------------|
 | Public behavior / exports | Project test/build command (e.g. `ctest` or `meson test`) |
+| Behaviour fix | Fail-first proof per [testing.md](../rules/testing.md); not Domain A/B. Historical tests are not a failed complete |
 | C / C++ product code style | clang-format dry-run + clang-tidy — **required** when C / C++ is in inventory |
 | Security / SAST (C / C++ only) | `cppcheck …` — **required** when declared |
 | Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |

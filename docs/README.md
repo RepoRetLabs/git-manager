@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.79"
+version: "1.0.80"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
   - ./research/README.md
-last_updated: "2026-10-06"
+last_updated: "2026-10-16"
 ---
 
 # docs/ — AI resource workspace
@@ -33,7 +33,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Research | `docs/research/` | yes | [windows-port](./research/windows-port.md) · [commit-message-draft](./research/commit-message-draft.md) · [feature-enhancement-list](./research/git-manager-feature-enhancement-list.md) (not L4; not a program) |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
 | Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
-| Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) |
+| Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) · [test practice](./project_build/testing.md) |
 
 ## How to update
 
@@ -55,6 +55,6 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
-| Project build | `docs/project_build/` — src map, continuity overlay, `.git-mgr` layout |
+| Project build | `docs/project_build/` — src map, continuity overlay, `.git-mgr` layout, test practice |
 | Plan archaeology | `docs/plan/archive/` — includes [quality-v1](./plan/archive/quality-v1/) · [org-v1](./plan/archive/org-v1/) |
 | Research | `docs/research/` — [windows-port.md](./research/windows-port.md) · [commit-message-draft.md](./research/commit-message-draft.md) · [feature-enhancement-list](./research/git-manager-feature-enhancement-list.md) |

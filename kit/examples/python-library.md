@@ -97,6 +97,7 @@ Optional: methodology template if formulas or scoring are part of the contract.
 | Change type | Minimum verification |
 |-------------|----------------------|
 | Public behavior / exports | `python -m pytest tests/` (or project test command) |
+| Behaviour fix | Fail-first proof per [testing.md](../rules/testing.md); not Domain A/B. Historical tests are not a failed complete |
 | Python product code style | `python -m pylint src` — **required** when Python is in inventory |
 | Security / SAST (Python only) | `python -m bandit -r src` — **required** when declared; `pip-audit` when deps row exists |
 | Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |

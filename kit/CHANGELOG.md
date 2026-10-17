@@ -26,6 +26,22 @@ Versioned standards also record per-document history in YAML frontmatter and doc
 
 ## repo-kit
 
+### [2.15.0] - 2026-10-16
+
+#### Added
+
+- [testing.md](./rules/testing.md) **1.0.0**: a behaviour fix needs a fail-first proof (the test’s own assertion). Policy, not Domain A or Domain B. One shared settle helper per wait kind. Historical tests without a recorded proof are not a failed complete.
+
+#### Changed
+
+- RULES hub **2.7.203**: one Must row and authority-map rows cite testing.md. Must not reprint the gates. Baseline **2.15.0**.
+- verification-and-ops **1.7.8**, contracts **1.4.3**, versioning-and-git **1.3.1**, hygiene **1.7.1**, UPGRADE **1.9.1**: one-sentence cites. Product helper names stay out of `kit/`.
+- Rust, Python, and C/C++ examples: behaviour-fix verify cell cites testing.md.
+
+#### Notes
+
+- Minor on **2.14.0**. No inventory or SAST change. `cargo test` stays off Domain A/B. No universe rewrite of existing tests.
+
 ### [2.14.0] - 2026-09-10
 
 #### Added

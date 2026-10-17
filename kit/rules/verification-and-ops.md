@@ -1,7 +1,7 @@
 ---
 title: Verification and Operations
-description: Owns the verify table, completion rule, cadence, contributor checklist, and the CHANGELOG entry-length anti-pattern.
-version: "1.7.7"
+description: Owns the verify table, completion rule, cadence, contributor checklist, the CHANGELOG entry-length anti-pattern, and the fail-first cite for a behaviour fix.
+version: "1.7.8"
 status: current
 audience:
   - developers
@@ -13,16 +13,16 @@ related:
   - ./authoring-and-style.md
   - ./contracts.md
   - ./versioning-and-git.md
-  - ./files.md
+  - ./testing.md
   - ../MARKDOWN-STANDARD.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-16"
 ---
 
 # Verification and Operations
 
 Ship gates, completion rules, cadence, anti-patterns, and the contributor checklist.
 
-**Related:** [RULES.md](../RULES.md) · [security.md](./security.md) · [authoring-and-style.md](./authoring-and-style.md) · [contracts.md](./contracts.md) · [versioning-and-git.md](./versioning-and-git.md) · [files.md](./files.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
+**Related:** [RULES.md](../RULES.md) · [security.md](./security.md) · [authoring-and-style.md](./authoring-and-style.md) · [contracts.md](./contracts.md) · [versioning-and-git.md](./versioning-and-git.md) · [testing.md](./testing.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
 
 ---
 
@@ -33,6 +33,8 @@ Ship gates, completion rules, cadence, anti-patterns, and the contributor checkl
 | Do **not** mark complete if any **declared** Domain B (style) or Domain A (SAST) gate for an inventory surface was skipped or failed; missing required tools is a **fail** |
 | Docs-only: [author checklist](../MARKDOWN-STANDARD.md#author-checklist) (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)) + resolving links + last citations; no language gates unless the [inventory](./security.md#language-surface-inventory) lists them |
 | Fill [Verification before ship](#verification-before-ship) from inventory; Domain B command strings from [authoring-and-style](./authoring-and-style.md) |
+
+A behaviour fix also needs a fail-first proof ([testing](./testing.md#testing-gates)). That proof is policy, not Domain A/B.
 
 ---
 
@@ -55,6 +57,7 @@ Fill concrete commands for your project from the [language surface inventory](./
 | Change type | Minimum verification |
 |-------------|----------------------|
 | Public behavior, scores, exports | Project tests / golden fixtures (define command for each primary platform) |
+| Behaviour fix | Fail-first proof ([testing](./testing.md#testing-gates)). Not Domain A/B. Historical tests are not a failed complete |
 | Python product code style | Kit pylint command (**when Python is in inventory**; see [Python style gate](./authoring-and-style.md#python-style-gate-pylint)) |
 | Rust product code style | `cargo fmt --check` + kit clippy command (**when Rust is in inventory**; see [Rust style gate](./authoring-and-style.md#rust-style-gate-rustfmt--clippy)) |
 | C / C++ product code style | clang-format dry-run + clang-tidy (**when C / C++ is in inventory**; see [C / C++ style gate](./authoring-and-style.md#c--c-style-gate-clang-format--clang-tidy)) |
@@ -82,6 +85,8 @@ Do **not** mark a change complete, and do **not** claim ship readiness, if any *
 
 Docs-only inventories declare no language gates. Completing a docs-only change still requires the [author checklist](../MARKDOWN-STANDARD.md#author-checklist) (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)), resolving relative links, and last citations of used owners.
 
+A behaviour fix is not complete without the fail-first proof ([testing](./testing.md#testing-gates)). That requirement is policy. It does not make the project test command Domain A or Domain B. Historical tests without a recorded proof are not a failed complete.
+
 Fill commands for the host OS(es) the team develops on. When multi-platform, either one portable command or one row/note per OS.
 
 ---
@@ -96,11 +101,12 @@ Ordered steps for humans and AI agents:
 4. Read **language surface inventory** ([security.md](./security.md#language-surface-inventory); pick only declared rows from the full kit catalog).
 5. Run **Domain B** gates for every surface touched by the change.
 6. Run **Domain A** gates for every surface touched (plus Secrets / Semgrep if those rows exist).
-7. Update canonical L4 docs / `CHANGELOG.md` per the [authority map](../RULES.md#authority-map) and [contracts.md](./contracts.md); promote durable findings out of `docs/` when they become promises.
-8. **If Agent Instruct is in use** and any of the following changed—PLAN Agent models, agent templates, agent-relevant authority paths, pack expertise, or durable feature/surface/task-class growth: re-run [BUILD](../agents/BUILD.md); validate packs per [PARAMS](../agents/PARAMS.md); respect PLAN `disabled`; review generated pack diffs. (Policy + AI convention—not a Domain A/B gate.)
-9. If `certification/` is maintained: regenerate the certificate pair; confirm OverallPass; leave outputs unstaged.
-10. End work-advancing replies with a [Progress Tracker](../RULES.md#progress-tracker-minimum-shape) (commit SHA for completed committed tasks).
-11. Only then state the task is complete.
+7. If the change fixes behaviour, record the fail-first proof ([testing](./testing.md#testing-gates)). Policy, not a Domain A/B gate. Historical tests are not a failed complete.
+8. Update canonical L4 docs / `CHANGELOG.md` per the [authority map](../RULES.md#authority-map) and [contracts.md](./contracts.md); promote durable findings out of `docs/` when they become promises.
+9. **If Agent Instruct is in use** and any of the following changed—PLAN Agent models, agent templates, agent-relevant authority paths, pack expertise, or durable feature/surface/task-class growth: re-run [BUILD](../agents/BUILD.md); validate packs per [PARAMS](../agents/PARAMS.md); respect PLAN `disabled`; review generated pack diffs. (Policy + AI convention—not a Domain A/B gate.)
+10. If `certification/` is maintained: regenerate the certificate pair; confirm OverallPass; leave outputs unstaged.
+11. End work-advancing replies with a [Progress Tracker](../RULES.md#progress-tracker-minimum-shape) (commit SHA for completed committed tasks).
+12. Only then state the task is complete.
 
 ---
 
@@ -154,6 +160,8 @@ Ordered steps for humans and AI agents:
 | `feat` commit that only edits markdown | Use `docs` / `docs(scope)` |
 | Leaving SETUP.md forever after adoption | Delete or archive after initiation; keep [Kit baseline](../RULES.md#kit-baseline); use [UPGRADE.md](../UPGRADE.md) |
 | Language style “somehow” without a named gate | Declare tool + pass criteria in verification table |
+| A behaviour fix whose test was never seen failing | Fail-first proof ([testing](./testing.md#testing-gates)) |
+| Raising a timeout, sleeping, retrying, or marking a test flaky | Wait on the real state ([testing](./testing.md#settle-on-state)) |
 | No project `CHANGELOG.md` | Maintain root CHANGELOG (repository H2 → `### [Unreleased]` or version H3 → category H4) |
 | CHANGELOG bullet longer than 200 characters, or a new bullet for a fix still under `[Unreleased]` | One user-visible change in one or two plain sentences; edit the open entry ([versioning-and-git](./versioning-and-git.md#mandatory-project-changelog)) |
 | Package version bump without CHANGELOG section | Rename `[Unreleased]` to matching `### [X.Y.Z] - YYYY-MM-DD` in the same change set |
@@ -188,6 +196,7 @@ Before you commit or share a change:
 - [ ] Versions and `last_updated` bumped where contracts changed
 - [ ] **CHANGELOG.md** updated when required (release-worthy behavior, version bump, security, kit adopt/upgrade) under `[Unreleased]`, or the version section that ships it
 - [ ] Required **verification** from the table above has been run ([Completion rule](#completion-rule))
+- [ ] If the change fixes behaviour: fail-first proof recorded ([testing](./testing.md#testing-gates)); not claimed as Domain A/B
 - [ ] If product Python changed: **pylint** passed; **Bandit** passed when Python is in inventory
 - [ ] If product Rust changed: **rustfmt** + **clippy** passed; **cargo-audit** passed when Rust is in inventory
 - [ ] If product C / C++ changed: **clang-format** + **clang-tidy** passed; **cppcheck** passed when C / C++ is in inventory
@@ -217,6 +226,7 @@ Before you commit or share a change:
 
 | Version | Notes |
 |---------|--------|
+| 1.7.8 | Behaviour-fix row cites fail-first proof; not Domain A/B (kit 2.15.0) |
 | 1.7.7 | Anti-pattern: CHANGELOG bullets over 200 characters, or a second bullet for a fix still under `[Unreleased]` (2026-10-08) |
 | 1.7.6 | CHANGELOG anti-patterns and checklist say under `[Unreleased]`, or the version section that ships it (2026-10-08) |
 | 1.7.5 | Restore portable do-not-stage last_certification.*; hub overlay remains |

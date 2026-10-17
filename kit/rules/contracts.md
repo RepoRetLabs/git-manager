@@ -1,7 +1,7 @@
 ---
 title: Contracts
-description: What counts as a contract, canonical ownership, co-update rules, fixtures/schema/API, and cross-reference policy.
-version: "1.4.2"
+description: What counts as a contract, canonical ownership, co-update rules, fixtures/schema/API (a bug fix names the flipping assert before the fix), and cross-reference policy.
+version: "1.4.3"
 status: current
 audience:
   - developers
@@ -14,16 +14,16 @@ related:
   - ./versioning-and-git.md
   - ./verification-and-ops.md
   - ./files.md
-  - ./workboard.md
+  - ./testing.md
   - ../MARKDOWN-STANDARD.md
-last_updated: "2026-08-31"
+last_updated: "2026-10-16"
 ---
 
 # Contracts
 
 Stable promises a repository makes—behavior, shapes, exits, fields—and the rules for keeping them honest.
 
-**Related:** [RULES.md](../RULES.md) · [architecture.md](./architecture.md) · [versioning-and-git.md](./versioning-and-git.md) · [verification-and-ops.md](./verification-and-ops.md) · [files.md](./files.md) · [workboard.md](./workboard.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
+**Related:** [RULES.md](../RULES.md) · [architecture.md](./architecture.md) · [versioning-and-git.md](./versioning-and-git.md) · [verification-and-ops.md](./verification-and-ops.md) · [files.md](./files.md) · [testing.md](./testing.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
 
 ---
 
@@ -86,7 +86,7 @@ When Agent Instruct is adopted, the primary pack’s `authority_paths` (and Expe
 2. **Field renames and type changes are breaking.** Update together: schema, samples, default config, fixtures, and affected docs.  
 3. **Public automation surfaces** (CLI flags, exit codes, stable output columns, JSON shapes) require guide updates and a version bump when they change.  
 4. **Explainability** (if the product scores, ranks, or attributes metrics): keep intermediate audit fields; do not collapse into a single misleading total without documentation.  
-5. **Fixtures / golden tests** are contracts. Behavior changes must keep validation green or deliberately refresh expected outputs with a documented reason.  
+5. **Fixtures / golden tests** are contracts. Behavior changes must keep validation green or deliberately refresh expected outputs with a documented reason. A bug-fix promise names the assert the fix flips, and how the fail-first will be shown, before the fix is written ([testing](./testing.md#where-the-names-live)).  
 6. **No real credentials, tokens, regulated personal data, or production dumps** in the repository. Samples are synthetic or non-sensitive illustrations.  
 7. **Regenerable output directories** (e.g. `output/`, build artifacts, diagnostics certificates) are workspace only—not source of truth and not versioned.
 
@@ -170,6 +170,7 @@ Every substantial markdown file should remain navigable for humans and AI agents
 
 | Version | Notes |
 |---------|--------|
+| 1.4.3 | A bug fix names the flipping assert before the fix; procedure owner is testing.md (kit 2.15.0) |
 | 1.4.2 | Cite files.md for new path/name; ownership and same-change-set unchanged |
 | 1.4.1 | Density restyle (kit 2.8.0); unique ownership, same-change-set, and incorporation rules unchanged |
 | 1.4.0 | Incorporation + inbound-link duty (kit 2.7.0) |

@@ -98,6 +98,7 @@ Declare **only** this row when the repo ships Rust. Docs-only inventories stay e
 | Change type | Minimum verification |
 |-------------|----------------------|
 | Public behavior / exports | `cargo test` (or project test command) |
+| Behaviour fix | Fail-first proof per [testing.md](../rules/testing.md); not Domain A/B. Historical tests are not a failed complete |
 | Rust product code style | `cargo fmt --check` + kit clippy command — **required** when Rust is in inventory |
 | Security / SAST (Rust only) | `cargo audit` — **required** when declared |
 | Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |

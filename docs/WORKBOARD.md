@@ -89,7 +89,7 @@ last_updated: "2026-10-15"
 | history-listview | `GtkListView` History host — only if history-list-v1 G2+G5 still fail after P3. Do not start in this program |
 | branch-sessions | Parked 2026-09-13. Worktree-as-branch-session + Grok continuity. Concept [branch-sessions.md](./concept/branch-sessions.md). Do not start code until a program is registered |
 | official-NEW | Debian NEW / mentors — after a honest `.deb` |
-| publish-kit-2.14.0 | In-tree kit payload is 2.14.0 (`files.md` 1.1.0); GitHub `shainemeister/repo-kit` main is 2.13.0. Publish 2.14.0 there as a **kit** release, not in this program |
+| publish-kit-2.14.0 | In-tree kit payload is 2.15.0 (`rules/testing.md` 1.0.0 and `files.md` 1.1.0); GitHub `shainemeister/repo-kit` main is 2.13.0. Publish that baseline there as a **kit** release, not in this program |
 
 ---
 

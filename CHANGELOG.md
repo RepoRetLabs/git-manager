@@ -42,6 +42,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- A behaviour fix needs a test that fails without the fix and passes with it. The adopted kit baseline is 2.15.0.
 - Six tests that failed only in full test runs now wait for what they check.
 - Pull from the Push pause runs in the background like the Pull button.
 - Pull on a cloned repository refreshes its About text and stars from GitHub. If GitHub does not answer within 5 seconds, Pull goes ahead without it.

@@ -1,7 +1,7 @@
 ---
 title: Versioning and Git
-description: Three version surfaces, mandatory CHANGELOG (200-character entry length), kit baseline pointer, git hygiene, commit-note identity (staged-change summary), and AI disclosure.
-version: "1.3.0"
+description: Three version surfaces, mandatory CHANGELOG (200-character entry length), kit baseline pointer, git hygiene, commit-note identity (staged-change summary), a fail-first question on a behaviour fix, and AI disclosure.
+version: "1.3.1"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ./verification-and-ops.md
   - ./hygiene.md
   - ../agents/PLAN-HOOK.md
-last_updated: "2026-10-08"
+last_updated: "2026-10-16"
 ---
 
 # Versioning and Git
@@ -352,6 +352,7 @@ Commit messages and **what is staged** must stay consistent with the documentati
 10. Would a reviewer find the subject by searching the feature name used in the README?  
 11. Would this subject still make sense **two years** from now?  
 12. If AI assisted: are `Assisted-by` / `Compliance` / `Instructed-by` present with `Instructed-by` resolved via the cascade (git user.name → ask+record → `User`)?
+13. If the staged change is a behaviour fix, is the fail-first proof the test’s own assertion ([testing](./testing.md#testing-gates))?
 
 ---
 
@@ -381,6 +382,7 @@ A remote is optional. When one exists, do not assume write access to `main`/`mas
 
 | Version | Notes |
 |---------|--------|
+| 1.3.1 | Pre-commit question for a behaviour-fix fail-first proof (kit 2.15.0) |
 | 1.3.0 | CHANGELOG entry length: 200 characters, user-visible wording, and fold a fix still under `[Unreleased]` (2026-10-08) |
 | 1.2.0 | One `### [Unreleased]` at the top of the repository H2; rename it on the version bump (2026-10-08) |
 | 1.1.0 | Commit-note identity: staged-change summary; signature unchanged (kit 2.13.0) |

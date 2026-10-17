@@ -7,7 +7,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 ## Open first
 
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
-2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Python (Nautilus extension): pylint + bandit. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
+2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Python (Nautilus extension): pylint + bandit. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). A behaviour fix follows `kit/rules/testing.md` (fail-first proof; policy, not Domain A/B). Wrapper under `docs/` is not a declared surface.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
 4. `SECURITY.md` — privacy, credentials, v1 local-only; Restore is confirmed. Do not paste the trust table here.
 5. `docs/concept/PLAN-CONCEPT.md` — shipped stack/layout (not CLI-GUIDE or SECURITY). GUI/CLI: `CLI-GUIDE.md`.
@@ -51,4 +51,4 @@ Inside `connect_*` or other signal and callback closures, never pass `cell.borro
 - **CLI binary:** `git-mgr`
 - **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** `cargo fmt --check`; kit clippy; `cargo audit`; pylint + bandit on `src/nautilus/`. Product edits also run `cargo test --all-targets` (**not** Domain A/B). Docs: author checklist; GUI/CLI [CLI-GUIDE.md](CLI-GUIDE.md); trust [SECURITY.md](SECURITY.md); certification `src/build/certify.py`
+- **Verify (if declared):** `cargo fmt --check`; kit clippy; `cargo audit`; pylint + bandit on `src/nautilus/`. Product edits also run `cargo test --all-targets` (**not** Domain A/B). A behaviour fix also follows [kit/rules/testing.md](kit/rules/testing.md) (policy, not Domain A/B). Docs: author checklist; GUI/CLI [CLI-GUIDE.md](CLI-GUIDE.md); trust [SECURITY.md](SECURITY.md); certification `src/build/certify.py`

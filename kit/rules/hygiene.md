@@ -1,7 +1,7 @@
 ---
 title: Root Hygiene
-description: Unified packaging—standards under kit/, programming source under src/ (files.md), repository-specific data outside; SETUP and UPGRADE lifecycles.
-version: "1.7.0"
+description: Unified packaging—standards under kit/, programming source under src/ (files.md), repository-specific data outside; product test recipes stay in adopter build notes; SETUP and UPGRADE lifecycles.
+version: "1.7.1"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ./ai-docs-workspace.md
   - ./workboard.md
   - ../../README.md
-last_updated: "2026-09-10"
+last_updated: "2026-10-16"
 ---
 
 # Root Hygiene
@@ -112,6 +112,7 @@ When to create a path, how to name it, and when a directory needs an index READM
 | Package-level contracts (CLI, SECURITY, methodology) | Inside the package |
 | Formal security + code-validation certificates | `certification/` at repo root (or documented path); regenerable outputs gitignored |
 | AI research / detailed plans / build notes | Root **`docs/`** — not under `kit/` and not as ad-hoc root `notes.md` sprawl ([ai-docs-workspace](./ai-docs-workspace.md)) |
+| Product test helper names and bug recipes | Adopter build notes under root `docs/`. Portable gates stay in [testing.md](./testing.md). Do not add a kit-root `TESTING.md` |
 | Scripts / helpers | Developer/build helpers: `src/build/` procedure segment ([files.md](./files.md)). Do not use `scripts/` or `tooling/` as a competing home |
 | Regenerable output | Never committed |
 | CI workflows | `.github/` (or equivalent) |
@@ -155,6 +156,7 @@ When to create a path, how to name it, and when a directory needs an index READM
 
 | Version | Notes |
 |---------|--------|
+| 1.7.1 | Product test recipes stay out of `kit/`; portable gates are `rules/testing.md` (kit 2.15.0) |
 | 1.7.0 | Programming source cites files.md (`src/`); helpers `src/build/`; `scripts/` is not a competing home (kit 2.14.0) |
 | 1.6.1 | Cite files.md for create/place/name/index; packaging Musts unchanged |
 | 1.6.0 | Restyle to density shape (kit 2.7.0); unique packaging rules unchanged |
