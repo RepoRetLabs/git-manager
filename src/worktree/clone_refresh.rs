@@ -1,11 +1,15 @@
 //! Clone step 9b: refresh `.git-mgr/data/clone.json` around Pull on a
 //! linked clone (clone doc L83/L84/L90, build order R9.3/R9.5-R9.7).
 //!
-//! The About text and stars are fetched before the merge. A clean merge
-//! takes the refreshed file inside its own merge commit (the fold). A
-//! fast-forward, or a Pull that brought nothing new, gets one automatic
-//! commit on top. Unchanged data makes no commit. Stars never appear in a
-//! message. A dirty clone.json is the user's, so it is left alone (BUG-20).
+//! The About text and stars are fetched before the merge. A linked clone
+//! moves onto the source commits when its own commits are only clone
+//! metadata, and replays project commits onto that tip when the replay is
+//! clean. A clean merge still takes the refreshed file inside its own merge
+//! commit (the fold). A fast-forward, or a Pull that brought nothing new,
+//! gets one automatic commit on top when the data changed. When the source
+//! tip does not contain the existing record, that record is committed again
+//! so the clone stays linked. Stars never appear in a message. A dirty
+//! clone.json is the user's, so it is left alone (BUG-20).
 
 use std::path::Path;
 
@@ -227,7 +231,7 @@ fn finish(
     merged: bool,
 ) -> Result<RefreshOutcome, PullError> {
     let Some(fresh) = fresh else {
-        return Ok(RefreshOutcome::Skipped);
+        return preserve_linked_record(workdir, before);
     };
     let io = |err: std::io::Error| git2::Error::from_str(&err.to_string());
     let repo = open_repository(workdir)?;
@@ -252,6 +256,46 @@ fn finish(
             MgrCommitOutcome::Wait(wait) => RefreshOutcome::Wait(wait),
         },
     )
+}
+
+/// Put the pre-pull clone record back on HEAD when the branch moved onto a
+/// source tip that does not contain it. GitHub supplied no new About text,
+/// so the outcome stays [`RefreshOutcome::Skipped`].
+fn preserve_linked_record(workdir: &Path, before: git2::Oid) -> Result<RefreshOutcome, PullError> {
+    let io = |err: std::io::Error| git2::Error::from_str(&err.to_string());
+    let repo = open_repository(workdir)?;
+    // A missing file is the source tip, which does not carry the record.
+    // A status entry means the user edited it, so leave that edit alone.
+    if repo
+        .status_file(Path::new(CLONE_JSON_REL))
+        .is_ok_and(|status| !status.is_empty())
+    {
+        return Ok(RefreshOutcome::Skipped);
+    }
+    let Some(old) = record_at(&repo, before) else {
+        return Ok(RefreshOutcome::Skipped);
+    };
+    if committed_record_in(&repo).as_ref() == Some(&old) {
+        return Ok(RefreshOutcome::Skipped);
+    }
+    drop(repo);
+    write_clone_json(workdir, &old).map_err(io)?;
+    let message = crate::worktree::clone_record::clone_record_message(&old.source);
+    match commit_mgr_data_paths(workdir, &[CLONE_JSON_REL], &message)? {
+        MgrCommitOutcome::Wait(wait) => Ok(RefreshOutcome::Wait(wait)),
+        MgrCommitOutcome::Committed(_) | MgrCommitOutcome::Nothing => Ok(RefreshOutcome::Skipped),
+    }
+}
+
+fn record_at(repo: &git2::Repository, oid: git2::Oid) -> Option<CloneRecord> {
+    let commit = repo.find_commit(oid).ok()?;
+    let entry = commit
+        .tree()
+        .ok()?
+        .get_path(Path::new(CLONE_JSON_REL))
+        .ok()?;
+    let blob = repo.find_blob(entry.id()).ok()?;
+    CloneRecord::parse_linked(std::str::from_utf8(blob.content()).ok()?)
 }
 
 /// Rewrite the new merge commit with the refreshed clone.json: HEAD's tree

@@ -289,15 +289,11 @@ impl PreviewPane {
                 self.select_hunk(0);
             }
             Ok(_) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("No hunks in this file."));
+                reload.post_toast(adw::Toast::new("No hunks in this file."));
                 self.set_hunk_mode(false);
             }
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list hunks: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not list hunks: {err}")));
                 self.set_hunk_mode(false);
             }
         }
@@ -491,7 +487,7 @@ fn apply_preview_hunk(pane: &PreviewPane, reload: &HistoryReload, verb: HunkVerb
                     format!("Could not update index: {err}")
                 }
             };
-            reload.overlay.add_toast(adw::Toast::new(&message));
+            reload.post_toast(adw::Toast::new(&message));
         }
     }
 }

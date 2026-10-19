@@ -1,7 +1,7 @@
 ---
 title: Git Manager test practice
-description: As-built settle helpers, the isolated git-mgr test invocation, proof-log repeats, and assert-before-heal examples. Open before writing a GUI test. The fail-first gates stay in kit/rules/testing.md.
-version: "1.0.0"
+description: As-built settle helpers, the isolated git-mgr test invocation, proof-log repeats, and assert-before-heal examples. Development runs may list changed test modules with src/build/test_scope.py. Open before writing a GUI test. The fail-first gates stay in kit/rules/testing.md.
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -13,7 +13,7 @@ related:
   - ./README.md
   - ../../src/test_support.rs
   - ../research/kit-testing-rules-prompt.md
-last_updated: "2026-10-16"
+last_updated: "2026-10-18"
 ---
 
 # Git Manager test practice
@@ -47,6 +47,8 @@ cargo test --bin git-mgr <test_name> -- --test-threads=1 --exact
 Anything after a second `--` is read as a test-name filter, so a second `--` drops `--test-threads=1` and `--exact`. Before trusting the command, run it with `--list` and confirm only the intended test is listed.
 
 The run does not depend on order or on leftover state from another test.
+
+Development runs may use `python3 src/build/test_scope.py` to list changed test modules. `--run` executes only those filters.
 
 ---
 
@@ -82,4 +84,5 @@ Weak asserts are flagged at spec or pre-build review, before a build starts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Development runs may list changed test modules with `src/build/test_scope.py` (2026-10-18) |
 | 1.0.0 | As-built helpers, isolated `git-mgr` invocation, and assert-before-heal examples (2026-10-16) |

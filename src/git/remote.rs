@@ -1019,22 +1019,28 @@ fn merge_upstream(
     if analysis.is_up_to_date() {
         return Ok(PullResult::FastForward);
     }
-    let local_ref = format!("refs/heads/{branch}");
     if analysis.is_fast_forward() {
         // libgit2's checkout baseline is HEAD. Moving the branch first makes
         // that baseline the upstream tree, so the worktree is left unchanged
         // and the pulled paths show up as staged changes.
-        let upstream = repo.find_commit(upstream_oid)?;
-        let mut checkout = git2::build::CheckoutBuilder::new();
-        checkout.disable_filters(true);
-        repo.checkout_tree(upstream.as_object(), Some(&mut checkout))?;
-        let mut reference = repo.find_reference(&local_ref)?;
-        reference.set_target(upstream_oid, "pull: fast-forward")?;
-        repo.set_head(&local_ref)?;
+        fast_forward_to(repo, upstream_oid, branch)?;
         return Ok(PullResult::FastForward);
     }
     if !analysis.is_normal() {
         return Err(git2::Error::from_str("cannot merge"));
+    }
+    // A linked clone's automatic .git-mgr commit is not on the source, so a
+    // normal merge would put every source file into one local merge commit.
+    // Move the branch onto the source tip when those are the only local
+    // commits, or replay real project commits on top of that tip.
+    if head_is_linked_clone(repo) && !clone_json_dirty(repo) {
+        if metadata_only_divergence(repo, head_oid, upstream_oid)? {
+            fast_forward_to(repo, upstream_oid, branch)?;
+            return Ok(PullResult::FastForward);
+        }
+        if replay_local_commits(repo, head_oid, upstream_oid, branch)? {
+            return Ok(PullResult::FastForward);
+        }
     }
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout
@@ -1053,6 +1059,7 @@ fn merge_upstream(
     let sig = repo.signature()?;
     let parent = repo.find_commit(head_oid)?;
     let merge_parent = repo.find_commit(upstream_oid)?;
+    let local_ref = format!("refs/heads/{branch}");
     let label = repo
         .branch_upstream_name(&local_ref)
         .ok()
@@ -1069,6 +1076,205 @@ fn merge_upstream(
     )?;
     repo.cleanup_state()?;
     Ok(PullResult::Merged)
+}
+
+const CLONE_JSON_REL: &str = ".git-mgr/data/clone.json";
+const MGR_README_REL: &str = ".git-mgr/data/README.md";
+
+/// Check the source tree out, then point the branch at it.
+fn fast_forward_to(
+    repo: &git2::Repository,
+    upstream_oid: git2::Oid,
+    branch: &str,
+) -> Result<(), git2::Error> {
+    let upstream = repo.find_commit(upstream_oid)?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.disable_filters(true);
+    repo.checkout_tree(upstream.as_object(), Some(&mut checkout))?;
+    let local_ref = format!("refs/heads/{branch}");
+    let mut reference = repo.find_reference(&local_ref)?;
+    reference.set_target(upstream_oid, "pull: fast-forward")?;
+    repo.set_head(&local_ref)?;
+    Ok(())
+}
+
+fn head_is_linked_clone(repo: &git2::Repository) -> bool {
+    let Ok(head) = repo.head() else {
+        return false;
+    };
+    let Ok(tree) = head.peel_to_tree() else {
+        return false;
+    };
+    let Ok(entry) = tree.get_path(std::path::Path::new(CLONE_JSON_REL)) else {
+        return false;
+    };
+    let Ok(blob) = repo.find_blob(entry.id()) else {
+        return false;
+    };
+    let Ok(text) = std::str::from_utf8(blob.content()) else {
+        return false;
+    };
+    crate::worktree::clone_record::CloneRecord::parse_linked(text).is_some()
+}
+
+fn clone_json_dirty(repo: &git2::Repository) -> bool {
+    repo.status_file(std::path::Path::new(CLONE_JSON_REL))
+        .is_ok_and(|status| !status.is_empty())
+}
+
+/// Commits reachable from `head` and not from `upstream`, oldest first.
+fn commits_ahead_of_upstream(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    upstream: git2::Oid,
+) -> Result<Vec<git2::Oid>, git2::Error> {
+    let mut walk = repo.revwalk()?;
+    walk.push(head)?;
+    walk.hide(upstream)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    let mut ids = Vec::new();
+    for oid in walk {
+        ids.push(oid?);
+    }
+    ids.reverse();
+    Ok(ids)
+}
+
+/// True when every commit unique to the clone changes only clone metadata.
+fn metadata_only_divergence(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    upstream: git2::Oid,
+) -> Result<bool, git2::Error> {
+    let ids = commits_ahead_of_upstream(repo, head, upstream)?;
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    for id in ids {
+        if !commit_is_disposable_metadata(repo, &repo.find_commit(id)?)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// A commit whose diff against the source side is only app metadata.
+///
+/// An ordinary commit is compared with its parent. A merge is compared with
+/// its second parent, which is the source tip that merge joined.
+fn commit_is_disposable_metadata(
+    repo: &git2::Repository,
+    commit: &git2::Commit<'_>,
+) -> Result<bool, git2::Error> {
+    let parent = if commit.parent_count() == 1 {
+        commit.parent(0)?
+    } else if commit.parent_count() >= 2 {
+        commit.parent(1)?
+    } else {
+        return Ok(false);
+    };
+    let diff = repo.diff_tree_to_tree(Some(&parent.tree()?), Some(&commit.tree()?), None)?;
+    for delta in diff.deltas() {
+        let path = delta.new_file().path().or_else(|| delta.old_file().path());
+        let Some(path) = path else {
+            return Ok(false);
+        };
+        if path == std::path::Path::new(CLONE_JSON_REL) {
+            continue;
+        }
+        if path == std::path::Path::new(MGR_README_REL)
+            && delta.status() != git2::Delta::Deleted
+            && readme_blob_is_app_managed(repo, delta.new_file().id())?
+        {
+            continue;
+        }
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+fn readme_blob_is_app_managed(repo: &git2::Repository, id: git2::Oid) -> Result<bool, git2::Error> {
+    let blob = repo.find_blob(id)?;
+    let text = std::str::from_utf8(blob.content()).unwrap_or("");
+    Ok(crate::worktree::data::repo_icon_readme_app_managed(text))
+}
+
+/// Replay project commits onto `upstream`. `Ok(false)` leaves HEAD untouched
+/// so the caller can merge. A conflict restores HEAD and returns `Ok(false)`.
+fn replay_local_commits(
+    repo: &git2::Repository,
+    head_oid: git2::Oid,
+    upstream_oid: git2::Oid,
+    branch: &str,
+) -> Result<bool, git2::Error> {
+    let ids = commits_ahead_of_upstream(repo, head_oid, upstream_oid)?;
+    let mut replay = Vec::new();
+    for id in ids {
+        let commit = repo.find_commit(id)?;
+        if commit_is_disposable_metadata(repo, &commit)? {
+            continue;
+        }
+        if commit.parent_count() != 1 {
+            return Ok(false);
+        }
+        replay.push(id);
+    }
+    if replay.is_empty() {
+        return Ok(false);
+    }
+    fast_forward_to(repo, upstream_oid, branch)?;
+    match replay_each(repo, &replay) {
+        Ok(true) => Ok(true),
+        Ok(false) => {
+            restore_branch(repo, branch, head_oid)?;
+            Ok(false)
+        }
+        Err(err) => {
+            restore_branch(repo, branch, head_oid)?;
+            Err(err)
+        }
+    }
+}
+
+/// Cherry-pick `replay` onto the current tip. `Ok(false)` means a conflict.
+fn replay_each(repo: &git2::Repository, replay: &[git2::Oid]) -> Result<bool, git2::Error> {
+    for id in replay {
+        let commit = repo.find_commit(*id)?;
+        repo.cherrypick(&commit, None)?;
+        let mut index = repo.index()?;
+        if index.has_conflicts() {
+            return Ok(false);
+        }
+        let tree_id = index.write_tree()?;
+        let tree = repo.find_tree(tree_id)?;
+        let parent = repo.head()?.peel_to_commit()?;
+        let sig = repo.signature()?;
+        let author = commit.author();
+        let message = commit.message().unwrap_or("replay");
+        repo.commit(Some("HEAD"), &author, &sig, message, &tree, &[&parent])?;
+        repo.cleanup_state()?;
+    }
+    Ok(true)
+}
+
+fn restore_branch(
+    repo: &git2::Repository,
+    branch: &str,
+    oid: git2::Oid,
+) -> Result<(), git2::Error> {
+    repo.cleanup_state()?;
+    let commit = repo.find_commit(oid)?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.disable_filters(true).force();
+    repo.checkout_tree(commit.as_object(), Some(&mut checkout))?;
+    let local_ref = format!("refs/heads/{branch}");
+    let mut reference = repo.find_reference(&local_ref)?;
+    reference.set_target(oid, "pull: replay abort")?;
+    repo.set_head(&local_ref)?;
+    let mut index = repo.index()?;
+    index.read_tree(&commit.tree()?)?;
+    index.write()?;
+    Ok(())
 }
 
 /// Continue a pull after the conflict-resolution commit.

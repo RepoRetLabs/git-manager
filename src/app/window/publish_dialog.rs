@@ -519,7 +519,7 @@ pub(crate) fn present_publish_dialog(
     let login = settings::load_github_login(reload.settings.as_ref());
     let login = login.trim().to_string();
     if login.is_empty() {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "Sign in with GitHub to create a repository and push.",
         ));
         return;
@@ -634,9 +634,7 @@ pub(crate) fn present_publish_dialog(
                 let cache = reload.github_repos.borrow().clone();
                 let remote_now = remote.get();
                 if !publish_ready(&name, &owner, &cache, remote_now) {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new("Enter a repository name that is free."));
+                    reload.post_toast(adw::Toast::new("Enter a repository name that is free."));
                     return;
                 }
                 let description = github::github_clamp_repo_description(about_row.text().as_str());

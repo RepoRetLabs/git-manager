@@ -38,6 +38,9 @@ pub(crate) fn install_picker_css() {
                min-width: 240px;
                outline: none;
              }
+             button.header-island {
+               border-radius: 999px;
+             }
              button.header-repo-path:focus,
              button.header-repo-path:focus-visible,
              button.header-repo-path:checked:focus,
@@ -49,6 +52,16 @@ pub(crate) fn install_picker_css() {
                border-radius: 6px;
                box-shadow: inset 0 0 0 2px @accent_color;
                background-color: transparent;
+             }
+             .header-repo-path-hint-ring.header-island {
+               border-radius: 999px;
+             }
+             .header-island-card {
+               border-radius: 999px;
+               background-color: @headerbar_bg_color;
+             }
+             .header-island-card .header-repo-path-hint-ring {
+               border-radius: 999px;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
@@ -541,7 +554,7 @@ pub(crate) fn picker_anim_playing(reload: &HistoryReload) -> bool {
         .is_some_and(|anim| anim.state() == adw::AnimationState::Playing)
 }
 
-fn path_label_max_width_chars(label: &gtk::Label, max_px: i32) -> i32 {
+pub(crate) fn path_label_max_width_chars(label: &gtk::Label, max_px: i32) -> i32 {
     if max_px <= 0 {
         return 0;
     }
@@ -583,6 +596,9 @@ pub(crate) fn open_repository_button_label(worktree: Option<&std::path::Path>) -
 pub(crate) fn update_path_button(reload: &HistoryReload) {
     sync_path_button_hint(reload);
     sync_path_done_dot(reload);
+    if island_notice_visible(reload) {
+        return;
+    }
     if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
         reload
             .path_label
@@ -646,7 +662,30 @@ pub(crate) fn play_path_hint_pulse(reload: &HistoryReload) {
     reload.path_hint_anim.play();
 }
 
+pub(crate) fn island_notice_visible(reload: &HistoryReload) -> bool {
+    reload.island_stack.visible_child_name().as_deref() == Some("notice")
+}
+
+/// Round ends only while the finished-task notice is the visible page.
+pub(crate) fn sync_header_island(reload: &HistoryReload) {
+    if island_notice_visible(reload) {
+        reload.path_button.add_css_class("header-island");
+        reload.path_hint.add_css_class("header-island");
+    } else {
+        reload.path_button.remove_css_class("header-island");
+        reload.path_hint.remove_css_class("header-island");
+    }
+}
+
 pub(crate) fn sync_path_button_hint(reload: &HistoryReload) {
+    sync_header_island(reload);
+    if island_notice_visible(reload) {
+        reload.path_hint.set_visible(true);
+        if reload.path_hint_anim.state() != adw::AnimationState::Playing {
+            play_path_hint_pulse(reload);
+        }
+        return;
+    }
     let show = path_button_shows_empty_hint(
         reload.opened_repo.borrow().is_some(),
         reload.picker_open.get(),

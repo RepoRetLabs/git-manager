@@ -31,12 +31,12 @@ use adw::prelude::*;
 use gtk::glib;
 use gtk::glib::prelude::Cast;
 #[cfg(test)]
-use gtk::glib::prelude::ObjectExt;
-#[cfg(test)]
 use gtk::prelude::CheckButtonExt;
+use gtk::prelude::ObjectExt;
 use gtk::prelude::{ButtonExt, WidgetExt};
 
-use super::ignore::IgnoreRules;
+use super::editor::BUSY_FACE_WAIT;
+use super::ignore::{GlobalIgnoreFile, IgnoreRules};
 use super::tracking_review::{self, ReviewDialog};
 use super::tracking_sync;
 #[cfg(test)]
@@ -48,8 +48,6 @@ const COMPARE_JOB: &str = "compare";
 const PROBE_JOB: &str = "probe";
 const SYNC_LABEL: &str = "Sync tracking";
 const COMPARE_LABEL: &str = "Comparing…";
-/// Comparing and the spinner wait this long, so a fast compare does not flash.
-const BUSY_FACE_WAIT: Duration = Duration::from_millis(300);
 const SYNC_TIP: &str = "Compare tracked files with these ignore rules";
 const STALE_ACCESS: &str = "Sync tracking, changes pending";
 /// Automatic recomputes when the index moves during a compare.
@@ -243,7 +241,7 @@ pub(crate) struct GitignoreSync {
     cancel: Rc<RefCell<Arc<AtomicBool>>>,
     workdir: Rc<RefCell<Option<PathBuf>>>,
     open_rel: Rc<RefCell<Option<PathBuf>>>,
-    excludes_of: Rc<RefCell<Option<Rc<dyn Fn() -> Option<PathBuf>>>>>,
+    excludes_of: Rc<RefCell<Option<Rc<dyn Fn() -> Option<GlobalIgnoreFile>>>>>,
     ready: Rc<RefCell<Option<ReadyCompare>>>,
     undo: Rc<RefCell<Option<TrackingUndo>>>,
     on_event: Rc<RefCell<Option<Rc<dyn Fn(TrackingSyncEvent)>>>>,
@@ -342,7 +340,7 @@ impl GitignoreSync {
         self.button.connect_clicked(move |_| sync.on_click());
     }
 
-    pub(crate) fn set_excludes_reader(&self, read: Rc<dyn Fn() -> Option<PathBuf>>) {
+    pub(crate) fn set_excludes_reader(&self, read: Rc<dyn Fn() -> Option<GlobalIgnoreFile>>) {
         *self.excludes_of.borrow_mut() = Some(read);
     }
 
@@ -603,7 +601,7 @@ impl GitignoreSync {
                     Some(permit) => permit,
                     None => return Ok(CompareDone::Cancelled),
                 };
-                run_compare(&repo, excludes.as_deref(), &worker_cancel)
+                run_compare(&repo, excludes.as_ref(), &worker_cancel)
             },
             move |result| {
                 if gen != sync.gen.get() {
@@ -767,7 +765,7 @@ impl GitignoreSync {
                     Some(permit) => permit,
                     None => return Ok(ProbeDone::Cancelled),
                 };
-                run_probe(&repo, excludes.as_deref(), &worker_cancel, force, known)
+                run_probe(&repo, excludes.as_ref(), &worker_cancel, force, known)
             },
             move |result| {
                 if gen != sync.probe_gen.get() {
@@ -851,7 +849,20 @@ impl GitignoreSync {
         toast.connect_button_clicked(move |_| sync.undo_last());
         *self.undo_toast.borrow_mut() = Some(toast.clone());
         if let Some(overlay) = toast_host(&self.button) {
-            overlay.add_toast(toast);
+            deliver_overlay_toast(&overlay, toast);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_undo_toast_for_test(&self, stopped: usize, started: usize) {
+        self.show_undo_toast(stopped, started);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dismiss_undo_toast_for_test(&self) {
+        let toast = self.undo_toast.borrow().clone();
+        if let Some(toast) = toast {
+            toast.dismiss();
         }
     }
 
@@ -969,7 +980,7 @@ enum CompareDone {
 
 fn run_compare(
     repo_path: &Path,
-    excludes: Option<&Path>,
+    excludes: Option<&GlobalIgnoreFile>,
     cancel: &AtomicBool,
 ) -> Result<CompareDone, String> {
     if cancel.load(Ordering::Relaxed) {
@@ -1011,7 +1022,7 @@ enum ProbeDone {
 
 fn run_probe(
     repo_path: &Path,
-    excludes: Option<&Path>,
+    excludes: Option<&GlobalIgnoreFile>,
     cancel: &AtomicBool,
     force: bool,
     known: Option<IndexStamp>,
@@ -1043,6 +1054,29 @@ fn run_probe(
             }
         }
     }
+}
+
+const TOAST_POST_KEY: &str = "gm-toast-post";
+
+/// Window installs this so Sync tracking's Undo toast uses the same poster.
+pub(crate) fn install_toast_poster(
+    overlay: &adw::ToastOverlay,
+    post: impl Fn(adw::Toast) + 'static,
+) {
+    let post: Rc<dyn Fn(adw::Toast)> = Rc::new(post);
+    unsafe {
+        overlay.set_data(TOAST_POST_KEY, post);
+    }
+}
+
+pub(crate) fn deliver_overlay_toast(overlay: &adw::ToastOverlay, toast: adw::Toast) {
+    let hook = unsafe { overlay.data::<Rc<dyn Fn(adw::Toast)>>(TOAST_POST_KEY) };
+    if let Some(hook) = hook {
+        let hook = unsafe { hook.as_ref() }.clone();
+        hook(toast);
+        return;
+    }
+    overlay.add_toast(toast);
 }
 
 fn toast_host(start: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {

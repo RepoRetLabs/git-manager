@@ -39,7 +39,8 @@ pub(crate) fn stage_closed_plan(
             let mut writer = ZipWriter::new(out);
             for index in 0..archive.len() {
                 let entry = archive.by_index_raw(index)?;
-                if closed_entry_is_git(entry.name()) {
+                let name = entry.name()?;
+                if closed_entry_is_git(&name) {
                     continue;
                 }
                 writer.raw_copy_file(entry)?;

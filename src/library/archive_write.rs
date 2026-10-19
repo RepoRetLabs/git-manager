@@ -446,7 +446,7 @@ pub fn verify_archive(path: &Path) -> Result<(), PackError> {
     }
     for index in 0..archive.len() {
         let entry = archive.by_index(index)?;
-        let name = entry.name().replace('\\', "/");
+        let name = entry.name()?.replace('\\', "/");
         if name.contains(".git-mgr/github/")
             || name.contains(".git-mgr/worklist/undo.json")
             || name.contains(".git-mgr/library.json")

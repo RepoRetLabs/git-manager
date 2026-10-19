@@ -18,6 +18,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::gio;
 
+use super::ignore::IgnoreScope;
 use super::tracking_sync::{Plan, SyncPath};
 
 pub(crate) const ROW_CAP: usize = 500;
@@ -27,6 +28,8 @@ pub(crate) const WHOLE_REPO: &str = "These rules cover the whole repository";
 pub(crate) const PUSH_BODY: &str = "Files stay on disk. After you commit and push, a file you stopped tracking disappears for everyone else on their next pull.";
 pub(crate) const EMPTY_BODY: &str = "Tracking already matches the ignore rules.";
 pub(crate) const MACHINE_NOTE: &str = "Only your machine ignores this";
+pub(crate) const REPO_NOTE: &str = "Only this repository ignores this";
+pub(crate) const APP_NOTE: &str = "Only this app ignores this";
 pub(crate) const LFS_NOTE: &str = "LFS file: add with git lfs";
 pub(crate) const EMPTY_STOP: &str = "Nothing to stop tracking";
 pub(crate) const EMPTY_START: &str = "Nothing to start tracking";
@@ -88,7 +91,8 @@ pub(crate) struct ReviewRow {
     pub(crate) note: String,
     pub(crate) warn: bool,
     pub(crate) lfs: bool,
-    pub(crate) machine: bool,
+    /// Set on a Stop row that has a deciding rule. Start rows stay `None`.
+    pub(crate) scope: Option<IgnoreScope>,
     pub(crate) checked: bool,
 }
 
@@ -291,13 +295,26 @@ fn folder_caption(rel: &str, counts: &HashMap<(String, String), usize>) -> Strin
     }
 }
 
-fn row_caption(rel: &str, counts: &HashMap<(String, String), usize>, machine: bool) -> String {
+fn row_caption(
+    rel: &str,
+    counts: &HashMap<(String, String), usize>,
+    scope: Option<IgnoreScope>,
+) -> String {
     let mut text = folder_caption(rel, counts);
-    if machine {
+    if let Some(note) = scope.and_then(scope_note) {
         text.push_str(" · ");
-        text.push_str(MACHINE_NOTE);
+        text.push_str(note);
     }
     text
+}
+
+fn scope_note(scope: IgnoreScope) -> Option<&'static str> {
+    match scope {
+        IgnoreScope::Shared => None,
+        IgnoreScope::Repo => Some(REPO_NOTE),
+        IgnoreScope::Machine => Some(MACHINE_NOTE),
+        IgnoreScope::App => Some(APP_NOTE),
+    }
 }
 
 fn peer_rels(model: &ReviewModel) -> Vec<String> {
@@ -315,37 +332,35 @@ fn review_row(kind: Kind, path: &SyncPath, workdir: &Path) -> ReviewRow {
         .as_ref()
         .map(|hit| hit.source.label())
         .unwrap_or_default();
-    let machine = kind == Kind::Untrack
-        && path
-            .source
-            .as_ref()
-            .is_some_and(|hit| hit.source.this_machine_only());
+    let scope = (kind == Kind::Untrack)
+        .then(|| path.source.as_ref().map(|hit| hit.source.scope()))
+        .flatten();
     let (warn, warn_note) = if kind == Kind::Add {
         add_warning(&path.rel, workdir)
     } else {
         (false, String::new())
     };
-    let note = join_notes(warn_note, kind == Kind::Add && path.lfs, machine);
+    let note = join_notes(warn_note, kind == Kind::Add && path.lfs, scope);
     let mut row = ReviewRow {
         rel: path.rel.clone(),
         source,
         note,
         warn,
         lfs: path.lfs,
-        machine,
+        scope,
         checked: false,
     };
     row.checked = default_checks(kind, &row);
     row
 }
 
-fn join_notes(warn_note: String, lfs: bool, machine: bool) -> String {
+fn join_notes(warn_note: String, lfs: bool, scope: Option<IgnoreScope>) -> String {
     let mut note = warn_note;
     if lfs {
         push_note(&mut note, LFS_NOTE);
     }
-    if machine {
-        push_note(&mut note, MACHINE_NOTE);
+    if let Some(extra) = scope.and_then(scope_note) {
+        push_note(&mut note, extra);
     }
     note
 }
@@ -358,7 +373,7 @@ fn push_note(note: &mut String, extra: &str) {
 }
 
 fn default_checks(kind: Kind, row: &ReviewRow) -> bool {
-    kind == Kind::Untrack && !row.machine
+    kind == Kind::Untrack && row.scope.unwrap_or(IgnoreScope::Shared) == IgnoreScope::Shared
 }
 
 fn bulk_checks(kind: Kind, row: &ReviewRow) -> bool {
@@ -558,7 +573,7 @@ struct LiveRow {
     check: gtk::CheckButton,
     warn: bool,
     lfs: bool,
-    machine: bool,
+    scope: Option<IgnoreScope>,
 }
 
 fn build_section(
@@ -588,7 +603,7 @@ fn build_section(
     let mut row_widgets = Vec::new();
     let mut live_rows = Vec::new();
     for row in &model.rows {
-        let (wrap, check) = build_row(row, &row_caption(&row.rel, counts, row.machine));
+        let (wrap, check) = build_row(row, &row_caption(&row.rel, counts, row.scope));
         list.append(&wrap);
         row_widgets.push((row.rel.clone(), check.clone()));
         live_rows.push(LiveRow {
@@ -596,7 +611,7 @@ fn build_section(
             check,
             warn: row.warn,
             lfs: row.lfs,
-            machine: row.machine,
+            scope: row.scope,
         });
     }
     let scroll = gtk::ScrolledWindow::builder()
@@ -787,7 +802,7 @@ fn paint_checks(live: &LiveSection, rest: Rest) {
             note: String::new(),
             warn: row.warn,
             lfs: row.lfs,
-            machine: row.machine,
+            scope: row.scope,
             checked: false,
         };
         let on = match rest {
@@ -976,11 +991,22 @@ mod tests {
         let keep = &model.untrack.rows[0];
         assert!(keep.checked);
         assert_eq!(keep.source, ".gitignore:12");
+        assert!(!keep.note.contains(REPO_NOTE));
+        assert!(!keep.note.contains(MACHINE_NOTE));
+        assert!(!keep.note.contains(APP_NOTE));
         assert!(!model.untrack.rows[1].checked);
         assert_eq!(model.untrack.rows[1].source, "global");
         assert!(model.untrack.rows[1].note.contains(MACHINE_NOTE));
         assert!(!model.untrack.rows[2].checked);
         assert_eq!(model.untrack.rows[2].source, "info/exclude:3");
+        assert_eq!(
+            model.untrack.rows[2].note,
+            "Only this repository ignores this"
+        );
+        assert!(
+            !model.untrack.rows[2].note.contains(MACHINE_NOTE),
+            "a repository exclude is not the machine rule"
+        );
         assert!(model.add.rows.iter().all(|row| !row.checked));
         let mut adds = model.add.clone();
         select_all(&mut adds);
@@ -1103,9 +1129,108 @@ mod tests {
         assert_eq!(folder_caption("plan/a.txt", &counts), "plan");
         assert_eq!(folder_caption("src/only.rs", &counts), "src");
         assert_eq!(
-            row_caption("notes.log", &collision_counts(&["notes.log".into()]), true),
+            row_caption(
+                "notes.log",
+                &collision_counts(&["notes.log".into()]),
+                Some(IgnoreScope::Machine),
+            ),
             format!("{ROOT_CAPTION} · {MACHINE_NOTE}")
         );
+    }
+
+    fn stopped(rel: &str, source: IgnoreMatchSource) -> SyncPath {
+        path_row(
+            rel,
+            Some(IgnoreMatch {
+                ignored: true,
+                source,
+            }),
+            false,
+        )
+    }
+
+    #[test]
+    fn hidden_repo_rows_stay_unchecked() {
+        let mut plan = Plan::default();
+        for index in 0..=ROW_CAP {
+            plan.untrack.push(stopped(
+                &format!("local-{index}.tmp"),
+                IgnoreMatchSource::InfoExclude { line: 1 },
+            ));
+        }
+        let model = from_plan(&plan, Path::new("/no"));
+        assert!(chosen_rels(&model.untrack).is_empty());
+        let mut section = model.untrack.clone();
+        select_all(&mut section);
+        assert_eq!(chosen_rels(&section).len(), ROW_CAP + 1);
+    }
+
+    #[test]
+    fn select_all_checks_every_stop_scope() {
+        let mut plan = Plan::default();
+        plan.untrack.push(stopped(
+            "local.tmp",
+            IgnoreMatchSource::InfoExclude { line: 1 },
+        ));
+        plan.untrack
+            .push(stopped("notes.log", IgnoreMatchSource::Global));
+        plan.untrack
+            .push(stopped("scratch.log", IgnoreMatchSource::App { line: 1 }));
+        plan.add.push(path_row(".env", None, false));
+        let model = from_plan(&plan, Path::new("/no"));
+        assert_eq!(model.untrack.rows[0].note, REPO_NOTE);
+        assert_eq!(model.untrack.rows[1].note, MACHINE_NOTE);
+        assert_eq!(model.untrack.rows[2].note, APP_NOTE);
+        assert!(model.untrack.rows.iter().all(|row| !row.checked));
+        assert!(chosen_rels(&model.untrack).is_empty());
+        let mut stop = model.untrack.clone();
+        select_all(&mut stop);
+        let chosen = chosen_rels(&stop);
+        assert!(chosen.contains(&"local.tmp".to_string()));
+        assert!(chosen.contains(&"notes.log".to_string()));
+        assert!(chosen.contains(&"scratch.log".to_string()));
+        let mut adds = model.add.clone();
+        select_all(&mut adds);
+        assert!(!chosen_rels(&adds).iter().any(|rel| rel == ".env"));
+    }
+
+    #[test]
+    fn same_basename_captions_stay_distinct() {
+        let mut plan = Plan::default();
+        plan.untrack.push(stopped(
+            "File.txt",
+            IgnoreMatchSource::Gitignore {
+                dir: String::new(),
+                line: 1,
+            },
+        ));
+        plan.untrack
+            .push(stopped("file.txt", IgnoreMatchSource::Global));
+        let model = from_plan(&plan, Path::new("/no"));
+        let counts = collision_counts(&peer_rels(&model));
+        let shared = row_caption("File.txt", &counts, model.untrack.rows[0].scope);
+        let machine = row_caption("file.txt", &counts, model.untrack.rows[1].scope);
+        assert_ne!(shared, machine);
+        assert!(machine.contains(MACHINE_NOTE));
+        assert!(!shared.contains(MACHINE_NOTE));
+        assert!(!shared.contains("excludes"));
+        assert!(!machine.contains("excludes"));
+    }
+
+    #[test]
+    fn checking_a_local_row_keeps_push_body() {
+        let mut plan = Plan::default();
+        plan.untrack.push(stopped(
+            "local.tmp",
+            IgnoreMatchSource::InfoExclude { line: 2 },
+        ));
+        let model = from_plan(&plan, Path::new("/no"));
+        assert_eq!(model.body(), PUSH_BODY);
+        assert_eq!(model.untrack.rows[0].note, REPO_NOTE);
+        let mut row = model.untrack.rows[0].clone();
+        row.checked = true;
+        assert_eq!(row.note, REPO_NOTE);
+        assert_eq!(model.body(), PUSH_BODY);
     }
 
     fn present_review(review: &ReviewDialog, width: i32, height: i32) -> adw::Window {

@@ -1,8 +1,8 @@
 ---
 title: "Wide-window Tools column"
 description: "Research spec for a three-column width budget that keeps every document split visible when Tools opens on a wide file area, plus a default-off preference to open Tools once."
-version: "1.0.0"
-status: current
+version: "1.0.4"
+status: archived
 audience:
   - developers
   - ai-agents
@@ -14,14 +14,18 @@ related:
   - ../../src/app/window/tools_host.rs
   - ../../src/app/window/preview_host.rs
   - ../../src/app/preferences.rs
-last_updated: "2026-10-15"
+last_updated: "2026-10-19"
 ---
 
 # Wide-window Tools column
 
-Status: research only. Not L4 and not a workboard program. Promote a product promise to [CLI-GUIDE](../../CLI-GUIDE.md) in the same change set as the behavior.
+Status: shipped. The column rules live in [CLI-GUIDE](../../CLI-GUIDE.md). The numbered steps below are the original build order. They are not open work.
 
-The file area gets a width budget of three document columns. When that budget fits, opening Tools keeps every visible document pane on screen. Markdown Split is the example that hides a pane today. The same rule covers history and change Before/After, and a later view that shows two selected files at once.
+The file area gets a width budget of three document columns. When that budget fits, opening Tools keeps every visible document pane on screen.
+
+Markdown Split hides a pane on a narrow window. History and change Before/After follow that.
+
+While the window is wide and both files are showing, Tools and each file are one third of the file area. Width past three document columns is shared across those three columns. A width that does not divide by three leaves at most one pixel. Under three columns, opening Tools parks the right file. That park follows the Markdown Split tuck. The Files row stays selected, the selection background dims, and the name stays full color. Closing Tools brings the file back when the selection is unchanged and the left edit is saved. There is no quarter-width pair.
 
 **Related:** [docs/research/](./README.md) · [pane.rs](../../src/tools/pane.rs) · [editor.rs](../../src/worktree/editor.rs) · [tools_host.rs](../../src/app/window/tools_host.rs) · [preview_host.rs](../../src/app/window/preview_host.rs) · [preferences.rs](../../src/app/preferences.rs)
 
@@ -41,7 +45,7 @@ A document pane is any side-by-side pair the file area can show:
 
 - Markdown Viewer and Editor (`MdViewMode::Split`).
 - History, change, and stash Before and After (`src/app/window/preview_host.rs`).
-- A later view that shows two selected files at once. Do not implement that view in this work. It keeps both files by using the same leftover width, without a new Tools ratio.
+- Two selected files. While the window is wide and both are showing, each file and Tools are one third of the file area. Under three columns, Tools closes the right file. That Files row is dimmed. Closing Tools brings it back when the selection is unchanged.
 
 A one-pane document (plain editor, media, binary, Viewer-only, Editor-only) has no second pane to hide. It still gets the leftover width instead of half the window.
 
@@ -49,7 +53,15 @@ Tools owns two facts only: whether the room is wide, and the deployed column wid
 
 ## Wide room
 
-Tools is one column of `clamp_px`. The document host is `content_px - clamp_px`. Each document divides that leftover the way it does with Tools closed. Markdown Split stays 50/50 at progress 0. Before and After stay side by side. A future two-file host does the same. Tools does not tuck, translate off, or drop a pane because it opened. Extra pixels past the budget stay in the document host. The Preview cap centers markdown prose once a pane is wider than 506pt.
+Tools is one column of `clamp_px`. The document host is `content_px - clamp_px`. Each document divides that leftover the way it does with Tools closed.
+
+Markdown Split stays 50/50 at progress 0. Before and After stay side by side.
+
+Two selected files, while this wide room holds and Files is showing both, give Tools `content_px / 3` and split the rest in half, so each file matches Tools within one pixel. Under three columns, Tools closes the right file instead of shrinking the pair. The Files row for that file is dimmed. It returns when the room is wide again, or when Tools closes and the selection is unchanged.
+
+Tools does not tuck, translate off, or drop any other pane because it opened. Extra pixels past the budget stay in the document host.
+
+The Preview cap centers markdown prose once a pane is wider than 506pt.
 
 Lock the Tools width before `set_show_sidebar(true)` and translate the pane at that constant width. Do not change `max_sidebar_width` on spring frames. Shrinking it reflows VTE and stalls.
 
@@ -115,4 +127,7 @@ Latch, per process:
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | Shipped. A narrow Tools park tucks the right file. The selection dims and the name stays full color (2026-10-19) |
+| 1.0.3 | A pair under three columns closes the right file while Tools is open. That Files row is dimmed (2026-10-18) |
+| 1.0.2 | Wide two-file compare shares the file area in thirds with Tools (2026-10-18) |
 | 1.0.0 | Width budget for every document split, plus the wide-window Tools preference (2026-10-15) |

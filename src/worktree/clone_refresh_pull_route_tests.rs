@@ -119,9 +119,19 @@ fn linked_fetch_pull_refreshes_and_logs() {
     let pulled = fetch_and_pull_and_refresh(&clone, "origin", None, &lookup).expect("pull");
     assert_eq!(
         pulled,
-        PullResult::Merged,
-        "fetch ran first, so the upstream commit merged"
+        PullResult::FastForward,
+        "the source commit becomes the branch history"
     );
+    let repo = git2::Repository::open(&clone).expect("repo");
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    assert_eq!(head.parent_count(), 1, "the pull tip is not a merge");
+    let source = head.parent(0).expect("source commit");
+    assert_eq!(
+        source.summary(),
+        Some("two"),
+        "source commit keeps its message"
+    );
+    assert_eq!(source.parent_count(), 1, "the source commit is not a merge");
     assert!(
         clone.join("NEW.md").exists(),
         "the fetched commit is in the worktree"
@@ -133,7 +143,7 @@ fn linked_fetch_pull_refreshes_and_logs() {
     );
     let lines = log_lines(&clone);
     assert_eq!(lines.len(), 1, "one pull-update record");
-    assert!(lines[0].contains("pull update ran from github.com/acme/app: clone data folded"));
+    assert!(lines[0].contains("pull update ran from github.com/acme/app: clone data committed"));
     assert!(!lines[0].contains("star"), "no stars in the record");
 }
 
@@ -162,8 +172,20 @@ fn timeout_counts_as_skipped() {
         fetch_and_pull_and_refresh(&clone, "origin", None, &Fake::timed_out()).expect("pull");
     assert_eq!(
         pulled,
-        PullResult::Merged,
+        PullResult::FastForward,
         "a lookup timeout never blocks Pull"
+    );
+    let repo = git2::Repository::open(&clone).expect("repo");
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    assert_eq!(
+        head.parent_count(),
+        1,
+        "the preserved record is not a merge"
+    );
+    assert_eq!(
+        head.parent(0).expect("source").summary(),
+        Some("two"),
+        "the source commit stays under the clone record"
     );
     assert_eq!(
         head_record(&clone).about.as_deref(),

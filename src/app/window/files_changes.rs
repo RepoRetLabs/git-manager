@@ -945,6 +945,7 @@ pub(crate) fn build_changes_pane(
         delete_file,
         tree_paste,
         tree_menu,
+        tree_menu_rel: Rc::new(RefCell::new(None)),
         expanded: Rc::new(RefCell::new(HashSet::new())),
         tree_cursor: Rc::new(RefCell::new(None)),
         tree_current: Rc::new(RefCell::new(None)),
@@ -962,6 +963,11 @@ pub(crate) fn build_changes_pane(
         clipboard: Rc::new(RefCell::new(Vec::new())),
         tree_drag_source: Rc::new(RefCell::new(None)),
         tree_drag_cancelled: Rc::new(Cell::new(false)),
+        folder_tally_gen: Rc::new(Cell::new(0)),
+        folder_tally_rel: Rc::new(RefCell::new(None)),
+        folder_tally_repo: Rc::new(RefCell::new(None)),
+        folder_tally_child: Rc::new(RefCell::new(None)),
+        file_size_rels: Rc::new(RefCell::new(Vec::new())),
     }
 }
 
@@ -1023,26 +1029,25 @@ pub(crate) fn show_tree_context(
     x: f64,
     y: f64,
 ) {
-    let selected = reload.changes.tree_picks.borrow().len();
-    let target = workdir::tree_menu_target(rel.is_some(), is_dir, selected);
-    if let Some(rel) = rel {
-        let key = rel.to_path_buf();
-        let in_picks = reload
+    reload
+        .changes
+        .tree_menu_rel
+        .replace(rel.map(Path::to_path_buf));
+    super::files_tree::highlight_tree_place(reload);
+    let in_picks = rel.is_some_and(|path| {
+        reload
             .changes
             .tree_picks
             .borrow()
             .iter()
-            .any(|path| path == &key);
-        if in_picks {
-            reload.changes.tree_cursor.replace(Some(key));
-            highlight_tree_place(reload);
-            show_tree_picks_preview(reload);
-        } else {
-            match workdir::tree_secondary_click() {
-                workdir::TreeSecondary::SelectOnly => select_tree_path(reload, rel, false),
-            }
-        }
-    }
+            .any(|pick| pick == path)
+    });
+    let selected = if in_picks {
+        reload.changes.tree_picks.borrow().len()
+    } else {
+        usize::from(rel.is_some())
+    };
+    let target = workdir::tree_menu_target(rel.is_some(), is_dir, selected);
     sync_tree_paste_enabled(reload);
     let pinned = rel.is_some_and(|path| !is_dir && reload.editor.worklist_has_pin(path));
     let locked_dir = if selected >= 2 {
@@ -1082,9 +1087,10 @@ pub(crate) fn show_tree_context(
 pub(crate) fn current_tree_rel(reload: &HistoryReload) -> Option<PathBuf> {
     reload
         .changes
-        .tree_current
+        .tree_menu_rel
         .borrow()
         .clone()
+        .or_else(|| reload.changes.tree_current.borrow().clone())
         .or_else(|| reload.changes.tree_cursor.borrow().clone())
 }
 
@@ -1244,9 +1250,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         }
         Err(err) => {
             clear_changes_fingerprint(reload);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
             reload.changes.stack.set_visible_child_name("none");
             reload.changes.commit.set_sensitive(false);
             reload.commit_action.set_enabled(false);
@@ -1392,9 +1396,7 @@ pub(crate) fn stage_all_unstaged(reload: &HistoryReload) {
     match git::stage_unstaged(&repo) {
         Ok(0) => {}
         Ok(_) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
     }
 }
 
@@ -1405,9 +1407,7 @@ pub(crate) fn unstage_all_staged(reload: &HistoryReload) {
     match git::unstage_staged(&repo) {
         Ok(0) => {}
         Ok(_) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
     }
 }
 
@@ -1718,7 +1718,7 @@ pub(crate) fn confirm_discard_unstaged(
                 }
                 match git::discard_unstaged(&repo, Path::new(&file)) {
                     Ok(()) => refresh_changes(&reload),
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                    Err(err) => reload.post_toast(adw::Toast::new(&format!(
                         "Could not discard unstaged changes: {err}"
                     ))),
                 }
@@ -1767,7 +1767,7 @@ pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk
                 match git::discard_unstaged_all(&repo) {
                     Ok(0) => {}
                     Ok(_) => refresh_changes(&reload),
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                    Err(err) => reload.post_toast(adw::Toast::new(&format!(
                         "Could not discard unstaged changes: {err}"
                     ))),
                 }
@@ -2391,9 +2391,7 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         Some(path) => match git::list_stashes(path) {
             Ok(entries) => entries,
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
                 Vec::new()
             }
         },
@@ -3038,14 +3036,14 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
                                     );
                                     if !preview.conflicting_paths.is_empty() {
                                         let n = preview.conflicting_paths.len();
-                                        reload.overlay.add_toast(adw::Toast::new(&format!(
+                                        reload.post_toast(adw::Toast::new(&format!(
                                             "Stashed {n} overlapping file(s)."
                                         )));
                                     }
                                     refresh_changes(&reload);
                                     reload_history_scope(&repo, &reload);
                                 }
-                                Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                                Err(err) => reload.post_toast(adw::Toast::new(&format!(
                                     "Could not undo last commit: {err}"
                                 ))),
                             }
@@ -3273,7 +3271,7 @@ pub(crate) fn show_stash_file_sides(
             }
             Err(err) => {
                 reload.preview.stash_compare.set(false);
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Could not load stash file: {err}"
                 )));
             }
@@ -3291,7 +3289,7 @@ pub(crate) fn show_stash_file_sides(
             }
             Err(err) => {
                 reload.preview.stash_compare.set(false);
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Could not load stash file: {err}"
                 )));
             }
@@ -3330,9 +3328,7 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
     let entries = match git::list_stashes(&repo) {
         Ok(entries) => entries,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
             return;
         }
     };
@@ -3348,9 +3344,7 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
                 previews.push(preview);
             }
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
                 return;
             }
         }
@@ -3366,9 +3360,7 @@ fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAl
     reload.changes.stash_review_continue.set(false);
     match git::unstash_all(repo, rule) {
         Ok(_) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not unstash all: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not unstash all: {err}"))),
     }
 }
 
@@ -3398,9 +3390,7 @@ fn apply_unstash_previews(
     }
     match err {
         None => refresh_changes(reload),
-        Some(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+        Some(err) => reload.post_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
     }
 }
 
@@ -3437,9 +3427,7 @@ pub(crate) fn unstash_selected_files(
                     });
             }
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
                 return;
             }
         }
@@ -3505,12 +3493,10 @@ pub(crate) fn with_worktree_git_identity(
                         if let Err(err) =
                             settings::store_git_identity(reload.settings.as_ref(), &name, &email)
                         {
-                            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                            reload.post_toast(adw::Toast::new(&err.to_string()));
                         }
                         if let Err(err) = git::ensure_local_git_identity(&path, &name, &email) {
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new(&format!("{fail_prefix}: {err}")));
+                            reload.post_toast(adw::Toast::new(&format!("{fail_prefix}: {err}")));
                             return;
                         }
                         on_ready();
@@ -3518,9 +3504,7 @@ pub(crate) fn with_worktree_git_identity(
                 ),
             );
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("{fail_prefix}: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("{fail_prefix}: {err}"))),
     }
 }
 
@@ -3540,8 +3524,7 @@ fn stash_save_staged(reload: &HistoryReload) {
                 match git::stash_save(&work, "") {
                     Ok(_) => refresh_changes(&reload),
                     Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
+                        .post_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
                 }
             }
         ),
@@ -3564,9 +3547,9 @@ fn stash_save_one_path(reload: &HistoryReload, path: &str) {
             move || {
                 match git::stash_save_path(&work, Path::new(&file), "") {
                     Ok(_) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+                    Err(err) => {
+                        reload.post_toast(adw::Toast::new(&format!("Could not stash file: {err}")))
+                    }
                 }
             }
         ),
@@ -3585,9 +3568,7 @@ pub(crate) fn confirm_stash_pop(
     let kind = match git::inspect_stash_path(&repo, index, path) {
         Ok(kind) => kind,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
             return;
         }
     };
@@ -4006,7 +3987,7 @@ fn paint_stash_review_entry(
                 .replace(Some((stash_index, next.path.clone())));
             reload.content_host.set_visible_child_name("preview");
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not compare stash file: {err}"
         ))),
     }
@@ -4140,9 +4121,7 @@ fn apply_unstash_path(
         }
         Err(err) => {
             reload.changes.stash_review_continue.set(false);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
         }
     }
 }
@@ -4163,9 +4142,7 @@ fn apply_stash_pop_resolved(
         }
         Err(err) => {
             reload.changes.stash_review_continue.set(false);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
         }
     }
 }
@@ -4180,9 +4157,7 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
             Ok(entries) => entries,
             Err(err) => {
                 reload.changes.stash_review_continue.set(false);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
                 return;
             }
         };
@@ -4194,9 +4169,7 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
             Ok(preview) => preview,
             Err(err) => {
                 reload.changes.stash_review_continue.set(false);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
                 return;
             }
         };
@@ -4207,9 +4180,7 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
                 Ok(()) => refresh_changes(reload),
                 Err(err) => {
                     reload.changes.stash_review_continue.set(false);
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+                    reload.post_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
                     return;
                 }
             }
@@ -4268,9 +4239,7 @@ fn apply_stash_drop_path(reload: &HistoryReload, repo: &Path, index: usize, path
             refresh_changes(reload);
             focus_next_stash_after_apply(reload, next);
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not delete file: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not delete file: {err}"))),
     }
 }
 
@@ -4411,8 +4380,7 @@ pub(crate) fn append_change_row(
                 match result {
                     Ok(()) => refresh_changes(&reload),
                     Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+                        .post_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
                 }
             }
         ));
@@ -4624,9 +4592,7 @@ pub(crate) fn show_change_sides(
         }
         Err(err) => {
             deselect_change_file_preview(reload);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not load file: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not load file: {err}")));
         }
     }
 }
@@ -4997,9 +4963,7 @@ pub(crate) fn show_open_conflict(reload: &HistoryReload) {
     let files = match git::load_conflicts(&repo) {
         Ok(files) => files,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
             clear_conflict_preview(reload);
             return;
         }
@@ -5462,9 +5426,9 @@ pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
             } else {
                 "Wrote and staged the resolution."
             };
-            reload.overlay.add_toast(adw::Toast::new(toast));
+            reload.post_toast(adw::Toast::new(toast));
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not write resolution: {err}"
         ))),
     }
@@ -5557,9 +5521,7 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             reload.preview.show_sides(&preview);
             sync_conflict_result_chrome(reload, true);
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not load conflict: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not load conflict: {err}"))),
     }
 }
 
@@ -5624,9 +5586,9 @@ pub(crate) fn confirm_conflict_pick(
                         } else {
                             "Wrote and staged the resolution."
                         };
-                        reload.overlay.add_toast(adw::Toast::new(toast));
+                        reload.post_toast(adw::Toast::new(toast));
                     }
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                    Err(err) => reload.post_toast(adw::Toast::new(&format!(
                         "Could not write resolution: {err}"
                     ))),
                 }

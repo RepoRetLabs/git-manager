@@ -84,8 +84,12 @@ pub(crate) fn paint(links: &CardOpenLinks, view: &OpenLinksView) {
     name_the_line(links);
 }
 
-/// Open `path` itself in the system file manager.
-pub(crate) fn open_folder(reload: &HistoryReload, path: &Path) {
+/// Open `path` with the system handler. `message` is the toast when launch fails.
+pub(crate) fn launch_path(
+    reload: &HistoryReload,
+    path: &Path,
+    message: impl Fn(&gtk::glib::Error) -> String + 'static,
+) {
     let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(path)));
     let parent = super::actions::overlay_window(&reload.overlay);
     let reload = reload.clone();
@@ -94,12 +98,17 @@ pub(crate) fn open_folder(reload: &HistoryReload, path: &Path) {
         gtk::gio::Cancellable::NONE,
         move |result| {
             if let Err(err) = result {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
-                    "Could not open the folder: {err}"
-                )));
+                reload.post_toast(adw::Toast::new(&message(&err)));
             }
         },
     );
+}
+
+/// Open `path` itself in the system file manager.
+pub(crate) fn open_folder(reload: &HistoryReload, path: &Path) {
+    launch_path(reload, path, |err| {
+        format!("Could not open the folder: {err}")
+    });
 }
 
 #[cfg(test)]
@@ -183,11 +192,14 @@ mod tests {
     fn open_folder_launches_the_folder_itself() {
         const HERE: &str = include_str!("card_open_links.rs");
         const PANEL: &str = include_str!("repo_panel.rs");
-        let start = HERE.find("pub(crate) fn open_folder").expect("open_folder");
+        let start = HERE.find("pub(crate) fn launch_path").expect("launch_path");
         let body = &HERE[start..HERE.find("\n#[cfg(test)]").expect("tests")];
         let web = ["htt", "ps://"].concat();
+        assert!(body.contains("pub(crate) fn open_folder"));
+        assert!(body.contains("launch_path("));
         assert!(body.contains("FileLauncher"));
         assert!(body.contains(".launch("));
+        assert!(body.contains("Could not open the folder:"));
         assert!(!body.contains("open_containing_folder"));
         assert!(!body.contains(&web));
         assert!(!HERE.contains(&web));

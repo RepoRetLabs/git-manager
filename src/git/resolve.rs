@@ -231,8 +231,12 @@ fn resolve_git_file(path: &Path) -> Result<PathBuf, ResolveError> {
 }
 
 /// Open a local repository. Does not create, clone, or discover a parent.
+///
+/// App ignore rules are applied in memory on this handle. Nothing is written.
 pub fn open_repository(path: &Path) -> Result<git2::Repository, git2::Error> {
-    git2::Repository::open(path)
+    let repo = git2::Repository::open(path)?;
+    let _ = crate::worktree::app_ignore::apply(&repo);
+    Ok(repo)
 }
 
 /// Trimmed Git identity is ready when name is non-empty and email is

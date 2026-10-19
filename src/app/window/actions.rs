@@ -72,12 +72,12 @@ pub(crate) fn pick_repository(window: &adw::ApplicationWindow, reload: &HistoryR
                 match result {
                     Ok(file) => match file.path() {
                         Some(path) => load_history(&path, &reload),
-                        None => reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Only local folders can be opened.")),
+                        None => {
+                            reload.post_toast(adw::Toast::new("Only local folders can be opened."))
+                        }
                     },
                     Err(err) if is_dialog_dismissed(&err) => {}
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+                    Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
                 }
             }
         ),
@@ -131,9 +131,25 @@ pub(crate) fn overlay_window(overlay: &adw::ToastOverlay) -> Option<gtk::Window>
 }
 
 pub(crate) fn add_window_toast(window: &adw::ApplicationWindow, message: &str) {
+    fn find_toast_overlay(widget: &gtk::Widget) -> Option<adw::ToastOverlay> {
+        if let Ok(overlay) = widget.clone().downcast::<adw::ToastOverlay>() {
+            return Some(overlay);
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = find_toast_overlay(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
     if let Some(child) = window.content() {
-        if let Ok(overlay) = child.downcast::<adw::ToastOverlay>() {
-            overlay.add_toast(adw::Toast::new(message));
+        if let Some(overlay) = find_toast_overlay(&child) {
+            crate::worktree::gitignore_sync::deliver_overlay_toast(
+                &overlay,
+                adw::Toast::new(message),
+            );
         }
     }
 }
@@ -213,9 +229,7 @@ pub(crate) fn wire_fullscreen_chrome(
 /// Main-menu Export. Needs the open worktree.
 pub(crate) fn present_export_repository(reload: &HistoryReload) {
     let Some(path) = super::library_picker::repo_action_target(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository before exporting."));
+        reload.post_toast(adw::Toast::new("Open a repository before exporting."));
         return;
     };
     present_export_for_path(reload, &path);
@@ -254,9 +268,7 @@ pub(crate) fn present_export_for_path(reload: &HistoryReload, path: &Path) {
         move |result| match result {
             Ok(file) => {
                 let Some(dest) = file.path() else {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new("Only a local path can be saved."));
+                    reload.post_toast(adw::Toast::new("Only a local path can be saved."));
                     return;
                 };
                 spawn_export(
@@ -268,14 +280,10 @@ pub(crate) fn present_export_for_path(reload: &HistoryReload, path: &Path) {
                 );
             }
             Err(err) if is_dialog_dismissed(&err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("Export cancelled."));
+                reload.post_toast(adw::Toast::new("Export cancelled."));
             }
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&export_ui_error(&err.to_string())));
+                reload.post_toast(adw::Toast::new(&export_ui_error(&err.to_string())));
             }
         },
     );
@@ -301,11 +309,9 @@ fn spawn_export(
             reload.export_busy.set(false);
             sync_repo_chrome(reload);
             let name = crate::recents::basename_label(&source_path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
-                    &name, kind,
-                )));
+            reload.post_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                &name, kind,
+            )));
             return;
         }
     };
@@ -328,9 +334,7 @@ fn spawn_export(
                     }
                     Err(err) => {
                         end_export(&reload, &hold);
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new(&pack::export_failure_text(&err)));
+                        reload.post_toast(adw::Toast::new(&pack::export_failure_text(&err)));
                     }
                 }
                 glib::ControlFlow::Break
@@ -338,7 +342,7 @@ fn spawn_export(
             Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(mpsc::TryRecvError::Disconnected) => {
                 end_export(&reload, &hold);
-                reload.overlay.add_toast(adw::Toast::new("Export failed."));
+                reload.post_toast(adw::Toast::new("Export failed."));
                 glib::ControlFlow::Break
             }
         }
@@ -382,9 +386,7 @@ fn present_size_gate(
     let Some(window) = overlay_window(&reload.overlay) else {
         staged.discard();
         end_export(reload, hold);
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Export cancelled."));
+        reload.post_toast(adw::Toast::new("Export cancelled."));
         return;
     };
     let dialog = build_size_gate_dialog();
@@ -400,9 +402,7 @@ fn present_size_gate(
             OversizeFinish::Discard => {
                 staged.discard();
                 end_export(&reload, &hold);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("Export cancelled."));
+                reload.post_toast(adw::Toast::new("Export cancelled."));
             }
             OversizeFinish::RepackWithoutGit => {
                 staged.discard();
@@ -433,11 +433,9 @@ fn publish_staged(
     match staged.publish() {
         Ok(()) => {
             pack::log_skipped_export_links(&skipped);
-            reload.overlay.add_toast(adw::Toast::new(&toast));
+            reload.post_toast(adw::Toast::new(&toast));
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&pack::export_failure_text(&err))),
+        Err(err) => reload.post_toast(adw::Toast::new(&pack::export_failure_text(&err))),
     }
     end_export(reload, hold);
 }

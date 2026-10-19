@@ -18,6 +18,7 @@ mod center_search;
 mod changes_menu;
 mod clone_open;
 mod clone_panel;
+pub(crate) mod close_guard;
 mod composer;
 mod confirm_keys;
 mod files_changes;
@@ -27,6 +28,8 @@ mod github_auth;
 mod github_home;
 mod history_list;
 mod hunk_nav;
+#[cfg(test)]
+mod island_tests;
 mod library_picker;
 mod open_followup;
 mod picker;
@@ -101,6 +104,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("archive_auto.rs"),
     include_str!("publish_dialog.rs"),
     include_str!("confirm_keys.rs"),
+    include_str!("close_guard.rs"),
 );
 
 use actions::*;
@@ -136,7 +140,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{Cast, WidgetExt};
+use gtk::prelude::{AccessibleExt, Cast, WidgetExt};
 
 use crate::chrome;
 use crate::editor;
@@ -189,6 +193,7 @@ fn github_token_saved_at_launch() -> bool {
 }
 
 pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
+    close_guard::install_quit_action(app);
     install_picker_css();
     let settings = settings::load();
     let github_token_saved = github_token_saved_at_launch();
@@ -493,15 +498,129 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_cluster.set_valign(gtk::Align::Center);
     path_cluster.append(&path_label);
     path_cluster.append(&path_done_dot);
+    let island_repo = gtk::Label::builder()
+        .css_classes(["heading"])
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(24)
+        .single_line_mode(true)
+        .wrap(false)
+        .halign(gtk::Align::Start)
+        .build();
+    let island_sep_a = gtk::Label::builder()
+        .label("·")
+        .css_classes(["dim-label"])
+        .single_line_mode(true)
+        .wrap(false)
+        .build();
+    let island_command = gtk::Label::builder()
+        .css_classes(["monospace"])
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .hexpand(false)
+        .single_line_mode(true)
+        .wrap(false)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .build();
+    let island_sep_b = gtk::Label::builder()
+        .label("·")
+        .css_classes(["dim-label"])
+        .single_line_mode(true)
+        .wrap(false)
+        .build();
+    let island_duration = gtk::Label::builder()
+        .css_classes(["numeric"])
+        .ellipsize(gtk::pango::EllipsizeMode::None)
+        .single_line_mode(true)
+        .wrap(false)
+        .halign(gtk::Align::Start)
+        .build();
+    let island_badge = gtk::Label::builder()
+        .css_classes(["stash-files-count", "numeric"])
+        .single_line_mode(true)
+        .wrap(false)
+        .visible(false)
+        .build();
+    let island_message = gtk::Label::builder()
+        .css_classes(["heading"])
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .single_line_mode(true)
+        .wrap(false)
+        .hexpand(false)
+        .halign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    let island_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    island_row.set_hexpand(false);
+    island_row.set_halign(gtk::Align::Center);
+    island_row.set_valign(gtk::Align::Center);
+    island_row.append(&island_repo);
+    island_row.append(&island_sep_a);
+    island_row.append(&island_command);
+    island_row.append(&island_sep_b);
+    island_row.append(&island_duration);
+    island_row.append(&island_message);
+    island_row.append(&island_badge);
+    let island_card_label = gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .build();
+    let island_card_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .child(&island_card_label)
+        .build();
+    let island_card_action = gtk::Button::new();
+    island_card_action.set_visible(false);
+    island_card_action.set_halign(gtk::Align::Start);
+    let island_card_custom = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    island_card_custom.set_visible(false);
+    let island_card_column = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    island_card_column.set_margin_top(12);
+    island_card_column.set_margin_bottom(12);
+    island_card_column.set_margin_start(12);
+    island_card_column.set_margin_end(12);
+    island_card_column.append(&island_card_scroll);
+    island_card_column.append(&island_card_custom);
+    island_card_column.append(&island_card_action);
+    let island_card_ring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    island_card_ring.add_css_class(PATH_BUTTON_HINT_CLASS);
+    island_card_ring.add_css_class("header-island");
+    island_card_ring.set_can_target(false);
+    island_card_ring.set_hexpand(true);
+    island_card_ring.set_vexpand(true);
+    let island_card = gtk::Overlay::new();
+    island_card.add_css_class("header-island-card");
+    island_card.add_css_class("header-island");
+    island_card.set_child(Some(&island_card_column));
+    island_card.add_overlay(&island_card_ring);
+    island_card.set_overflow(gtk::Overflow::Hidden);
+    island_card.set_visible(false);
+    island_card.set_can_target(false);
+    island_card.set_halign(gtk::Align::Start);
+    island_card.set_valign(gtk::Align::Start);
+    let island_stack = gtk::Stack::new();
+    island_stack.set_hhomogeneous(false);
+    island_stack.set_vhomogeneous(true);
+    island_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+    island_stack.set_transition_duration(200);
+    island_stack.add_named(&path_cluster, Some("path"));
+    island_stack.add_named(&island_row, Some("notice"));
+    island_stack.set_visible_child_name("path");
     let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
         .hexpand(false)
         .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
         .can_shrink(false)
         .width_request(PATH_BUTTON_WIDTH_PX)
         .css_classes(["flat", "header-repo-path"])
         .focus_on_click(false)
-        .child(&path_cluster)
+        .child(&island_stack)
         .build();
     let path_hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     path_hint.add_css_class(PATH_BUTTON_HINT_CLASS);
@@ -566,6 +685,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository-list",
         "<Control>o",
     ));
+    file_section.append(Some("_Close Repository"), Some("win.close-repository"));
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();
@@ -726,8 +846,25 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
+    let load_bar = gtk::ProgressBar::new();
+    load_bar.set_valign(gtk::Align::End);
+    load_bar.set_halign(gtk::Align::Fill);
+    load_bar.set_vexpand(false);
+    load_bar.set_hexpand(true);
+    load_bar.set_height_request(3);
+    load_bar.set_can_target(false);
+    load_bar.set_show_text(false);
+    load_bar.add_css_class("file-load-bar");
+    load_bar.set_opacity(0.0);
+    load_bar.set_visible(false);
+    load_bar.update_property(&[gtk::accessible::Property::Label("Loading file")]);
+    let header_host = gtk::Overlay::new();
+    header_host.set_child(Some(&header));
+    header_host.add_overlay(&load_bar);
+    toolbar.add_top_bar(&header_host);
+    let toast_overlay = adw::ToastOverlay::new();
+    toast_overlay.set_child(Some(&stack));
+    toolbar.set_content(Some(&toast_overlay));
 
     let picker_host = gtk::Overlay::new();
     picker_host.set_child(Some(&toolbar));
@@ -735,15 +872,18 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     preview.version_menu.bind_host(&picker_host);
     picker_host.add_overlay(&picker_panel);
 
-    let toast_overlay = adw::ToastOverlay::new();
-    toast_overlay.set_child(Some(&picker_host));
-
     let selected_branch = Rc::new(RefCell::new(None::<String>));
     let ignore_branch = Rc::new(Cell::new(false));
     let reload = HistoryReload {
         list: list.clone(),
         stack: stack.clone(),
         overlay: toast_overlay.clone(),
+        header: header.clone(),
+        header_host: header_host.clone(),
+        load_bar: load_bar.clone(),
+        refusal_toast: Rc::new(RefCell::new(None)),
+        #[cfg(test)]
+        last_load_toast: Rc::new(RefCell::new(None)),
         path_label: path_label.clone(),
         path_button: path_button.clone(),
         path_hint: path_hint.clone(),
@@ -833,8 +973,40 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_output_at: Rc::new(RefCell::new(HashMap::new())),
         tools_fg_sample: Rc::new(RefCell::new(HashMap::new())),
         tools_busy_since: Rc::new(RefCell::new(HashMap::new())),
+        tools_busy_cmd: Rc::new(RefCell::new(HashMap::new())),
         tools_complete_media: Rc::new(RefCell::new(None)),
         tools_unseen_complete: Rc::new(RefCell::new(HashSet::new())),
+        island_stack: island_stack.clone(),
+        island_row: island_row.clone(),
+        island_repo: island_repo.clone(),
+        island_command: island_command.clone(),
+        island_duration: island_duration.clone(),
+        island_badge: island_badge.clone(),
+        island_sep_a: island_sep_a.clone(),
+        island_sep_b: island_sep_b.clone(),
+        island_message: island_message.clone(),
+        island_card: island_card.clone(),
+        island_card_ring: island_card_ring.clone(),
+        island_card_label: island_card_label.clone(),
+        island_card_action: island_card_action.clone(),
+        island_card_scroll: island_card_scroll.clone(),
+        island_card_custom: island_card_custom.clone(),
+        island_card_anim: Rc::new(RefCell::new(None)),
+        island_card_gen: Rc::new(Cell::new(0)),
+        island_card_delay: Rc::new(RefCell::new(None)),
+        island_card_interest: Rc::new(RefCell::new(None)),
+        island_over_button: Rc::new(Cell::new(false)),
+        island_over_card: Rc::new(Cell::new(false)),
+        island_focus_button: Rc::new(Cell::new(false)),
+        island_focus_card: Rc::new(Cell::new(false)),
+        island_timeout_secs: Rc::new(Cell::new(4)),
+        island_target_w: Rc::new(Cell::new(PATH_BUTTON_WIDTH_PX)),
+        island_queue: Rc::new(RefCell::new(Vec::new())),
+        island_toast_sink: adw::ToastOverlay::new(),
+        island_anim: Rc::new(RefCell::new(None)),
+        island_anim_gen: Rc::new(Cell::new(0)),
+        island_collapse: Rc::new(RefCell::new(None)),
+        island_guard: Rc::new(Cell::new(false)),
         tools_toggle: tools_toggle.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
@@ -846,6 +1018,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_clamp_px: Rc::new(Cell::new(measure_tools_clamp_px(tools_split.upcast_ref()))),
         tools_wide_room: Rc::new(Cell::new(false)),
         tools_deployed_width: Rc::new(Cell::new(0)),
+        compare_collapsed: Rc::new(RefCell::new(None)),
         open_tools_when_wide: Rc::new(Cell::new(settings::open_tools_when_wide(settings.as_ref()))),
         tools_wide_closed_latch: Rc::new(Cell::new(false)),
         sidebar_stack: sidebar_stack.clone(),
@@ -959,6 +1132,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archive_freshness_pending: Rc::new(Cell::new(false)),
         archive_writing: Rc::new(Cell::new(false)),
         archive_quit: Arc::new(AtomicBool::new(false)),
+        close_approved: Rc::new(Cell::new(false)),
+        close_pending: Rc::new(Cell::new(false)),
         archive_push_due: Rc::new(RefCell::new(BTreeMap::new())),
         archive_push_timer: Rc::new(RefCell::new(None)),
         archive_idle_timer: Rc::new(RefCell::new(None)),
@@ -973,8 +1148,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         debounce: Rc::new(RefCell::new(None)),
         files_debounce: Rc::new(RefCell::new(None)),
         files_pending: Rc::new(RefCell::new(Vec::new())),
-        excludes_monitors: Rc::new(RefCell::new(Vec::new())),
-        excludes_dirs: Rc::new(RefCell::new(Vec::new())),
+        excludes_watch: Rc::new(RefCell::new(None)),
+        excludes_rules_pending: Rc::new(Cell::new(false)),
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
         status_inflight: Rc::new(Cell::new(false)),
@@ -1056,11 +1231,19 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
-        .content(&toast_overlay)
+        .content(&picker_host)
         .default_width(1120)
         .default_height(640)
         .build();
     wire_window(&reload, &window, &menu_button, &header, &restore, files);
 
     window.present();
+}
+
+#[cfg(test)]
+pub(crate) mod git_excludes_route {
+    pub(crate) use super::center_open::test_reload;
+    pub(crate) use super::repo_watch::{
+        apply_git_excludes_answer, cached_git_excludes_path, load_history, stop_status_poll,
+    };
 }

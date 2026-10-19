@@ -267,7 +267,7 @@ fn wire_changes_menu_outside_dismiss(reload: &HistoryReload) {
             hide_changes_menu(&reload);
         }
     ));
-    reload.overlay.add_controller(dismiss);
+    reload.picker_host.add_controller(dismiss);
 }
 
 pub(crate) fn wire_changes_menu_app_inactive(
@@ -699,9 +699,7 @@ fn stage_picks(reload: &HistoryReload, picks: &[ChangePick], stage: bool) {
     }
     match err {
         None => refresh_changes(reload),
-        Some(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+        Some(err) => reload.post_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
     }
 }
 
@@ -734,9 +732,9 @@ fn stash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
                 }
                 match err {
                     None => refresh_changes(&reload),
-                    Some(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+                    Some(err) => {
+                        reload.post_toast(adw::Toast::new(&format!("Could not stash file: {err}")))
+                    }
                 }
             }
         ),
@@ -835,7 +833,7 @@ fn discard_paths(reload: &HistoryReload, paths: &[String]) {
     }
     match err {
         None => refresh_changes(reload),
-        Some(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Some(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not discard unstaged changes: {err}"
         ))),
     }
@@ -901,9 +899,7 @@ fn drop_stash_picks(reload: &HistoryReload, files: &[(usize, String)]) {
     }
     match err {
         None => refresh_changes(reload),
-        Some(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not delete file: {err}"))),
+        Some(err) => reload.post_toast(adw::Toast::new(&format!("Could not delete file: {err}"))),
     }
 }
 

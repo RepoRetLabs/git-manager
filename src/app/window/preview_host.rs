@@ -372,6 +372,13 @@ impl PreviewPane {
         *self.editor_slide.borrow_mut() = Some(layout);
     }
 
+    /// The editor slide follows a wide two-file compare. Other pages keep the column cap.
+    pub(crate) fn set_editor_pair_thirds(&self, pair: bool) {
+        if let Some(slide) = self.editor_slide.borrow().clone() {
+            slide.set_pair_thirds(pair);
+        }
+    }
+
     pub(crate) fn set_wide_column(&self, wide: bool, clamp_px: i32) {
         self.preview_slide.set_wide_column(wide, clamp_px);
         self.empty_slide.set_wide_column(wide, clamp_px);
@@ -423,9 +430,11 @@ impl PreviewPane {
             self.apply_preview_slide(to);
             return;
         }
-        if pane::tools_slide_holds_editor_wrap() {
-            self.hold_slide_wrap(true);
-        }
+        // Width changes on every spring frame. Hold wrap until this slide stops.
+        // `tools_slide_holds_editor_wrap` stays false; it is not this hold.
+        // A window resize is a separate motion and is not this spring.
+        let _ = pane::tools_slide_holds_editor_wrap();
+        self.hold_slide_wrap(true);
         let preview = self.clone();
         let target = adw::CallbackAnimationTarget::new(clone!(
             #[strong]
@@ -441,11 +450,10 @@ impl PreviewPane {
                 if preview.slide_gen.get() != gen {
                     return;
                 }
-                preview.slide_anim.borrow_mut().take();
+                let anim = preview.slide_anim.borrow_mut().take();
+                drop(anim);
                 preview.apply_preview_slide(to);
-                if pane::tools_slide_holds_editor_wrap() {
-                    preview.hold_slide_wrap(false);
-                }
+                preview.hold_slide_wrap(false);
             }
         ));
         *self.slide_anim.borrow_mut() = Some(anim.clone());

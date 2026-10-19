@@ -31,9 +31,12 @@
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
 //! fetch, push, or merge. A linked clone (clone.json on HEAD) is `Refused`
 //! before that comparison, and every remote stays blocked until Detach. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
-//! are that graph (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
-//! HEAD (no rebase, no push). A fast-forward checks that tree out before the branch
-//! moves, so the worktree matches HEAD. [`add_origin`] sets `origin` once and refuses
+//! are that graph (no fetch; capped without upstream). [`pull_upstream`] fast-forwards
+//! onto the tracking tip, and on a linked clone also does that when the only local
+//! commits are `.git-mgr` metadata. Other local commits on a linked clone are replayed
+//! onto that tip when the replay is clean; a conflict merges instead. No push. A
+//! fast-forward checks that tree out before the branch moves, so the worktree matches
+//! HEAD. [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`set_origin_and_upstream`] writes local origin and the current
 //! branch upstream without connecting. [`remove_named_remotes`] deletes named remotes and their branch
 //! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path

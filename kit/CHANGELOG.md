@@ -26,6 +26,13 @@ Versioned standards also record per-document history in YAML frontmatter and doc
 
 ## repo-kit
 
+### [Unreleased]
+
+#### Added
+
+- [code-density.md](./rules/code-density.md) **1.0.0**: diagnostic line-count report. A file over the soft budget is listed. `density.py` exits 0. Not a Domain A/B gate.
+- [testing.md](./rules/testing.md) **1.1.0**: a sensitive external file is one sealed module with one read. Each route to that file has its own write test. Policy, not a Domain A or Domain B gate.
+
 ### [2.15.0] - 2026-10-16
 
 #### Added

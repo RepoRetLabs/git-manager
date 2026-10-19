@@ -71,6 +71,8 @@ mod preview_slide_layout {
         pub inset: Cell<bool>,
         /// Wide window room: every content page insets by [`Self::clamp_px`].
         pub wide: Cell<bool>,
+        /// Wide two-file compare: inset by one third of the host, with Tools.
+        pub pair: Cell<bool>,
         /// Document column width in logical pixels (`MD_PREVIEW_CLAMP_PT`).
         pub clamp_px: Cell<i32>,
         /// When false, allocate only at rest (0 / 1 / 2) so SourceView wrap
@@ -115,8 +117,12 @@ mod preview_slide_layout {
             let progress = self.layout_progress.get();
             let span = self.span.get();
             if span == 0 {
-                let deployed =
-                    pane::tools_deployed_width(width, self.clamp_px.get(), self.wide.get());
+                let deployed = pane::tools_deployed_width(
+                    width,
+                    self.clamp_px.get(),
+                    self.wide.get(),
+                    self.pair.get(),
+                );
                 if self.inset.get() || self.wide.get() {
                     let inset = pane::tools_empty_inset(progress, width, deployed);
                     let child_w = (width - inset).max(1);
@@ -194,6 +200,13 @@ impl PreviewSlideLayout {
         }
     }
 
+    /// Wide two-file compare shares the host in thirds. Other pages stay on the column cap.
+    pub(crate) fn set_pair_thirds(&self, pair: bool) {
+        if self.imp().pair.replace(pair) != pair {
+            self.layout_changed();
+        }
+    }
+
     pub(crate) fn set_progress(&self, progress: f64) {
         let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         let imp = self.imp();
@@ -203,6 +216,172 @@ impl PreviewSlideLayout {
         imp.progress.set(progress);
         if imp.live.get() || pane::tools_slide_progress_is_rest(progress) {
             imp.layout_progress.set(progress);
+            self.layout_changed();
+        }
+    }
+}
+
+mod wrap_width_hold {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[derive(Default)]
+    pub struct WrapWidthHold {
+        /// Pinned child width. 0 follows the parent allocation.
+        pub hold: Cell<i32>,
+        /// Last width the child was given while not pinned.
+        pub last: Cell<i32>,
+        /// Pin started before a width existed. The next allocate keeps that width.
+        pub capture: Cell<bool>,
+        vert_for: Cell<i32>,
+        vert: Cell<(i32, i32, i32, i32)>,
+        vert_ok: Cell<bool>,
+        horz_for: Cell<i32>,
+        horz: Cell<(i32, i32, i32, i32)>,
+        horz_ok: Cell<bool>,
+    }
+
+    impl WrapWidthHold {
+        pub(super) fn clear_cache(&self) {
+            self.vert_ok.set(false);
+            self.horz_ok.set(false);
+        }
+
+        fn cached(
+            &self,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> Option<(i32, i32, i32, i32)> {
+            if orientation == gtk::Orientation::Vertical
+                && self.vert_ok.get()
+                && self.vert_for.get() == for_size
+            {
+                return Some(self.vert.get());
+            }
+            if orientation == gtk::Orientation::Horizontal
+                && self.horz_ok.get()
+                && self.horz_for.get() == for_size
+            {
+                return Some(self.horz.get());
+            }
+            None
+        }
+
+        fn store(
+            &self,
+            orientation: gtk::Orientation,
+            for_size: i32,
+            measured: (i32, i32, i32, i32),
+        ) {
+            if orientation == gtk::Orientation::Vertical {
+                self.vert_for.set(for_size);
+                self.vert.set(measured);
+                self.vert_ok.set(true);
+            } else {
+                self.horz_for.set(for_size);
+                self.horz.set(measured);
+                self.horz_ok.set(true);
+            }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for WrapWidthHold {
+        const NAME: &'static str = "GitManagerWrapWidthHold";
+        type Type = super::WrapWidthHold;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for WrapWidthHold {}
+
+    impl LayoutManagerImpl for WrapWidthHold {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let Some(child) = widget.first_child() else {
+                return (0, 0, -1, -1);
+            };
+            // A vertical measure at the new width is what rewraps a SourceView.
+            // While pinned, measure once at the held width and reuse that.
+            let pinned = self.hold.get() > 0;
+            let for_size = if pinned && orientation == gtk::Orientation::Vertical {
+                self.hold.get()
+            } else {
+                for_size
+            };
+            let hit = if pinned {
+                self.cached(orientation, for_size)
+            } else {
+                None
+            };
+            if let Some(hit) = hit {
+                return hit;
+            }
+            let measured = child.measure(orientation, for_size);
+            if pinned {
+                self.store(orientation, for_size, measured);
+            }
+            measured
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+            let Some(child) = widget.first_child() else {
+                return;
+            };
+            if !child.should_layout() {
+                return;
+            }
+            if self.capture.get() && self.hold.get() <= 0 && width > 0 {
+                self.capture.set(false);
+                self.hold.set(width);
+                self.clear_cache();
+            }
+            let hold = self.hold.get();
+            let child_w = if hold > 0 { hold } else { width };
+            if hold == 0 && width > 0 {
+                self.last.set(width);
+            }
+            child.allocate(child_w, height, baseline, None);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct WrapWidthHold(ObjectSubclass<wrap_width_hold::WrapWidthHold>)
+        @extends gtk::LayoutManager;
+}
+
+impl WrapWidthHold {
+    pub(crate) fn new() -> Self {
+        glib::Object::new()
+    }
+
+    /// Keep the width from the last unpinned allocate.
+    /// A pin with no width yet captures the next allocate for the whole motion.
+    pub(crate) fn pin(&self) {
+        let imp = self.imp();
+        if imp.hold.get() > 0 {
+            return;
+        }
+        let width = imp.last.get();
+        if width <= 0 {
+            imp.capture.set(true);
+            return;
+        }
+        imp.capture.set(false);
+        imp.hold.set(width);
+        self.layout_changed();
+    }
+
+    pub(crate) fn unpin(&self) {
+        let imp = self.imp();
+        imp.capture.set(false);
+        imp.clear_cache();
+        if imp.hold.replace(0) > 0 {
             self.layout_changed();
         }
     }

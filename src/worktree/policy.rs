@@ -3,6 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+/// Comparing and a file-load indicator wait this long, so a fast job does not flash.
+pub(crate) const BUSY_FACE_WAIT: Duration = Duration::from_millis(300);
+
 #[allow(dead_code)]
 pub fn file_uses_diff_tags() -> bool {
     false
@@ -230,7 +233,7 @@ pub fn file_actions_shown(editable: bool, dirty: bool) -> bool {
 }
 
 /// Quiet period after the latest edit before an auto-save is due. Does not write.
-pub const AUTOSAVE_QUIET: Duration = Duration::from_millis(600);
+pub const AUTOSAVE_QUIET: Duration = Duration::from_millis(1500);
 
 /// True when time since the latest edit has reached [`AUTOSAVE_QUIET`].
 /// A newer edit is a smaller elapsed, so it postpones the write.

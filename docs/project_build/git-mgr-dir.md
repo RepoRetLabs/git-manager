@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.36"
+version: "1.0.38"
 status: current
 audience:
   - ai-agents
@@ -17,7 +17,7 @@ related:
   - ../../src/worktree/undo.rs
   - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-18"
 ---
 
 # Worktree `.git-mgr` directory
@@ -58,11 +58,13 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
     about.json
     repos.json
     catalog-about.json
+  log/
 ```
 
 | Path | Function | Writer |
 |------|----------|--------|
 | `.git-mgr/` | Reserved root. Files lists only `data/`. Status lists `.git-mgr/data` and hides the rest. Staged data is set aside around Pull | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/log/` | Failed-save report, created on first use. Hidden from Files, status, and archives. Not committed. | `close_log.rs` |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/archive-auto.json` | Update archive automatically for this repository. Absent means follow Preferences. Not packed, not fingerprinted. | `src/library/archive_pref.rs` |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
@@ -72,7 +74,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/data/README.md` | How-to for this worktree. Generated from `src/app/help/repository_icon.md` with the repository name, purpose, the repo-relative path `.git-mgr/data/icon.svg`, and GitHub `owner/name` when known. The app writes it in the background after the repository opens and after **Change icon** when the file is missing or starts with the Git Manager banner. A file without that banner is left alone. **Icon info** uses the same write, then opens Markdown Preview. No local folder, no tokens, and no cache paths. A creation commit of the app-written files may follow; see below. | Open worktree / **Change icon** / **Icon info** via `ensure_repo_icon_readme` |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
-| `.git-mgr/data/clone.json` | Versioned public-clone source record (`0600` atomic write): `source` (`https://github.com/<owner>/<repo>`), `about`, `stars`, `linked` (default `true` when omitted), optional `detached_at` / `restored_at` ISO-8601 UTC timestamps, and `pull_updates`. Written on public URL clone, refreshed on **Pull** (folded into the merge commit or committed via `commit_mgr_data_paths`), and toggled by **Detach from GitHub Source** (`linked: false`) and **Restore Link** (`linked: true`). When `linked: true` on `HEAD`, all pushes to all remotes are refused; when `linked: false`, pushes to the original `source` remote URL remain refused. Never tokens. | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/library/clone_batch.rs` |
+| `.git-mgr/data/clone.json` | Versioned public-clone source record (`0600` atomic write): `source` (`https://github.com/<owner>/<repo>`), `about`, `stars`, `linked` (default `true` when omitted), optional `detached_at` / `restored_at` ISO-8601 UTC timestamps, and `pull_updates`. Written on public URL clone. **Pull** on a linked clone checks the source commits out as the branch history when the only local commits are this file and the app README, and replays other local commits on top of that tip when the replay is clean. A conflict still merges. Changed About text or stars are committed afterwards with `commit_mgr_data_paths`; an unchanged record is committed again only when the source tip does not already contain it. Toggled by **Detach from GitHub Source** (`linked: false`) and **Restore Link** (`linked: true`). When `linked: true` on `HEAD`, all pushes to all remotes are refused; when `linked: false`, pushes to the original `source` remote URL remain refused. Never tokens. | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/git/remote.rs`, `src/library/clone_batch.rs` |
 | `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px), a cloned Repository Center list row (32px), an unlinked **Open now** or **Local Repositories** row (32px), the Repository Center emblem (128px), and the Repository Management emblem (128px). A cloud row keeps the GitHub mark. The list row stays the Adwaita 50px header. The emblem does not span the 300px preview. The push highlight stays on that row. Conflict Local and Pull marks stay themed. Deleting `icon.svg` clears the painted texture and those marks fall back at once. Cached by absolute path and mtime. Decode with the preview SVG path (64 KiB cap; no external refs). The logo click is **Change icon** and writes only this path. The **⋯** menu also has **Change icon**. A leading spacer matches that button so the logo stays centered; the spacer hides with the menu. Uncloned GitHub icons stay deferred. Never tokens. | User / **Change icon** / Files save under `data/` / AI install into this path |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
@@ -127,6 +129,8 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.38 | Pull on a linked clone moves the branch onto the source commits. `clone.json` stays its own commit (2026-10-18) |
+| 1.0.37 | `log/` holds a local save-failure report, hidden from Files, status, and archives (2026-10-17) |
 | 1.0.36 | Add `.git-mgr/data/clone.json` (`source`, `about`, `stars`, `linked`, `detached_at`, `restored_at`, `pull_updates`) for public URL clones, Pull metadata refresh, Detach from GitHub Source, and Restore Link (2026-10-14) |
 | 1.0.35 | One creation commit of app-written `.git-mgr/data` files, with trailer `Generated-by: Git Manager` (2026-10-13) |
 | 1.0.34 | Status lists `.git-mgr/data`. Staged data is set aside around Pull (2026-10-13) |

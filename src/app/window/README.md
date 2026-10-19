@@ -24,7 +24,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Window spawn, primary menu, path button, and the Tools column hold for markdown Split. History's first page reads `history_empty_copy`. |
+| `mod.rs` | Window spawn, primary menu, path-button task pill, and the Tools column hold for markdown Split. History's first page reads `history_empty_copy`. |
 | `session.rs` | Window session state: History reload, panes, the Files list scroll hold, and the one clone queue owner. |
 | `actions.rs` | Window actions for export, open, toasts, fullscreen, and the GitHub catalog. |
 | `archive_center.rs` | Archived Repositories page. The preview is the shared card: colour app logo, archived date, passive freshness mark, fixed About, Restore, and the zip size. Restore shows Restoring…, then Open, and does not open the repository by itself. Export, Show in Files, and Delete Archive are under **⋯**. Rows show each repository's icon. An archive with no folder on this computer has Restore. Back stays visible. Arrows move the list. Enter follows Restore or Open. Escape returns to Repository Center. |

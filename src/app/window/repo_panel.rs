@@ -854,24 +854,24 @@ pub(crate) fn dispatch_repo_panel(
                         super::publish_dialog::present_publish_dialog(reload, path, name, false);
                     },
                     &mut |text| {
-                        reload.overlay.add_toast(adw::Toast::new(text));
+                        reload.post_toast(adw::Toast::new(text));
                     },
                 );
                 return;
             }
             if let Some(reason) = create_continue_block(reload, &path) {
-                reload.overlay.add_toast(adw::Toast::new(&reason));
+                reload.post_toast(adw::Toast::new(&reason));
                 return;
             }
             if let Some(text) = create_and_push_stop(&path) {
-                reload.overlay.add_toast(adw::Toast::new(&text));
+                reload.post_toast(adw::Toast::new(&text));
                 return;
             }
             let name = publish_suggested_name(reload, &path);
             super::publish_dialog::present_publish_dialog(reload, &path, &name, false);
         }
         RepoPanelAction::RefuseUnborn => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Commit locally before creating a GitHub repository and pushing.",
             ));
         }

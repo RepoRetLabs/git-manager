@@ -274,6 +274,27 @@ impl Drop for Wake {
     }
 }
 
+/// Measure and allocate `window` at its current size.
+///
+/// Before the first frame the window is still 0×0, so the size is
+/// `default_size`. A test can then read child widths without a frame.
+pub fn layout_now(window: &gtk::Window) {
+    let (fallback_width, fallback_height) = window.default_size();
+    let width = if window.width() > 0 {
+        window.width()
+    } else {
+        fallback_width
+    };
+    let height = if window.height() > 0 {
+        window.height()
+    } else {
+        fallback_height
+    };
+    window.measure(gtk::Orientation::Horizontal, -1);
+    window.measure(gtk::Orientation::Vertical, width);
+    window.allocate(width, height, -1, None);
+}
+
 /// Block until `ready`, or until about five seconds pass.
 ///
 /// A fixed sleep can return before GTK allocates when earlier tests left the

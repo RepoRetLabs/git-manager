@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — bugs backlog"
 description: Living defect list, including the preview-view timing flakes. Add as found; revisit after Phases 6 and 7. Not kit law.
-version: "1.0.46"
+version: "1.0.48"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ./git-manager-feature-enhancement-list.md
   - ./README.md
   - ../WORKBOARD.md
-last_updated: "2026-10-15"
+last_updated: "2026-10-19"
 ---
 
 # Git Manager — bugs backlog
@@ -30,24 +30,6 @@ Tell Tarz (or edit this file): next `BUG-#` ID (never bare `B#`, which Phase 6 u
 |----|-------|------|----------|-------|-------|
 | BUG-20 | .git-mgr stuck merge and hidden data | Pull / .git-mgr | major | Hidden conflicts done in `95fb8c78`. Dirty data: Pull goes ahead, no warning. Guard done in `30fac53d`. | 2026-10-12 |
 | BUG-21 | SVG security scan | SVG preview | major | Scan and binary start done in `8137e3a6`. Call guards in `f8b0693a`. Approve step is a warning the user can override. Design later. | 2026-10-12 |
-| BUG-30 | Right-click selects the Files row | Files tree | major | Right-click should leave the selection and the open page alone. A left click on a folder still toggles. Queued on `files-pair-v1` (`tree-right-click`). | 2026-10-15 |
-| BUG-31 | Folder drag toggles instead of moving | Files tree | major | `move_path` shipped under BUG-24. The press still rebuilds the folder row, so the drag does not run. Queued on `files-pair-v1` (`drag-folder-gesture`). | 2026-10-15 |
-
-BUG-30. `show_tree_context` in `src/app/window/files_changes.rs` calls `select_tree_path` when the row is not already in `tree_picks`. The policy is `TreeSecondary::SelectOnly` in `src/worktree/workdir.rs`: a right-click does not open a file or toggle a folder, and it does select. A file opens. A folder replaces `tree_picks` and shows the Folder empty page. Expected: button 3 opens the menu, and `tree_picks`, the highlight, and the open page stay. Menu actions read `current_tree_rel` in `handle_tree_menu`, so the row under the pointer is stored beside the selection. A left click stays on `on_tree_row_click` and `tree_click` → `ToggleDir`.
-
-BUG-31. BUG-24's `move_path` and `apply_drop_paths` move a folder when a drop arrives. The press is the same `GestureClick` as a file, and for a folder `on_tree_row_click` sets `activate` and calls `toggle_tree_dir`, which calls `apply_tree_rows` and destroys the row that owns the `DragSource`. A file press does not toggle, so a file drop still moves. Expected: a drag of a folder drops through `move_path` the same way a file drop does. A click that is not a drag still opens the folder.
-
-BUG-24. The move helper shipped in `ui-inbox-v1` (`drag-folder`). In-tree drops that reach `apply_drop_paths` move files and folders alike via `workdir::move_path` (`src/worktree/workdir.rs`) and retarget open editor paths, undo history, expanded folders, and selections (`src/app/window/files_tree.rs`). The folder press still never becomes that drop. That gesture is BUG-31.
-
-BUG-25. Fixed in `ui-inbox-v1` (`drag-cancel`). Pressing Escape during an active tree drag (`cancel_active_tree_drag` in `src/app/window/sidebar.rs`) or hovering back over the source row (`tree_drag_hover_cancels_on_source`) aborts the drag and leaves the tree and selection unchanged.
-
-BUG-26. Fixed in `ui-inbox-v1` (`drag-copy`). `DragSource` and `DropTarget` advertise `DragAction::MOVE | DragAction::COPY`; `tree_drop_op(ctrl_held)` copies only while Control is held and moves on a plain drop.
-
-BUG-27. Fixed in `ui-inbox-v1` (`large-file`). `workdir::load_file_head` reads and trims the first 64 KiB UTF-8 slice immediately on open, then `spawn_full_worktree_file_load` finishes `workdir::load_file` on a background thread and updates the buffer via `complete_background_file_load`.
-
-BUG-28. Fixed in `ui-inbox-v1` (`tools-tab`). `add_tools_terminal_tab` (`src/app/window/tools_host.rs`) selects the newly appended `adw::TabPage` via `reload.tools_tabs.set_selected_page(&page)` before calling `grab_tools_terminal_focus`.
-
-BUG-29. Fixed in `ui-inbox-v1` (`file-search`). `tree_filter.connect_changed` coalesces filter passes on idle (`schedule_tree_filter`) and spawns `workdir::list_all_files` on a background thread on the first active query so typing never blocks on the worktree walk.
 
 BUG-20. The hidden-conflict part is done in `95fb8c78`: a conflicted .git-mgr path is a status row, so the resolver can show it and Pull keeps the merge open.
 Uncommitted .git-mgr/data still does not block Pull when no merge is open. A dirty or staged, non-conflicted .git-mgr change passes is_clean() because worktree_status drops it
@@ -166,6 +148,14 @@ GTK focus timing, outside the preview-view batch. A full `cargo test` run can fa
 
 | ID | Title | Fixed in | Notes |
 |----|-------|----------|-------|
+| BUG-31 | Folder drag toggles instead of moving | working tree | A folder press selects. It toggles on release only when no drag started. |
+| BUG-30 | Right-click selects the Files row | working tree | Right-click records the menu row and leaves the selection and the open page. The menu target clears when the menu closes. |
+| BUG-29 | Files filter blocks typing | `ui-inbox-v1` | The filter runs on idle. The first query lists files off the main thread. |
+| BUG-28 | New Tools tab is not focused | `ui-inbox-v1` | The new terminal tab is selected before focus moves to it. |
+| BUG-27 | Large file blocks the window | `ui-inbox-v1`, DBG17 | The first slice paints immediately. The rest streams in the background and stays read-only until the last byte. Undo is kept. |
+| BUG-26 | Drag always moves | `ui-inbox-v1` | A plain drop moves. Control copies. |
+| BUG-25 | Drag cancels on hover | `ui-inbox-v1` | Escape cancels. A drop on the parent, itself, or a path inside it is refused. |
+| BUG-24 | Folder drop does not move | `ui-inbox-v1` | A drop moves a file or a folder and retargets the open editor. |
 | BUG-23 | Confirm dialog defaults | `3cfdcdeb`, `8c5a4e50`, `644be152` | Enter runs the safe button. Other confirms stay on Cancel. Tab and arrows reach it. Open text is not selected. |
 | BUG-22 | Caret refocus flake | `09043ea1` | Rename tests wait until the window is active before refocus. A second window that takes activation is covered too. |
 | BUG-20b | Open-merge .git-mgr guard | `30fac53d` | An open merge stays open when .git-mgr has uncommitted changes, including a resolved staged file. Untracked cache files do not count. |
@@ -214,6 +204,8 @@ Phase 8 FP-B, FP-C and FP-D. One owner each.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.48 | BUG-24 through BUG-31 are Done. Open keeps BUG-20 and BUG-21 (2026-10-19) |
+| 1.0.47 | BUG-30 and BUG-31 marked fixed in the prose under Open (2026-10-18) |
 | 1.0.46 | BUG-30 and BUG-31. Right-click selects; folder drag still toggles. Queued on `files-pair-v1`. Pair chrome and markdown mode stay workboard phases (2026-10-15) |
 | 1.0.44 | BUG-24..BUG-29 from the 2026-10-15 notes. Queued on `ui-inbox-v1` (`drag-folder` through `file-search`). Side-by-side file view is a workboard phase, not a defect row (2026-10-15) |
 | 1.0.43 | T2 done: root-cause fixes for PDF sharp-step cancellation, tile shrink/scroll layout, F2 rename caret/focus tick, `closed_reviews_are_freed` unmap wait, and `clone_panel` window tracking / pump serialization; 1,688/1,688 full-suite pass (2026-10-14) |

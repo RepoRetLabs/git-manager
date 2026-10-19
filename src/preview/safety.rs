@@ -99,7 +99,7 @@ pub fn jail_preview_src(workdir: &Path, src: &str) -> Result<PathBuf, MediaDeny>
         WorkdirError::Outside | WorkdirError::NotFound | WorkdirError::InvalidName => {
             MediaDeny::Outside
         }
-        WorkdirError::Exists | WorkdirError::InsideSource | WorkdirError::Io(_) => {
+        WorkdirError::Exists | WorkdirError::InsideSource | WorkdirError::Io { .. } => {
             MediaDeny::Outside
         }
     })

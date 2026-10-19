@@ -1453,9 +1453,7 @@ pub(crate) fn stage_or_unstage_current(reload: &HistoryReload, stage: bool) {
     };
     match result {
         Ok(()) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
     }
 }
 

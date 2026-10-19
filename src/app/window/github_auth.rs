@@ -31,16 +31,12 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         return;
     }
     if !settings::github_account_enabled(reload.settings.as_ref()) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("GitHub Account is off."));
+        reload.post_toast(adw::Toast::new("GitHub Account is off."));
         return;
     }
     let client_id = github::effective_client_id(reload.settings.as_ref());
     if client_id.is_empty() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("GitHub sign-in is not available."));
+        reload.post_toast(adw::Toast::new("GitHub sign-in is not available."));
         return;
     }
     reload.github_sign_in_busy.set(true);
@@ -50,7 +46,7 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         Ok(device) => device,
         Err(err) => {
             reload.github_sign_in_busy.set(false);
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -327,9 +323,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
                         } else {
                             dialog.close();
                         }
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new(&format!("Signed in as {login_done}.")));
+                        reload.post_toast(adw::Toast::new(&format!("Signed in as {login_done}.")));
                         glib::ControlFlow::Break
                     } else {
                         glib::ControlFlow::Continue
@@ -377,7 +371,7 @@ pub(crate) fn present_github_session_invalid(reload: &HistoryReload, message: &s
             present_github_catalog(&reload);
         }
     ));
-    reload.overlay.add_toast(toast);
+    reload.post_toast(toast);
 }
 
 pub(crate) fn sync_github_fix_sign_in_button(reload: &HistoryReload) {
@@ -428,7 +422,7 @@ pub(crate) fn open_github_verification(reload: &HistoryReload, uri: &str) {
                     reload,
                     move |result| {
                         if let Err(err) = result {
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Could not open GitHub: {err}"
                             )));
                         }
@@ -436,7 +430,7 @@ pub(crate) fn open_github_verification(reload: &HistoryReload, uri: &str) {
                 ),
             );
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -556,7 +550,7 @@ pub(crate) fn finish_github_sign_in_error(
     reload.github_sign_in_busy.set(false);
     reload.github_reveal_catalog_after_warmup.set(false);
     dialog.close();
-    reload.overlay.add_toast(adw::Toast::new(message));
+    reload.post_toast(adw::Toast::new(message));
 }
 
 pub(crate) fn take_github_sign_in_dialog(
@@ -602,7 +596,7 @@ pub(crate) fn finish_github_sign_in_success(
     let mut tokens = tokens;
     github::stamp_token_deadlines(&mut tokens, github::unix_now());
     if let Err(err) = store.save(&tokens) {
-        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+        reload.post_toast(adw::Toast::new(&err.to_string()));
         return;
     }
     let transport = github::Soup3Transport::new();
@@ -628,13 +622,13 @@ pub(crate) fn finish_github_sign_in_success(
             Err(err) => {
                 let _ = store.delete();
                 reload.github_token_saved.set(false);
-                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                reload.post_toast(adw::Toast::new(&err.to_string()));
             }
         },
         Err(err) => {
             let _ = store.delete();
             reload.github_token_saved.set(false);
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
         }
     }
 }

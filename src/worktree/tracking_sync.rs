@@ -802,6 +802,36 @@ mod tests {
     }
 
     #[test]
+    fn info_exclude_beats_global_and_a_gitignore_negation_wins() {
+        if !need_git("info_exclude_beats_global_and_a_gitignore_negation_wins") {
+            return;
+        }
+        let repo = Fixture::new();
+        repo.write("both.log", b"both\n");
+        repo.write("kept.log", b"kept\n");
+        repo.write("only-global.log", b"g\n");
+        repo.commit_all();
+        repo.write(".gitignore", b"!kept.log\n");
+        std::fs::write(&repo.excludes, b"*.log\n").expect("global");
+        std::fs::write(
+            repo.path().join(".git").join("info").join("exclude"),
+            b"both.log\n",
+        )
+        .expect("info");
+        let plan = repo.plan();
+        let both = row(&plan.untrack, "both.log");
+        assert_eq!(label_of(both).as_deref(), Some("info/exclude:1"));
+        assert!(both.source.as_ref().is_some_and(|hit| {
+            hit.source.scope() == crate::worktree::ignore::IgnoreScope::Repo
+        }));
+        assert!(!names(&plan.untrack).contains(&"kept.log".to_string()));
+        assert!(!names(&plan.add).contains(&"kept.log".to_string()));
+        let global = row(&plan.untrack, "only-global.log");
+        assert_eq!(label_of(global).as_deref(), Some("global"));
+        assert!(!names(&plan.add).contains(&"only-global.log".to_string()));
+    }
+
+    #[test]
     fn negation_directory_parent_and_sources_match_git() {
         if !need_git("negation_directory_parent_and_sources_match_git") {
             return;
@@ -898,13 +928,12 @@ mod tests {
         assert!(env
             .source
             .as_ref()
-            .is_some_and(|hit| hit.source.this_machine_only()));
+            .is_some_and(|hit| hit.source.scope() == crate::worktree::ignore::IgnoreScope::Repo));
         let bin = row(&plan.untrack, "tracked.bin");
         assert_eq!(label_of(bin).as_deref(), Some("global"));
-        assert!(bin
-            .source
-            .as_ref()
-            .is_some_and(|hit| hit.source.this_machine_only()));
+        assert!(bin.source.as_ref().is_some_and(|hit| {
+            hit.source.scope() == crate::worktree::ignore::IgnoreScope::Machine
+        }));
         assert!(row(&plan.add, "loose.txt").source.is_none());
 
         for path in &want {

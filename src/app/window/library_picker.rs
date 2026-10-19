@@ -495,13 +495,13 @@ pub(crate) fn execute_detach_source(reload: &HistoryReload, path: &Path) {
                     paint_catalog_current(reload);
                 }
             }
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Detached from {}",
                 record.source.slug()
             )));
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not detach repository: {err}"
             )));
         }
@@ -555,12 +555,10 @@ pub(crate) fn execute_restore_link(reload: &HistoryReload, path: &Path) {
                     paint_catalog_current(reload);
                 }
             }
-            reload.overlay.add_toast(adw::Toast::new("Link restored"));
+            reload.post_toast(adw::Toast::new("Link restored"));
         }
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not restore link: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not restore link: {err}")));
         }
     }
 }
@@ -771,9 +769,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     let opened = recents::load(reload.settings.as_ref());
     let listed = library::list_worktrees_ordered(&grant, 1, &opened);
     if listed.truncated {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Project list was truncated."));
+        reload.post_toast(adw::Toast::new("Project list was truncated."));
     }
     let mut pending: Vec<PickerSort> = listed
         .paths
@@ -795,17 +791,13 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
 
     let folders = library::list_plain_dirs_under(&grant);
     if folders.truncated {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Project list was truncated."));
+        reload.post_toast(adw::Toast::new("Project list was truncated."));
     }
     let mut folder_pending: Vec<PickerSort> = Vec::new();
     for dir in folders.paths {
         let nested = library::list_worktrees_ordered(&dir, 1, &opened);
         if nested.truncated {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Project list was truncated."));
+            reload.post_toast(adw::Toast::new("Project list was truncated."));
         }
         let row = if nested.paths.is_empty() {
             library_folder_row(&dir, &grant, reload).upcast()
@@ -922,14 +914,13 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
                         if let Err(err) =
                             settings::store_git_identity(reload.settings.as_ref(), &name, &email)
                         {
-                            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                            reload.post_toast(adw::Toast::new(&err.to_string()));
                         }
                         fill_library(&reload);
                         load_history(&opened, &reload);
                     }
                     Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not initiate Git: {err}"))),
+                        .post_toast(adw::Toast::new(&format!("Could not initiate Git: {err}"))),
                 }
             }
         ),
@@ -941,9 +932,7 @@ pub(crate) const CREATE_REPOSITORY_BODY: &str = "The folder is created in the re
 /// Name dialog, then the same Name / Email form as **Initiate Git**.
 pub(crate) fn prompt_library_create_repository(reload: &HistoryReload) {
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a repository folder first."));
+        reload.post_toast(adw::Toast::new("Choose a repository folder first."));
         return;
     };
     let entry = gtk::Entry::builder().activates_default(true).build();
@@ -974,9 +963,9 @@ pub(crate) fn prompt_library_create_repository(reload: &HistoryReload) {
                         fill_library(&reload);
                         confirm_init_git(&reload, grant.clone(), path);
                     }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not create: {err}"))),
+                    Err(err) => {
+                        reload.post_toast(adw::Toast::new(&format!("Could not create: {err}")))
+                    }
                 }
             }
         ),
@@ -3492,9 +3481,7 @@ pub(crate) fn open_catalog_worktree_then(
     then: Option<super::open_followup::OpenFollowup>,
 ) {
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        reload.post_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
     match library::open_from_library(&grant, path) {
@@ -3505,7 +3492,7 @@ pub(crate) fn open_catalog_worktree_then(
                 super::open_followup::after_pending_open(reload, &opened, Some(followup));
             }
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not open repository: {err}"
         ))),
     }
@@ -3936,9 +3923,7 @@ fn save_catalog_about(reload: &HistoryReload, description: &str) -> bool {
         return false;
     };
     let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Could not save About."));
+        reload.post_toast(adw::Toast::new("Could not save About."));
         return false;
     };
     let key = slug.to_ascii_lowercase();
@@ -4676,16 +4661,12 @@ fn run_github_catalog_pull_with(
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
             return;
         }
     };
     let Some(name) = git::default_remote_name(&remotes).map(str::to_owned) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No remotes configured."));
+        reload.post_toast(adw::Toast::new("No remotes configured."));
         return;
     };
     if git::merge_in_progress(&path).unwrap_or(false)
@@ -4706,11 +4687,9 @@ fn run_github_catalog_pull_with(
         Ok(guard) => guard,
         Err(kind) => {
             let name = recents::basename_label(&path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
-                    &name, kind,
-                )));
+            reload.post_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                &name, kind,
+            )));
             return;
         }
     };
@@ -4849,12 +4828,10 @@ fn apply_github_catalog_pull(
                 return;
             }
             note_catalog_sync_pulled(reload, path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::sync_chain::sync_toast(
-                    repo_name,
-                    super::sync_chain::SyncToast::Pulled,
-                )));
+            reload.post_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                repo_name,
+                super::sync_chain::SyncToast::Pulled,
+            )));
         }
         Ok(git::PullResult::Conflicts) => {
             present_github_catalog_pull_conflicts(reload, path, slug);
@@ -4862,9 +4839,7 @@ fn apply_github_catalog_pull(
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
                 if !present_github_catalog_merge_followup(reload, path, slug) {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                    reload.post_toast(adw::Toast::new(&format!("Could not pull: {err}")));
                 }
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 let stage_path = path.to_path_buf();
@@ -4879,9 +4854,7 @@ fn apply_github_catalog_pull(
                     ),
                 );
             } else if !present_if_github_session_error(reload, &err) {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not pull: {err}")));
             }
         }
     }
@@ -5098,15 +5071,13 @@ pub(crate) fn restore_selected_archive(
         return;
     };
     if reload.export_busy.get() {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "An archive is still being written. Restore can run when it finishes.",
         ));
         return;
     }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        reload.post_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
     let name = crate::library::restore::restore_folder_name(&zip);
@@ -5153,9 +5124,7 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
                 if !crate::library::restore::restore_folder_ok(&chosen)
                     || crate::library::restore::restore_name_collides(&projects, &chosen)
                 {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new("Choose a folder name that is free."));
+                    reload.post_toast(adw::Toast::new("Choose a folder name that is free."));
                     return;
                 }
                 finish_restore(&reload, &zip, &projects, &chosen);
@@ -5168,7 +5137,7 @@ fn prompt_restore_name(reload: &HistoryReload, zip: PathBuf, projects: PathBuf, 
 
 fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &str) {
     if reload.export_busy.get() {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "An archive is still being written. Restore can run when it finishes.",
         ));
         return;
@@ -5217,7 +5186,7 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
                     eprintln!("git-mgr restore: skipped link {rel}");
                 }
                 if !report.skipped_links.is_empty() {
-                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                    reload.post_toast(adw::Toast::new(&format!(
                         "{} links skipped.",
                         report.skipped_links.len()
                     )));
@@ -5237,7 +5206,7 @@ fn finish_restore(reload: &HistoryReload, zip: &Path, projects: &Path, name: &st
                 super::sidebar::sync_repo_chrome(&reload);
                 super::archive_auto::note_archive_hold_cleared(&reload);
                 refresh_restore_offer(&reload);
-                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                reload.post_toast(adw::Toast::new(&err.to_string()));
                 glib::ControlFlow::Break
             }
             Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
@@ -5275,9 +5244,9 @@ fn present_relink(reload: &HistoryReload, dest: PathBuf, url: String) {
             move |_, response| {
                 if response == "relink" {
                     if let Err(err) = git::set_origin_and_upstream(&dest, &url) {
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new(&format!("Could not relink origin: {err}")));
+                        reload.post_toast(adw::Toast::new(&format!(
+                            "Could not relink origin: {err}"
+                        )));
                     }
                 }
             }
@@ -5298,7 +5267,7 @@ fn open_restored(reload: &HistoryReload, projects: &Path, dest: &Path) {
     match library::open_from_library(projects, dest) {
         Ok(opened) => load_history(&opened, reload),
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Restored, but could not open it: {err}"
             )));
         }
@@ -5463,15 +5432,13 @@ fn delete_selected_archive(reload: &HistoryReload, selected: &Rc<RefCell<Option<
         return;
     };
     if crate::library::delete_copy::delete_blocked_while_archiving(reload.export_busy.get()) {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "An archive is still being written. Delete can run when it finishes.",
         ));
         return;
     }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        reload.post_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
     let catalog: Vec<String> = reload
@@ -5574,7 +5541,7 @@ fn confirm_last_archive_copy(
                 }
                 let typed = entry.text();
                 if !crate::library::delete_copy::typed_name_allows_trash(typed.as_str(), &name) {
-                    reload.overlay.add_toast(adw::Toast::new(
+                    reload.post_toast(adw::Toast::new(
                         "Type the repository name to delete the last copy.",
                     ));
                     return;
@@ -5593,7 +5560,7 @@ fn trash_archive_zip(
     path: &std::path::Path,
 ) {
     if crate::library::delete_copy::delete_blocked_while_archiving(reload.export_busy.get()) {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "An archive is still being written. Delete can run when it finishes.",
         ));
         return;
@@ -5607,12 +5574,10 @@ fn trash_archive_zip(
         Ok(()) => {
             selected.borrow_mut().take();
             show_archived_repositories(reload, catalog_signed_in(reload));
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Archive moved to the trash."));
+            reload.post_toast(adw::Toast::new("Archive moved to the trash."));
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not trash the archive: {err}"
             )));
         }
@@ -5621,9 +5586,7 @@ fn trash_archive_zip(
 
 pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bool) {
     let Some(workdir) = repo_action_target(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository before archiving."));
+        reload.post_toast(adw::Toast::new("Open a repository before archiving."));
         return;
     };
     present_archive_for_path(reload, workdir, close_after);
@@ -5639,9 +5602,7 @@ pub(crate) fn present_archive_for_path(
         return;
     }
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        reload.post_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
     let save_ok = save_editor_file(reload);
@@ -5764,7 +5725,7 @@ fn spawn_archive(
             Ok((Ok(zip), workdir, notice)) => {
                 guard.take();
                 if let Some(notice) = notice {
-                    reload.overlay.add_toast(adw::Toast::new(&notice));
+                    reload.post_toast(adw::Toast::new(&notice));
                 }
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
                     let closing_open =
@@ -5774,7 +5735,7 @@ fn spawn_archive(
                         reload.editor.is_dirty(),
                     ) {
                         crate::library::archive_write::VerifiedClose::KeepOpen => {
-                            reload.overlay.add_toast(adw::Toast::new(
+                            reload.post_toast(adw::Toast::new(
                                 "Archived, and left the repository open because of unsaved edits.",
                             ));
                             let end = crate::library::archive_write::ArchiveHoldEnd::DirtyAbort;
@@ -5791,12 +5752,10 @@ fn spawn_archive(
                     }
                     match crate::library::archive_write::trash_path(&workdir) {
                         Ok(()) => {
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new("Archived and closed."));
+                            reload.post_toast(adw::Toast::new("Archived and closed."));
                         }
                         Err(err) => {
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Archived, but could not trash the folder: {err}"
                             )));
                         }
@@ -5816,7 +5775,7 @@ fn spawn_archive(
                         reload,
                         move |_| show_archived_zip(&reload, &zip_for_show)
                     ));
-                    reload.overlay.add_toast(toast);
+                    reload.post_toast(toast);
                     super::archive_freshness::request_archive_freshness(&reload);
                 }
                 release_archive_hold(
@@ -5831,9 +5790,7 @@ fn spawn_archive(
                     &reload,
                     crate::library::archive_write::ArchiveHoldEnd::Error,
                 );
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
+                reload.post_toast(adw::Toast::new(&crate::pack::export_failure_text(&err)));
                 glib::ControlFlow::Break
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
@@ -5843,7 +5800,7 @@ fn spawn_archive(
                     &reload,
                     crate::library::archive_write::ArchiveHoldEnd::Error,
                 );
-                reload.overlay.add_toast(adw::Toast::new("Archive failed."));
+                reload.post_toast(adw::Toast::new("Archive failed."));
                 glib::ControlFlow::Break
             }
         }
@@ -5941,15 +5898,13 @@ fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
             return true;
         }
         let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Choose a projects folder first."));
+            reload.post_toast(adw::Toast::new("Choose a projects folder first."));
             return false;
         };
         match library::open_from_library(&grant, path) {
             Ok(opened_path) => load_history(&opened_path, reload),
             Err(err) => {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Could not open repository: {err}"
                 )));
                 return false;
@@ -5986,7 +5941,7 @@ pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
             close_github_catalog(reload);
             load_history(&opened, reload);
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not open repository: {err}"
         ))),
     }
@@ -6144,9 +6099,7 @@ fn repo_icon_install_toast(err: &crate::worktree::data::RepoIconInstallError) ->
 /// **Change icon**. Copies one SVG into `{workdir}/.git-mgr/data/icon.svg` and repaints.
 pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
     let Some(workdir) = repo_action_target(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a cloned repository first."));
+        reload.post_toast(adw::Toast::new("Open a cloned repository first."));
         return;
     };
     let filter = gtk::FileFilter::new();
@@ -6174,29 +6127,23 @@ pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
             move |result| match result {
                 Ok(file) => {
                     let Some(path) = file.path() else {
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Choose a local SVG file."));
+                        reload.post_toast(adw::Toast::new("Choose a local SVG file."));
                         return;
                     };
                     match crate::worktree::data::install_repo_icon_from(&workdir, &path) {
                         Ok(()) => {
                             refresh_cloned_repo_icon(&reload, &workdir);
                             schedule_repo_icon_readme(&reload, &workdir);
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new("Repository icon updated."));
+                            reload.post_toast(adw::Toast::new("Repository icon updated."));
                         }
                         Err(err) => {
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new(&repo_icon_install_toast(&err)));
+                            reload.post_toast(adw::Toast::new(&repo_icon_install_toast(&err)));
                         }
                     }
                 }
                 Err(err) if is_dialog_dismissed(&err) => {}
                 Err(err) => {
-                    reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                    reload.post_toast(adw::Toast::new(&err.to_string()));
                 }
             }
         ),
@@ -6371,9 +6318,7 @@ fn follow_repo_icon_readme(
 /// **Icon AI Prompt**. Copies the README prompt body, without the fence. Does not write a file.
 pub(crate) fn present_repo_icon_prompt(reload: &HistoryReload) {
     let Some(workdir) = repo_action_target(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a cloned repository first."));
+        reload.post_toast(adw::Toast::new("Open a cloned repository first."));
         return;
     };
     let name = recents::basename_label(&workdir);
@@ -6393,34 +6338,26 @@ pub(crate) fn present_repo_icon_prompt(reload: &HistoryReload) {
             purpose: &purpose,
         },
     ) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Could not copy the icon prompt."));
+        reload.post_toast(adw::Toast::new("Could not copy the icon prompt."));
         return;
     };
     let Some(display) = gtk::gdk::Display::default() else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Could not copy the icon prompt."));
+        reload.post_toast(adw::Toast::new("Could not copy the icon prompt."));
         return;
     };
     display.clipboard().set_text(&prompt);
-    reload
-        .overlay
-        .add_toast(adw::Toast::new("Icon AI prompt copied."));
+    reload.post_toast(adw::Toast::new("Icon AI prompt copied."));
 }
 
 /// **Icon info**. Writes `.git-mgr/data/README.md` and opens it in Markdown Preview.
 pub(crate) fn present_repo_icon_info(reload: &HistoryReload) {
     let Some(workdir) = repo_action_target(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a cloned repository first."));
+        reload.post_toast(adw::Toast::new("Open a cloned repository first."));
         return;
     };
     let slug = repo_icon_info_slug(reload, &workdir);
     if let Err(err) = write_repo_icon_readme_now(&workdir, slug.as_deref()) {
-        reload.overlay.add_toast(adw::Toast::new(&format!(
+        reload.post_toast(adw::Toast::new(&format!(
             "Could not write icon info. {err}"
         )));
         return;
@@ -6462,9 +6399,7 @@ pub(crate) fn open_panel_on_github(
             if let Some(repo) = repo {
                 open_github_catalog_browser(reload, &repo.slug());
             } else {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("This repository has no github.com remote."));
+                reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
             }
         }
     }
@@ -6485,7 +6420,7 @@ fn open_github_catalog_browser(reload: &HistoryReload, slug: &str) {
                     reload,
                     move |result| {
                         if let Err(err) = result {
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Could not open GitHub: {err}"
                             )));
                         }
@@ -6493,7 +6428,7 @@ fn open_github_catalog_browser(reload: &HistoryReload, slug: &str) {
                 ),
             );
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -6559,7 +6494,7 @@ pub(crate) fn library_worktree_row(
         reload,
         move |_| match library::open_from_library(&grant, &path) {
             Ok(opened) => load_history(&opened, &reload),
-            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            Err(err) => reload.post_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             ))),
         }
@@ -6773,26 +6708,26 @@ pub(crate) fn pick_projects_folder_home(reload: &HistoryReload) {
                             if settings::normalize_projects_folder(&path.to_string_lossy())
                                 .is_none()
                             {
-                                reload
-                                    .overlay
-                                    .add_toast(adw::Toast::new("Choose an existing local folder."));
+                                reload.post_toast(adw::Toast::new(
+                                    "Choose an existing local folder.",
+                                ));
                                 return;
                             }
                             if let Err(err) = settings::store_projects_folder(
                                 reload.settings.as_ref(),
                                 Some(&path),
                             ) {
-                                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                                reload.post_toast(adw::Toast::new(&err.to_string()));
                                 return;
                             }
                             fill_library(&reload);
                         }
-                        None => reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Choose an existing local folder.")),
+                        None => {
+                            reload.post_toast(adw::Toast::new("Choose an existing local folder."))
+                        }
                     },
                     Err(err) if is_dialog_dismissed(&err) => {}
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+                    Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
                 }
             }
         ),
@@ -7509,12 +7444,14 @@ mod tests {
         pane.fix_sign_in.set_visible(true);
         let header = header_bar(pane.refresh.upcast_ref()).expect("header");
         let clone = header_button_labeled(&header, "Clone");
-        pump_until("fix sign-in, clone, and refresh have a size", || {
+        crate::test_support::layout_now(&window);
+        assert!(
             pane.fix_sign_in.width() > 0
                 && clone.width() > 0
                 && pane.refresh.width() > 0
-                && pane.search.width() > 0
-        });
+                && pane.search.width() > 0,
+            "fix sign-in, clone, and refresh have a size"
+        );
         let spacing = packed_spacing(pane.refresh.upcast_ref());
         let mut refresh_labels = Vec::new();
         widgets_of_type(pane.refresh.upcast_ref(), "GtkLabel", &mut refresh_labels);

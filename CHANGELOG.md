@@ -6,157 +6,99 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [Unreleased]
+### [0.5.0] - 2026-10-19
 
 #### Added
 
-- Selecting two files on the Files tab opens them side by side with independent scrolling and the Tools spring motion; three or more selections show **N files selected**.
-- On a wide window that fits three document columns, the Tools pane opens as a third column beside Markdown Split and Before/After views, and Preferences → Display adds **Open Tools on a wide window**.
-- Repositories cloned by URL appear under **Clone from GitHub** in Repository Center, show their read-only About text, stars, and GitHub source link from `clone.json`, and default to **Pull** even when signed out.
-- **Detach from GitHub Source** on a cloned repository's **⋯** menu converts it into a local repository, unlocks pushing to your own remote (while still blocking pushes to the original GitHub source), and shows an **Original source** info popover; **Restore Link** relinks it back under **Clone from GitHub**.
-- Choosing **Open in editor** when a pull overlaps staged `.git-mgr/data` files opens those files in the full conflict resolver with **Local**, **Pull**, **Use Both**, and hunk selection.
-- The Repository Center header shows an icon-only **Refresh** button, a **Clone** button (`Ctrl+D`) that displays `Clone (current/total)` while a batch runs, and **Fix sign-in** when the GitHub session needs renewal.
-- Catalog clone and Clone & Archive wait in one queue and run one at a time. A second clone no longer stops with "already in progress".
-- The Clone panel opens from Repository Center, the sidebar, and Ctrl+D, and clones public GitHub repositories into the projects folder.
-- Pull asks whether to keep your staged app data, take GitHub's, or open it in the editor when both changed.
-- A remote image in Markdown shows a placeholder and is not loaded.
-- A file that is not text or a known preview shows a short page.
-- Sync tracking uses the accent colour while files would stop or start tracking. The hint says how many. Apply or a matching plan clears it.
-- A PDF header gear sets the automatic size: fit the width, fit the page, or cap at 100%, 125%, 150%, or 200%. Reset returns to 100%. Versions stays visible but does nothing on a PDF.
-- Previewing a .gitignore offers Sync tracking: review which files to stop or start tracking. Apply skips the app folder. Undo does nothing if the index changed after that.
-- Opening a .gitignore shows Sync tracking. It compares tracked files with the ignore rules, and a second click stops it. The file is not edited.
-- A repository can list tracked files an ignore rule covers and untracked files it leaves out, before the index changes.
-- PDF links show the full address and a scrollbar when it overflows, and stay closed until Open. Text before @ and hidden characters stay copy-only, and Tab leaves after the last link.
-- In the image and PDF viewer, the zoom percent is now a menu with Fit Width, Fit Page and preset sizes.
-- The image and PDF viewer shows the zoom level as a percent. Double-click an image to switch between 100% and Fit, or a PDF to Fit Width; Ctrl+0 shows actual size and Ctrl+9 fits.
-- Type to search repositories in Repository Center, including archived ones.
-- A repository on this computer that is not already open has an Open button and a menu with View README and Archive & Close. The repository menu adds Show in Files.
-- Archived rows show each repository's icon.
-- An archived repository with no folder on this computer has a Restore button.
-- The Files tab dims exactly what git ignores, including your global ignore file and one from another git config. Folders with tracked files stay normal.
-- Each repository's menu now ends with **Delete Repository…**. It moves the folder to the trash and never changes GitHub. You can archive and close it first.
-- **Repository Center** rows show each repository's status, such as uncommitted changes or conflicts, and commits waiting to pull or push, as the repository list does.
-- When a repository needs both a pull and a push, its button reads **Pull & Push**. One click pulls, then pushes. The tooltip says how many commits go each way.
-- Each repository's archive icon has **auto-update**. It follows **Preferences** until you change it for that repository.
-- Each repository on this computer has an open button on its **Repository Center** row that names it. Double-click a row, or press **Ctrl+O** while the list has focus, to open it.
+- Two files open side by side, marked 1 and 2 in the pane and in Files. They share one header split into the two names. Each name opens that file's Worklist. Viewer and Editor are one control.
+- Pin and Copy path stay on the Worklist for each of the two open files.
+- A Worklist row can open beside the file you already have open. Files shows both and clears a filter that was hiding them.
+- On a wide window, Tools can open as its own column beside Markdown Split and Before and After. Preferences adds a switch to open Tools when the window is wide enough.
+- Closing or quitting saves unsaved edits first, with no extra prompt. One dialog lists a failed save or a running Tools task before the window closes.
+- A failed save is logged with the path and the error, never the file contents. If the repository log cannot be written, the same note goes to the user state folder.
+- Preferences has a list of paths ignored in every repository. It applies to file lists, Sync tracking, and archives, and it is not written into Git.
+- Close Repository sits under Open Repository. A finished task widens the path button with the repository, command, and duration, then collapses. Preferences can turn system notifications off.
+- Clone from GitHub opens from Repository Center, the sidebar, and Ctrl+D, and clones a public repository into the projects folder. Clones wait in one queue.
+- A cloned repository shows its About text, stars, and source link, and offers Pull while signed out. Detach makes it local and still blocks a push to the original source. Restore Link puts it back.
+- When a pull overlaps staged app data, you can keep yours, take GitHub's, or open the overlap in the editor.
+- Repository Center adds Refresh, a Clone button that shows batch progress, and Fix sign-in when the GitHub session needs renewal.
+- A remote image in Markdown shows a placeholder and is not loaded. A file that is not text or a known preview shows a short page.
+- The image and PDF viewer shows zoom as a percent menu, including fit width, fit page, and preset sizes. Double-click toggles fit, and the usual zoom keys still work.
+- A PDF header control sets the automatic size, from fit width or fit page down to a cap you choose. Reset returns to actual size. Versions stays visible and does nothing on a PDF.
+- Opening an ignore file shows Sync tracking. It lists files that would stop or start being tracked, and a second click stops the compare. Apply skips the app folder.
+- Type to search Repository Center, including archived repositories. A repository already on this computer has Open, View README, Archive and Close, and Show in Files.
+- An archived repository with no folder here has Restore. Archived rows show each repository's icon.
+- Delete Repository moves the folder to the trash and does not change GitHub. You can archive and close it first. The confirm says why it asks for the name.
+- When a repository needs both a pull and a push, its button reads Pull & Push. One click pulls, then pushes, and the tooltip says how many commits go each way.
+- Each repository's archive icon has its own auto-update choice. It follows Preferences until you change it for that repository.
 
 #### Changed
 
+- On a wide window, two open files stay beside Tools in three equal columns. On a narrower window the right file slides under the left, as Markdown Split slides the Editor under the Preview.
+- While Tools hides the right file, that Files row stays selected and its background fades. The name and number stay full color. Closing Tools brings the file back once the left edit is saved.
+- Open files keep their current line wrap while Tools, the compare motion, or a resize is moving, and reflow once when that motion stops.
+- Opening a large file shows the first slice immediately. The rest, and a Markdown preview, arrive when the open motion finishes.
+- Each duo half's number matches the Versions circle. The name stays with its menu mark, and Viewer and Editor sit on the right of that half. Maximizing places that bar again after the split resizes.
+- The two-file bar uses the same split line as the two panes. Each half is inset only at that split, so the number and the far mode control are not inset twice.
+- A folder, a mixed selection, and three or more files share one summary of file count, folder count, and size. The icon stays while that count loads. Two files still open side by side.
+- The folder arrow only expands or collapses. One click selects the folder. A double-click expands it. Right on a folder expands it only when it is collapsed, and the selection does not change.
+- The summary counts are one line under the title, and that line keeps its place while the count loads.
+- A repository notice is one line. The rest stays on the tooltip, and a taller card opens only for an action such as Undo. Main-window notices sit on the repository button.
+- Preferences notices stay on the Preferences dialog.
+- If GitHub does not answer within a few seconds, Pull on a cloned repository still goes ahead.
+- A second action on a busy repository is refused by name.
+- The repository button keeps its usual shape. Fully round ends appear only while a finished task widens it, and the launch border pulses until that notice closes.
+- Files auto-save waits a second and a half after the last edit.
 - A behaviour fix needs a test that fails without the fix and passes with it. The adopted kit baseline is 2.15.0.
-- Six tests that failed only in full test runs now wait for what they check.
-- Pull from the Push pause runs in the background like the Pull button.
-- Pull on a cloned repository refreshes its About text and stars from GitHub. If GitHub does not answer within 5 seconds, Pull goes ahead without it.
-- A linked clone cannot push to any remote until it is detached.
-- Switching PDFs while one is still drawing cancels that draw. Only the latest zoom is shown.
+- Pull on a cloned repository refreshes About text and stars, then brings source commits onto the branch. The app record stays its own commit, and a local project commit is replayed on top.
+- A linked clone cannot push to any remote until it is detached. Pull from the push pause runs in the background, like the Pull button.
+- Reading and writing an archive is updated so three published archive advisories no longer apply.
+- Ctrl+O opens the repository list. Ctrl+Shift+O opens Repository Center. The menu, tooltip, and shortcuts window show those keys.
+- Push on a repository card, Enter, and Ctrl+Shift+P push right away. There is no second confirm. A repository that needs a pull first still pulls first, and the button names the step.
+- Archives no longer update on their own unless you turn that on in Preferences or for one repository. A choice you already saved is kept. The first archive reads Archive locally, then Update Archive.
+- Pull, Push, and Archive can run without opening the repository. Resolve conflicts, Stage, and Create & Push open it first. Another repository stays usable while one is busy.
+- Create & Push stays in Repository Center and does not appear for a repository that already has a remote. Open to Commit opens the GitHub tab with nothing staged.
+- In Repository Center, Enter opens the highlighted repository, or clones one that is only on GitHub. Ctrl+Enter runs the card's button.
+- The card's archive actions live on the archive icon. The main menu keeps Archived Repositories and Export Repository. Auto-update is its own checkbox.
+- Ignored files dim from the repository ignore rules, the global ignore file, and exclude. Folders that still contain tracked files stay normal. Moving the global ignore file keeps that watch.
+- Sync tracking uses the accent colour while files would stop or start tracking, and the hint says how many. Apply or a matching plan clears it.
+- Image and PDF preview stay in the app. An SVG with a script, or a picture that points at another file, is left out.
+- A Markdown link outside this repository shows the address and waits for Open. Script and file links can be copied and do not open.
+- PDFs open fitted and centered, stay sharp after you stop zooming, and refit after leaving fullscreen. Switching PDFs cancels a draw that is still in progress.
+- Zoom steps run from the smallest preset to the largest. On a touchscreen, double-tap steps in and returns to fit at the top of that range.
+- Right-click a non-empty folder for Expand and Collapse. Expand opens that folder and the folders inside it. Collapse closes that folder and everything under it.
+- Files watches the folders you have open, so a large repository stays responsive and an open folder updates right away.
+- In Archived Repositories, Restore shows progress and then becomes Open. Escape returns to Repository Center. Arrows move the list, and Enter restores or opens the selected archive.
 
 #### Fixed
 
-- Dragging a file or folder in the Files tree moves it by default, copies while Control is held, and cancels on Escape or when hovering back over the source row.
-- Large files paint their first slice immediately and load the rest in the background, and the Files filter searches in the background so typing stays responsive.
-- New tab in the Tools pane selects and focuses the new terminal tab right away.
-- Deleting a selected file stops its preview and clears the selection so it does not keep trying to load.
-- Worklist shows a trash icon for clearing all pins, a copy-path icon on each hovered or highlighted row, condensed long paths with full-path tooltips, and stays below the Open Repository list.
-- Clone from GitHub aligns URL text with its placeholder, closes the dialog when starting a clone, and places linked and detached source info on an icon beside About.
-- Enter confirms Save anyway, Push, Pull, Restore, and Commit. Other confirm dialogs stay on Cancel, and Tab or the arrow keys can reach the other button. Dialog text is not selected when it opens.
-- During an open merge, Pull keeps that merge when the app folder still has uncommitted changes, including a resolved file that is not committed yet.
-- An SVG with a script or an event handler such as onload opens as a binary file instead of a picture.
-- Enter in the GitHub clone confirm and the Clone & Archive confirm starts the clone.
-- A merge conflict in .git-mgr/data shows in the resolver, and Pull keeps the merge open.
-- The PDF link dialog opens with Copy focused.
-- The open Worklist bar floats over the Tools pane and over Versions. It stays out of the way until Worklist is showing. Those header buttons come back when the list closes.
-- A Markdown picture whose header is over the pixel limit is left out before it is decoded.
-- A short Sync tracking compare stays on Sync tracking. Comparing shows only when that compare takes longer. Cancel and Apply stay at the bottom of the review, with the file lists just above them.
-- A source file still scrolls while Tools is open. An outside save keeps that scroll when it still fits.
-- Enter during the Worklist open animation opens the highlighted file. A dialog or a text field keeps Enter.
-- Switching to Changes replaces a History empty-page description that still says to expand a commit, even when the title already says Select a file.
-- F2 on the Files tab focuses the name and leaves a file's extension unselected. Letters, Delete, and Enter reach that field, and coming back leaves the caret where you put it.
-- Clicking empty space on **Repository Management** names the local changes. A clean tree stays on no local changes.
+- An early keystroke or save no longer writes only the first slice of a large file. The file stays read-only until it has fully loaded, and its undo history is kept.
+- Right-clicking a file or folder opens its menu without changing the selection or the open page. The clicked row is marked while the menu is open, and that mark clears when the menu closes.
+- Dragging a file or folder moves it. Holding Control copies it. Escape is the only way to cancel mid-drag. A drop on the item's parent, itself, or a path inside it is refused.
+- Dragging a folder does not expand it on press. A click that never becomes a drag still expands on release.
+- The Files filter searches in the background, so typing stays responsive. Deleting a selected file stops its preview and clears the selection.
+- A new Tools tab is selected and focused right away. A source file still scrolls while Tools is open, and an outside save keeps that scroll when it still fits.
+- Enter confirms Save anyway, Push, Pull, Restore, and Commit. Other confirm dialogs stay on Cancel. Tab or the arrow keys can reach the other button, and dialog text is not selected when it opens.
+- During an open merge, Pull keeps that merge when the app folder still has uncommitted changes, including a resolved file that is not committed yet. A conflict in that folder shows in the resolver.
+- Enter in the clone confirm and the Clone & Archive confirm starts the clone. The clone field lines up with its placeholder and closes when the clone starts.
+- The open Worklist floats over Tools and over Versions, and those header buttons return when the list closes. Enter during the open animation opens the highlighted file.
+- Worklist shows a clear-all control, a copy-path control on the row under the pointer, and shortened long paths with the full path on the tooltip. It stays below the Open Repository list.
+- F2 on Files focuses the name and leaves a file's extension unselected. Coming back leaves the caret where you put it.
+- Clicking empty space on Repository Management names the local changes. A clean tree stays on no local changes. Switching to Changes no longer keeps a History empty-page hint.
 - Release builds read installed settings, including a macOS app bundle, and leave schema compilation to the package.
-- Sync tracking leaves Comparing when a compare stops before it finishes, and shows Sync tracking again.
-- Closing a page while a PDF link review is open frees that page.
-- Opening Sync tracking leaves the description clear, and Enter runs Apply when it can. The header button reads Sync tracking and shows the accent colour when tracking is stale.
-- Closing Sync tracking frees the page and both file lists, including their checkboxes.
-- Closing Sync tracking frees the review, so it does not stay in memory.
-- Stopping Sync tracking and starting it again cancels the compare already running, so only one walk runs at a time.
-- Sync tracking sits beside Versions on a .gitignore preview. The gap matches the other header buttons, and Versions stays put.
-- The PDF settings gear icon ships with the app, so it still shows when the desktop icon theme does not provide it.
-- The live-refresh window-manager check links libX11 only on Unix other than macOS. Windows and macOS tests return false and do not need that library.
-- Sync tracking takes the index lock before Apply and checks the index again while that lock is held. Cache-tree and resolve-undo stay on Apply and Undo.
-- Sync tracking drops stale untracked-cache and file-monitor index data, so a file you stop tracking still shows as untracked.
-- A PDF that cannot be read says the file is binary and is not shown as text.
-- PDF pages refit right away after leaving fullscreen.
-- Sync tracking Undo does nothing when the index is locked, the index changed, or the undo is for a different repository.
-- Closed-folder edits show in Changes within seconds in the background. The list stays put when unchanged, editing a changed, added, or new file refreshes the open diff, and a hidden window pauses it.
-- PDFs open fitted and centered and no longer jump as sharp pages load. Opening a PDF no longer parses it on the window.
-- Click-drag panning works on images again.
-- Opening a link review no longer leaves the address grey-selected.
-- Scrolling right after a PDF zoom no longer jumps back.
-- A linked worktree follows ignore-case rules from the shared git config, so matching files dim with the main repository.
-- Looking up an extra ignore file no longer pauses the window.
-- Repository logos on Archived Repositories and the Repository Center preview are no longer dimmed.
-- Repository Center shows Fix sign-in beside Refresh, and the card's Open buttons match the main button. Viewer buttons are easier to see.
-- GitHub sign-in and the projects folder are kept when an older settings file is installed.
-- Repository Center search accepts accented letters from the keyboard, such as é.
-- Arrows move the list on **Archived Repositories**. Enter restores the selected archive, or opens it when the button says Open. The back button stays visible on both pages.
-- Opening **Repository Center** keeps the highlighted row focused, so the arrow keys work and Enter opens that row instead of a button behind it. Closing it cancels a pending row focus.
-- **Open to Commit** opens the repository on the **GitHub** tab with a file focused. Nothing is staged.
-- **Create & Push** in **Repository Center** stays there and opens the publish dialog. It does not open the repository first.
-- The repository kind is centered on the card, with the archive icon right after it.
-- Enter on **Archived Repositories** in **Repository Center** opens that page instead of running the previous repository's button.
-- **Delete Repository…** now says why it asks for the name. For a repository on GitHub, it says you can clone it again from **Repository Center**.
-- **Create & Push** is no longer refused while another repository pulls, pushes, or is archived. It is refused only while that repository is busy, and the message names it.
-- While one repository pulls, pushes, is created on GitHub, or is archived, other repositories stay usable and no longer show as busy. A second action on that same repository is refused by name.
-- **Resolve** and **Stage** on a repository that isn't open now open it first and finish, even after you're asked about unsaved edits.
-- **Pull** and **Push** on a repository that isn't open now use that repository's own status, and its card updates as soon as they finish.
-- **Create & Push** no longer appears for a repository that already has a remote, so code is never pushed somewhere other than the new GitHub repository.
-- **Ctrl+O** opens the repository list again, and **Ctrl+Shift+O** opens **Repository Center**. The menu, tooltip, and shortcuts window show those keys.
-
-#### Changed
-
-- SVG pictures preview without drawing on the window. A picture that points at another file or address is left out.
-- Images preview without decoding on the window. An image that is too large says so and can be opened outside the app.
-- Files whose header names a different type no longer open in the wrong viewer.
-- A Markdown link outside this repository shows the address and waits for Open. Script and file links can be copied and do not open.
-- Sync tracking lists stop and start side by side in a fixed-size review. Each list shows whole rows. Each row names the file and folder. An empty list says there is nothing to change.
-- Right-click a non-empty folder for Expand and Collapse. Expand opens it and the folders inside it. Other open folders stay open, further down too. Collapse closes that folder and everything under it.
-- Files watches the folders you have open, so large repositories stay fast and open folders update right away.
-- PDFs stay sharp at very high zoom. A sharp tile leaves the scroll position and a known page size unchanged. A page whose size could not be read is measured a few more times, then left alone.
-- Zoom in and out move through fixed steps from 25% to 800%, and on a touchscreen double-tap zooms in a step, returning to fit at 800%.
-- PDFs open at a readable automatic size. Automatic zoom now stops at 100% in large windows; a wide page shows the whole page, and 100% means actual size.
-- PDF text turns sharp a moment after you stop zooming, and pages you scroll to sharpen too.
-- In Archived Repositories, Restore shows progress and then becomes Open; restoring no longer opens the repository on its own.
-- Escape on Archived Repositories returns to Repository Center.
-- Archived Repositories uses the same card as Repository Center, with the app logo in colour and Export and Delete under the ⋯ menu.
-- In Repository Center, Enter opens the selected repository even when the card's button has focus. Ctrl+Enter runs the button.
-- Ignored files dim soon after a gitignore, the global ignore file, exclude, or git config changes. A stage in that same moment undims the folder, and moving the global ignore file keeps the watch.
-- A Preferences row stays hidden when that setting is missing from an older settings file, and the app keeps its built-in defaults.
-- Less space under the header. The About box is a fixed size, and long text no longer scrolls.
-- **Auto-update** sits on its own row and uses the standard checkbox.
-- In **Repository Center**, a repository that is only on GitHub shows **Clone and Open**, which opens it when the clone finishes. The row's download icon still only clones.
-- In **Repository Center**, Enter opens the highlighted repository, or clones one that is only on GitHub. **Ctrl+Enter** runs the card's button. Down stops at the bottom of the list.
-- Every archive option now opens from the archive icon beside each repository's kind, with **Auto-update** on its own row. The **⋯** menu keeps icon, export, and delete.
-- Archives no longer update automatically unless you turn it on in **Preferences** or for one repository. A choice you already saved is kept.
-- A repository with uncommitted changes and nothing to pull or push now shows **Open to Commit**. It opens the repository on the **GitHub** tab, ready for a commit message.
-- A repository's first archive now reads **Archive locally**, on its card and in its menu. Once an archive exists, it reads **Update Archive**.
-- The bottom of the repository card reads **Open Link: GitHub  Local Folder** in both **Repository Center** and **Repository Management**. A link that doesn't apply is dimmed.
-- **Local Folder** opens the repository's folder in your file manager.
-- **Push** on a repository card, **Enter**, and **Ctrl+Shift+P** now push right away. There is no **Confirm Push** step. A repository that needs a pull first still pulls first.
-- While a sync runs, the button names the step: **Pulling…**, then **Pushing…** with its count, such as **Pushing 3 / 10**.
-- The keyboard shortcuts window says that **Ctrl+O** also opens the selected repository in **Repository Center**.
-- Pull and push messages name the repository.
-- An existing archive now also updates shortly after a commit, not only after a push. A message names the repository when the update finishes or fails.
-- **Preferences** now reads **Update archives automatically**, the default for every repository. Your earlier choice is kept.
-- The archive icon on a repository card now opens the card's menu at its archive options: the archive status, **Archive** or **Update Archive**, **Archive & Close**, and **Open Archive**.
-- The main menu keeps only **Archived Repositories** and **Export Repository** for archives. Archive status and the other archive actions are in each repository's menu.
-- Archive icons and buttons now say what a click does, for example "Archive status: outdated. Click for archive options".
-- The repository card has one action button that always sits in the same place. While a pull or push runs, its progress shows in that place, so nothing on the card moves.
-- **Repository Center** has a wider list, and the card's **About** box is taller. The card still fits without scrolling.
-- **Clone & Archive** now sits in the menu next to **Clone**. A finished clone stays in **Repository Center** and shows as on this device instead of opening.
-- A repository in **Repository Center** that isn't open shows the same button it would show when open, such as **Pull**, **Push**, **Resolve conflicts**, or **Archive**.
-- **Pull**, **Push**, and **Archive** run without opening the repository. **Resolve conflicts**, **Stage**, and **Create & Push** open it first. Open it from its row, a double-click, or **Ctrl+O**.
-- The **Repository Center** and **Repository Management** card fits without scrolling, and its rows keep their place in every state. The logo is smaller, and a scrollbar floats over the card.
-- **Repository Center** shows the card on a sidebar-tone panel, like **Repository Management**, with even margins.
-- A single action button sits right above the footer link, so the gap stays the same and buttons keep their place.
+- A short Sync tracking compare stays on Sync tracking. Comparing shows only when the compare takes longer. Stopping it and starting again cancels the walk already running.
+- Sync tracking takes the index lock before Apply and does nothing on Undo when the index is locked, changed, or belongs to another repository. A file you stop tracking still shows as untracked.
+- Closing Sync tracking frees the review and both file lists. The PDF link dialog opens with Copy focused, and closing the page frees that review.
+- A Markdown picture whose header is over the size limit is left out before it is decoded. Opening a link review no longer leaves the address selected.
+- Click-drag panning works on images again. Scrolling right after a PDF zoom no longer jumps back. A PDF that cannot be read says the file is binary.
+- Looking up an extra ignore file no longer pauses the window. A linked worktree follows the ignore-case rules of the shared Git config.
+- Repository logos on archived rows and the Repository Center preview are no longer dimmed. Search accepts accented letters. An older settings file keeps sign-in and the projects folder.
+- Open to Commit, Pull, and Push on a repository that is not open use that repository. The card updates when they finish.
+- Create & Push, Resolve, and Stage finish after you answer an unsaved-edit prompt.
+- While one repository is syncing, being created, or being archived, the others no longer show as busy.
+- The repository kind is centered on the card, with the archive icon beside it. The bottom of the card reads Open Link for GitHub and the local folder, and a link that does not apply is dimmed.
+- Local Folder opens the repository folder in your file manager. An existing archive also updates shortly after a commit, and a message names the repository when that update finishes or fails.
+- Less space under the header. The About box is a fixed size. The shortcuts window notes that Ctrl+O also opens the selected repository in Repository Center.
 
 ### [0.4.0] - 2026-10-08
 
@@ -283,7 +225,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Discard unstaged** asks first, then restores the file from the index or deletes an untracked file. The index is not changed. This is not the Files editor Discard.
 - The Tools terminal uses the GNOME Terminal right-click menu, with copy, paste, and select-all shortcuts. **Ctrl+Shift+W** closes the selected tab and asks first when a command is still running.
 - **Switch session** (**Ctrl+=**) opens a worktree with a finished Tools task you have not viewed before it cycles. That row shows a dot. The path button shows a dot until you open it.
-- When that task finishes elsewhere, a notification, a toast, and the completion sound still fire.
+- When that task finishes elsewhere, a notification, a path-button notice, and the completion sound still fire.
 
 #### Changed
 

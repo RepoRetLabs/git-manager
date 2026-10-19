@@ -1,7 +1,7 @@
 ---
 title: File creation, placement, and naming
 description: Evidence, category, path shape (repo-root src/ home; segment and module are nouns; verb is a function), and forward-only directory indexes for versioned paths. Open when adding, moving, splitting, or naming a path; kit-vs-product packaging stays in hygiene.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - developers
@@ -15,14 +15,15 @@ related:
   - ../MARKDOWN-STANDARD.md
   - ../agents/HABITAT.md
   - ./ai-docs-workspace.md
-last_updated: "2026-09-10"
+  - ./code-density.md
+last_updated: "2026-10-18"
 ---
 
 # File creation, placement, and naming
 
 Evidence, category, path shape (repo-root `src/` home; segment and module are nouns; verb is a function), and forward-only directory indexes for versioned paths.
 
-**Related:** [RULES.md](../RULES.md) · [hygiene.md](./hygiene.md) · [contracts.md](./contracts.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md) · [HABITAT](../agents/HABITAT.md) · [ai-docs-workspace.md](./ai-docs-workspace.md)
+**Related:** [RULES.md](../RULES.md) · [hygiene.md](./hygiene.md) · [contracts.md](./contracts.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md) · [HABITAT](../agents/HABITAT.md) · [ai-docs-workspace.md](./ai-docs-workspace.md) · [code-density.md](./code-density.md)
 
 ---
 
@@ -107,6 +108,8 @@ Language / source (do not add a fourth path layer):
 src/<segment>/<module>
 ```
 
+Line budgets for that shape are a diagnostic report in [code-density.md](./code-density.md), not a placement rule.
+
 | Kind | Rule |
 |------|------|
 | After category | Noun directory (`parser/`, `plan/`) or a procedure directory |
@@ -160,6 +163,7 @@ Hygiene keeps kit-vs-product and SETUP/UPGRADE lifecycle ([hygiene](./hygiene.md
 
 | Version | Notes |
 |---------|--------|
+| 1.1.1 | Point at code-density.md as a report, not a placement rule; three-layer path shape unchanged |
 | 1.1.0 | Language/source home is repo-root `src/`; three layers (segment noun, module noun, verb as function); historical `crates/` not a complete-fail (kit 2.14.0) |
 | 1.0.3 | Function cells cite uniqueness tests 2–3; current-content summary stays on YAML `description` (kit 2.12.0) |
 | 1.0.2 | Function cells cite the description identity test (one line; not a reprint) (kit 2.11.0) |

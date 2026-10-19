@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.203"
+version: "2.7.205"
 status: current
 audience:
   - developers
@@ -19,6 +19,7 @@ related:
   - agents/HABITAT.md
   - rules/hygiene.md
   - rules/files.md
+  - rules/code-density.md
   - rules/authoring-and-style.md
   - rules/architecture.md
   - rules/contracts.md
@@ -29,7 +30,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-16"
+last_updated: "2026-10-19"
 ---
 
 # Repository Maintenance Rules
@@ -78,6 +79,8 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | Track **multi-phase** work on `docs/WORKBOARD.md` ([workboard](./rules/workboard.md)) | Start multi-phase work only in chat or unlinked folders; paste live phase tables into PLAN.md |
 | Prefer surgical edits when a [continuity](./rules/continuity.md) overlay is in use | Full-file rewrite of a named protected surface without an explicit restore ask |
 | Keep product trust in [SECURITY.md](../SECURITY.md) (privacy, credentials, v1 local-only; Restore is confirmed) | Store credentials in the app; silent Git network; execute repo hooks to render history |
+| A sensitive external file is a sealed module: one narrow read interface, and every other access denied at compile time ([testing](./rules/testing.md#sealed-module)) | Leave a second route to that file that still compiles |
+| Each route to a protected file has its own named write test and a genuine fail-first ([testing](./rules/testing.md#per-route-write-tests)) | Bundle those routes into one assertion, so one bypass hides behind the others |
 
 **First adopt complete** (SETUP deleted). **Later kit upgrades:** [UPGRADE.md](./UPGRADE.md) (durable). **Agent Instruct:** dormant files under [agents/](./agents/) — **not enabled** (no root `PLAN.md` Agent models; no generated packs). **Operator checklist:** [Operator enforcement](#operator-enforcement). **AI workspace / workboard:** scaffold when needed ([ai-docs-workspace](./rules/ai-docs-workspace.md) · [workboard](./rules/workboard.md)).
 
@@ -148,6 +151,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Contract policy (breaking changes, co-updates, cross-links) | [rules/contracts.md](./rules/contracts.md) |
 | Root hygiene / packaging (`kit/` vs product) | [rules/hygiene.md](./rules/hygiene.md) |
 | File placement / creation / naming | [rules/files.md](./rules/files.md) — create, category, path shape, directory index (forward-only; not Domain A/B) |
+| Code density (diagnostic report) | [rules/code-density.md](./rules/code-density.md) — line budgets listed in a report; not a gate and not Domain A/B |
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
@@ -228,7 +232,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Versioning, CHANGELOG rules, git | [rules/versioning-and-git.md](./rules/versioning-and-git.md) |
 | Git recording (this repo) | [Git recording](#git-recording-this-repository) — default branch, identity, remotes; commit law stays in [versioning-and-git](./rules/versioning-and-git.md) |
 | Verification, completion, checklist | [rules/verification-and-ops.md](./rules/verification-and-ops.md) |
-| Testing gates | [rules/testing.md](./rules/testing.md) — fail-first proof for a behaviour fix; policy, not Domain A/B |
+| Testing gates | [rules/testing.md](./rules/testing.md) — fail-first proof, sealed module, and per-route write tests; policy, not Domain A/B |
 | Test practice (as-built) | [docs/project_build/testing.md](../docs/project_build/testing.md) — settle helpers and isolated runs; not L4 law |
 | Project history (**required**) | Project root [CHANGELOG.md](../CHANGELOG.md) |
 | Kit version history (upstream) | [CHANGELOG.md](./CHANGELOG.md) under `## repo-kit` |
@@ -321,13 +325,14 @@ Policy owner: [versioning-and-git](./rules/versioning-and-git.md). This table is
 |--------|--------|
 | [rules/hygiene.md](./rules/hygiene.md) | Packaging: standards under `kit/`; product outside; SETUP/UPGRADE lifecycle |
 | [rules/files.md](./rules/files.md) | File creation, placement, naming; directory index; adopt-mode matrix |
+| [rules/code-density.md](./rules/code-density.md) | Diagnostic line-count report; not a gate |
 | [rules/authoring-and-style.md](./rules/authoring-and-style.md) | Docs rules; formatting; pylint; non-Python style |
 | [rules/architecture.md](./rules/architecture.md) | Entry points, composition, runtime separation, dependencies |
 | [rules/contracts.md](./rules/contracts.md) | What is a contract; co-updates; cross-reference policy |
 | [rules/security.md](./rules/security.md) | Trust baseline; inventory; SAST; certification |
 | [rules/versioning-and-git.md](./rules/versioning-and-git.md) | Version surfaces; CHANGELOG; commits; AI disclosure |
 | [rules/verification-and-ops.md](./rules/verification-and-ops.md) | Verify table; completion; cadence; anti-patterns; checklist |
-| [rules/testing.md](./rules/testing.md) | Fail-first proof for a behaviour fix; policy, not Domain A/B |
+| [rules/testing.md](./rules/testing.md) | Fail-first proof, sealed module, and per-route write tests; policy, not Domain A/B |
 | [rules/ai-docs-workspace.md](./rules/ai-docs-workspace.md) | Root `docs/` AI resource workspace (research, workboard, plan, project_build, resources) |
 | [rules/workboard.md](./rules/workboard.md) | Multi-phase execution: single board, phase ship, annex archive, agent resume |
 | [rules/continuity.md](./rules/continuity.md) | Optional surgical-edit overlay policy (no product paths in kit defaults) |
@@ -380,7 +385,7 @@ After initiation, `SETUP.md` is gone. Projects still need a durable record of **
 | Adopted on | `2026-10-16` |
 | Kit source | https://github.com/shainemeister/repo-kit |
 
-Published GitHub `main` as of 2026-09-18 is **2.13.0**. This tree keeps the in-tree **2.15.0** payload (`rules/testing.md` 1.0.0 fail-first policy; `files.md` 1.1.0 `src/` home). Do not invent a second Kit source URL. Publishing this baseline is deferred (workboard `publish-kit-2.14.0`).
+Published GitHub `main` as of 2026-09-18 is **2.13.0**. This tree keeps the in-tree **2.15.0** payload (`rules/testing.md` fail-first policy; `files.md` `src/` home). Unreleased on top of that baseline: `rules/testing.md` 1.1.0 (sealed module and per-route write tests), `rules/files.md` 1.1.1 (density is a report), and `rules/code-density.md` 1.0.0. Do not invent a second Kit source URL. Publishing this baseline is deferred (workboard `publish-kit-2.14.0`).
 
 **Kit source** is always **https://github.com/shainemeister/repo-kit** for this standards kit (not a free-form alternate). Forks that deliberately diverge document their own source.
 
@@ -400,6 +405,8 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.205 | Baseline note names unreleased testing 1.1.0 and code-density 1.0.0 on top of adopted 2.15.0 (2026-10-19) |
+| 2.7.204 | Map `rules/code-density.md` as a diagnostic report, not a gate (2026-10-18) |
 | 2.7.203 | Cite fail-first testing gates (`rules/testing.md`); baseline 2.15.0. Policy, not Domain A/B (2026-10-16) |
 | 2.7.202 | Map Clone from GitHub (`clone_panel.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`), `.git-mgr/data/clone.json` (`clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`), staged-overlap chooser (`staged_set.rs`, `staged_choice.rs`, `staged_chooser.rs`), and archived `clone-v1` annex (2026-10-14) |
 | 2.7.201 | Link review again names the host, the address, and the warnings. Copy stays in the app. Open is separate. A script or file link has Copy only (2026-10-13) |

@@ -32,8 +32,8 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     reload.monitors.borrow_mut().clear();
     reload.worktree_watches.borrow_mut().clear();
     reload.worktree_watch_capped.set(false);
-    reload.excludes_monitors.borrow_mut().clear();
-    reload.excludes_dirs.borrow_mut().clear();
+    reload.excludes_watch.borrow_mut().take();
+    reload.excludes_rules_pending.set(false);
     reload.files_pending.borrow_mut().clear();
     if let Some(id) = reload.git_config_debounce.borrow_mut().take() {
         id.remove();
@@ -121,21 +121,16 @@ fn attach_global_excludes_watch(repo_path: &Path, reload: &HistoryReload) {
         return;
     };
     // The worker has not answered yet. Watch libgit2's folder now.
-    let dirs = crate::worktree::ignore::global_excludes_dirs(&repo, None);
+    let slots = excludes_watch_slots(reload);
+    let queued = reload.clone();
+    let watch = crate::worktree::ignore::watch_global_excludes(&repo, None, slots, move || {
+        note_global_excludes_changed(&queued);
+    });
     drop(repo);
-    let mut holders = Vec::new();
-    for dir in &dirs {
-        if worktree_watch_full(reload, holders.len()) {
-            break;
-        }
-        attach_watch_kind(dir, true, reload, &mut holders, WatchKind::GlobalExcludes);
-    }
-    *reload.excludes_monitors.borrow_mut() = holders;
-    *reload.excludes_dirs.borrow_mut() = dirs;
+    *reload.excludes_watch.borrow_mut() = Some(watch);
 }
 
 /// A config change can point the global ignore file at another folder.
-/// Drop the old directory monitor and watch the new folder.
 fn retarget_excludes_watch(reload: &HistoryReload) {
     let Some(repo_path) = reload.opened_repo.borrow().clone() else {
         return;
@@ -144,38 +139,47 @@ fn retarget_excludes_watch(reload: &HistoryReload) {
     let Ok(repo) = git::open_repository(&repo_path) else {
         return;
     };
-    let next = crate::worktree::ignore::global_excludes_dirs(&repo, cached.as_deref());
-    drop(repo);
-    let same = {
-        let current = reload.excludes_dirs.borrow();
-        *current == next
-    };
-    if same {
+    let slots = excludes_watch_slots(reload);
+    let mut slot = reload.excludes_watch.borrow_mut();
+    if let Some(watch) = slot.as_mut() {
+        watch.retarget(&repo, cached.as_ref(), slots);
         return;
     }
-    reload.excludes_monitors.borrow_mut().clear();
-    let mut holders = Vec::new();
-    for dir in &next {
-        if worktree_watch_full(reload, holders.len()) {
-            break;
-        }
-        attach_watch_kind(dir, true, reload, &mut holders, WatchKind::GlobalExcludes);
-    }
-    *reload.excludes_monitors.borrow_mut() = holders;
-    *reload.excludes_dirs.borrow_mut() = next;
+    let queued = reload.clone();
+    *slot = Some(crate::worktree::ignore::watch_global_excludes(
+        &repo,
+        cached.as_ref(),
+        slots,
+        move || note_global_excludes_changed(&queued),
+    ));
 }
 
-/// Cached git excludes path for this repository and generation.
+fn excludes_watch_slots(reload: &HistoryReload) -> usize {
+    let stored = reload.monitors.borrow().len();
+    let folders = reload.worktree_watches.borrow().len();
+    WORKTREE_WATCH_CAP.saturating_sub(stored.saturating_add(folders))
+}
+
+/// The excludes watch saw its file. The path stays inside the watch.
+fn note_global_excludes_changed(reload: &HistoryReload) {
+    reload.excludes_rules_pending.set(true);
+    schedule_files_disk_refresh(reload, None);
+}
+
+/// Cached git excludes file for this repository and generation.
 ///
-/// Callers read this. They do not spawn git.
-pub(crate) fn cached_git_excludes_path(reload: &HistoryReload) -> Option<PathBuf> {
+/// Callers read this sealed file. They do not spawn git and they do not
+/// receive the path.
+pub(crate) fn cached_git_excludes_path(
+    reload: &HistoryReload,
+) -> Option<crate::worktree::ignore::GlobalIgnoreFile> {
     let opened = reload.opened_repo.borrow().clone()?;
     let gen = reload.git_excludes_gen.get();
     let answer = reload.git_excludes.borrow().clone()?;
     if !crate::worktree::ignore::excludes_answer_current(&opened, gen, &answer) {
         return None;
     }
-    answer.path
+    answer.excludes_file()
 }
 
 /// Ask git for the excludes file on a worker. The main loop keeps running.
@@ -268,6 +272,16 @@ pub(crate) fn apply_git_excludes_answer(
     }
     *reload.git_excludes.borrow_mut() = Some(answer);
     retarget_excludes_watch(reload);
+    refresh_ignore_surfaces(reload);
+}
+
+/// Reload ignore rules, Files, and status for the open repository.
+///
+/// Preferences and a git excludes change share this path.
+pub(crate) fn refresh_ignore_surfaces(reload: &HistoryReload) {
+    let Some(opened) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
     let cached = cached_git_excludes_path(reload);
     let set = reload.ignore_set.borrow().clone();
     if let Some(set) = set {
@@ -275,13 +289,13 @@ pub(crate) fn apply_git_excludes_answer(
             set.note_source(
                 &repo,
                 crate::worktree::ignore::IgnoreSource::AllRules,
-                cached.as_deref(),
+                cached.as_ref(),
             );
         }
     } else {
         rebuild_ignore_set(reload);
     }
-    note_files_disk_refresh();
+    note_files_disk_refresh(reload);
     refresh_open_file_from_disk(reload);
     refresh_changes(reload);
     let tab = reload.changes.tab.get();
@@ -425,8 +439,15 @@ fn try_add_worktree_watch(reload: &HistoryReload, root: &Path, rel: &Path) -> Wa
             }) {
                 sync_worktree_watches(&reload);
             }
+            let other_path = other.and_then(|file| file.path());
+            let Some(event_path) = files_event_path(&path, other_path.as_deref()) else {
+                return;
+            };
             let git_dir = opened_git_dir(&reload);
-            let refresh_path = files_refresh_path(&path, other, git_dir.as_ref());
+            let refresh_path = files_refresh_path(&event_path, other, git_dir.as_ref());
+            if is_save_temp(&refresh_path) {
+                return;
+            }
             schedule_files_disk_refresh(&reload, Some(&refresh_path));
         }
     ));
@@ -544,7 +565,7 @@ fn rescan_ignore_dir(reload: &HistoryReload, rel: &Path) {
     set.note_source(
         &repo,
         crate::worktree::ignore::IgnoreSource::Gitignore(key),
-        cached.as_deref(),
+        cached.as_ref(),
     );
 }
 
@@ -652,6 +673,21 @@ fn paths_match(left: &Path, right: &Path) -> bool {
     }
 }
 
+/// A safe-save leftover. The rename onto the real file is the event that matters.
+pub(crate) fn is_save_temp(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.contains(".git-mgr-tmp-"))
+}
+
+/// Drop a save-temp path. A rename keeps the real file.
+pub(crate) fn files_event_path(path: &Path, other: Option<&Path>) -> Option<PathBuf> {
+    if !is_save_temp(path) {
+        return Some(path.to_path_buf());
+    }
+    other.and_then(|other| (!is_save_temp(other)).then(|| other.to_path_buf()))
+}
+
 /// Prefer the ignore-rule side of a temp-file rename. Otherwise the changed path.
 fn files_refresh_path(
     path: &Path,
@@ -698,12 +734,20 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
     let queued = reload.clone();
     let id = glib::timeout_add_local_once(delay, move || {
         queued.files_debounce.borrow_mut().take();
+        let excludes_hit = queued.excludes_rules_pending.get();
+        queued.excludes_rules_pending.set(false);
         let paths = {
             let mut pending = queued.files_pending.borrow_mut();
             std::mem::take(&mut *pending)
         };
-        note_files_disk_refresh();
-        if paths.len() >= 2 {
+        note_files_disk_refresh(&queued);
+        if excludes_hit && !paths.is_empty() {
+            rebuild_ignore_set(&queued);
+        } else if excludes_hit {
+            if !apply_global_excludes_change(&queued) {
+                rebuild_ignore_set(&queued);
+            }
+        } else if paths.len() >= 2 {
             rebuild_ignore_set(&queued);
         } else {
             let applied = paths
@@ -727,15 +771,33 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
 #[cfg(test)]
 thread_local! {
     static FILES_DISK_REFRESH_COUNT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-fn note_files_disk_refresh() {
-    #[cfg(test)]
-    FILES_DISK_REFRESH_COUNT.with(|count| count.set(count.get().saturating_add(1)));
+    /// Reload whose refreshes count. gtk::test runs every test on one thread, so
+    /// reloads left over from earlier tests would otherwise add to this count.
+    static FILES_DISK_REFRESH_OWNER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
-pub(crate) fn reset_files_disk_refresh_count() {
+fn files_disk_refresh_id(reload: &HistoryReload) -> usize {
+    Rc::as_ptr(&reload.files_pending) as usize
+}
+
+fn note_files_disk_refresh(reload: &HistoryReload) {
+    #[cfg(not(test))]
+    let _ = reload;
+    #[cfg(test)]
+    {
+        let owner = FILES_DISK_REFRESH_OWNER.with(std::cell::Cell::get);
+        if owner != 0 && owner != files_disk_refresh_id(reload) {
+            return;
+        }
+        FILES_DISK_REFRESH_COUNT.with(|count| count.set(count.get().saturating_add(1)));
+    }
+}
+
+/// Zero the count and count only `reload`'s refreshes from now on.
+#[cfg(test)]
+pub(crate) fn reset_files_disk_refresh_count(reload: &HistoryReload) {
+    FILES_DISK_REFRESH_OWNER.with(|owner| owner.set(files_disk_refresh_id(reload)));
     FILES_DISK_REFRESH_COUNT.with(|count| count.set(0));
 }
 
@@ -792,8 +854,6 @@ enum WatchKind {
     Index,
     /// Common git config. Drops every ignore rule.
     GitConfig,
-    /// Folder that holds the global excludes file.
-    GlobalExcludes,
 }
 
 /// Drop the rules this path affects, clear the dimming cache, and rebuild those rules.
@@ -811,14 +871,9 @@ fn apply_ignore_source_change(reload: &HistoryReload, changed: &Path) -> bool {
     };
     let git_dir = repo.path().to_path_buf();
     let common_dir = repo.commondir();
-    let excludes = crate::worktree::ignore::global_excludes_path(&repo);
-    let Some(source) = crate::worktree::ignore::classify_ignore_source(
-        &workdir,
-        &git_dir,
-        common_dir,
-        excludes.as_deref(),
-        changed,
-    ) else {
+    let Some(source) =
+        crate::worktree::ignore::classify_ignore_source(&workdir, &git_dir, common_dir, changed)
+    else {
         return false;
     };
     let set = {
@@ -829,7 +884,31 @@ fn apply_ignore_source_change(reload: &HistoryReload, changed: &Path) -> bool {
         return false;
     };
     let cached = cached_git_excludes_path(reload);
-    set.note_source(&repo, source, cached.as_deref());
+    set.note_source(&repo, source, cached.as_ref());
+    true
+}
+
+/// Global excludes changed. Reload shared rules without taking the path out.
+fn apply_global_excludes_change(reload: &HistoryReload) -> bool {
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Ok(repo) = git::open_repository(&repo_path) else {
+        return false;
+    };
+    let set = {
+        let guard = reload.ignore_set.borrow();
+        guard.clone()
+    };
+    let Some(set) = set else {
+        return false;
+    };
+    let cached = cached_git_excludes_path(reload);
+    set.note_source(
+        &repo,
+        crate::worktree::ignore::IgnoreSource::AllRules,
+        cached.as_ref(),
+    );
     true
 }
 
@@ -837,43 +916,20 @@ fn schedule_ignore_event(reload: &HistoryReload, file: &gio::File, other: Option
     let Some(changed) = file.path() else {
         return;
     };
+    let other_path = other.and_then(|file| file.path());
+    let Some(changed) = files_event_path(&changed, other_path.as_deref()) else {
+        return;
+    };
     let git_dir = opened_git_dir(reload);
     let path = files_refresh_path(&changed, other, git_dir.as_ref());
+    if is_save_temp(&path) {
+        return;
+    }
     if is_git_config_path(&path, git_dir.as_ref()) {
         schedule_git_config_refresh(reload);
         return;
     }
     if ignore_rule_path(&path, git_dir.as_ref()) {
-        schedule_files_disk_refresh(reload, Some(&path));
-    }
-}
-
-fn schedule_global_excludes(reload: &HistoryReload, file: &gio::File, other: Option<&gio::File>) {
-    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
-    let cached = cached_git_excludes_path(reload);
-    let Ok(repo) = git::open_repository(&repo_path) else {
-        return;
-    };
-    let mut hit = None;
-    if let Some(changed) = file.path() {
-        if crate::worktree::ignore::is_global_excludes_file(&repo, &changed, cached.as_deref()) {
-            hit = Some(changed);
-        }
-    }
-    if hit.is_none() {
-        if let Some(other_path) = other.and_then(gio::prelude::FileExt::path) {
-            if crate::worktree::ignore::is_global_excludes_file(
-                &repo,
-                &other_path,
-                cached.as_deref(),
-            ) {
-                hit = Some(other_path);
-            }
-        }
-    }
-    if let Some(path) = hit {
         schedule_files_disk_refresh(reload, Some(&path));
     }
 }
@@ -927,7 +983,6 @@ fn attach_watch_kind(
             WatchKind::GitConfig => {
                 schedule_ignore_event(&reload, file, other);
             }
-            WatchKind::GlobalExcludes => schedule_global_excludes(&reload, file, other),
         }
     ));
     holders.push(monitor);
@@ -1193,24 +1248,18 @@ pub(crate) fn status_poll_armed(reload: &HistoryReload) -> bool {
 
 pub(crate) fn do_fetch(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Open a repository first."));
+        reload.post_toast(adw::Toast::new("Open a repository first."));
         return;
     };
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
             return;
         }
     };
     let Some(name) = git::default_remote_name(&remotes).map(str::to_owned) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No remotes configured."));
+        reload.post_toast(adw::Toast::new("No remotes configured."));
         return;
     };
     let url = remotes
@@ -1229,9 +1278,7 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
         git::fetch_remote(&path, &name, auth).map_err(|err| err.to_string())
     }) {
         Ok(()) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Fetched from {name}.")));
+            reload.post_toast(adw::Toast::new(&format!("Fetched from {name}.")));
             reload_history_scope(&path, reload);
         }
         Err(err) => {
@@ -1242,9 +1289,7 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
 
 fn report_github_transport_error(reload: &HistoryReload, url: &str, err: &str, verb: &str) {
     if github::github_git_error_is_cancelled(err) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Upload cancelled."));
+        reload.post_toast(adw::Toast::new("Upload cancelled."));
         return;
     }
     if err == github::AccountChrome::GITHUB_SESSION_INVALID_TOAST {
@@ -1253,14 +1298,12 @@ fn report_github_transport_error(reload: &HistoryReload, url: &str, err: &str, v
     }
     let github_https = url.trim().starts_with("https://github.com/");
     if github_https && github::github_git_error_is_connection_lost(err) {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "The connection was lost. The upload did not finish.",
         ));
         return;
     }
-    reload
-        .overlay
-        .add_toast(adw::Toast::new(&format!("Could not {verb}: {err}")));
+    reload.post_toast(adw::Toast::new(&format!("Could not {verb}: {err}")));
 }
 
 fn github_https_session_is_corrupt(url: &str) -> bool {
@@ -1286,9 +1329,7 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
             return;
         }
     };
@@ -1312,27 +1353,27 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     );
     match plan.need {
         github::PublishNeed::SignInFirst => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Sign in with GitHub to create a repository and push.",
             ));
             return;
         }
         github::PublishNeed::RefuseUnborn => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Commit locally before creating a GitHub repository and pushing.",
             ));
             return;
         }
         github::PublishNeed::CreateAndPush => {
             if let Some(text) = super::repo_panel::create_and_push_stop(&path) {
-                reload.overlay.add_toast(adw::Toast::new(&text));
+                reload.post_toast(adw::Toast::new(&text));
                 return;
             }
             present_publish_dialog(reload, &path, &plan.suggested_name, false);
             return;
         }
         github::PublishNeed::RefuseOtherOwner => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "This github.com remote belongs to another account. Push still uses that remote.",
             ));
         }
@@ -1349,7 +1390,7 @@ pub(crate) fn confirm_push_path(reload: &HistoryReload, path: &Path) {
     match need {
         github::GithubSyncNeed::CreateAndPush => {
             if let Some(text) = super::repo_panel::create_and_push_stop(&path) {
-                reload.overlay.add_toast(adw::Toast::new(&text));
+                reload.post_toast(adw::Toast::new(&text));
                 return;
             }
             present_publish_dialog(reload, &path, &plan.suggested_name, false);
@@ -1383,9 +1424,7 @@ pub(crate) fn confirm_push_existing(
         return;
     }
     if remotes.is_empty() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No remotes configured."));
+        reload.post_toast(adw::Toast::new("No remotes configured."));
         return;
     }
     if matches!(
@@ -1434,7 +1473,7 @@ pub(crate) fn confirm_push_existing(
             if super::library_picker::missing_repo_publish_for_open(opened.as_deref(), path) {
                 present_publish_dialog(reload, path, suggested_name, true);
             } else {
-                reload.overlay.add_toast(adw::Toast::new(
+                reload.post_toast(adw::Toast::new(
                     "Open this repository, then use Create & Push.",
                 ));
             }
@@ -1447,7 +1486,7 @@ pub(crate) fn confirm_push_existing(
     let readiness = match git::classify_push_readiness(path) {
         Ok(readiness) => readiness,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not compare with {remote_name}: {err}"
             )));
             return;
@@ -1455,7 +1494,7 @@ pub(crate) fn confirm_push_existing(
     };
     match git::push_action(&readiness) {
         git::PushAction::SkipEven => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Already up to date with {remote_name}."
             )));
             if catalog_slug.is_some() {
@@ -1623,7 +1662,7 @@ pub(crate) fn wait_for_clone_record(
     {
         return false;
     }
-    reload.overlay.add_toast(adw::Toast::new(
+    reload.post_toast(adw::Toast::new(
         crate::worktree::clone_record::CLONE_RECORD_WAIT,
     ));
     let reload = reload.clone();
@@ -1720,9 +1759,7 @@ fn run_github_sync_pull_ready(
         return;
     }
     let Some(name) = git::default_remote_name(remotes).map(str::to_owned) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No remotes configured."));
+        reload.post_toast(adw::Toast::new("No remotes configured."));
         return;
     };
     let url = remotes
@@ -1739,11 +1776,9 @@ fn run_github_sync_pull_ready(
         Ok(guard) => guard,
         Err(kind) => {
             let name = recents::basename_label(&path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
-                    &name, kind,
-                )));
+            reload.post_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                &name, kind,
+            )));
             return;
         }
     };
@@ -1854,12 +1889,10 @@ fn apply_github_sync_continue(
             false
         }
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::sync_chain::sync_toast(
-                    repo_name,
-                    super::sync_chain::SyncToast::Pulled,
-                )));
+            reload.post_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                repo_name,
+                super::sync_chain::SyncToast::Pulled,
+            )));
             true
         }
         Ok(
@@ -1871,16 +1904,12 @@ fn apply_github_sync_continue(
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
                 if !present_github_sync_merge_followup(reload, path) {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                    reload.post_toast(adw::Toast::new(&format!("Could not pull: {err}")));
                 }
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 present_github_sync_pull_dirty(reload, path);
             } else if !present_if_github_session_error(reload, &err) {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not pull: {err}")));
             }
             false
         }
@@ -2347,11 +2376,9 @@ pub(crate) fn execute_push(
         Ok(guard) => guard,
         Err(kind) => {
             let name = recents::basename_label(path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
-                    &name, kind,
-                )));
+            reload.post_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                &name, kind,
+            )));
             if popup {
                 close_create_push_popup(reload);
             }
@@ -2425,15 +2452,13 @@ pub(crate) fn execute_push(
                         finish_push_progress(&reload, &path, popup);
                         match result {
                             Ok((remote, dst)) if !user_cancelled => {
-                                reload.overlay.add_toast(adw::Toast::new(
-                                    &super::sync_chain::sync_toast(
-                                        &repo_name,
-                                        super::sync_chain::SyncToast::Pushed {
-                                            remote: &remote,
-                                            dst: &dst,
-                                        },
-                                    ),
-                                ));
+                                reload.post_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                                    &repo_name,
+                                    super::sync_chain::SyncToast::Pushed {
+                                        remote: &remote,
+                                        dst: &dst,
+                                    },
+                                )));
                                 super::archive_auto::schedule_archive_after(
                                     &reload,
                                     &path,
@@ -2449,15 +2474,11 @@ pub(crate) fn execute_push(
                             }
                             Ok(_) => {
                                 super::center_panel::paint_center_selection(&reload);
-                                reload
-                                    .overlay
-                                    .add_toast(adw::Toast::new("Upload cancelled."));
+                                reload.post_toast(adw::Toast::new("Upload cancelled."));
                             }
                             Err(_err) if user_cancelled => {
                                 super::center_panel::paint_center_selection(&reload);
-                                reload
-                                    .overlay
-                                    .add_toast(adw::Toast::new("Upload cancelled."));
+                                reload.post_toast(adw::Toast::new("Upload cancelled."));
                             }
                             Err(err) => {
                                 super::center_panel::paint_center_selection(&reload);
@@ -2511,7 +2532,7 @@ pub(crate) fn load_history_then(
             path
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
             return then;
@@ -2520,7 +2541,7 @@ pub(crate) fn load_history_then(
     let branches = match git::load_local_branches(&path) {
         Ok(branches) => branches,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
             return then;
@@ -2551,7 +2572,7 @@ pub(crate) fn load_history_then(
     reload.preview.show_none();
     if let Some(settings) = reload.settings.as_ref() {
         if let Err(err) = recents::remember(Some(settings), &path) {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
         }
     }
     reload.path_button.set_active(false);
@@ -2608,7 +2629,7 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
     if let Some(notice) =
         crate::library::archive_write::archive_hold_notice(reload.editor.editing_frozen())
     {
-        reload.overlay.add_toast(adw::Toast::new(notice));
+        reload.post_toast(adw::Toast::new(notice));
         return;
     }
     let Some(path) = reload.opened_repo.borrow().clone() else {
@@ -2617,30 +2638,24 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
     let status = match git::load_status(&path) {
         Ok(status) => status,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
             return;
         }
     };
     if status.has_conflicts() {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "Index has conflicts. Resolve them before committing.",
         ));
         return;
     }
     if status.detached {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Cannot commit on a detached HEAD."));
+        reload.post_toast(adw::Toast::new("Cannot commit on a detached HEAD."));
         return;
     }
     let message = commit_message(reload);
     let (subject, _) = git::split_commit_message(&message);
     if subject.is_empty() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Enter a commit subject."));
+        reload.post_toast(adw::Toast::new("Enter a commit subject."));
         return;
     }
     let branch = status.branch.clone().unwrap_or_else(|| "HEAD".to_string());
@@ -2702,14 +2717,13 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                                 reload.editor.drop_committed_undo(&undo_paths);
                             }
                             Err(err) => {
-                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                reload.post_toast(adw::Toast::new(&format!(
                                     "Could not list commit files: {err}"
                                 )));
                             }
                         }
                         reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Created a local commit."));
+                            .post_toast(adw::Toast::new("Created a local commit."));
                         reload.changes.subject.buffer().set_text("");
                         reload.changes.body.buffer().set_text("");
                         refresh_changes(&reload);
@@ -2732,7 +2746,7 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         } else {
                             format!("Could not commit: {err}")
                         };
-                        reload.overlay.add_toast(adw::Toast::new(&toast));
+                        reload.post_toast(adw::Toast::new(&toast));
                     }
                 }
                         }

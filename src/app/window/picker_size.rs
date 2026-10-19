@@ -1918,8 +1918,8 @@ fn path_done_dot_hugs_path_text() {
         "done-dot sits after the path glyphs"
     );
     assert!(
-        WINDOW.contains(".child(&path_cluster)"),
-        "path_button child is the cluster, not the label alone"
+        WINDOW.contains(".child(&island_stack)"),
+        "path_button child is the path and notice stack"
     );
     assert!(
         !WINDOW.contains("path_host.add_overlay(&path_done_dot)"),
@@ -2130,7 +2130,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         finish_body.contains("paint_github_catalog_row_cloned"),
         "successful clone must keep the selected row: {finish_body}"
     );
-    let toast = finish_body.find("add_toast").expect("clone toast");
+    let toast = finish_body.find("post_toast").expect("clone toast");
     let follow = finish_body
         .find("clone_open::finish")
         .expect("open-after hook");
@@ -2705,7 +2705,7 @@ fn finished_clone_opens_only_when_asked() {
     assert!(!body.contains("github_catalog_selected"));
     assert!(body.contains("paint_github_catalog_row_cloned"));
     assert!(body.contains("github_catalog_locals"));
-    let toast = body.find("add_toast").expect("clone toast");
+    let toast = body.find("post_toast").expect("clone toast");
     let follow = body.find("clone_open::finish").expect("open-after hook");
     assert!(toast < follow, "open-after follows the toast");
     let open = include_str!("clone_open.rs");

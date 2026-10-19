@@ -7,7 +7,7 @@ resolver = "2"
 exclude = ["src/build/vendor/hayro"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 rust-version = "1.92"
@@ -41,7 +41,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 resvg = "0.48"
 hayro = "=0.7.1"
 # Archive/Export zip read, write, and STORE. No shell tar/zip.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+# 9.0.5 clears RUSTSEC-2026-0369, RUSTSEC-2026-0367, and RUSTSEC-2026-0368.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [package]
 name = "git-manager"

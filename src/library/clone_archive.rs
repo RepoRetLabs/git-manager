@@ -181,7 +181,8 @@ mod tests {
         for index in 0..archive.len() {
             let entry = archive.by_index(index).expect("entry");
             let mode = entry.unix_mode().unwrap_or(0);
-            assert_ne!(mode & 0o170000, 0o120000, "{}", entry.name());
+            let name = entry.name().expect("entry name");
+            assert_ne!(mode & 0o170000, 0o120000, "{name}");
         }
         let again = projects.join(clone_archive_temp_name("acme/app", 12));
         crate::git::clone_repository(&url, &again).expect("second");

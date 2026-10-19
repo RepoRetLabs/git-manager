@@ -15,6 +15,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::marker::PhantomData;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 #[cfg(test)]
@@ -31,6 +32,33 @@ const DELIVER_EVERY: Duration = Duration::from_millis(16);
 
 #[cfg(test)]
 static LIVE_WORKERS: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+static STREAM_DELIVERED: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+static STREAM_DROPPED: AtomicUsize = AtomicUsize::new(0);
+
+/// Stream messages delivered to a current generation.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn stream_delivered() -> usize {
+    STREAM_DELIVERED.load(Ordering::SeqCst)
+}
+
+/// Stream messages dropped because their generation was stale.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn stream_dropped() -> usize {
+    STREAM_DROPPED.load(Ordering::SeqCst)
+}
+
+/// Zero the stream delivery counters.
+#[cfg(test)]
+pub(crate) fn reset_stream_counts() {
+    STREAM_DELIVERED.store(0, Ordering::SeqCst);
+    STREAM_DROPPED.store(0, Ordering::SeqCst);
+}
 
 /// Workers still inside a spawned job, including one that has not exited yet.
 #[cfg(test)]
@@ -106,6 +134,19 @@ struct Inner {
     jobs: RefCell<HashMap<JobKey, Slot>>,
     groups: RefCell<HashMap<JobKey, Group>>,
     seq: Cell<u64>,
+}
+
+enum StreamWire<M> {
+    Msg(M),
+    End { clean: bool },
+}
+
+/// Work and callbacks for [`JobRunner::spawn_stream`].
+pub(crate) struct StreamSpawn<M, W, H, E> {
+    pub(crate) work: W,
+    pub(crate) on_msg: H,
+    pub(crate) on_end: E,
+    pub(crate) _msg: PhantomData<fn() -> M>,
 }
 
 /// Main-thread owner of the keyed jobs.
@@ -212,6 +253,114 @@ impl JobRunner {
             seq: Some(seq),
             cancel,
         })
+    }
+
+    /// Run a multi-message job. One message is delivered per tick.
+    ///
+    /// A panic or a channel that closes early calls `on_end(false)`.
+    /// Messages from a stale generation are dropped and do not call `on_end`.
+    pub(crate) fn spawn_stream<M, W, H, E>(
+        &self,
+        key: impl Into<JobKey>,
+        cancel: Arc<AtomicBool>,
+        spawn: StreamSpawn<M, W, H, E>,
+    ) -> JobHandle
+    where
+        M: Send + 'static,
+        W: FnOnce(mpsc::Sender<M>) + Send + 'static,
+        H: FnMut(M) + 'static,
+        E: FnOnce(bool) + 'static,
+    {
+        let StreamSpawn {
+            work,
+            on_msg,
+            on_end,
+            _msg: _,
+        } = spawn;
+        let key = key.into();
+        let generation = self.install(&key, &cancel);
+        let (wire_tx, rx) = mpsc::channel::<StreamWire<M>>();
+        let (user_tx, user_rx) = mpsc::channel::<M>();
+        let end_tx = wire_tx.clone();
+        std::thread::spawn(move || {
+            #[cfg(test)]
+            let _live = LiveGuard::enter();
+            let bridge = std::thread::spawn(move || {
+                while let Ok(msg) = user_rx.recv() {
+                    if wire_tx.send(StreamWire::Msg(msg)).is_err() {
+                        break;
+                    }
+                }
+            });
+            let panicked = catch_unwind(AssertUnwindSafe(|| work(user_tx))).is_err();
+            let _ = bridge.join();
+            let _ = end_tx.send(StreamWire::End { clean: !panicked });
+        });
+        self.deliver_stream(key.clone(), generation, rx, on_msg, on_end);
+        JobHandle {
+            runner: Rc::downgrade(&self.inner),
+            key,
+            generation,
+            seq: None,
+            cancel,
+        }
+    }
+
+    fn deliver_stream<M, H, E>(
+        &self,
+        key: JobKey,
+        generation: u64,
+        receiver: mpsc::Receiver<StreamWire<M>>,
+        on_msg: H,
+        on_end: E,
+    ) where
+        M: Send + 'static,
+        H: FnMut(M) + 'static,
+        E: FnOnce(bool) + 'static,
+    {
+        let receiver = Rc::new(RefCell::new(Some(receiver)));
+        let on_msg = Rc::new(RefCell::new(on_msg));
+        let on_end = Rc::new(RefCell::new(Some(on_end)));
+        let inner = Rc::clone(&self.inner);
+        glib::timeout_add_local(DELIVER_EVERY, move || {
+            let incoming = {
+                let slot = receiver.borrow();
+                slot.as_ref().and_then(|rx| match rx.try_recv() {
+                    Ok(wire) => Some(wire),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => Some(StreamWire::End { clean: false }),
+                })
+            };
+            let Some(wire) = incoming else {
+                return glib::ControlFlow::Continue;
+            };
+            let current = job_is_current(&inner, &key, generation, None);
+            if !current {
+                #[cfg(test)]
+                STREAM_DROPPED.fetch_add(1, Ordering::SeqCst);
+                if matches!(wire, StreamWire::End { .. }) {
+                    receiver.borrow_mut().take();
+                    return glib::ControlFlow::Break;
+                }
+                return glib::ControlFlow::Continue;
+            }
+            match wire {
+                StreamWire::Msg(msg) => {
+                    #[cfg(test)]
+                    STREAM_DELIVERED.fetch_add(1, Ordering::SeqCst);
+                    let mut hook = on_msg.borrow_mut();
+                    hook(msg);
+                    glib::ControlFlow::Continue
+                }
+                StreamWire::End { clean } => {
+                    receiver.borrow_mut().take();
+                    if let Some(end) = on_end.borrow_mut().take() {
+                        end(clean);
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        });
     }
 
     /// Move `key` to `generation` when that generation is newer.

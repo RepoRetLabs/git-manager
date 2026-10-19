@@ -1,7 +1,7 @@
 ---
 title: "src/build/"
-description: Catalog of cargo wrapper, certify, uninstalled run, schema tool, and vendored hayro 0.7.1. Post certify byte-scans the release binary and fails when a test-only or debug-only marker is present.
-version: "1.0.7"
+description: Catalog of cargo wrapper, certify, density report, changed-test filter list, uninstalled run, schema tool, and vendored hayro 0.7.1. Post certify byte-scans the release binary and fails when a test-only or debug-only marker is present. The density report always exits 0 and is not a certify gate.
+version: "1.0.9"
 status: current
 audience:
   - developers
@@ -11,12 +11,12 @@ related:
   - ../../kit/rules/files.md
   - ../../certification/README.md
   - ../../meson.build
-last_updated: "2026-10-10"
+last_updated: "2026-10-18"
 ---
 
 # src/build/
 
-Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Uninstalled launch: `./src/build/run-dev.sh`. Vendored hayro 0.7.1, with the `render_region` patch, lives in `vendor/`.
+Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Uninstalled launch: `./src/build/run-dev.sh`. `density.py` reports Rust line budgets and always exits 0. `test_scope.py` lists cargo filters for Rust files that differ from HEAD. Vendored hayro 0.7.1, with the `render_region` patch, lives in `vendor/`.
 
 **Related:** [files.md](../../kit/rules/files.md) · [certification](../../certification/README.md) · [meson.build](../../meson.build)
 
@@ -27,6 +27,10 @@ Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Un
 | `cargo.sh` | Meson → `cargo build` → copy `git-mgr` (temp+mv; `LIBGIT2_NO_VENDOR=1`; `CARGO_NET_OFFLINE` default true) |
 | `certify.py` | Pre/post certificates into `certification/last_certification.*`; `cargo audit --no-fetch`; `--post` byte-scans the release binary for test-only and debug-only names |
 | `certify_tests.py` | Unit tests: audit argv stays `--no-fetch`; the strip-marker list matches the inventory below |
+| `density.py` | Reports product and test lines for `.rs` files under `src/` that differ from HEAD, or every such file with `--all`; always exits 0 |
+| `density_tests.py` | Unit tests for the inline `#[cfg(test)]` split, an over-soft product file, and a missing `//!` line |
+| `test_scope.py` | Lists one cargo filter per changed `.rs` file under `src/`; `--run` executes only those filters and is not a certify gate |
+| `test_scope_tests.py` | Unit test that `src/worktree/excludes.rs` maps to `worktree::excludes` without git |
 | `run-dev.sh` | Uninstalled meson compile + launch; runs certify unless `--no-build`; `CARGO_NET_OFFLINE` default true |
 | `schema_tool.rs` | Build-script helper that runs the schema compiler, or returns a warning when that tool is missing or fails |
 | `vendor/` | Vendored hayro 0.7.1 and the `render_region` patch (`vendor/README.md`) |
@@ -69,6 +73,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.9 | `test_scope.py` lists cargo filters for changed Rust files; `--run` executes only those filters (2026-10-18) |
+| 1.0.8 | `density.py` reports Rust line budgets and always exits 0 (2026-10-18) |
 | 1.0.7 | Vendored hayro 0.7.1 with the `render_region` patch under `vendor/` (2026-10-10) |
 | 1.0.6 | `GIT_MGR_PICKER_DEBUG` joins the release strip list. The trace is debug builds only (2026-10-09) |
 | 1.0.5 | `card_shots` joins the release strip list. `GM_VISUAL` is the ignored review-shot gate (2026-10-09) |

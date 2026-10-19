@@ -1,7 +1,7 @@
 ---
 title: Testing gates
-description: Fail-first proof for a behaviour fix, assertion-level failure, isolated runs, condition waits, and spec-stage asserts. Policy only; not a Domain A or Domain B gate, and not a product helper catalog.
-version: "1.0.0"
+description: Fail-first proof for a behaviour fix, assertion-level failure, isolated runs, condition waits, spec-stage asserts, a sealed module for a sensitive external file, and one write test per route. Policy only; not a Domain A or Domain B gate, and not a product helper catalog.
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ./versioning-and-git.md
   - ./hygiene.md
   - ./files.md
-last_updated: "2026-10-16"
+last_updated: "2026-10-19"
 ---
 
 # Testing gates
@@ -48,7 +48,9 @@ Portable rules for proving a behaviour fix. Product helper names, display server
 5. [Assert that can fail](#assert-that-can-fail)
 6. [Review](#review)
 7. [Where the names live](#where-the-names-live)
-8. [Document history](#document-history)
+8. [Sealed module](#sealed-module)
+9. [Per-route write tests](#per-route-write-tests)
+10. [Document history](#document-history)
 
 ---
 
@@ -123,8 +125,33 @@ Fixtures remain contracts ([contracts](./contracts.md#ownership-rules)). This fi
 
 ---
 
+## Sealed module
+
+A sensitive external file lives in one module. The path is a private field. Callers hold an opaque handle.
+
+The module exposes one narrow read that returns the file contents. It does not return the path.
+
+The handle does not implement `Debug` or `Display` that print the path. It does not implement `Clone` into a `PathBuf`, `AsRef`, `Deref`, `From`, `Into`, or serde. A `cfg(test)` constructor may accept a path. It does not hand that path back.
+
+A caller outside the module fails to compile when it reads the field, calls a private method, or writes through the handle. Record that compiler error. A scan of write calls and helper names is a fixed backstop. It does not replace the compiler error. A folder path and a raw-path checker are routes too. They are not an accepted residual.
+
+Before coding, list every pub or pub(crate) item that returns, stores, or accepts the protected path or its folder.
+
+---
+
+## Per-route write tests
+
+Each route to a protected file has its own named test. The name says which route it covers.
+
+The test isolates `HOME` and `XDG_CONFIG_HOME`, snapshots the file bytes, exercises that route, and asserts those bytes are unchanged. A route whose real call chain passes through another route's helper may also fail on that helper. Each route must still have at least one mutation that fails only its own test, or a documented shared chain.
+
+Fail-first removes only that route's write protection, runs the route tests together, and shows this test's assertion failing. Put that write back before the next route.
+
+---
+
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Sealed-module pattern and per-route write tests. Sections sit above this history |
 | 1.0.0 | Fail-first policy for a behaviour fix; not Domain A/B; historical tests are not a failed complete (kit 2.15.0) |

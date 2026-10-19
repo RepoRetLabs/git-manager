@@ -175,7 +175,12 @@ mod tests {
         let file = fs::File::open(&zip).expect("open zip");
         let mut archive = zip::ZipArchive::new(file).expect("zip");
         for index in 0..archive.len() {
-            let name = archive.by_index(index).expect("entry").name().to_string();
+            let name = archive
+                .by_index(index)
+                .expect("entry")
+                .name()
+                .expect("entry name")
+                .to_string();
             assert!(
                 !name.contains("archive-auto.json"),
                 "packed archive preference {name}"

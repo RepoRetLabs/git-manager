@@ -146,8 +146,7 @@ fn ask(
     let next = reload.clone();
     dialog.connect_response(None, move |_, id| {
         let Some(choice) = choice_for_response(id) else {
-            next.overlay
-                .add_toast(adw::Toast::new(PULL_CHOOSER_CANCELLED));
+            next.post_toast(adw::Toast::new(PULL_CHOOSER_CANCELLED));
             return;
         };
         let mut picked = picked.clone();

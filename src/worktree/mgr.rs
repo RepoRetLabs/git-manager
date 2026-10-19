@@ -15,6 +15,9 @@ pub const GIT_MGR_DIR: &str = ".git-mgr";
 /// Permanent data directory directly under [`GIT_MGR_DIR`].
 pub const GIT_MGR_DATA: &str = "data";
 
+/// Close-failure logs directly under [`GIT_MGR_DIR`]. Created on first write.
+pub const GIT_MGR_LOG: &str = "log";
+
 /// True when a single path component is the reserved app directory.
 #[must_use]
 pub fn is_mgr_name(name: &str) -> bool {

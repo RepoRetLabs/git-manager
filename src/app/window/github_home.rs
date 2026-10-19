@@ -376,9 +376,7 @@ pub(crate) fn sync_github_browser_actions(
 
 pub(crate) fn launch_github_browser_action(reload: &HistoryReload, kind: GithubBrowserKind) {
     let Some(repo) = github_home_repo(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
     let (base, head) = github_home_base_head(reload);
@@ -405,7 +403,7 @@ pub(crate) fn launch_github_browser_action(reload: &HistoryReload, kind: GithubB
                         reload,
                         move |result| {
                             if let Err(err) = result {
-                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                reload.post_toast(adw::Toast::new(&format!(
                                     "Could not open GitHub: {err}"
                                 )));
                             }
@@ -413,9 +411,9 @@ pub(crate) fn launch_github_browser_action(reload: &HistoryReload, kind: GithubB
                     ),
                 );
             }
-            Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+            Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
         },
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -912,13 +910,11 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Sign in with GitHub to load About."));
+            reload.post_toast(adw::Toast::new("Sign in with GitHub to load About."));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -994,10 +990,10 @@ fn apply_github_about_fetch(
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         ),
-        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+        Err(github::GitHubError::HttpStatus(403)) => reload.post_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
         )),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -1339,7 +1335,7 @@ fn toast_github_about_send_error(reload: &HistoryReload, err: &str) {
     if err.contains(github::AccountChrome::GITHUB_SESSION_INVALID_TOAST) {
         present_github_session_invalid(reload, err);
     } else {
-        reload.overlay.add_toast(adw::Toast::new(err));
+        reload.post_toast(adw::Toast::new(err));
     }
 }
 
@@ -1355,9 +1351,7 @@ pub(crate) fn save_worktree_about(
 ) -> bool {
     let description = github::github_clamp_repo_description(description);
     if let Err(err) = crate::worktree::data::store_local_about(path, &description, repo.is_some()) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not save About: {err}")));
+        reload.post_toast(adw::Toast::new(&format!("Could not save About: {err}")));
         return false;
     }
     let Some(repo) = repo else {
@@ -1404,7 +1398,7 @@ pub(crate) fn save_cloud_about(
                 toast_github_about_send_error(reload, &err);
                 true
             } else {
-                reload.overlay.add_toast(adw::Toast::new(
+                reload.post_toast(adw::Toast::new(
                     "Could not save About. GitHub could not be reached.",
                 ));
                 false
@@ -1693,22 +1687,20 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
         return;
     }
     let Some(repo) = github_home_repo(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
     let store = github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Sign in with GitHub to list pull requests.",
             ));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -1736,7 +1728,7 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
             }
             paint_github_pull_list(reload, true);
             paint_github_pull_detail(reload);
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Listed {n} pull request{}",
                 if n == 1 { "" } else { "s" }
             )));
@@ -1745,10 +1737,10 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         ),
-        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+        Err(github::GitHubError::HttpStatus(403)) => reload.post_toast(adw::Toast::new(
             "GitHub needs Pull requests (read). Update the App, then Sign out and Sign in.",
         )),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -1788,9 +1780,7 @@ pub(crate) fn launch_github_pull(reload: &HistoryReload) {
         return;
     };
     let Some(repo) = github_home_repo(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
     match github::github_browser_uri_to_open(&html_url, &repo) {
@@ -1804,7 +1794,7 @@ pub(crate) fn launch_github_pull(reload: &HistoryReload) {
                     reload,
                     move |result| {
                         if let Err(err) = result {
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Could not open GitHub: {err}"
                             )));
                         }
@@ -1812,7 +1802,7 @@ pub(crate) fn launch_github_pull(reload: &HistoryReload) {
                 ),
             );
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -1883,22 +1873,18 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
         return;
     }
     let Some(repo) = github_home_repo(reload) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
     let store = github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Sign in with GitHub to list issues."));
+            reload.post_toast(adw::Toast::new("Sign in with GitHub to list issues."));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -1926,7 +1912,7 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
             }
             paint_github_issue_list(reload, true);
             paint_github_pull_detail(reload);
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Listed {n} issue{}",
                 if n == 1 { "" } else { "s" }
             )));
@@ -1935,10 +1921,10 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         ),
-        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+        Err(github::GitHubError::HttpStatus(403)) => reload.post_toast(adw::Toast::new(
             "GitHub needs Issues (read). Update the App, then Sign out and Sign in.",
         )),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -2083,13 +2069,11 @@ pub(crate) fn refresh_github_repos(
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Sign in with GitHub to list repositories."));
+            reload.post_toast(adw::Toast::new("Sign in with GitHub to list repositories."));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -2176,7 +2160,7 @@ fn apply_github_repos_fetch(
             let had_cache = same_rows && reason == github::GithubNetworkReason::FirstEnter;
             if let Some(hint) = hint {
                 if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
-                    reload.overlay.add_toast(adw::Toast::new(
+                    reload.post_toast(adw::Toast::new(
                         github::github_private_list_hint_text(hint),
                     ));
                 }
@@ -2184,7 +2168,7 @@ fn apply_github_repos_fetch(
                     prompt_github_private_install(reload, hint);
                 }
             } else if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Listed {n} GitHub repositor{}",
                     if n == 1 { "y" } else { "ies" }
                 )));
@@ -2194,12 +2178,12 @@ fn apply_github_repos_fetch(
             }
         }
         Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(reload, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST),
-        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+        Err(github::GitHubError::HttpStatus(403)) => reload.post_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
         )),
         Err(err) => {
             if reload.github_repos.borrow().is_empty() {
-                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                reload.post_toast(adw::Toast::new(&err.to_string()));
             }
         }
     }
@@ -2326,7 +2310,7 @@ fn apply_github_deleted_remotes(
             }
             Ok(_) => {}
             Err(err) => {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Could not detach GitHub remote: {err}"
                 )));
             }
@@ -2339,7 +2323,7 @@ fn apply_github_deleted_remotes(
     repaint_github_catalog_if_open(reload);
     schedule_library_hints(reload);
     for slug in detached {
-        reload.overlay.add_toast(adw::Toast::new(&format!(
+        reload.post_toast(adw::Toast::new(&format!(
             "{slug} is no longer on this GitHub account. This copy is only on this computer now."
         )));
     }
@@ -2386,7 +2370,7 @@ pub(crate) fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
                     reload,
                     move |result| {
                         if let Err(err) = result {
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Could not open GitHub: {err}"
                             )));
                         }
@@ -2394,7 +2378,7 @@ pub(crate) fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
                 ),
             );
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
@@ -2439,13 +2423,11 @@ pub(crate) fn confirm_github_clone(
         .find(|repo| repo.slug() == slug)
         .cloned();
     let Some(repo) = repo else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Refresh the GitHub repository list first."));
+        reload.post_toast(adw::Toast::new("Refresh the GitHub repository list first."));
         return;
     };
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "Set a projects folder in Preferences to clone.",
         ));
         return;
@@ -2453,14 +2435,14 @@ pub(crate) fn confirm_github_clone(
     let dest = match library::resolve_clone_destination(&grant, &repo.name) {
         Ok(dest) => dest,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
     let url = match github::github_clone_url_to_fetch(&repo) {
         Ok(url) => url.to_string(),
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -2547,13 +2529,11 @@ pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
         .find(|repo| repo.slug() == slug)
         .cloned();
     let Some(repo) = repo else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Refresh the GitHub repository list first."));
+        reload.post_toast(adw::Toast::new("Refresh the GitHub repository list first."));
         return;
     };
     let Some(projects) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "Set a projects folder in Preferences to clone.",
         ));
         return;
@@ -2564,7 +2544,7 @@ pub(crate) fn confirm_clone_archive(reload: &HistoryReload, slug: &str) {
     let url = match github::github_clone_url_to_fetch(&repo) {
         Ok(url) => url.to_string(),
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -2599,7 +2579,7 @@ pub(crate) fn do_clone_archive(
         return;
     }
     let Some(zip_name) = library::clone_archive::clone_archive_zip_name(repo_name) else {
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "That repository name cannot be an archive.",
         ));
         return;
@@ -2609,9 +2589,7 @@ pub(crate) fn do_clone_archive(
         library::clone_archive::clone_archive_nanos(),
     ));
     if temp.exists() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("A clone archive folder is already there."));
+        reload.post_toast(adw::Toast::new("A clone archive folder is already there."));
         return;
     }
     let owner = ensure_clone_owner(reload);
@@ -2649,7 +2627,7 @@ pub(crate) fn do_clone_archive(
     let reload_ok = reload.clone();
     let on_ok = Rc::new(move |_slug: &str, path: &Path| {
         refresh_archives_after_clone(&reload_ok);
-        reload_ok.overlay.add_toast(adw::Toast::new(&format!(
+        reload_ok.post_toast(adw::Toast::new(&format!(
             "Archived {}",
             path.file_name()
                 .and_then(|name| name.to_str())
@@ -2830,7 +2808,7 @@ fn finish_github_clone_ok(
     if showing {
         paint_github_catalog_preview(reload, Some(slug));
     }
-    reload.overlay.add_toast(adw::Toast::new(&format!(
+    reload.post_toast(adw::Toast::new(&format!(
         "Cloned {}",
         recents::basename_label(path)
     )));
@@ -2883,7 +2861,7 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
         if let (Some(list), Some(empty)) = (list, empty) {
             super::library_picker::fill_github_catalog_rows(&landed, &list, &empty, false);
         }
-        landed.overlay.add_toast(adw::Toast::new(&format!(
+        landed.post_toast(adw::Toast::new(&format!(
             "Cloned {}",
             recents::basename_label(dest)
         )));
@@ -3095,7 +3073,7 @@ pub(crate) fn present_github_create(reload: &HistoryReload) {
     }
     if !catalog_has_unlinked_open(reload) {
         reload.github_catalog_create_name.borrow_mut().take();
-        reload.overlay.add_toast(adw::Toast::new(
+        reload.post_toast(adw::Toast::new(
             "Open a local repository that is not on GitHub.",
         ));
     }
@@ -3153,11 +3131,9 @@ fn launch_github_create_and_push(
         Ok(guard) => guard,
         Err(kind) => {
             let name = crate::recents::basename_label(&path);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
-                    &name, kind,
-                )));
+            reload.post_toast(adw::Toast::new(&super::repo_busy::busy_refusal(
+                &name, kind,
+            )));
             return;
         }
     };
@@ -3295,7 +3271,7 @@ fn launch_github_create_and_push(
                         guard.take();
                         close_create_push_popup(&reload);
                         reenable_catalog_create_push(&reload);
-                        reload.overlay.add_toast(adw::Toast::new(
+                        reload.post_toast(adw::Toast::new(
                             "The connection was lost. The repository was not created.",
                         ));
                         super::archive_auto::note_archive_hold_cleared(&reload);
@@ -3322,12 +3298,12 @@ fn apply_github_create_job(
         close_create_push_popup(reload);
         reenable_catalog_create_push(reload);
         if let GithubCreateJob::Created(created) = job {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Cancelled. {} was created on GitHub. The upload did not start.",
                 created.slug()
             )));
         } else {
-            reload.overlay.add_toast(adw::Toast::new("Cancelled."));
+            reload.post_toast(adw::Toast::new("Cancelled."));
         }
         if !reload.repo_busy.is_busy(path) {
             super::archive_auto::note_archive_hold_cleared(reload);
@@ -3350,17 +3326,15 @@ fn apply_github_create_job(
         GithubCreateJob::Cancelled => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
-            reload.overlay.add_toast(adw::Toast::new("Cancelled."));
+            reload.post_toast(adw::Toast::new("Cancelled."));
         }
         GithubCreateJob::NameTaken => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
             remember_taken_github_name(reload, owner, name);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
-                    name,
-                )));
+            reload.post_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+                name,
+            )));
         }
         GithubCreateJob::SessionInvalid => {
             close_create_push_popup(reload);
@@ -3373,21 +3347,21 @@ fn apply_github_create_job(
         GithubCreateJob::Forbidden => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "GitHub needs Repository Administration (write). Update the App, then Sign out and Sign in.",
             ));
         }
         GithubCreateJob::ConnectionLost => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "The connection was lost. The repository was not created.",
             ));
         }
         GithubCreateJob::Failed(text) => {
             close_create_push_popup(reload);
             reenable_catalog_create_push(reload);
-            reload.overlay.add_toast(adw::Toast::new(&text));
+            reload.post_toast(adw::Toast::new(&text));
         }
     }
     if !reload.repo_busy.is_busy(path) {
@@ -3419,13 +3393,13 @@ pub(crate) fn do_github_create(
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Sign in with GitHub to create a repository.",
             ));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -3438,11 +3412,9 @@ pub(crate) fn do_github_create(
         owner.trim().to_string()
     };
     if github::github_publish_name_taken(&owner, name, &reload.github_repos.borrow()) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
-                name,
-            )));
+        reload.post_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+            name,
+        )));
         return;
     }
     if push {
@@ -3451,7 +3423,7 @@ pub(crate) fn do_github_create(
             .filter(|text| !text.is_empty())
         {
             if let Err(err) = prepare_publish_license(reload, path, template) {
-                reload.overlay.add_toast(adw::Toast::new(&err));
+                reload.post_toast(adw::Toast::new(&err));
                 return;
             }
         }
@@ -3482,11 +3454,9 @@ pub(crate) fn do_github_create(
         match client.repo_name_exists(&transport, &tokens.access_token, &repo) {
             Ok(true) => {
                 remember_taken_github_name(reload, &owner, name);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
-                        name,
-                    )));
+                reload.post_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+                    name,
+                )));
                 return;
             }
             Ok(false) => {}
@@ -3519,13 +3489,13 @@ pub(crate) fn do_github_create(
             return;
         }
         Err(github::GitHubError::HttpStatus(403)) => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "GitHub needs Repository Administration (write). Update the App, then Sign out and Sign in.",
             ));
             return;
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -3555,7 +3525,7 @@ fn finish_created_github_repo(
             if push {
                 close_create_push_popup(reload);
             }
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            reload.post_toast(adw::Toast::new(&err.to_string()));
             return;
         }
     };
@@ -3577,7 +3547,7 @@ fn finish_created_github_repo(
                 sync_github_home(reload);
                 repaint_github_catalog_if_open(reload);
                 if !step.push {
-                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                    reload.post_toast(adw::Toast::new(&format!(
                         "Created {} and set origin.",
                         created.slug()
                     )));
@@ -3588,7 +3558,7 @@ fn finish_created_github_repo(
                 if step.push {
                     close_create_push_popup(reload);
                 }
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Created {} on GitHub, but origin was not set: {err}",
                     created.slug()
                 )));
@@ -3607,7 +3577,7 @@ fn finish_created_github_repo(
             }
             Err(err) => {
                 close_create_push_popup(reload);
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Created {} on GitHub, but remotes could not be listed: {err}",
                     created.slug()
                 )));
@@ -3617,7 +3587,7 @@ fn finish_created_github_repo(
     }
     if make_folder {
         let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Created {} on GitHub. Set a projects folder to create a local copy.",
                 created.slug()
             )));
@@ -3631,35 +3601,35 @@ fn finish_created_github_repo(
                         Ok(()) => {
                             fill_library(reload);
                             load_history(&opened, reload);
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                            reload.post_toast(adw::Toast::new(&format!(
                                 "Created {} locally.",
                                 created.slug()
                             )));
                             return;
                         }
-                        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        Err(err) => reload.post_toast(adw::Toast::new(&format!(
                             "Created {} on GitHub; local origin failed: {err}",
                             created.slug()
                         ))),
                     },
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                    Err(err) => reload.post_toast(adw::Toast::new(&format!(
                         "Created {} on GitHub; local init failed: {err}",
                         created.slug()
                     ))),
                 },
-                Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                Err(err) => reload.post_toast(adw::Toast::new(&format!(
                     "Created {} on GitHub; could not create folder: {err}",
                     created.slug()
                 ))),
             },
-            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            Err(err) => reload.post_toast(adw::Toast::new(&format!(
                 "Created {} on GitHub; local folder refused: {err}",
                 created.slug()
             ))),
         }
         return;
     }
-    reload.overlay.add_toast(adw::Toast::new(&format!(
+    reload.post_toast(adw::Toast::new(&format!(
         "Created {} on GitHub.",
         created.slug()
     )));
@@ -3709,7 +3679,7 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
                 repaint_github_catalog_if_open(reload);
             }
             if announce && !login.is_empty() {
-                reload.overlay.add_toast(adw::Toast::new("Signed out"));
+                reload.post_toast(adw::Toast::new("Signed out"));
             }
             true
         }
@@ -3725,7 +3695,7 @@ pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> b
             set_github_account_open(reload, false);
             sync_github_home(reload);
             if !login.is_empty() {
-                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                reload.post_toast(adw::Toast::new(&err.to_string()));
             }
             false
         }

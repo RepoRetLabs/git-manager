@@ -257,7 +257,7 @@ pub(crate) fn connect_auto_update(
         let active = button.is_active();
         let stored = library::archive_pref::override_after_toggle(active, default_on);
         if library::archive_pref::store_auto_update(&path, stored).is_err() {
-            reload_toggle.overlay.add_toast(adw::Toast::new(&format!(
+            reload_toggle.post_toast(adw::Toast::new(&format!(
                 "Could not save the archive setting for {name}"
             )));
             paint_auto_check(&auto, &painting, Some(&path), &reload_toggle);

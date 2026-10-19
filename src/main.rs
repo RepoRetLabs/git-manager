@@ -32,7 +32,19 @@ use gtk::glib::clone;
 
 use crate::identity::APP_ID;
 
+fn retain_ignore_settings(settings: gio::Settings) {
+    use std::cell::RefCell;
+    thread_local! {
+        static HELD: RefCell<Option<gio::Settings>> = const { RefCell::new(None) };
+    }
+    HELD.with(|slot| *slot.borrow_mut() = Some(settings));
+}
+
 fn main() -> glib::ExitCode {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let Some(code) = workdir::folder_tally_from_invocation(&args) {
+        std::process::exit(code);
+    }
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
@@ -45,8 +57,16 @@ fn main() -> glib::ExitCode {
 
 fn on_startup(app: &adw::Application) {
     crate::settings::prepare_schema();
+    let loaded = crate::settings::load();
+    crate::settings::publish_ignore_snapshot(loaded.as_ref());
+    if let Some(settings) = loaded.clone() {
+        retain_ignore_settings(settings.clone());
+        crate::settings::connect_global_ignore_rules_changed(&settings, |settings| {
+            crate::settings::publish_ignore_snapshot(Some(settings));
+        });
+    }
     crate::theme::install_icons();
-    crate::theme::install(crate::settings::load().as_ref());
+    crate::theme::install(loaded.as_ref());
 
     let about = gio::SimpleAction::new("about", None);
     about.connect_activate(clone!(
@@ -60,13 +80,7 @@ fn on_startup(app: &adw::Application) {
     ));
     app.add_action(&about);
 
-    let quit = gio::SimpleAction::new("quit", None);
-    quit.connect_activate(clone!(
-        #[weak]
-        app,
-        move |_, _| app.quit()
-    ));
-    app.add_action(&quit);
+    window::close_guard::install_quit_action(app);
 
     let new_window = gio::SimpleAction::new("new-window", None);
     new_window.connect_activate(clone!(

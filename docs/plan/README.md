@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.106"
+version: "1.0.113"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-19"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Active program: clone (v2.1, steps 1-14), board-only, paused after 11e. Archaeology at [archive/](./archive/README.md).  
+**Open annex:** none. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,12 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
+| [archive/debug-queue-2026-10-15](./archive/debug-queue-2026-10-15/) | done | 2026-10-15 defect queue. The session rules are closed. |
+| [archive/grok-review-3a7e5555.md](./archive/grok-review-3a7e5555.md) | done | Review of the earlier files-pair tree. Issues marked fixed. |
+| [archive/duo-polish-v1](./archive/duo-polish-v1/) | done | Duo header, Editor across Tools, Markdown Split tuck, wrap hold, and selection dim. Ships in 0.5.0. |
+| [archive/duo-display-v1](./archive/duo-display-v1/) | done | Two-file reflow, delayed load, and one split header. Ships in 0.5.0. |
+| [archive/arch-guard-v1](./archive/arch-guard-v1/) | done | Density report, ignore split, stop-tracking notes, and DBG18. `ag-refactor` is parked here. |
 | [archive/preview-registry-v1](./archive/preview-registry-v1/) | done | Preview registry PR1-PR8 and the PDF settings gear note. PR9 stays deferred on the board. Archaeology. |
 | [archive/workboard-log-2026-10](./archive/workboard-log-2026-10/) | done | Older workboard progress-log lines and the finished Phase 8 plan. Archaeology. |
 | [archive/gitignore-sync-v1](./archive/gitignore-sync-v1/) | done | Sync tracking compare, review, and index apply. Phase table moved off the board. Archaeology. |
@@ -93,6 +99,12 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.113 | Duo and display annexes ship in 0.5.0 (2026-10-19) |
+| 1.0.112 | Index the trimmed workboard log, the closed debug queue, and the files-pair review (2026-10-19) |
+| 1.0.111 | `duo-polish-v1` complete. Annex archived. No open annex (2026-10-18) |
+| 1.0.110 | Open annex `duo-polish-v1`. Active phase `duo-mark` (2026-10-18) |
+| 1.0.109 | `duo-display-v1` complete. Annex archived. No open annex (2026-10-18) |
+| 1.0.108 | Open annex `duo-display-v1`. Active program on the workboard (2026-10-18) |
 | 1.0.106 | Name the active clone program and its planned documents (2026-10-14) |
 | 1.0.105 | Index the preview-registry-v1 and workboard-log-2026-10 archive packs (2026-10-14) |
 | 1.0.104 | The two new archive rows say the phase tables moved off the board (2026-10-12) |

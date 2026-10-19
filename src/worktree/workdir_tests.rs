@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 
 fn tree() -> tempfile::TempDir {
     let tmp = tempfile::tempdir().expect("temp");
@@ -941,7 +941,11 @@ fn t4_tree_pointer_selects_on_press() {
     let body = &rest[..end];
     assert!(body.contains("connect_pressed"));
     assert!(body.contains("n_press != 1"));
+    assert!(body.contains("n_press == 2"));
+    assert!(body.contains("files-folder-arrow"));
     assert!(!body.contains("connect_released"));
+    assert!(!body.contains("folder_toggle_armed"));
+    assert!(!body.contains("connect_stopped"));
     assert!(!body.contains("connect_activate"));
     let drag = body.find("DragSource").expect("DragSource");
     let click = body.find("GestureClick").expect("GestureClick");
@@ -1241,6 +1245,63 @@ fn t11_write_file_overwrites_and_jails() {
 }
 
 #[test]
+fn write_file_replaces_the_file_instead_of_truncating_it() {
+    let tmp = tree();
+    let path = tmp.path().join("README.md");
+    let before = fs::metadata(&path).expect("meta").ino();
+    write_file(tmp.path(), Path::new("README.md"), "replaced\n").expect("write");
+    let after = fs::metadata(&path).expect("meta");
+    assert_ne!(after.ino(), before);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "replaced\n");
+}
+
+#[test]
+fn write_file_refuses_a_read_only_file() {
+    let tmp = tree();
+    let path = tmp.path().join("README.md");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).expect("mode");
+    assert!(write_file(tmp.path(), Path::new("README.md"), "nope\n").is_err());
+    assert_eq!(fs::read_to_string(&path).expect("read"), "hi\n");
+    let leftover = fs::read_dir(tmp.path())
+        .expect("dir")
+        .filter_map(Result::ok)
+        .any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.contains(".git-mgr-tmp-"))
+        });
+    assert!(!leftover);
+}
+
+#[test]
+fn write_file_keeps_the_mode() {
+    let tmp = tree();
+    let path = tmp.path().join("README.md");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).expect("mode");
+    write_file(tmp.path(), Path::new("README.md"), "mode\n").expect("write");
+    let mode = fs::metadata(&path).expect("meta").mode() & 0o777;
+    assert_eq!(mode, 0o640);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "mode\n");
+}
+
+#[test]
+fn write_file_updates_the_symlink_target() {
+    let tmp = tree();
+    let link = tmp.path().join("note.md");
+    symlink("README.md", &link).expect("link");
+    write_file(tmp.path(), Path::new("note.md"), "via-link\n").expect("write");
+    assert!(fs::symlink_metadata(&link)
+        .expect("link meta")
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("README.md")).expect("target"),
+        "via-link\n"
+    );
+}
+
+#[test]
 fn t12_write_file_has_no_git2_type() {
     const SRC: &str = include_str!("workdir.rs");
     let write_at = SRC.find("pub fn write_file").expect("write_file");
@@ -1364,21 +1425,6 @@ fn t5_tree_context_button_is_right_click() {
     assert_eq!(tree_context_button(), 3);
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("set_button(workdir::tree_context_button())"));
-}
-
-#[test]
-fn t6_tree_secondary_click_is_select_only() {
-    assert_eq!(tree_secondary_click(), TreeSecondary::SelectOnly);
-    const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    let start = WINDOW
-        .find("fn show_tree_context")
-        .expect("show_tree_context");
-    let rest = &WINDOW[start..];
-    let end = rest.find("\nfn ").unwrap_or(rest.len().min(1200));
-    let body = &rest[..end];
-    assert!(body.contains("select_tree_path"));
-    assert!(body.contains("false"));
-    assert!(!body.contains("tree_click("));
 }
 
 #[test]
@@ -1594,7 +1640,7 @@ fn t3_show_tree_context_parents_outside_scroll() {
     assert!(!WINDOW.contains("set_parent(parent)"));
     assert!(!tree_menu_autohide());
     assert!(WINDOW.contains("fn wire_tree_menu_outside_dismiss"));
-    assert!(WINDOW.contains("overlay.add_controller(dismiss)"));
+    assert!(WINDOW.contains("picker_host.add_controller(dismiss)"));
     assert!(WINDOW.contains("is_ancestor(&picked)"));
     let dismiss = WINDOW
         .find("fn wire_tree_menu_outside_dismiss")
@@ -1786,7 +1832,8 @@ fn primary_menu_open_repository_toggles_list() {
     assert!(WINDOW.contains("github::AccountChrome::CATALOG_LABEL"));
     assert!(!WINDOW.contains("signed_in_label(&login)"));
     assert!(!WINDOW.contains("_Open Repository…"));
-    assert!(!WINDOW.contains("_Close Repository"));
+    assert!(WINDOW.contains("\"_Close Repository\""));
+    assert!(WINDOW.contains("\"win.close-repository\""));
     assert!(!WINDOW.contains("Some(\"_Fetch\")"));
     assert!(!WINDOW.contains("Some(\"_Push\")"));
     assert!(!WINDOW.contains("Some(\"Recent\")"));
@@ -2699,6 +2746,66 @@ fn tree_drag_op_and_cancel_policy() {
 }
 
 #[test]
+fn tree_drop_hover_refuses_parent_self_and_inside() {
+    let src = Path::new("docs");
+    let note = Path::new("docs/note.md");
+    let self_dir = tree_drop_hover(Some(src), true);
+    let child_dir = tree_drop_hover(Some(Path::new("docs/sub")), true);
+    let nested_file = tree_drop_hover(Some(Path::new("docs/sub/a.md")), false);
+    let sibling_dir = tree_drop_hover(Some(Path::new("src")), true);
+    let own_file = tree_drop_hover(Some(note), false);
+    let parent_dir = tree_drop_hover(Some(src), true);
+    let sibling_file = tree_drop_hover(Some(Path::new("docs/other.md")), false);
+    let gap = tree_drop_hover(None, false);
+
+    assert!(tree_drop_hover_is_noop(
+        Some(src),
+        &tree_drop_hover_dest(&self_dir)
+    ));
+    assert!(tree_drop_hover_is_noop(
+        Some(src),
+        &tree_drop_hover_dest(&child_dir)
+    ));
+    assert!(tree_drop_hover_is_noop(
+        Some(src),
+        &tree_drop_hover_dest(&nested_file)
+    ));
+    assert!(tree_drop_hover_is_noop(
+        Some(src),
+        &tree_drop_hover_dest(&gap)
+    ));
+    assert!(!tree_drop_hover_is_noop(
+        Some(src),
+        &tree_drop_hover_dest(&sibling_dir)
+    ));
+
+    assert!(tree_drop_hover_is_noop(
+        Some(note),
+        &tree_drop_hover_dest(&own_file)
+    ));
+    assert!(tree_drop_hover_is_noop(
+        Some(note),
+        &tree_drop_hover_dest(&parent_dir)
+    ));
+    assert!(tree_drop_hover_is_noop(
+        Some(note),
+        &tree_drop_hover_dest(&sibling_file)
+    ));
+    assert!(!tree_drop_hover_is_noop(
+        Some(note),
+        &tree_drop_hover_dest(&gap)
+    ));
+    assert!(!tree_drop_hover_is_noop(
+        Some(note),
+        &tree_drop_hover_dest(&sibling_dir)
+    ));
+    assert!(!tree_drop_hover_is_noop(
+        None,
+        &tree_drop_hover_dest(&self_dir)
+    ));
+}
+
+#[test]
 fn load_file_head_reads_first_chunk_and_trims_utf8_boundary() {
     let tmp = tree();
     let small = load_file_head(tmp.path(), Path::new("README.md")).expect("small");
@@ -2725,8 +2832,8 @@ fn load_file_head_reads_first_chunk_and_trims_utf8_boundary() {
 
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("load_file_head"));
-    assert!(WINDOW.contains("spawn_full_worktree_file_load"));
-    assert!(WINDOW.contains("complete_background_file_load"));
+    assert!(WINDOW.contains("open_worktree_file"));
+    assert!(WINDOW.contains("start_stream_load"));
 }
 
 #[test]
@@ -2744,4 +2851,338 @@ fn tree_filter_defers_walk_off_ui_thread() {
     assert!(apply_body.contains("std::thread::spawn"));
     assert!(apply_body.contains("workdir::list_all_files"));
     assert!(apply_body.contains("tree_index_ready"));
+}
+
+#[test]
+fn folder_click_does_not_toggle_on_release() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+    let rest = &WINDOW[start..];
+    let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(!body.contains("folder_toggle_armed"));
+    assert!(!body.contains("connect_released"));
+    assert!(!body.contains("connect_stopped"));
+    assert!(body.contains("files-folder-arrow"));
+    assert!(body.contains("n_press == 2"));
+    assert!(body.contains("select_tree_path(&reload, Path::new(&path), false)"));
+    assert!(body.contains("toggle_tree_dir(&reload, Path::new(&path))"));
+
+    let hide = WINDOW
+        .find("pub(crate) fn hide_tree_menu")
+        .expect("hide_tree_menu");
+    let hide_body = &WINDOW[hide..hide + 220];
+    assert!(
+        hide_body.contains("tree_menu_rel.replace(None)"),
+        "hide_tree_menu must clear tree_menu_rel on Escape, tab switch, and left-click"
+    );
+}
+
+fn cut_all(parts: &[&[u8]]) -> Result<String, StreamFail> {
+    let mut carry = Vec::new();
+    let mut out = String::new();
+    for part in parts {
+        if let Some(text) = stream_cut(&mut carry, part)? {
+            out.push_str(&text);
+        }
+    }
+    if let Some(text) = stream_flush(&mut carry)? {
+        out.push_str(&text);
+    }
+    Ok(out)
+}
+
+fn tally_fixture() -> (tempfile::TempDir, u64) {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = tmp.path().join("repo");
+    fs::create_dir_all(repo.join(".git")).expect("git");
+    fs::write(repo.join(".gitignore"), "*.tmp\n").expect("ignore");
+    let nest = repo.join("nest");
+    fs::create_dir_all(nest.join("sub").join(".git")).expect("nested git");
+    fs::write(nest.join("sub").join("deep.txt"), "xyz").expect("deep");
+    fs::write(
+        nest.join("sub").join(".git").join("HEAD"),
+        "nope-not-counted\n",
+    )
+    .expect("head");
+    fs::create_dir_all(nest.join("empty")).expect("empty");
+    fs::write(nest.join("skipped.tmp"), "qq").expect("ignored");
+    let outside = repo.join("outside-secret");
+    fs::create_dir_all(&outside).expect("outside");
+    fs::write(outside.join("big.bin"), vec![b'x'; 10_000]).expect("big");
+    let target = "../outside-secret";
+    symlink(target, nest.join("link")).expect("link");
+    let link_len = fs::symlink_metadata(nest.join("link"))
+        .expect("link meta")
+        .len();
+    let bytes = 3 + 2 + link_len;
+    (tmp, bytes)
+}
+
+#[test]
+fn folder_split_tally_counts_files_folders_and_symlink_bytes() {
+    let (tmp, bytes) = tally_fixture();
+    let repo = tmp.path().join("repo");
+    let tally = tally_folder(&repo, Path::new("nest")).expect("tally");
+    assert_eq!(
+        tally.files, 3,
+        "a nested file, an ignored file, and a symlink count; .git does not"
+    );
+    assert_eq!(
+        tally.folders, 2,
+        "the nested folder and the empty folder count; the selected folder and .git do not"
+    );
+    assert_eq!(
+        tally.bytes, bytes,
+        "symlink size is the link length and the link target is not followed"
+    );
+    let empty = tally_folder(&repo, Path::new("nest/empty")).expect("empty");
+    assert_eq!(
+        (empty.files, empty.folders, empty.bytes),
+        (0, 0, 0),
+        "an empty folder is 0 files, 0 folders, 0 bytes"
+    );
+}
+
+#[test]
+fn folder_split_size_line_uses_format_byte_size() {
+    let body = folder_tally_line(&FolderTally {
+        files: 2,
+        folders: 0,
+        bytes: 1500,
+    });
+    assert_eq!(
+        body,
+        format!("2 files · 0 folders · {}", format_byte_size(1500)),
+        "the tally line joins files, folders, and format_byte_size with a middle dot"
+    );
+    assert_eq!(body, "2 files · 0 folders · 1.5 kB");
+    let one = folder_tally_line(&FolderTally {
+        files: 1,
+        folders: 1,
+        bytes: 1,
+    });
+    assert_eq!(one, format!("1 file · 1 folder · {}", format_byte_size(1)));
+    let mega = folder_tally_line(&FolderTally {
+        files: 1,
+        folders: 0,
+        bytes: 2_500_000,
+    });
+    assert!(mega.ends_with(&format_byte_size(2_500_000)));
+    assert!(mega.ends_with("2.5 MB"));
+    let giga = folder_tally_line(&FolderTally {
+        files: 0,
+        folders: 0,
+        bytes: 3_000_000_000,
+    });
+    assert!(giga.ends_with(&format_byte_size(3_000_000_000)));
+    let zero = folder_tally_line(&FolderTally {
+        files: 0,
+        folders: 0,
+        bytes: 0,
+    });
+    assert_eq!(zero, "0 files · 0 folders · 0 bytes");
+}
+
+#[test]
+fn folder_split_child_prints_counts_before_gtk() {
+    if let Ok(spec) = std::env::var("GIT_MGR_TALLY_CHILD_SPEC") {
+        let (repo, rel) = spec.split_once('\n').expect("spec");
+        let code = folder_tally_from_invocation(&[
+            std::ffi::OsString::from("--gm-folder-tally"),
+            std::ffi::OsString::from(repo),
+            std::ffi::OsString::from(rel),
+        ]);
+        assert_eq!(code, Some(0));
+        return;
+    }
+    let (tmp, bytes) = tally_fixture();
+    let repo = tmp.path().join("repo");
+    let expected = format!("3 2 {bytes}");
+    let exe = std::env::current_exe().expect("exe");
+    let output = std::process::Command::new(exe)
+        .args([
+            "worktree::workdir::tests::folder_split_child_prints_counts_before_gtk",
+            "--exact",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .env(
+            "GIT_MGR_TALLY_CHILD_SPEC",
+            format!("{}\nnest", repo.display()),
+        )
+        .output()
+        .expect("child");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "tally child failed\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        stdout.contains(&expected),
+        "pre-GTK tally entry should print `{expected}`, stdout={stdout}"
+    );
+    let main = include_str!("../main.rs");
+    let main_at = main.find("fn main()").expect("main");
+    let body = &main[main_at..];
+    let entry = body.find("folder_tally_from_invocation").expect("entry");
+    let app = body.find("adw::Application::builder").expect("app");
+    assert!(
+        entry < app,
+        "folder tally must run before the GTK application"
+    );
+}
+
+#[test]
+fn selection_tally_one_folder_omits_the_folder_itself() {
+    let (tmp, bytes) = tally_fixture();
+    let repo = tmp.path().join("repo");
+    let tally = tally_selection(&repo, &[PathBuf::from("nest")]).expect("tally");
+    assert_eq!(tally.files, 3, "one folder counts descendant files only");
+    assert_eq!(
+        tally.folders, 2,
+        "one folder counts descendant folders and not itself"
+    );
+    assert_eq!(
+        tally.bytes, bytes,
+        "one folder size is the descendant size and a symlink is not followed"
+    );
+}
+
+#[test]
+fn selection_tally_files_only_reports_zero_folders() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = tmp.path().join("repo");
+    fs::create_dir_all(repo.join("box")).expect("box");
+    fs::write(repo.join("a.txt"), "aaaa").expect("a");
+    fs::write(repo.join("b.txt"), "bb").expect("b");
+    fs::write(repo.join("box").join("big.bin"), vec![b'x'; 5_000]).expect("nested");
+    fs::write(tmp.path().join("outside.bin"), vec![b'y'; 8_000]).expect("outside");
+    symlink("../outside.bin", repo.join("link")).expect("link");
+    let link_len = fs::symlink_metadata(repo.join("link"))
+        .expect("link meta")
+        .len();
+    let expected = 4 + 2 + link_len;
+    let rels = [
+        PathBuf::from("a.txt"),
+        PathBuf::from("b.txt"),
+        PathBuf::from("link"),
+    ];
+    let tally = tally_selection(&repo, &rels).expect("sum");
+    assert_eq!(tally.files, 3, "file count equals the selection");
+    assert_eq!(tally.folders, 0, "a files-only selection has 0 folders");
+    assert_eq!(
+        tally.bytes, expected,
+        "a symlink counts as its own length and is not followed"
+    );
+    assert!(
+        expected < 8_000,
+        "the link target must be larger than the summed length"
+    );
+}
+
+#[test]
+fn selection_tally_mixed_counts_an_inner_file_once() {
+    let (tmp, bytes) = tally_fixture();
+    let repo = tmp.path().join("repo");
+    let rels = [PathBuf::from("nest"), PathBuf::from("nest/sub/deep.txt")];
+    let tally = tally_selection(&repo, &rels).expect("mixed");
+    assert_eq!(
+        tally.files, 3,
+        "a file inside a selected folder is counted once"
+    );
+    assert_eq!(
+        tally.folders, 3,
+        "a mixed folder counts itself plus descendant folders"
+    );
+    assert_eq!(tally.bytes, bytes, "the inner file size is not added twice");
+}
+
+#[test]
+fn selection_tally_child_prints_files_folders_and_bytes() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = tmp.path().join("repo");
+    fs::create_dir_all(&repo).expect("repo");
+    fs::write(repo.join("a.txt"), "aaaa").expect("a");
+    fs::write(repo.join("b.txt"), "bb").expect("b");
+    assert_eq!(
+        folder_tally_from_invocation(&[
+            std::ffi::OsString::from("--gm-folder-tally"),
+            std::ffi::OsString::from(&repo),
+            std::ffi::OsString::from("a.txt"),
+            std::ffi::OsString::from("b.txt"),
+        ]),
+        Some(0),
+        "one tally child counts every selected path before GTK"
+    );
+}
+
+#[test]
+fn stream_cut_keeps_a_split_scalar() {
+    let bytes = "é".as_bytes();
+    let joined = cut_all(&[&bytes[..1], &bytes[1..]]).expect("scalar");
+    assert_eq!(joined, "é");
+}
+
+#[test]
+fn stream_cut_keeps_a_split_emoji() {
+    let bytes = "😀".as_bytes();
+    let joined = cut_all(&[&bytes[..1], &bytes[1..3], &bytes[3..]]).expect("emoji");
+    assert_eq!(joined, "😀");
+}
+
+#[test]
+fn stream_cut_keeps_cr_before_lf() {
+    let mut carry = Vec::new();
+    let first = stream_cut(&mut carry, b"abc\r").expect("cr");
+    assert_eq!(first.as_deref(), Some("abc"), "CR emitted before LF");
+    assert_eq!(carry, b"\r");
+    let second = stream_cut(&mut carry, b"\ndef").expect("lf");
+    assert_eq!(second.as_deref(), Some("\r\n"));
+    assert_eq!(carry, b"def");
+    let tail = stream_flush(&mut carry).expect("flush");
+    assert_eq!(tail.as_deref(), Some("def"));
+    let joined = format!(
+        "{}{}{}",
+        first.unwrap_or_default(),
+        second.unwrap_or_default(),
+        tail.unwrap_or_default()
+    );
+    assert_eq!(joined, "abc\r\ndef");
+    assert_eq!(joined.matches('\n').count(), 1);
+}
+
+#[test]
+fn stream_cut_holds_cr_at_the_end_of_a_long_line() {
+    let mut line = vec![b'x'; 20 * 1024];
+    line.push(b'\r');
+    let mut carry = Vec::new();
+    let head = stream_cut(&mut carry, &line[..4096]).expect("head");
+    assert_eq!(head.as_deref().map(str::len), Some(4096));
+    assert!(carry.is_empty());
+    let tail = stream_cut(&mut carry, &line[4096..]).expect("tail");
+    assert_eq!(carry, b"\r", "long-line CR was not held");
+    assert!(tail
+        .as_ref()
+        .is_some_and(|text| text.bytes().all(|byte| byte == b'x')));
+    let flushed = stream_flush(&mut carry).expect("flush");
+    assert_eq!(flushed.as_deref(), Some("\r"));
+    let mut joined = Vec::new();
+    joined.extend(head.unwrap_or_default().into_bytes());
+    joined.extend(tail.unwrap_or_default().into_bytes());
+    joined.extend(flushed.unwrap_or_default().into_bytes());
+    assert_eq!(joined, line);
+}
+
+#[test]
+fn stream_cut_rejects_invalid_utf8() {
+    let err = cut_all(&[b"ok", &[0xFF, b'a']]).expect_err("invalid");
+    assert_eq!(err, StreamFail::NotUtf8);
+}
+
+#[test]
+fn stream_cut_rejects_nul_as_binary() {
+    let err = cut_all(&[b"aa", b"bb", b"c\0d"]).expect_err("nul");
+    assert_eq!(err, StreamFail::Binary);
 }

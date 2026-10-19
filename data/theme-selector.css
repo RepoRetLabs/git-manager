@@ -68,6 +68,12 @@ overlay-split-view.pane-split > border {
   border-right: 1px solid @borders;
 }
 
+.compare-duo-rule {
+  background-color: @borders;
+  min-width: 1px;
+  min-height: 1px;
+}
+
 .pane-rule-end {
   border-left: 1px solid @borders;
 }
@@ -342,6 +348,27 @@ image.change-github-about-mark {
 
 progressbar.change-github-push-progress {
   min-width: 0;
+}
+
+progressbar.file-load-bar {
+  min-height: 3px;
+  padding: 0;
+  margin: 0;
+}
+
+progressbar.file-load-bar > trough {
+  min-height: 3px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+}
+
+progressbar.file-load-bar > trough > progress {
+  min-height: 3px;
+  padding: 0;
+  background-color: @accent_color;
+  border-radius: 0;
 }
 
 scrolledwindow.change-github-about-edit-scroll {
@@ -970,6 +997,17 @@ list.repo-tree > row.commit-file {
   min-height: 0;
   padding: 0;
 }
+list.repo-tree button.files-folder-arrow,
+list.repo-tree button.files-folder-arrow:hover,
+list.repo-tree button.files-folder-arrow:active {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
 list.repo-tree > row.commit-file image {
   -gtk-icon-size: 16px;
 }
@@ -982,6 +1020,11 @@ list.repo-tree .commit-file-name.files-uncommitted {
 }
 list.repo-tree .commit-file-name.files-ignored {
   opacity: 0.55;
+}
+/* Right file hidden while Tools is open on a narrow file area.
+   The row stays selected. Fade that accent, not the name or the number. */
+list.repo-tree > row.commit-file.selected.compare-parked {
+  background-color: alpha(@accent_bg_color, 0.45);
 }
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
 list.repo-tree > row.commit-file image.files-row-pin {
@@ -1007,6 +1050,13 @@ list.repo-tree > row.commit-file.nav-cursor:not(.selected) {
 }
 list.repo-tree > row.commit-file.selected .commit-file-name {
   color: @accent_fg_color;
+}
+list.repo-tree > row.commit-file.menu-target {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px @accent_bg_color;
+}
+list.repo-tree > row.commit-file.selected.menu-target {
+  box-shadow: inset 0 0 0 2px @accent_fg_color;
 }
 
 list.repo-tree > row.commit-file.drop-hover {
@@ -1795,6 +1845,44 @@ button.flat.circular.file-versions-tool:disabled:active {
   background-color: @view_bg_color;
 }
 
+.compare-pane {
+  background-color: @view_bg_color;
+}
+
+.compare-pick-badge {
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.18);
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.compare-duo-half .compare-pick-badge {
+  min-width: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+/* Packed at the end of the half, so the extra width grows toward the name.
+   Preview's rest inset is the sizer's end margin in the widget, not here. */
+.compare-duo-mode-sizer {
+  min-width: 44px;
+  min-height: 34px;
+  transition: min-width 160ms ease;
+}
+
+.compare-duo-mode-sizer:hover,
+.compare-duo-mode-sizer.md-mode-expanded {
+  min-width: 68px;
+}
+
 .md-index {
   background-color: @theme_bg_color;
 }
@@ -2088,4 +2176,14 @@ textview.repo-md-code-view > text {
 .repo-md-th {
   background-color: alpha(@theme_fg_color, 0.06);
   font-weight: 600;
+}
+
+/* 16px tally spinner on the status-page description line. */
+spinner.tally-line-spinner {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin-left: 0;
+  margin-right: 0;
+  margin-bottom: 0;
 }

@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.80"
+version: "1.0.86"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
   - ./research/README.md
-last_updated: "2026-10-16"
+last_updated: "2026-10-19"
 ---
 
 # docs/ — AI resource workspace
@@ -34,6 +34,9 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
 | Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) · [test practice](./project_build/testing.md) |
+| Timing-sensitive tests | `docs/TIMING-SENSITIVE-TESTS.md` | yes | Named GUI tests to check first when a failure looks like a race |
+| Failure history | `docs/FAILURE-HISTORY.md` | yes | Repeat-failure notes. DBG16 stays open |
+| Future optimizations | `docs/FUTURE-OPTIMIZATIONS.md` | yes | OPT-1 large-file backlog. Not a program |
 
 ## How to update
 
@@ -58,3 +61,5 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Project build | `docs/project_build/` — src map, continuity overlay, `.git-mgr` layout, test practice |
 | Plan archaeology | `docs/plan/archive/` — includes [quality-v1](./plan/archive/quality-v1/) · [org-v1](./plan/archive/org-v1/) |
 | Research | `docs/research/` — [windows-port.md](./research/windows-port.md) · [commit-message-draft.md](./research/commit-message-draft.md) · [feature-enhancement-list](./research/git-manager-feature-enhancement-list.md) |
+| Failure history | [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) |
+| Future optimizations | [FUTURE-OPTIMIZATIONS.md](./FUTURE-OPTIMIZATIONS.md) |

@@ -412,10 +412,16 @@ fn file_actions_shown_stays_hidden_while_typing() {
 #[test]
 fn autosave_due_only_at_or_after_quiet_period() {
     use std::time::Duration;
+    assert_eq!(AUTOSAVE_QUIET, Duration::from_millis(1500));
+    assert!(!autosave_due(Duration::from_millis(1499)));
     assert!(!autosave_due(Duration::from_millis(0)));
-    assert!(!autosave_due(Duration::from_millis(599)));
-    assert!(autosave_due(Duration::from_millis(600)));
-    assert!(autosave_due(Duration::from_millis(601)));
+    let quiet_ms = u64::try_from(AUTOSAVE_QUIET.as_millis()).expect("quiet ms");
+    assert!(!autosave_due(
+        AUTOSAVE_QUIET.saturating_sub(Duration::from_millis(1))
+    ));
+    assert!(autosave_due(AUTOSAVE_QUIET));
+    assert!(autosave_due(AUTOSAVE_QUIET + Duration::from_millis(1)));
+    assert_eq!(quiet_ms, 1500);
 }
 
 #[test]
@@ -4485,6 +4491,32 @@ fn long_source_text() -> String {
         .collect()
 }
 
+/// Open the long source file and scroll it to `offset`, as a user would.
+/// A user scroll ends the open-at-top pin (wire_open_top_cancel), so this
+/// doesn't wait for the pin's 20+ frame ticks; it waits only for layout.
+fn open_long_source_at(pane: &EditorPane, source: String, offset: f64) -> String {
+    use gtk::prelude::AdjustmentExt;
+
+    pane.show_file(
+        Path::new("main.rs"),
+        "main.rs",
+        None,
+        &source,
+        Path::new("main.rs"),
+        None,
+    );
+    let adj = pane.file_scroll.vadjustment();
+    crate::test_support::pump_until("the file can scroll", || {
+        adj.upper() > adj.page_size() + offset + 50.0
+    });
+    pane.open_top_gen.set(0);
+    adj.set_value(offset);
+    crate::test_support::pump_until("the setup scroll sticks", || {
+        (adj.value() - offset).abs() < 0.5
+    });
+    source
+}
+
 /// Tools markdown cover turns editor targeting off. A source file must take
 /// the wheel again, including after that cover.
 #[gtk::test]
@@ -4508,20 +4540,11 @@ fn source_file_scrolls_with_tools_open() {
         Path::new("README.md"),
         None,
     );
-    let source = long_source_text();
-    pane.show_file(
-        Path::new("main.rs"),
-        "main.rs",
-        None,
-        &source,
-        Path::new("main.rs"),
-        None,
-    );
+    let _ = open_long_source_at(&pane, long_source_text(), 400.0);
     assert!(
         pane.file_scroll.is_visible() && pane.file_scroll.can_target(),
         "source scroll is not a wheel target with Tools open"
     );
-    crate::test_support::pump_until("the open-top pin releases", || pane.open_top_gen.get() == 0);
     let adj = pane.file_scroll.vadjustment();
     assert!(
         adj.upper() > adj.page_size() + 50.0,
@@ -4536,6 +4559,76 @@ fn source_file_scrolls_with_tools_open() {
     );
 }
 
+/// The reload loop must still be running, then end only after the buffer
+/// swap has parked the scroll at the top. The offset assert is after that
+/// jump, so a loop that cancels itself cannot pass on the pre-jump value.
+/// A loop that never ends fails the `ended` assert, not a pump timeout.
+fn assert_reload_restored_after_top_jump(
+    pane: &EditorPane,
+    adj: &gtk::Adjustment,
+    saved: f64,
+    what: &str,
+) {
+    use gtk::prelude::AdjustmentExt;
+
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running after the disk change"
+    );
+    let saw_top = std::cell::Cell::new(false);
+    let ended = crate::test_support::try_pump_until_for(5_000, || {
+        if adj.value() <= RELOAD_TOP_JUMP_PX {
+            saw_top.set(true);
+        }
+        saw_top.get() && !pane.reload_scroll_pending()
+    });
+    assert!(
+        ended,
+        "reload scroll loop never ended after the top jump (pending {}, value {}, saw_top {})",
+        pane.reload_scroll_pending(),
+        adj.value(),
+        saw_top.get()
+    );
+    assert!(
+        (adj.value() - saved).abs() < 0.5,
+        "{what} left the source scroll at {} instead of {saved}",
+        adj.value()
+    );
+}
+
+/// A reload with the caret below line 1 must put the saved offset back.
+/// The buffer swap parks the scroll at the top. That is not a user scroll.
+#[gtk::test]
+fn reload_scroll_restores_offset_with_caret_below_line_1() {
+    use gtk::prelude::{AdjustmentExt, TextBufferExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    let buf = pane.live();
+    let line = buf.iter_at_line(299).expect("line 300");
+    buf.place_cursor(&line);
+    // place_cursor brings line 300 on screen. The saved offset is still 400.
+    let adj = pane.file_scroll.vadjustment();
+    adj.set_value(400.0);
+    crate::test_support::pump_until("the setup scroll sticks", || {
+        (adj.value() - 400.0).abs() < 0.5
+    });
+    assert!(
+        buf.iter_at_mark(&buf.get_insert()).line() > 1,
+        "the caret is not below line 1"
+    );
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert_reload_restored_after_top_jump(
+        &pane,
+        &adj,
+        400.0,
+        "disk reload with the caret on line 300",
+    );
+}
+
 /// An outside save must not park a source file at the top.
 #[gtk::test]
 fn source_file_scrolls_after_disk_change() {
@@ -4545,35 +4638,328 @@ fn source_file_scrolls_after_disk_change() {
     let _ = adw::init();
     let pane = EditorPane::new(None);
     let _win = present_editor(&pane);
-    let source = long_source_text();
-    pane.show_file(
-        Path::new("main.rs"),
-        "main.rs",
-        None,
-        &source,
-        Path::new("main.rs"),
-        None,
-    );
-    crate::test_support::pump_until("the file can scroll", || {
-        let adj = pane.file_scroll.vadjustment();
-        pane.open_top_gen.get() == 0 && adj.upper() > adj.page_size() + 50.0
-    });
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
     let adj = pane.file_scroll.vadjustment();
-    adj.set_value(400.0);
-    crate::test_support::pump_for(40);
-    assert!(adj.value() > 200.0, "setup scroll did not stick");
     pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
-    crate::test_support::pump_for(200);
-    assert!(
-        adj.value() > 200.0,
-        "disk reload left the source scroll at {}",
-        adj.value()
-    );
+    assert_reload_restored_after_top_jump(&pane, &adj, 400.0, "disk reload");
     adj.set_value(520.0);
     crate::test_support::pump_for(150);
     assert!(
         adj.value() > 300.0,
         "source file did not scroll after the disk change ({})",
+        adj.value()
+    );
+}
+
+/// A reload scroll must not write the previous file's offset into the next one.
+#[gtk::test]
+fn reload_scroll_stops_before_a_saved_open() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    let adj = pane.file_scroll.vadjustment();
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running before the next file opened"
+    );
+    // B's saved offset is the scroll's current value, so opening B does not
+    // move it. A later setter's stop then has nothing to see, and only the
+    // open itself can end the reload loop.
+    let current = adj.value();
+    let place = crate::workdir::scroll_place(current, adj.upper(), adj.page_size());
+    pane.queue_scroll_place(place, 0);
+    let next = long_source_text().replace("source file", "second file");
+    pane.show_file(
+        Path::new("b.rs"),
+        "b.rs",
+        None,
+        &next,
+        Path::new("b.rs"),
+        None,
+    );
+    assert!(
+        !pane.reload_scroll_pending(),
+        "reload scroll kept running after the next file opened at the same offset"
+    );
+    let adj = pane.file_scroll.vadjustment();
+    crate::test_support::pump_until("file B held its own saved offset", || {
+        let upper = adj.upper();
+        let page = adj.page_size();
+        if upper <= page + 50.0 || pane.reload_scroll_pending() {
+            return false;
+        }
+        let own = crate::workdir::scroll_value(place, upper, page);
+        (adj.value() - own).abs() < 40.0
+    });
+    let own = crate::workdir::scroll_value(place, adj.upper(), adj.page_size());
+    assert!(
+        (adj.value() - own).abs() < 40.0,
+        "opened file landed at {} instead of its own offset {}",
+        adj.value(),
+        own
+    );
+}
+
+/// Compare, empty, binary, and media replace the file view through one clear.
+#[gtk::test]
+fn reload_scroll_stops_when_the_file_view_closes() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running before the file view closed"
+    );
+    pane.show_none("Empty", "Nothing open");
+    assert!(
+        !pane.reload_scroll_pending(),
+        "reload scroll kept running after the file view closed"
+    );
+}
+
+fn adopt_scrolled_source(pane: &EditorPane) {
+    let source = open_long_source_at(pane, long_source_text(), 400.0);
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running before compare, binary, or media opened"
+    );
+}
+
+/// Compare replaces the file view and stops a running reload scroll.
+#[gtk::test]
+fn reload_scroll_stops_when_compare_opens() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    adopt_scrolled_source(&pane);
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "src/left.rs",
+        None,
+        "fn left() {}\n",
+        Path::new("src/right.rs"),
+        "src/right.rs",
+        None,
+        "fn right() {}\n",
+        None,
+    );
+    assert!(
+        !pane.reload_scroll_pending(),
+        "reload scroll kept running after compare opened"
+    );
+}
+
+/// The binary page replaces the file view and stops a running reload scroll.
+#[gtk::test]
+fn reload_scroll_stops_when_binary_opens() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    adopt_scrolled_source(&pane);
+    pane.show_binary(Path::new("blob.bin"), "blob.bin", None, "binary");
+    assert!(
+        !pane.reload_scroll_pending(),
+        "reload scroll kept running after the binary page opened"
+    );
+}
+
+/// Media replaces the file view and stops a running reload scroll.
+#[gtk::test]
+fn reload_scroll_stops_when_media_opens() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    adopt_scrolled_source(&pane);
+    let opened = pane.show_media(
+        Path::new("notes/dot.png"),
+        "notes/dot.png",
+        None,
+        crate::preview::media::PreviewKind::Raster,
+        &png_bytes(1, 1),
+    );
+    assert!(opened, "media page did not open");
+    assert!(
+        !pane.reload_scroll_pending(),
+        "reload scroll kept running after media opened"
+    );
+}
+
+#[test]
+fn reload_tick_keeps_a_half_measured_clamp() {
+    let step = reload_tick(38.0, 400.0, 38.0, 400.0, false);
+    assert_eq!(
+        step,
+        ReloadStep::Continue { expected: 38.0 },
+        "a half-measured clamp must not end the reload scroll"
+    );
+    let step = reload_tick(100.0, 400.0, 6200.0, 400.0, true);
+    assert_eq!(
+        step,
+        ReloadStep::End,
+        "a scroll that matches neither the armed value nor the clamp must end the reload"
+    );
+}
+
+#[test]
+fn reload_tick_keeps_the_top_jump_before_the_first_write() {
+    let waiting = reload_tick(1.0, 400.0, 39.0, 400.0, false);
+    assert_eq!(
+        waiting,
+        ReloadStep::Continue { expected: 1.0 },
+        "the replacement jump to the top must not end the reload scroll"
+    );
+    let ready = reload_tick(1.0, 400.0, 6200.0, 400.0, false);
+    assert_eq!(
+        ready,
+        ReloadStep::Write,
+        "once the height covers the saved offset the top jump must be replaced"
+    );
+}
+
+/// A later programmatic scroll wins over a running reload restore.
+#[gtk::test]
+fn reload_scroll_keeps_a_programmatic_set_value() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    let adj = pane.file_scroll.vadjustment();
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running"
+    );
+    adj.set_value(100.0);
+    crate::test_support::pump_until("the reload scroll loop finished", || {
+        !pane.reload_scroll_pending()
+    });
+    assert!(
+        (adj.value() - 100.0).abs() < 0.5,
+        "a later scroll landed at {} instead of 100",
+        adj.value()
+    );
+}
+
+/// Find's match scroll wins over a running reload restore.
+#[gtk::test]
+fn reload_scroll_keeps_a_find_match() {
+    use gtk::prelude::{AdjustmentExt, TextBufferExt, TextViewExt};
+    use sourceview5::prelude::SearchSettingsExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    // Mid-file, so the match y holds while lines below it are still measured.
+    // A match on the last line moves with that height and the scroll lands short.
+    let mut source = String::new();
+    for i in 1..=400 {
+        if i == 250 {
+            source.push_str("NEEDLE_LINE for find during reload\n");
+        }
+        source.push_str(&format!("line {i} of a source file that should scroll\n"));
+    }
+    let source = open_long_source_at(&pane, source, 400.0);
+    let adj = pane.file_scroll.vadjustment();
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(
+        pane.reload_scroll_pending(),
+        "reload scroll was not running"
+    );
+    // 400 is true before the jump and again after the loop writes. Record the
+    // top jump while the loop is still running, then wait for that write.
+    let saw_top = std::cell::Cell::new(false);
+    let last_y = std::cell::Cell::new(f64::NAN);
+    let held_y = std::cell::Cell::new(0u8);
+    let held = crate::test_support::try_pump_until_for(5_000, || {
+        let pending = pane.reload_scroll_pending();
+        if pending && adj.value() <= RELOAD_TOP_JUMP_PX {
+            saw_top.set(true);
+        }
+        if !pending || !saw_top.get() || (adj.value() - 400.0).abs() >= 0.5 {
+            held_y.set(0);
+            return false;
+        }
+        let buf = pane.live();
+        let Some((start, _)) =
+            buf.start_iter()
+                .forward_search("NEEDLE_LINE", gtk::TextSearchFlags::TEXT_ONLY, None)
+        else {
+            return false;
+        };
+        let y = f64::from(pane.view.iter_location(&start).y());
+        if y < 1500.0 {
+            held_y.set(0);
+            last_y.set(y);
+            return false;
+        }
+        let same = (y - last_y.get()).abs() <= 0.5;
+        last_y.set(y);
+        held_y.set(if same {
+            held_y.get().saturating_add(1)
+        } else {
+            0
+        });
+        let max = (adj.upper() - adj.page_size()).max(0.0);
+        held_y.get() >= 2 && max + 0.5 >= y
+    });
+    assert!(
+        saw_top.get(),
+        "reload scroll never parked at the top while it was running (value {})",
+        adj.value()
+    );
+    assert!(
+        pane.reload_scroll_pending() && (adj.value() - 400.0).abs() < 0.5,
+        "reload scroll did not hold 400 after the top jump (pending {}, value {})",
+        pane.reload_scroll_pending(),
+        adj.value()
+    );
+    assert!(held, "find started before the match line held still");
+    pane.search_settings.set_search_text(Some("NEEDLE_LINE"));
+    pane.find_next();
+    let selected = {
+        let buf = pane.live();
+        buf.selection_bounds()
+            .map(|(start, end)| buf.text(&start, &end, false).to_string())
+            .unwrap_or_default()
+    };
+    assert!(
+        selected.contains("NEEDLE_LINE"),
+        "find did not select the match ({selected})"
+    );
+    // The reload loop settles on its own. The ease then moves toward the
+    // match. The bool is ignored so a miss fails the assert below.
+    let visible_text = || {
+        let rect = pane.view.visible_rect();
+        let buf = pane.live();
+        let (start, _) = pane.view.line_at_y(rect.y());
+        let (end, _) = pane.view.line_at_y(rect.y() + rect.height());
+        buf.text(&start, &end, false)
+    };
+    let _ = crate::test_support::try_pump_until_for(5_000, || {
+        !pane.reload_scroll_pending()
+            && visible_text().contains("NEEDLE_LINE")
+            && (adj.value() - 400.0).abs() > 80.0
+    });
+    let visible = visible_text();
+    assert!(
+        visible.contains("NEEDLE_LINE") && (adj.value() - 400.0).abs() > 80.0,
+        "find landed at {} instead of the match (reload offset 400)",
         adj.value()
     );
 }
@@ -4696,6 +5082,240 @@ fn wide_tools_column_keeps_markdown_split_and_editor_controls() {
 }
 
 #[gtk::test]
+fn plain_compare_after_narrow_tools_split_clears_covering() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Heading\n\nBody text.\n",
+        Path::new("README.md"),
+        None,
+    );
+    pane.set_md_view(MdViewMode::Split);
+    pane.set_tools_wide(false, 675);
+    pane.on_tools_overlay(true);
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "./src/left.rs",
+        None,
+        "fn left() {}\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        None,
+        "fn right() {}\n",
+        None,
+    );
+    assert!(
+        !pane.holds_preview_static(),
+        "compare must not keep the narrow Tools Split cover"
+    );
+    assert!(
+        !pane.covering_split.get(),
+        "a plain compare must clear covering_split"
+    );
+}
+
+#[gtk::test]
+fn markdown_compare_after_narrow_tools_split_clears_covering() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Heading\n\nBody text.\n",
+        Path::new("README.md"),
+        None,
+    );
+    pane.set_md_view(MdViewMode::Split);
+    pane.set_tools_wide(false, 675);
+    pane.on_tools_overlay(true);
+    pane.show_compare_files(
+        Path::new("docs/a.md"),
+        "./docs/a.md",
+        None,
+        "# A",
+        Path::new("docs/b.md"),
+        "./docs/b.md",
+        None,
+        "# B",
+        None,
+    );
+    assert!(
+        !pane.covering_split.get(),
+        "a markdown compare must clear covering_split"
+    );
+    assert!(
+        !pane.covering_editor_front.get(),
+        "a markdown compare must clear covering_editor_front"
+    );
+}
+
+#[gtk::test]
+fn compare_left_editor_leaves_right_in_preview() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("README.md"),
+        "./README.md",
+        None,
+        "# Left\n",
+        Path::new("CHANGELOG.md"),
+        "./CHANGELOG.md",
+        None,
+        "# Right\n",
+        None,
+    );
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    pane.compare_left_bar.editor.set_active(true);
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor"),
+        "the left pane follows its own Editor button"
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview"),
+        "the right pane stays in Preview"
+    );
+}
+
+fn widget_badge(root: &gtk::Widget) -> Option<gtk::Label> {
+    if root.has_css_class("compare-pick-badge") {
+        return root.clone().downcast().ok();
+    }
+    let mut child = root.first_child();
+    while let Some(next) = child {
+        if let Some(found) = widget_badge(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+fn description_matches(widget: &gtk::Widget, expected: &str) -> bool {
+    use gtk::glib::translate::ToGlibPtr;
+    let expected = std::ffi::CString::new(expected).expect("description");
+    let stash = ToGlibPtr::<*mut gtk::ffi::GtkWidget>::to_glib_none(widget);
+    unsafe {
+        let msg = gtk::ffi::gtk_test_accessible_check_property(
+            stash.0.cast(),
+            gtk::ffi::GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+            expected.as_ptr(),
+        );
+        let matched = msg.is_null();
+        if !matched {
+            gtk::glib::ffi::g_free(msg.cast());
+        }
+        matched
+    }
+}
+
+fn popover_shows_label(popover: &gtk::Popover, label: &str) -> bool {
+    fn walk(widget: &gtk::Widget, label: &str) -> bool {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+            if button.label().as_deref() == Some(label) && button.is_visible() {
+                return true;
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if walk(&next, label) {
+                return true;
+            }
+            child = next.next_sibling();
+        }
+        false
+    }
+    popover
+        .child()
+        .is_some_and(|child| walk(child.upcast_ref(), label))
+}
+
+#[gtk::test]
+fn compare_panes_show_numbered_badges() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "./src/left.rs",
+        None,
+        "fn left() {}\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        None,
+        "fn right() {}\n",
+        None,
+    );
+    let left = widget_badge(pane.compare_left_bar.half.upcast_ref())
+        .expect("left header half shows compare badge 1");
+    let right = widget_badge(pane.compare_right_bar.half.upcast_ref())
+        .expect("right header half shows compare badge 2");
+    assert_eq!(left.text().as_str(), "1");
+    assert_eq!(right.text().as_str(), "2");
+    assert_eq!(left.tooltip_text().as_deref(), Some("Left file in compare"));
+    assert_eq!(
+        right.tooltip_text().as_deref(),
+        Some("Right file in compare")
+    );
+    assert!(description_matches(
+        pane.compare_left_bar.title.upcast_ref(),
+        "Compare file 1, left"
+    ));
+    assert!(description_matches(
+        pane.compare_right_bar.title.upcast_ref(),
+        "Compare file 2, right"
+    ));
+    let css = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/theme-selector.css"
+    ))
+    .expect("theme css");
+    assert!(
+        css.contains(".compare-pick-badge {") && css.contains("alpha(currentColor, 0.18)"),
+        "the badge is a 16px circle in the current color"
+    );
+}
+
+#[gtk::test]
+fn worklist_menu_offers_open_in_split_view() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let window = gtk::Window::new();
+    window.set_child(Some(&pane.stack));
+    window.present();
+    pane.show_file(
+        Path::new("a.txt"),
+        "./a.txt",
+        None,
+        "a\n",
+        Path::new("a.txt"),
+        None,
+    );
+    pane.popup_pin_menu("b.txt", pane.stack.upcast_ref());
+    assert!(
+        popover_shows_label(&pane.pin_popover, "Open in split view"),
+        "a different file offers Open in split view"
+    );
+    pane.popup_pin_menu("a.txt", pane.stack.upcast_ref());
+    assert!(
+        !popover_shows_label(&pane.pin_popover, "Open in split view"),
+        "the open file does not offer to split with itself"
+    );
+    window.set_visible(false);
+}
+
+#[gtk::test]
 fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     let _ = adw::init();
     let pane = EditorPane::new(None);
@@ -4708,11 +5328,34 @@ fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
         "./src/right.rs",
         Some("./code/git-manager/src/right.rs"),
         "fn right() {}\n",
+        None,
     );
     assert!(pane.compare_showing());
+    assert!(pane.compare_left_bar.col.has_css_class("pane-rule-start"));
+    assert!(!pane.compare_right_bar.col.has_css_class("pane-rule-start"));
+    assert!(!pane.compare_left_stack.has_css_class("pane-rule-start"));
+    assert!(!pane.compare_right_stack.has_css_class("pane-rule-start"));
+    assert!(pane.compare_left_bar.col.has_css_class("compare-pane"));
+    assert!(pane.compare_right_bar.col.has_css_class("compare-pane"));
+    assert_eq!(
+        pane.compare_left_bar.title.ellipsize(),
+        gtk::pango::EllipsizeMode::Middle
+    );
+    assert_eq!(pane.compare_left_bar.title.text().as_str(), "./src/left.rs");
+    assert_eq!(
+        pane.compare_right_bar.title.text().as_str(),
+        "./src/right.rs"
+    );
+    assert_eq!(
+        pane.compare_bar_rel(true).as_deref(),
+        Some(Path::new("src/right.rs"))
+    );
     assert!(pane.shows_compare(Path::new("src/left.rs"), Path::new("src/right.rs")));
-    assert_eq!(pane.compare_left_title.text().as_str(), "./src/left.rs");
-    assert_eq!(pane.compare_right_title.text().as_str(), "./src/right.rs");
+    assert!(pane.header_row.is_visible());
+    assert_eq!(pane.header_path.borrow().as_str(), "");
+    assert!(!pane.md_mode.is_visible());
+    assert!(!pane.compare_left_bar.modes.is_visible());
+    assert!(!pane.compare_right_bar.modes.is_visible());
     assert_eq!(
         pane.compare_left_buf
             .text(
@@ -4739,6 +5382,106 @@ fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
         pane.compare_right_scroll.vadjustment()
     );
 
+    // Markdown pair: opens in Preview, shows md_mode with Split disabled, and switches modes via choose_md_view.
+    pane.show_compare_files(
+        Path::new("README.md"),
+        "./README.md",
+        Some("./code/git-manager/README.md"),
+        "# Left\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        Some("./code/git-manager/src/right.rs"),
+        "fn right() {}\n",
+        None,
+    );
+    assert!(!pane.md_mode.is_visible());
+    assert!(pane.compare_left_bar.modes.is_visible());
+    assert!(!pane.compare_right_bar.modes.is_visible());
+    assert!(pane.compare_left_bar.viewer.is_active());
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+
+    pane.choose_md_view(MdViewMode::Editor);
+    assert!(pane.compare_left_bar.editor.is_active());
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+
+    // Replacing the right file keeps the left Editor. The new Markdown file opens in Preview.
+    pane.show_compare_files(
+        Path::new("README.md"),
+        "./README.md",
+        Some("./code/git-manager/README.md"),
+        "# First\n",
+        Path::new("CHANGELOG.md"),
+        "./CHANGELOG.md",
+        Some("./code/git-manager/CHANGELOG.md"),
+        "# Second\n",
+        None,
+    );
+    assert!(pane.compare_left_bar.editor.is_active());
+    assert!(pane.compare_right_bar.viewer.is_active());
+    assert!(pane.compare_left_bar.modes.is_visible());
+    assert!(pane.compare_right_bar.modes.is_visible());
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    pane.choose_md_view(MdViewMode::Editor);
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    assert_eq!(pane.md_view_session.get(), MdViewMode::Split);
+
+    // Split is not a pane mode and does not change the window session.
+    pane.choose_md_view(MdViewMode::Split);
+    assert_eq!(pane.md_view_session.get(), MdViewMode::Split);
+    assert!(pane.compare_left_bar.editor.is_active());
+    assert!(pane.compare_right_bar.viewer.is_active());
+
+    // Compare preview does not carry link hops or show Back/Forward.
+    let opened_hop = Rc::new(Cell::new(false));
+    let opened_hop_watch = Rc::clone(&opened_hop);
+    pane.connect_open_path(move |_, _| {
+        opened_hop_watch.set(true);
+    });
+    assert!(pane.compare_left_md_nav.on_open_path.borrow().is_none());
+    assert!(pane.compare_right_md_nav.on_open_path.borrow().is_none());
+    pane.push_file_nav(
+        FileNavEntry {
+            rel: PathBuf::from("README.md"),
+            editor_scroll: 0,
+            viewer_scroll: 0,
+        },
+        Path::new("CHANGELOG.md"),
+    );
+    pane.choose_md_view(MdViewMode::Preview);
+    assert!(!pane.file_nav_shown());
+    assert!(!pane.file_nav_actions());
+    assert!(!pane.nav_back.is_visible());
+    assert!(!pane.nav_forward.is_visible());
+    assert!(!opened_hop.get());
+
     const EDITOR: &str = include_str!("editor.rs");
     let play = EDITOR
         .find("fn play_compare_open_slide")
@@ -4746,7 +5489,996 @@ fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     let play_body = &EDITOR[play..play + 800];
     assert!(play_body.contains("overlay_spring"));
     assert!(play_body.contains("TOOLS_SLIDE_FULL"));
+    let build = EDITOR
+        .find("fn build_compare_page")
+        .expect("build_compare_page");
+    let build_end = EDITOR[build..]
+        .find("#[cfg(test)]")
+        .unwrap_or(EDITOR.len() - build);
+    let build_body = &EDITOR[build..build + build_end];
+    assert!(!build_body.contains("Separator"));
+    assert!(!build_body.contains("bind_preview_scroll"));
 
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("show_tree_compare_files"));
+    assert!(WINDOW.contains("bind_property(\"sensitive\", &md_view_split, \"enabled\")"));
+}
+
+fn compare_widget_text(widget: &gtk::Widget, out: &mut String) {
+    use gtk::prelude::{TextBufferExt, TextViewExt, WidgetExt};
+
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        out.push_str(label.text().as_str());
+        out.push('\n');
+    }
+    if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
+        let buffer = view.buffer();
+        out.push_str(
+            buffer
+                .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                .as_str(),
+        );
+        out.push('\n');
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        compare_widget_text(&next, out);
+        child = next.next_sibling();
+    }
+}
+
+/// Press the compare column that holds this preview. No controller means the
+/// press does not retarget, which is the bug the click test locks.
+fn press_compare_preview(preview: &gtk::Widget) {
+    use gtk::gio::prelude::ListModelExt;
+    use gtk::glib::object::ObjectExt;
+    use gtk::prelude::WidgetExt;
+
+    let mut current = Some(preview.clone());
+    while let Some(node) = current {
+        if node.has_css_class("compare-pane") {
+            let model = node.observe_controllers();
+            for index in 0..model.n_items() {
+                let Some(click) = model
+                    .item(index)
+                    .and_then(|item| item.downcast::<gtk::GestureClick>().ok())
+                else {
+                    continue;
+                };
+                let presses = 1_i32;
+                let x = 1_f64;
+                let y = 1_f64;
+                click.emit_by_name::<()>("pressed", &[&presses, &x, &y]);
+                return;
+            }
+            return;
+        }
+        current = node.parent();
+    }
+}
+
+fn clipboard_text() -> String {
+    use gtk::prelude::DisplayExt;
+
+    let display = gtk::gdk::Display::default().expect("display");
+    let content = display
+        .clipboard()
+        .content()
+        .expect("local clipboard content");
+    content
+        .value(gtk::glib::Type::STRING)
+        .expect("string")
+        .get()
+        .expect("clipboard str")
+}
+
+#[gtk::test]
+fn compare_bar_pin_and_copy_target_own_file() {
+    use gtk::prelude::{ButtonExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("tmp");
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    pane.set_edited_candidates(Some(tmp.path()), vec![]);
+    pane.show_compare_files(
+        Path::new("a.txt"),
+        "./a.txt",
+        None,
+        "a\n",
+        Path::new("b.txt"),
+        "./b.txt",
+        None,
+        "b\n",
+        None,
+    );
+    pane.compare_right_bar.pin.emit_clicked();
+    assert!(
+        !pane.compare_right_bar.menu.is_visible(),
+        "Pin closes the compare bar menu"
+    );
+    assert_eq!(
+        super::pins::load_pins(tmp.path()),
+        vec!["b.txt".to_string()],
+        "right Pin pins the right file"
+    );
+    pane.compare_right_bar.copy.emit_clicked();
+    assert!(
+        !pane.compare_right_bar.menu.is_visible(),
+        "Copy path closes the compare bar menu"
+    );
+    assert_eq!(
+        clipboard_text(),
+        "./b.txt",
+        "right Copy path copies the right file"
+    );
+    pane.compare_left_bar.pin.emit_clicked();
+    let mut pins = super::pins::load_pins(tmp.path());
+    pins.sort();
+    assert_eq!(
+        pins,
+        vec!["a.txt".to_string(), "b.txt".to_string()],
+        "left Pin pins the left file"
+    );
+    assert!(
+        !pane.compare_left_bar.menu.is_visible(),
+        "Pin closes the compare bar menu"
+    );
+    pane.compare_left_bar.copy.emit_clicked();
+    assert!(
+        !pane.compare_left_bar.menu.is_visible(),
+        "Copy path closes the compare bar menu"
+    );
+    assert_eq!(clipboard_text(), "./a.txt");
+}
+
+#[gtk::test]
+fn compare_ctrl_alt_and_reload_keep_each_pane_mode() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "./a.md",
+        None,
+        "# A\n",
+        Path::new("b.md"),
+        "./b.md",
+        None,
+        "# B\n",
+        None,
+    );
+    pane.choose_md_view(MdViewMode::Editor);
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview"),
+        "Ctrl+Alt+3 must not change the other pane"
+    );
+    pane.complete_background_compare_load(Path::new("b.md"), "# Fresh right\n");
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+    let mut text = String::new();
+    compare_widget_text(pane.compare_right_md_box.upcast_ref(), &mut text);
+    assert!(
+        text.contains("Fresh right"),
+        "right preview repainted: {text:?}"
+    );
+    pane.complete_background_compare_load(Path::new("a.md"), "# Fresh left\n");
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview")
+    );
+}
+
+#[gtk::test]
+fn compare_ctrl_alt_routes_to_focused_pane() {
+    use gtk::prelude::GtkWindowExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(1100, 760);
+    win.set_child(Some(&pane.stack));
+    win.present();
+    let win = crate::test_support::TestWindow::adopt(win);
+    pump_ms(200);
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "./a.md",
+        None,
+        "# A\n",
+        Path::new("b.md"),
+        "./b.md",
+        None,
+        "# B\n",
+        None,
+    );
+    pane.compare_left_bar.editor.set_active(true);
+    pane.compare_right_bar.editor.set_active(true);
+    pump_ms(200);
+    pane.compare_right_view.grab_focus();
+    pump_ms(100);
+    let focused_right = pane.compare_right_view.has_focus();
+    pane.choose_md_view(MdViewMode::Preview);
+    assert!(
+        focused_right,
+        "right source view has keyboard focus (needs an active window)"
+    );
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("preview"),
+        "Ctrl+Alt+1 changes the focused right pane"
+    );
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("editor"),
+        "left pane untouched"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn compare_click_on_right_preview_targets_that_pane() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "./a.md",
+        None,
+        "# A\n",
+        Path::new("b.md"),
+        "./b.md",
+        None,
+        "# B\n",
+        None,
+    );
+    let preview = pane
+        .compare_right_md_box
+        .first_child()
+        .expect("right preview");
+    press_compare_preview(&preview);
+    pane.choose_md_view(MdViewMode::Editor);
+    assert_eq!(
+        pane.compare_right_stack.visible_child_name().as_deref(),
+        Some("editor"),
+        "a press on the right preview makes Ctrl+Alt+3 change that pane"
+    );
+    assert_eq!(
+        pane.compare_left_stack.visible_child_name().as_deref(),
+        Some("preview"),
+        "the left pane stays in Preview"
+    );
+}
+
+#[gtk::test]
+fn compare_cols_share_view_bg() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("README.md"),
+        "./README.md",
+        None,
+        "# L\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        None,
+        "fn r() {}\n",
+        None,
+    );
+    let split = pane.pages.child_by_name("compare").expect("compare page");
+    let mut cols = Vec::new();
+    let mut child = split.first_child();
+    while let Some(next) = child {
+        child = next.next_sibling();
+        cols.push(next);
+    }
+    assert_eq!(cols.len(), 2, "two compare cols");
+    for col in &cols {
+        assert!(
+            col.has_css_class("compare-pane"),
+            "each col has compare-pane: {:?}",
+            col.css_classes()
+        );
+        let child = col.first_child().expect("column child");
+        assert!(
+            !child.has_css_class("compare-pane-bar"),
+            "the column does not keep a per-file bar"
+        );
+    }
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let rule = ".compare-pane {\n  background-color: @view_bg_color;\n}";
+    assert!(CSS.contains(rule), "compare cols share @view_bg_color");
+    assert!(
+        !CSS.contains(".compare-pane-bar"),
+        "the per-file bar is not a second toolbar"
+    );
+}
+
+#[gtk::test]
+fn files_tab_folder_loading_keeps_folder_icon() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_folder_loading("alpha");
+    assert_eq!(
+        pane.empty_page_icon_name().as_deref(),
+        Some("folder-symbolic"),
+        "show_folder_loading leaves the folder icon on the status page"
+    );
+    assert_eq!(
+        pane.empty_page_description(),
+        EditorPane::TALLY_LINE_HOLD,
+        "the description line is reserved while the count runs"
+    );
+    assert!(
+        pane.empty_page_child_unset(),
+        "the loading line is not an extra status-page child"
+    );
+    pane.show_folder_counts("alpha", "1 file · 0 folders · 5 bytes");
+    assert_eq!(
+        pane.empty_page_icon_name().as_deref(),
+        Some("folder-symbolic"),
+        "the folder icon stays when the counts replace the loading line"
+    );
+    assert!(
+        !pane.empty_page_is_spinner(),
+        "a count that arrives first never shows the spinner"
+    );
+    assert_eq!(
+        pane.empty_page_description(),
+        "1 file · 0 folders · 5 bytes"
+    );
+    assert!(pane.empty_page_child_unset());
+}
+
+#[gtk::test]
+fn summary_counts_stay_on_one_description_line() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let window = gtk::Window::new();
+    window.set_default_size(900, 700);
+    window.set_child(Some(&pane.stack));
+    pane.show_folder_loading("alpha");
+    window.present();
+    crate::test_support::layout_now(&window);
+    let line = crate::workdir::folder_tally_line(&crate::workdir::FolderTally {
+        files: 2,
+        folders: 0,
+        bytes: 1500,
+    });
+    assert_eq!(line, "2 files · 0 folders · 1.5 kB");
+    assert_eq!(
+        pane.empty_page_description(),
+        EditorPane::TALLY_LINE_HOLD,
+        "loading reserves one description line under the title"
+    );
+    assert!(pane.empty_page_child_unset());
+    let reserved = pane
+        .empty_page_icon_title_y()
+        .expect("icon and title are allocated while the line is reserved");
+    let reserved_height = pane.empty_page_description_height();
+    assert!(
+        reserved_height > 0,
+        "the reserved description line has height"
+    );
+    pane.reveal_tally_line_spinner();
+    assert_eq!(
+        pane.empty_page_description_height(),
+        reserved_height,
+        "showing the tally spinner does not change the description line height"
+    );
+    assert_eq!(pane.tally_spinner_request(), (16, 16));
+    assert!(
+        pane.empty_page_child_unset(),
+        "the spinner is not the status-page child"
+    );
+    pane.show_folder_counts("alpha", &line);
+    crate::test_support::layout_now(&window);
+    let finished = pane
+        .empty_page_icon_title_y()
+        .expect("icon and title are allocated after the counts");
+    assert_eq!(
+        finished.0, reserved.0,
+        "the status icon stays put when the counts replace the loading line"
+    );
+    assert_eq!(
+        finished.1, reserved.1,
+        "the title stays put when the counts replace the loading line"
+    );
+    assert_eq!(
+        pane.empty_page_description(),
+        line,
+        "the counts are one line under the title"
+    );
+    assert!(
+        pane.empty_page_child_unset(),
+        "the extra child slot is unset once the line is showing"
+    );
+    assert!(
+        !pane.empty_page_is_spinner(),
+        "the spinner leaves when the counts replace the line"
+    );
+    window.set_visible(false);
+}
+
+#[test]
+fn duo_narrow_tools_tucks_the_right_file_on_the_markdown_split_progress() {
+    let width = 1000;
+    let wide = duo_tools_motion(true, 1.0);
+    assert_eq!(
+        wide.compare_progress(),
+        0.0,
+        "wide Tools leaves both files side by side"
+    );
+    assert_eq!(
+        md_split_editor_x(wide.compare_progress(), width),
+        md_split_editor_x(0.0, width),
+        "wide compare progress 0 is the side-by-side Markdown Split origin"
+    );
+    assert!(
+        wide.host_follows(),
+        "wide Tools stays its own column; the host inset is not a file tuck"
+    );
+
+    let open = duo_tools_motion(false, 1.0);
+    assert_eq!(
+        open.compare_progress(),
+        1.0,
+        "narrow Tools tucks the right file on the Markdown Split progress"
+    );
+    assert_eq!(
+        md_split_editor_x(open.compare_progress(), width),
+        md_split_editor_x(1.0, width),
+        "progress 1 is fully under, the same distance as the Markdown Editor"
+    );
+    assert_eq!(
+        md_split_editor_x(1.0, width),
+        0,
+        "fully under means the right file shares the left file's origin"
+    );
+    assert!(
+        !open.host_follows(),
+        "the tuck is the only motion; the host does not also translate the pair"
+    );
+
+    let shut = duo_tools_motion(false, 0.0);
+    assert_eq!(
+        shut.compare_progress(),
+        0.0,
+        "closing Tools puts the two files side by side again"
+    );
+    assert_eq!(
+        md_split_editor_x(shut.compare_progress(), width),
+        md_split_editor_x(0.0, width),
+        "progress 0 is side by side, the same distance as Markdown Split"
+    );
+    assert!(
+        !shut.host_follows(),
+        "a narrow pair does not keep a second host translate at rest"
+    );
+
+    let mid = duo_tools_motion(false, 0.5);
+    assert_eq!(
+        md_split_editor_x(mid.compare_progress(), width),
+        md_split_editor_x(0.5, width),
+        "the right file slides the same distance as the Markdown Editor"
+    );
+    assert!(
+        !mid.host_follows(),
+        "a partial tuck does not also translate the pair"
+    );
+}
+
+#[test]
+fn duo_narrow_tuck_lays_out_compare_sources_only_at_rest() {
+    let frames = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let narrow: Vec<bool> = frames
+        .iter()
+        .map(|progress| compare_sources_lay_out(false, *progress))
+        .collect();
+    assert_eq!(
+        narrow,
+        vec![true, false, false, false, true],
+        "narrow tuck lays out only at progress 0 and 1, not on the frames between"
+    );
+    assert!(
+        !compare_sources_lay_out(false, 1.5),
+        "after the right file is parked, a moving Tools column does not lay out"
+    );
+    assert!(
+        compare_sources_lay_out(false, 2.0),
+        "full rest lays out once"
+    );
+
+    let wide: Vec<bool> = frames
+        .iter()
+        .map(|progress| compare_sources_lay_out(true, *progress))
+        .collect();
+    assert_eq!(
+        wide,
+        vec![true, false, false, false, true],
+        "wide inset frames do not lay out; progress 0 and 1 do"
+    );
+    let wide_rest = duo_tools_motion(true, 1.0);
+    assert_eq!(
+        wide_rest.compare_progress(),
+        0.0,
+        "wide progress 1 stays side by side"
+    );
+    assert!(
+        wide_rest.host_follows(),
+        "wide progress 1 is the host inset, not a file tuck"
+    );
+    assert!(
+        compare_sources_lay_out(true, 1.0),
+        "wide progress 1 is rest and lays out once"
+    );
+    assert!(
+        !compare_sources_lay_out(true, 1.5),
+        "a wide cover frame does not lay out"
+    );
+    assert!(
+        compare_sources_lay_out(true, 2.0),
+        "wide full rest lays out once"
+    );
+}
+
+#[test]
+fn duo_toolbar_rule_sits_on_the_pane_split() {
+    const EDITOR: &str = include_str!("editor.rs");
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert!(
+        EDITOR.contains("compare-duo-rule"),
+        "the duo header draws the pane split"
+    );
+    assert!(
+        CSS.contains(".compare-duo-rule"),
+        "the toolbar rule uses the pane-rule color"
+    );
+    assert_eq!(
+        duo_toolbar_rule_x(400),
+        399,
+        "the line is the right edge of the left half, same as pane-rule-start"
+    );
+}
+
+#[test]
+fn duo_header_follows_a_split_resize() {
+    assert!(
+        duo_header_follows_split(true, true),
+        "a duo header places again after the file split changes width"
+    );
+    assert!(
+        !duo_header_follows_split(false, true),
+        "a single file does not place the duo halves"
+    );
+    assert!(
+        !duo_header_follows_split(true, false),
+        "an unchanged split does not place the header again"
+    );
+}
+
+#[test]
+fn duo_outer_edge_uses_the_header_pad_only() {
+    assert_eq!(
+        duo_half_pads(false, DUO_EDGE_PAD_PX),
+        (0, DUO_EDGE_PAD_PX),
+        "file 1 pads the split, not the left edge"
+    );
+    assert_eq!(
+        duo_half_pads(true, DUO_EDGE_PAD_PX),
+        (DUO_EDGE_PAD_PX, 0),
+        "file 2 pads the split, not the right edge"
+    );
+}
+
+#[test]
+fn duo_edge_pad_is_the_same_on_the_split_and_the_outer_edges() {
+    let mark = DuoMark::current();
+    let half = 280;
+    let preview = mark.layout(half, true);
+    let editor = mark.layout(half, false);
+    assert_eq!(mark.edge_pad, 8, "each half edge uses the column-bar pad");
+    assert!(
+        mark.peek_toward_name,
+        "the rest peek sits toward the name, not in the gutter"
+    );
+    assert_eq!(
+        preview.rest_end,
+        half - mark.edge_pad,
+        "file 1's visible circle stops one pad short of the split"
+    );
+    assert_eq!(
+        editor.rest_end,
+        half - mark.edge_pad,
+        "Editor uses that same outer edge"
+    );
+    assert_eq!(
+        preview.rest_x,
+        preview.rest_end - MODE_BUTTON_PX - MODE_PEEK_PX,
+        "the peek is on the name side of the visible circle"
+    );
+}
+
+#[test]
+fn duo_name_stays_compact_and_list_starts_at_that_name() {
+    let mark = DuoMark::current();
+    let half = 280;
+    let preview = mark.layout(half, true);
+    let editor = mark.layout(half, false);
+    assert_eq!(
+        preview.rest_end,
+        half - mark.edge_pad,
+        "Preview stops one pad short of the split"
+    );
+    assert_eq!(
+        editor.rest_end,
+        half - mark.edge_pad,
+        "Editor stops on that same edge"
+    );
+    assert!(
+        mark.name_compact,
+        "the name and chevron stay one compact control"
+    );
+    assert_eq!(
+        duo_list_from_width(120, 40, true),
+        120,
+        "the duo Worklist starts at the name width, not the hidden single-file slot"
+    );
+}
+
+#[test]
+fn duo_mark_number_matches_versions_and_cluster_grows_toward_the_name() {
+    let mark = DuoMark::current();
+    let half = 280;
+    let lay = mark.layout(half, true);
+    assert_eq!(
+        lay.number_px, VERSIONS_CIRCLE_PX,
+        "the duo number matches the Versions circle"
+    );
+    assert!(
+        lay.number_is_label && mark.number_matches_versions_circle(),
+        "the number stays a label, matches Versions, and is centered on the heading"
+    );
+    assert_eq!(
+        mark.preview_rest_inset(true),
+        0,
+        "Preview uses the same right edge as Editor"
+    );
+    assert_eq!(
+        lay.rest_end,
+        half - mark.edge_pad,
+        "the visible circle stops one pad short of the half edge in Preview"
+    );
+    assert_eq!(
+        mark.layout(half, false).rest_end,
+        half - mark.edge_pad,
+        "the visible circle stops one pad short of the half edge in Editor"
+    );
+    assert!(
+        lay.grown_x < lay.rest_x && lay.grown_end == lay.rest_end,
+        "growth moves toward the name and the Editor end stays put, grown_x={} rest_x={} grown_end={} rest_end={}",
+        lay.grown_x,
+        lay.rest_x,
+        lay.grown_end,
+        lay.rest_end
+    );
+    assert!(
+        lay.rest_x >= 0
+            && lay.grown_x >= 0
+            && lay.rest_end == half - mark.edge_pad
+            && lay.grown_end <= half,
+        "Preview-selected rest position stays inside the half, rest=({},{}) grown=({},{}) half={}",
+        lay.rest_x,
+        lay.rest_end,
+        lay.grown_x,
+        lay.grown_end,
+        half
+    );
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let list = css_block(CSS, "\n.compare-pick-badge {");
+    assert!(
+        list.contains(&format!("min-width: {FILE_LIST_BADGE_PX}px"))
+            && list.contains("font-size: 11px"),
+        "the Files-list badge stays 16px, got {list}"
+    );
+    assert!(
+        !list.contains("min-width: 34px"),
+        "the list badge must not take the Versions diameter"
+    );
+    let duo = css_block(CSS, ".compare-duo-half .compare-pick-badge {");
+    assert!(
+        duo.contains("min-width: 34px")
+            && duo.contains("min-height: 34px")
+            && duo.contains("padding: 0")
+            && duo.contains("border-radius: 999px"),
+        "the duo number copies the Versions circle, got {duo}"
+    );
+    let sizer = css_block(CSS, ".compare-duo-mode-sizer {");
+    assert!(
+        sizer.contains(&format!("min-width: {}px", MODE_BUTTON_PX + MODE_PEEK_PX)),
+        "the duo cluster rests at one checked button plus one peek, got {sizer}"
+    );
+    let grown = css_block(CSS, ".compare-duo-mode-sizer:hover,");
+    assert!(
+        grown.contains(&format!("min-width: {}px", MODE_BUTTON_PX + MODE_BUTTON_PX)),
+        "hover reserves both buttons so growth stays inside the half, got {grown}"
+    );
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(
+        EDITOR.contains("DuoMark::current()"),
+        "the half reads the duo mark"
+    );
+    assert!(
+        EDITOR.contains("compare-duo-mode-sizer"),
+        "the mode cluster has an end-anchored sizer"
+    );
+    assert!(
+        EDITOR.contains("set_margin_end(DuoMark::current().preview_rest_inset("),
+        "the cluster end margin is the shared rest inset"
+    );
+    assert!(
+        EDITOR.contains("compare-duo-gap"),
+        "spare width sits between the name and the mode cluster"
+    );
+    assert!(
+        EDITOR.contains("duo_list_from_width"),
+        "the duo Worklist starts at the name width"
+    );
+    assert!(
+        EDITOR.contains("half.set_halign(gtk::Align::Fill)"),
+        "the half fills its column"
+    );
+    assert!(
+        EDITOR.contains("mode_sizer.set_halign(gtk::Align::End)"),
+        "the cluster packs at the end of the half"
+    );
+}
+
+fn css_block<'a>(css: &'a str, opener: &str) -> &'a str {
+    let start = css.find(opener).expect(opener);
+    let rest = &css[start..];
+    let end = rest.find('}').expect("rule end");
+    &rest[..=end]
+}
+
+#[test]
+fn duo_side_replace_skips_the_open_spring_and_tools_keeps_editor() {
+    let plan = DuoKeep::after_side_replace(MdViewMode::Editor, true, true);
+    assert!(
+        !plan.play_open_spring,
+        "a one-side replace does not play the open spring"
+    );
+    assert_eq!(
+        plan.kept,
+        MdViewMode::Editor,
+        "the untouched pane keeps Editor"
+    );
+    assert_eq!(
+        plan.opened,
+        MdViewMode::Preview,
+        "the new Markdown file starts in Preview"
+    );
+    assert_eq!(
+        plan.tools_page,
+        MdViewMode::Editor,
+        "Tools open leaves Editor"
+    );
+    let plain = DuoKeep::after_side_replace(MdViewMode::Editor, false, true);
+    assert_eq!(
+        plain.opened,
+        MdViewMode::Editor,
+        "a plain text file stays an editor"
+    );
+    assert_eq!(
+        plain.kept,
+        MdViewMode::Editor,
+        "the untouched pane keeps Editor when the new file is plain text"
+    );
+}
+
+#[test]
+fn duo_half_name_is_the_worklist_without_a_hamburger() {
+    let chrome = DuoHalfChrome::current();
+    assert!(
+        chrome.name_opens_worklist && !chrome.separate_worklist_button,
+        "the file name is the Worklist, got separate={}",
+        chrome.separate_worklist_button
+    );
+    assert!(!chrome.hamburger, "the hamburger is gone");
+    assert!(
+        chrome.modes_one_cluster,
+        "Viewer and Editor are one cluster"
+    );
+    let next = duo_pick_paths(
+        Path::new("a.txt"),
+        Path::new("b.txt"),
+        true,
+        Path::new("c.txt"),
+    );
+    assert_eq!(
+        next,
+        Some((PathBuf::from("a.txt"), PathBuf::from("c.txt"))),
+        "file 2's pick replaces only file 2"
+    );
+    assert!(
+        duo_pick_paths(
+            Path::new("a.txt"),
+            Path::new("b.txt"),
+            true,
+            Path::new("a.txt"),
+        )
+        .is_none(),
+        "picking the other open file does nothing"
+    );
+}
+
+#[test]
+fn duo_header_compare_uses_shared_header_without_per_file_bar() {
+    let plan = CompareHeaderPlan::current();
+    assert!(
+        plan.uses_shared_header(),
+        "compare open uses the shared file header, got shared={} per_file_bar={}",
+        plan.uses_shared_header(),
+        plan.uses_per_file_bar()
+    );
+    assert!(
+        !plan.uses_per_file_bar(),
+        "compare open does not use a per-file bar"
+    );
+}
+
+#[test]
+fn duo_load_spring_starts_before_full_buffer_and_markdown() {
+    let plan = CompareOpenPlan::current();
+    assert!(
+        plan.defers_remainder_and_markdown(),
+        "spring starts before the full buffer and before either Markdown tree, got {:?}",
+        plan.steps()
+    );
+    assert!(
+        !spring_starts_after_full_text(),
+        "spring starts before the full buffer and before either Markdown tree"
+    );
+}
+
+#[test]
+fn duo_reflow_wrap_holds_while_motion_runs_once_at_settle() {
+    let mut motion = WidthMotionSet::default();
+    assert!(
+        !motion.note(WidthMotion::Tools, true),
+        "wrap must not run while motion is in progress"
+    );
+    assert!(
+        !motion.note(WidthMotion::Compare, true),
+        "a second motion keeps wrap held"
+    );
+    assert!(
+        !motion.note(WidthMotion::Tools, false),
+        "wrap waits until the last motion stops"
+    );
+    assert!(
+        motion.note(WidthMotion::Compare, false),
+        "the last motion to stop wraps once"
+    );
+    assert!(
+        !motion.note(WidthMotion::Resize, true),
+        "window resize is its own motion"
+    );
+    assert!(
+        !motion.note(WidthMotion::Compare, true),
+        "resize and compare overlap"
+    );
+    assert!(
+        !motion.note(WidthMotion::Resize, false),
+        "compare is still moving after resize settles"
+    );
+    assert!(
+        motion.note(WidthMotion::Compare, false),
+        "wrap runs once when the last motion settles"
+    );
+    assert!(
+        !motion.note(WidthMotion::Tools, false),
+        "a settle with nothing moving does not wrap again"
+    );
+}
+
+/// Which part of a compare-parked Files row is dimmed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ParkedRowDim {
+    /// Name and number badge fade.
+    Text,
+    /// Selected accent background fades. Name and badge stay full.
+    Selection,
+}
+
+/// Text dim when the name or badge fades. Selection dim when only the selected accent fades.
+fn parked_row_dim(css: &str) -> ParkedRowDim {
+    let mut text_dim = false;
+    let mut selection_dim = false;
+    let mut unselected_dim = false;
+    for block in css.split('}') {
+        let Some((selector, body)) = block.rsplit_once('{') else {
+            continue;
+        };
+        if !selector.contains("compare-parked") {
+            continue;
+        }
+        let names =
+            selector.contains(".commit-file-name") || selector.contains(".compare-pick-badge");
+        let selected = selector.contains(".selected");
+        if names && body.contains("opacity:") {
+            text_dim = true;
+        }
+        if !names && !selected && (body.contains("opacity:") || body.contains("background-color:"))
+        {
+            unselected_dim = true;
+        }
+        if selected
+            && !names
+            && body.contains("background-color: alpha(@accent_bg_color,")
+            && !body.contains("opacity:")
+        {
+            selection_dim = true;
+        }
+    }
+    if selection_dim && !text_dim && !unselected_dim {
+        ParkedRowDim::Selection
+    } else {
+        ParkedRowDim::Text
+    }
+}
+
+#[test]
+fn compare_parked_selected_row_dims_selection_background_not_name() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert_eq!(
+        parked_row_dim(CSS),
+        ParkedRowDim::Selection,
+        "a parked selected Files row dims the selection background and keeps the name and badge full color"
+    );
+    let parked = css_block(
+        CSS,
+        "list.repo-tree > row.commit-file.selected.compare-parked {",
+    );
+    assert!(
+        parked.contains("background-color: alpha(@accent_bg_color, 0.45)")
+            && !parked.contains("opacity:"),
+        "the selected parked row fades the accent background, got {parked}"
+    );
+    assert!(
+        !CSS.contains("row.commit-file.compare-parked .commit-file-name")
+            && !CSS.contains("row.commit-file.compare-parked .compare-pick-badge"),
+        "the parked name and badge are not faded"
+    );
+    assert!(
+        !CSS.contains("list.repo-tree > row.commit-file.compare-parked {"),
+        "an unselected parked row is not dimmed"
+    );
+    let ignored = css_block(CSS, "list.repo-tree .commit-file-name.files-ignored {");
+    assert!(
+        ignored.contains("opacity: 0.55"),
+        "ignored names stay dimmed, got {ignored}"
+    );
+    let warning = css_block(CSS, "list.repo-tree .commit-file-name.files-uncommitted {");
+    assert!(
+        warning.contains("color: @warning_color") && !warning.contains("opacity:"),
+        "an uncommitted name keeps its warning color at full strength, got {warning}"
+    );
 }

@@ -210,9 +210,7 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
             if event.after.is_none() {
                 reload.history_ready.set(false);
             }
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list history: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list history: {err}")));
         }
     }
 }
@@ -845,9 +843,7 @@ fn place_history_scroll(reload: &HistoryReload, px: f64) {
 fn finish_history_reveal_missing(reload: &HistoryReload) {
     reload.history_reveal_id.replace(None);
     reload.history_reveal_retried.set(false);
-    reload
-        .overlay
-        .add_toast(adw::Toast::new("That commit is not in this history."));
+    reload.post_toast(adw::Toast::new("That commit is not in this history."));
 }
 
 pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
@@ -1030,15 +1026,13 @@ pub(crate) fn fill_expander(
         return;
     }
     let Some(repo_path) = reload.opened_repo.borrow().clone() else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No repository is open."));
+        reload.post_toast(adw::Toast::new("No repository is open."));
         return;
     };
     let files = match git::load_commit_files(&repo_path, commit_id) {
         Ok(files) => files,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not list commit files: {err}"
             )));
             return;
@@ -1047,7 +1041,7 @@ pub(crate) fn fill_expander(
     let message = match git::load_commit_preview(&repo_path, commit_id) {
         Ok(preview) => preview.message,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not load commit message: {err}"
             )));
             return;
@@ -1136,9 +1130,9 @@ pub(crate) fn file_row(
                     reload.preview.show_sides(&sides);
                     reload.preview.present_hunk_toggle(false, sides.binary);
                 }
-                Err(err) => reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+                Err(err) => {
+                    reload.post_toast(adw::Toast::new(&format!("Could not load file: {err}")))
+                }
             }
         }
     ));
@@ -1303,9 +1297,7 @@ pub(crate) fn confirm_restore(
     reload: &HistoryReload,
 ) {
     let Some(branch) = branch.map(str::to_owned) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No branch to restore."));
+        reload.post_toast(adw::Toast::new("No branch to restore."));
         return;
     };
     let on_head = git::branch_is_checked_out(repo_path, &branch).unwrap_or(false);
@@ -1338,12 +1330,12 @@ pub(crate) fn confirm_restore(
                             } else {
                                 format!("Restored branch {branch}.")
                             };
-                        reload.overlay.add_toast(adw::Toast::new(&toast));
+                        reload.post_toast(adw::Toast::new(&toast));
                         reload_history_scope(&repo_path, &reload);
                     }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not restore: {err}"))),
+                    Err(err) => {
+                        reload.post_toast(adw::Toast::new(&format!("Could not restore: {err}")))
+                    }
                 }
             }
         ),

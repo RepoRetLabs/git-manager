@@ -250,7 +250,7 @@ pub(crate) fn refuse_if_busy(reload: &HistoryReload, path: &Path) -> bool {
     let Some(text) = refusal_for(&reload.repo_busy, path) else {
         return false;
     };
-    reload.overlay.add_toast(adw::Toast::new(&text));
+    reload.post_toast(adw::Toast::new(&text));
     true
 }
 

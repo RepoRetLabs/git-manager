@@ -28,9 +28,7 @@ pub(crate) fn show_path_in_files(reload: &HistoryReload, path: &Path) {
             reload,
             move |result| {
                 if let Err(err) = result {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not show the file: {err}")));
+                    reload.post_toast(adw::Toast::new(&format!("Could not show the file: {err}")));
                 }
             }
         ),

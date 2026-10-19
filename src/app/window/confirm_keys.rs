@@ -102,6 +102,16 @@ mod dialogs {
     #[gtk::test]
     fn each_confirm_sets_its_default() {
         let _ = adw::init();
+        assert_keys(
+            &super::super::close_guard::build_close_problems_dialog(
+                super::super::close_guard::CloseScope::LastWindowOrQuit,
+                &[super::super::close_guard::CloseProblem::SaveFailed {
+                    repo: std::path::PathBuf::from("/tmp/demo"),
+                }],
+                None,
+            ),
+            "cancel",
+        );
         assert_keys(&actions::build_size_gate_dialog(), "save");
         assert_keys(
             &repo_watch::build_push_confirm_dialog("main", "origin"),
@@ -163,6 +173,15 @@ mod dialogs {
         };
         assert_keys(
             &library_picker::build_restore_link_dialog(&source),
+            "cancel",
+        );
+        let repo = std::path::PathBuf::from("/tmp/demo");
+        assert_keys(
+            &super::super::close_guard::build_close_problems_dialog(
+                super::super::close_guard::CloseScope::Window,
+                &[super::super::close_guard::CloseProblem::TaskRunning { repo }],
+                None,
+            ),
             "cancel",
         );
     }
@@ -483,5 +502,45 @@ mod keyboard {
             assert_eq!(label.selection_bounds(), None);
         }
         close_confirm(&dialog);
+    }
+
+    #[gtk::test]
+    fn close_problems_body_opens_with_no_selection() {
+        let _windows = crate::test_support::window_permit();
+        let dialog = super::super::close_guard::build_close_problems_dialog(
+            super::super::close_guard::CloseScope::LastWindowOrQuit,
+            &[super::super::close_guard::CloseProblem::SaveFailed {
+                repo: std::path::PathBuf::from("/tmp/demo"),
+            }],
+            None,
+        );
+        let extra = gtk::Label::new(Some("selected body"));
+        extra.set_selectable(true);
+        extra.select_region(0, 8);
+        dialog.set_extra_child(Some(&extra));
+        let window = present_dialog(&dialog);
+        settle(&dialog, &window);
+        let mut labels = Vec::new();
+        every_label(dialog.upcast_ref(), &mut labels);
+        assert!(!labels.is_empty(), "the body is on screen");
+        for label in &labels {
+            assert!(label.selection_bounds().is_none(), "{}", label.text());
+            assert!(!label.is_selectable(), "{}", label.text());
+        }
+        assert!(!extra.is_selectable(), "body label stayed selectable");
+        close_confirm(&dialog);
+    }
+
+    fn every_label(widget: &gtk::Widget, out: &mut Vec<gtk::Label>) {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            if !label.text().is_empty() {
+                out.push(label.clone());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            every_label(&next, out);
+            child = next.next_sibling();
+        }
     }
 }

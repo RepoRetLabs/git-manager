@@ -190,12 +190,50 @@ pub(crate) struct HistoryPageEvent {
     pub(crate) result: Result<CommitWalkPage, String>,
 }
 
+/// One finished Tools task shown on the path-button pill.
+#[derive(Clone, Debug)]
+pub(crate) struct IslandNotice {
+    pub(crate) repo: PathBuf,
+    pub(crate) serial: u32,
+    pub(crate) command: String,
+    pub(crate) duration_ms: u128,
+}
+
+/// One queued path-button notice. A message keeps its [`adw::Toast`] alive.
+#[derive(Clone)]
+pub(crate) enum IslandQueued {
+    Task(IslandNotice),
+    Message(MessageNotice),
+}
+
+/// A main-window toast parked on the repository button.
+#[derive(Clone)]
+pub(crate) struct MessageNotice {
+    pub(crate) toast: adw::Toast,
+}
+
+/// Two-file compare parked while Tools is open and the file area is under three columns.
+#[derive(Clone)]
+pub(crate) struct CompareCollapse {
+    pub(crate) left: PathBuf,
+    pub(crate) right: PathBuf,
+    pub(crate) left_mode: editor::MdViewMode,
+    pub(crate) right_mode: editor::MdViewMode,
+    pub(crate) repo: PathBuf,
+}
+
 /// Widgets needed to reload history after Restore or a branch change.
 #[derive(Clone)]
 pub(crate) struct HistoryReload {
     pub(crate) list: gtk::ListBox,
     pub(crate) stack: gtk::Stack,
     pub(crate) overlay: adw::ToastOverlay,
+    pub(crate) header: adw::HeaderBar,
+    pub(crate) header_host: gtk::Overlay,
+    pub(crate) load_bar: gtk::ProgressBar,
+    pub(crate) refusal_toast: Rc<RefCell<Option<adw::Toast>>>,
+    #[cfg(test)]
+    pub(crate) last_load_toast: Rc<RefCell<Option<adw::Toast>>>,
     pub(crate) path_label: gtk::Label,
     pub(crate) path_button: gtk::ToggleButton,
     pub(crate) path_hint: gtk::Box,
@@ -306,10 +344,46 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_output_at: Rc<RefCell<HashMap<u32, Instant>>>,
     pub(crate) tools_fg_sample: Rc<RefCell<HashMap<u32, crate::process::FgSample>>>,
     pub(crate) tools_busy_since: Rc<RefCell<HashMap<u32, Instant>>>,
+    /// Foreground `comm` captured when a Tools serial becomes busy.
+    pub(crate) tools_busy_cmd: Rc<RefCell<HashMap<u32, String>>>,
     pub(crate) tools_complete_media: Rc<RefCell<Option<gtk::MediaFile>>>,
     /// Worktrees with a completed Tools task not yet opened.
     pub(crate) tools_unseen_complete: Rc<RefCell<HashSet<PathBuf>>>,
     pub(crate) path_done_dot: gtk::Image,
+    /// Path page and the finished-task page. Only the button width animates.
+    pub(crate) island_stack: gtk::Stack,
+    pub(crate) island_row: gtk::Box,
+    pub(crate) island_repo: gtk::Label,
+    pub(crate) island_command: gtk::Label,
+    pub(crate) island_duration: gtk::Label,
+    pub(crate) island_badge: gtk::Label,
+    pub(crate) island_sep_a: gtk::Label,
+    pub(crate) island_sep_b: gtk::Label,
+    pub(crate) island_message: gtk::Label,
+    pub(crate) island_card: gtk::Overlay,
+    pub(crate) island_card_ring: gtk::Box,
+    pub(crate) island_card_label: gtk::Label,
+    pub(crate) island_card_action: gtk::Button,
+    pub(crate) island_card_scroll: gtk::ScrolledWindow,
+    pub(crate) island_card_custom: gtk::Box,
+    pub(crate) island_card_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    pub(crate) island_card_gen: Rc<Cell<u32>>,
+    pub(crate) island_card_delay: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) island_card_interest: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) island_over_button: Rc<Cell<bool>>,
+    pub(crate) island_over_card: Rc<Cell<bool>>,
+    pub(crate) island_focus_button: Rc<Cell<bool>>,
+    pub(crate) island_focus_card: Rc<Cell<bool>>,
+    /// Seconds before the visible notice collapses. Zero stays until dismiss.
+    pub(crate) island_timeout_secs: Rc<Cell<u32>>,
+    pub(crate) island_target_w: Rc<Cell<i32>>,
+    pub(crate) island_queue: Rc<RefCell<Vec<IslandQueued>>>,
+    /// Unparented overlay so `toast.dismiss()` still emits `dismissed`.
+    pub(crate) island_toast_sink: adw::ToastOverlay,
+    pub(crate) island_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    pub(crate) island_anim_gen: Rc<Cell<u32>>,
+    pub(crate) island_collapse: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) island_guard: Rc<Cell<bool>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,
@@ -321,6 +395,9 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_clamp_px: Rc<Cell<i32>>,
     pub(crate) tools_wide_room: Rc<Cell<bool>>,
     pub(crate) tools_deployed_width: Rc<Cell<i32>>,
+    /// Left and right paths, each pane's Markdown mode, and the repository.
+    /// `None` while the pair is on screen.
+    pub(crate) compare_collapsed: Rc<RefCell<Option<CompareCollapse>>>,
     pub(crate) open_tools_when_wide: Rc<Cell<bool>>,
     pub(crate) tools_wide_closed_latch: Rc<Cell<bool>>,
     pub(crate) sidebar_stack: gtk::Stack,
@@ -462,6 +539,10 @@ pub(crate) struct HistoryReload {
     pub(crate) archive_writing: Rc<Cell<bool>>,
     /// Quit and shutdown clear this and write nothing.
     pub(crate) archive_quit: Arc<AtomicBool>,
+    /// Set when this close may destroy the window.
+    pub(crate) close_approved: Rc<Cell<bool>>,
+    /// Set while the close problems dialog is open.
+    pub(crate) close_pending: Rc<Cell<bool>>,
     /// Per-repository push debounce deadlines.
     pub(crate) archive_push_due: Rc<RefCell<BTreeMap<PathBuf, Instant>>>,
     pub(crate) archive_push_timer: Rc<RefCell<Option<glib::SourceId>>>,
@@ -485,10 +566,10 @@ pub(crate) struct HistoryReload {
     /// Paths seen during the current Files refresh wait. One moment can hold
     /// more than the latest path.
     pub(crate) files_pending: Rc<RefCell<Vec<PathBuf>>>,
-    /// Directory monitors for global excludes files. Swapped when that folder moves.
-    pub(crate) excludes_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
-    /// Folders those excludes monitors are watching.
-    pub(crate) excludes_dirs: Rc<RefCell<Vec<PathBuf>>>,
+    /// Global excludes directory monitors. The folders stay inside the watch.
+    pub(crate) excludes_watch: Rc<RefCell<Option<crate::worktree::ignore::ExcludesWatch>>>,
+    /// The excludes watch reported a change. The path stays in the watch.
+    pub(crate) excludes_rules_pending: Rc<Cell<bool>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
     /// One background status read. The timer and file watches share it.
@@ -831,6 +912,8 @@ pub(crate) struct ChangesPane {
     pub(crate) delete_file: gtk::Button,
     pub(crate) tree_paste: gio::SimpleAction,
     pub(crate) tree_menu: gtk::PopoverMenu,
+    /// Row under the pointer when the Files context menu opened (`None` for empty space or after non-menu actions).
+    pub(crate) tree_menu_rel: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) expanded: Rc<RefCell<HashSet<PathBuf>>>,
     pub(crate) tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
@@ -850,6 +933,14 @@ pub(crate) struct ChangesPane {
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
     /// Worktree-relative path of an active in-tree drag (`None` when idle).
     pub(crate) tree_drag_source: Rc<RefCell<Option<PathBuf>>>,
-    /// True after Escape or hovering the source row cancels the active drag.
+    /// True after Escape cancels the active drag. Hovering a row does not.
     pub(crate) tree_drag_cancelled: Rc<Cell<bool>>,
+    /// Bumps when the folder count starts or the selection or repository changes.
+    pub(crate) folder_tally_gen: Rc<Cell<u64>>,
+    /// Folder whose count is loading or showing. `None` after the selection leaves it.
+    pub(crate) folder_tally_rel: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) folder_tally_repo: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) folder_tally_child: Rc<RefCell<Option<gio::Subprocess>>>,
+    /// Summary paths when the selection is not exactly one folder.
+    pub(crate) file_size_rels: Rc<RefCell<Vec<PathBuf>>>,
 }

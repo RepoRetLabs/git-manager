@@ -67,15 +67,13 @@ pub(crate) fn open_then(reload: &HistoryReload, path: &Path, followup: OpenFollo
         return;
     }
     let Some(grant) = crate::settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("Choose a projects folder first."));
+        reload.post_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
     let resolved = match crate::library::open_from_library(&grant, path) {
         Ok(resolved) => resolved,
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
             return;
@@ -153,14 +151,10 @@ fn run_open_followup(reload: &HistoryReload, path: &Path, followup: OpenFollowup
             }
             Ok(_) => {
                 let name = crate::recents::basename_label(path);
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&no_conflicts_left(&name)));
+                reload.post_toast(adw::Toast::new(&no_conflicts_left(&name)));
             }
             Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
             }
         },
         OpenFollowup::ShowReadme => show_root_readme(reload, path),
@@ -172,9 +166,7 @@ fn show_root_readme(reload: &HistoryReload, path: &Path) {
     leave_center_and_account(reload);
     super::files_tree::close_file_versions(reload);
     let Some(name) = super::card_menu_gate::root_readme_name(path) else {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("No README.md in this repository"));
+        reload.post_toast(adw::Toast::new("No README.md in this repository"));
         return;
     };
     super::files_tree::show_repo_tab_apply_at(

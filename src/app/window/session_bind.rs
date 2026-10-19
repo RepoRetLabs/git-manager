@@ -157,6 +157,14 @@ pub(crate) fn menu_host_child_position(
     edited_list: (i32, i32, i32, i32),
     edited_bar: (i32, i32, i32, i32),
 ) -> Option<gtk::gdk::Rectangle> {
+    if child.has_css_class("header-island-card") {
+        let rect = unsafe { child.data::<(i32, i32, i32, i32)>("gm-island-card-rect") };
+        let (x, y, w, h) = match rect {
+            Some(ptr) => unsafe { *ptr.as_ref() },
+            None => (0, 0, 1, 1),
+        };
+        return Some(gtk::gdk::Rectangle::new(x, y, w.max(1), h.max(1)));
+    }
     if child.has_css_class("picker-dropdown") {
         let (x, y, w, h) = picker_overlay_rect(picker_cached);
         return Some(gtk::gdk::Rectangle::new(x, y, w, h));
@@ -177,6 +185,11 @@ pub(crate) fn menu_host_child_position(
 }
 
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
+    super::tools_host::wire_island_card(reload);
+    crate::worktree::gitignore_sync::install_toast_poster(&reload.overlay, {
+        let reload = reload.clone();
+        move |toast| reload.post_toast(toast)
+    });
     reload.toggle_tools.connect_activate(clone!(
         #[strong]
         reload,
@@ -395,12 +408,17 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |button| {
+            if super::tools_host::island_take_activate(&reload, button) {
+                return;
+            }
+            let was_open = reload.picker_open.get();
             let open = button.is_active();
             reload.picker_open.set(open);
             reload.picker_panel.set_can_target(open);
             sync_picker_a11y(&reload, open);
             sync_path_button_hint(&reload);
             if open {
+                super::tools_host::close_island_card_for_picker(&reload);
                 picker_debug(|| "toggle open".to_string());
                 reload.editor.dismiss_edited_menu();
                 reload.preview.version_menu.dismiss();
@@ -431,9 +449,27 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                 if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
                     id.remove();
                 }
+                if was_open {
+                    super::tools_host::show_queued_island(&reload);
+                }
             }
         }
     ));
+    let island_keys = gtk::EventControllerKey::new();
+    island_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, _| {
+            let notice = super::picker::island_notice_visible(&reload);
+            let focused = reload.path_button.is_focus();
+            if key != gtk::gdk::Key::Escape || !focused || !notice {
+                return glib::Propagation::Proceed;
+            }
+            super::tools_host::island_escape(&reload);
+            glib::Propagation::Stop
+        }
+    ));
+    reload.path_button.add_controller(island_keys);
     let dismiss = gtk::GestureClick::new();
     dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
     dismiss.connect_pressed(clone!(
@@ -885,7 +921,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move || {
-            let _ = save_editor_file(&reload);
+            let _ = save_editor_file_auto(&reload);
         }
     ));
     reload.editor.connect_edited_file(clone!(
@@ -893,6 +929,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |rel| {
             reveal_tree_path(&reload, rel);
+        }
+    ));
+    reload.editor.connect_duo_pick(clone!(
+        #[strong]
+        reload,
+        move |right, rel| {
+            super::files_tree::replace_compare_side(&reload, right, rel);
         }
     ));
     reload.editor.versions.connect_toggled(clone!(
@@ -923,12 +966,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                     super::files_tree::sync_ignore_index(&reload_sync);
                 }
                 TrackingSyncEvent::Locked => {
-                    reload_sync
-                        .overlay
-                        .add_toast(adw::Toast::new(crate::git::TRACKING_SYNC_LOCKED));
+                    reload_sync.post_toast(adw::Toast::new(crate::git::TRACKING_SYNC_LOCKED));
                 }
                 TrackingSyncEvent::Failed(message) => {
-                    reload_sync.overlay.add_toast(adw::Toast::new(&format!(
+                    reload_sync.post_toast(adw::Toast::new(&format!(
                         "Could not update index: {message}"
                     )));
                 }
@@ -956,6 +997,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                 redo.set_enabled(can_redo);
             });
     }
+    super::files_tree::bind_file_stream(reload);
     reload.editor.connect_open_path(clone!(
         #[strong]
         reload,
@@ -1017,15 +1059,38 @@ pub(crate) fn wire_window(
                 ),
             );
         }
+        if crate::settings::key_ready(&settings, crate::settings::KEY_GLOBAL_IGNORE_RULES) {
+            let handler = Rc::new(std::cell::RefCell::new(Some(
+                crate::settings::connect_global_ignore_rules_changed(
+                    &settings,
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |settings| {
+                            crate::settings::publish_ignore_snapshot(Some(settings));
+                            super::refresh_ignore_surfaces(&reload);
+                        }
+                    ),
+                ),
+            )));
+            let watched = settings.clone();
+            window.connect_destroy(move |_| {
+                if let Some(id) = handler.borrow_mut().take() {
+                    watched.disconnect(id);
+                }
+            });
+        }
     }
+    super::close_guard::bind_window(window, reload);
+    let close_window = window.downgrade();
     window.connect_close_request(clone!(
         #[strong]
         reload,
         move |_| {
-            if !crate::library::archive_write::quit_schedules_archive() {
-                super::archive_auto::cancel_auto_archive(&reload);
-            }
-            glib::Propagation::Proceed
+            let Some(window) = close_window.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            super::close_guard::on_close_request(&reload, &window)
         }
     ));
     wire_tree_menu_app_inactive(reload, window);
@@ -1154,6 +1219,9 @@ pub(crate) fn wire_window(
             #[strong]
             reload,
             move |_, _| {
+                if super::picker::island_notice_visible(&reload) {
+                    super::tools_host::island_collapse_now(&reload);
+                }
                 if !super::center_open::ctrl_o(&reload) {
                     toggle_repository_list(&reload);
                 }
@@ -1288,6 +1356,12 @@ pub(crate) fn wire_window(
             reload,
             move |_, _| reload.editor.choose_md_view(editor::MdViewMode::Split)
         ));
+        reload
+            .editor
+            .split_btn
+            .bind_property("sensitive", &md_view_split, "enabled")
+            .sync_create()
+            .build();
         window.add_action(&md_view_split);
         let md_view_editor = gio::SimpleAction::new("md-view-editor", None);
         md_view_editor.connect_activate(clone!(
@@ -1406,6 +1480,11 @@ pub(crate) fn wire_window(
             reload,
             move |_rel| super::files_tree::activate_github_tab(&reload)
         ));
+        reload.editor.connect_worklist_split(clone!(
+            #[strong]
+            reload,
+            move |rel| super::files_tree::open_worklist_in_split(&reload, Path::new(rel))
+        ));
         reload.editor.connect_pins_changed(clone!(
             #[strong]
             reload,
@@ -1488,6 +1567,7 @@ pub(crate) fn wire_window(
                 if reload.opened_repo.borrow().is_none() {
                     return;
                 }
+                reload.changes.tree_menu_rel.replace(None);
                 prompt_tree_create(&reload, false);
             }
         ));
@@ -1503,7 +1583,10 @@ pub(crate) fn wire_window(
                     Some(CtrlShiftN::CreateRepository) => {
                         prompt_library_create_repository(&reload);
                     }
-                    Some(CtrlShiftN::NewFolder) => prompt_tree_create(&reload, true),
+                    Some(CtrlShiftN::NewFolder) => {
+                        reload.changes.tree_menu_rel.replace(None);
+                        prompt_tree_create(&reload, true);
+                    }
                     None => {}
                 }
             }

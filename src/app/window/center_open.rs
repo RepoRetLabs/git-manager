@@ -227,6 +227,14 @@ pub(crate) fn stash_test_reload(reload: &HistoryReload) {
     TEST_RELOAD.with(|slot| *slot.borrow_mut() = Some(reload.clone()));
 }
 
+/// The session from the latest [`super::spawn_window`] in this thread.
+#[cfg(test)]
+pub(crate) fn take_stashed_reload() -> HistoryReload {
+    TEST_RELOAD
+        .with(|slot| slot.borrow_mut().take())
+        .expect("spawn stashed a reload")
+}
+
 #[cfg(test)]
 pub(crate) fn test_reload() -> HistoryReload {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -244,9 +252,7 @@ pub(crate) fn test_reload() -> HistoryReload {
     app.register(None::<&gtk::gio::Cancellable>)
         .expect("register test app");
     super::spawn_window(&app, &[]);
-    let reload = TEST_RELOAD
-        .with(|slot| slot.borrow_mut().take())
-        .expect("spawn stashed a reload");
+    let reload = take_stashed_reload();
     for window in app.windows() {
         window.set_visible(false);
         crate::test_support::track_window(&window);

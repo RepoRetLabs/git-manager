@@ -400,18 +400,36 @@ pub fn tools_wide_room(content_px: i32, clamp_px: i32, currently_wide: bool) -> 
     }
 }
 
-/// Deployed Tools column width at rest (progress 1): `clamp_px` when the wide
-/// room holds, otherwise half of `content_width`.
+/// Deployed Tools column width at rest (progress 1).
+///
+/// A wide room uses one document column (`clamp_px`). A wide two-file compare
+/// (`pair`) shares the file area in thirds: Tools and each file. A width that
+/// is not a multiple of three leaves at most one pixel in the document host.
+/// A narrow room uses half of `content_width`, pair or not.
 #[must_use]
-pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool) -> i32 {
+pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool, pair: bool) -> i32 {
     if content_width <= 0 {
         return 1;
+    }
+    if wide && pair {
+        return (content_width / 3).max(1);
     }
     if wide && clamp_px > 0 {
         clamp_px.min(content_width).max(1)
     } else {
         tools_half_width(content_width)
     }
+}
+
+/// The right file closes while Tools is open unless the file area is wide
+/// enough for three equal columns. A pair is never left at a quarter width.
+///
+/// `wide` is [`tools_wide_room`] for this room. The leave band counts as wide,
+/// so a pair that is already showing stays until that band is crossed. A parked
+/// pair comes back only once the room is wide on the enter line, or when Tools closes.
+#[must_use]
+pub fn tools_compare_collapses(wide: bool) -> bool {
+    !wide
 }
 
 /// Whether Tools should auto-open on a wide window at rest.

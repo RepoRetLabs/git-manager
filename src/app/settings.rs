@@ -37,8 +37,12 @@ pub const KEY_GITHUB_ACCOUNT: &str = "github-account";
 pub const KEY_SHOW_INDEX: &str = "show-index";
 /// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
 pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";
+/// Send operating-system desktop notifications when a Tools task finishes. Default on.
+pub const KEY_OS_NOTIFICATIONS: &str = "os-notifications";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
 pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
+/// Ignore rules applied in memory for every repository. Never written to a git file.
+pub const KEY_GLOBAL_IGNORE_RULES: &str = "global-ignore-rules";
 /// Last used Git `user.name` for Initiate Git autofill. Identity string, not a secret.
 pub const KEY_GIT_USER_NAME: &str = "git-user-name";
 /// Last used Git `user.email` for Initiate Git autofill. Identity string, not a secret.
@@ -56,6 +60,7 @@ pub const PDF_DEFAULT_ZOOM: &str = "100";
 /// Close still updates a stale zip. Default true.
 pub const KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES: &str = "stop-automatic-archive-updates";
 
+#[cfg(any(debug_assertions, test))]
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 const DESKTOP_INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
@@ -87,7 +92,9 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_PIN_ROOT_README,
     KEY_SHOW_INDEX,
     KEY_OPEN_TOOLS_WHEN_WIDE,
+    KEY_OS_NOTIFICATIONS,
     crate::recents::KEY_RECENT_REPOSITORIES,
+    KEY_GLOBAL_IGNORE_RULES,
     KEY_PROJECTS_FOLDER,
     KEY_GIT_USER_NAME,
     KEY_GIT_USER_EMAIL,
@@ -394,6 +401,64 @@ pub fn string_list(settings: Option<&gio::Settings>, key: &str) -> Vec<String> {
         .collect()
 }
 
+/// App ignore rules. Missing settings or a missing key use the built-in default.
+#[must_use]
+pub fn global_ignore_rules(settings: Option<&gio::Settings>) -> Vec<String> {
+    let Some(settings) = settings else {
+        return crate::worktree::app_ignore::default_rules();
+    };
+    if !schema_has(settings, KEY_GLOBAL_IGNORE_RULES) {
+        return crate::worktree::app_ignore::default_rules();
+    }
+    let stored = crate::worktree::app_ignore::sanitize_rules(&string_list(
+        Some(settings),
+        KEY_GLOBAL_IGNORE_RULES,
+    ));
+    crate::worktree::app_ignore::upgrade_stored_default(stored)
+}
+
+/// Store app ignore rules after they validate. Then refresh the in-memory snapshot.
+pub fn store_global_ignore_rules(
+    settings: &gio::Settings,
+    rules: &[String],
+) -> Result<(), SettingsWriteError> {
+    if !schema_has(settings, KEY_GLOBAL_IGNORE_RULES) {
+        note_missing(settings);
+        return Err(SettingsWriteError::NotStored);
+    }
+    let clean = crate::worktree::app_ignore::prepare_stored(rules)
+        .map_err(|_| SettingsWriteError::NotStored)?;
+    set_string_list(settings, KEY_GLOBAL_IGNORE_RULES, &clean)?;
+    publish_ignore_snapshot(Some(settings));
+    Ok(())
+}
+
+/// Restore the schema default and the in-memory snapshot.
+pub fn reset_global_ignore_rules(settings: &gio::Settings) -> Result<(), SettingsWriteError> {
+    if !schema_has(settings, KEY_GLOBAL_IGNORE_RULES) {
+        note_missing(settings);
+        return Err(SettingsWriteError::NotStored);
+    }
+    settings.reset(KEY_GLOBAL_IGNORE_RULES);
+    publish_ignore_snapshot(Some(settings));
+    Ok(())
+}
+
+/// Copy the stored app ignore list into the process snapshot.
+pub fn publish_ignore_snapshot(settings: Option<&gio::Settings>) {
+    crate::worktree::app_ignore::set_snapshot(global_ignore_rules(settings));
+}
+
+/// Run `f` when the app ignore list changes.
+pub fn connect_global_ignore_rules_changed(
+    settings: &gio::Settings,
+    f: impl Fn(&gio::Settings) + 'static,
+) -> gtk::glib::SignalHandlerId {
+    settings.connect_changed(Some(KEY_GLOBAL_IGNORE_RULES), move |settings, _| {
+        f(settings);
+    })
+}
+
 /// Store a string list. Missing key returns [`SettingsWriteError::NotStored`].
 pub fn set_string_list(
     settings: &gio::Settings,
@@ -557,6 +622,11 @@ pub fn show_index(settings: Option<&gio::Settings>) -> bool {
 #[must_use]
 pub fn open_tools_when_wide(settings: Option<&gio::Settings>) -> bool {
     read_bool(settings, KEY_OPEN_TOOLS_WHEN_WIDE, false)
+}
+
+#[must_use]
+pub fn os_notifications(settings: Option<&gio::Settings>) -> bool {
+    read_bool(settings, KEY_OS_NOTIFICATIONS, true)
 }
 
 /// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.

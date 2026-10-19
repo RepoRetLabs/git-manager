@@ -278,6 +278,13 @@ pub fn argv_is_grok_turn_inhibit(argv: &[String]) -> bool {
     who_ok && why_ok
 }
 
+/// Foreground program name (`comm` of the shell tty's `tpgid`). Never argv.
+#[must_use]
+pub fn fg_command_label(shell_pid: i32) -> Option<String> {
+    let stat = read_proc_stat(shell_pid)?;
+    read_comm(stat.tpgid)
+}
+
 fn read_comm(pid: i32) -> Option<String> {
     if !valid_proc_pid(pid) {
         return None;
@@ -630,6 +637,26 @@ pub fn session_complete_dot_visible(done: bool, busy: bool) -> bool {
     done && !busy
 }
 
+/// Short duration for the path-button notice.
+///
+/// Under a minute is whole seconds (`12s`). Under an hour is `1m 05s`.
+/// An hour or more is `1h 02m`.
+#[must_use]
+pub fn task_duration_label(ms: u128) -> String {
+    let total_secs = u64::try_from(ms / 1000).unwrap_or(u64::MAX);
+    if total_secs < 60 {
+        return format!("{total_secs}s");
+    }
+    if total_secs < 3_600 {
+        let minutes = total_secs / 60;
+        let seconds = total_secs % 60;
+        return format!("{minutes}m {seconds:02}s");
+    }
+    let hours = total_secs / 3_600;
+    let minutes = (total_secs % 3_600) / 60;
+    format!("{hours}h {minutes:02}m")
+}
+
 /// Desktop notice: title + body. `repo_label` is a basename only.
 #[must_use]
 pub fn task_complete_notice(repo_label: &str) -> (&'static str, String) {
@@ -844,6 +871,22 @@ mod tests {
         assert!(session_complete_dot_visible(true, false));
         assert!(!session_complete_dot_visible(true, true));
         assert!(!session_complete_dot_visible(false, false));
+    }
+
+    #[test]
+    fn task_duration_labels_seconds_minutes_and_hours() {
+        assert_eq!(task_duration_label(0), "0s");
+        assert_eq!(task_duration_label(59_999), "59s");
+        assert_eq!(task_duration_label(60_000), "1m 00s");
+        assert_eq!(task_duration_label(65_000), "1m 05s");
+        assert_eq!(task_duration_label(3_599_999), "59m 59s");
+        assert_eq!(task_duration_label(3_720_000), "1h 02m");
+    }
+
+    #[test]
+    fn fg_command_label_rejects_a_kernel_pid() {
+        assert!(fg_command_label(0).is_none());
+        assert!(fg_command_label(1).is_none());
     }
 
     #[test]

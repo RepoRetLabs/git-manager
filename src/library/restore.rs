@@ -305,7 +305,7 @@ pub fn extract_archive(zip_path: &Path, dest: &Path) -> Result<RestoreReport, Re
     let mut links = BTreeMap::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         if is_symlink_mode(entry.unix_mode()) {
             if entry.size() > RESTORE_ENTRY_CAP {
                 return Err(RestoreError::Oversize);

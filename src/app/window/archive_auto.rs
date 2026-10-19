@@ -271,7 +271,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                             super::library_picker::show_archived_zip(&reload, &zip_for_show);
                         }
                     ));
-                    reload.overlay.add_toast(toast);
+                    reload.post_toast(toast);
                 }
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break
@@ -285,7 +285,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                 if let Some(text) =
                     archive_write::auto_archive_toast(&name, AutoOutcome::Failed(text))
                 {
-                    reload.overlay.add_toast(adw::Toast::new(&text));
+                    reload.post_toast(adw::Toast::new(&text));
                 }
                 note_archive_activity(&reload);
                 note_archive_hold_cleared(&reload);
@@ -300,7 +300,7 @@ fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoA
                 if let Some(text) =
                     archive_write::auto_archive_toast(&name, AutoOutcome::Disconnected)
                 {
-                    reload.overlay.add_toast(adw::Toast::new(&text));
+                    reload.post_toast(adw::Toast::new(&text));
                 }
                 note_archive_hold_cleared(&reload);
                 glib::ControlFlow::Break

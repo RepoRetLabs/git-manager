@@ -153,26 +153,39 @@ fn ff_pull_with_new_about_makes_one_commit() {
 }
 
 #[test]
-fn merge_pull_folds_clone_json_into_the_merge_commit() {
+fn pull_replays_the_local_commit_above_the_source_commit() {
     let (src, _parent, dest) = linked(&record("old", 1).body());
     write(&dest, "mine.txt", "mine\n");
     commit_all(&dest, "local change");
     upstream_moves(src.path(), &dest);
     let before = commit_count(&dest);
     let (pulled, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert_eq!(pulled, PullResult::Merged);
-    assert!(matches!(refresh, RefreshOutcome::Folded(_)), "{refresh:?}");
+    assert_eq!(pulled, PullResult::FastForward);
+    assert!(
+        matches!(refresh, RefreshOutcome::Committed(_)),
+        "{refresh:?}"
+    );
     assert_eq!(
         commit_count(&dest),
         before + 2,
-        "upstream commit plus the merge, no third"
+        "upstream commit plus the refresh, no merge"
     );
     let (message, parents, now) = head(&dest);
-    assert_eq!(parents, 2, "HEAD is still the merge commit");
+    assert_eq!(parents, 1, "the refresh sits on the replayed commit");
+    assert_eq!(now, Some(record("new", 1)), "the refresh is its own commit");
+    let repo = git2::Repository::open(&dest).expect("repo");
+    let replayed = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .parent(0)
+        .expect("replayed");
+    assert_eq!(replayed.summary(), Some("local change"));
+    assert_eq!(replayed.parent_count(), 1);
     assert_eq!(
-        now,
-        Some(record("new", 1)),
-        "the merge commit takes the refresh"
+        replayed.parent(0).expect("source").summary(),
+        Some("upstream change")
     );
     assert!(message.contains(GENERATED_BY_TRAILER), "{message}");
     assert!(
@@ -182,7 +195,7 @@ fn merge_pull_folds_clone_json_into_the_merge_commit() {
 }
 
 #[test]
-fn linked_pull_fold_includes_only_clone_json() {
+fn replay_pull_leaves_the_staged_icon_out_of_head() {
     let (src, _parent, dest) = linked(&record("old", 1).body());
     write(&dest, "mine.txt", "mine\n");
     commit_all(&dest, "local change");
@@ -191,12 +204,15 @@ fn linked_pull_fold_includes_only_clone_json() {
     write(&dest, icon, "<svg/>\n");
     crate::git::stage_path(&dest, Path::new(icon)).expect("stage");
     let (_, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert!(matches!(refresh, RefreshOutcome::Folded(_)), "{refresh:?}");
+    assert!(
+        matches!(refresh, RefreshOutcome::Committed(_)),
+        "{refresh:?}"
+    );
     let repo = git2::Repository::open(&dest).expect("repo");
     let tree = repo.head().expect("head").peel_to_tree().expect("tree");
     assert!(
         tree.get_path(Path::new(icon)).is_err(),
-        "the merge lacks the staged icon"
+        "the refresh commit lacks the staged icon"
     );
     let staged = repo.index().expect("index").get_path(Path::new(icon), 0);
     assert!(staged.is_some(), "the icon is still staged");

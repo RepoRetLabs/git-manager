@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.145"
+version: "1.0.147"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-15"
+last_updated: "2026-10-18"
 ---
 
 # src/worktree/
@@ -40,9 +40,13 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. Worklist bar and list share the overlay. |
+| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). The pair uses the one header, split by file. Each name opens that half's Worklist. A pick replaces only that pane. Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. On that wide window, two open files and Tools are each one third of the file area. Worklist bar and list share the overlay. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
-| `ignore.rs` | Gitignore matcher and the Files dimming snapshot. Global excludes, then a cached excludes file from `git config`, then common-dir `info/exclude`, then nested `.gitignore` files. The git lookup runs on a worker and is not called from the main thread. A gitignore drops that directory's rules. The global file, exclude, or git config drops every rule, clears the cache, and rebuilds. The index reloads tracked paths. Tracked files and tracked folders stay undimmed. `.git-mgr` stays undimmed. `deciding_rule` names the pattern that decided a path. |
+| `ignore.rs` | Re-exports the matcher and the excludes handle so callers keep `crate::worktree::ignore`. No function body |
+| `ignore_rules.rs` | Git ignore pattern match and the Files dimming snapshot. `deciding_rule` names the pattern. A `.gitignore` drops that directory. The global file, `info/exclude`, or git config drops every shared rule. The index reloads tracked paths. Tracked files, tracked folders, and `.git-mgr` stay undimmed |
+| `ignore_rules_tests.rs` | Pattern table, wildmatch, `git check-ignore`, and dimming snapshot tests (`#[cfg(test)]`) |
+| `excludes.rs` | Read-only handle for the user's excludes file, the folder watch, and the worker `git config` lookup. Callers read bytes. The path stays in this file |
+| `excludes_tests.rs` | Excludes lookup, watch, and route tests (`#[cfg(test)]`) |
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
 | `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Lists show 500 rows. Apply's starting focus goes through `focus_dialog_start` |
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |

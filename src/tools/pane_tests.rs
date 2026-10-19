@@ -188,12 +188,82 @@ fn tools_wide_room_budget_and_leave_hysteresis() {
 }
 
 #[test]
+fn tools_compare_collapses_unless_the_room_is_wide() {
+    let clamp = 675;
+    let enter = clamp * TOOLS_WIDE_COLUMNS;
+    assert_eq!(enter, 2025);
+    // 1400px used to keep both files, each at about a quarter of the file area.
+    assert!(!tools_wide_room(1400, clamp, false));
+    assert!(
+        tools_compare_collapses(false),
+        "under three columns Tools closes the right file"
+    );
+    assert!(
+        !tools_compare_collapses(true),
+        "a wide room keeps both files"
+    );
+    assert!(tools_wide_room(enter, clamp, false));
+    assert!(tools_wide_room(enter - TOOLS_WIDE_LEAVE_PX, clamp, true));
+    assert!(!tools_wide_room(
+        enter - TOOLS_WIDE_LEAVE_PX - 1,
+        clamp,
+        true
+    ));
+}
+
+#[test]
+fn tools_wide_pair_shares_the_file_area_in_thirds() {
+    let clamp = 675;
+    // Wider than three document columns. The fixed column is not a third.
+    let content = 2400;
+    assert!(tools_wide_room(content, clamp, false));
+    assert_ne!(clamp, content / 3);
+    let deployed = tools_deployed_width(content, clamp, true, true);
+    assert_eq!(
+        deployed,
+        content / 3,
+        "wide two-file Tools column is one third of {content}"
+    );
+    let host = content - deployed;
+    let file = host / 2;
+    assert!(
+        (file - deployed).abs() <= 1,
+        "each file {file}px stays within one pixel of Tools {deployed}px"
+    );
+    // 2026 is the first pixel past three columns (2025). Thirds are 675, plus one spare pixel.
+    let edge = 2026;
+    let edge_tools = tools_deployed_width(edge, clamp, true, true);
+    assert_eq!(edge_tools, edge / 3);
+    let edge_file = (edge - edge_tools) / 2;
+    assert!(
+        (edge_file - edge_tools).abs() <= 1,
+        "2026 splits as thirds with at most one pixel left over"
+    );
+    assert_eq!(
+        edge_file + edge_file + edge_tools + ((edge - edge_tools) % 2),
+        edge
+    );
+    // One document keeps the fixed column. A narrow pair stays half the host.
+    assert_eq!(tools_deployed_width(content, clamp, true, false), clamp);
+    assert_eq!(
+        tools_deployed_width(1100, clamp, false, true),
+        tools_half_width(1100)
+    );
+    let host = include_str!("../app/window/tools_host.rs");
+    assert!(host.contains("fn tools_pair_open"));
+    assert!(host.contains("reload.editor.compare_showing()"));
+    assert!(host.contains("set_editor_pair_thirds(pair)"));
+    let slide = include_str!("slide.rs");
+    assert!(slide.contains("self.pair.get()"));
+}
+
+#[test]
 fn tools_wide_deployed_column_leaves_two_pane_host() {
     let clamp = 675;
     let content = 2200;
     let wide = tools_wide_room(content, clamp, false);
     assert!(wide);
-    let deployed = tools_deployed_width(content, clamp, wide);
+    let deployed = tools_deployed_width(content, clamp, wide, false);
     assert_eq!(deployed, clamp);
     let inset = tools_empty_inset(1.0, content, deployed);
     assert_eq!(inset, clamp);
@@ -220,7 +290,7 @@ fn tools_wide_deployed_column_leaves_two_pane_host() {
     );
     assert!(tools_preview_after_only(ToolsPaneMode::Persistent));
     // DPI change changes deployed width and therefore tools_extent_sig.
-    let hi_dpi_deployed = tools_deployed_width(content, 775, true);
+    let hi_dpi_deployed = tools_deployed_width(content, 775, true, false);
     assert_ne!(
         tools_extent_sig(ToolsPaneMode::Temporary, content, deployed, 1.0),
         tools_extent_sig(ToolsPaneMode::Temporary, content, hi_dpi_deployed, 1.0)
@@ -2374,4 +2444,31 @@ fn add_tools_terminal_tab_selects_new_page_before_focus() {
         .expect("focus");
     assert!(append_at < select_at);
     assert!(select_at < focus_at);
+}
+
+#[test]
+fn menu_notify_v1_close_repo_toast_island_and_os_notifications() {
+    assert!(crate::settings::os_notifications(None));
+    const SCHEMA: &str = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+    assert!(SCHEMA.contains("<key name=\"os-notifications\" type=\"b\">"));
+    const PREFS: &str = include_str!("../app/preferences.rs");
+    assert!(PREFS.contains("Operating-system notifications"));
+    assert!(PREFS.contains("KEY_OS_NOTIFICATIONS"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("\"_Close Repository\""));
+    assert!(WINDOW.contains("\"win.close-repository\""));
+    assert!(WINDOW.contains("toast_overlay.set_child(Some(&stack))"));
+    assert!(WINDOW.contains("toolbar.set_content(Some(&toast_overlay))"));
+    assert!(WINDOW.contains("path_host.set_child(Some(&path_button))"));
+    let notify = WINDOW
+        .find("pub(crate) fn notify_tools_tasks_complete")
+        .expect("notify_tools_tasks_complete");
+    let notify_body = &WINDOW[notify..notify + 1200];
+    assert!(notify_body.contains("let send_os = settings::os_notifications"));
+    let island_at = notify_body.find("announce_task_complete").expect("island");
+    let if_send_os = notify_body.find("if send_os {").expect("if send_os");
+    let send_at = notify_body
+        .find("app.send_notification")
+        .expect("send_notification");
+    assert!(island_at < if_send_os && if_send_os < send_at);
 }

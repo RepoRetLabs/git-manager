@@ -28,7 +28,7 @@ use crate::preview::previewers::binary_message;
 use crate::workdir;
 use crate::worktree::ignore::IgnoreSet;
 
-use super::session::{HistoryReload, TreeScrollHold};
+use super::session::{CompareCollapse, HistoryReload, TreeScrollHold};
 pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
     let mut expanded: Vec<PathBuf> = reload.changes.expanded.borrow().iter().cloned().collect();
     expanded.sort();
@@ -84,6 +84,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
         set_stash_files_open(reload, false);
     }
     reload.preview.show_none();
+    cancel_folder_tally(reload);
     let (title, body) = tree_empty_copy();
     reload.editor.show_none(title, body);
     reload.editor.clear_undo_buffers();
@@ -99,6 +100,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
 }
 
 pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
+    reload.changes.tree_menu_rel.replace(None);
     reload.changes.tree_index.replace(Vec::new());
     reload.changes.tree_index_ready.set(false);
     reload.changes.tree_index_inflight.set(false);
@@ -114,7 +116,7 @@ pub(crate) fn rebuild_ignore_set(reload: &HistoryReload) {
     let cached = cached_git_excludes_path(reload);
     let next = path.and_then(|path| {
         git::open_repository(&path).ok().map(|repo| {
-            let set = match cached.as_deref() {
+            let set = match cached.as_ref() {
                 Some(excludes) => IgnoreSet::from_repo_with(&repo, Some(excludes)),
                 None => IgnoreSet::from_repo(&repo),
             };
@@ -209,8 +211,8 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.monitors.borrow_mut().clear();
     reload.worktree_watches.borrow_mut().clear();
     reload.worktree_watch_capped.set(false);
-    reload.excludes_monitors.borrow_mut().clear();
-    reload.excludes_dirs.borrow_mut().clear();
+    reload.excludes_watch.borrow_mut().take();
+    reload.excludes_rules_pending.set(false);
     reload.files_pending.borrow_mut().clear();
     if let Some(id) = reload.debounce.borrow_mut().take() {
         id.remove();
@@ -293,17 +295,26 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
     reload.changes.new_file.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| prompt_tree_create(&reload, false)
+        move |_| {
+            reload.changes.tree_menu_rel.replace(None);
+            prompt_tree_create(&reload, false);
+        }
     ));
     reload.changes.new_folder.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| prompt_tree_create(&reload, true)
+        move |_| {
+            reload.changes.tree_menu_rel.replace(None);
+            prompt_tree_create(&reload, true);
+        }
     ));
     reload.changes.delete_file.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| confirm_tree_delete(&reload)
+        move |_| {
+            reload.changes.tree_menu_rel.replace(None);
+            confirm_tree_delete(&reload);
+        }
     ));
     reload.changes.tree_filter.connect_changed(clone!(
         #[strong]
@@ -322,7 +333,6 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
     let drop_track = Rc::new(RefCell::new(TreeDropTrack {
         folder: None,
         timer: None,
-        left_source: false,
     }));
     drop.connect_accept(|_, gdk_drop| {
         let formats = gdk_drop.formats();
@@ -341,10 +351,7 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
             }
             set_files_drop_highlight(&reload, true);
             update_tree_drop_hover(&reload, &drop_track, y);
-            if reload.changes.tree_drag_cancelled.get() {
-                return gtk::gdk::DragAction::empty();
-            }
-            tree_drop_action_for_target(target)
+            tree_drop_hover_action(&reload, y, tree_drop_action_for_target(target))
         }
     ));
     drop.connect_motion(clone!(
@@ -359,10 +366,7 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
             }
             set_files_drop_highlight(&reload, true);
             update_tree_drop_hover(&reload, &drop_track, y);
-            if reload.changes.tree_drag_cancelled.get() {
-                return gtk::gdk::DragAction::empty();
-            }
-            tree_drop_action_for_target(target)
+            tree_drop_hover_action(&reload, y, tree_drop_action_for_target(target))
         }
     ));
     drop.connect_leave(clone!(
@@ -378,7 +382,10 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         #[strong]
         drop_track,
         move |target, value, _x, y| {
-            if reload.changes.tree_drag_cancelled.get() || tree_drop_hits_source(&reload, y) {
+            if reload.changes.tree_drag_cancelled.get()
+                || tree_drop_hits_source(&reload, y)
+                || tree_drop_hover_refused(&reload, y)
+            {
                 clear_tree_drop_hover(&reload, &drop_track);
                 finish_tree_drag(&reload);
                 return false;
@@ -456,6 +463,27 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
         .changes
         .files_page
         .insert_action_group("tree", Some(&group));
+    // GTK 4.18 emits closed before the menu action. Drop the ring now and
+    // leave tree_menu_rel until that action, or this idle, has finished.
+    reload.changes.tree_menu.connect_closed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            clear_menu_target_ring(&reload);
+            let still_targeted = reload.changes.tree_menu_rel.borrow().is_some();
+            if !still_targeted {
+                return;
+            }
+            let later = reload.clone();
+            glib::idle_add_local_once(move || {
+                if later.changes.tree_menu.is_visible() {
+                    return;
+                }
+                later.changes.tree_menu_rel.replace(None);
+                clear_menu_target_ring(&later);
+            });
+        }
+    ));
     let right = gtk::GestureClick::new();
     right.set_button(workdir::tree_context_button());
     right.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -503,10 +531,10 @@ pub(crate) fn wire_tree_menu_outside_dismiss(reload: &HistoryReload) {
                     return;
                 }
             }
-            hide_tree_menu(&reload);
+            dismiss_tree_menu(&reload);
         }
     ));
-    reload.overlay.add_controller(dismiss);
+    reload.picker_host.add_controller(dismiss);
 }
 
 /// Clicking another window or the desktop deactivates this window; close the menu.
@@ -516,14 +544,16 @@ pub(crate) fn wire_tree_menu_app_inactive(reload: &HistoryReload, window: &adw::
         reload,
         move |window| {
             if !window.is_active() {
-                hide_tree_menu(&reload);
+                dismiss_tree_menu(&reload);
             }
         }
     ));
 }
 
 pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
+    let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
     hide_tree_menu(reload);
+    reload.changes.tree_menu_rel.replace(menu_rel);
     match workdir::tree_menu_action(item) {
         workdir::TreeMenuAction::CreateFile => prompt_tree_create(reload, false),
         workdir::TreeMenuAction::CreateDir => prompt_tree_create(reload, true),
@@ -537,6 +567,7 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::Expand => tree_expand_folder(reload),
         workdir::TreeMenuAction::Collapse => tree_collapse_folder(reload),
     }
+    reload.changes.tree_menu_rel.replace(None);
 }
 
 fn pin_tree_file_to_worklist(reload: &HistoryReload) {
@@ -576,8 +607,15 @@ pub(crate) fn apply_tree_file_versions(reload: &HistoryReload, rel: &Path) {
 
 pub(crate) fn show_tree_properties(reload: &HistoryReload) {
     let rels = {
+        let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
         let picks = reload.changes.tree_picks.borrow().clone();
-        if picks.len() >= 2 {
+        if let Some(rel) = menu_rel {
+            if picks.len() >= 2 && picks.iter().any(|pick| pick == &rel) {
+                picks
+            } else {
+                vec![rel]
+            }
+        } else if picks.len() >= 2 {
             picks
         } else {
             current_tree_rel(reload).into_iter().collect()
@@ -594,7 +632,7 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
         match workdir::load_path_properties(&repo, rel) {
             Ok(info) => infos.push(info),
             Err(err) => {
-                reload.overlay.add_toast(adw::Toast::new(&format!(
+                reload.post_toast(adw::Toast::new(&format!(
                     "Could not read properties: {err}"
                 )));
                 return;
@@ -765,9 +803,7 @@ pub(crate) fn tree_expand_folder(reload: &HistoryReload) {
     let children = match workdir::list_children(&repo, &rel) {
         Ok(nodes) => nodes,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list files: {err}")));
             return;
         }
     };
@@ -791,7 +827,13 @@ pub(crate) fn tree_collapse_folder(reload: &HistoryReload) {
 }
 
 pub(crate) fn hide_tree_menu(reload: &HistoryReload) {
+    reload.changes.tree_menu_rel.replace(None);
     reload.changes.tree_menu.popdown();
+    highlight_tree_place(reload);
+}
+
+pub(crate) fn dismiss_tree_menu(reload: &HistoryReload) {
+    hide_tree_menu(reload);
 }
 
 pub(crate) fn open_tree_context_at(
@@ -1008,6 +1050,87 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
     }
 }
 
+pub(crate) fn add_load_toast(reload: &HistoryReload, message: &str, error: bool) {
+    let toast = adw::Toast::new(message);
+    toast.set_timeout(0);
+    if error {
+        toast.set_priority(adw::ToastPriority::High);
+    }
+    reload.post_toast(toast.clone());
+    #[cfg(test)]
+    {
+        reload.last_load_toast.borrow_mut().replace(toast);
+    }
+}
+
+fn add_refusal_toast(reload: &HistoryReload, message: &str) {
+    if let Some(old) = reload.refusal_toast.borrow_mut().take() {
+        old.dismiss();
+    }
+    let toast = adw::Toast::new(message);
+    toast.set_timeout(4);
+    toast.set_priority(adw::ToastPriority::Normal);
+    reload.post_toast(toast.clone());
+    reload.refusal_toast.borrow_mut().replace(toast.clone());
+    #[cfg(test)]
+    {
+        reload.last_load_toast.borrow_mut().replace(toast);
+    }
+}
+
+fn paint_stream_rejected(reload: &HistoryReload, rel: PathBuf, binary: bool) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let file = workdir::WorktreeFile {
+        rel,
+        text: None,
+        binary,
+        editable: false,
+    };
+    paint_worktree_file(reload, &repo, &file, false);
+}
+
+pub(crate) fn bind_file_stream(reload: &HistoryReload) {
+    if reload
+        .header_host
+        .child()
+        .is_none_or(|child| child != reload.header.clone().upcast::<gtk::Widget>())
+    {
+        reload.header_host.set_child(Some(&reload.header));
+    }
+    if reload.load_bar.parent().as_ref() != Some(reload.header_host.upcast_ref()) {
+        reload.header_host.add_overlay(&reload.load_bar);
+    }
+    let toast_reload = reload.clone();
+    reload.editor.connect_stream_toast(move |text, error| {
+        add_load_toast(&toast_reload, &text, error);
+    });
+    let rejected = reload.clone();
+    reload.editor.connect_stream_rejected(move |rel, binary| {
+        paint_stream_rejected(&rejected, rel, binary);
+    });
+    let refresh = reload.clone();
+    reload.editor.connect_stream_refresh(move || {
+        refresh_open_file_from_disk(&refresh);
+    });
+    let bar_reload = reload.clone();
+    reload.editor.connect_load_indicator(move |state| {
+        let on_editor = bar_reload.content_host.visible_child_name().as_deref() == Some("editor");
+        if on_editor {
+            if let Some((fraction, opacity)) = state {
+                bar_reload.load_bar.set_fraction(fraction);
+                bar_reload.load_bar.set_opacity(opacity);
+                bar_reload
+                    .load_bar
+                    .set_visible(opacity > 0.0 || fraction > 0.0);
+                return;
+            }
+        }
+        bar_reload.load_bar.set_opacity(0.0);
+    });
+}
+
 pub(crate) fn editor_search_available(reload: &HistoryReload) -> bool {
     reload.content_host.visible_child_name().as_deref() == Some("editor")
         && (reload.editor.file_page_showing() || reload.editor.markdown_page_showing())
@@ -1022,35 +1145,160 @@ fn editor_disk_mtime(repo: &Path, rel: &Path) -> Option<std::time::SystemTime> {
     meta.modified().ok()
 }
 
+/// Why a silent or explicit save did not write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SaveFailKind {
+    /// Archive & Close is packing.
+    ArchiveHold,
+    /// No repository is open.
+    NoRepo,
+    /// The editor has no path.
+    NoFile,
+    /// Disk bytes differ from the last write.
+    ChangedOnDisk,
+    /// The save target is gone.
+    NotFound,
+    /// `write_file` failed. The kind is the I/O class when one is known.
+    Write(Option<std::io::ErrorKind>),
+    /// DBG17: still loading, and the user edited.
+    StillLoading,
+    /// DBG17: the load failed, and the user edited.
+    ReadOnly,
+}
+
+/// One failed save. `detail` is error text, never file bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SaveFailure {
+    pub(crate) kind: SaveFailKind,
+    pub(crate) rel: Option<PathBuf>,
+    pub(crate) repo: Option<PathBuf>,
+    pub(crate) detail: String,
+}
+
+/// Result of the shared save core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum EditorSave {
+    /// Bytes were written.
+    Saved,
+    /// Nothing needed a write.
+    Nothing,
+    /// The write did not happen.
+    Failed(SaveFailure),
+}
+
 pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
+    save_editor_file_kind(reload, true)
+}
+
+pub(crate) fn save_editor_file_auto(reload: &HistoryReload) -> bool {
+    save_editor_file_kind(reload, false)
+}
+
+/// Close uses this. A missing file is [`SaveFailKind::NotFound`] and the buffer stays.
+pub(crate) fn try_save_editor_file(reload: &HistoryReload) -> EditorSave {
+    classify_editor_save(reload)
+}
+
+fn save_editor_file_kind(reload: &HistoryReload, explicit: bool) -> bool {
+    match classify_editor_save(reload) {
+        EditorSave::Saved | EditorSave::Nothing => true,
+        EditorSave::Failed(failure) if failure.kind == SaveFailKind::NotFound => {
+            if let Some(rel) = failure.rel.as_ref() {
+                close_deleted_open_file(reload, rel);
+            }
+            true
+        }
+        EditorSave::Failed(failure) => {
+            if let Some(text) = save_failure_toast(&failure) {
+                let refusal = matches!(
+                    failure.kind,
+                    SaveFailKind::StillLoading | SaveFailKind::ReadOnly
+                );
+                if refusal {
+                    if explicit {
+                        add_refusal_toast(reload, &text);
+                    }
+                } else {
+                    reload.post_toast(adw::Toast::new(&text));
+                }
+            }
+            false
+        }
+    }
+}
+
+fn save_failure_toast(failure: &SaveFailure) -> Option<String> {
+    match failure.kind {
+        SaveFailKind::NoFile => None,
+        SaveFailKind::NoRepo => Some("Could not save file: no repository is open.".to_string()),
+        SaveFailKind::ArchiveHold => Some(failure.detail.clone()),
+        SaveFailKind::ChangedOnDisk => {
+            Some("This file changed on disk and was not saved.".to_string())
+        }
+        SaveFailKind::StillLoading => Some("Not saved. The file is still loading.".to_string()),
+        SaveFailKind::ReadOnly => Some("Not saved. The file is read-only.".to_string()),
+        SaveFailKind::Write(_) => Some(format!("Could not save file: {}", failure.detail)),
+        SaveFailKind::NotFound => None,
+    }
+}
+
+fn classify_editor_save(reload: &HistoryReload) -> EditorSave {
     super::archive_auto::note_archive_activity(reload);
     if let Some(notice) =
         crate::library::archive_write::archive_hold_notice(reload.editor.editing_frozen())
     {
-        reload.overlay.add_toast(adw::Toast::new(notice));
-        return false;
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::ArchiveHold,
+            rel: reload.editor.current_rel(),
+            repo: reload.opened_repo.borrow().clone(),
+            detail: notice.to_string(),
+        });
     }
     reload.editor.cancel_autosave();
+    match reload.editor.save_load_guard() {
+        editor::SaveLoadGuard::StillLoading => {
+            return EditorSave::Failed(plain_failure(
+                reload,
+                SaveFailKind::StillLoading,
+                "still loading",
+            ));
+        }
+        editor::SaveLoadGuard::ReadOnly => {
+            return EditorSave::Failed(plain_failure(reload, SaveFailKind::ReadOnly, "read-only"));
+        }
+        editor::SaveLoadGuard::Write => {}
+    }
     let text = reload.editor.buffer_text();
     let differs = reload
         .editor
         .saved_text()
         .is_some_and(|saved| !editor::autosave_skips_identical(&saved, &text));
     if !differs {
-        return true;
+        return EditorSave::Nothing;
     }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
-        reload.overlay.add_toast(adw::Toast::new(
-            "Could not save file: no repository is open.",
-        ));
-        return false;
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::NoRepo,
+            rel: reload.editor.current_rel(),
+            repo: None,
+            detail: "no repository is open".to_string(),
+        });
     };
     let Some(rel) = reload.editor.current_rel() else {
-        return false;
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::NoFile,
+            rel: None,
+            repo: Some(repo),
+            detail: "no file is open".to_string(),
+        });
     };
     if !open_file_exists_on_disk(&repo, &rel) {
-        close_deleted_open_file(reload, &rel);
-        return true;
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::NotFound,
+            rel: Some(rel),
+            repo: Some(repo),
+            detail: "not found".to_string(),
+        });
     }
     if let Some(stored) = reload.editor.stored_mtime() {
         let current = editor_disk_mtime(&repo, &rel);
@@ -1063,10 +1311,12 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
             let outside =
                 disk_text.is_none_or(|disk| editor::autosave_refuses_stale_disk(&saved, &disk));
             if outside {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "This file changed on disk and was not saved.",
-                ));
-                return false;
+                return EditorSave::Failed(SaveFailure {
+                    kind: SaveFailKind::ChangedOnDisk,
+                    rel: Some(rel),
+                    repo: Some(repo),
+                    detail: "changed on disk".to_string(),
+                });
             }
             if let Some(mtime) = current {
                 reload.editor.set_file_mtime(mtime, true);
@@ -1083,14 +1333,30 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
             reload.editor.mark_saved();
             // One status refresh so the new unstaged path picks up the name color.
             refresh_changes(reload);
-            true
+            EditorSave::Saved
         }
-        Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not save file: {err}")));
-            false
-        }
+        Err(err) => EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::Write(io_kind_from_workdir(&err)),
+            rel: Some(rel),
+            repo: Some(repo),
+            detail: err.to_string(),
+        }),
+    }
+}
+
+fn plain_failure(reload: &HistoryReload, kind: SaveFailKind, detail: &str) -> SaveFailure {
+    SaveFailure {
+        kind,
+        rel: reload.editor.current_rel(),
+        repo: reload.opened_repo.borrow().clone(),
+        detail: detail.to_string(),
+    }
+}
+
+fn io_kind_from_workdir(err: &workdir::WorkdirError) -> Option<std::io::ErrorKind> {
+    match err {
+        workdir::WorkdirError::Io { kind, .. } => Some(*kind),
+        _ => None,
     }
 }
 
@@ -1215,6 +1481,12 @@ pub(crate) fn show_repo_tab_apply_at(
             if paint_editor {
                 show_repository_editor(reload);
             }
+            sync_compare_collapse(reload);
+            let tools_closed = !pane::tools_pane_show_sidebar(reload.tools_mode.get());
+            let parked = reload.compare_collapsed.borrow().is_some();
+            if tools_closed && parked {
+                restore_parked_compare(reload);
+            }
         }
         workdir::RepoTab::Commits => {
             reload.sidebar_mode.set(git::SidebarMode::Changes);
@@ -1273,6 +1545,9 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
         close_deleted_open_file(reload, &rel);
         return;
     }
+    if reload.editor.load_blocks_refresh() {
+        return;
+    }
     if reload.editor.versions.is_active() {
         return;
     }
@@ -1319,7 +1594,7 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
                     return;
                 };
                 if reload.editor.claim_external_warn(mtime) {
-                    reload.overlay.add_toast(adw::Toast::new(
+                    reload.post_toast(adw::Toast::new(
                         "This file changed on disk and was not saved.",
                     ));
                 }
@@ -1470,7 +1745,7 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
                                     apply_tree_rows(&reload_bg);
                                 }
                                 Err(err) => {
-                                    reload_bg.overlay.add_toast(adw::Toast::new(&format!(
+                                    reload_bg.post_toast(adw::Toast::new(&format!(
                                         "Could not list files: {err}"
                                     )));
                                 }
@@ -1509,9 +1784,7 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
     }
     match workdir::flatten_visible(&repo, &reload.changes.expanded.borrow()) {
         Ok(rows) => fill_tree_rows(reload, rows),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not list files: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not list files: {err}"))),
     }
 }
 
@@ -1611,6 +1884,21 @@ fn tree_sized_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
+/// A drag that starts on the folder arrow is not a move.
+fn drag_point_on_folder_arrow(widget: &gtk::Widget, x: f64, y: f64) -> bool {
+    let Some(arrow) = find_css_class(widget, "files-folder-arrow") else {
+        return false;
+    };
+    // Before allocate, compute_bounds is a placeholder that covers the row origin.
+    if arrow.width() < 1 || arrow.height() < 1 {
+        return false;
+    }
+    let Some(bounds) = arrow.compute_bounds(widget) else {
+        return false;
+    };
+    bounds.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))
+}
+
 /// Fixed 16px column. The glyph can fade; the slot does not.
 fn tree_chrome_slot() -> gtk::Box {
     let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -1696,13 +1984,45 @@ pub(crate) fn append_tree_row(
     box_.set_margin_end(TREE_CHROME_END_PAD);
     box_.set_margin_top(TREE_ROW_Y_PAD);
     box_.set_margin_bottom(TREE_ROW_Y_PAD);
+    let arrow_dragged = Rc::new(Cell::new(false));
+    let _ = arrow_dragged.get();
     if row.node.is_dir {
-        let icon = if row.expanded {
+        let icon_name = if row.expanded {
             "pan-down-symbolic"
         } else {
             "pan-end-symbolic"
         };
-        box_.append(&tree_sized_icon(gtk::Image::from_icon_name(icon)));
+        let image = gtk::Image::from_icon_name(icon_name);
+        image.set_pixel_size(TREE_ICON_PX);
+        let arrow = gtk::Button::builder()
+            .child(&image)
+            .has_frame(false)
+            .focus_on_click(false)
+            .can_focus(false)
+            .css_classes(["files-folder-arrow"])
+            .build();
+        arrow.set_size_request(TREE_ICON_PX, TREE_ICON_PX);
+        arrow.set_valign(gtk::Align::Center);
+        arrow.set_halign(gtk::Align::Center);
+        let tip = if row.expanded { "Collapse" } else { "Expand" };
+        arrow.set_tooltip_text(Some(tip));
+        arrow.update_property(&[gtk::accessible::Property::Label(tip)]);
+        let arrow_path = rel.clone();
+        arrow.connect_clicked(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            arrow_path,
+            #[strong]
+            arrow_dragged,
+            move |_| {
+                if arrow_dragged.replace(false) {
+                    return;
+                }
+                toggle_tree_dir(&reload, Path::new(&arrow_path));
+            }
+        ));
+        box_.append(&arrow);
         let folder = if row.node.rel == Path::new(".git-mgr") {
             APP_ICON_SYMBOLIC
         } else {
@@ -1712,7 +2032,23 @@ pub(crate) fn append_tree_row(
     } else {
         let spacer = tree_sized_icon(gtk::Image::from_icon_name("pan-end-symbolic"));
         spacer.set_opacity(0.0);
-        box_.append(&spacer);
+        let slot = gtk::Overlay::new();
+        slot.set_size_request(TREE_ICON_PX, TREE_ICON_PX);
+        slot.set_can_target(false);
+        slot.add_css_class("files-expander-slot");
+        slot.set_child(Some(&spacer));
+        let badge = gtk::Label::builder()
+            .width_request(TREE_ICON_PX)
+            .height_request(TREE_ICON_PX)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .can_target(false)
+            .css_classes(["compare-pick-badge", "numeric"])
+            .build();
+        badge.update_state(&[gtk::accessible::State::Hidden(true)]);
+        slot.add_overlay(&badge);
+        box_.append(&slot);
         box_.append(&tree_sized_icon(file_mime_icon(&rel)));
     }
     box_.append(&name);
@@ -1743,7 +2079,17 @@ pub(crate) fn append_tree_row(
         source.connect_prepare(clone!(
             #[strong]
             reload,
-            move |_, _, _| {
+            #[strong]
+            arrow_dragged,
+            move |source, x, y| {
+                let on_arrow = source
+                    .widget()
+                    .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
+                if on_arrow {
+                    arrow_dragged.set(true);
+                    return None;
+                }
+                arrow_dragged.set(false);
                 reload
                     .changes
                     .tree_drag_source
@@ -1778,12 +2124,38 @@ pub(crate) fn append_tree_row(
     click.connect_pressed(clone!(
         #[strong]
         reload,
-        move |gesture, n_press, _, _| {
-            if n_press != 1 || !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
+        #[strong]
+        path,
+        move |gesture, n_press, x, y| {
+            if !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
+                return;
+            }
+            // Ctrl-click and Shift-click included. The button is the only toggle.
+            let on_arrow = gesture
+                .widget()
+                .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
+            if on_arrow {
                 return;
             }
             hide_tree_menu(&reload);
             let mods = gesture.current_event_state();
+            let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+            if is_dir && workdir::tree_click_exclusive(ctrl, shift) {
+                if n_press == 1 {
+                    select_tree_path(&reload, Path::new(&path), false);
+                } else if n_press == 2 {
+                    select_tree_path(&reload, Path::new(&path), false);
+                    let current = reload.changes.tree_current.borrow().clone();
+                    if current.as_deref() == Some(Path::new(&path)) {
+                        toggle_tree_dir(&reload, Path::new(&path));
+                    }
+                }
+                return;
+            }
+            if n_press != 1 {
+                return;
+            }
             on_tree_row_click(&reload, Path::new(&path), is_dir, mods);
         }
     ));
@@ -1791,9 +2163,23 @@ pub(crate) fn append_tree_row(
     reload.changes.files.append(&widget);
 }
 
+fn clear_menu_target_ring(reload: &HistoryReload) {
+    let mut i = 0;
+    while let Some(row) = reload.changes.files.row_at_index(i) {
+        row.remove_css_class("menu-target");
+        i += 1;
+    }
+}
+
 pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     let current = reload.changes.tree_current.borrow().clone();
     let cursor = reload.changes.tree_cursor.borrow().clone();
+    let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
+    let parked_right = reload
+        .compare_collapsed
+        .borrow()
+        .as_ref()
+        .map(|park| park.right.clone());
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
     let set = reload.ignore_set.borrow().clone();
@@ -1801,6 +2187,7 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     while let Some(row) = reload.changes.files.row_at_index(i) {
         row.remove_css_class("selected");
         row.remove_css_class("nav-cursor");
+        row.remove_css_class("menu-target");
         if let Some(path) = change_row_path(&row) {
             let picks = reload.changes.tree_picks.borrow();
             let mark = if picks.is_empty() {
@@ -1813,7 +2200,30 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
                 workdir::TreeHighlight::None => {}
             }
+            if menu_rel.as_deref() == Some(Path::new(&path)) {
+                row.add_css_class("menu-target");
+            }
+            if parked_right.as_deref() == Some(Path::new(&path)) {
+                row.add_css_class("compare-parked");
+            } else {
+                row.remove_css_class("compare-parked");
+            }
             let is_dir = tree_path_is_dir(reload, Path::new(&path));
+            let pick = if picks.len() == 2 && !is_dir {
+                picks
+                    .iter()
+                    .position(|item| item.as_path() == Path::new(&path))
+            } else {
+                None
+            };
+            if let Some(name) = tree_name_label(&row) {
+                let display = name
+                    .clone()
+                    .downcast::<gtk::Label>()
+                    .map(|label| label.text().to_string())
+                    .unwrap_or_else(|_| path.clone());
+                paint_compare_badge(&row, &name, pick, &display);
+            }
             let pinned = reload.editor.worklist_has_pin(Path::new(&path));
             sync_tree_row_chrome(&row, is_dir, &status_refs, set.as_deref(), &path, pinned);
         }
@@ -1923,6 +2333,48 @@ fn find_css_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
 }
 
 /// Expand ancestor folders, show `rel` as selected, and open it.
+/// Worklist pick on one half. That pane changes. The other file stays.
+/// Files selects both and expands the changed file's folders.
+pub(crate) fn replace_compare_side(reload: &HistoryReload, right: bool, chosen: &Path) {
+    if tree_path_is_dir(reload, chosen) {
+        return;
+    }
+    let Some((left, existing)) = reload.editor.compare_paths() else {
+        reveal_tree_path(reload, chosen);
+        return;
+    };
+    let Some((new_left, new_right)) = editor::duo_pick_paths(&left, &existing, right, chosen)
+    else {
+        return;
+    };
+    let kept = reload.editor.compare_side_mode(!right);
+    let opened_markdown = crate::markdown::is_markdown_path(chosen);
+    reload
+        .editor
+        .arm_duo_side_replace(&new_left, &new_right, right, kept, opened_markdown);
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        show_repo_tab(reload, workdir::RepoTab::Repository, false);
+    }
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_reveal_clears_filter(&query, &new_left)
+        || workdir::tree_reveal_clears_filter(&query, &new_right)
+    {
+        reload.changes.tree_filter.set_text("");
+    }
+    {
+        let mut expanded = reload.changes.expanded.borrow_mut();
+        for dir in workdir::tree_ancestor_dirs(&new_left) {
+            expanded.insert(dir);
+        }
+        for dir in workdir::tree_ancestor_dirs(&new_right) {
+            expanded.insert(dir);
+        }
+    }
+    apply_tree_rows(reload);
+    apply_tree_picks(reload, vec![new_left, new_right], chosen.to_path_buf());
+    scroll_tree_path_into_view(reload, chosen);
+}
+
 pub(crate) fn reveal_tree_path(reload: &HistoryReload, rel: &Path) {
     let already =
         reload.changes.tree_current.borrow().as_deref() == Some(rel) && reload.editor.shows(rel);
@@ -2325,6 +2777,7 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
     let picks = reload.changes.tree_picks.borrow().clone();
     match picks.as_slice() {
         [] => {
+            cancel_folder_tally(reload);
             close_file_versions(reload);
             reload.content_host.set_visible_child_name("editor");
             reload
@@ -2335,17 +2788,109 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
         [left, right]
             if !tree_current_is_dir(reload, left) && !tree_current_is_dir(reload, right) =>
         {
-            show_tree_compare_files(reload, left, right);
+            cancel_folder_tally(reload);
+            if tools_compare_should_collapse(reload) {
+                park_compare_pair(reload, left, right);
+            } else {
+                reload.compare_collapsed.borrow_mut().take();
+                show_tree_compare_files(reload, left, right);
+            }
         }
         picks => {
-            let n = picks.len();
             close_file_versions(reload);
             reload.content_host.set_visible_child_name("editor");
-            reload
-                .editor
-                .show_none(&tree_picks_empty_title(n), tree_picks_empty_body(n));
+            present_selection_summary(reload, picks);
         }
     }
+}
+
+fn tools_compare_should_collapse(reload: &HistoryReload) -> bool {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        return false;
+    }
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return false;
+    }
+    pane::tools_compare_collapses(reload.tools_wide_room.get())
+}
+
+fn remember_parked_compare(
+    reload: &HistoryReload,
+    left: &Path,
+    right: &Path,
+    left_mode: editor::MdViewMode,
+    right_mode: editor::MdViewMode,
+    repo: &Path,
+) {
+    reload.compare_collapsed.replace(Some(CompareCollapse {
+        left: left.to_path_buf(),
+        right: right.to_path_buf(),
+        left_mode,
+        right_mode,
+        repo: repo.to_path_buf(),
+    }));
+}
+
+/// Remember the pair, then show only the left file. Selection stays as it is.
+fn park_compare_pair(reload: &HistoryReload, left: &Path, right: &Path) {
+    let (left_mode, right_mode) = reload.editor.modes_for_compare_open(left, right);
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    remember_parked_compare(reload, left, right, left_mode, right_mode, &repo);
+    if let Err(err) = open_worktree_file(reload, left, false) {
+        reload.content_host.set_visible_child_name("editor");
+        reload
+            .editor
+            .show_none(&tree_picks_empty_title(2), tree_picks_empty_body(2));
+        reload.post_toast(adw::Toast::new(&format!("Could not open file: {err}")));
+    }
+    reload.editor.ensure_markdown_tools_preview();
+    reload.editor.apply_parked_markdown_mode(left_mode);
+    highlight_tree_place(reload);
+}
+
+/// Collapse the compare that is already on screen. Does not rewrite the tree.
+pub(crate) fn park_open_compare(reload: &HistoryReload) {
+    if reload.compare_collapsed.borrow().is_some() {
+        return;
+    }
+    let Some((left, right)) = reload.editor.compare_paths() else {
+        return;
+    };
+    park_compare_pair(reload, &left, &right);
+}
+
+/// Bring a parked pair back when the guards still hold. Otherwise drop it.
+/// Off the Files tab the memory stays until Files is showing again.
+/// A dirty left file is saved first. A refused save keeps the left file and toasts.
+pub(crate) fn restore_parked_compare(reload: &HistoryReload) {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        return;
+    }
+    let Some(park) = reload.compare_collapsed.borrow().clone() else {
+        return;
+    };
+    let picks = reload.changes.tree_picks.borrow().clone();
+    let repo = reload.opened_repo.borrow().clone();
+    let same_files = picks.len() == 2 && picks[0] == park.left && picks[1] == park.right;
+    let same_repo = repo.as_deref() == Some(park.repo.as_path());
+    let folder =
+        tree_current_is_dir(reload, &park.left) || tree_current_is_dir(reload, &park.right);
+    reload.compare_collapsed.borrow_mut().take();
+    if !same_files || !same_repo || folder {
+        highlight_tree_place(reload);
+        return;
+    }
+    if editor_needs_leave(reload) && !save_editor_file(reload) {
+        highlight_tree_place(reload);
+        return;
+    }
+    open_tree_compare(reload, &park.left, &park.right, false);
+    reload
+        .editor
+        .reapply_compare_modes(park.left_mode, park.right_mode);
+    highlight_tree_place(reload);
 }
 
 fn compare_side_summary(repo: &Path, file: &workdir::WorktreeFile) -> String {
@@ -2362,16 +2907,24 @@ fn compare_side_summary(repo: &Path, file: &workdir::WorktreeFile) -> String {
 }
 
 pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right: &Path) {
+    open_tree_compare(reload, left, right, true);
+}
+
+fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximize: bool) {
     close_file_versions(reload);
-    restore_tools_half_for_file_preview(reload);
+    if unmaximize {
+        restore_tools_half_for_file_preview(reload);
+    }
     reload.content_host.set_visible_child_name("editor");
     let Some(repo) = reload.opened_repo.borrow().clone() else {
+        reload.editor.clear_duo_side_replace();
         return;
     };
     let (Ok(left_head), Ok(right_head)) = (
         workdir::load_file_head(&repo, left),
         workdir::load_file_head(&repo, right),
     ) else {
+        reload.editor.clear_duo_side_replace();
         reload
             .editor
             .show_none(&tree_picks_empty_title(2), tree_picks_empty_body(2));
@@ -2385,6 +2938,9 @@ pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right
     let right_tip = files_header_tooltip(&repo, right);
     let left_text = compare_side_summary(&repo, &left_head.file);
     let right_text = compare_side_summary(&repo, &right_head.file);
+    let left_size = left_head.truncated.then_some(left_head.size);
+    let right_size = right_head.truncated.then_some(right_head.size);
+    reload.editor.note_compare_sizes(left_size, right_size);
     reload.editor.show_compare_files(
         left,
         &left_display,
@@ -2394,45 +2950,129 @@ pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right
         &right_display,
         right_tip.as_deref(),
         &right_text,
+        Some(&repo),
     );
-    if left_head.truncated {
-        spawn_full_compare_file_load(reload, &repo, left);
+    if let (true, Some(text)) = (left_head.truncated, left_head.file.text.as_deref()) {
+        let ticket = reload.editor.begin_compare_stream(
+            editor::LoadSink::CompareLeft,
+            left,
+            &repo,
+            left_head.size,
+            text.len() as u64,
+        );
+        start_stream_load(reload, &repo, left, editor::LoadSink::CompareLeft, ticket);
     }
-    if right_head.truncated {
-        spawn_full_compare_file_load(reload, &repo, right);
+    if let (true, Some(text)) = (right_head.truncated, right_head.file.text.as_deref()) {
+        let ticket = reload.editor.begin_compare_stream(
+            editor::LoadSink::CompareRight,
+            right,
+            &repo,
+            right_head.size,
+            text.len() as u64,
+        );
+        start_stream_load(reload, &repo, right, editor::LoadSink::CompareRight, ticket);
     }
 }
 
-fn spawn_full_compare_file_load(reload: &HistoryReload, repo: &Path, rel: &Path) {
-    let reload = reload.clone();
-    let repo_buf = repo.to_path_buf();
-    let repo_check = repo.to_path_buf();
-    let rel_buf = rel.to_path_buf();
-    let rel_check = rel.to_path_buf();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let loaded = workdir::load_file(&repo_buf, &rel_buf);
-        let _ = tx.send(loaded);
-    });
-    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-        match rx.try_recv() {
-            Ok(loaded) => {
-                if reload.opened_repo.borrow().as_deref() != Some(repo_check.as_path()) {
-                    return glib::ControlFlow::Break;
-                }
-                if let Ok(file) = loaded {
-                    if let Some(text) = file.text.as_deref() {
-                        reload
-                            .editor
-                            .complete_background_compare_load(&rel_check, text);
-                    }
-                }
-                glib::ControlFlow::Break
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+/// Worklist **Open in split view**: the open file stays on the left and `chosen` becomes the right file.
+pub(crate) fn open_worklist_in_split(reload: &HistoryReload, chosen: &Path) {
+    if tree_path_is_dir(reload, chosen) {
+        return;
+    }
+    let compared = reload.editor.compare_paths();
+    let parked = reload.compare_collapsed.borrow().clone();
+    let left = compared
+        .map(|(left, _)| left)
+        .or_else(|| parked.map(|park| park.left))
+        .or_else(|| reload.editor.current_rel());
+    let Some(left) = left else {
+        return;
+    };
+    if left.as_path() == chosen {
+        return;
+    }
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        show_repo_tab(reload, workdir::RepoTab::Repository, false);
+    }
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_reveal_clears_filter(&query, &left)
+        || workdir::tree_reveal_clears_filter(&query, chosen)
+    {
+        reload.changes.tree_filter.set_text("");
+    }
+    {
+        let mut expanded = reload.changes.expanded.borrow_mut();
+        for dir in workdir::tree_ancestor_dirs(&left) {
+            expanded.insert(dir);
         }
-    });
+        for dir in workdir::tree_ancestor_dirs(chosen) {
+            expanded.insert(dir);
+        }
+    }
+    apply_tree_rows(reload);
+    apply_tree_picks(
+        reload,
+        vec![left, chosen.to_path_buf()],
+        chosen.to_path_buf(),
+    );
+    scroll_tree_path_into_view(reload, chosen);
+}
+
+fn compare_pick_mark(index: usize) -> Option<(&'static str, &'static str, &'static str)> {
+    match index {
+        0 => Some(("1", "Left file in compare", "Compare file 1, left")),
+        1 => Some(("2", "Right file in compare", "Compare file 2, right")),
+        _ => None,
+    }
+}
+
+fn row_compare_badge(row: &gtk::ListBoxRow) -> Option<gtk::Label> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Label> {
+        if widget.has_css_class("compare-pick-badge") {
+            return widget.clone().downcast().ok();
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = walk(&next) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
+    }
+    row.child().and_then(|child| walk(child.upcast_ref()))
+}
+
+fn paint_compare_badge(
+    row: &gtk::ListBoxRow,
+    name: &gtk::Widget,
+    pick: Option<usize>,
+    display: &str,
+) {
+    let Some(badge) = row_compare_badge(row) else {
+        return;
+    };
+    if let Some(index) = pick {
+        if let Some((digit, tip, phrase)) = compare_pick_mark(index) {
+            badge.set_text(digit);
+            badge.set_tooltip_text(Some(tip));
+            badge.set_visible(true);
+            name.update_property(&[gtk::accessible::Property::Description(phrase)]);
+            row.update_property(&[
+                gtk::accessible::Property::Description(phrase),
+                gtk::accessible::Property::Label(phrase),
+            ]);
+            return;
+        }
+    }
+    badge.set_visible(false);
+    badge.set_text("");
+    badge.set_tooltip_text(None);
+    name.update_property(&[gtk::accessible::Property::Description("")]);
+    row.update_property(&[
+        gtk::accessible::Property::Description(""),
+        gtk::accessible::Property::Label(display),
+    ]);
 }
 
 pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
@@ -2460,12 +3100,10 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         }
         close_file_versions(reload);
         reload.content_host.set_visible_child_name("editor");
-        reload.editor.show_none(
-            "Folder",
-            "Expand with Right, or create files in this folder.",
-        );
+        present_folder_tally(reload, rel);
         return;
     }
+    cancel_folder_tally(reload);
     reload.changes.tree_current.replace(Some(rel.to_path_buf()));
     highlight_tree_place(reload);
     if !editor::versions_stays_open(same_file, true) {
@@ -2473,64 +3111,203 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
     } else if reload.editor.versions.is_active() {
         return;
     }
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
+    if reload.opened_repo.borrow().is_none() {
         return;
-    };
-    match workdir::load_file_head(&repo, rel) {
-        Ok(head) => {
-            present_worktree_file(reload, &repo, &head.file);
-            if head.truncated {
-                spawn_full_worktree_file_load(reload, &repo, rel);
-            }
-        }
-        Err(err) => {
-            deselect_tree_editor(reload);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not open file: {err}")));
-        }
+    }
+    if let Err(err) = open_worktree_file(reload, rel, true) {
+        deselect_tree_editor(reload);
+        reload.post_toast(adw::Toast::new(&format!("Could not open file: {err}")));
     }
 }
 
-fn spawn_full_worktree_file_load(reload: &HistoryReload, repo: &Path, rel: &Path) {
-    let reload = reload.clone();
-    let repo_buf = repo.to_path_buf();
-    let repo_check = repo.to_path_buf();
-    let rel_buf = rel.to_path_buf();
-    let rel_check = rel.to_path_buf();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let loaded = workdir::load_file(&repo_buf, &rel_buf);
-        let _ = tx.send(loaded);
-    });
-    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-        match rx.try_recv() {
-            Ok(loaded) => {
-                if reload.opened_repo.borrow().as_deref() != Some(repo_check.as_path()) {
-                    return glib::ControlFlow::Break;
-                }
-                if reload.changes.tree_current.borrow().as_deref() != Some(rel_check.as_path()) {
-                    return glib::ControlFlow::Break;
-                }
-                if let Ok(file) = loaded {
-                    if let Some(text) = file.text.as_deref() {
-                        reload.editor.complete_background_file_load(
-                            &rel_check,
-                            text,
-                            Some(&repo_check),
-                        );
-                        if let Some(mtime) = editor_disk_mtime(&repo_check, &rel_check) {
-                            reload.editor.set_file_mtime(mtime, false);
-                        }
-                    } else {
-                        paint_worktree_file(&reload, &repo_check, &file);
-                    }
-                }
-                glib::ControlFlow::Break
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+pub(crate) fn apply_folder_tally(
+    reload: &HistoryReload,
+    gen: u64,
+    repo: &Path,
+    rel: &Path,
+    tally: workdir::FolderTally,
+) {
+    if reload.changes.folder_tally_gen.get() != gen {
+        return;
+    }
+    let open = reload.opened_repo.borrow().clone();
+    if open.as_deref() != Some(repo) {
+        return;
+    }
+    let picks = reload.changes.tree_picks.borrow().clone();
+    if picks.as_slice() != [rel.to_path_buf()] {
+        return;
+    }
+    let tracked = reload.changes.folder_tally_rel.borrow().clone();
+    if tracked.as_deref() != Some(rel) || !tree_current_is_dir(reload, rel) {
+        return;
+    }
+    let name = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Folder");
+    reload
+        .editor
+        .show_folder_counts(name, &workdir::folder_tally_line(&tally));
+}
+
+pub(crate) fn apply_file_size_tally(
+    reload: &HistoryReload,
+    gen: u64,
+    repo: &Path,
+    rels: &[PathBuf],
+    tally: workdir::FolderTally,
+) {
+    if reload.changes.folder_tally_gen.get() != gen {
+        return;
+    }
+    let open = reload.opened_repo.borrow().clone();
+    if open.as_deref() != Some(repo) {
+        return;
+    }
+    let picks = reload.changes.tree_picks.borrow().clone();
+    if picks.as_slice() != rels {
+        return;
+    }
+    let tracked = reload.changes.file_size_rels.borrow().clone();
+    if tracked.as_slice() != rels {
+        return;
+    }
+    let title = tree_picks_empty_title(rels.len());
+    let body = workdir::folder_tally_line(&tally);
+    let folder = rels.iter().any(|rel| tree_current_is_dir(reload, rel));
+    if folder {
+        reload.editor.show_mixed_picks_counts(&title, &body);
+    } else {
+        reload.editor.show_files_size_total(&title, &body);
+    }
+}
+
+fn cancel_folder_tally(reload: &HistoryReload) {
+    let has_child = reload.changes.folder_tally_child.borrow().is_some();
+    let has_rel = reload.changes.folder_tally_rel.borrow().is_some();
+    let has_files = !reload.changes.file_size_rels.borrow().is_empty();
+    if !has_child && !has_rel && !has_files {
+        return;
+    }
+    let child = reload.changes.folder_tally_child.borrow_mut().take();
+    if let Some(child) = child {
+        child.force_exit();
+    }
+    reload.changes.folder_tally_rel.borrow_mut().take();
+    reload.changes.folder_tally_repo.borrow_mut().take();
+    reload.changes.file_size_rels.borrow_mut().clear();
+    let gen = reload.changes.folder_tally_gen.get().wrapping_add(1);
+    reload.changes.folder_tally_gen.set(gen);
+}
+
+fn present_folder_tally(reload: &HistoryReload, rel: &Path) {
+    present_selection_summary(reload, &[rel.to_path_buf()]);
+}
+
+fn summary_already_showing(
+    reload: &HistoryReload,
+    repo: &Path,
+    picks: &[PathBuf],
+    one_folder: bool,
+) -> bool {
+    let same_repo = reload.changes.folder_tally_repo.borrow().as_deref() == Some(repo);
+    if !same_repo {
+        return false;
+    }
+    if one_folder {
+        let same_rel =
+            reload.changes.folder_tally_rel.borrow().as_deref() == Some(picks[0].as_path());
+        let no_files = reload.changes.file_size_rels.borrow().is_empty();
+        return same_rel && no_files;
+    }
+    let same_rels = reload.changes.file_size_rels.borrow().as_slice() == picks;
+    let no_folder = reload.changes.folder_tally_rel.borrow().is_none();
+    same_rels && no_folder
+}
+
+fn present_selection_summary(reload: &HistoryReload, picks: &[PathBuf]) {
+    let repo = reload.opened_repo.borrow().clone();
+    let Some(repo) = repo else {
+        cancel_folder_tally(reload);
+        return;
+    };
+    let one_folder = picks.len() == 1 && tree_current_is_dir(reload, &picks[0]);
+    if summary_already_showing(reload, &repo, picks, one_folder) {
+        return;
+    }
+    cancel_folder_tally(reload);
+    let gen = reload.changes.folder_tally_gen.get();
+    if one_folder {
+        reload
+            .changes
+            .folder_tally_rel
+            .replace(Some(picks[0].clone()));
+        reload.changes.file_size_rels.borrow_mut().clear();
+        let name = picks[0]
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Folder");
+        reload.editor.show_folder_loading(name);
+    } else {
+        reload.changes.folder_tally_rel.borrow_mut().take();
+        reload.changes.file_size_rels.replace(picks.to_vec());
+        let title = tree_picks_empty_title(picks.len());
+        let folder = picks.iter().any(|rel| tree_current_is_dir(reload, rel));
+        if folder {
+            reload.editor.show_mixed_picks_loading(&title);
+        } else {
+            reload.editor.show_files_size_loading(&title);
         }
+    }
+    reload.changes.folder_tally_repo.replace(Some(repo.clone()));
+    spawn_selection_tally(reload, &repo, picks, gen);
+}
+
+fn spawn_selection_tally(reload: &HistoryReload, repo: &Path, rels: &[PathBuf], gen: u64) {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let mut owned = Vec::with_capacity(rels.len() + 3);
+    owned.push(exe.into_os_string());
+    owned.push(std::ffi::OsString::from(workdir::FOLDER_TALLY_ARG));
+    owned.push(repo.as_os_str().to_os_string());
+    for rel in rels {
+        owned.push(rel.as_os_str().to_os_string());
+    }
+    let argv: Vec<&std::ffi::OsStr> = owned.iter().map(std::ffi::OsString::as_os_str).collect();
+    let Ok(child) = gio::Subprocess::newv(
+        &argv,
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+    ) else {
+        return;
+    };
+    reload
+        .changes
+        .folder_tally_child
+        .replace(Some(child.clone()));
+    let reload = reload.clone();
+    let repo = repo.to_path_buf();
+    let rels = rels.to_vec();
+    child.communicate_utf8_async(None, None::<&gio::Cancellable>, move |result| {
+        if reload.changes.folder_tally_gen.get() != gen {
+            return;
+        }
+        let Ok((Some(text), _)) = result else {
+            return;
+        };
+        let Some(tally) = workdir::parse_folder_tally_output(text.as_str()) else {
+            return;
+        };
+        if rels.len() == 1 {
+            let rel = rels[0].clone();
+            let is_dir = tree_current_is_dir(&reload, &rel);
+            if is_dir {
+                apply_folder_tally(&reload, gen, &repo, &rel, tally);
+                return;
+            }
+        }
+        apply_file_size_tally(&reload, gen, &repo, &rels, tally);
     });
 }
 
@@ -2553,20 +3330,100 @@ pub(crate) fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
         .is_some_and(|row| row.node.is_dir)
 }
 
+/// Open one worktree file. `unmaximize` restores Tools to half a column.
+/// The 9b collapse and a parked restore pass `false`.
+fn open_worktree_file(reload: &HistoryReload, rel: &Path, unmaximize: bool) -> Result<(), String> {
+    let repo = reload
+        .opened_repo
+        .borrow()
+        .clone()
+        .ok_or_else(|| "no repository is open.".to_string())?;
+    if reload.editor.shows(rel)
+        && !reload.editor.compare_showing()
+        && reload.editor.editor_phase_loading()
+    {
+        return Ok(());
+    }
+    let head = workdir::load_file_head(&repo, rel).map_err(|err| err.to_string())?;
+    let streaming = head.truncated && head.file.text.is_some();
+    let ticket = if streaming {
+        let bytes = head
+            .file
+            .text
+            .as_ref()
+            .map(|text| text.len() as u64)
+            .unwrap_or(0);
+        Some(
+            reload
+                .editor
+                .begin_editor_stream(rel, &repo, head.size, bytes),
+        )
+    } else {
+        None
+    };
+    if !streaming {
+        if unmaximize {
+            present_worktree_file(reload, &repo, &head.file);
+        } else if !refresh_worktree_file_already_showing(reload, rel) {
+            paint_worktree_file(reload, &repo, &head.file, false);
+        }
+        return Ok(());
+    }
+    if unmaximize {
+        restore_tools_half_for_file_preview(reload);
+    }
+    if refresh_worktree_file_already_showing(reload, rel) {
+        reload.editor.cancel_editor_stream();
+        return Ok(());
+    }
+    let loading = paint_worktree_file(reload, &repo, &head.file, true);
+    if let Some(ticket) = ticket {
+        if loading {
+            start_stream_load(reload, &repo, rel, editor::LoadSink::Editor, ticket);
+        }
+    }
+    Ok(())
+}
+
+fn start_stream_load(
+    reload: &HistoryReload,
+    repo: &Path,
+    rel: &Path,
+    sink: editor::LoadSink,
+    ticket: editor::StreamTicket,
+) {
+    let abs = match workdir::jail_abs(repo, rel) {
+        Ok(abs) => abs,
+        Err(_) => {
+            reload.editor.cancel_load_sink(sink);
+            return;
+        }
+    };
+    reload.editor.launch_stream(sink, abs, ticket);
+}
+
 pub(crate) fn present_worktree_file(
     reload: &HistoryReload,
     repo: &Path,
     file: &workdir::WorktreeFile,
 ) {
     restore_tools_half_for_file_preview(reload);
-    if reload.editor.shows(&file.rel) {
-        refresh_open_file_from_disk(reload);
-        reload.content_host.set_visible_child_name("editor");
-        reload.editor.apply_markdown_tools_preview();
-        reload.editor.jump_pending_fragment();
+    if refresh_worktree_file_already_showing(reload, &file.rel) {
         return;
     }
-    paint_worktree_file(reload, repo, file);
+    paint_worktree_file(reload, repo, file, false);
+}
+
+/// Shared already-showing branch.
+fn refresh_worktree_file_already_showing(reload: &HistoryReload, rel: &Path) -> bool {
+    if !(reload.editor.shows(rel) && !reload.editor.compare_showing()) {
+        return false;
+    }
+    refresh_open_file_from_disk(reload);
+    reload.content_host.set_visible_child_name("editor");
+    reload.editor.apply_markdown_tools_preview();
+    reload.editor.jump_pending_fragment();
+    true
 }
 
 fn files_header_tooltip(repo: &Path, rel: &Path) -> Option<String> {
@@ -2574,12 +3431,20 @@ fn files_header_tooltip(repo: &Path, rel: &Path) -> Option<String> {
     workdir::file_path_tooltip(repo, rel, home.as_deref().map(Path::new)).ok()
 }
 
-fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
+fn paint_worktree_file(
+    reload: &HistoryReload,
+    repo: &Path,
+    file: &workdir::WorktreeFile,
+    streaming: bool,
+) -> bool {
     reload.content_host.set_visible_child_name("editor");
     let display = workdir::file_display_path(repo, &file.rel)
         .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
     let tooltip = files_header_tooltip(repo, &file.rel);
     if let Some(kind) = media::preview_kind(&file.rel, None) {
+        if streaming {
+            reload.editor.cancel_editor_stream();
+        }
         let cap = media::media_byte_cap(kind);
         match workdir::load_capped_bytes(repo, &file.rel, cap) {
             Ok(Some(bytes)) if media::preview_kind(&file.rel, Some(&bytes)) == Some(kind) => {
@@ -2587,13 +3452,13 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
                     .editor
                     .show_media(&file.rel, &display, tooltip.as_deref(), kind, &bytes)
                 {
-                    return;
+                    return false;
                 }
                 let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
-                return;
+                return false;
             }
             Ok(Some(_)) => {}
             Ok(None) if kind == media::PreviewKind::Raster => {
@@ -2601,20 +3466,20 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
                     .editor
                     .show_raster_over_limit(&file.rel, &display, tooltip.as_deref())
                 {
-                    return;
+                    return false;
                 }
                 let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
-                return;
+                return false;
             }
             _ => {
                 let message = binary_message(&display);
                 reload
                     .editor
                     .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
-                return;
+                return false;
             }
         }
     }
@@ -2627,19 +3492,26 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
             &file.rel,
             Some(repo),
         );
-        if let Some(mtime) = editor_disk_mtime(repo, &file.rel) {
-            reload.editor.set_file_mtime(mtime, false);
+        let loading = streaming && reload.editor.editor_phase_loading();
+        if !loading {
+            if let Some(mtime) = editor_disk_mtime(repo, &file.rel) {
+                reload.editor.set_file_mtime(mtime, false);
+            }
         }
-        return;
+        return loading;
     }
     let message = if file.binary {
         binary_message(&display)
     } else {
         format!("{display} cannot be shown as text.")
     };
+    if streaming {
+        reload.editor.cancel_editor_stream();
+    }
     reload
         .editor
         .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+    false
 }
 
 pub(crate) fn open_file_versions(reload: &HistoryReload) {
@@ -2676,9 +3548,7 @@ fn enter_file_versions(reload: &HistoryReload) {
     reload.preview.bind_version_nav(reload);
     match git::list_commits_touching_path(&repo, &rel) {
         Ok(commits) if commits.is_empty() => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("No other versions of this file."));
+            reload.post_toast(adw::Toast::new("No other versions of this file."));
             reload.editor.set_versions_active(false);
         }
         Ok(mut commits) => {
@@ -2690,9 +3560,7 @@ fn enter_file_versions(reload: &HistoryReload) {
             show_file_version_at(reload, start);
         }
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list versions: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list versions: {err}")));
             reload.editor.set_versions_active(false);
         }
     }
@@ -2769,17 +3637,17 @@ fn apply_restore_file_version(reload: &HistoryReload, rel: &Path, commit_id: &st
             reload.editor.set_versions_active(false);
             leave_file_versions(reload);
             match workdir::load_file(&repo, rel) {
-                Ok(file) => paint_worktree_file(reload, &repo, &file),
-                Err(err) => reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
+                Ok(file) => {
+                    paint_worktree_file(reload, &repo, &file, false);
+                }
+                Err(err) => {
+                    reload.post_toast(adw::Toast::new(&format!("Could not open file: {err}")))
+                }
             }
             refresh_changes(reload);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Copied into the current file."));
+            reload.post_toast(adw::Toast::new("Copied into the current file."));
         }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
             "Could not copy this version: {err}"
         ))),
     }
@@ -2855,9 +3723,7 @@ pub(crate) fn show_file_version_at(reload: &HistoryReload, index: usize) {
             );
             reload.content_host.set_visible_child_name("preview");
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not load version: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not load version: {err}"))),
     }
 }
 
@@ -2874,12 +3740,17 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     if picks.len() >= 2 {
         if let [left, right] = picks.as_slice() {
             if !tree_current_is_dir(reload, left) && !tree_current_is_dir(reload, right) {
+                let parked = reload.compare_collapsed.borrow().is_some();
+                if parked {
+                    return;
+                }
                 if !reload.editor.shows_compare(left, right) {
                     show_tree_compare_files(reload, left, right);
                 }
                 return;
             }
         }
+        cancel_folder_tally(reload);
         reload.editor.show_none(
             &tree_picks_empty_title(picks.len()),
             tree_picks_empty_body(picks.len()),
@@ -2887,31 +3758,24 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
         return;
     }
     let Some(rel) = reload.changes.tree_current.borrow().clone() else {
+        cancel_folder_tally(reload);
         let (title, body) = tree_empty_copy();
         reload.editor.show_none(title, body);
         return;
     };
     if tree_current_is_dir(reload, &rel) {
-        reload.editor.show_none(
-            "Folder",
-            "Expand with Right, or create files in this folder.",
-        );
+        present_folder_tally(reload, &rel);
         return;
     }
+    cancel_folder_tally(reload);
     if reload.editor.shows(&rel) {
         return;
     }
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
+    if reload.opened_repo.borrow().is_none() {
         return;
-    };
-    match workdir::load_file_head(&repo, &rel) {
-        Ok(head) => {
-            present_worktree_file(reload, &repo, &head.file);
-            if head.truncated {
-                spawn_full_worktree_file_load(reload, &repo, &rel);
-            }
-        }
-        Err(_) => deselect_tree_editor(reload),
+    }
+    if open_worktree_file(reload, &rel, true).is_err() {
+        deselect_tree_editor(reload);
     }
 }
 
@@ -2938,6 +3802,7 @@ pub(crate) fn focus_files_tree(reload: &HistoryReload) {
 
 pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     clear_files_typeahead(reload);
+    cancel_folder_tally(reload);
     reload.changes.tree_current.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     highlight_tree_place(reload);
@@ -3064,9 +3929,13 @@ pub(crate) fn tree_expand_current(reload: &HistoryReload) {
     let Some(row) = row else {
         return;
     };
-    if workdir::tree_right(row.node.is_dir, row.expanded) == workdir::TreeDrill::Expand {
-        reload.changes.expanded.borrow_mut().insert(path);
-        apply_tree_rows(reload);
+    match workdir::tree_right(row.node.is_dir, row.expanded) {
+        workdir::TreeDrill::Expand => {
+            reload.changes.expanded.borrow_mut().insert(path);
+            apply_tree_rows(reload);
+        }
+        workdir::TreeDrill::None => {}
+        workdir::TreeDrill::Collapse | workdir::TreeDrill::Parent => {}
     }
 }
 
@@ -3085,6 +3954,10 @@ pub(crate) fn tree_collapse_current(reload: &HistoryReload) {
     let Some(row) = row else {
         return;
     };
+    if row.node.is_dir {
+        toggle_tree_dir(reload, &path);
+        return;
+    }
     match workdir::tree_left(row.node.is_dir, row.expanded) {
         workdir::TreeDrill::Collapse => {
             reload.changes.expanded.borrow_mut().remove(&path);
@@ -3163,6 +4036,7 @@ pub(crate) fn tree_edit_from_gdk(
 }
 
 pub(crate) fn handle_tree_edit(reload: &HistoryReload, edit: workdir::TreeEdit) {
+    reload.changes.tree_menu_rel.replace(None);
     match edit {
         workdir::TreeEdit::Copy => tree_copy(reload),
         workdir::TreeEdit::Paste => tree_paste(reload),
@@ -3187,6 +4061,10 @@ pub(crate) fn sync_tree_paste_enabled(reload: &HistoryReload) {
 }
 
 pub(crate) fn current_paste_dest(reload: &HistoryReload) -> PathBuf {
+    if let Some(rel) = reload.changes.tree_menu_rel.borrow().clone() {
+        let is_dir = current_tree_is_dir(reload, &rel);
+        return workdir::paste_dest(Some(&rel), is_dir);
+    }
     let current = reload.changes.tree_current.borrow().clone();
     let picks = reload.changes.tree_picks.borrow().clone();
     match workdir::paste_selection_rel(current.as_deref(), &picks) {
@@ -3230,9 +4108,7 @@ pub(crate) fn tree_paste(reload: &HistoryReload) {
                 .unwrap_or("copy")
                 .to_string();
             if let Err(err) = workdir::copy_path(&repo, &src, &dest, &name) {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not paste: {err}")));
+                reload.post_toast(adw::Toast::new(&format!("Could not paste: {err}")));
             }
         }
         refresh_changes(reload);
@@ -3362,9 +4238,7 @@ fn apply_drop_paths(
                         }
                     }
                     Err(err) => {
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new(&format!("Could not move: {err}")));
+                        reload.post_toast(adw::Toast::new(&format!("Could not move: {err}")));
                     }
                 }
                 continue;
@@ -3376,9 +4250,7 @@ fn apply_drop_paths(
             .unwrap_or("copy")
             .to_string();
         if let Err(err) = workdir::paste_external(&repo, dest, src, &name) {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not drop: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not drop: {err}")));
         }
     }
     refresh_changes(reload);
@@ -3434,7 +4306,6 @@ pub(crate) fn finish_tree_drag(reload: &HistoryReload) {
 struct TreeDropTrack {
     folder: Option<PathBuf>,
     timer: Option<glib::SourceId>,
-    left_source: bool,
 }
 
 fn tree_row_rel_at_y(reload: &HistoryReload, y: f64) -> Option<PathBuf> {
@@ -3457,21 +4328,31 @@ fn tree_drop_hover_at(reload: &HistoryReload, y: f64) -> workdir::TreeDropHover 
     workdir::tree_drop_hover(None, false)
 }
 
-fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>, y: f64) {
+fn tree_drop_hover_refused(reload: &HistoryReload, y: f64) -> bool {
     let src = reload.changes.tree_drag_source.borrow().clone();
-    let row = tree_row_rel_at_y(reload, y);
-    if workdir::tree_drag_hover_cancels_on_source(src.as_deref(), row.as_deref()) {
-        let left_source = track.borrow().left_source;
+    let dest = workdir::tree_drop_hover_dest(&tree_drop_hover_at(reload, y));
+    workdir::tree_drop_hover_is_noop(src.as_deref(), &dest)
+}
+
+fn tree_drop_hover_action(
+    reload: &HistoryReload,
+    y: f64,
+    offered: gtk::gdk::DragAction,
+) -> gtk::gdk::DragAction {
+    if reload.changes.tree_drag_cancelled.get() || tree_drop_hover_refused(reload, y) {
+        return gtk::gdk::DragAction::empty();
+    }
+    offered
+}
+
+fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>, y: f64) {
+    let hover = tree_drop_hover_at(reload, y);
+    let src = reload.changes.tree_drag_source.borrow().clone();
+    let dest = workdir::tree_drop_hover_dest(&hover);
+    if workdir::tree_drop_hover_is_noop(src.as_deref(), &dest) {
         clear_tree_drop_hover(reload, track);
-        if left_source {
-            reload.changes.tree_drag_cancelled.set(true);
-        }
         return;
     }
-    if src.is_some() {
-        track.borrow_mut().left_source = true;
-    }
-    let hover = tree_drop_hover_at(reload, y);
     apply_tree_drop_visuals(reload, Some(&hover));
     let folder = workdir::tree_drop_expand_folder(&hover).map(Path::to_path_buf);
     arm_tree_drop_expand(reload, track, folder);
@@ -3479,7 +4360,6 @@ fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTra
 
 fn clear_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>) {
     cancel_tree_drop_expand(track);
-    track.borrow_mut().left_source = false;
     apply_tree_drop_visuals(reload, None);
     set_files_drop_highlight(reload, false);
 }
@@ -3607,9 +4487,7 @@ pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
         return;
     };
     if crate::worktree::mgr::files_dir_locked(&rel) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("That folder stays in place."));
+        reload.post_toast(adw::Toast::new("That folder stays in place."));
         return;
     }
     let current = rel
@@ -3674,9 +4552,7 @@ pub(crate) fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &s
             refresh_tree(reload);
             select_tree_path(reload, &dest, false);
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not rename: {err}"))),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not rename: {err}"))),
     }
 }
 
@@ -3730,6 +4606,21 @@ pub(crate) fn retarget_tree_paths(reload: &HistoryReload, from: &Path, to: &Path
         .map(|path| workdir::retarget_rel(path, from, to))
         .collect();
     reload.changes.tree_picks.replace(picks);
+    if reload
+        .changes
+        .tree_menu_rel
+        .borrow()
+        .as_deref()
+        .is_some_and(|path| path == from || path.starts_with(from))
+    {
+        let cur = reload.changes.tree_menu_rel.borrow().clone();
+        if let Some(cur) = cur {
+            reload
+                .changes
+                .tree_menu_rel
+                .replace(Some(workdir::retarget_rel(&cur, from, to)));
+        }
+    }
 }
 
 pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
@@ -3776,9 +4667,9 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
                         refresh_tree(&reload);
                         select_tree_path(&reload, &rel, false);
                     }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not create: {err}"))),
+                    Err(err) => {
+                        reload.post_toast(adw::Toast::new(&format!("Could not create: {err}")))
+                    }
                 }
             }
         ),
@@ -3975,9 +4866,60 @@ pub(crate) fn tree_delete_body(n: usize, display: &str) -> String {
     }
 }
 
+/// Drop deleted paths from the Files selection and open whatever remains.
+fn refresh_tree_after_delete(reload: &HistoryReload, targets: &[PathBuf]) {
+    let path_deleted = |path: &Path| {
+        targets
+            .iter()
+            .any(|del| path == del || path.starts_with(del))
+    };
+    let current_deleted = reload
+        .changes
+        .tree_current
+        .borrow()
+        .as_deref()
+        .is_some_and(path_deleted);
+    if current_deleted {
+        reload.changes.tree_current.replace(None);
+    }
+    if reload
+        .changes
+        .tree_cursor
+        .borrow()
+        .as_deref()
+        .is_some_and(path_deleted)
+    {
+        reload.changes.tree_cursor.replace(None);
+    }
+    let next_picks: Vec<PathBuf> = reload
+        .changes
+        .tree_picks
+        .borrow()
+        .iter()
+        .filter(|path| !path_deleted(path))
+        .cloned()
+        .collect();
+    let picks_changed = next_picks.len() != reload.changes.tree_picks.borrow().len();
+    reload.changes.tree_picks.replace(next_picks.clone());
+    if current_deleted || picks_changed {
+        if next_picks.is_empty() && reload.changes.tree_current.borrow().is_none() {
+            deselect_tree_editor(reload);
+        } else {
+            show_tree_picks_preview(reload);
+        }
+    }
+}
+
 fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
+    let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
     let picks = reload.changes.tree_picks.borrow().clone();
-    if picks.is_empty() {
+    if let Some(rel) = menu_rel {
+        if picks.iter().any(|pick| pick == &rel) {
+            workdir::tree_delete_roots(&picks)
+        } else {
+            vec![rel]
+        }
+    } else if picks.is_empty() {
         current_tree_rel(reload).into_iter().collect()
     } else {
         workdir::tree_delete_roots(&picks)
@@ -3993,9 +4935,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
         .iter()
         .all(|path| crate::worktree::mgr::files_dir_locked(path))
     {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("That folder stays in place."));
+        reload.post_toast(adw::Toast::new("That folder stays in place."));
         return;
     }
     let display = first
@@ -4042,16 +4982,11 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 if removed_icon {
                     refresh_cloned_repo_icon(&reload, &repo);
                 }
-                reload.changes.tree_current.replace(None);
-                reload.changes.tree_cursor.replace(None);
-                reload.changes.tree_picks.replace(Vec::new());
-                deselect_tree_editor(&reload);
+                refresh_tree_after_delete(&reload, &targets);
                 refresh_changes(&reload);
                 refresh_tree(&reload);
                 if let Some(err) = err {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not delete: {err}")));
+                    reload.post_toast(adw::Toast::new(&format!("Could not delete: {err}")));
                 }
             }
         ),
@@ -4060,7 +4995,13 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
 }
 
 #[cfg(test)]
+#[path = "dlstream_tests.rs"]
+mod dlstream_tests;
+
+#[cfg(test)]
 mod open_in_files_tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use adw::prelude::AlertDialogExt;
     use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, GtkWindowExt, WidgetExt};
 
@@ -4401,6 +5342,27 @@ mod open_in_files_tests {
         assert_eq!(
             files_disk_delay(Path::new("noise.txt")),
             Duration::from_millis(300)
+        );
+        assert_eq!(
+            files_disk_delay(Path::new(".note.md.git-mgr-tmp-9")),
+            Duration::from_millis(300)
+        );
+        assert!(files_event_path(Path::new(".note.md.git-mgr-tmp-9"), None).is_none());
+        assert_eq!(
+            files_event_path(
+                Path::new(".note.md.git-mgr-tmp-9"),
+                Some(Path::new("note.md"))
+            )
+            .as_deref(),
+            Some(Path::new("note.md"))
+        );
+        assert_eq!(
+            files_event_path(
+                Path::new("note.md"),
+                Some(Path::new(".note.md.git-mgr-tmp-9"))
+            )
+            .as_deref(),
+            Some(Path::new("note.md"))
         );
         assert_eq!(
             files_disk_delay(Path::new("exclude")),
@@ -4889,7 +5851,7 @@ mod open_in_files_tests {
             listed_dim(&reload, "noise.txt").is_some()
         });
         pump_ms(400);
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         assert!(!row_dimmed(&reload, "noise.txt"));
         reload
             .changes
@@ -4902,7 +5864,7 @@ mod open_in_files_tests {
         }
         assert_eq!(files_disk_refresh_count(), 0);
         assert_writes_merged();
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join("note.txt"), "note\n");
         pump_ms(100);
         assert_eq!(files_disk_refresh_count(), 0);
@@ -4916,7 +5878,7 @@ mod open_in_files_tests {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
 
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join(".gitignore"), "# none\n");
         pump_watch("noise.txt is shown again", || {
             listed_dim(&reload, "noise.txt") == Some(false)
@@ -4929,13 +5891,13 @@ mod open_in_files_tests {
             .insert(PathBuf::from("nested"));
         refresh_tree(&reload);
         assert!(!row_dimmed(&reload, "nested/secret.txt"));
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
         pump_watch("nested/secret.txt is dimmed", || {
             listed_dim(&reload, "nested/secret.txt") == Some(true)
         });
 
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         for i in 0..20 {
             atomic_write(&work.join(".gitignore"), &format!("noise.txt\n# {i}\n"));
         }
@@ -4944,18 +5906,18 @@ mod open_in_files_tests {
         assert_writes_merged();
         assert_eq!(listed_dim(&reload, "noise.txt"), Some(true));
 
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join(".gitignore"), "# none\n");
         pump_watch("noise.txt is shown before the global file", || {
             listed_dim(&reload, "noise.txt") == Some(false)
         });
         let excludes = main.with_extension("excludes");
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&excludes, "noise.txt\n");
         pump_watch("the global excludes file dims noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&excludes, "# none\n");
         pump_watch("the global excludes file shows noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(false)
@@ -4965,12 +5927,12 @@ mod open_in_files_tests {
         pump_watch("Case.txt is listed", || {
             listed_dim(&reload, "Case.txt").is_some()
         });
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join(".gitignore"), "case.txt\n");
         pump_watch("Case.txt stays shown while ignorecase is off", || {
             listed_dim(&reload, "Case.txt") == Some(false) && files_disk_refresh_count() >= 1
         });
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         {
             let repo = git::open_repository(&work).expect("repo");
             repo.config()
@@ -4995,7 +5957,7 @@ mod open_in_files_tests {
         std::fs::create_dir(work.join("logs")).expect("logs");
         std::fs::write(work.join("logs").join("keep.txt"), "keep\n").expect("keep");
         std::fs::write(work.join("logs").join("out.txt"), "out\n").expect("out");
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join(".gitignore"), "logs/\n");
         pump_watch("logs is dimmed", || {
             listed_dim(&reload, "logs") == Some(true)
@@ -5008,7 +5970,7 @@ mod open_in_files_tests {
         refresh_tree(&reload);
         assert!(row_dimmed(&reload, "logs/keep.txt"));
         assert!(row_dimmed(&reload, "logs/out.txt"));
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         {
             let repo = git::open_repository(&work).expect("repo");
             let mut index = repo.index().expect("index");
@@ -5039,7 +6001,7 @@ mod open_in_files_tests {
         pump_watch("the linked secret.txt is listed", || {
             listed_dim(&reload, "secret.txt").is_some()
         });
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         assert!(!row_dimmed(&reload, "secret.txt"));
         let info = git::open_repository(&linked)
             .expect("linked repo")
@@ -5051,7 +6013,7 @@ mod open_in_files_tests {
             listed_dim(&reload, "secret.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
 
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&info.join("exclude"), "# none\n");
         pump_watch("the linked secret.txt is shown again", || {
             listed_dim(&reload, "secret.txt") == Some(false)
@@ -5079,12 +6041,12 @@ mod open_in_files_tests {
             listed_dim(&reload, "noise.txt").is_some()
         });
         assert!(!row_dimmed(&reload, "noise.txt"));
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&exclude, "noise.txt\n");
         pump_until("info/exclude dims noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
         });
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&exclude, "# none\n");
         pump_until("info/exclude shows noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(false)
@@ -5132,7 +6094,7 @@ mod open_in_files_tests {
         assert!(row_dimmed(&reload, "logs"));
         assert!(!row_dimmed(&reload, "nested/secret.txt"));
         pump_ms(400);
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&work.join("nested").join(".gitignore"), "secret.txt\n");
         {
             let repo = git::open_repository(&work).expect("repo");
@@ -5173,7 +6135,7 @@ mod open_in_files_tests {
         });
         pump_ms(400);
         assert!(!row_dimmed(&reload, "noise.txt"));
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         {
             let repo = git::open_repository(&work).expect("repo");
             repo.config()
@@ -5188,7 +6150,7 @@ mod open_in_files_tests {
             "the config change settled and noise.txt stays shown",
             || files_disk_refresh_count() >= 1 && listed_dim(&reload, "noise.txt") == Some(false),
         );
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         atomic_write(&excludes, "noise.txt\n");
         pump_until("the moved excludes file dims noise.txt", || {
             listed_dim(&reload, "noise.txt") == Some(true) && files_disk_refresh_count() >= 1
@@ -5461,7 +6423,7 @@ mod open_in_files_tests {
             git_excludes_lookup_settled(&reload)
         });
         assert!(!row_dimmed(&reload, "Case.txt"));
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         {
             let repo = git::open_repository(&linked).expect("linked repo");
             let common = repo.commondir().to_path_buf();
@@ -5603,20 +6565,20 @@ mod open_in_files_tests {
         let gen = reload.git_excludes_gen.get();
         apply_git_excludes_answer(
             &reload,
-            crate::worktree::ignore::GitExcludesAnswer {
-                repo: tmp.path().join("other"),
+            crate::worktree::ignore::GitExcludesAnswer::for_test(
+                tmp.path().join("other"),
                 gen,
-                path: Some(tmp.path().join("nope")),
-            },
+                Some(tmp.path().join("nope")),
+            ),
         );
         assert_eq!(reload.git_excludes.borrow().clone(), before);
         apply_git_excludes_answer(
             &reload,
-            crate::worktree::ignore::GitExcludesAnswer {
-                repo: work.clone(),
-                gen: gen.saturating_add(1),
-                path: Some(tmp.path().join("nope")),
-            },
+            crate::worktree::ignore::GitExcludesAnswer::for_test(
+                work.clone(),
+                gen.saturating_add(1),
+                Some(tmp.path().join("nope")),
+            ),
         );
         assert_eq!(reload.git_excludes.borrow().clone(), before);
     }
@@ -5783,7 +6745,7 @@ mod open_in_files_tests {
             git_excludes_lookup_settled(&reload)
         });
         pump_ms(400);
-        reset_files_disk_refresh_count();
+        reset_files_disk_refresh_count(&reload);
         std::fs::write(work.join("sub").join(".gitignore"), "*.toml\n").expect("hidden ignore");
         std::fs::write(work.join("sub").join("born.txt"), "hi\n").expect("hidden file");
         pump_ms(500);
@@ -6064,5 +7026,1676 @@ mod open_in_files_tests {
         assert!(reload.editor.current_rel().is_none());
         assert!(reload.changes.tree_current.borrow().is_none());
         assert!(reload.changes.tree_picks.borrow().is_empty());
+    }
+
+    #[gtk::test]
+    fn right_click_target_clears_on_escape_and_tab_switch() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("selected.txt"), "sel\n").expect("selected");
+        std::fs::write(work.join("other.txt"), "other\n").expect("other");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        select_tree_path(&reload, Path::new("selected.txt"), false);
+        assert_eq!(
+            reload.changes.tree_picks.borrow().as_slice(),
+            &[PathBuf::from("selected.txt")]
+        );
+
+        let window = app_window(&reload);
+        window.present();
+        show_tree_context(
+            &reload,
+            Some(Path::new("other.txt")),
+            false,
+            &reload.changes.files,
+            4.0,
+            4.0,
+        );
+        assert!(reload.changes.tree_menu.is_visible());
+        assert_eq!(
+            reload.changes.tree_picks.borrow().as_slice(),
+            &[PathBuf::from("selected.txt")],
+            "right-click leaves tree_picks unchanged"
+        );
+        assert_eq!(
+            reload.changes.tree_menu_rel.borrow().as_deref(),
+            Some(Path::new("other.txt"))
+        );
+        assert_eq!(
+            current_tree_rel(&reload).as_deref(),
+            Some(Path::new("other.txt"))
+        );
+        assert!(
+            row_has_class(&reload, "other.txt", "menu-target"),
+            "the clicked row keeps the menu ring"
+        );
+        assert!(
+            !row_has_class(&reload, "selected.txt", "menu-target"),
+            "the selected row is not the menu target"
+        );
+        assert!(row_has_class(&reload, "selected.txt", "selected"));
+
+        // Escape hides the menu and clears tree_menu_rel so subsequent actions use the selection.
+        let _ = handle_tree_sidebar_key(&reload, super::super::sidebar::SidebarKey::Escape);
+        assert!(reload.changes.tree_menu_rel.borrow().is_none());
+        assert!(!row_has_class(&reload, "other.txt", "menu-target"));
+        assert_eq!(
+            current_tree_rel(&reload).as_deref(),
+            Some(Path::new("selected.txt"))
+        );
+        assert_eq!(
+            tree_delete_targets(&reload),
+            vec![PathBuf::from("selected.txt")]
+        );
+
+        // Switching to GitHub or History also clears tree_menu_rel.
+        show_tree_context(
+            &reload,
+            Some(Path::new("other.txt")),
+            false,
+            &reload.changes.files,
+            4.0,
+            4.0,
+        );
+        assert!(reload.changes.tree_menu_rel.borrow().is_some());
+        assert!(row_has_class(&reload, "other.txt", "menu-target"));
+        show_repo_tab(&reload, workdir::RepoTab::Commits, true);
+        assert!(reload.changes.tree_menu_rel.borrow().is_none());
+        assert!(!row_has_class(&reload, "other.txt", "menu-target"));
+
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        show_tree_context(
+            &reload,
+            Some(Path::new("other.txt")),
+            false,
+            &reload.changes.files,
+            4.0,
+            4.0,
+        );
+        assert!(row_has_class(&reload, "other.txt", "menu-target"));
+        reload.changes.tree_menu.popdown();
+        assert!(
+            !row_has_class(&reload, "other.txt", "menu-target"),
+            "popdown clears the ring before the idle drops the target"
+        );
+        crate::test_support::drain_pending();
+        assert!(reload.changes.tree_menu_rel.borrow().is_none());
+        assert!(!row_has_class(&reload, "other.txt", "menu-target"));
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn right_click_copy_uses_menu_target_not_selection() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("selected.txt"), "sel\n").expect("selected");
+        std::fs::write(work.join("other.txt"), "other\n").expect("other");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        select_tree_path(&reload, Path::new("selected.txt"), false);
+        let window = app_window(&reload);
+        window.present();
+        show_tree_context(
+            &reload,
+            Some(Path::new("other.txt")),
+            false,
+            &reload.changes.files,
+            4.0,
+            4.0,
+        );
+        assert!(reload.changes.tree_menu.is_visible());
+        assert_eq!(
+            reload.changes.tree_menu_rel.borrow().as_deref(),
+            Some(Path::new("other.txt"))
+        );
+
+        // GTK 4.18 closes the popover, then runs the menu action.
+        reload.changes.tree_menu.popdown();
+        assert!(
+            reload.changes.tree_menu_rel.borrow().is_some(),
+            "closed must keep the right-click target until the action runs"
+        );
+        reload
+            .changes
+            .files_page
+            .activate_action("tree.copy", None)
+            .expect("tree.copy");
+        assert_eq!(
+            reload.changes.clipboard.borrow().as_slice(),
+            &[PathBuf::from("other.txt")],
+            "copy targets the right-clicked row, not the selection"
+        );
+        window.set_visible(false);
+    }
+
+    fn row_description_is(reload: &HistoryReload, rel: &str, expected: &str) -> bool {
+        use gtk::glib::translate::ToGlibPtr;
+        let expected = std::ffi::CString::new(expected).expect("description");
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                let widget = row.upcast_ref::<gtk::Widget>();
+                let stash = ToGlibPtr::<*mut gtk::ffi::GtkWidget>::to_glib_none(widget);
+                return unsafe {
+                    let msg = gtk::ffi::gtk_test_accessible_check_property(
+                        stash.0.cast(),
+                        gtk::ffi::GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+                        expected.as_ptr(),
+                    );
+                    let matched = msg.is_null();
+                    if !matched {
+                        gtk::glib::ffi::g_free(msg.cast());
+                    }
+                    matched
+                };
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn row_badge(reload: &HistoryReload, rel: &str) -> Option<gtk::Label> {
+        fn walk(widget: &gtk::Widget) -> Option<gtk::Label> {
+            if widget.has_css_class("compare-pick-badge") {
+                return widget.clone().downcast().ok();
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                if let Some(found) = walk(&next) {
+                    return Some(found);
+                }
+                child = next.next_sibling();
+            }
+            None
+        }
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return row.child().and_then(|child| walk(child.upcast_ref()));
+            }
+            i += 1;
+        }
+        None
+    }
+
+    #[gtk::test]
+    fn compare_badges_number_the_two_files_and_stay_when_tools_parks_the_pair() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir(work.join("dir")).expect("dir");
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        std::fs::write(work.join("b.txt"), "b\n").expect("b");
+        std::fs::write(work.join("c.txt"), "c\n").expect("c");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        assert!(
+            row_badge(&reload, "a.txt").is_none_or(|badge| !badge.get_visible()),
+            "one open file has no compare badge"
+        );
+
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let left = row_badge(&reload, "a.txt").expect("file a shows compare badge 1");
+        let right = row_badge(&reload, "b.txt").expect("file b shows compare badge 2");
+        assert!(left.get_visible(), "left badge is shown");
+        assert!(right.get_visible(), "right badge is shown");
+        assert_eq!(left.text().as_str(), "1");
+        assert_eq!(right.text().as_str(), "2");
+        assert_eq!(left.tooltip_text().as_deref(), Some("Left file in compare"));
+        assert_eq!(
+            right.tooltip_text().as_deref(),
+            Some("Right file in compare")
+        );
+        assert!(
+            row_description_is(&reload, "a.txt", "Compare file 1, left"),
+            "the left row is announced as compare file 1"
+        );
+        assert!(
+            row_description_is(&reload, "b.txt", "Compare file 2, right"),
+            "the right row is announced as compare file 2"
+        );
+        assert!(
+            row_badge(&reload, "dir").is_none(),
+            "a folder has no compare badge"
+        );
+
+        park_compare_pair(&reload, Path::new("a.txt"), Path::new("b.txt"));
+        assert!(!reload.editor.compare_showing());
+        let parked = row_badge(&reload, "b.txt").expect("badge stays while Tools parks the pair");
+        assert!(
+            parked.get_visible(),
+            "badge stays visible while Tools parks the pair"
+        );
+        assert_eq!(parked.text().as_str(), "2");
+
+        on_tree_row_click(&reload, Path::new("c.txt"), false, ctrl);
+        assert!(
+            row_badge(&reload, "a.txt").is_none_or(|badge| !badge.get_visible()),
+            "three files hide the compare badges"
+        );
+    }
+
+    #[gtk::test]
+    fn worklist_open_in_split_puts_the_open_file_on_the_left() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        std::fs::write(work.join("b.txt"), "b\n").expect("b");
+        std::fs::write(work.join("c.txt"), "c\n").expect("c");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        reload.changes.tree_filter.set_text("nope");
+
+        open_worklist_in_split(&reload, Path::new("b.txt"));
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "the open file stays left and the chosen file is right"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        assert!(
+            reload.changes.tree_filter.text().is_empty(),
+            "opening the split clears the file filter"
+        );
+
+        open_worklist_in_split(&reload, Path::new("c.txt"));
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("c.txt")),
+            "a pair replaces the right file"
+        );
+    }
+
+    fn row_has_class(reload: &HistoryReload, rel: &str, class: &str) -> bool {
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return row.has_css_class(class);
+            }
+            i += 1;
+        }
+        panic!("no Files row for {rel}");
+    }
+
+    /// Y that `row_at_y` reports as `rel`. ListBox stores that Y in its own
+    /// allocate pass, which is not the row widget's placeholder allocation.
+    fn row_hit_y(reload: &HistoryReload, rel: &str) -> Option<f64> {
+        let height = reload.changes.files.height();
+        if height <= 0 {
+            return None;
+        }
+        let mut y = 0;
+        while y < height {
+            if tree_row_rel_at_y(reload, f64::from(y)).as_deref() == Some(Path::new(rel)) {
+                return Some(f64::from(y));
+            }
+            y += 1;
+        }
+        None
+    }
+
+    #[gtk::test]
+    fn deselecting_second_file_closes_compare() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        std::fs::write(work.join("b.txt"), "b\n").expect("b");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(
+            reload.editor.compare_showing(),
+            "two files open side by side"
+        );
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(
+            !reload.editor.compare_showing(),
+            "ctrl-deselect of the second file leaves the first file"
+        );
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("a.txt"))
+        );
+
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(reload.editor.compare_showing());
+        std::fs::remove_file(work.join("b.txt")).expect("remove b.txt");
+        refresh_tree_after_delete(&reload, &[PathBuf::from("b.txt")]);
+        assert!(
+            !reload.editor.compare_showing(),
+            "deleting the right file leaves the left file"
+        );
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("a.txt"))
+        );
+    }
+
+    #[gtk::test]
+    fn tools_open_collapses_compare_on_narrow_window() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        std::fs::write(work.join("b.txt"), "b\n").expect("b");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        let window = app_window(&reload);
+        window.present();
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let wait = reload.clone();
+        pump_until("tools split has a width", move || {
+            wait.tools_split.width() > 0
+        });
+        assert!(reload.editor.compare_showing(), "two files open");
+        reload
+            .editor
+            .set_compare_side_mode_for_test(true, editor::MdViewMode::Editor);
+        let left_mode = reload.editor.compare_side_mode(false);
+
+        let c = reload.tools_split.width();
+        // Under three columns: clamp/content is about 0.6.
+        reload.tools_clamp_px.set(c * 3 / 5);
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        let wait = reload.clone();
+        pump_until("tools slide rests open", move || {
+            let progress = wait.preview.slide_progress.get();
+            (progress - pane::TOOLS_SLIDE_HALF).abs() < pane::TOOLS_SLIDE_REST_EPS
+        });
+        assert!(
+            !reload.editor.compare_showing(),
+            "right file still compared (cols {} / {})",
+            reload.editor.compare_col_width(false),
+            reload.editor.compare_col_width(true),
+        );
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("a.txt"))
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        assert!(
+            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "the hidden right file is dimmed in Files"
+        );
+        assert!(
+            !tree_row_has_class(&reload, Path::new("a.txt"), "compare-parked"),
+            "the visible left file stays at full color"
+        );
+
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        let wait = reload.clone();
+        pump_until("tools slide rests closed", move || {
+            wait.preview.slide_progress.get().abs() < pane::TOOLS_SLIDE_REST_EPS
+        });
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "closing Tools brings the pair back"
+        );
+        assert_eq!(reload.editor.compare_side_mode(false), left_mode);
+        assert_eq!(
+            reload.editor.compare_side_mode(true),
+            editor::MdViewMode::Editor
+        );
+        assert!(
+            !tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "closing Tools clears the dim on the right file"
+        );
+
+        // Three columns fit when the document column is a quarter of the file area.
+        reload.tools_clamp_px.set(c / 4);
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        let wait = reload.clone();
+        pump_until("wide tools slide rests", move || {
+            let progress = wait.preview.slide_progress.get();
+            (progress - pane::TOOLS_SLIDE_HALF).abs() < pane::TOOLS_SLIDE_REST_EPS
+        });
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "a wide window keeps both files beside Tools"
+        );
+
+        // Under three columns. This ratio used to leave each file at a quarter.
+        reload.tools_clamp_px.set(c * 2 / 5);
+        sync_tools_wide_room(&reload);
+        assert!(
+            !reload.editor.compare_showing(),
+            "under three columns Tools closes the right file"
+        );
+        assert!(
+            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "the hidden right file is dimmed in Files"
+        );
+        reload.editor.set_buffer_text_for_test("a\nedited\n");
+        assert!(reload.editor.is_dirty(), "the left edit is dirty");
+        let edited = reload.editor.buffer_text();
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        // Before any pump. A slide wait outlasts autosave and would restore alone.
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "closing Tools saves the left edit and brings the pair back"
+        );
+        let disk = std::fs::read_to_string(work.join("a.txt")).expect("read a.txt");
+        assert_eq!(disk, edited, "the left edit is saved to disk");
+        assert!(!reload.editor.is_dirty(), "the restored pair is not dirty");
+        assert_eq!(
+            reload.editor.compare_side_text_for_test(false),
+            edited,
+            "the left pane shows the saved edit"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn park_compare_loads_the_left_file_once() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(reload.editor.compare_showing(), "two files open");
+        workdir::reset_load_file_head_count();
+        park_open_compare(&reload);
+        assert_eq!(
+            workdir::load_file_head_count(),
+            1,
+            "park loads the left file once"
+        );
+        assert!(
+            !reload.editor.compare_showing(),
+            "the right file closes after that one load"
+        );
+        window.set_visible(false);
+    }
+
+    fn tree_row_has_class(reload: &HistoryReload, rel: &Path, class: &str) -> bool {
+        let mut index = 0;
+        while let Some(row) = reload.changes.files.row_at_index(index) {
+            if change_row_path(&row).is_some_and(|path| Path::new(&path) == rel) {
+                return row.has_css_class(class);
+            }
+            index += 1;
+        }
+        false
+    }
+
+    fn present_pair(
+        files: &[(&str, &str)],
+    ) -> (
+        HistoryReload,
+        crate::test_support::WindowPermit,
+        tempfile::TempDir,
+        PathBuf,
+    ) {
+        let windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        for (name, text) in files {
+            std::fs::write(work.join(name), text).expect(name);
+        }
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let window = app_window(&reload);
+        window.present();
+        let wait = reload.clone();
+        pump_until("tools split has a width", move || {
+            wait.tools_split.width() > 0
+        });
+        (reload, windows, tmp, work)
+    }
+
+    fn pump_slide_rest(reload: &HistoryReload) {
+        let wait = reload.clone();
+        pump_until("tools slide rests", move || {
+            pane::tools_slide_at_rest(wait.preview.slide_progress.get())
+        });
+    }
+
+    #[gtk::test]
+    fn compare_tools_github_tab_keeps_the_pair() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(reload.editor.compare_showing(), "two files open");
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        show_repo_tab(&reload, workdir::RepoTab::Commits, true);
+        assert_eq!(
+            reload.content_host.visible_child_name().as_deref(),
+            Some("preview"),
+            "GitHub shows the preview"
+        );
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        pump_slide_rest(&reload);
+        assert_eq!(
+            reload.content_host.visible_child_name().as_deref(),
+            Some("preview"),
+            "opening Tools on GitHub leaves the preview up"
+        );
+        assert!(
+            reload.editor.compare_showing(),
+            "opening Tools on GitHub keeps the pair"
+        );
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        pump_slide_rest(&reload);
+        assert_eq!(
+            reload.content_host.visible_child_name().as_deref(),
+            Some("preview"),
+            "closing Tools on GitHub leaves the preview up"
+        );
+        show_repo_tab(&reload, workdir::RepoTab::Repository, true);
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "Files brings the pair back"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_maximize_stays_open() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        activate_toggle_tools_expanded(&reload);
+        pump_slide_rest(&reload);
+        assert!(
+            reload.tools_expanded.get(),
+            "maximized Tools stays maximized when the pair collapses"
+        );
+        assert!(!reload.editor.compare_showing(), "the right file closes");
+        reload.tools_clamp_px.set(c / 5);
+        sync_tools_wide_room(&reload);
+        pump_slide_rest(&reload);
+        assert!(
+            reload.tools_expanded.get(),
+            "widening the pair restores it without leaving maximize"
+        );
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "a wider column brings the pair back while Tools stays open"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_markdown_pair_keeps_modes() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.md", "# A\n"), ("b.md", "# B\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.md"), false);
+        on_tree_row_click(&reload, Path::new("b.md"), false, ctrl);
+        reload
+            .editor
+            .set_compare_side_mode_for_test(false, editor::MdViewMode::Editor);
+        reload
+            .editor
+            .set_compare_side_mode_for_test(true, editor::MdViewMode::Preview);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        pump_slide_rest(&reload);
+        assert!(
+            !reload.editor.compare_showing(),
+            "the right markdown file closes"
+        );
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("a.md"))
+        );
+        assert!(
+            reload.editor.markdown_editor_shown(),
+            "Tools keeps the left pane's Editor"
+        );
+        assert!(
+            !reload.editor.holds_preview_static(),
+            "Tools does not cover that Editor as Preview"
+        );
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        pump_slide_rest(&reload);
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.md"), Path::new("b.md")),
+            "closing Tools brings the markdown pair back"
+        );
+        assert_eq!(
+            reload.editor.compare_side_mode(false),
+            editor::MdViewMode::Editor,
+            "the left pane keeps Editor"
+        );
+        assert_eq!(
+            reload.editor.compare_side_mode(true),
+            editor::MdViewMode::Preview,
+            "the right pane keeps Preview"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_persistent_collapses() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Persistent);
+        pump_slide_rest(&reload);
+        assert!(
+            !reload.editor.compare_showing(),
+            "docked Tools closes the right file"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        pump_slide_rest(&reload);
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "closing docked Tools brings the pair back"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_ctrl_click_while_open() {
+        let (reload, _permit, _tmp, work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        activate_toggle_tools_expanded(&reload);
+        pump_slide_rest(&reload);
+        assert!(reload.tools_expanded.get(), "Tools opens maximized");
+        reload.editor.set_buffer_text_for_test("a\nedited\n");
+        let edited = reload.editor.buffer_text();
+        assert!(reload.editor.is_dirty(), "the left edit is dirty");
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let disk = std::fs::read_to_string(work.join("a.txt")).expect("read a.txt");
+        assert_eq!(disk, edited, "Ctrl+click saves the left edit to disk");
+        assert!(
+            !reload.editor.is_dirty(),
+            "Ctrl+click leaves the buffer clean"
+        );
+        pump_slide_rest(&reload);
+        assert!(
+            reload.tools_expanded.get(),
+            "Ctrl+click while Tools is open keeps the pane maximized"
+        );
+        assert!(
+            !reload.editor.compare_showing(),
+            "the pair parks on the left file"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        assert_eq!(reload.editor.buffer_text(), edited, "the left edit stays");
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+        pump_slide_rest(&reload);
+        assert!(
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "closing Tools brings the clicked pair back"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_failed_load_stays_parked() {
+        let (reload, _permit, _tmp, work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        let path = work.join("a.txt");
+        let mode = std::fs::Permissions::from_mode(0o000);
+        std::fs::set_permissions(&path, mode).expect("chmod");
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        pump_slide_rest(&reload);
+        assert!(
+            reload.compare_collapsed.borrow().is_some(),
+            "a failed left-file read stays parked instead of retrying every frame"
+        );
+        assert!(
+            !reload.editor.compare_showing(),
+            "a failed left-file read leaves compare"
+        );
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_ctrl_click_paints_failed_picks() {
+        let (reload, _permit, _tmp, work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        let c = reload.tools_split.width();
+        reload.tools_clamp_px.set(c * 3 / 5);
+        apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
+        pump_slide_rest(&reload);
+        assert_eq!(
+            reload.editor.current_rel().as_deref(),
+            Some(Path::new("a.txt"))
+        );
+        let path = work.join("a.txt");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(
+            reload.editor.current_rel().is_none(),
+            "a failed Ctrl+click paints the new picks"
+        );
+        assert_eq!(
+            reload.content_host.visible_child_name().as_deref(),
+            Some("editor"),
+            "the painted picks stay on the Files page"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn compare_tools_zero_deployed_width_agrees() {
+        let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+        let window = app_window(&reload);
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(reload.editor.compare_showing(), "two files open");
+        let c = reload.tools_split.width();
+        let clamp = c * 3 / 5;
+        reload.tools_wide_room.set(false);
+        reload.tools_deployed_width.set(0);
+        reload.tools_clamp_px.set(clamp);
+        assert!(
+            pane::tools_compare_collapses(false),
+            "a room that is not wide closes the right file"
+        );
+        assert!(
+            !pane::tools_compare_collapses(true),
+            "a wide room keeps the pair even if the stored Tools width is 0"
+        );
+        reload.tools_mode.set(ToolsPaneMode::Temporary);
+        sync_compare_collapse(&reload);
+        let after_sync = reload.editor.compare_showing();
+        show_tree_picks_preview(&reload);
+        let after_click = reload.editor.compare_showing();
+        assert!(
+            !after_sync,
+            "a room that is not wide still collapses when the stored Tools width is 0"
+        );
+        assert_eq!(
+            after_sync, after_click,
+            "deployed width 0: sync and Ctrl+click agree"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn drag_across_own_row_does_not_cancel() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir(work.join("alpha")).expect("alpha");
+        std::fs::create_dir(work.join("bravo")).expect("bravo");
+        std::fs::create_dir(work.join("charlie")).expect("charlie");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        let window = app_window(&reload);
+        window.set_default_size(900, 700);
+        window.present();
+        let wait = reload.clone();
+        pump_until("folder rows are hittable", move || {
+            row_hit_y(&wait, "alpha").is_some()
+                && row_hit_y(&wait, "bravo").is_some()
+                && row_hit_y(&wait, "charlie").is_some()
+        });
+
+        reload
+            .changes
+            .tree_drag_source
+            .replace(Some(PathBuf::from("bravo")));
+        reload.changes.tree_drag_cancelled.set(false);
+        let track = std::rc::Rc::new(std::cell::RefCell::new(TreeDropTrack {
+            folder: None,
+            timer: None,
+        }));
+        for rel in ["alpha", "bravo", "charlie"] {
+            let y = row_hit_y(&reload, rel).expect("row height");
+            assert_eq!(
+                tree_row_rel_at_y(&reload, y).as_deref(),
+                Some(Path::new(rel)),
+                "pointer y must hit {rel}"
+            );
+            update_tree_drop_hover(&reload, &track, y);
+            assert!(
+                !reload.changes.tree_drag_cancelled.get(),
+                "drag cancelled while hovering {rel}"
+            );
+            if rel == "bravo" {
+                assert_eq!(
+                    tree_drop_hover_action(&reload, y, gtk::gdk::DragAction::MOVE),
+                    gtk::gdk::DragAction::empty(),
+                    "hovering the dragged row is a no-drop"
+                );
+            }
+        }
+        window.set_visible(false);
+    }
+
+    fn tree_row_for(reload: &HistoryReload, rel: &str) -> gtk::ListBoxRow {
+        let mut i = 0;
+        while let Some(row) = reload.changes.files.row_at_index(i) {
+            if change_row_path(&row).as_deref() == Some(rel) {
+                return row;
+            }
+            i += 1;
+        }
+        panic!("no Files row for {rel}");
+    }
+
+    fn press_tree_row(row: &gtk::ListBoxRow, n_press: i32) {
+        press_tree_row_at(row, n_press, 1.0, 1.0);
+    }
+
+    fn press_tree_row_at(row: &gtk::ListBoxRow, n_press: i32, x: f64, y: f64) {
+        use gtk::gio::prelude::ListModelExt;
+        let model = row.observe_controllers();
+        let count = model.n_items();
+        for index in 0..count {
+            let Some(gesture) = model.item(index).and_downcast::<gtk::GestureClick>() else {
+                continue;
+            };
+            gesture.emit_by_name::<()>("pressed", &[&n_press, &x, &y]);
+            gesture.emit_by_name::<()>("released", &[&n_press, &x, &y]);
+            return;
+        }
+        panic!("row has no click gesture");
+    }
+
+    /// Center of the arrow in the row's coordinates, once it is allocated.
+    fn folder_arrow_press_point(row: &gtk::ListBoxRow) -> Option<(f64, f64)> {
+        let arrow = super::find_css_class(row.upcast_ref(), "files-folder-arrow")?;
+        if arrow.width() < 1 || arrow.height() < 1 {
+            return None;
+        }
+        let bounds = arrow.compute_bounds(row.upcast_ref::<gtk::Widget>())?;
+        if bounds.width() < 1.0 || bounds.height() < 1.0 {
+            return None;
+        }
+        let x = f64::from(bounds.x()) + f64::from(bounds.width()) / 2.0;
+        let y = f64::from(bounds.y()) + f64::from(bounds.height()) / 2.0;
+        if !super::drag_point_on_folder_arrow(row.upcast_ref::<gtk::Widget>(), x, y) {
+            return None;
+        }
+        Some((x, y))
+    }
+
+    fn folder_arrow(row: &gtk::ListBoxRow) -> gtk::Button {
+        super::find_css_class(row.upcast_ref(), "files-folder-arrow")
+            .and_then(|widget| widget.downcast().ok())
+            .expect("folder arrow button")
+    }
+
+    fn arrow_icon(button: &gtk::Button) -> String {
+        button
+            .child()
+            .and_then(|child| child.downcast::<gtk::Image>().ok())
+            .and_then(|image| image.icon_name().map(|name| name.to_string()))
+            .unwrap_or_default()
+    }
+
+    fn folder_is_open(reload: &HistoryReload, rel: &str) -> bool {
+        reload
+            .changes
+            .expanded
+            .borrow()
+            .contains(std::path::Path::new(rel))
+    }
+
+    fn selected_tree_rel(reload: &HistoryReload) -> Option<std::path::PathBuf> {
+        reload.changes.tree_current.borrow().clone()
+    }
+
+    #[gtk::test]
+    fn folder_split_click_selects_arrow_and_double_click_expand() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("box")).expect("box");
+        std::fs::write(work.join("box").join("note.txt"), "note\n").expect("note");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        let row = tree_row_for(&reload, "box");
+        press_tree_row(&row, 1);
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "a single click selects the folder and does not expand it"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box")),
+            "a single click selects the folder"
+        );
+
+        let arrow = folder_arrow(&row);
+        assert_eq!(
+            arrow_icon(&arrow),
+            "pan-end-symbolic",
+            "a collapsed folder arrow is pan-end-symbolic"
+        );
+        arrow.emit_clicked();
+        assert!(
+            folder_is_open(&reload, "box"),
+            "activating the arrow expands the folder"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box")),
+            "activating the arrow leaves the selection on that folder"
+        );
+        let opened = tree_row_for(&reload, "box");
+        assert_eq!(
+            arrow_icon(&folder_arrow(&opened)),
+            "pan-down-symbolic",
+            "an expanded folder arrow is pan-down-symbolic"
+        );
+        assert!(
+            change_row_path(&tree_row_for(&reload, "box/note.txt")).is_some(),
+            "expanding shows the file inside"
+        );
+
+        folder_arrow(&tree_row_for(&reload, "box")).emit_clicked();
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "activating the arrow again collapses the folder"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box")),
+            "collapsing from the arrow keeps the selection"
+        );
+
+        let row = tree_row_for(&reload, "box");
+        press_tree_row(&row, 1);
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "the first press of a double-click does not expand the folder"
+        );
+        press_tree_row(&tree_row_for(&reload, "box"), 2);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "a double-click expands the folder"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box")),
+            "a double-click leaves the selection on that folder"
+        );
+
+        tree_expand_current(&reload);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "Right on an open folder leaves it open without moving the selection"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box"))
+        );
+        tree_collapse_current(&reload);
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "Left closes an open folder without moving the selection"
+        );
+        assert_eq!(
+            selected_tree_rel(&reload).as_deref(),
+            Some(Path::new("box"))
+        );
+    }
+
+    #[gtk::test]
+    fn arrow_click_expands_folder_and_keeps_file_selection() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("box")).expect("box");
+        std::fs::write(work.join("box").join("note.txt"), "note\n").expect("note");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        let window = app_window(&reload);
+        window.set_default_size(900, 700);
+        window.present();
+        let wait = reload.clone();
+        pump_until("folder arrow is hittable", move || {
+            folder_arrow_press_point(&tree_row_for(&wait, "box")).is_some()
+        });
+
+        press_tree_row(&tree_row_for(&reload, "keep.txt"), 1);
+        assert_eq!(
+            reload.changes.tree_current.borrow().clone().as_deref(),
+            Some(Path::new("keep.txt")),
+            "the file starts selected"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("keep.txt")],
+            "the file starts selected"
+        );
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "the folder starts collapsed"
+        );
+        let preview = (
+            reload.editor.shows(Path::new("keep.txt")),
+            reload.editor.empty_page_title(),
+            reload.editor.empty_page_is_spinner(),
+            reload.editor.empty_page_lines(),
+        );
+
+        let row = tree_row_for(&reload, "box");
+        let (x, y) = folder_arrow_press_point(&row).expect("arrow point");
+        press_tree_row_at(&row, 1, x, y);
+        folder_arrow(&row).emit_clicked();
+        assert!(
+            folder_is_open(&reload, "box"),
+            "activating the arrow expands the folder"
+        );
+        assert_eq!(
+            reload.changes.tree_current.borrow().clone().as_deref(),
+            Some(Path::new("keep.txt")),
+            "activating the arrow leaves tree_current on the selected file"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("keep.txt")],
+            "activating the arrow leaves tree_picks on the selected file"
+        );
+        assert_eq!(
+            (
+                reload.editor.shows(Path::new("keep.txt")),
+                reload.editor.empty_page_title(),
+                reload.editor.empty_page_is_spinner(),
+                reload.editor.empty_page_lines(),
+            ),
+            preview,
+            "activating the arrow leaves the preview on the selected file"
+        );
+
+        let wait = reload.clone();
+        pump_until("expanded folder arrow is hittable", move || {
+            folder_arrow_press_point(&tree_row_for(&wait, "box")).is_some()
+        });
+        let row = tree_row_for(&reload, "box");
+        let (x, y) = folder_arrow_press_point(&row).expect("arrow point after expand");
+        press_tree_row_at(&row, 1, x, y);
+        press_tree_row_at(&row, 2, x, y);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "a row press on the arrow does not collapse the folder"
+        );
+        assert_eq!(
+            reload.changes.tree_current.borrow().clone().as_deref(),
+            Some(Path::new("keep.txt")),
+            "a second press on the arrow leaves tree_current on the selected file"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("keep.txt")],
+            "a second press on the arrow leaves tree_picks on the selected file"
+        );
+        window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn right_expands_collapsed_folder_and_leaves_it_open() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("box")).expect("box");
+        std::fs::write(work.join("box").join("note.txt"), "note\n").expect("note");
+        std::fs::write(work.join("root.txt"), "root\n").expect("root");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+
+        press_tree_row(&tree_row_for(&reload, "box"), 1);
+        assert!(
+            !folder_is_open(&reload, "box"),
+            "the folder starts collapsed"
+        );
+        let picks = reload.changes.tree_picks.borrow().clone();
+        let current = reload.changes.tree_current.borrow().clone();
+        let preview = (
+            reload.editor.empty_page_title(),
+            reload.editor.empty_page_is_spinner(),
+            reload.editor.empty_page_lines(),
+        );
+        assert_eq!(picks, vec![PathBuf::from("box")]);
+        assert_eq!(current.as_deref(), Some(Path::new("box")));
+
+        tree_expand_current(&reload);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "Right expands a collapsed folder"
+        );
+        assert_eq!(reload.changes.tree_picks.borrow().clone(), picks);
+        assert_eq!(reload.changes.tree_current.borrow().clone(), current);
+        assert_eq!(
+            (
+                reload.editor.empty_page_title(),
+                reload.editor.empty_page_is_spinner(),
+                reload.editor.empty_page_lines(),
+            ),
+            preview,
+            "Right does not change the preview"
+        );
+
+        tree_expand_current(&reload);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "Right on an open folder leaves it open"
+        );
+        assert_eq!(
+            reload.changes.tree_picks.borrow().clone(),
+            vec![PathBuf::from("box")],
+            "Right leaves the selection on that folder"
+        );
+        assert_eq!(
+            reload.changes.tree_current.borrow().clone().as_deref(),
+            Some(Path::new("box")),
+            "Right leaves the selection on that folder"
+        );
+        assert_eq!(
+            (
+                reload.editor.empty_page_title(),
+                reload.editor.empty_page_is_spinner(),
+                reload.editor.empty_page_lines(),
+            ),
+            preview,
+            "Right on an open folder does not change the preview"
+        );
+
+        press_tree_row(&tree_row_for(&reload, "root.txt"), 1);
+        let file_picks = reload.changes.tree_picks.borrow().clone();
+        let file_current = reload.changes.tree_current.borrow().clone();
+        let file_preview = (
+            reload.editor.empty_page_title(),
+            reload.editor.empty_page_is_spinner(),
+            reload.editor.empty_page_lines(),
+            reload.editor.shows(Path::new("root.txt")),
+        );
+        tree_expand_current(&reload);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "Right on a file does not collapse the open folder"
+        );
+        assert_eq!(reload.changes.tree_picks.borrow().clone(), file_picks);
+        assert_eq!(reload.changes.tree_current.borrow().clone(), file_current);
+        assert_eq!(
+            (
+                reload.editor.empty_page_title(),
+                reload.editor.empty_page_is_spinner(),
+                reload.editor.empty_page_lines(),
+                reload.editor.shows(Path::new("root.txt")),
+            ),
+            file_preview,
+            "Right on a file does not change the preview"
+        );
+    }
+
+    #[gtk::test]
+    fn folder_split_preview_shows_spinner_then_counts_and_drops_stale() {
+        use std::path::Path;
+        use std::time::Instant;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("alpha")).expect("alpha");
+        std::fs::write(work.join("alpha").join("hello.txt"), "hello").expect("hello");
+        std::fs::create_dir_all(work.join("beta")).expect("beta");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let opened = reload.opened_repo.borrow().clone().expect("repo");
+
+        let started = Instant::now();
+        press_tree_row(&tree_row_for(&reload, "alpha"), 1);
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(250),
+            "selecting a folder blocked the caller: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            crate::editor::EditorPane::TALLY_LINE_HOLD,
+            "selecting one folder reserves one description line before the numbers"
+        );
+        assert!(
+            reload.editor.empty_page_child_unset(),
+            "the loading line is not an extra status-page child"
+        );
+        assert_eq!(reload.editor.empty_page_title(), "alpha");
+        assert!(
+            reload.editor.empty_page_lines().is_empty(),
+            "the numbers are not shown while the count is still running"
+        );
+        assert!(
+            reload.changes.files.is_sensitive() && reload.path_button.is_sensitive(),
+            "the Files list and header stay usable while the folder is counting"
+        );
+        let gen_alpha = reload.changes.folder_tally_gen.get();
+        let alpha = workdir::tally_folder(&work, Path::new("alpha")).expect("alpha");
+
+        press_tree_row(&tree_row_for(&reload, "beta"), 1);
+        let gen_beta = reload.changes.folder_tally_gen.get();
+        assert_ne!(gen_alpha, gen_beta, "a second folder starts a new count");
+        assert_eq!(reload.editor.empty_page_title(), "beta");
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            crate::editor::EditorPane::TALLY_LINE_HOLD
+        );
+        apply_folder_tally(&reload, gen_alpha, &opened, Path::new("alpha"), alpha);
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            crate::editor::EditorPane::TALLY_LINE_HOLD,
+            "a late count for alpha does not replace beta"
+        );
+        assert_eq!(
+            reload.editor.empty_page_title(),
+            "beta",
+            "a late count for alpha does not change the selected folder"
+        );
+        let beta = workdir::tally_folder(&work, Path::new("beta")).expect("beta");
+        apply_folder_tally(&reload, gen_beta, &opened, Path::new("beta"), beta);
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            workdir::folder_tally_line(&beta),
+            "the preview shows beta's files, folders, and size"
+        );
+        assert!(
+            reload.editor.empty_page_child_unset(),
+            "the counts line is the description, not an extra child"
+        );
+
+        press_tree_row(&tree_row_for(&reload, "alpha"), 1);
+        let gen_alpha_again = reload.changes.folder_tally_gen.get();
+        assert_ne!(
+            gen_alpha, gen_alpha_again,
+            "selecting alpha again starts a new count"
+        );
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            crate::editor::EditorPane::TALLY_LINE_HOLD,
+            "selecting alpha again reserves the description line before the new numbers"
+        );
+        apply_folder_tally(&reload, gen_alpha, &opened, Path::new("alpha"), alpha);
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            crate::editor::EditorPane::TALLY_LINE_HOLD,
+            "a late count from the first selection does not replace the new one"
+        );
+        apply_folder_tally(&reload, gen_alpha_again, &opened, Path::new("alpha"), alpha);
+        assert!(
+            !reload.editor.empty_page_is_spinner(),
+            "the spinner stays off when the count arrives before the delay"
+        );
+        let lines = reload.editor.empty_page_description();
+        assert_eq!(
+            lines,
+            workdir::folder_tally_line(&alpha),
+            "the preview shows alpha's files, folders, and size"
+        );
+        assert!(
+            lines.contains(&workdir::format_byte_size(alpha.bytes)),
+            "the size uses format_byte_size"
+        );
+        assert!(reload.editor.empty_page_child_unset());
+    }
+
+    #[test]
+    fn files_tab_arrow_css_is_16px() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let marker = "list.repo-tree button.files-folder-arrow";
+        let start = CSS.find(marker);
+        assert!(
+            start.is_some(),
+            "list.repo-tree button.files-folder-arrow is missing"
+        );
+        let rest = &CSS[start.expect("rule")..];
+        let end = rest.find('}').expect("rule end");
+        let block = &rest[..end];
+        assert!(
+            block.contains("min-height: 16px"),
+            "the folder arrow button min-height is 16px"
+        );
+        assert!(
+            block.contains("padding: 0"),
+            "the folder arrow button padding is 0"
+        );
+        assert!(
+            block.contains("border-radius: 0"),
+            "the folder arrow is square: border-radius 0"
+        );
+        assert!(
+            block.contains("background-color: transparent"),
+            "the folder arrow background is transparent"
+        );
+        assert!(
+            block.contains(":hover") && block.contains(":active"),
+            "the folder arrow hover and active states stay square and transparent"
+        );
+    }
+
+    #[gtk::test]
+    fn files_tab_three_files_show_total_size() {
+        use std::os::unix::fs::symlink;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "aaaa").expect("a");
+        std::fs::write(work.join("b.txt"), "bb").expect("b");
+        std::fs::create_dir(work.join("box")).expect("box");
+        std::fs::write(work.join("box").join("big.bin"), vec![b'x'; 5_000]).expect("nested");
+        std::fs::write(tmp.path().join("outside.bin"), vec![b'y'; 8_000]).expect("outside");
+        symlink("../outside.bin", work.join("link")).expect("link");
+        let link_len = std::fs::symlink_metadata(work.join("link"))
+            .expect("link meta")
+            .len();
+        let expected = 4 + 2 + link_len;
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let opened = reload.opened_repo.borrow().clone().expect("repo");
+
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
+        assert!(reload.editor.compare_showing(), "two files still compare");
+        on_tree_row_click(&reload, Path::new("link"), false, ctrl);
+        assert!(
+            !reload.editor.compare_showing(),
+            "three files do not open the two-file compare"
+        );
+        assert_eq!(reload.editor.empty_page_title(), tree_picks_empty_title(3));
+        let showed_loading =
+            reload.editor.empty_page_description() == crate::editor::EditorPane::TALLY_LINE_HOLD;
+        let gen = reload.changes.folder_tally_gen.get();
+        let paths = vec![
+            PathBuf::from("a.txt"),
+            PathBuf::from("b.txt"),
+            PathBuf::from("link"),
+        ];
+        let shown = workdir::FolderTally {
+            files: 3,
+            folders: 0,
+            bytes: expected,
+        };
+        apply_file_size_tally(&reload, gen, &opened, &paths, shown);
+        assert_eq!(
+            reload.editor.empty_page_icon_name().as_deref(),
+            Some("document-open-symbolic"),
+            "three files keep the document icon"
+        );
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            workdir::folder_tally_line(&shown),
+            "three files show files, 0 folders, and size"
+        );
+        assert!(
+            reload.editor.empty_page_child_unset(),
+            "the counts line is the description, not an extra child"
+        );
+        assert!(
+            showed_loading,
+            "one description line is reserved until the counts replace it"
+        );
+        assert!(
+            !reload.editor.compare_showing(),
+            "the size page is not the two-file compare"
+        );
+        apply_file_size_tally(
+            &reload,
+            gen.wrapping_sub(1),
+            &opened,
+            &paths,
+            workdir::FolderTally {
+                files: 0,
+                folders: 0,
+                bytes: 1,
+            },
+        );
+        assert_eq!(
+            reload.editor.empty_page_description(),
+            workdir::folder_tally_line(&shown),
+            "a late count does not replace the current selection"
+        );
+        on_tree_row_click(&reload, Path::new("box"), false, ctrl);
+        assert!(
+            !reload.editor.compare_showing(),
+            "a folder mixed with files does not open a compare"
+        );
+        let mixed_bytes = expected + 5_000;
+        let mixed = workdir::FolderTally {
+            files: 4,
+            folders: 1,
+            bytes: mixed_bytes,
+        };
+        let mixed_gen = reload.changes.folder_tally_gen.get();
+        let mixed_picks = reload.changes.tree_picks.borrow().clone();
+        apply_file_size_tally(&reload, mixed_gen, &opened, &mixed_picks, mixed);
+        assert_eq!(
+            (
+                reload.editor.empty_page_description(),
+                reload.editor.empty_page_icon_name(),
+                reload.editor.empty_page_child_unset(),
+            ),
+            (
+                workdir::folder_tally_line(&mixed),
+                Some("folder-symbolic".to_string()),
+                true,
+            ),
+            "a folder plus a file shows the summary, not Select one file to open"
+        );
+    }
+
+    #[gtk::test]
+    fn files_tab_folder_and_file_shows_summary() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "aaaa").expect("a");
+        std::fs::create_dir(work.join("box")).expect("box");
+        std::fs::write(work.join("box").join("big.bin"), vec![b'x'; 5_000]).expect("nested");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let opened = reload.opened_repo.borrow().clone().expect("repo");
+
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        select_tree_path(&reload, Path::new("a.txt"), false);
+        on_tree_row_click(&reload, Path::new("box"), false, ctrl);
+        assert!(
+            !reload.editor.compare_showing(),
+            "a folder plus a file does not open compare"
+        );
+        let mixed = workdir::FolderTally {
+            files: 2,
+            folders: 1,
+            bytes: 4 + 5_000,
+        };
+        let gen = reload.changes.folder_tally_gen.get();
+        let picks = reload.changes.tree_picks.borrow().clone();
+        apply_file_size_tally(&reload, gen, &opened, &picks, mixed);
+        assert_eq!(
+            (
+                reload.editor.empty_page_description(),
+                reload.editor.empty_page_icon_name(),
+                reload.editor.empty_page_child_unset(),
+            ),
+            (
+                workdir::folder_tally_line(&mixed),
+                Some("folder-symbolic".to_string()),
+                true,
+            ),
+            "a folder plus a file shows the summary, not Select one file to open"
+        );
     }
 }

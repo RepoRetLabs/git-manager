@@ -61,7 +61,10 @@ fn read_zip(path: &Path) -> Names {
     let mut rows = Vec::new();
     for index in 0..archive.len() {
         let entry = archive.by_index(index).expect("entry");
-        rows.push((entry.name().to_string(), entry.compression()));
+        rows.push((
+            entry.name().expect("entry name").to_string(),
+            entry.compression(),
+        ));
     }
     Names { rows }
 }
@@ -72,7 +75,8 @@ fn assert_no_zip_symlinks(path: &Path) {
     for index in 0..archive.len() {
         let entry = archive.by_index(index).expect("entry");
         let mode = entry.unix_mode().unwrap_or(0);
-        assert_ne!(mode & 0o170000, 0o120000, "symlink entry {}", entry.name());
+        let name = entry.name().expect("entry name");
+        assert_ne!(mode & 0o170000, 0o120000, "symlink entry {name}");
     }
 }
 
@@ -104,7 +108,8 @@ fn secret_in_zip(path: &Path, needle: &str) -> bool {
     let mut archive = ZipArchive::new(file).expect("zip");
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).expect("entry");
-        if entry.name().contains("undo.json") || entry.name().contains("oauth") {
+        let name = entry.name().expect("entry name");
+        if name.contains("undo.json") || name.contains("oauth") {
             return true;
         }
         let mut buf = Vec::new();

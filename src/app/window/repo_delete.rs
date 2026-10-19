@@ -79,7 +79,7 @@ pub(crate) fn present_delete_repository(reload: &HistoryReload) {
     let export_busy = reload.export_busy.get();
     if delete_refusal(repo_busy, export_busy) {
         if !repo_busy && delete_copy::delete_blocked_while_archiving(export_busy) {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "An archive is still being written. Delete can run when it finishes.",
             ));
         }
@@ -274,7 +274,7 @@ fn present_delete_dialog(reload: &HistoryReload, path: PathBuf, view: DeleteBody
                 );
             }
             DeleteChoice::Refuse => {
-                reload_for_response.overlay.add_toast(adw::Toast::new(
+                reload_for_response.post_toast(adw::Toast::new(
                     "Type the repository name to delete the last copy.",
                 ));
             }
@@ -294,7 +294,7 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
     let export_busy = reload.export_busy.get();
     if delete_refusal(repo_busy, export_busy) {
         if !repo_busy && delete_copy::delete_blocked_while_archiving(export_busy) {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "An archive is still being written. Delete can run when it finishes.",
             ));
         }
@@ -310,7 +310,7 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
     };
     match decision {
         library::archive_write::VerifiedClose::KeepOpen => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Save or undo your edits before deleting this repository.",
             ));
             return;
@@ -327,12 +327,10 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
         Ok(()) => {
             super::library_picker::fill_library(reload);
             super::library_picker::refresh_catalog_after_archive(reload);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Moved {name} to the trash.")));
+            reload.post_toast(adw::Toast::new(&format!("Moved {name} to the trash.")));
         }
         Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
+            reload.post_toast(adw::Toast::new(&format!(
                 "Could not move {name} to the trash: {err}"
             )));
         }

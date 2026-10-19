@@ -47,10 +47,20 @@
       <summary>Open Tools on a wide window</summary>
       <description>When the file area fits the document column three times, open Tools beside the document. Default false.</description>
     </key>
+    <key name="os-notifications" type="b">
+      <default>true</default>
+      <summary>Operating-system notifications</summary>
+      <description>When true, send a desktop notification when a Tools task finishes. The in-app message still shows when false. Default true.</description>
+    </key>
     <key name="recent-repositories" type="as">
       <default>[]</default>
       <summary>Recent repository paths</summary>
       <description>Absolute local filesystem paths of recently opened Git repositories (most recent first, cap 10). Used to order the projects panel (last opened first). Paths only; never file contents, diffs, or credentials. The application does not restore the last session on launch.</description>
+    </key>
+    <key name="global-ignore-rules" type="as">
+      <default>['.git-mgr/log/', '*.git-mgr-tmp-*']</default>
+      <summary>App ignore rules</summary>
+      <description>Rules the app applies when it lists files, tracks, and archives. Never written to git files.</description>
     </key>
     <key name="projects-folder" type="s">
       <default>''</default>

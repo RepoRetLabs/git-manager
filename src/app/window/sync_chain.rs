@@ -60,9 +60,7 @@ fn fresh_plan(reload: &HistoryReload, path: &Path) -> Option<FreshPlan> {
     let remotes = match git::list_remotes(path) {
         Ok(remotes) => remotes,
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            reload.post_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
             return None;
         }
     };
@@ -105,7 +103,7 @@ fn fresh_plan(reload: &HistoryReload, path: &Path) -> Option<FreshPlan> {
 
 fn present_create(reload: &HistoryReload, path: &Path, name: &str) {
     if let Some(text) = super::repo_panel::create_and_push_stop(path) {
-        reload.overlay.add_toast(adw::Toast::new(&text));
+        reload.post_toast(adw::Toast::new(&text));
         return;
     }
     super::publish_dialog::present_publish_dialog(reload, path, name, false);
@@ -126,13 +124,13 @@ pub(crate) fn start_pull_push(reload: &HistoryReload, path: &Path, then_push: bo
     };
     match plan.publish {
         github::PublishNeed::SignInFirst => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Sign in with GitHub to create a repository and push.",
             ));
             return;
         }
         github::PublishNeed::RefuseUnborn => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "Commit locally before creating a GitHub repository and pushing.",
             ));
             return;
@@ -142,7 +140,7 @@ pub(crate) fn start_pull_push(reload: &HistoryReload, path: &Path, then_push: bo
             return;
         }
         github::PublishNeed::RefuseOtherOwner => {
-            reload.overlay.add_toast(adw::Toast::new(
+            reload.post_toast(adw::Toast::new(
                 "This github.com remote belongs to another account. Push still uses that remote.",
             ));
         }

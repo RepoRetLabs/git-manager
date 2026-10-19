@@ -9,9 +9,10 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::git::{FileSides, StatusSide};
 
@@ -191,17 +192,6 @@ pub fn tabs_row_is_switcher_only() -> bool {
 #[must_use]
 pub fn tree_context_button() -> u32 {
     3
-}
-
-/// Right-click never opens a file or toggles a folder.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TreeSecondary {
-    SelectOnly,
-}
-
-#[must_use]
-pub fn tree_secondary_click() -> TreeSecondary {
-    TreeSecondary::SelectOnly
 }
 
 /// Where the pointer was when the context menu opened.
@@ -571,7 +561,10 @@ pub enum WorkdirError {
     Exists,
     NotFound,
     InsideSource,
-    Io(String),
+    Io {
+        kind: std::io::ErrorKind,
+        message: String,
+    },
 }
 
 impl fmt::Display for WorkdirError {
@@ -584,7 +577,7 @@ impl fmt::Display for WorkdirError {
             Self::Exists => write!(f, "already exists"),
             Self::NotFound => write!(f, "not found"),
             Self::InsideSource => write!(f, "destination is inside the source"),
-            Self::Io(msg) => write!(f, "{msg}"),
+            Self::Io { message, .. } => write!(f, "{message}"),
         }
     }
 }
@@ -676,7 +669,9 @@ pub fn tree_drop_op(ctrl_held: bool) -> TreeDropOp {
     }
 }
 
-/// Hovering the source row cancels an in-progress drag.
+/// True when the pointer row is the dragged row.
+///
+/// Drop time still refuses that row. Hovering it does not cancel the drag.
 #[must_use]
 pub fn tree_drag_hover_cancels_on_source(
     source: Option<&Path>,
@@ -716,6 +711,27 @@ pub fn tree_drop_hover_dest(hover: &TreeDropHover) -> PathBuf {
         TreeDropHover::Folder(rel) => paste_dest(Some(rel), true),
         TreeDropHover::InsertFile(rel) => paste_dest(Some(rel), false),
         TreeDropHover::InsertEnd => paste_dest(None, false),
+    }
+}
+
+/// No-drop when the hover dest is the source's parent, the source, or inside it.
+///
+/// A sibling folder is a move into that folder. The list-end gap is the worktree
+/// root, so it is a no-drop only for an item that already lives there.
+#[must_use]
+pub fn tree_drop_hover_is_noop(source: Option<&Path>, dest: &Path) -> bool {
+    let Some(source) = source else {
+        return false;
+    };
+    if dest.as_os_str().is_empty() {
+        return parent_rel(source).is_none();
+    }
+    if dest == source || dest.starts_with(source) {
+        return true;
+    }
+    match parent_rel(source) {
+        Some(parent) => dest == parent.as_path(),
+        None => false,
     }
 }
 
@@ -939,7 +955,10 @@ pub fn validate_name(name: &str) -> Result<(), WorkdirError> {
 }
 
 fn io_err(err: io::Error) -> WorkdirError {
-    WorkdirError::Io(err.to_string())
+    WorkdirError::Io {
+        kind: err.kind(),
+        message: err.to_string(),
+    }
 }
 
 fn canon_dir(path: &Path) -> Result<PathBuf, WorkdirError> {
@@ -1775,6 +1794,35 @@ pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirErro
 pub struct WorktreeFileHead {
     pub file: WorktreeFile,
     pub truncated: bool,
+    /// Byte length of the file at the moment the head was read.
+    pub size: u64,
+}
+
+/// Later stream reads use this size. The head stays [`FIRST_CHUNK_BYTES`].
+pub const STREAM_CHUNK_BYTES: usize = 256 * 1024;
+
+/// Why a streaming read stopped before the whole file was text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StreamFail {
+    Io(String),
+    Binary,
+    NotUtf8,
+    TooLarge,
+}
+
+/// One message from the streaming reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StreamMsg {
+    Chunk {
+        text: String,
+        bytes_through: u64,
+    },
+    Done {
+        len: u64,
+        mtime: std::time::SystemTime,
+        changed: bool,
+    },
+    Fail(StreamFail),
 }
 
 /// Valid UTF-8 prefix of a byte chunk cut at an arbitrary byte count.
@@ -1794,7 +1842,25 @@ pub fn trim_utf8_chunk(bytes: &[u8]) -> Option<&str> {
     }
 }
 
+#[cfg(test)]
+static LOAD_FILE_HEAD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Zero the `load_file_head` counter so a test can count the next park.
+#[cfg(test)]
+pub(crate) fn reset_load_file_head_count() {
+    LOAD_FILE_HEAD_COUNT.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// How many times `load_file_head` has run since the last reset.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn load_file_head_count() -> u64 {
+    LOAD_FILE_HEAD_COUNT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, WorkdirError> {
+    #[cfg(test)]
+    LOAD_FILE_HEAD_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     use std::io::Read as _;
     let abs = jail_abs(workdir, rel)?;
     if abs.is_dir() {
@@ -1810,12 +1876,14 @@ pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, Wo
                 editable: false,
             },
             truncated: false,
+            size: len,
         });
     }
     if len <= FIRST_CHUNK_BYTES as u64 {
         return load_file(workdir, rel).map(|file| WorktreeFileHead {
             file,
             truncated: false,
+            size: len,
         });
     }
     let handle = fs::File::open(&abs).map_err(io_err)?;
@@ -1834,6 +1902,7 @@ pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, Wo
                 editable: false,
             },
             truncated: false,
+            size: len,
         });
     }
     match trim_utf8_chunk(&bytes) {
@@ -1845,6 +1914,7 @@ pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, Wo
                 editable: true,
             },
             truncated,
+            size: len,
         }),
         None => Ok(WorktreeFileHead {
             file: WorktreeFile {
@@ -1854,8 +1924,371 @@ pub fn load_file_head(workdir: &Path, rel: &Path) -> Result<WorktreeFileHead, Wo
                 editable: false,
             },
             truncated: false,
+            size: len,
         }),
     }
+}
+
+/// Cut a stream block on a newline, or on a UTF-8 boundary when the line is longer.
+///
+/// Leftover bytes stay in `carry`. A NUL is binary. An invalid sequence is not UTF-8.
+pub(crate) fn stream_cut(carry: &mut Vec<u8>, read: &[u8]) -> Result<Option<String>, StreamFail> {
+    if read.is_empty() && carry.is_empty() {
+        return Ok(None);
+    }
+    let mut block = std::mem::take(carry);
+    block.extend_from_slice(read);
+    if block.contains(&0) {
+        return Err(StreamFail::Binary);
+    }
+    let newline = block.iter().rposition(|byte| *byte == b'\n');
+    let mut cut_at = if let Some(pos) = newline {
+        pos + 1
+    } else {
+        match trim_utf8_chunk(&block) {
+            None => return Err(StreamFail::NotUtf8),
+            Some(text) => text.len(),
+        }
+    };
+    if newline.is_none() && cut_at > 0 && block[cut_at - 1] == b'\r' {
+        cut_at -= 1;
+    }
+    if cut_at == 0 {
+        *carry = block;
+        return Ok(None);
+    }
+    let kept = block[..cut_at].to_vec();
+    *carry = block[cut_at..].to_vec();
+    match String::from_utf8(kept) {
+        Ok(text) => Ok(Some(text)),
+        Err(err) => {
+            if err.utf8_error().error_len().is_some() {
+                Err(StreamFail::NotUtf8)
+            } else {
+                let valid = err.utf8_error().valid_up_to();
+                let mut back = err.into_bytes();
+                let rest = back.split_off(valid);
+                carry.splice(0..0, rest);
+                match String::from_utf8(back) {
+                    Ok(text) if !text.is_empty() => Ok(Some(text)),
+                    _ => Ok(None),
+                }
+            }
+        }
+    }
+}
+
+/// Finish a stream: a leftover invalid sequence is not UTF-8.
+pub(crate) fn stream_flush(carry: &mut Vec<u8>) -> Result<Option<String>, StreamFail> {
+    if carry.is_empty() {
+        return Ok(None);
+    }
+    if carry.contains(&0) {
+        return Err(StreamFail::Binary);
+    }
+    match String::from_utf8(std::mem::take(carry)) {
+        Ok(text) => Ok(Some(text)),
+        Err(_) => Err(StreamFail::NotUtf8),
+    }
+}
+
+#[cfg(test)]
+struct StreamGates {
+    hold: std::sync::Mutex<bool>,
+    hold_cv: std::sync::Condvar,
+    step: std::sync::Mutex<i64>,
+    step_cv: std::sync::Condvar,
+    fail_after: std::sync::atomic::AtomicI64,
+    chunk: std::sync::atomic::AtomicUsize,
+}
+
+#[cfg(test)]
+fn stream_gates() -> &'static StreamGates {
+    static GATES: std::sync::OnceLock<StreamGates> = std::sync::OnceLock::new();
+    GATES.get_or_init(|| StreamGates {
+        hold: std::sync::Mutex::new(false),
+        hold_cv: std::sync::Condvar::new(),
+        step: std::sync::Mutex::new(-1),
+        step_cv: std::sync::Condvar::new(),
+        fail_after: std::sync::atomic::AtomicI64::new(-1),
+        chunk: std::sync::atomic::AtomicUsize::new(0),
+    })
+}
+
+/// Clear HOLD, STEP, FAIL_AFTER, and the chunk override.
+#[cfg(test)]
+pub(crate) fn reset_stream_gates() {
+    let gates = stream_gates();
+    *gates.hold.lock().expect("hold") = false;
+    gates.hold_cv.notify_all();
+    *gates.step.lock().expect("step") = -1;
+    gates.step_cv.notify_all();
+    gates
+        .fail_after
+        .store(-1, std::sync::atomic::Ordering::SeqCst);
+    gates.chunk.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Block the reader before its first read. A 10s cap releases it.
+#[cfg(test)]
+pub(crate) fn set_stream_hold(on: bool) {
+    let gates = stream_gates();
+    *gates.hold.lock().expect("hold") = on;
+    if !on {
+        gates.hold_cv.notify_all();
+    }
+}
+
+/// `budget` chunks may be read. `-1` does not wait. `0` waits for a release.
+#[cfg(test)]
+pub(crate) fn set_stream_step(budget: i64) {
+    let gates = stream_gates();
+    *gates.step.lock().expect("step") = budget;
+    gates.step_cv.notify_all();
+}
+
+/// Allow `extra` more chunks through the STEP gate.
+#[cfg(test)]
+pub(crate) fn release_stream_steps(extra: i64) {
+    let gates = stream_gates();
+    let mut step = gates.step.lock().expect("step");
+    if *step < 0 {
+        return;
+    }
+    *step = step.saturating_add(extra);
+    gates.step_cv.notify_all();
+}
+
+/// Io after `n` streamed chunks. `-1` disables the fault.
+#[cfg(test)]
+pub(crate) fn set_stream_fail_after(n: i64) {
+    stream_gates()
+        .fail_after
+        .store(n, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Override the stream chunk size. `0` uses [`STREAM_CHUNK_BYTES`].
+#[cfg(test)]
+pub(crate) fn set_stream_chunk_bytes(n: usize) {
+    stream_gates()
+        .chunk
+        .store(n, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+fn stream_chunk_len() -> usize {
+    let custom = stream_gates()
+        .chunk
+        .load(std::sync::atomic::Ordering::SeqCst);
+    if custom == 0 {
+        STREAM_CHUNK_BYTES
+    } else {
+        custom
+    }
+}
+
+#[cfg(not(test))]
+fn stream_chunk_len() -> usize {
+    STREAM_CHUNK_BYTES
+}
+
+#[cfg(test)]
+fn stream_wait_hold(cancel: &std::sync::atomic::AtomicBool) {
+    let gates = stream_gates();
+    let start = std::time::Instant::now();
+    let mut hold = gates.hold.lock().expect("hold");
+    while *hold {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        if start.elapsed() >= std::time::Duration::from_secs(10) {
+            return;
+        }
+        let (next, _) = gates
+            .hold_cv
+            .wait_timeout(hold, std::time::Duration::from_millis(50))
+            .expect("hold wait");
+        hold = next;
+    }
+}
+
+#[cfg(not(test))]
+fn stream_wait_hold(_cancel: &std::sync::atomic::AtomicBool) {}
+
+#[cfg(test)]
+fn stream_wait_step(cancel: &std::sync::atomic::AtomicBool) -> bool {
+    let gates = stream_gates();
+    let mut step = gates.step.lock().expect("step");
+    loop {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        if *step < 0 {
+            return true;
+        }
+        if *step > 0 {
+            *step -= 1;
+            return true;
+        }
+        let (next, _) = gates
+            .step_cv
+            .wait_timeout(step, std::time::Duration::from_millis(50))
+            .expect("step wait");
+        step = next;
+    }
+}
+
+#[cfg(not(test))]
+fn stream_wait_step(_cancel: &std::sync::atomic::AtomicBool) -> bool {
+    true
+}
+
+#[cfg(test)]
+fn stream_should_fail(sent: u64) -> bool {
+    let limit = stream_gates()
+        .fail_after
+        .load(std::sync::atomic::Ordering::SeqCst);
+    limit >= 0 && sent >= u64::try_from(limit).unwrap_or(0)
+}
+
+#[cfg(not(test))]
+fn stream_should_fail(_sent: u64) -> bool {
+    false
+}
+
+fn path_len(path: &Path) -> u64 {
+    fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
+}
+
+/// Read `path` from `head_off` to EOF and send chunks. Checks `cancel` between reads.
+pub(crate) fn read_file_stream(
+    path: &Path,
+    head_off: u64,
+    cancel: &std::sync::atomic::AtomicBool,
+    tx: &std::sync::mpsc::Sender<StreamMsg>,
+) {
+    use std::io::{Read, Seek, SeekFrom};
+    let start_meta = fs::metadata(path);
+    let (start_len, start_mtime) = match start_meta {
+        Ok(meta) => (meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH)),
+        Err(err) => {
+            let _ = tx.send(StreamMsg::Fail(StreamFail::Io(err.to_string())));
+            return;
+        }
+    };
+    if start_len > EDITOR_TEXT_MAX {
+        let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+        return;
+    }
+    stream_wait_hold(cancel);
+    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if path_len(path) > EDITOR_TEXT_MAX {
+        let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+        return;
+    }
+    let mut file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) => {
+            let _ = tx.send(StreamMsg::Fail(StreamFail::Io(err.to_string())));
+            return;
+        }
+    };
+    if file.seek(SeekFrom::Start(head_off)).is_err() {
+        let _ = tx.send(StreamMsg::Fail(StreamFail::Io("seek failed".to_string())));
+        return;
+    }
+    let mut carry = Vec::new();
+    let mut sent = 0u64;
+    let mut emitted = head_off;
+    let chunk_len = stream_chunk_len().max(1);
+    loop {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        if stream_should_fail(sent) {
+            let _ = tx.send(StreamMsg::Fail(StreamFail::Io("read failed".to_string())));
+            return;
+        }
+        if path_len(path) > EDITOR_TEXT_MAX || emitted > EDITOR_TEXT_MAX {
+            let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+            return;
+        }
+        if !stream_wait_step(cancel) {
+            return;
+        }
+        let mut buf = vec![0u8; chunk_len];
+        let n = match file.read(&mut buf) {
+            Ok(n) => n,
+            Err(err) => {
+                let _ = tx.send(StreamMsg::Fail(StreamFail::Io(err.to_string())));
+                return;
+            }
+        };
+        if n == 0 {
+            break;
+        }
+        match stream_cut(&mut carry, &buf[..n]) {
+            Ok(Some(text)) => {
+                emitted = emitted.saturating_add(u64::try_from(text.len()).unwrap_or(0));
+                if emitted > EDITOR_TEXT_MAX {
+                    let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+                    return;
+                }
+                sent = sent.saturating_add(1);
+                let _ = tx.send(StreamMsg::Chunk {
+                    text,
+                    bytes_through: emitted,
+                });
+            }
+            Ok(None) => {}
+            Err(err) => {
+                let _ = tx.send(StreamMsg::Fail(err));
+                return;
+            }
+        }
+    }
+    if stream_should_fail(sent) {
+        let _ = tx.send(StreamMsg::Fail(StreamFail::Io("read failed".to_string())));
+        return;
+    }
+    match stream_flush(&mut carry) {
+        Ok(Some(text)) => {
+            emitted = emitted.saturating_add(u64::try_from(text.len()).unwrap_or(0));
+            if emitted > EDITOR_TEXT_MAX {
+                let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+                return;
+            }
+            let _ = tx.send(StreamMsg::Chunk {
+                text,
+                bytes_through: emitted,
+            });
+        }
+        Ok(None) => {}
+        Err(err) => {
+            let _ = tx.send(StreamMsg::Fail(err));
+            return;
+        }
+    }
+    if path_len(path) > EDITOR_TEXT_MAX {
+        let _ = tx.send(StreamMsg::Fail(StreamFail::TooLarge));
+        return;
+    }
+    let end_meta = fs::metadata(path).ok();
+    let end_len = end_meta
+        .as_ref()
+        .map(|meta| meta.len())
+        .unwrap_or(start_len);
+    let end_mtime = end_meta
+        .and_then(|meta| meta.modified().ok())
+        .unwrap_or(start_mtime);
+    let changed = end_len != start_len || end_mtime != start_mtime;
+    let _ = tx.send(StreamMsg::Done {
+        len: start_len,
+        mtime: start_mtime,
+        changed,
+    });
 }
 
 /// Jailed file bytes up to `cap`. `None` when the file is larger than `cap`.
@@ -2024,6 +2457,237 @@ pub fn home_dot_path(abs: &Path, home: Option<&Path>) -> String {
         }
     }
     abs.display().to_string()
+}
+
+/// Private process flag. Not a user-facing verb. The child prints
+/// `files folders bytes` and exits before GTK starts.
+pub const FOLDER_TALLY_ARG: &str = "--gm-folder-tally";
+
+/// Files, folders, and bytes under one folder. The folder itself is not included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderTally {
+    pub files: u64,
+    pub folders: u64,
+    pub bytes: u64,
+}
+
+/// Count everything under `rel` that the Files list can show.
+///
+/// A symlink is one file. Its size is the link's own length. The walk does not
+/// follow it and does not leave the worktree. A directory named `.git` is skipped.
+pub fn tally_folder(workdir: &Path, rel: &Path) -> Result<FolderTally, WorkdirError> {
+    let root = canon_dir(workdir)?;
+    let abs = jail_abs(workdir, rel)?;
+    let meta = fs::symlink_metadata(&abs).map_err(io_err)?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let mut tally = FolderTally {
+        files: 0,
+        folders: 0,
+        bytes: 0,
+    };
+    tally_walk(&root, &abs, rel, &mut tally)?;
+    Ok(tally)
+}
+
+/// Files, folders, and bytes for one Files selection.
+///
+/// One real folder matches [`tally_folder`]: descendants only, not the folder
+/// itself. Any other set counts each outermost selected folder as one folder
+/// plus its descendants, and each outermost selected file as one file. A path
+/// inside another selected path is not counted again. A symlink is one file
+/// of its own length and is not followed. A files-only set has `folders == 0`.
+pub fn tally_selection(workdir: &Path, rels: &[PathBuf]) -> Result<FolderTally, WorkdirError> {
+    let root = canon_dir(workdir)?;
+    let mut unique = Vec::new();
+    for rel in rels {
+        if !unique.iter().any(|have| have == rel) {
+            unique.push(rel.clone());
+        }
+    }
+    if unique.len() == 1 && matches!(selected_kind(&root, &unique[0])?, SelectedKind::Dir) {
+        return tally_folder(workdir, &unique[0]);
+    }
+    let outermost: Vec<PathBuf> = unique
+        .iter()
+        .filter(|rel| {
+            !unique
+                .iter()
+                .any(|other| other != *rel && rel.starts_with(other))
+        })
+        .cloned()
+        .collect();
+    let mut tally = FolderTally {
+        files: 0,
+        folders: 0,
+        bytes: 0,
+    };
+    for rel in &outermost {
+        match selected_kind(&root, rel)? {
+            SelectedKind::Dir => {
+                tally.folders = tally.folders.saturating_add(1);
+                let inner = tally_folder(workdir, rel)?;
+                tally.files = tally.files.saturating_add(inner.files);
+                tally.folders = tally.folders.saturating_add(inner.folders);
+                tally.bytes = tally.bytes.saturating_add(inner.bytes);
+            }
+            SelectedKind::File { bytes } => {
+                tally.files = tally.files.saturating_add(1);
+                tally.bytes = tally.bytes.saturating_add(bytes);
+            }
+        }
+    }
+    Ok(tally)
+}
+
+enum SelectedKind {
+    File { bytes: u64 },
+    Dir,
+}
+
+/// Classify `rel` without following a symlink. A symlink is a file.
+fn selected_kind(root: &Path, rel: &Path) -> Result<SelectedKind, WorkdirError> {
+    rel_is_safe(rel)?;
+    if rel.as_os_str().is_empty() {
+        return Ok(SelectedKind::Dir);
+    }
+    let mut abs = root.to_path_buf();
+    let mut comps = rel.components().peekable();
+    while let Some(component) = comps.next() {
+        let Component::Normal(name) = component else {
+            return Err(WorkdirError::Outside);
+        };
+        abs.push(name);
+        if !is_under(root, &abs) {
+            return Err(WorkdirError::Outside);
+        }
+        let meta = fs::symlink_metadata(&abs).map_err(io_err)?;
+        let last = comps.peek().is_none();
+        if meta.file_type().is_symlink() {
+            if !last {
+                return Err(WorkdirError::NotFound);
+            }
+            return Ok(SelectedKind::File { bytes: meta.len() });
+        }
+        if last {
+            if meta.is_dir() {
+                return Ok(SelectedKind::Dir);
+            }
+            return Ok(SelectedKind::File { bytes: meta.len() });
+        }
+        if !meta.is_dir() {
+            return Err(WorkdirError::NotFound);
+        }
+    }
+    Ok(SelectedKind::Dir)
+}
+
+fn tally_walk(
+    root: &Path,
+    dir_abs: &Path,
+    dir_rel: &Path,
+    tally: &mut FolderTally,
+) -> Result<(), WorkdirError> {
+    let entries = fs::read_dir(dir_abs).map_err(io_err)?;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if skip_listed(dir_rel, name) {
+            continue;
+        }
+        let child_abs = dir_abs.join(name);
+        if !is_under(root, &child_abs) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&child_abs) else {
+            continue;
+        };
+        let child_rel = if dir_rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            dir_rel.join(name)
+        };
+        let kind = meta.file_type();
+        if kind.is_symlink() {
+            tally.files = tally.files.saturating_add(1);
+            tally.bytes = tally.bytes.saturating_add(meta.len());
+            continue;
+        }
+        if kind.is_dir() {
+            tally.folders = tally.folders.saturating_add(1);
+            tally_walk(root, &child_abs, &child_rel, tally)?;
+            continue;
+        }
+        tally.files = tally.files.saturating_add(1);
+        tally.bytes = tally.bytes.saturating_add(meta.len());
+    }
+    Ok(())
+}
+
+/// One preview line: files, folders, and [`format_byte_size`], separated by ` · `.
+#[must_use]
+pub fn folder_tally_line(tally: &FolderTally) -> String {
+    let files = if tally.files == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{} files", tally.files)
+    };
+    let folders = if tally.folders == 1 {
+        "1 folder".to_string()
+    } else {
+        format!("{} folders", tally.folders)
+    };
+    format!(
+        "{files} \u{00b7} {folders} \u{00b7} {}",
+        format_byte_size(tally.bytes)
+    )
+}
+
+/// `files folders bytes` from the tally child. `None` when the text is anything else.
+#[must_use]
+pub fn parse_folder_tally_output(text: &str) -> Option<FolderTally> {
+    let mut parts = text.split_whitespace();
+    let files = parts.next()?.parse().ok()?;
+    let folders = parts.next()?.parse().ok()?;
+    let bytes = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(FolderTally {
+        files,
+        folders,
+        bytes,
+    })
+}
+
+/// Handle the private tally invocation. `None` when `args` is not that mode.
+/// `Some(0)` prints `files folders bytes` for every selected path.
+/// Does not start GTK.
+pub fn folder_tally_from_invocation(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first().and_then(|arg| arg.to_str()) != Some(FOLDER_TALLY_ARG) {
+        return None;
+    }
+    let Some(repo) = args.get(1) else {
+        return Some(1);
+    };
+    let mut rels: Vec<PathBuf> = args.iter().skip(2).map(PathBuf::from).collect();
+    if rels.is_empty() {
+        rels.push(PathBuf::new());
+    }
+    match tally_selection(Path::new(repo), &rels) {
+        Ok(tally) => {
+            println!("{} {} {}", tally.files, tally.folders, tally.bytes);
+            let _ = std::io::stdout().flush();
+            Some(0)
+        }
+        Err(_) => Some(1),
+    }
 }
 
 /// SI size for a regular file (`1 kB` = 1000 bytes).
@@ -2256,14 +2920,50 @@ pub fn unix_group_name(gid: u32) -> String {
     }
 }
 
+static SAVE_TICK: AtomicU64 = AtomicU64::new(1);
+
+/// `.{filename}.git-mgr-tmp-{pid}-{tick}` beside `dest`.
+fn save_temp_path(dest: &Path) -> Result<PathBuf, WorkdirError> {
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(WorkdirError::NotFound)?;
+    let parent = dest.parent().ok_or(WorkdirError::NotFound)?;
+    let tick = SAVE_TICK.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(".{name}.git-mgr-tmp-{}-{tick}", std::process::id());
+    Ok(parent.join(tmp_name))
+}
+
 /// Overwrite an existing jailed worktree file. Bytes as data; no git2, no hooks.
+///
+/// The new bytes go to a temp file in the same directory, then that file
+/// replaces the destination. A crash before the rename leaves the old bytes.
 pub fn write_file(workdir: &Path, rel: &Path, contents: &str) -> Result<(), WorkdirError> {
     let abs = jail_abs(workdir, rel)?;
     let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
-    if meta.is_dir() {
+    if meta.is_dir() || meta.file_type().is_symlink() {
         return Err(WorkdirError::NotFound);
     }
-    fs::write(&abs, contents.as_bytes()).map_err(io_err)
+    if meta.permissions().readonly() {
+        return Err(io_err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "file is read-only",
+        )));
+    }
+    let parent = abs.parent().ok_or(WorkdirError::NotFound)?;
+    let tmp = save_temp_path(&abs)?;
+    (|| -> Result<(), WorkdirError> {
+        let mut file = fs::File::create(&tmp).map_err(io_err)?;
+        file.set_permissions(meta.permissions()).map_err(io_err)?;
+        file.write_all(contents.as_bytes()).map_err(io_err)?;
+        file.sync_all().map_err(io_err)?;
+        Ok(())
+    })()?;
+    fs::rename(&tmp, &abs).map_err(io_err)?;
+    if let Ok(dir) = fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }
 
 #[cfg(test)]
