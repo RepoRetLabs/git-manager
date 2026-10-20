@@ -75,8 +75,8 @@ The Tools terminal still receives Tab.
 | `md-marks` | Chords and asterisk marks | `done` `589b41fc` | Brief below. Shipped. |
 | `md-render` | Move the intermediate form, then task lists, footnotes, alerts, labeled fences, two-space nests | `done` `315ff4e9` | Preview re-exports `src/markdown/syntax.rs`. |
 | `md-lists` | Enter continuation and in-place demotion. Tab is two spaces outside the Tools terminal | `done` `66c6d281` | Enter and Tab hooks are on the Files source view. |
-| `md-insert` | Caret inserts for a list or a table. Selection menu calls `md-marks` | `active` | `src/markdown/` insert helpers, the Files text menu. No second mark implementation |
-| `md-links` | In-file, repository, and web links. Drag-drop. Hover caution. Click dialog | `open` | `src/markdown/links.rs`, Index paste, Files drop, `SECURITY.md` in the same ship as the dialog |
+| `md-insert` | Caret inserts for a list or a table. Selection menu calls `md-marks` | `done` `db7995e3` | Right-click on the Files source view. |
+| `md-links` | In-file, repository, and web links. Drag-drop. Hover caution. Click dialog | `active` | `src/markdown/links.rs`, Index paste, Files drop, `SECURITY.md` in the same ship as the dialog |
 | `md-print` | **Ctrl+P** walks the intermediate form into the GTK print dialog | `open` | Print sink beside the preview. No PDF crate. `CLI-GUIDE.md` when the chord works |
 
 Parked, not rows on the active table: a heading on another file, a Rust math crate, diagram drawing, Open for `javascript:` / `data:` / `file:` / a network share, rewriting links already in a file, and `duo-link`.
