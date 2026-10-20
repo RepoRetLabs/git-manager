@@ -1424,6 +1424,22 @@ pub(crate) fn wire_window(
             move |_, _| reload.editor.toggle_index()
         ));
         window.add_action(&toggle_index);
+        let print_markdown = gio::SimpleAction::new("print-markdown", None);
+        print_markdown.set_enabled(false);
+        print_markdown.connect_activate(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            window,
+            move |_, _| {
+                if !reload.editor.markdown_file_on_screen() {
+                    return;
+                }
+                reload.editor.print_markdown(&window);
+            }
+        ));
+        window.add_action(&print_markdown);
+        sync_print_markdown_accel(window, reload.editor.markdown_file_on_screen());
         let edited_files = gio::SimpleAction::new("edited-files", None);
         edited_files.set_enabled(false);
         reload.editor.connect_edited_menu_active(clone!(
@@ -1730,6 +1746,7 @@ pub(crate) fn wire_window(
                 sync_sidebar_accels_for_tools_focus(window, in_tools, versions_sensitive);
                 sync_version_step_accels(window, reload.preview.version_bar.is_visible());
                 sync_worklist_copy_accel(window, reload.editor.edited_menu_is_open());
+                sync_print_markdown_accel(window, reload.editor.markdown_file_on_screen());
             }
         ),
     );

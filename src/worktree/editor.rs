@@ -55,6 +55,8 @@ pub(crate) use pins::ensure_root_readme_pin;
 #[path = "md_preview.rs"]
 mod md_preview;
 pub(crate) use md_preview::*;
+#[path = "md_print.rs"]
+mod md_print;
 
 use super::editor_scroll;
 use super::md_index::{self, IndexKind, MdIndex, INDEX_WIDTH};
@@ -2673,6 +2675,76 @@ impl EditorPane {
         anim.play();
     }
 
+    /// Ctrl+P. The print walk runs here, not on each keystroke.
+    /// Cancelling the dialog does not write this buffer.
+    pub(crate) fn print_markdown(&self, window: &adw::ApplicationWindow) {
+        let Some((title, src, rel, workdir)) = self.markdown_print_job() else {
+            return;
+        };
+        md_print::present_markdown_print(
+            window,
+            &title,
+            &src,
+            workdir.as_deref(),
+            Some(rel.as_path()),
+        );
+    }
+
+    fn markdown_print_job(&self) -> Option<(String, String, PathBuf, Option<PathBuf>)> {
+        if !self.markdown_file_on_screen() {
+            return None;
+        }
+        let workdir = self.md_workdir.borrow().clone();
+        if self.compare_showing() {
+            let right = self.compare_focus_right.get();
+            let rel = self.compare_bar_rel(right)?;
+            let buf = if right {
+                &self.compare_right_buf
+            } else {
+                &self.compare_left_buf
+            };
+            let src = buffer_string(buf);
+            let title = print_job_title(&rel);
+            return Some((title, src, rel, workdir));
+        }
+        let rel = self.current_rel.borrow().clone()?;
+        let src = self.buffer_text();
+        let title = print_job_title(&rel);
+        Some((title, src, rel, workdir))
+    }
+
+    /// The focused document is a Markdown file. A compare uses the focused half.
+    #[must_use]
+    pub(crate) fn markdown_file_on_screen(&self) -> bool {
+        if self.embedded_help.get() {
+            return false;
+        }
+        if self.compare_showing() {
+            let right = self.compare_focus_right.get();
+            return self
+                .compare_bar_rel(right)
+                .as_deref()
+                .is_some_and(markdown::is_markdown_path);
+        }
+        self.work_page_showing()
+            && self
+                .current_rel
+                .borrow()
+                .as_deref()
+                .is_some_and(markdown::is_markdown_path)
+    }
+
+    fn sync_markdown_print_chord(&self) {
+        let Some(root) = self.view.root() else {
+            return;
+        };
+        let Ok(window) = root.downcast::<adw::ApplicationWindow>() else {
+            return;
+        };
+        let markdown = self.markdown_file_on_screen();
+        crate::window::sync_print_markdown_accel(&window, markdown);
+    }
+
     pub(crate) fn toggle_index(&self) {
         if !self.index_chrome_allowed() {
             return;
@@ -3394,9 +3466,7 @@ impl EditorPane {
 
     #[must_use]
     pub(crate) fn buffer_text(&self) -> String {
-        let buf = self.live();
-        buf.text(&buf.start_iter(), &buf.end_iter(), true)
-            .to_string()
+        buffer_string(&self.live())
     }
 
     /// Replace the open buffer so a test can save it through `save_editor_file`.
@@ -6039,6 +6109,7 @@ impl EditorPane {
         if changed && self.compare_showing() {
             self.refresh_edited_menu();
         }
+        self.sync_markdown_print_chord();
     }
 
     /// File 1 and file 2 on the one header, or the single-file path when not.
@@ -6495,6 +6566,7 @@ impl EditorPane {
                 self.finish_deferred_compare_load();
             }
         }
+        self.sync_markdown_print_chord();
     }
 
     /// First slice into an Editor pane. A Viewer pane stays empty so the spring
@@ -7292,6 +7364,7 @@ impl EditorPane {
         self.sync_file_versions(false, false);
         self.sync_file_nav();
         self.sync_undo_redo();
+        self.sync_markdown_print_chord();
     }
 
     #[cfg(test)]
@@ -7625,6 +7698,7 @@ impl EditorPane {
         self.sync_dirty();
         self.sync_file_versions(true, false);
         self.sync_file_nav();
+        self.sync_markdown_print_chord();
     }
 
     /// Paint embedded help in the preview pane. The editor stays hidden and the text is not a file.
@@ -7652,6 +7726,7 @@ impl EditorPane {
         self.md_index
             .set_headings(md_index::entries_from_markdown(markdown));
         self.sync_index_visible();
+        self.sync_markdown_print_chord();
         self.set_path_header("Repository icon", Some("How to set .git-mgr/data/icon.svg"));
         self.refresh_edited_menu();
         self.sync_file_versions(false, false);
@@ -9749,6 +9824,19 @@ fn label_chars_for_px(label: &gtk::Label, max_px: i32) -> i32 {
         .max(1);
     let char_px = ((char_pango + gtk::pango::SCALE - 1) / gtk::pango::SCALE).max(1);
     (max_px / char_px).max(1)
+}
+
+fn buffer_string(buf: &sourceview5::Buffer) -> String {
+    buf.text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string()
+}
+
+fn print_job_title(rel: &Path) -> String {
+    rel.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Markdown")
+        .to_string()
 }
 
 /// Path text only. Dirty and auto-save must not append a dot or change the label.

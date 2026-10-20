@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.593"
+version: "0.1.594"
 status: current
 audience:
   - developers
@@ -148,6 +148,7 @@ A source file still scrolls while Tools is open. An outside save keeps that scro
 | Ctrl+L | Toggle **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps Ctrl+L |
 | Ctrl+E | Open or close **Worklist** (tooltip **Edited-files List (Ctrl+E)**; no file selected and at least one uncommitted file, or two or more while a file is open, or any stored pin). Pinned files stay at the top in pin order, including after a commit. Other rows are newest worktree modification first; the same time keeps path order. While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list. **Delete** unpins the hovered or highlighted row. While the list is open, **Copy path** sits to the left of **Clear all pins** (`user-trash-symbolic`, tooltip “Clear all pins”) in the header, and each row shows **Copy path** to the left of **Pin** on hover or keyboard highlight. Click **Copy path**, or press **Ctrl+C**, to copy that row (`./<rel>`), or the open file when no row is highlighted. The icon then shows **Copied**. **Undo** and **Redo** stay in the header while the list is open, so the path button does not jump. Closing the list gives **Ctrl+C** back to the Files tree and the editor. The Tools terminal keeps **Ctrl+C** |
 | Ctrl+M | Toggle the heading Index (tooltip **Markdown Map**). Hidden in Editor. While **Versions** is open, the same chord opens or closes **Commit message**. Enter still inserts a newline |
+| Ctrl+P | Print the Markdown file on screen. The system dialog can send it to a printer or to PDF. A diagram fence prints as labeled source. Cancelling leaves the file unchanged. The Tools terminal keeps this key |
 | Ctrl+Shift+. | On the **Files** tab, pin or unpin the open file. While **Worklist** is open, pin or unpin the hovered or highlighted row. The Tools terminal keeps the chord |
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
@@ -173,6 +174,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.594 | Ctrl+P prints the Markdown file on screen through the system dialog. A diagram fence prints as labeled source. The Tools terminal keeps the key (2026-10-20) |
 | 0.1.593 | Dropping a Files row onto the markdown editor inserts a relative link. A folder link expands that folder. A web or executable link shows the full target before anything opens (2026-10-20) |
 | 0.1.592 | A Markdown right-click inserts a bullet, number, task, or table at the caret, or italic and bold when text is selected (2026-10-20) |
 | 0.1.591 | Ctrl+I and Ctrl+B set italic and bold. Ctrl+M opens the Markdown Map. Ctrl+E opens the Edited-files List. Versions follows those two chords (2026-10-20) |

@@ -124,6 +124,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
     app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
     app.set_accels_for_action("win.toggle-index", &["<Control>m"]);
+    app.set_accels_for_action("win.print-markdown", &["<Control>p"]);
     app.set_accels_for_action("win.edited-files", &["<Control>e"]);
     app.set_accels_for_action("win.worklist-pin", editor::worklist_pin_accels());
     app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);

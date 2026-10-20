@@ -345,6 +345,11 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {
+            action: "win.print-markdown",
+            normally: &["<Control>p"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
             action: "win.preferences",
             normally: &["<Control>comma"],
             while_terminal: TOOLS_CAPTURE_NONE,

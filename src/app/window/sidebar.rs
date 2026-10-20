@@ -1902,6 +1902,20 @@ pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions
 /// Suspend startup accelerators while the VTE has the keyboard.
 /// Ctrl+] stays bound so it can close the pane. Other chords return
 /// when focus leaves the terminal.
+/// Ctrl+P prints only while a Markdown file is the one on screen.
+/// The Tools terminal keeps the key (`win.print-markdown` in the capture table).
+pub(crate) fn sync_print_markdown_accel(window: &adw::ApplicationWindow, markdown: bool) {
+    let Some(app) = window.application() else {
+        return;
+    };
+    let terminal =
+        gtk::prelude::RootExt::focus(window).is_some_and(|widget| focus_is_tools_terminal(&widget));
+    let on = markdown && !terminal;
+    let accels: &[&str] = if on { &["<Control>p"] } else { &[] };
+    app.set_accels_for_action("win.print-markdown", accels);
+    set_simple_enabled(window, "print-markdown", on);
+}
+
 pub(crate) fn sync_terminal_capture_accels(window: &adw::ApplicationWindow, terminal: bool) {
     let Some(app) = window.application() else {
         return;

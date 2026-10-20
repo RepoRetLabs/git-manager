@@ -58,6 +58,7 @@ mod version_menu;
 pub(crate) use card_archive_menu::archive_menu_view;
 pub(crate) use files_tree::tree_empty_copy;
 pub(crate) use preview_host::set_empty_copy;
+pub(crate) use sidebar::sync_print_markdown_accel;
 
 #[cfg(test)]
 pub(crate) const WINDOW_ORACLE: &str = concat!(
