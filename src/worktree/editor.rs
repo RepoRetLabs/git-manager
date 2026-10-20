@@ -445,6 +445,7 @@ impl EditorPane {
             .build();
         view.add_css_class("repo-editor");
         bind_mark_keys(&view);
+        bind_list_keys(&view);
         view.set_editable(false);
         view.set_cursor_visible(false);
         let wrap_text = Rc::new(Cell::new(true));
@@ -8301,6 +8302,106 @@ pub(crate) fn clear_box(box_: &gtk::Box) {
     while let Some(child) = box_.first_child() {
         box_.remove(&child);
     }
+}
+
+fn bind_list_keys(view: &sourceview5::View) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let view_keys = view.clone();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        if !view_keys.is_editable() {
+            return gtk::glib::Propagation::Proceed;
+        }
+        let mods = mods
+            & (gtk::gdk::ModifierType::CONTROL_MASK
+                | gtk::gdk::ModifierType::SHIFT_MASK
+                | gtk::gdk::ModifierType::ALT_MASK
+                | gtk::gdk::ModifierType::SUPER_MASK);
+        if !mods.is_empty() {
+            return gtk::glib::Propagation::Proceed;
+        }
+        if key == gtk::gdk::Key::Tab {
+            apply_list_tab(&view_keys);
+            return gtk::glib::Propagation::Stop;
+        }
+        if matches!(key, gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter)
+            && apply_list_enter(&view_keys)
+        {
+            return gtk::glib::Propagation::Stop;
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    view.add_controller(keys);
+}
+
+fn apply_list_enter(view: &sourceview5::View) -> bool {
+    let buf = view.buffer();
+    if let Some((start, end)) = buf.selection_bounds() {
+        if start.offset() != end.offset() {
+            return false;
+        }
+    }
+    let full = buf
+        .text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string();
+    let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
+    let edit = crate::markdown::lists::enter_list(&full, byte);
+    if !edit.changed {
+        return false;
+    }
+    edit_source_span(view, &full, edit.start, edit.end, &edit.insert, edit.caret);
+    true
+}
+
+fn apply_list_tab(view: &sourceview5::View) {
+    let buf = view.buffer();
+    let full = buf
+        .text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string();
+    let (char_start, char_end) = match buf.selection_bounds() {
+        Some((start, end)) => (start.offset(), end.offset()),
+        None => {
+            let caret = buf.cursor_position().max(0);
+            (caret, caret)
+        }
+    };
+    let start = bytes_for_chars(&full, char_start);
+    let end = bytes_for_chars(&full, char_end);
+    let (start, end) = if start <= end {
+        (start, end)
+    } else {
+        (end, start)
+    };
+    let insert = crate::markdown::lists::tab_indent();
+    edit_source_span(view, &full, start, end, insert, start + insert.len());
+}
+
+/// One undo step for a list continuation, demotion, or two-space Tab.
+fn edit_source_span(
+    view: &sourceview5::View,
+    full: &str,
+    start: usize,
+    end: usize,
+    insert: &str,
+    caret: usize,
+) {
+    let buf = view.buffer();
+    buf.begin_user_action();
+    let mut from = buf.iter_at_offset(chars_for_bytes(full, start));
+    let mut to = buf.iter_at_offset(chars_for_bytes(full, end));
+    if start != end {
+        buf.delete(&mut from, &mut to);
+    }
+    if !insert.is_empty() {
+        buf.insert(&mut from, insert);
+    }
+    let mut next = String::with_capacity(full.len() - (end - start) + insert.len());
+    next.push_str(&full[..start]);
+    next.push_str(insert);
+    next.push_str(&full[end..]);
+    let cursor = buf.iter_at_offset(chars_for_bytes(&next, caret));
+    buf.place_cursor(&cursor);
+    buf.end_user_action();
 }
 
 fn bind_mark_keys(view: &sourceview5::View) {

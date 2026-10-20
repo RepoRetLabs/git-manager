@@ -1,0 +1,218 @@
+use super::{enter_list, tab_indent};
+
+fn apply(text: &str, caret: usize) -> (String, usize, bool) {
+    let edit = enter_list(text, caret);
+    assert!(edit.start <= edit.end && edit.end <= text.len());
+    assert!(text.is_char_boundary(edit.start) && text.is_char_boundary(edit.end));
+    let mut out = text.to_string();
+    if edit.changed {
+        out.replace_range(edit.start..edit.end, &edit.insert);
+    }
+    assert!(edit.caret <= out.len());
+    assert!(out.is_char_boundary(edit.caret));
+    (out, edit.caret, edit.changed)
+}
+
+fn line_index(text: &str, caret: usize) -> usize {
+    text[..caret].bytes().filter(|byte| *byte == b'\n').count()
+}
+
+#[test]
+fn filled_bullet_grows_the_next_bullet() {
+    let text = "- alpha";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed, "filled bullet should continue");
+    assert_eq!(out, "- alpha\n- ");
+    assert_eq!(caret, out.len());
+}
+
+#[test]
+fn second_enter_on_empty_bullet_leaves_a_plain_line() {
+    let text = "- alpha\n- ";
+    let at = text.len();
+    let (out, caret, changed) = apply(text, at);
+    assert!(changed, "empty bullet should demote");
+    assert_eq!(out, "- alpha\n");
+    assert_eq!(line_index(&out, caret), line_index(text, at));
+    assert_eq!(caret, out.len());
+}
+
+#[test]
+fn level_two_empty_marker_demotes_then_becomes_plain() {
+    let text = "- alpha\n  - ";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "- alpha\n- ");
+    assert_eq!(line_index(&out, caret), 1);
+    let at = caret;
+    let (out, caret, changed) = apply(&out, at);
+    assert!(changed);
+    assert_eq!(out, "- alpha\n");
+    assert_eq!(line_index(&out, caret), line_index("- alpha\n- ", at));
+}
+
+#[test]
+fn ordered_list_continues_from_the_first_marker() {
+    let text = "3. alpha";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "3. alpha\n4. ");
+    assert_eq!(caret, out.len());
+    let filled = "3. alpha\n4. beta";
+    let (out, caret, changed) = apply(filled, filled.len());
+    assert!(changed);
+    assert_eq!(out, "3. alpha\n4. beta\n5. ");
+    assert_eq!(caret, out.len());
+}
+
+#[test]
+fn tab_request_is_two_spaces() {
+    let indent = tab_indent();
+    assert_eq!(indent, "  ");
+    assert_eq!(indent.chars().count(), 2);
+    assert!(indent.bytes().all(|byte| byte == b' '));
+    assert!(!indent.contains('\t'));
+}
+
+#[test]
+fn enter_in_the_middle_splits_and_renumbers() {
+    let text = "3. abcdef\n  - nest\n4. tail";
+    let at = "3. abc".len();
+    let (out, caret, changed) = apply(text, at);
+    assert!(changed);
+    assert_eq!(out, "3. abc\n4. def\n  - nest\n5. tail");
+    assert_eq!(caret, "3. abc\n4. ".len());
+}
+
+#[test]
+fn task_marker_continues_unchecked() {
+    let text = "- [x] done";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "- [x] done\n- [ ] ");
+    assert_eq!(caret, out.len());
+    let split_at = "- [x] ab".len();
+    let (out, caret, _) = apply("- [x] abcd", split_at);
+    assert_eq!(out, "- [x] ab\n- [ ] cd");
+    assert_eq!(caret, "- [x] ab\n- [ ] ".len());
+}
+
+#[test]
+fn plain_line_is_not_a_list_edit() {
+    let edit = enter_list("hello", 2);
+    assert!(!edit.changed);
+    let trailing = "- alpha\n";
+    let edit = enter_list(trailing, trailing.len());
+    assert!(!edit.changed);
+}
+
+#[test]
+fn empty_child_demotes_to_the_parent_marker() {
+    let text = "3. alpha\n  - ";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "3. alpha\n4. ");
+    assert_eq!(line_index(&out, caret), 1);
+}
+
+#[test]
+fn bullet_character_is_kept() {
+    let text = "* alpha";
+    let (out, _, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "* alpha\n* ");
+}
+
+#[test]
+fn fence_line_is_not_a_list_edit() {
+    let text = "```\n- alpha\n```";
+    let at = "```\n- alpha".len();
+    assert!(!enter_list(text, at).changed);
+}
+
+#[test]
+fn terminal_accel_table_does_not_map_tab_to_lists() {
+    let terminal = include_str!("../tools/terminal.rs");
+    let table_at = terminal
+        .find("let keys = gtk::ShortcutController::new();")
+        .expect("accel table");
+    let table_end = terminal[table_at..]
+        .find("term.add_controller(keys)")
+        .expect("table end");
+    let table = &terminal[table_at..table_at + table_end];
+    assert!(table.contains("add_term_shortcut"));
+    for line in table.lines() {
+        if !line.contains("add_term_shortcut") {
+            continue;
+        }
+        assert!(
+            !line.contains("Tab") && !line.contains("tab_indent") && !line.contains("lists"),
+            "{line}"
+        );
+    }
+    assert!(!terminal.contains("bind_list_keys"));
+    assert!(!terminal.contains("tab_indent"));
+    assert!(!terminal.contains("markdown::lists"));
+}
+
+#[test]
+fn files_source_hooks_list_edit_as_one_undo_step() {
+    let editor = include_str!("../worktree/editor.rs");
+    let marks = editor.find("bind_mark_keys(&view);").expect("mark hook");
+    let lists = editor.find("bind_list_keys(&view);").expect("list hook");
+    assert!(lists > marks);
+    assert!(lists - marks < 64);
+    assert_eq!(editor.matches("bind_list_keys(&view);").count(), 1);
+    let body_at = editor.find("fn bind_list_keys").expect("fn");
+    let body_end = editor[body_at..]
+        .find("fn bind_mark_keys")
+        .expect("marks follow lists");
+    let body = &editor[body_at..body_at + body_end];
+    assert!(body.contains("begin_user_action"));
+    assert!(body.contains("end_user_action"));
+    assert!(body.contains("crate::markdown::lists::enter_list"));
+    assert!(body.contains("crate::markdown::lists::tab_indent"));
+    assert!(body.contains("Key::Tab"));
+    assert!(body.contains("is_editable"));
+    assert!(!body.contains("gtk::Entry"));
+    assert_eq!(editor.matches("fn bind_list_keys").count(), 1);
+}
+
+#[test]
+fn nested_bullet_continues_at_two_spaces() {
+    let text = "- alpha\n  - beta";
+    let (out, caret, changed) = apply(text, text.len());
+    assert!(changed);
+    assert_eq!(out, "- alpha\n  - beta\n  - ");
+    assert!(!out.contains('\t'));
+    assert_eq!(caret, out.len());
+}
+
+#[test]
+fn continue_keeps_the_following_item() {
+    let text = "- alpha\n- beta";
+    let at = "- alpha".len();
+    let (out, caret, _) = apply(text, at);
+    assert_eq!(out, "- alpha\n- \n- beta");
+    assert_eq!(caret, "- alpha\n- ".len());
+}
+
+#[test]
+fn clearing_an_empty_number_renumbers_the_rest() {
+    let text = "3. alpha\n4. \n5. tail";
+    let at = "3. alpha\n4. ".len();
+    let (out, caret, changed) = apply(text, at);
+    assert!(changed);
+    assert_eq!(out, "3. alpha\n\n4. tail");
+    assert_eq!(line_index(&out, caret), 1);
+}
+
+#[test]
+fn demoted_child_renumbers_the_parent_list() {
+    let text = "3. alpha\n  - \n4. tail";
+    let at = "3. alpha\n  - ".len();
+    let (out, caret, changed) = apply(text, at);
+    assert!(changed);
+    assert_eq!(out, "3. alpha\n4. \n5. tail");
+    assert_eq!(line_index(&out, caret), 1);
+}
