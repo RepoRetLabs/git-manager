@@ -8,7 +8,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-use super::view::{image_dest_rect, MediaLayout};
+use super::view::{image_dest_rect, snap_device_origin, texture_scale_is_pixel_grid, MediaLayout};
 
 mod imp {
     use super::*;
@@ -89,25 +89,29 @@ mod imp {
                 self.pan_x.get(),
                 self.pan_y.get(),
             );
+            let scale = obj.scale_factor();
+            let filter = texture_paint_filter(dw / tw, scale);
+            let (x, y) = if texture_scale_is_pixel_grid(dw / tw, scale) {
+                snap_device_origin(x, y, scale)
+            } else {
+                (x, y)
+            };
             snapshot.push_clip(&gtk::graphene::Rect::new(0.0, 0.0, vw as f32, vh as f32));
-            snapshot.append_texture(
-                &texture,
-                &gtk::graphene::Rect::new(x as f32, y as f32, dw as f32, dh as f32),
-            );
+            append_filtered_texture(snapshot, &texture, filter, x, y, dw, dh);
             let tile = self.tile.borrow().clone();
             let (tile_x, tile_y, tile_w, tile_h) = self.tile_rect.get();
             if let Some(tile) = tile {
                 if tile_w > 0.0 && tile_h > 0.0 {
                     let sx = dw / tw;
                     let sy = dh / th;
-                    snapshot.append_texture(
+                    append_filtered_texture(
+                        snapshot,
                         &tile,
-                        &gtk::graphene::Rect::new(
-                            (x + tile_x * sx) as f32,
-                            (y + tile_y * sy) as f32,
-                            (tile_w * sx) as f32,
-                            (tile_h * sy) as f32,
-                        ),
+                        filter,
+                        x + tile_x * sx,
+                        y + tile_y * sy,
+                        tile_w * sx,
+                        tile_h * sy,
                     );
                 }
             }
@@ -127,6 +131,30 @@ mod imp {
             }
         }
     }
+}
+
+fn texture_paint_filter(displayed_per_tex: f64, scale_factor: i32) -> gtk::gsk::ScalingFilter {
+    if texture_scale_is_pixel_grid(displayed_per_tex, scale_factor) {
+        gtk::gsk::ScalingFilter::Nearest
+    } else {
+        gtk::gsk::ScalingFilter::Linear
+    }
+}
+
+fn append_filtered_texture(
+    snapshot: &gtk::Snapshot,
+    texture: &gdk::Texture,
+    filter: gtk::gsk::ScalingFilter,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
+    snapshot.append_scaled_texture(
+        texture,
+        filter,
+        &gtk::graphene::Rect::new(x as f32, y as f32, w as f32, h as f32),
+    );
 }
 
 fn stroke_rect(snapshot: &gtk::Snapshot, x: f64, y: f64, w: f64, h: f64) {

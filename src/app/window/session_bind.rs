@@ -185,7 +185,7 @@ pub(crate) fn menu_host_child_position(
 }
 
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
-    super::tools_host::wire_island_card(reload);
+    super::island::wire_island_card(reload);
     crate::worktree::gitignore_sync::install_toast_poster(&reload.overlay, {
         let reload = reload.clone();
         move |toast| reload.post_toast(toast)
@@ -408,7 +408,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |button| {
-            if super::tools_host::island_take_activate(&reload, button) {
+            if super::island::island_take_activate(&reload, button) {
                 return;
             }
             let was_open = reload.picker_open.get();
@@ -418,7 +418,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             sync_picker_a11y(&reload, open);
             sync_path_button_hint(&reload);
             if open {
-                super::tools_host::close_island_card_for_picker(&reload);
+                super::island::close_island_card_for_picker(&reload);
                 picker_debug(|| "toggle open".to_string());
                 reload.editor.dismiss_edited_menu();
                 reload.preview.version_menu.dismiss();
@@ -450,7 +450,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                     id.remove();
                 }
                 if was_open {
-                    super::tools_host::show_queued_island(&reload);
+                    super::island::show_queued_island(&reload);
                 }
             }
         }
@@ -465,7 +465,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             if key != gtk::gdk::Key::Escape || !focused || !notice {
                 return glib::Propagation::Proceed;
             }
-            super::tools_host::island_escape(&reload);
+            super::island::island_escape(&reload);
             glib::Propagation::Stop
         }
     ));
@@ -938,6 +938,20 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             super::files_tree::replace_compare_side(&reload, right, rel);
         }
     ));
+    reload.editor.connect_compare_swapped(clone!(
+        #[strong]
+        reload,
+        move |left, right| {
+            super::files_tree::note_duo_swap(&reload, &left, &right);
+        }
+    ));
+    reload.editor.connect_compare_nav(clone!(
+        #[strong]
+        reload,
+        move |right, forward| {
+            super::files_tree::hop_compare_side(&reload, right, forward);
+        }
+    ));
     reload.editor.versions.connect_toggled(clone!(
         #[strong]
         reload,
@@ -1220,7 +1234,7 @@ pub(crate) fn wire_window(
             reload,
             move |_, _| {
                 if super::picker::island_notice_visible(&reload) {
-                    super::tools_host::island_collapse_now(&reload);
+                    super::island::island_collapse_now(&reload);
                 }
                 if !super::center_open::ctrl_o(&reload) {
                     toggle_repository_list(&reload);
@@ -1511,6 +1525,18 @@ pub(crate) fn wire_window(
             move |_, _| request_file_nav_forward(&reload)
         ));
         window.add_action(&md_nav_forward);
+        {
+            let back = md_nav_back.clone();
+            let forward = md_nav_forward.clone();
+            back.set_enabled(false);
+            forward.set_enabled(false);
+            reload
+                .editor
+                .connect_nav_dirs(move |can_back, can_forward| {
+                    back.set_enabled(can_back);
+                    forward.set_enabled(can_forward);
+                });
+        }
         let version_older = gio::SimpleAction::new("version-older", None);
         version_older.connect_activate(clone!(
             #[strong]

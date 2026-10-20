@@ -36,6 +36,18 @@ pub fn tools_slide_at_rest(progress: f64) -> bool {
         || (progress - TOOLS_SLIDE_FULL).abs() < TOOLS_SLIDE_REST_EPS
 }
 
+/// Mid-spring (not a rest stop). Sidebar max-width stays at the armed lock.
+#[must_use]
+pub fn tools_spring_skips_sidebar_resize(progress: f64) -> bool {
+    progress.is_finite() && progress > TOOLS_SLIDE_REST_EPS && progress < TOOLS_SLIDE_HALF
+}
+
+/// Animated open is still on the closed rest (progress 0). Do not park or snap wide room yet.
+#[must_use]
+pub fn tools_opening_rest_defers_collapse(defer_open: bool, progress: f64) -> bool {
+    defer_open && tools_slide_at_rest(progress) && progress < TOOLS_SLIDE_HALF
+}
+
 #[must_use]
 pub fn tools_pane_show_sidebar(mode: ToolsPaneMode) -> bool {
     mode != ToolsPaneMode::Hidden
@@ -402,16 +414,18 @@ pub fn tools_wide_room(content_px: i32, clamp_px: i32, currently_wide: bool) -> 
 
 /// Deployed Tools column width at rest (progress 1).
 ///
-/// A wide room uses one document column (`clamp_px`). A wide two-file compare
-/// (`pair`) shares the file area in thirds: Tools and each file. A width that
-/// is not a multiple of three leaves at most one pixel in the document host.
-/// A narrow room uses half of `content_width`, pair or not.
+/// A wide room uses one document column (`clamp_px`). A wide compare or any
+/// open Files document (`thirds`) shares the file area in thirds. A width
+/// that is not a multiple of three leaves at most one pixel in the host.
+/// A narrow room uses half of `content_width`, thirds or not.
+///
+/// `thirds` is a wide compare or a wide markdown Split ([`tools_shares_thirds`]).
 #[must_use]
-pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool, pair: bool) -> i32 {
+pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool, thirds: bool) -> i32 {
     if content_width <= 0 {
         return 1;
     }
-    if wide && pair {
+    if wide && thirds {
         return (content_width / 3).max(1);
     }
     if wide && clamp_px > 0 {
@@ -421,12 +435,27 @@ pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool, pair:
     }
 }
 
-/// The right file closes while Tools is open unless the file area is wide
-/// enough for three equal columns. A pair is never left at a quarter width.
+/// Wide compare and any open Files document share the file area in thirds.
+/// The empty page, History, and GitHub stay on the document-column cap.
+#[must_use]
+pub fn tools_shares_thirds(pair: bool, markdown_split: bool) -> bool {
+    pair || markdown_split
+}
+
+/// The right file is under the left one, so its Files row dims the selection.
+/// A wide room keeps both files on screen, so neither row dims.
+#[must_use]
+pub fn tucked_file_row_dims(tools_open: bool, wide: bool) -> bool {
+    tools_open && !wide
+}
+
+/// `true` when the file area is under three columns. A pair is never left at a
+/// quarter width.
 ///
-/// `wide` is [`tools_wide_room`] for this room. The leave band counts as wide,
-/// so a pair that is already showing stays until that band is crossed. A parked
-/// pair comes back only once the room is wide on the enter line, or when Tools closes.
+/// `wide` is [`tools_wide_room`] for this room. The leave band counts as wide.
+/// A narrow Tools open tucks the right file. It does not park. A pair parked
+/// by an older session comes back once the room is wide on the enter line, or
+/// when Tools closes.
 #[must_use]
 pub fn tools_compare_collapses(wide: bool) -> bool {
     !wide
@@ -651,6 +680,16 @@ pub fn tools_preview_slide_x(progress: f64, content_width: i32, deployed_width: 
     } else {
         -px
     }
+}
+
+/// File header horizontal margins (`8` start plus `FILE_CHROME_END_PAD`).
+/// A document column thinner than this cannot hold the header.
+pub const FILE_HEADER_MARGIN_X: i32 = 16;
+
+/// `true` when Maximize has left less room than the file header's margins.
+#[must_use]
+pub fn tools_column_below_header(remain_px: i32) -> bool {
+    remain_px < FILE_HEADER_MARGIN_X
 }
 
 /// End inset so an empty StatusPage or wide document host fits the remaining overlay space.

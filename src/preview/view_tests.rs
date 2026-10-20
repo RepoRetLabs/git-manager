@@ -81,6 +81,28 @@ fn t2_page_index_and_chrome() {
 }
 
 #[test]
+fn pixel_grid_is_whole_device_pixels() {
+    assert!(texture_scale_is_pixel_grid(1.0, 1), "100% on a 1× screen");
+    assert!(texture_scale_is_pixel_grid(1.0, 2), "100% on a 2× screen");
+    assert!(texture_scale_is_pixel_grid(2.0, 2), "200% on a 2× screen");
+    assert!(texture_scale_is_pixel_grid(1.5, 2), "150% on a 2× screen");
+    assert!(
+        !texture_scale_is_pixel_grid(1.25, 2),
+        "125% on a 2× screen is 2.5 device pixels"
+    );
+    assert!(
+        !texture_scale_is_pixel_grid(0.73, 2),
+        "a fractional fit stays smooth"
+    );
+    assert!(!texture_scale_is_pixel_grid(1.0, 0));
+    assert!(!texture_scale_is_pixel_grid(0.0, 2));
+    assert!(!texture_scale_is_pixel_grid(f64::NAN, 2));
+    assert_eq!(snap_device_origin(10.4, 20.6, 2), (10.5, 20.5));
+    assert_eq!(snap_device_origin(10.0, 20.0, 2), (10.0, 20.0));
+    assert_eq!(snap_device_origin(1.2, 3.8, 1), (1.0, 4.0));
+}
+
+#[test]
 fn t3b_zoom_percent_rounds_and_never_shows_zero() {
     use crate::preview::media::svg_raster_factor;
     use crate::preview::paint::svg_raster_factor_bytes;

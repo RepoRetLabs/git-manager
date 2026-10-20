@@ -47,6 +47,7 @@ mod session;
 mod session_bind;
 #[cfg(test)]
 pub(crate) use session_bind::menu_host_child_position;
+mod island;
 mod sidebar;
 mod staged_chooser;
 mod sync_chain;
@@ -90,6 +91,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("files_changes.rs"),
     include_str!("changes_menu.rs"),
     include_str!("tools_host.rs"),
+    include_str!("island.rs"),
     include_str!("history_list.rs"),
     include_str!("repo_watch.rs"),
     include_str!("staged_chooser.rs"),
@@ -424,7 +426,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         let editor_slide = editor_slide;
         move |progress| {
             // Native Split keeps the host full width so Preview can hold still
-            // while Editor slides out with Tools. Every other file follows the inset.
+            // while Editor slides out with Tools. A narrow duo pins in
+            // set_tools_progress after this inset write. Writing 0 here, before
+            // that inset, restarts the Tools spring on the same clock.
             if editor.holds_preview_static() {
                 editor_slide.set_progress(0.0);
             } else {
@@ -928,6 +932,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         history_filled: Rc::new(RefCell::new(HashSet::new())),
         history_window: Rc::new(Cell::new((0, 0))),
         history_open: Rc::new(Cell::new(None)),
+        history_open_extra: Rc::new(Cell::new(0)),
         history_row_height: Rc::new(Cell::new(0)),
         history_scroll_bound: Rc::new(Cell::new(false)),
         history_window_lock: Rc::new(Cell::new(false)),
@@ -1015,6 +1020,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ignore_tools: Rc::new(Cell::new(false)),
         tools_extent_sig: Rc::new(Cell::new(0)),
         tools_width_tick: Rc::new(Cell::new(false)),
+        tools_defer_open_rest: Rc::new(Cell::new(false)),
         tools_clamp_px: Rc::new(Cell::new(measure_tools_clamp_px(tools_split.upcast_ref()))),
         tools_wide_room: Rc::new(Cell::new(false)),
         tools_deployed_width: Rc::new(Cell::new(0)),

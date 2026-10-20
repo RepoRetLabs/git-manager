@@ -199,6 +199,10 @@ pub(crate) struct EditorPane {
     on_worklist_split: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
     on_edited_file: Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
     on_duo_pick: Rc<RefCell<Option<Rc<dyn Fn(bool, &Path)>>>>,
+    /// `right`, then `forward`. Mouse Back and Forward on one compare half.
+    on_compare_nav: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
+    /// Enables Back, then Forward, on the document menu.
+    on_nav_dirs: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
     header_row: gtk::Overlay,
     duo_rule: gtk::Box,
     header_path: Rc<RefCell<String>>,
@@ -240,6 +244,8 @@ pub(crate) struct EditorPane {
     nav_back_sizer: gtk::Box,
     nav_forward_sizer: gtk::Box,
     file_nav: Rc<RefCell<FileNavHistory>>,
+    compare_left_file_nav: Rc<RefCell<FileNavHistory>>,
+    compare_right_file_nav: Rc<RefCell<FileNavHistory>>,
     /// Back / Forward is opening a hop. Do not clear Forward for that open.
     nav_walk: Rc<Cell<bool>>,
     pub(crate) versions: gtk::ToggleButton,
@@ -270,8 +276,12 @@ pub(crate) struct EditorPane {
     resize_surface_width: Rc<Cell<i32>>,
     view_wrap_hold: slide::WrapWidthHold,
     view_wrap_host: gtk::Box,
+    /// Direct child of the markdown split. The preview scroll lives inside this hold.
+    md_preview_host: gtk::Box,
     compare_left_wrap_hold: slide::WrapWidthHold,
     compare_right_wrap_hold: slide::WrapWidthHold,
+    /// True while a window resize is still changing size. The settle timer clears it.
+    resize_drag: Rc<Cell<bool>>,
     md_box: gtk::Box,
     md_mode: gtk::Box,
     md_mode_sizer: gtk::Box,
@@ -364,6 +374,12 @@ pub(crate) struct EditorPane {
     duo_header: Rc<Cell<bool>>,
     /// Compare spring progress for the file 2 header half. Not the layout object.
     compare_header_progress: Rc<Cell<f64>>,
+    compare_swap: Rc<Cell<f64>>,
+    /// Tuck progress to restore after a swap while Tools holds file 2 under file 1.
+    compare_swap_tuck: Rc<Cell<f64>>,
+    compare_swap_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    compare_swap_gen: Rc<Cell<u32>>,
+    on_compare_swapped: Rc<RefCell<Option<Rc<dyn Fn(PathBuf, PathBuf)>>>>,
     compare_mode_sync: Rc<Cell<bool>>,
     compare_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     compare_anim_gen: Rc<Cell<u32>>,
@@ -764,6 +780,8 @@ impl EditorPane {
         let duo_on = duo_header.clone();
         let compare_header_progress = Rc::new(Cell::new(0.0));
         let duo_progress = compare_header_progress.clone();
+        let compare_swap = Rc::new(Cell::new(0.0));
+        let duo_swap = compare_swap.clone();
         let duo_left: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
         let duo_right: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
         let duo_split: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
@@ -773,6 +791,8 @@ impl EditorPane {
             duo_on,
             #[strong]
             duo_progress,
+            #[strong]
+            duo_swap,
             #[strong]
             duo_left,
             #[strong]
@@ -826,23 +846,39 @@ impl EditorPane {
                         }
                         let split_w = split.as_ref().map(|widget| widget.width()).unwrap_or(0);
                         let header_w = overlay.width();
-                        let origin = compare_duo_right_x(duo_progress.get(), split_w, header_w);
-                        let x = duo_toolbar_rule_x(origin).min(header_w.saturating_sub(1));
+                        let slots = duo_header_slots(
+                            duo_progress.get(),
+                            split_w,
+                            header_w,
+                            DUO_EDGE_PAD_PX,
+                        );
                         let h = overlay.height().max(1);
-                        return Some(gtk::gdk::Rectangle::new(x, 0, 1, h));
+                        return Some(gtk::gdk::Rectangle::new(slots.rule_x, 0, 1, h));
                     }
                     if let Some(is_right) = side {
                         let split_w = split.as_ref().map(|widget| widget.width()).unwrap_or(0);
                         let header_w = overlay.width();
-                        let origin = compare_duo_right_x(duo_progress.get(), split_w, header_w);
-                        let (x, w) = if is_right {
-                            let x = origin.min(header_w.saturating_sub(1));
-                            let w = (header_w - x).max(1);
-                            (x, w)
+                        let min_right = if is_right {
+                            child.measure(gtk::Orientation::Horizontal, -1).0
                         } else {
-                            let w = origin.max(1).min(header_w.max(1));
-                            (0, w)
+                            0
                         };
+                        let slots = duo_header_slots(
+                            duo_progress.get(),
+                            split_w,
+                            header_w,
+                            min_right.max(DUO_EDGE_PAD_PX),
+                        );
+                        let travel = duo_swap_travel(duo_swap.get(), slots.left_w);
+                        let (x, w) = if is_right {
+                            (
+                                slots.right_x.saturating_sub(travel),
+                                slots.alloc_w.max(min_right).max(1),
+                            )
+                        } else {
+                            (travel.max(0), slots.left_w.max(1))
+                        };
+                        let w = w.max(1);
                         let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
                         let h = nat_h.max(1);
                         let y = ((overlay.height() - h) / 2).max(0);
@@ -1195,8 +1231,22 @@ impl EditorPane {
             .child(&md_clamp)
             .build();
         editor_disable_scroll_to_focus(&md_scroll);
+        let resize_drag = Rc::new(Cell::new(false));
         file_scroll.add_css_class("md-split-editor");
         md_scroll.add_css_class("md-split-preview");
+        let (md_preview_host, md_preview_hold) = pack_wrap_hold(&md_scroll);
+        md_preview_host.add_css_class("md-split-preview");
+        {
+            let host = md_box.clone();
+            let scroll = md_scroll.clone();
+            let drag = resize_drag.clone();
+            md_preview_hold.on_width(move |_| {
+                if !drag.get() {
+                    return;
+                }
+                park_preview_window(&scroll, &host);
+            });
+        }
         let md_split_layout = MdSplitLayout::new();
         let md_split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         md_split.set_overflow(gtk::Overflow::Hidden);
@@ -1209,7 +1259,7 @@ impl EditorPane {
         let (scroll, view_wrap_hold) = pack_wrap_hold(&file_scroll);
         scroll.add_css_class("md-split-editor");
         md_split.append(&scroll);
-        md_split.append(&md_scroll);
+        md_split.append(&md_preview_host);
         let md_index = MdIndex::new();
         let preview_slide = PreviewSlideLayout::fill_span(INDEX_WIDTH);
         let preview_clip = wrap_preview_idle(&md_split, &preview_slide);
@@ -1276,7 +1326,31 @@ impl EditorPane {
             compare_right_bar,
             compare_left_wrap_hold,
             compare_right_wrap_hold,
+            compare_left_preview_hold,
+            compare_right_preview_hold,
         ) = build_compare_page(settings, wrap_text.clone(), slide_wrap_frozen.clone());
+        {
+            let host = compare_left_md_box.clone();
+            let scroll = compare_left_md_scroll.clone();
+            let drag = resize_drag.clone();
+            compare_left_preview_hold.on_width(move |_| {
+                if !drag.get() {
+                    return;
+                }
+                park_preview_window(&scroll, &host);
+            });
+        }
+        {
+            let host = compare_right_md_box.clone();
+            let scroll = compare_right_md_scroll.clone();
+            let drag = resize_drag.clone();
+            compare_right_preview_hold.on_width(move |_| {
+                if !drag.get() {
+                    return;
+                }
+                park_preview_window(&scroll, &host);
+            });
+        }
         {
             let left = compare_left_bar.half.clone().upcast();
             let right = compare_right_bar.half.clone().upcast();
@@ -1293,10 +1367,23 @@ impl EditorPane {
         {
             let header = header_row.clone();
             let duo = duo_header.clone();
-            compare_split.connect_notify_local(Some("width"), move |_, _| {
-                if duo_header_follows_split(duo.get(), true) {
-                    header.queue_allocate();
+            let right_half = compare_right_bar.half.clone();
+            let rule = duo_rule.clone();
+            let progress = compare_header_progress.clone();
+            let resizing = resize_drag.clone();
+            compare_split.connect_notify_local(Some("width"), move |split, _| {
+                if !duo_header_follows_split(duo.get(), true) {
+                    return;
                 }
+                let duo_on = duo.get();
+                let slide = progress.get();
+                let split_w = split.width();
+                let header_w = header.width();
+                apply_duo_right_half(&right_half, &rule, duo_on, slide, split_w, header_w);
+                if resizing.get() {
+                    return;
+                }
+                header.queue_allocate();
             });
         }
         if CompareHeaderPlan::current().uses_shared_header() {
@@ -1349,6 +1436,7 @@ impl EditorPane {
             scroll_hold: Rc::new(Cell::new(false)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
+            source: Rc::new(RefCell::new(String::new())),
         };
         let compare_left_md_nav = MdPreviewNav {
             workdir: md_workdir.clone(),
@@ -1365,6 +1453,7 @@ impl EditorPane {
             scroll_hold: Rc::new(Cell::new(false)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
+            source: Rc::new(RefCell::new(String::new())),
         };
         let compare_right_md_nav = MdPreviewNav {
             workdir: md_workdir.clone(),
@@ -1381,6 +1470,7 @@ impl EditorPane {
             scroll_hold: Rc::new(Cell::new(false)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
+            source: Rc::new(RefCell::new(String::new())),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {
@@ -1438,6 +1528,8 @@ impl EditorPane {
             on_worklist_split: Rc::new(RefCell::new(None)),
             on_edited_file: Rc::new(RefCell::new(None)),
             on_duo_pick: Rc::new(RefCell::new(None)),
+            on_compare_nav: Rc::new(RefCell::new(None)),
+            on_nav_dirs: Rc::new(RefCell::new(None)),
             header_row,
             header_path,
             buf: live_buf,
@@ -1466,6 +1558,8 @@ impl EditorPane {
             nav_back_sizer,
             nav_forward_sizer,
             file_nav: Rc::new(RefCell::new(FileNavHistory::default())),
+            compare_left_file_nav: Rc::new(RefCell::new(FileNavHistory::default())),
+            compare_right_file_nav: Rc::new(RefCell::new(FileNavHistory::default())),
             nav_walk: Rc::new(Cell::new(false)),
             versions,
             versions_commits: Rc::new(RefCell::new(Vec::new())),
@@ -1492,8 +1586,10 @@ impl EditorPane {
             resize_surface_width: Rc::new(Cell::new(0)),
             view_wrap_hold,
             view_wrap_host: scroll,
+            md_preview_host,
             compare_left_wrap_hold,
             compare_right_wrap_hold,
+            resize_drag,
             md_box,
             md_mode,
             md_mode_sizer,
@@ -1577,6 +1673,11 @@ impl EditorPane {
             duo_header,
             duo_rule,
             compare_header_progress,
+            compare_swap,
+            compare_swap_tuck: Rc::new(Cell::new(0.0)),
+            compare_swap_anim: Rc::new(RefCell::new(None)),
+            compare_swap_gen: Rc::new(Cell::new(0)),
+            on_compare_swapped: Rc::new(RefCell::new(None)),
             compare_mode_sync: Rc::new(Cell::new(false)),
             compare_anim: Rc::new(RefCell::new(None)),
             compare_anim_gen: Rc::new(Cell::new(0)),
@@ -1702,7 +1803,7 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1 || !pane.file_nav_actions() || pane.peek_file_nav().is_none() {
+                if n_press != 1 || !pane.single_file_mouse_nav(false) {
                     return;
                 }
                 pane.nav_back.emit_clicked();
@@ -1717,10 +1818,7 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1
-                    || !pane.file_nav_actions()
-                    || pane.peek_file_nav_forward().is_none()
-                {
+                if n_press != 1 || !pane.single_file_mouse_nav(true) {
                     return;
                 }
                 pane.nav_forward.emit_clicked();
@@ -1728,6 +1826,12 @@ impl EditorPane {
             }
         ));
         pane.stack.add_controller(mouse_forward);
+        attach_doc_nav_menu(&pane.view);
+        attach_doc_nav_menu(&pane.compare_left_view);
+        attach_doc_nav_menu(&pane.compare_right_view);
+        attach_doc_nav_popover(&pane.md_nav.md_scroll, &pane.md_nav);
+        attach_doc_nav_popover(&pane.compare_left_md_scroll, &pane.compare_left_md_nav);
+        attach_doc_nav_popover(&pane.compare_right_md_scroll, &pane.compare_right_md_nav);
         pane.viewer_btn.connect_toggled(clone!(
             #[strong]
             pane,
@@ -2603,8 +2707,9 @@ impl EditorPane {
 
     /// Tools open and close change the column width. While that motion, the
     /// compare spring, or a window resize is in progress, keep the last wrap
-    /// width. The narrow tuck and the wide host inset are the same Tools
-    /// motion. The last one to stop wraps once.
+    /// width. The narrow tuck holds its column, so the pin is invisible there.
+    /// A wide markdown page changes the editor width, so that view wraps live.
+    /// The last motion to stop wraps once.
     pub(crate) fn freeze_wrap_for_slide(&self, freeze: bool) {
         self.settle_width_motion(WidthMotion::Tools, freeze);
     }
@@ -2634,7 +2739,13 @@ impl EditorPane {
     }
 
     fn pin_wrap_holds(&self) {
-        self.view_wrap_hold.pin();
+        if self.tools_wide.get() && self.markdown_column_thirds() {
+            // The editor column is a live fraction of the window. A pin would
+            // keep the old measure and jump when the motion stops.
+            self.view_wrap_hold.unpin();
+        } else {
+            self.view_wrap_hold.pin();
+        }
         self.compare_left_wrap_hold.pin();
         self.compare_right_wrap_hold.pin();
     }
@@ -2700,19 +2811,54 @@ impl EditorPane {
     fn note_window_resize(&self) {
         let gen = self.resize_settle_gen.get().wrapping_add(1);
         self.resize_settle_gen.set(gen);
+        self.resize_drag.set(true);
+        self.park_open_previews();
         self.settle_width_motion(WidthMotion::Resize, true);
         let pane = self.clone();
-        // The next idle is the settle. A later width change bumps `gen` first.
-        // A timer would stay pending across `drain_pending`.
-        glib::idle_add_local(move || {
+        // The next idle still runs during a drag. Wait until the size stays still.
+        glib::timeout_add_local(Duration::from_millis(RESIZE_SETTLE_MS), move || {
             if pane.resize_settle_gen.get() != gen {
                 return glib::ControlFlow::Break;
             }
-            pane.settle_width_motion(WidthMotion::Resize, false);
-            if duo_header_follows_split(pane.duo_header.get(), true) {
-                pane.header_row.queue_allocate();
-            }
+            pane.resize_drag.set(false);
+            let pane = pane.clone();
+            // Let the new size paint, then reflow the source views and the
+            // parked preview blocks.
+            glib::idle_add_local_once(move || {
+                if pane.resize_settle_gen.get() != gen || pane.resize_drag.get() {
+                    return;
+                }
+                pane.settle_width_motion(WidthMotion::Resize, false);
+                if duo_header_follows_split(pane.duo_header.get(), true) {
+                    pane.header_row.queue_allocate();
+                }
+                pane.reveal_parked_previews();
+            });
             glib::ControlFlow::Break
+        });
+    }
+
+    fn park_open_previews(&self) {
+        park_preview_window(&self.md_nav.md_scroll, &self.md_box);
+        park_preview_window(&self.compare_left_md_scroll, &self.compare_left_md_box);
+        park_preview_window(&self.compare_right_md_scroll, &self.compare_right_md_box);
+    }
+
+    fn reveal_parked_previews(&self) {
+        let gen = self.resize_settle_gen.get();
+        let pane = self.clone();
+        glib::idle_add_local(move || {
+            if pane.resize_settle_gen.get() != gen || pane.resize_drag.get() {
+                return glib::ControlFlow::Break;
+            }
+            let more = release_preview_chunk(&pane.md_box)
+                || release_preview_chunk(&pane.compare_left_md_box)
+                || release_preview_chunk(&pane.compare_right_md_box);
+            if more {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
         });
     }
 
@@ -2830,7 +2976,9 @@ impl EditorPane {
             )
     }
 
-    /// Keyboard and mouse hops. Markdown Editor does not use them.
+    /// Keyboard and header hops. Markdown Editor does not use them.
+    /// Tests lock this rule. The release hop path does not call it.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn file_nav_actions(&self) -> bool {
         !self.compare_showing()
@@ -2838,6 +2986,150 @@ impl EditorPane {
                 !self.header_path.borrow().is_empty(),
                 self.markdown_editor_shown(),
             )
+    }
+
+    /// Mouse Back and Forward on the single document, including Editor.
+    /// Two files use the half under the pointer instead.
+    #[must_use]
+    fn single_file_mouse_nav(&self, forward: bool) -> bool {
+        if self.compare_showing() || !file_nav_mouse_allowed(!self.header_path.borrow().is_empty())
+        {
+            return false;
+        }
+        if forward {
+            self.peek_file_nav_forward().is_some()
+        } else {
+            self.peek_file_nav().is_some()
+        }
+    }
+
+    pub(crate) fn connect_compare_nav(&self, f: impl Fn(bool, bool) + 'static) {
+        *self.on_compare_nav.borrow_mut() = Some(Rc::new(f));
+    }
+
+    #[must_use]
+    pub(crate) fn nav_walk_active(&self) -> bool {
+        self.nav_walk.get()
+    }
+
+    /// Text already on screen for this path. Skips a second disk read.
+    #[must_use]
+    pub(crate) fn compare_text_if_current(&self, rel: &Path, right: bool) -> Option<String> {
+        if self.compare_open_pending.get() {
+            return None;
+        }
+        let (left, existing) = self.compare_paths()?;
+        let current = if right { existing } else { left };
+        if current.as_path() != rel {
+            return None;
+        }
+        let buf = if right {
+            &self.compare_right_buf
+        } else {
+            &self.compare_left_buf
+        };
+        let text = buf
+            .text(&buf.start_iter(), &buf.end_iter(), false)
+            .to_string();
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    }
+
+    pub(crate) fn push_compare_file_nav(&self, right: bool, to: &Path) {
+        let Some((left, existing)) = self.compare_paths() else {
+            return;
+        };
+        let rel = if right { existing } else { left };
+        let (editor_scroll, viewer_scroll) = self.capture_compare_scroll(right);
+        let hist = if right {
+            &self.compare_right_file_nav
+        } else {
+            &self.compare_left_file_nav
+        };
+        file_nav_push(
+            &mut hist.borrow_mut(),
+            FileNavEntry {
+                rel,
+                editor_scroll,
+                viewer_scroll,
+            },
+            to,
+        );
+        self.publish_nav_dirs();
+    }
+
+    #[must_use]
+    pub(crate) fn peek_compare_file_nav(&self, right: bool, forward: bool) -> Option<FileNavEntry> {
+        let hist = if right {
+            self.compare_right_file_nav.borrow()
+        } else {
+            self.compare_left_file_nav.borrow()
+        };
+        if forward {
+            hist.forward.last().cloned()
+        } else {
+            hist.back.last().cloned()
+        }
+    }
+
+    pub(crate) fn pop_compare_file_nav(&self, right: bool, forward: bool) -> Option<FileNavEntry> {
+        let hist = if right {
+            &self.compare_right_file_nav
+        } else {
+            &self.compare_left_file_nav
+        };
+        let mut hist = hist.borrow_mut();
+        let entry = if forward {
+            file_nav_forward(&mut hist)
+        } else {
+            file_nav_back(&mut hist)
+        };
+        drop(hist);
+        self.publish_nav_dirs();
+        entry
+    }
+
+    pub(crate) fn note_compare_file_nav(&self, right: bool, forward: bool, entry: FileNavEntry) {
+        let hist = if right {
+            &self.compare_right_file_nav
+        } else {
+            &self.compare_left_file_nav
+        };
+        let mut hist = hist.borrow_mut();
+        if forward {
+            file_nav_note_forward(&mut hist, entry);
+        } else {
+            file_nav_note_back(&mut hist, entry);
+        }
+        drop(hist);
+        self.publish_nav_dirs();
+    }
+
+    pub(crate) fn capture_compare_scroll(&self, right: bool) -> (u32, u32) {
+        if right {
+            (
+                scrolled_place(&self.compare_right_scroll),
+                scrolled_place(&self.compare_right_md_scroll),
+            )
+        } else {
+            (
+                scrolled_place(&self.compare_left_scroll),
+                scrolled_place(&self.compare_left_md_scroll),
+            )
+        }
+    }
+
+    pub(crate) fn place_compare_scroll(&self, right: bool, editor_scroll: u32, viewer_scroll: u32) {
+        if right {
+            apply_scrolled_place(&self.compare_right_scroll, editor_scroll);
+            apply_scrolled_place(&self.compare_right_md_scroll, viewer_scroll);
+        } else {
+            apply_scrolled_place(&self.compare_left_scroll, editor_scroll);
+            apply_scrolled_place(&self.compare_left_md_scroll, viewer_scroll);
+        }
     }
 
     fn sync_file_nav(&self) {
@@ -2854,6 +3146,35 @@ impl EditorPane {
         self.nav_forward.set_sensitive(forward_on);
         self.nav_forward_sizer.set_visible(show);
         self.header_row.queue_allocate();
+        self.publish_nav_dirs();
+    }
+
+    fn nav_dirs_enabled(&self) -> (bool, bool) {
+        if self.compare_showing() {
+            let right = self.compare_focus_right.get();
+            (
+                self.peek_compare_file_nav(right, false).is_some(),
+                self.peek_compare_file_nav(right, true).is_some(),
+            )
+        } else {
+            (
+                self.peek_file_nav().is_some(),
+                self.peek_file_nav_forward().is_some(),
+            )
+        }
+    }
+
+    fn publish_nav_dirs(&self) {
+        let (back, forward) = self.nav_dirs_enabled();
+        let hook = self.on_nav_dirs.borrow().clone();
+        if let Some(hook) = hook {
+            hook(back, forward);
+        }
+    }
+
+    pub(crate) fn connect_nav_dirs(&self, f: impl Fn(bool, bool) + 'static) {
+        *self.on_nav_dirs.borrow_mut() = Some(Rc::new(f));
+        self.publish_nav_dirs();
     }
 
     #[must_use]
@@ -3218,7 +3539,52 @@ impl EditorPane {
     }
 
     pub(crate) fn connect_open_path(&self, f: impl Fn(&Path, Option<&str>) + 'static) {
-        *self.md_nav.on_open_path.borrow_mut() = Some(Rc::new(f));
+        let open: Rc<dyn Fn(&Path, Option<&str>)> = Rc::new(f);
+        *self.md_nav.on_open_path.borrow_mut() = Some(Rc::clone(&open));
+        self.bind_compare_link(false, Rc::clone(&open));
+        self.bind_compare_link(true, open);
+    }
+
+    /// A Markdown link in one half. Same file jumps. Another file replaces that half.
+    fn bind_compare_link(&self, right: bool, fallback: Rc<dyn Fn(&Path, Option<&str>)>) {
+        let pane = self.clone();
+        let nav = if right {
+            self.compare_right_md_nav.clone()
+        } else {
+            self.compare_left_md_nav.clone()
+        };
+        let jumped = nav.clone();
+        *nav.on_open_path.borrow_mut() =
+            Some(Rc::new(move |rel, fragment| {
+                if !pane.compare_showing() {
+                    fallback(rel, fragment);
+                    return;
+                }
+                let slug = fragment.filter(|text| !text.is_empty()).map(str::to_string);
+                jumped.pending_fragment.replace(slug);
+                let same = pane.compare_paths().is_some_and(|(left, existing)| {
+                    if right {
+                        existing == rel
+                    } else {
+                        left == rel
+                    }
+                });
+                if same {
+                    let pending = jumped.pending_fragment.borrow().clone();
+                    if let Some(pending) = pending {
+                        if md_preview::md_jump_fragment(&jumped, &pending) {
+                            jumped.pending_fragment.replace(None);
+                        }
+                    }
+                    return;
+                }
+                let hook = pane.on_duo_pick.borrow().clone();
+                if let Some(hook) = hook {
+                    hook(right, rel);
+                } else {
+                    fallback(rel, fragment);
+                }
+            }));
     }
 
     pub(crate) fn set_pending_fragment(&self, slug: Option<&str>) {
@@ -3476,6 +3842,11 @@ impl EditorPane {
     /// A Worklist pick while two files are open. `right` is the half that opened the list.
     pub(crate) fn connect_duo_pick(&self, f: impl Fn(bool, &Path) + 'static) {
         *self.on_duo_pick.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Files list updates 1 and 2 after the documents exchange columns.
+    pub(crate) fn connect_compare_swapped(&self, f: impl Fn(PathBuf, PathBuf) + 'static) {
+        *self.on_compare_swapped.borrow_mut() = Some(Rc::new(f));
     }
 
     pub(crate) fn connect_edited_menu_active(&self, f: impl Fn(bool) + 'static) {
@@ -3816,6 +4187,9 @@ impl EditorPane {
 
     /// Open one Worklist path. The load waits one idle so the close can start.
     fn queue_edited_pick(&self, rel: String) {
+        if self.compare_swap_running() {
+            return;
+        }
         let duo = self.duo_header.get();
         let right = self.compare_focus_right.get();
         self.close_edited_menu();
@@ -4112,7 +4486,15 @@ impl EditorPane {
         self.edited_panel.remove_css_class("file-edited-joined");
         self.compare_left_bar.name_btn.set_opacity(1.0);
         self.compare_right_bar.name_btn.set_opacity(1.0);
-        paint_header(&self.header, &self.menu_label, &self.header_path.borrow());
+        let path = self.header_path.borrow().clone();
+        if path.is_empty() && self.duo_header.get() {
+            let duo = self.duo_open_label();
+            if !duo.is_empty() {
+                paint_header(&self.header, &self.menu_label, &duo);
+            }
+        } else {
+            paint_header(&self.header, &self.menu_label, &path);
+        }
         self.sync_path_cap();
         self.sync_header_pin();
         self.sync_edited_bar_slot();
@@ -4939,7 +5321,8 @@ impl EditorPane {
         self.header.set_tooltip_text(abs_tooltip);
         self.sync_path_tooltip(self.path_stack.visible_child_name().as_deref() == Some("menu"));
         // The bar stays up with no file. Versions is the control that hides.
-        self.header_row.set_visible(true);
+        // Maximize hides it once the column is thinner than the header margins.
+        self.sync_header_for_tools_cover(self.index_tools_progress.get());
         paint_header(&self.header, &self.menu_label, display_path);
         self.sync_header_pin();
         self.sync_duo_header();
@@ -5161,6 +5544,29 @@ impl EditorPane {
         self.pages.visible_child_name().as_deref() == Some("compare")
     }
 
+    /// A markdown page is on screen. Wide editor wrap follows that column.
+    /// Preview, Split, and Editor all count. A compare does not.
+    #[must_use]
+    pub(crate) fn markdown_column_thirds(&self) -> bool {
+        self.md_mode.is_visible() && !self.compare_showing()
+    }
+
+    /// An open Files document, so a wide Tools column is one third.
+    /// The empty page is not a document. A compare is counted apart from this.
+    #[must_use]
+    pub(crate) fn document_column_thirds(&self) -> bool {
+        let page = self.pages.visible_child_name();
+        let page = page.as_deref().unwrap_or("none");
+        !self.compare_showing() && page != "none"
+    }
+
+    /// Compare-split progress. 0 is side by side. 1 tucks the right file under the left.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn compare_slide_progress(&self) -> f64 {
+        self.compare_header_progress.get()
+    }
+
     #[must_use]
     pub(crate) fn shows_compare(&self, left: &Path, right: &Path) -> bool {
         self.compare_showing()
@@ -5208,6 +5614,7 @@ impl EditorPane {
     }
 
     /// Modes for a pair that is about to park. A pending one-side replace wins.
+    #[cfg(test)]
     pub(crate) fn modes_for_compare_open(
         &self,
         left: &Path,
@@ -5226,6 +5633,7 @@ impl EditorPane {
     /// Narrow Tools parked the pair. The single page keeps the left pane's mode.
     /// The overlay flag may still be false: the park runs, then `on_tools_overlay`
     /// covers a Split page as Preview. Set the mode first so Editor is not that Split.
+    #[cfg(test)]
     pub(crate) fn apply_parked_markdown_mode(&self, left_mode: MdViewMode) {
         if self.compare_showing() || self.tools_wide.get() {
             return;
@@ -5265,6 +5673,7 @@ impl EditorPane {
 
     /// Markdown opened under Tools uses the tucked Preview. Call after a collapse
     /// when `show_file` did not already land there.
+    #[cfg(test)]
     pub(crate) fn ensure_markdown_tools_preview(&self) {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return;
@@ -5285,16 +5694,6 @@ impl EditorPane {
     }
 
     #[cfg(test)]
-    #[must_use]
-    pub(crate) fn compare_col_width(&self, right: bool) -> i32 {
-        if right {
-            self.compare_right_bar.col.width()
-        } else {
-            self.compare_left_bar.col.width()
-        }
-    }
-
-    #[cfg(test)]
     pub(crate) fn set_compare_side_mode_for_test(&self, right: bool, mode: MdViewMode) {
         self.set_compare_focus(right);
         self.choose_md_view(mode);
@@ -5310,10 +5709,16 @@ impl EditorPane {
         }
     }
 
+    #[must_use]
+    pub(crate) fn compare_focus_is_right(&self) -> bool {
+        self.compare_focus_right.get()
+    }
+
     fn set_compare_focus(&self, right: bool) {
         let changed = self.compare_focus_right.get() != right;
         self.compare_focus_right.set(right);
         self.sync_load_bar();
+        self.publish_nav_dirs();
         if changed && self.compare_showing() {
             self.refresh_edited_menu();
         }
@@ -5326,8 +5731,7 @@ impl EditorPane {
         let on = plan.uses_shared_header() && paired && self.compare_showing();
         self.duo_header.set(on);
         self.compare_left_bar.half.set_visible(on);
-        self.compare_right_bar.half.set_visible(on);
-        self.duo_rule.set_visible(on);
+        self.sync_duo_right_half();
         let show_bar = !on;
         self.compare_left_bar.bar.set_visible(show_bar);
         self.compare_right_bar.bar.set_visible(show_bar);
@@ -5347,12 +5751,205 @@ impl EditorPane {
         self.compare_layout.set_progress(progress);
         self.compare_header_progress
             .set(progress.clamp(0.0, pane::TOOLS_SLIDE_FULL));
+        self.sync_duo_right_half();
         if self.duo_header.get() {
             self.header_row.queue_allocate();
         }
     }
 
+    /// Fade file 2's header half when its column has closed.
+    /// Hiding it allocates 0×0, and the 8px margin becomes −8.
+    fn sync_duo_right_half(&self) {
+        let duo_on = self.duo_header.get();
+        let slide = self.compare_header_progress.get();
+        let split_w = self.compare_split.width();
+        let header_w = self.header_row.width();
+        apply_duo_right_half(
+            &self.compare_right_bar.half,
+            &self.duo_rule,
+            duo_on,
+            slide,
+            split_w,
+            header_w,
+        );
+    }
+
+    fn compare_swap_running(&self) -> bool {
+        self.compare_swap_anim.borrow().is_some()
+    }
+
+    fn compare_swap_allowed(&self) -> bool {
+        if !self.compare_showing() || self.compare_swap_running() {
+            return false;
+        }
+        if self.compare_open_pending.get()
+            || self.compare_left_bar.load_label.is_visible()
+            || self.compare_right_bar.load_label.is_visible()
+        {
+            return false;
+        }
+        self.compare_pair.borrow().is_some()
+    }
+
+    fn restore_swap_tuck(&self) {
+        let tuck = self.compare_swap_tuck.replace(0.0);
+        if tuck > 0.02 && self.compare_showing() {
+            self.note_compare_slide_progress(tuck);
+        }
+    }
+
+    /// Double-click on 1 or 2. The documents cross. The numbers stay on their columns.
+    pub(crate) fn swap_compare_sides(&self) {
+        if !self.compare_swap_allowed() {
+            return;
+        }
+        let tuck = self.compare_header_progress.get();
+        self.compare_swap_tuck.set(tuck);
+        if tuck > 0.02 {
+            // Tools has file 2 tucked. Open both columns so the cross can play,
+            // then the finish puts the tuck back on the new right file.
+            self.note_compare_slide_progress(0.0);
+        }
+        let gen = self.compare_swap_gen.get().wrapping_add(1);
+        self.compare_swap_gen.set(gen);
+        let pane = self.clone();
+        let target = adw::CallbackAnimationTarget::new(move |t| {
+            if pane.compare_swap_gen.get() != gen {
+                return;
+            }
+            pane.paint_compare_swap(t);
+        });
+        let anim =
+            adw::TimedAnimation::new(&self.compare_split, 0.0, 1.0, FILE_EDITED_MENU_MS, target);
+        anim.set_easing(adw::Easing::EaseOutCubic);
+        let pane = self.clone();
+        anim.connect_done(move |_| {
+            if pane.compare_swap_gen.get() != gen {
+                return;
+            }
+            pane.compare_swap_anim.borrow_mut().take();
+            pane.commit_compare_swap();
+            pane.paint_compare_swap(0.0);
+            pane.restore_swap_tuck();
+        });
+        *self.compare_swap_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
+    fn stop_compare_swap(&self) {
+        self.compare_swap_gen
+            .set(self.compare_swap_gen.get().wrapping_add(1));
+        let anim = self.compare_swap_anim.borrow_mut().take();
+        if let Some(anim) = anim {
+            anim.pause();
+        }
+        self.paint_compare_swap(0.0);
+        self.restore_swap_tuck();
+    }
+
+    fn paint_compare_swap(&self, progress: f64) {
+        let progress = progress.clamp(0.0, 1.0);
+        self.compare_swap.set(progress);
+        self.compare_layout.set_swap(progress);
+        // The halves carry the names. A negative margin on the number makes
+        // GTK measure the circle below its 34px minimum, and the 1 stretches.
+        let diameter = VERSIONS_CIRCLE_PX;
+        for badge in [&self.compare_left_bar.badge, &self.compare_right_bar.badge] {
+            badge.set_margin_start(0);
+            badge.set_margin_end(0);
+            badge.set_size_request(diameter, diameter);
+            badge.set_hexpand(false);
+        }
+        self.compare_left_bar
+            .half
+            .set_overflow(gtk::Overflow::Hidden);
+        self.compare_right_bar
+            .half
+            .set_overflow(gtk::Overflow::Hidden);
+        let pad = DUO_EDGE_PAD_PX;
+        let (left_start, left_end) = duo_half_pads_for_travel(false, pad, progress);
+        self.compare_left_bar.half.set_margin_start(left_start);
+        self.compare_left_bar.half.set_margin_end(left_end);
+        let (right_start, right_end) = duo_half_pads_for_travel(true, pad, progress);
+        self.compare_right_bar.half.set_margin_start(right_start);
+        self.compare_right_bar.half.set_margin_end(right_end);
+        self.header_row.queue_allocate();
+    }
+
+    fn commit_compare_swap(&self) {
+        let Some((left, right)) = self.compare_pair.borrow().clone() else {
+            return;
+        };
+        let (left, right) = duo_swap_paths(&left, &right);
+        let left_editor = self.compare_left_scroll.vadjustment().value();
+        let right_editor = self.compare_right_scroll.vadjustment().value();
+        let left_viewer = self.compare_left_md_scroll.vadjustment().value();
+        let right_viewer = self.compare_right_md_scroll.vadjustment().value();
+        self.compare_pair
+            .replace(Some((left.clone(), right.clone())));
+        let left_mode = self
+            .compare_left_mode
+            .replace(self.compare_right_mode.get());
+        self.compare_right_mode.set(left_mode);
+        swap_buffer_document(&self.compare_left_buf, &self.compare_right_buf);
+        swap_box_children(&self.compare_left_md_box, &self.compare_right_md_box);
+        swap_preview_document(&self.compare_left_md_nav, &self.compare_right_md_nav);
+        {
+            let mut left_painted = self.compare_left_md_painted.borrow_mut();
+            let mut right_painted = self.compare_right_md_painted.borrow_mut();
+            std::mem::swap(&mut *left_painted, &mut *right_painted);
+        }
+        {
+            let mut open = self.compare_open_defer.borrow_mut();
+            let left = std::mem::take(&mut open.left);
+            let right = std::mem::take(&mut open.right);
+            open.left = right;
+            open.right = left;
+            let chars = open.left_chars;
+            open.left_chars = open.right_chars;
+            open.right_chars = chars;
+        }
+        {
+            let mut left_nav = self.compare_left_file_nav.borrow_mut();
+            let mut right_nav = self.compare_right_file_nav.borrow_mut();
+            std::mem::swap(&mut *left_nav, &mut *right_nav);
+        }
+        swap_side_title(&self.compare_left_bar, &self.compare_right_bar);
+        self.compare_left_scroll
+            .vadjustment()
+            .set_value(right_editor);
+        self.compare_right_scroll
+            .vadjustment()
+            .set_value(left_editor);
+        self.compare_left_md_scroll
+            .vadjustment()
+            .set_value(right_viewer);
+        self.compare_right_md_scroll
+            .vadjustment()
+            .set_value(left_viewer);
+        self.apply_compare_side(false);
+        self.apply_compare_side(true);
+        self.compare_left_scroll
+            .vadjustment()
+            .set_value(right_editor);
+        self.compare_right_scroll
+            .vadjustment()
+            .set_value(left_editor);
+        self.compare_left_md_scroll
+            .vadjustment()
+            .set_value(right_viewer);
+        self.compare_right_md_scroll
+            .vadjustment()
+            .set_value(left_viewer);
+        self.set_compare_focus(!self.compare_focus_right.get());
+        self.publish_nav_dirs();
+        if let Some(hook) = self.on_compare_swapped.borrow().clone() {
+            hook(left, right);
+        }
+    }
+
     fn clear_compare_page(&self) {
+        self.stop_compare_swap();
         self.abort_compare_streams();
         self.stop_compare_slide();
         let was_compare = self.compare_pair.borrow_mut().take().is_some();
@@ -5389,6 +5986,7 @@ impl EditorPane {
         right_text: &str,
         workdir: Option<&Path>,
     ) {
+        self.stop_compare_swap();
         let previous = self.compare_pair.borrow().clone();
         let showing = self.compare_showing();
         let same_pair = showing
@@ -5424,7 +6022,6 @@ impl EditorPane {
         self.release_embedded_help();
         self.hide_find();
         self.clear_buffer();
-        self.set_path_header("", None);
         self.current_rel
             .borrow_mut()
             .replace(left_rel.to_path_buf());
@@ -5447,17 +6044,27 @@ impl EditorPane {
         let left_chars = sizes
             .and_then(|(left, _)| left)
             .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(left_text.len());
+            .unwrap_or(0);
         let right_chars = sizes
             .and_then(|(_, right)| right)
             .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(right_text.len());
-        self.compare_left_buf
-            .set_highlight_syntax(editor_highlights(left_chars));
-        self.compare_left_buf.set_language(left_lang.as_ref());
-        self.compare_right_buf
-            .set_highlight_syntax(editor_highlights(right_chars));
-        self.compare_right_buf.set_language(right_lang.as_ref());
+            .unwrap_or(0);
+        {
+            let mut defer = self.compare_open_defer.borrow_mut();
+            defer.left_chars = left_chars;
+            defer.right_chars = right_chars;
+        }
+        // A new pair waits to color until the spring ends. A one-side pick
+        // colors the new file before its text lands, and leaves the other buffer.
+        let replaced_right = side.map(|(right, _)| right);
+        if replaced_right.is_none() {
+            self.compare_left_buf.set_language(left_lang.as_ref());
+            self.compare_right_buf.set_language(right_lang.as_ref());
+        } else if replaced_right == Some(true) {
+            self.compare_right_buf.set_language(right_lang.as_ref());
+        } else {
+            self.compare_left_buf.set_language(left_lang.as_ref());
+        }
 
         self.compare_left_md_nav
             .file_rel
@@ -5465,23 +6072,30 @@ impl EditorPane {
         self.compare_right_md_nav
             .file_rel
             .replace(Some(right_rel.to_path_buf()));
-        if !same_pair {
+        let reset_left = compare_open_resets_side(same_pair, replaced_right, false);
+        let reset_right = compare_open_resets_side(same_pair, replaced_right, true);
+        if reset_left {
             self.compare_left_md_painted.replace(None);
-            self.compare_right_md_painted.replace(None);
             self.compare_left_md_nav
-                .fill_scroll
-                .set(PreviewFillScroll::Top);
-            self.compare_right_md_nav
                 .fill_scroll
                 .set(PreviewFillScroll::Top);
             editor_scroll_to_top(&self.compare_left_scroll);
-            editor_scroll_to_top(&self.compare_right_scroll);
             editor_scroll_to_top(&self.compare_left_md_scroll);
+        }
+        if reset_right {
+            self.compare_right_md_painted.replace(None);
+            self.compare_right_md_nav
+                .fill_scroll
+                .set(PreviewFillScroll::Top);
+            editor_scroll_to_top(&self.compare_right_scroll);
             editor_scroll_to_top(&self.compare_right_md_scroll);
-        } else {
+        }
+        if !reset_left {
             self.compare_left_md_nav
                 .fill_scroll
                 .set(PreviewFillScroll::Preserve);
+        }
+        if !reset_right {
             self.compare_right_md_nav
                 .fill_scroll
                 .set(PreviewFillScroll::Preserve);
@@ -5520,16 +6134,6 @@ impl EditorPane {
                 right_display,
                 "<Control>b",
             )));
-        self.paint_compare_open_text(left_rel, left_text, right_rel, right_text);
-        self.apply_compare_side(false);
-        self.apply_compare_side(true);
-        self.compare_left_md_nav
-            .fill_scroll
-            .set(PreviewFillScroll::Preserve);
-        self.compare_right_md_nav
-            .fill_scroll
-            .set(PreviewFillScroll::Preserve);
-
         self.sync_index_visible();
         self.sync_tools_column();
         self.sync_file_versions(false, false);
@@ -5544,6 +6148,21 @@ impl EditorPane {
                 Some((_, plan)) => plan.play_open_spring,
                 None => !same_pair,
             };
+        // Freeze wrap before the first insert. An unmapped compare finishes
+        // inline and must not leave wrap frozen.
+        if play_spring && self.compare_split.is_mapped() {
+            self.settle_width_motion(WidthMotion::Compare, true);
+        }
+        self.paint_compare_open_text(left_rel, left_text, right_rel, right_text, replaced_right);
+        self.apply_compare_side(false);
+        self.apply_compare_side(true);
+        self.compare_left_md_nav
+            .fill_scroll
+            .set(PreviewFillScroll::Preserve);
+        self.compare_right_md_nav
+            .fill_scroll
+            .set(PreviewFillScroll::Preserve);
+
         if play_spring {
             self.play_compare_open_slide();
         } else {
@@ -5569,24 +6188,74 @@ impl EditorPane {
         left_text: &str,
         right_rel: &Path,
         right_text: &str,
+        replaced_right: Option<bool>,
     ) {
         let defer = CompareOpenPlan::current().defers_remainder_and_markdown();
         self.compare_open_pending.set(defer);
         if !defer {
-            self.compare_left_buf.set_text(left_text);
-            self.compare_right_buf.set_text(right_text);
+            {
+                let mut open = self.compare_open_defer.borrow_mut();
+                open.left.preview_from_rest = false;
+                open.right.preview_from_rest = false;
+            }
+            if replaced_right != Some(true) {
+                self.write_compare_open_text(false, left_text);
+            }
+            if replaced_right != Some(false) {
+                self.write_compare_open_text(true, right_text);
+            }
             return;
         }
-        self.arm_compare_open_defer(
-            false,
-            left_text,
-            self.compare_open_paints_editor(left_rel, false),
-        );
-        self.arm_compare_open_defer(
-            true,
-            right_text,
-            self.compare_open_paints_editor(right_rel, true),
-        );
+        if replaced_right != Some(true) {
+            if replaced_right == Some(false) {
+                self.arm_compare_open_defer(
+                    false,
+                    left_text,
+                    self.compare_open_paints_editor(left_rel, false),
+                );
+                self.keep_compare_open_side(true);
+            } else {
+                self.arm_compare_open_defer(
+                    false,
+                    left_text,
+                    self.compare_open_paints_editor(left_rel, false),
+                );
+            }
+        } else {
+            self.keep_compare_open_side(false);
+        }
+        if replaced_right != Some(false) {
+            self.arm_compare_open_defer(
+                true,
+                right_text,
+                self.compare_open_paints_editor(right_rel, true),
+            );
+        }
+    }
+
+    /// The pane that was not picked. Leave its buffer, scroll, and coloring.
+    fn keep_compare_open_side(&self, right: bool) {
+        let mut defer = self.compare_open_defer.borrow_mut();
+        let side = if right {
+            &mut defer.right
+        } else {
+            &mut defer.left
+        };
+        side.rest.clear();
+        side.held.clear();
+        side.reload = false;
+        side.painted = true;
+        side.preview_from_rest = true;
+    }
+
+    fn write_compare_open_text(&self, right: bool, text: &str) {
+        let buf = if right {
+            &self.compare_right_buf
+        } else {
+            &self.compare_left_buf
+        };
+        buf.set_highlight_syntax(editor_highlights(text.chars().count()));
+        buf.set_text(text);
     }
 
     fn compare_open_paints_editor(&self, rel: &Path, right: bool) -> bool {
@@ -5616,12 +6285,16 @@ impl EditorPane {
             side.held.clear();
             side.reload = false;
             side.painted = paint_editor;
+            side.preview_from_rest = false;
         }
         let buf = if right {
             &self.compare_right_buf
         } else {
             &self.compare_left_buf
         };
+        if paint_editor {
+            buf.set_highlight_syntax(editor_highlights(text.chars().count()));
+        }
         buf.set_text(&shown);
     }
 
@@ -5736,6 +6409,45 @@ impl EditorPane {
         if reload && self.reload_compare_buffer(right, &buf) {
             return;
         }
+        let mode = if right {
+            self.compare_right_mode.get()
+        } else {
+            self.compare_left_mode.get()
+        };
+        let rel = self.compare_bar_rel(right);
+        let viewer = !painted
+            && mode != MdViewMode::Editor
+            && rel
+                .as_ref()
+                .is_some_and(|path| markdown::is_markdown_path(path));
+        if viewer {
+            let mut markdown = rest;
+            markdown.push_str(&held);
+            let (md_box, nav, painted_cell) = if right {
+                (
+                    &self.compare_right_md_box,
+                    &self.compare_right_md_nav,
+                    &self.compare_right_md_painted,
+                )
+            } else {
+                (
+                    &self.compare_left_md_box,
+                    &self.compare_left_md_nav,
+                    &self.compare_left_md_painted,
+                )
+            };
+            fill_markdown_preview(md_box, &markdown, nav);
+            buf.set_text(&markdown);
+            painted_cell.replace(Some(markdown));
+            let mut open = self.compare_open_defer.borrow_mut();
+            let side = if right {
+                &mut open.right
+            } else {
+                &mut open.left
+            };
+            side.preview_from_rest = true;
+            return;
+        }
         if painted {
             if !rest.is_empty() {
                 stream_load::insert_keeping_end(&buf, &rest);
@@ -5825,20 +6537,56 @@ impl EditorPane {
                 // and this pane's editor is not what that spring waits on.
                 stack.set_visible_child_name("preview");
             } else {
-                let text = buf
-                    .text(&buf.start_iter(), &buf.end_iter(), false)
-                    .to_string();
-                let already = painted.borrow().as_deref() == Some(text.as_str());
-                if !already {
-                    fill_markdown_preview(md_box, &text, nav);
-                    painted.replace(Some(text));
+                let from_rest = {
+                    let mut open = self.compare_open_defer.borrow_mut();
+                    let side = if right {
+                        &mut open.right
+                    } else {
+                        &mut open.left
+                    };
+                    let ready = side.preview_from_rest;
+                    side.preview_from_rest = false;
+                    ready
+                };
+                if !from_rest {
+                    let text = buf
+                        .text(&buf.start_iter(), &buf.end_iter(), false)
+                        .to_string();
+                    let already = painted.borrow().as_deref() == Some(text.as_str());
+                    if !already {
+                        fill_markdown_preview(md_box, &text, nav);
+                        painted.replace(Some(text));
+                    }
                 }
                 stack.set_visible_child_name("preview");
             }
-        } else if right {
-            self.compare_right_stack.set_visible_child_name("editor");
         } else {
-            self.compare_left_stack.set_visible_child_name("editor");
+            let buf = if right {
+                &self.compare_right_buf
+            } else {
+                &self.compare_left_buf
+            };
+            if !self.compare_open_pending.get() {
+                let noted = {
+                    let open = self.compare_open_defer.borrow();
+                    if right {
+                        open.right_chars
+                    } else {
+                        open.left_chars
+                    }
+                };
+                let count = usize::try_from(buf.char_count()).unwrap_or(usize::MAX);
+                let lang = buf.language();
+                buf.set_highlight_syntax(editor_highlights(count.max(noted)));
+                if let Some(lang) = lang {
+                    buf.set_language(Some(&lang));
+                }
+            }
+            if right {
+                self.compare_right_stack.set_visible_child_name("editor");
+            } else {
+                self.compare_left_stack.set_visible_child_name("editor");
+            }
         }
         bar.modes.set_visible(is_md);
         place_duo_checked_outside(
@@ -5867,6 +6615,43 @@ impl EditorPane {
         self.watch_compare_press(&self.compare_right_bar.col, true);
         self.watch_compare_press(&self.compare_left_bar.half, false);
         self.watch_compare_press(&self.compare_right_bar.half, true);
+        self.watch_compare_mouse_nav(&self.compare_left_view, false);
+        self.watch_compare_mouse_nav(&self.compare_left_md_scroll, false);
+        self.watch_compare_mouse_nav(&self.compare_right_view, true);
+        self.watch_compare_mouse_nav(&self.compare_right_md_scroll, true);
+    }
+
+    fn watch_compare_mouse_nav(&self, widget: &impl gtk::prelude::WidgetExt, right: bool) {
+        let back = gtk::GestureClick::new();
+        back.set_button(FILE_NAV_MOUSE_BACK);
+        back.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let pane = self.clone();
+        back.connect_pressed(move |gesture, n_press, _, _| {
+            if n_press != 1 {
+                return;
+            }
+            let hook = pane.on_compare_nav.borrow().clone();
+            if let Some(hook) = hook {
+                hook(right, false);
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        });
+        widget.add_controller(back);
+        let forward = gtk::GestureClick::new();
+        forward.set_button(FILE_NAV_MOUSE_FORWARD);
+        forward.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let pane = self.clone();
+        forward.connect_pressed(move |gesture, n_press, _, _| {
+            if n_press != 1 {
+                return;
+            }
+            let hook = pane.on_compare_nav.borrow().clone();
+            if let Some(hook) = hook {
+                hook(right, true);
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        });
+        widget.add_controller(forward);
     }
 
     fn watch_compare_press(&self, widget: &impl gtk::prelude::WidgetExt, right: bool) {
@@ -5893,6 +6678,16 @@ impl EditorPane {
         } else {
             &self.compare_left_bar
         };
+        let swap_pane = self.clone();
+        let swap_click = gtk::GestureClick::new();
+        swap_click.set_button(gtk::gdk::BUTTON_PRIMARY);
+        swap_click.connect_pressed(move |gesture, n_press, _, _| {
+            if n_press == 2 {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                swap_pane.swap_compare_sides();
+            }
+        });
+        bar.badge.add_controller(swap_click);
         let pane = self.clone();
         bar.name_btn.connect_clicked(move |_| {
             let was_right = pane.compare_focus_right.get();
@@ -6383,6 +7178,9 @@ impl EditorPane {
         workdir: Option<&Path>,
     ) {
         self.end_reload_scroll();
+        // Paint the new name before the pair header gives the path slot back.
+        // An empty path there is the idle Worklist label.
+        self.set_path_header(display_path, abs_tooltip);
         self.clear_compare_page();
         self.release_embedded_help();
         let stream = self.take_editor_stream();
@@ -6487,8 +7285,8 @@ impl EditorPane {
             self.md_nav.fill_scroll.set(PreviewFillScroll::Preserve);
         } else {
             self.show_work_page(false);
-            self.md_nav.md_scroll.set_visible(false);
-            self.file_scroll.set_visible(true);
+            self.set_preview_pane_visible(false);
+            self.set_editor_pane_visible(true);
             // The Tools markdown cover turns targeting off so the editor
             // does not take the wheel. A source file is that target again.
             self.file_scroll.set_can_target(true);
@@ -6597,7 +7395,7 @@ impl EditorPane {
         if self.md_mode.is_visible() {
             self.set_md_view(MdViewMode::Editor);
         } else {
-            self.file_scroll.set_visible(true);
+            self.set_editor_pane_visible(true);
             self.view.grab_focus();
         }
     }
@@ -6698,8 +7496,8 @@ impl EditorPane {
         let preview = mode != MdViewMode::Editor || stack;
         let editor = mode != MdViewMode::Preview || stack;
         self.md_view.set(mode);
-        self.md_nav.md_scroll.set_visible(preview);
-        self.file_scroll.set_visible(editor);
+        self.set_preview_pane_visible(preview);
+        self.set_editor_pane_visible(editor);
         self.md_split_layout.set_stack_full(stack);
         if stack {
             self.restack_covering_split(mode == MdViewMode::Editor);
@@ -6740,9 +7538,9 @@ impl EditorPane {
         if !self.embedded_help.get() {
             return;
         }
-        self.file_scroll.set_visible(false);
+        self.set_editor_pane_visible(false);
         self.file_scroll.set_can_target(false);
-        self.md_nav.md_scroll.set_visible(true);
+        self.set_preview_pane_visible(true);
         self.md_nav.md_scroll.set_can_target(true);
         self.viewer_btn.set_sensitive(false);
         self.split_btn.set_sensitive(false);
@@ -6769,9 +7567,19 @@ impl EditorPane {
 
     /// Tools is open. Split keeps half width so Preview can hold while Editor
     /// slides. Editor-only fills the inset file column.
+    fn set_preview_pane_visible(&self, visible: bool) {
+        self.md_nav.md_scroll.set_visible(visible);
+        self.md_preview_host.set_visible(visible);
+    }
+
+    fn set_editor_pane_visible(&self, visible: bool) {
+        self.file_scroll.set_visible(visible);
+        self.view_wrap_host.set_visible(visible);
+    }
+
     fn set_covering_split_view(&self, mode: MdViewMode) {
-        self.md_nav.md_scroll.set_visible(true);
-        self.file_scroll.set_visible(true);
+        self.set_preview_pane_visible(true);
+        self.set_editor_pane_visible(true);
         match mode {
             MdViewMode::Editor => {
                 self.covering_editor_front.set(true);
@@ -6804,12 +7612,13 @@ impl EditorPane {
     }
 
     fn restack_covering_split(&self, editor_on_top: bool) {
+        // The preview scroll lives in `md_preview_host`. Moving the scroll
+        // itself fails: its parent is the hold, not the split.
         if editor_on_top {
             self.view_wrap_host
-                .insert_after(&self.md_split, Some(&self.md_nav.md_scroll));
+                .insert_after(&self.md_split, Some(&self.md_preview_host));
         } else {
-            self.md_nav
-                .md_scroll
+            self.md_preview_host
                 .insert_after(&self.md_split, Some(&self.view_wrap_host));
         }
     }
@@ -6897,7 +7706,7 @@ impl EditorPane {
     /// Narrow compare follows the Markdown Split tuck. Wide stays side by side.
     /// A running open spring must not write a second progress on the same frame.
     fn apply_duo_tools_motion(&self, progress: f64) {
-        if !self.compare_showing() {
+        if !self.compare_showing() || self.compare_swap_running() {
             return;
         }
         let motion = duo_tools_motion(self.tools_wide.get(), progress);
@@ -6994,6 +7803,33 @@ impl EditorPane {
             self.sync_index_visible();
         }
         self.apply_duo_tools_motion(progress);
+        self.sync_header_for_tools_cover(progress);
+        // Maximize changes the column width without a window resize, so the
+        // preview park from a drag would otherwise stay hidden.
+        if pane::tools_slide_at_rest(progress) {
+            self.reveal_parked_previews();
+        }
+    }
+
+    /// Hide Worklist and the pin once Maximize has covered the document column.
+    fn sync_header_for_tools_cover(&self, progress: f64) {
+        let full = self
+            .stack
+            .parent()
+            .map(|parent| parent.width())
+            .unwrap_or(0);
+        if full <= 0 {
+            self.header_row.set_visible(true);
+            return;
+        }
+        let remain = self
+            .host_slide
+            .borrow()
+            .as_ref()
+            .map(|slide| slide.document_remain_px(full, progress))
+            .unwrap_or(full);
+        self.header_row
+            .set_visible(!pane::tools_column_below_header(remain));
     }
 
     /// Docked Tools has no overlay spring: snap Index collapsed or restored.
@@ -8232,19 +9068,208 @@ fn bind_display(
 /// wider than this. A narrower pane still gives the child the full width.
 pub(crate) const MD_PREVIEW_CLAMP_PT: i32 = 46 * 11;
 
-fn apply_wrap(view: &sourceview5::View, wrap: bool) {
-    if wrap {
-        view.set_wrap_mode(gtk::WrapMode::WordChar);
-        view.set_pixels_inside_wrap(8);
-    } else {
-        view.set_wrap_mode(gtk::WrapMode::None);
-        view.set_pixels_inside_wrap(0);
+const PREVIEW_PARK_KEY: &str = "gm-park-h";
+const PREVIEW_SPACER: &str = md_preview::PREVIEW_SPACER;
+
+fn park_preview_window(scroll: &gtk::ScrolledWindow, host: &gtk::Box) {
+    if box_has_spacer(host) {
+        return;
+    }
+    let view_h = f64::from(scroll.height());
+    if view_h < 2.0 {
+        return;
+    }
+    let scroll_y = scroll.vadjustment().value();
+    let mut plan = Vec::new();
+    let mut child = host.first_child();
+    let mut measured = false;
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if widget.has_css_class(PREVIEW_SPACER) {
+            continue;
+        }
+        let Some(bounds) = widget.compute_bounds(host) else {
+            continue;
+        };
+        let height = bounds.height();
+        if height <= 1.0 {
+            continue;
+        }
+        measured = true;
+        let keep = preview_block_in_live_window(
+            f64::from(bounds.y()),
+            f64::from(height),
+            scroll_y,
+            view_h,
+        );
+        plan.push((
+            widget,
+            height.round() as i32,
+            keep,
+            f64::from(bounds.y()) < scroll_y,
+        ));
+    }
+    if !measured {
+        return;
+    }
+    let mut before = 0;
+    let mut after = 0;
+    let mut hidden = 0;
+    for (widget, height, keep, above) in plan {
+        if keep {
+            continue;
+        }
+        hidden += 1;
+        // gtk-rs stores the height beside the widget. The key is only read back here.
+        unsafe { widget.set_data(PREVIEW_PARK_KEY, height) };
+        widget.set_visible(false);
+        if above {
+            before += height;
+        } else {
+            after += height;
+        }
+    }
+    if hidden == 0 {
+        return;
+    }
+    if before > 0 {
+        host.prepend(&preview_spacer(before));
+    }
+    if after > 0 {
+        host.append(&preview_spacer(after));
     }
 }
+
+/// Reveal a few parked blocks. `true` while any remain.
+fn release_preview_chunk(host: &gtk::Box) -> bool {
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    let mut seen_visible = false;
+    let mut child = host.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if widget.has_css_class(PREVIEW_SPACER) {
+            continue;
+        }
+        if widget.is_visible() {
+            seen_visible = true;
+            continue;
+        }
+        if seen_visible {
+            after.push(widget);
+        } else {
+            before.push(widget);
+        }
+    }
+    if before.is_empty() && after.is_empty() {
+        remove_preview_spacers(host);
+        return false;
+    }
+    let half = (MD_PREVIEW_CHUNK / 2).max(1);
+    let mut reveal = Vec::new();
+    let before_take = half.min(before.len());
+    reveal.extend(before.iter().rev().take(before_take).cloned());
+    reveal.extend(after.iter().take(half).cloned());
+    let mut head = 0;
+    let mut tail = 0;
+    for widget in &reveal {
+        let height = parked_height(widget);
+        widget.set_visible(true);
+        if before.iter().any(|item| item == widget) {
+            head += height;
+        } else {
+            tail += height;
+        }
+    }
+    shrink_preview_spacer(host, true, head);
+    shrink_preview_spacer(host, false, tail);
+    true
+}
+
+fn parked_height(widget: &gtk::Widget) -> i32 {
+    unsafe { widget.data::<i32>(PREVIEW_PARK_KEY) }
+        .map(|ptr| unsafe { *ptr.as_ref() })
+        .unwrap_or(0)
+}
+
+fn preview_spacer(height: i32) -> gtk::Box {
+    let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    spacer.add_css_class(PREVIEW_SPACER);
+    let height = height.max(1);
+    unsafe { spacer.set_data(PREVIEW_PARK_KEY, height) };
+    spacer.set_size_request(-1, height);
+    spacer
+}
+
+fn box_has_spacer(host: &gtk::Box) -> bool {
+    let mut child = host.first_child();
+    while let Some(widget) = child {
+        if widget.has_css_class(PREVIEW_SPACER) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
+}
+
+fn shrink_preview_spacer(host: &gtk::Box, head: bool, by: i32) {
+    if by <= 0 {
+        return;
+    }
+    let spacer = if head {
+        host.first_child()
+    } else {
+        host.last_child()
+    };
+    let Some(spacer) = spacer else {
+        return;
+    };
+    if !spacer.has_css_class(PREVIEW_SPACER) {
+        return;
+    }
+    let next = parked_height(&spacer) - by;
+    if next <= 1 {
+        spacer.unparent();
+        return;
+    }
+    unsafe { spacer.set_data(PREVIEW_PARK_KEY, next) };
+    spacer.set_size_request(-1, next);
+}
+
+fn remove_preview_spacers(host: &gtk::Box) {
+    let mut child = host.first_child();
+    let mut drop = Vec::new();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if widget.has_css_class(PREVIEW_SPACER) {
+            drop.push(widget);
+        }
+    }
+    for widget in drop {
+        widget.unparent();
+    }
+}
+
+fn apply_wrap(view: &sourceview5::View, wrap: bool) {
+    let mode = if wrap {
+        gtk::WrapMode::WordChar
+    } else {
+        gtk::WrapMode::None
+    };
+    if view.wrap_mode() == mode {
+        return;
+    }
+    view.set_wrap_mode(mode);
+    view.set_pixels_inside_wrap(if wrap { 8 } else { 0 });
+}
+
+/// Quiet time after the last resize event before both documents reflow.
+const RESIZE_SETTLE_MS: u64 = 150;
 
 #[derive(Clone)]
 struct CompareBar {
     col: gtk::Box,
+    badge: gtk::Label,
     /// Shared-header half. Hidden unless the compare plan uses that header.
     half: gtk::Box,
     /// Column bar. Hidden when the shared header is showing.
@@ -8287,8 +9312,8 @@ fn compare_bar(stack: &gtk::Stack, is_right: bool) -> CompareBar {
         .css_classes(["compare-pick-badge", "numeric", "heading"])
         .build();
     let mark = DuoMark::current();
-    // A label number is not a control. The circle's radius is the duo CSS rule.
-    badge.set_can_target(!mark.number_is_label);
+    // The number stays a label. It can take a double-click that swaps the documents.
+    badge.set_can_target(true);
     let diameter = if mark.number_radius_full {
         mark.number_px
     } else {
@@ -8469,6 +9494,7 @@ fn compare_bar(stack: &gtk::Stack, is_right: bool) -> CompareBar {
     col.append(stack);
     CompareBar {
         col,
+        badge,
         half,
         bar,
         title,
@@ -8507,6 +9533,8 @@ fn build_compare_page(
     gtk::ScrolledWindow,
     CompareBar,
     CompareBar,
+    slide::WrapWidthHold,
+    slide::WrapWidthHold,
     slide::WrapWidthHold,
     slide::WrapWidthHold,
 ) {
@@ -8566,16 +9594,38 @@ fn build_compare_page(
             .child(&md_clamp)
             .build();
         editor_disable_scroll_to_focus(&md_scroll);
+        let (preview_host, preview_hold) = pack_wrap_hold(&md_scroll);
         let stack = gtk::Stack::new();
         stack.set_hexpand(true);
         stack.set_vexpand(true);
+        // Only the page on screen is measured. The hidden editor or preview
+        // of a large file must not reflow on every resize pixel.
+        stack.set_hhomogeneous(false);
+        stack.set_vhomogeneous(false);
         stack.add_named(&scroll_host, Some("editor"));
-        stack.add_named(&md_scroll, Some("preview"));
+        stack.add_named(&preview_host, Some("preview"));
         stack.set_visible_child_name("editor");
-        (buf, view, scroll, md_box, md_scroll, stack, wrap_hold)
+        (
+            buf,
+            view,
+            scroll,
+            md_box,
+            md_scroll,
+            stack,
+            wrap_hold,
+            preview_hold,
+        )
     };
-    let (left_buf, left_view, left_scroll, left_md_box, left_md_scroll, left_stack, left_hold) =
-        build_side(false);
+    let (
+        left_buf,
+        left_view,
+        left_scroll,
+        left_md_box,
+        left_md_scroll,
+        left_stack,
+        left_hold,
+        left_preview_hold,
+    ) = build_side(false);
     let (
         right_buf,
         right_view,
@@ -8584,6 +9634,7 @@ fn build_compare_page(
         right_md_scroll,
         right_stack,
         right_hold,
+        right_preview_hold,
     ) = build_side(true);
     let left_bar = compare_bar(&left_stack, false);
     let right_bar = compare_bar(&right_stack, true);
@@ -8615,7 +9666,158 @@ fn build_compare_page(
         right_bar,
         left_hold,
         right_hold,
+        left_preview_hold,
+        right_preview_hold,
     )
+}
+
+/// Add Back and Forward to the menu GtkSourceView already installed.
+/// Do not call `set_extra_menu`: that replaces the model GTK joins with
+/// Cut, Copy, Paste, Undo, and Select All.
+fn attach_doc_nav_menu(view: &sourceview5::View) {
+    let Some(existing) = view.extra_menu() else {
+        return;
+    };
+    let Ok(menu) = existing.downcast::<gtk::gio::Menu>() else {
+        return;
+    };
+    menu.append(Some("Back"), Some("win.md-nav-back"));
+    menu.append(Some("Forward"), Some("win.md-nav-forward"));
+}
+
+fn preview_text_item(label: &str, action: &str, icon: &str) -> gtk::gio::MenuItem {
+    let item = gtk::gio::MenuItem::new(Some(label), Some(action));
+    item.set_attribute_value("touch-icon", Some(&icon.to_variant()));
+    item
+}
+
+fn append_preview_section(menu: &gtk::gio::Menu, items: &[gtk::gio::MenuItem]) {
+    let section = gtk::gio::Menu::new();
+    for item in items {
+        section.append_item(item);
+    }
+    menu.append_section(None, &section);
+}
+
+/// The same sections as a text view's context menu. Paste and the other
+/// edit actions stay visible and inactive. Back and Forward follow them.
+fn preview_context_menu() -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+    append_preview_section(
+        &menu,
+        &[
+            preview_text_item("Cu_t", "clipboard.cut", "edit-cut-symbolic"),
+            preview_text_item("_Copy", "clipboard.copy", "edit-copy-symbolic"),
+            preview_text_item("_Paste", "clipboard.paste", "edit-paste-symbolic"),
+            preview_text_item("_Delete", "selection.delete", "edit-delete-symbolic"),
+        ],
+    );
+    append_preview_section(
+        &menu,
+        &[
+            preview_text_item("_Undo", "text.undo", "edit-undo-symbolic"),
+            preview_text_item("_Redo", "text.redo", "edit-redo-symbolic"),
+        ],
+    );
+    append_preview_section(
+        &menu,
+        &[preview_text_item(
+            "Select _All",
+            "selection.select-all",
+            "edit-select-all-symbolic",
+        )],
+    );
+    append_preview_section(
+        &menu,
+        &[
+            preview_text_item("Back", "win.md-nav-back", "go-previous-symbolic"),
+            preview_text_item("Forward", "win.md-nav-forward", "go-next-symbolic"),
+        ],
+    );
+    menu
+}
+
+fn install_inert_preview_actions(
+    widget: &impl gtk::prelude::WidgetExt,
+    nav: &md_preview::MdPreviewNav,
+) -> gtk::gio::SimpleAction {
+    let add = |prefix: &str, names: &[&str]| {
+        let group = gtk::gio::SimpleActionGroup::new();
+        for name in names {
+            let action = gtk::gio::SimpleAction::new(name, None);
+            action.set_enabled(false);
+            group.add_action(&action);
+        }
+        widget.insert_action_group(prefix, Some(&group));
+    };
+    add("selection", &["delete", "select-all"]);
+    add("text", &["undo", "redo"]);
+    let clipboard = gtk::gio::SimpleActionGroup::new();
+    for name in ["cut", "paste"] {
+        let action = gtk::gio::SimpleAction::new(name, None);
+        action.set_enabled(false);
+        clipboard.add_action(&action);
+    }
+    let copy = gtk::gio::SimpleAction::new("copy", None);
+    copy.set_enabled(false);
+    let nav_copy = nav.clone();
+    let widget_copy = widget.clone();
+    copy.connect_activate(move |_, _| {
+        let Some(text) = md_preview::preview_selected_source(&nav_copy) else {
+            return;
+        };
+        widget_copy.clipboard().set_text(&text);
+    });
+    clipboard.add_action(&copy);
+    widget.insert_action_group("clipboard", Some(&clipboard));
+    copy
+}
+
+fn attach_doc_nav_popover(
+    widget: &(impl gtk::prelude::WidgetExt + Clone),
+    nav: &md_preview::MdPreviewNav,
+) {
+    let copy = install_inert_preview_actions(widget, nav);
+    let nav_menu = nav.clone();
+    let popover = gtk::PopoverMenu::from_model(Some(&preview_context_menu()));
+    popover.set_parent(widget);
+    popover.set_has_arrow(false);
+    let pop = popover.clone();
+    let click = gtk::GestureClick::new();
+    click.set_button(gtk::gdk::BUTTON_SECONDARY);
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    click.connect_pressed(move |gesture, n_press, x, y| {
+        if n_press != 1 {
+            return;
+        }
+        copy.set_enabled(md_preview::preview_selected_source(&nav_menu).is_some());
+        pop.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        pop.popup();
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+    });
+    widget.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let nav_keys = nav.clone();
+    let widget_keys = widget.clone();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        let mods = mods
+            & (gtk::gdk::ModifierType::CONTROL_MASK
+                | gtk::gdk::ModifierType::SHIFT_MASK
+                | gtk::gdk::ModifierType::ALT_MASK
+                | gtk::gdk::ModifierType::SUPER_MASK);
+        let copy_key = (key == gtk::gdk::Key::c || key == gtk::gdk::Key::C)
+            && mods == gtk::gdk::ModifierType::CONTROL_MASK;
+        if !copy_key {
+            return gtk::glib::Propagation::Proceed;
+        }
+        let Some(text) = md_preview::preview_selected_source(&nav_keys) else {
+            return gtk::glib::Propagation::Proceed;
+        };
+        widget_keys.clipboard().set_text(&text);
+        gtk::glib::Propagation::Stop
+    });
+    widget.add_controller(keys);
 }
 
 fn pack_wrap_hold(child: &impl gtk::prelude::IsA<gtk::Widget>) -> (gtk::Box, slide::WrapWidthHold) {
@@ -8627,11 +9829,6 @@ fn pack_wrap_hold(child: &impl gtk::prelude::IsA<gtk::Widget>) -> (gtk::Box, sli
     host.set_vexpand(true);
     host.set_layout_manager(Some(hold.clone()));
     child.set_parent(&host);
-    let host_vis = host.clone();
-    child.connect_notify_local(Some("visible"), move |child, _| {
-        let visible = child.is_visible();
-        host_vis.set_visible(visible);
-    });
     (host, hold)
 }
 
@@ -8700,6 +9897,18 @@ pub(crate) fn duo_half_pads(is_right: bool, pad: i32) -> (i32, i32) {
     } else {
         (0, pad)
     }
+}
+
+/// Seam pad while a half is crossing. The pad stays on the center edge of
+/// whichever side that half currently occupies.
+#[must_use]
+pub(crate) fn duo_half_pads_for_travel(is_right: bool, pad: i32, progress: f64) -> (i32, i32) {
+    let t = progress.clamp(0.0, 1.0);
+    let (home_start, home_end) = duo_half_pads(is_right, pad);
+    let (away_start, away_end) = duo_half_pads(!is_right, pad);
+    let mix =
+        |home: i32, away: i32| ((1.0 - t) * f64::from(home) + t * f64::from(away)).round() as i32;
+    (mix(home_start, away_start), mix(home_end, away_end))
 }
 
 /// The duo header must be placed again after the file split grows.
@@ -8909,6 +10118,22 @@ struct PendingDuoKeep {
     plan: DuoKeep,
 }
 
+/// A fresh pair resets both sides. A one-side pick resets only that side.
+#[must_use]
+pub(crate) fn compare_open_resets_side(
+    same_pair: bool,
+    replaced_right: Option<bool>,
+    right: bool,
+) -> bool {
+    if same_pair {
+        return false;
+    }
+    match replaced_right {
+        None => true,
+        Some(replaced) => replaced == right,
+    }
+}
+
 /// A Worklist pick while two files are open replaces only that side.
 /// The other file stays. Picking either file that is already open does nothing.
 #[must_use]
@@ -9016,6 +10241,178 @@ pub(crate) fn duo_tools_motion(wide: bool, tools_progress: f64) -> DuoToolsMotio
     }
 }
 
+/// Header halves while file 2 tucks.
+///
+/// File 1 keeps the side-by-side width. File 2 stays in that right column and
+/// shrinks there. Below `min_right`, `right_w` is 0 and the half fades, but
+/// `alloc_w` stays the full right column so GTK is not given a 0×0 box.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DuoHeaderSlots {
+    pub left_w: i32,
+    pub right_x: i32,
+    pub right_w: i32,
+    pub alloc_w: i32,
+    pub rule_x: i32,
+}
+
+#[must_use]
+pub(crate) fn duo_header_slots(
+    progress: f64,
+    split_w: i32,
+    header_w: i32,
+    min_right: i32,
+) -> DuoHeaderSlots {
+    let header_w = header_w.max(0);
+    let rest = compare_duo_right_x(0.0, split_w, header_w).min(header_w);
+    let span = (header_w - rest).max(0);
+    let t = progress.clamp(0.0, 1.0);
+    let remain = ((1.0 - t) * f64::from(span)).round() as i32;
+    let right_w = if remain < min_right.max(0) {
+        0
+    } else {
+        remain.min(span)
+    };
+    // A closed column still occupies its side-by-side width. Opacity hides it.
+    let alloc_w = if right_w > 0 { right_w } else { span };
+    let rule_x = duo_toolbar_rule_x(rest).min(header_w.saturating_sub(1).max(0));
+    DuoHeaderSlots {
+        left_w: rest,
+        right_x: rest,
+        right_w,
+        alloc_w,
+        rule_x,
+    }
+}
+
+/// Fade file 2's half when its column has closed. It stays visible so GTK
+/// does not allocate the cleared 0×0 size from a hide.
+fn apply_duo_right_half(
+    half: &gtk::Box,
+    rule: &gtk::Box,
+    duo: bool,
+    progress: f64,
+    split_w: i32,
+    header_w: i32,
+) {
+    if !duo {
+        half.set_opacity(1.0);
+        half.set_can_target(false);
+        half.set_visible(false);
+        rule.set_opacity(1.0);
+        rule.set_can_target(false);
+        rule.set_visible(false);
+        return;
+    }
+    if !half.get_visible() {
+        half.set_visible(true);
+    }
+    if !rule.get_visible() {
+        rule.set_visible(true);
+    }
+    let min_w = half.measure(gtk::Orientation::Horizontal, -1).0;
+    let shown =
+        duo_header_slots(progress, split_w, header_w, min_w.max(DUO_EDGE_PAD_PX)).right_w > 0;
+    let opacity = if shown { 1.0 } else { 0.0 };
+    half.set_opacity(opacity);
+    half.set_can_target(shown);
+    rule.set_opacity(opacity);
+    rule.set_can_target(false);
+}
+
+/// How far a swap has carried one column, in px.
+#[must_use]
+pub(crate) fn duo_swap_travel(progress: f64, span: i32) -> i32 {
+    let span = span.max(0);
+    let travel = (progress.clamp(0.0, 1.0) * f64::from(span)).round() as i32;
+    travel.min(span)
+}
+
+fn swap_buffer_document(left: &sourceview5::Buffer, right: &sourceview5::Buffer) {
+    let left_text = left.text(&left.start_iter(), &left.end_iter(), true);
+    let right_text = right.text(&right.start_iter(), &right.end_iter(), true);
+    let left_lang = left.language();
+    let right_lang = right.language();
+    left.set_language(right_lang.as_ref());
+    right.set_language(left_lang.as_ref());
+    left.set_text(&right_text);
+    right.set_text(&left_text);
+}
+
+fn swap_box_children(left: &gtk::Box, right: &gtk::Box) {
+    let mut from_left = Vec::new();
+    let mut child = left.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        from_left.push(widget);
+    }
+    let mut from_right = Vec::new();
+    child = right.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        from_right.push(widget);
+    }
+    for widget in &from_left {
+        widget.unparent();
+    }
+    for widget in &from_right {
+        widget.unparent();
+    }
+    for widget in from_right {
+        left.append(&widget);
+    }
+    for widget in from_left {
+        right.append(&widget);
+    }
+}
+
+fn swap_preview_document(left: &MdPreviewNav, right: &MdPreviewNav) {
+    std::mem::swap(
+        &mut *left.file_rel.borrow_mut(),
+        &mut *right.file_rel.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.headings.borrow_mut(),
+        &mut *right.headings.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.heading_at.borrow_mut(),
+        &mut *right.heading_at.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.y_cache.borrow_mut(),
+        &mut *right.y_cache.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.pending_fragment.borrow_mut(),
+        &mut *right.pending_fragment.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.painted_blocks.borrow_mut(),
+        &mut *right.painted_blocks.borrow_mut(),
+    );
+    std::mem::swap(
+        &mut *left.source.borrow_mut(),
+        &mut *right.source.borrow_mut(),
+    );
+    let gen = left.fill_gen.replace(right.fill_gen.get());
+    right.fill_gen.set(gen);
+}
+
+fn swap_side_title(left: &CompareBar, right: &CompareBar) {
+    let left_title = left.title.text().to_string();
+    let right_title = right.title.text().to_string();
+    left.title.set_text(&right_title);
+    right.title.set_text(&left_title);
+    let left_tip = left.title.tooltip_text().map(|text| text.to_string());
+    let right_tip = right.title.tooltip_text().map(|text| text.to_string());
+    left.title.set_tooltip_text(right_tip.as_deref());
+    right.title.set_tooltip_text(left_tip.as_deref());
+    let left_name = left.name_btn.tooltip_text().map(|text| text.to_string());
+    let right_name = right.name_btn.tooltip_text().map(|text| text.to_string());
+    left.name_btn.set_tooltip_text(right_name.as_deref());
+    right.name_btn.set_tooltip_text(left_name.as_deref());
+}
+
 /// Left edge of file 2 on the shared header, in that header's coordinates.
 /// `split_w` is the compare split. `header_w` is the header overlay.
 #[must_use]
@@ -9112,12 +10509,17 @@ struct CompareSideDefer {
     held: String,
     reload: bool,
     painted: bool,
+    /// Preview was filled from `rest`. The next apply must not copy the buffer.
+    preview_from_rest: bool,
 }
 
 #[derive(Default)]
 struct CompareOpenDefer {
     left: CompareSideDefer,
     right: CompareSideDefer,
+    /// Noted file size for highlight. Zero when the open text is the whole file.
+    left_chars: usize,
+    right_chars: usize,
 }
 
 /// Tools, the compare-open spring, and a window resize share one motion set.

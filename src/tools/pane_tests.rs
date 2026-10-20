@@ -88,6 +88,119 @@ fn tools_slide_at_rest_only_at_stops() {
 }
 
 #[test]
+fn tools_opening_rest_defers_collapse() {
+    assert!(super::tools_opening_rest_defers_collapse(true, 0.0));
+    assert!(!super::tools_opening_rest_defers_collapse(true, 1.0));
+    assert!(!super::tools_opening_rest_defers_collapse(false, 0.0));
+}
+
+#[test]
+fn tools_spring_skips_sidebar_resize() {
+    assert!(
+        !super::tools_spring_skips_sidebar_resize(0.0),
+        "progress 0 may set the sidebar width"
+    );
+    assert!(
+        !super::tools_spring_skips_sidebar_resize(1.0),
+        "progress 1 may set the sidebar width"
+    );
+    assert!(
+        super::tools_spring_skips_sidebar_resize(0.4),
+        "a mid-spring frame must not resize the sidebar"
+    );
+    assert!(
+        !super::tools_spring_skips_sidebar_resize(1.5),
+        "cover past half may resize the sidebar"
+    );
+}
+
+#[test]
+fn tools_spring_skips_sidebar_resize_gates_the_width_write() {
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    let width_at = HOST
+        .find("fn sync_tools_pane_width")
+        .expect("fn sync_tools_pane_width");
+    let width_end = HOST[width_at..]
+        .find("fn start_tools_width_sync")
+        .expect("fn start_tools_width_sync");
+    let width_body = &HOST[width_at..width_at + width_end];
+    let skip_at = width_body.find("tools_spring_skips_sidebar_resize");
+    let max_at = width_body.find("set_max_sidebar_width");
+    assert!(
+        skip_at.is_some() && max_at.is_some() && skip_at < max_at,
+        "inside fn sync_tools_pane_width, tools_spring_skips_sidebar_resize must appear before set_max_sidebar_width (skip={skip_at:?} max={max_at:?})"
+    );
+}
+
+#[test]
+fn arm_tools_open_column_before_play_preview_slide() {
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    let apply_at = HOST
+        .find("fn apply_tools_pane_mode")
+        .expect("fn apply_tools_pane_mode");
+    let apply_end = HOST[apply_at..]
+        .find("fn sync_tools_pane_width")
+        .expect("fn sync_tools_pane_width");
+    let apply_body = &HOST[apply_at..apply_at + apply_end];
+    let arm_at = apply_body.find("arm_tools_open_column");
+    let play_at = apply_body.find("play_preview_slide");
+    assert!(
+        arm_at.is_some() && play_at.is_some() && arm_at < play_at,
+        "inside fn apply_tools_pane_mode, arm_tools_open_column must appear before play_preview_slide (arm={arm_at:?} play={play_at:?})"
+    );
+}
+
+#[test]
+fn tools_wide_pair_overlay_lock_stays_flat_through_the_open() {
+    let content = 2400;
+    let clamp = 675;
+    assert!(tools_wide_room(content, clamp, false));
+    assert_eq!(tools_deployed_width(content, clamp, true, true), 800);
+    let lock = tools_overlay_lock_width(0.0, content, 800);
+    assert_eq!(lock, tools_overlay_lock_width(0.5, content, 800));
+    assert_eq!(lock, tools_overlay_lock_width(1.0, content, 800));
+}
+
+#[test]
+fn tools_opening_rest_defers() {
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    let apply_at = HOST
+        .find("fn apply_tools_pane_mode")
+        .expect("fn apply_tools_pane_mode");
+    let apply_end = HOST[apply_at..]
+        .find("fn sync_tools_pane_width")
+        .expect("fn sync_tools_pane_width");
+    let apply_body = &HOST[apply_at..apply_at + apply_end];
+    let defer_at = apply_body.find("tools_opening_rest_defers_collapse");
+    let wide_at = apply_body.find("sync_tools_wide_room");
+    assert!(
+        defer_at.is_some() && wide_at.is_some() && defer_at < wide_at,
+        "inside fn apply_tools_pane_mode, tools_opening_rest_defers_collapse must appear before the first sync_tools_wide_room (defer={defer_at:?} wide={wide_at:?})"
+    );
+    let width_at = HOST
+        .find("fn sync_tools_pane_width")
+        .expect("fn sync_tools_pane_width");
+    let width_end = HOST[width_at..]
+        .find("fn start_tools_width_sync")
+        .expect("fn start_tools_width_sync");
+    let width_body = &HOST[width_at..width_at + width_end];
+    let defer_w = width_body.find("tools_opening_rest_defers_collapse");
+    let wide_w = width_body.find("sync_tools_wide_room");
+    assert!(
+        defer_w.is_some() && wide_w.is_some() && defer_w < wide_w,
+        "inside fn sync_tools_pane_width, tools_opening_rest_defers_collapse must appear before sync_tools_wide_room (defer={defer_w:?} wide={wide_w:?})"
+    );
+}
+
+#[test]
+fn tools_column_below_header_matches_the_margin_floor() {
+    assert!(tools_column_below_header(0));
+    assert!(tools_column_below_header(15));
+    assert!(!tools_column_below_header(FILE_HEADER_MARGIN_X));
+    assert!(!tools_column_below_header(400));
+}
+
+#[test]
 fn tools_half_width_is_half_content() {
     assert_eq!(TOOLS_FRACTION, 0.5);
     assert_eq!(tools_half_width(1000), 500);
@@ -196,12 +309,21 @@ fn tools_compare_collapses_unless_the_room_is_wide() {
     assert!(!tools_wide_room(1400, clamp, false));
     assert!(
         tools_compare_collapses(false),
-        "under three columns Tools closes the right file"
+        "under three columns the room is not wide"
     );
     assert!(
         !tools_compare_collapses(true),
         "a wide room keeps both files"
     );
+    assert!(
+        tucked_file_row_dims(true, false),
+        "a narrow Tools open dims the tucked file's selection"
+    );
+    assert!(
+        !tucked_file_row_dims(true, true),
+        "a wide Tools open keeps both selections full"
+    );
+    assert!(!tucked_file_row_dims(false, false));
     assert!(tools_wide_room(enter, clamp, false));
     assert!(tools_wide_room(enter - TOOLS_WIDE_LEAVE_PX, clamp, true));
     assert!(!tools_wide_room(
@@ -252,9 +374,103 @@ fn tools_wide_pair_shares_the_file_area_in_thirds() {
     let host = include_str!("../app/window/tools_host.rs");
     assert!(host.contains("fn tools_pair_open"));
     assert!(host.contains("reload.editor.compare_showing()"));
-    assert!(host.contains("set_editor_pair_thirds(pair)"));
+    assert!(host.contains("set_editor_pair_thirds(thirds)"));
     let slide = include_str!("slide.rs");
     assert!(slide.contains("self.pair.get()"));
+}
+
+#[test]
+fn tools_wide_markdown_split_shares_the_file_area_in_thirds() {
+    let clamp = 675;
+    let content = 2400;
+    assert!(tools_wide_room(content, clamp, false));
+    assert_ne!(clamp, content / 3);
+    assert!(
+        tools_shares_thirds(false, true),
+        "a markdown Split takes a third"
+    );
+    assert!(tools_shares_thirds(true, false), "a compare takes a third");
+    assert!(
+        !tools_shares_thirds(false, false),
+        "one pane stays on the column cap"
+    );
+    let deployed = tools_deployed_width(content, clamp, true, tools_shares_thirds(false, true));
+    assert_eq!(
+        deployed,
+        content / 3,
+        "wide markdown Split Tools column is one third of {content}"
+    );
+    let host = content - deployed;
+    let half = host / 2;
+    assert!(
+        (half - deployed).abs() <= 1,
+        "Preview and Editor {half}px stay within one pixel of Tools {deployed}px"
+    );
+    assert_eq!(
+        tools_deployed_width(content, clamp, true, tools_shares_thirds(false, false)),
+        clamp,
+        "a page outside this flag keeps the fixed column"
+    );
+    assert_eq!(
+        tools_deployed_width(1100, clamp, false, tools_shares_thirds(false, true)),
+        tools_half_width(1100),
+        "a narrow Split stays half the file area"
+    );
+    let host = include_str!("../app/window/tools_host.rs");
+    assert!(host.contains("tools_shares_thirds"));
+    assert!(host.contains("document_column_thirds"));
+    assert!(host.contains("set_editor_pair_thirds(wide && thirds)"));
+    let column = host
+        .find("fn tools_column_thirds")
+        .expect("tools_column_thirds");
+    let column_body = &host[column..host.find("fn arm_tools_open_column").expect("arm")];
+    assert!(
+        column_body.contains("\"editor\""),
+        "History and GitHub stay on the document column"
+    );
+    assert!(
+        !column_body.contains("markdown_column_thirds"),
+        "a source file on Files takes the same third"
+    );
+    let arm = host
+        .find("fn arm_tools_open_column")
+        .expect("arm_tools_open_column");
+    let arm_body = &host[arm..host.find("fn sync_tools_wide_room").expect("sync")];
+    let anim_off = arm_body
+        .find("set_gtk_enable_animations(false)")
+        .expect("animation off");
+    assert!(
+        arm_body[..anim_off].contains("tools_pair_open"),
+        "only a wide compare pops the sidebar in before the spring"
+    );
+    assert!(
+        !arm_body.contains("if wide && thirds"),
+        "a markdown page must keep the Tools slide"
+    );
+    let editor = include_str!("../worktree/editor.rs");
+    let thirds_fn = editor
+        .find("fn markdown_column_thirds")
+        .expect("markdown_column_thirds");
+    let thirds_body = &editor[thirds_fn..];
+    let thirds_body = &thirds_body[..thirds_body
+        .find("fn compare_slide_progress")
+        .expect("next fn")];
+    assert!(thirds_body.contains("md_mode.is_visible()"));
+    assert!(thirds_body.contains("!self.compare_showing()"));
+    assert!(
+        !thirds_body.contains("MdViewMode::Split"),
+        "Preview and Editor keep the same third"
+    );
+    let pin = editor.find("fn pin_wrap_holds").expect("pin_wrap_holds");
+    let pin_body = &editor[pin..];
+    let pin_body = &pin_body[..pin_body.find("fn unpin_wrap_holds").expect("unpin")];
+    assert!(
+        pin_body.contains("markdown_column_thirds"),
+        "a wide markdown editor wraps with the live column"
+    );
+    assert!(pin_body.contains("view_wrap_hold.unpin()"));
+    assert!(pin_body.contains("compare_left_wrap_hold.pin()"));
+    assert!(pin_body.contains("compare_right_wrap_hold.pin()"));
 }
 
 #[test]

@@ -289,6 +289,8 @@ pub(crate) struct HistoryReload {
     pub(crate) history_window: Rc<Cell<(usize, usize)>>,
     /// Stored index of the one open accordion commit, if any.
     pub(crate) history_open: Rc<Cell<Option<usize>>>,
+    /// Pixels the open commit adds beyond one collapsed row. Zero when shut.
+    pub(crate) history_open_extra: Rc<Cell<i32>>,
     pub(crate) history_row_height: Rc<Cell<i32>>,
     pub(crate) history_scroll_bound: Rc<Cell<bool>>,
     pub(crate) history_window_lock: Rc<Cell<bool>>,
@@ -392,6 +394,8 @@ pub(crate) struct HistoryReload {
     pub(crate) ignore_tools: Rc<Cell<bool>>,
     pub(crate) tools_extent_sig: Rc<Cell<u64>>,
     pub(crate) tools_width_tick: Rc<Cell<bool>>,
+    /// Animated Tools open has not left the closed rest yet.
+    pub(crate) tools_defer_open_rest: Rc<Cell<bool>>,
     pub(crate) tools_clamp_px: Rc<Cell<i32>>,
     pub(crate) tools_wide_room: Rc<Cell<bool>>,
     pub(crate) tools_deployed_width: Rc<Cell<i32>>,
@@ -918,6 +922,8 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
+    /// Right file whose Files row is dimmed because it is tucked. `None` when both are showing.
+    pub(crate) tucked_dim: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
     /// Typed name prefix for Files-list letter navigation. Cleared after one second.
     pub(crate) tree_typeahead: Rc<RefCell<String>>,

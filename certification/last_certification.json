@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-15T21:50:44Z",
+  "GeneratedAt": "2026-10-20T15:01:42Z",
   "RepoRoot": ".",
-  "GitCommit": "b19f6ea96547f5bff7295dfe164ff162e74523da",
+  "GitCommit": "739b64e594abe88c560ddb260fa2a7bf7130bfd5",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1534
+      "DurationMs": 1663
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 5388
+      "DurationMs": 6909
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 118
+      "DurationMs": 114
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2386
+      "DurationMs": 2397
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 138
+      "DurationMs": 136
     },
     {
       "Name": "elf-gnu-relro",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 0
+      "DurationMs": 1
     },
     {
       "Name": "elf-pie",
@@ -120,8 +120,8 @@
       "Language": "Python",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "no test markers in build/git-mgr",
-      "DurationMs": 77
+      "Detail": "no test markers in packaging/staging/usr/bin/git-mgr",
+      "DurationMs": 56
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

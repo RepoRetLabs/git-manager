@@ -1478,12 +1478,45 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
 }
 
 #[test]
+fn screenshot_paste_writes_a_unique_png_in_the_folder() {
+    let tmp = tree();
+    let png = b"\x89PNG\r\n\x1a\nbody";
+    let rel = write_screenshot(tmp.path(), Path::new("src"), "png", png).expect("png");
+    assert_eq!(rel, Path::new("src/Screenshot.png"));
+    assert_eq!(fs::read(tmp.path().join(&rel)).expect("bytes"), png);
+    let again = write_screenshot(tmp.path(), Path::new("src"), "png", png).expect("second");
+    assert_eq!(again, Path::new("src/Screenshot (1).png"));
+    assert!(write_screenshot(tmp.path(), Path::new("src"), "png", b"nope").is_err());
+}
+
+#[test]
 fn t8_tree_menu_paste_sensitive_iff_clipboard() {
-    assert!(tree_menu_paste_sensitive(true, false, false));
-    assert!(tree_menu_paste_sensitive(false, true, false));
-    assert!(tree_menu_paste_sensitive(false, false, true));
-    assert!(tree_menu_paste_sensitive(true, true, true));
-    assert!(!tree_menu_paste_sensitive(false, false, false));
+    assert!(tree_menu_paste_sensitive(true, false, false, false));
+    assert!(tree_menu_paste_sensitive(false, true, false, false));
+    assert!(tree_menu_paste_sensitive(false, false, true, false));
+    assert!(tree_menu_paste_sensitive(false, false, false, true));
+    assert!(tree_menu_paste_sensitive(true, true, true, true));
+    assert!(!tree_menu_paste_sensitive(false, false, false, false));
+    assert_eq!(clipboard_image_mime(true, true), Some(IMAGE_PNG_MIME));
+    assert_eq!(clipboard_image_mime(false, true), Some(IMAGE_JPEG_MIME));
+    assert_eq!(screenshot_image_ext(b"\x89PNG\r\n\x1a\nrest"), Some("png"));
+    assert_eq!(screenshot_image_ext(&[0xFF, 0xD8, 0xFF, 0x00]), Some("jpg"));
+    assert_eq!(screenshot_image_ext(b"not an image"), None);
+    let mut assembled = Vec::new();
+    assert!(
+        !append_screenshot_chunk(&mut assembled, b"\x89PNG", 8).expect("first"),
+        "a chunk is not the end of the image"
+    );
+    assert!(
+        !append_screenshot_chunk(&mut assembled, b"\r\n\x1a\n", 8).expect("second"),
+        "a later chunk is not the end of the image"
+    );
+    assert!(
+        append_screenshot_chunk(&mut assembled, b"", 8).expect("end"),
+        "an empty chunk ends the image"
+    );
+    assert_eq!(assembled, b"\x89PNG\r\n\x1a\n");
+    assert!(append_screenshot_chunk(&mut assembled, b"x", 8).is_err());
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let show = WINDOW
         .find("fn show_tree_context")

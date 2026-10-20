@@ -28,7 +28,9 @@ use crate::preview::previewers::binary_message;
 use crate::workdir;
 use crate::worktree::ignore::IgnoreSet;
 
-use super::session::{CompareCollapse, HistoryReload, TreeScrollHold};
+#[cfg(test)]
+use super::session::CompareCollapse;
+use super::session::{HistoryReload, TreeScrollHold};
 pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
     let mut expanded: Vec<PathBuf> = reload.changes.expanded.borrow().iter().cloned().collect();
     expanded.sort();
@@ -2171,15 +2173,35 @@ fn clear_menu_target_ring(reload: &HistoryReload) {
     }
 }
 
+/// Right file hidden under the left one. Its Files row dims the selection.
+fn tucked_compare_right(reload: &HistoryReload) -> Option<PathBuf> {
+    if let Some(park) = reload.compare_collapsed.borrow().as_ref() {
+        return Some(park.right.clone());
+    }
+    let tools_open = pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    if pane::tucked_file_row_dims(tools_open, reload.tools_wide_room.get())
+        && reload.editor.compare_showing()
+    {
+        return reload.editor.compare_paths().map(|(_, right)| right);
+    }
+    None
+}
+
+/// Repaint the tucked file's selection dim when Tools opens, closes, or the room crosses wide.
+pub(crate) fn sync_tucked_file_dim(reload: &HistoryReload) {
+    let next = tucked_compare_right(reload);
+    let changed = reload.changes.tucked_dim.borrow().as_ref() != next.as_ref();
+    if changed {
+        highlight_tree_place(reload);
+    }
+}
+
 pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     let current = reload.changes.tree_current.borrow().clone();
     let cursor = reload.changes.tree_cursor.borrow().clone();
     let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
-    let parked_right = reload
-        .compare_collapsed
-        .borrow()
-        .as_ref()
-        .map(|park| park.right.clone());
+    let parked_right = tucked_compare_right(reload);
+    *reload.changes.tucked_dim.borrow_mut() = parked_right.clone();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
     let set = reload.ignore_set.borrow().clone();
@@ -2349,6 +2371,9 @@ pub(crate) fn replace_compare_side(reload: &HistoryReload, right: bool, chosen: 
     };
     let kept = reload.editor.compare_side_mode(!right);
     let opened_markdown = crate::markdown::is_markdown_path(chosen);
+    if !reload.editor.nav_walk_active() {
+        reload.editor.push_compare_file_nav(right, chosen);
+    }
     reload
         .editor
         .arm_duo_side_replace(&new_left, &new_right, right, kept, opened_markdown);
@@ -2607,7 +2632,14 @@ pub(crate) fn request_file_nav_back(reload: &HistoryReload) {
     if reload.changes.tab.get() != workdir::RepoTab::Repository {
         return;
     }
-    if !reload.editor.file_nav_actions() || reload.editor.peek_file_nav().is_none() {
+    if reload.editor.compare_showing() {
+        let right = reload.editor.compare_focus_is_right();
+        if reload.editor.peek_compare_file_nav(right, false).is_some() {
+            hop_compare_side(reload, right, false);
+        }
+        return;
+    }
+    if reload.editor.peek_file_nav().is_none() {
         return;
     }
     request_leave_editor(reload, PendingLeave::FileNavBack);
@@ -2617,7 +2649,14 @@ pub(crate) fn request_file_nav_forward(reload: &HistoryReload) {
     if reload.changes.tab.get() != workdir::RepoTab::Repository {
         return;
     }
-    if !reload.editor.file_nav_actions() || reload.editor.peek_file_nav_forward().is_none() {
+    if reload.editor.compare_showing() {
+        let right = reload.editor.compare_focus_is_right();
+        if reload.editor.peek_compare_file_nav(right, true).is_some() {
+            hop_compare_side(reload, right, true);
+        }
+        return;
+    }
+    if reload.editor.peek_file_nav_forward().is_none() {
         return;
     }
     request_leave_editor(reload, PendingLeave::FileNavForward);
@@ -2789,12 +2828,9 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
             if !tree_current_is_dir(reload, left) && !tree_current_is_dir(reload, right) =>
         {
             cancel_folder_tally(reload);
-            if tools_compare_should_collapse(reload) {
-                park_compare_pair(reload, left, right);
-            } else {
-                reload.compare_collapsed.borrow_mut().take();
-                show_tree_compare_files(reload, left, right);
-            }
+            // Narrow Tools tucks file 2. It does not replace the duo with file 1.
+            reload.compare_collapsed.borrow_mut().take();
+            show_tree_compare_files(reload, left, right);
         }
         picks => {
             close_file_versions(reload);
@@ -2804,16 +2840,7 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
     }
 }
 
-fn tools_compare_should_collapse(reload: &HistoryReload) -> bool {
-    if reload.changes.tab.get() != workdir::RepoTab::Repository {
-        return false;
-    }
-    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
-        return false;
-    }
-    pane::tools_compare_collapses(reload.tools_wide_room.get())
-}
-
+#[cfg(test)]
 fn remember_parked_compare(
     reload: &HistoryReload,
     left: &Path,
@@ -2832,6 +2859,7 @@ fn remember_parked_compare(
 }
 
 /// Remember the pair, then show only the left file. Selection stays as it is.
+#[cfg(test)]
 fn park_compare_pair(reload: &HistoryReload, left: &Path, right: &Path) {
     let (left_mode, right_mode) = reload.editor.modes_for_compare_open(left, right);
     let Some(repo) = reload.opened_repo.borrow().clone() else {
@@ -2851,6 +2879,7 @@ fn park_compare_pair(reload: &HistoryReload, left: &Path, right: &Path) {
 }
 
 /// Collapse the compare that is already on screen. Does not rewrite the tree.
+#[cfg(test)]
 pub(crate) fn park_open_compare(reload: &HistoryReload) {
     if reload.compare_collapsed.borrow().is_some() {
         return;
@@ -2906,8 +2935,89 @@ fn compare_side_summary(repo: &Path, file: &workdir::WorktreeFile) -> String {
     }
 }
 
+/// The documents exchanged columns. Repaint 1 and 2. Do not read the files again.
+pub(crate) fn note_duo_swap(reload: &HistoryReload, left: &Path, right: &Path) {
+    reload
+        .changes
+        .tree_picks
+        .replace(vec![left.to_path_buf(), right.to_path_buf()]);
+    let cursor = if reload.editor.compare_focus_is_right() {
+        right
+    } else {
+        left
+    };
+    reload
+        .changes
+        .tree_current
+        .replace(Some(cursor.to_path_buf()));
+    reload
+        .changes
+        .tree_cursor
+        .replace(Some(cursor.to_path_buf()));
+    highlight_tree_place(reload);
+}
+
 pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right: &Path) {
     open_tree_compare(reload, left, right, true);
+}
+
+/// Reuse text already on that half. A changed path still comes from disk.
+fn compare_side_head(
+    reload: &HistoryReload,
+    repo: &Path,
+    rel: &Path,
+    right: bool,
+) -> Result<workdir::WorktreeFileHead, workdir::WorkdirError> {
+    if let Some(text) = reload.editor.compare_text_if_current(rel, right) {
+        return Ok(workdir::WorktreeFileHead {
+            file: workdir::WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: Some(text),
+                binary: false,
+                editable: true,
+            },
+            truncated: false,
+            size: 0,
+        });
+    }
+    workdir::load_file_head(repo, rel)
+}
+
+/// Mouse Back or Forward on one half. The other file stays.
+pub(crate) fn hop_compare_side(reload: &HistoryReload, right: bool, forward: bool) {
+    let Some(entry) = reload.editor.peek_compare_file_nav(right, forward) else {
+        return;
+    };
+    let Some((left, existing)) = reload.editor.compare_paths() else {
+        return;
+    };
+    let current = if right { existing } else { left };
+    let (editor_scroll, viewer_scroll) = reload.editor.capture_compare_scroll(right);
+    let leaving = editor::FileNavEntry {
+        rel: current,
+        editor_scroll,
+        viewer_scroll,
+    };
+    reload.editor.set_nav_walk(true);
+    replace_compare_side(reload, right, &entry.rel);
+    reload.editor.set_nav_walk(false);
+    if !reload
+        .editor
+        .compare_paths()
+        .is_some_and(|(left, existing)| {
+            let now = if right { existing } else { left };
+            now == entry.rel
+        })
+    {
+        return;
+    }
+    let _ = reload.editor.pop_compare_file_nav(right, forward);
+    reload
+        .editor
+        .note_compare_file_nav(right, !forward, leaving);
+    reload
+        .editor
+        .place_compare_scroll(right, entry.editor_scroll, entry.viewer_scroll);
 }
 
 fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximize: bool) {
@@ -2921,8 +3031,8 @@ fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximi
         return;
     };
     let (Ok(left_head), Ok(right_head)) = (
-        workdir::load_file_head(&repo, left),
-        workdir::load_file_head(&repo, right),
+        compare_side_head(reload, &repo, left, false),
+        compare_side_head(reload, &repo, right, true),
     ) else {
         reload.editor.clear_duo_side_replace();
         reload
@@ -4050,6 +4160,11 @@ pub(crate) fn sync_tree_paste_enabled(reload: &HistoryReload) {
     let formats = reload.changes.files.clipboard().formats();
     let os_file_list = formats.contains_type(gtk::gdk::FileList::static_type());
     let os_uri_list = formats.contain_mime_type(workdir::URI_LIST_MIME);
+    let os_image = workdir::clipboard_image_mime(
+        formats.contain_mime_type(workdir::IMAGE_PNG_MIME),
+        formats.contain_mime_type(workdir::IMAGE_JPEG_MIME),
+    )
+    .is_some();
     reload
         .changes
         .tree_paste
@@ -4057,6 +4172,7 @@ pub(crate) fn sync_tree_paste_enabled(reload: &HistoryReload) {
             internal,
             os_file_list,
             os_uri_list,
+            os_image,
         ));
 }
 
@@ -4151,6 +4267,7 @@ fn paste_os_uri_list(reload: &HistoryReload, dest: PathBuf) {
             reload,
             move |result| {
                 let Ok((stream, _)) = result else {
+                    paste_os_image(&reload, dest);
                     return;
                 };
                 stream.read_bytes_async(
@@ -4165,15 +4282,116 @@ fn paste_os_uri_list(reload: &HistoryReload, dest: PathBuf) {
                                 return;
                             };
                             let Ok(text) = std::str::from_utf8(bytes.as_ref()) else {
+                                paste_os_image(&reload, dest);
                                 return;
                             };
-                            paste_abs_paths(&reload, &workdir::paths_from_uri_list(text), &dest);
+                            let paths = workdir::paths_from_uri_list(text);
+                            if paths.is_empty() {
+                                paste_os_image(&reload, dest);
+                                return;
+                            }
+                            paste_abs_paths(&reload, &paths, &dest);
                         }
                     ),
                 );
             }
         ),
     );
+}
+
+fn paste_os_image(reload: &HistoryReload, dest: PathBuf) {
+    let clipboard = reload.changes.files.clipboard();
+    let formats = clipboard.formats();
+    let Some(mime) = workdir::clipboard_image_mime(
+        formats.contain_mime_type(workdir::IMAGE_PNG_MIME),
+        formats.contain_mime_type(workdir::IMAGE_JPEG_MIME),
+    ) else {
+        return;
+    };
+    clipboard.read_async(
+        &[mime],
+        glib::Priority::DEFAULT,
+        None::<&gio::Cancellable>,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                let Ok((stream, _)) = result else {
+                    return;
+                };
+                // One read returns the first pipe piece, often 64KB, not the whole image.
+                read_screenshot_stream(stream, Rc::new(RefCell::new(Vec::new())), reload, dest);
+            }
+        ),
+    );
+}
+
+fn read_screenshot_stream(
+    stream: gio::InputStream,
+    buf: Rc<RefCell<Vec<u8>>>,
+    reload: HistoryReload,
+    dest: PathBuf,
+) {
+    let next = stream.clone();
+    stream.read_bytes_async(
+        64 * 1024,
+        glib::Priority::DEFAULT,
+        None::<&gio::Cancellable>,
+        move |result| {
+            let Ok(bytes) = result else {
+                reload.post_toast(adw::Toast::new("Could not read the screenshot"));
+                return;
+            };
+            let mut owned = buf.borrow_mut();
+            match workdir::append_screenshot_chunk(
+                &mut owned,
+                bytes.as_ref(),
+                workdir::SCREENSHOT_READ_MAX,
+            ) {
+                Ok(true) => {
+                    let done = owned.clone();
+                    drop(owned);
+                    finish_screenshot_paste(&reload, &dest, &done);
+                }
+                Ok(false) => {
+                    drop(owned);
+                    read_screenshot_stream(next, buf, reload, dest);
+                }
+                Err(()) => {
+                    reload.post_toast(adw::Toast::new("Screenshot is too large to paste"));
+                }
+            }
+        },
+    );
+}
+
+fn finish_screenshot_paste(reload: &HistoryReload, dest: &Path, bytes: &[u8]) {
+    let Some(ext) = workdir::screenshot_image_ext(bytes) else {
+        reload.post_toast(adw::Toast::new("Clipboard image is not a PNG or JPEG"));
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::write_screenshot(&repo, dest, ext, bytes) {
+        Ok(rel) => {
+            if !dest.as_os_str().is_empty() {
+                reload
+                    .changes
+                    .expanded
+                    .borrow_mut()
+                    .insert(dest.to_path_buf());
+            }
+            refresh_changes(reload);
+            refresh_tree(reload);
+            select_tree_path(reload, &rel, false);
+        }
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!(
+                "Could not paste screenshot: {err}"
+            )));
+        }
+    }
 }
 
 fn paste_drop_value(reload: &HistoryReload, value: &glib::Value, dest: &Path) -> bool {
@@ -7465,12 +7683,16 @@ mod open_in_files_tests {
         pump_until("tools slide rests open", move || {
             let progress = wait.preview.slide_progress.get();
             (progress - pane::TOOLS_SLIDE_HALF).abs() < pane::TOOLS_SLIDE_REST_EPS
+                && !wait.tools_defer_open_rest.get()
         });
         assert!(
-            !reload.editor.compare_showing(),
-            "right file still compared (cols {} / {})",
-            reload.editor.compare_col_width(false),
-            reload.editor.compare_col_width(true),
+            reload.editor.compare_showing(),
+            "a narrow Tools open keeps both files"
+        );
+        let tucked = reload.editor.compare_slide_progress();
+        assert!(
+            (tucked - pane::TOOLS_SLIDE_HALF).abs() < 0.05,
+            "the right file tucks under the left (progress {tucked})"
         );
         assert_eq!(
             reload.editor.current_rel().as_deref(),
@@ -7481,12 +7703,12 @@ mod open_in_files_tests {
             vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
         );
         assert!(
-            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
-            "the hidden right file is dimmed in Files"
+            !tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "a tucked right file is not parked"
         );
         assert!(
             !tree_row_has_class(&reload, Path::new("a.txt"), "compare-parked"),
-            "the visible left file stays at full color"
+            "the left file stays at full color"
         );
 
         apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
@@ -7499,6 +7721,11 @@ mod open_in_files_tests {
                 .editor
                 .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
             "closing Tools brings the pair back"
+        );
+        let back = reload.editor.compare_slide_progress();
+        assert!(
+            back.abs() < 0.05,
+            "closing Tools brings the right file back (progress {back})"
         );
         assert_eq!(reload.editor.compare_side_mode(false), left_mode);
         assert_eq!(
@@ -7529,31 +7756,31 @@ mod open_in_files_tests {
         reload.tools_clamp_px.set(c * 2 / 5);
         sync_tools_wide_room(&reload);
         assert!(
-            !reload.editor.compare_showing(),
-            "under three columns Tools closes the right file"
+            reload.editor.compare_showing(),
+            "under three columns the right file stays tucked"
+        );
+        let tucked = reload.editor.compare_slide_progress();
+        assert!(
+            (tucked - pane::TOOLS_SLIDE_HALF).abs() < 0.05,
+            "the right file tucks under the left (progress {tucked})"
         );
         assert!(
-            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
-            "the hidden right file is dimmed in Files"
+            !tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "a tucked right file is not parked"
         );
-        reload.editor.set_buffer_text_for_test("a\nedited\n");
-        assert!(reload.editor.is_dirty(), "the left edit is dirty");
-        let edited = reload.editor.buffer_text();
+        let left_text = reload.editor.compare_side_text_for_test(false);
         apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
-        // Before any pump. A slide wait outlasts autosave and would restore alone.
+        // Before any pump. The duo was never replaced, so both files are still up.
         assert!(
             reload
                 .editor
                 .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
-            "closing Tools saves the left edit and brings the pair back"
+            "closing Tools keeps both files"
         );
-        let disk = std::fs::read_to_string(work.join("a.txt")).expect("read a.txt");
-        assert_eq!(disk, edited, "the left edit is saved to disk");
-        assert!(!reload.editor.is_dirty(), "the restored pair is not dirty");
         assert_eq!(
             reload.editor.compare_side_text_for_test(false),
-            edited,
-            "the left pane shows the saved edit"
+            left_text,
+            "closing Tools keeps the left file text"
         );
         window.set_visible(false);
     }
@@ -7687,9 +7914,12 @@ mod open_in_files_tests {
         pump_slide_rest(&reload);
         assert!(
             reload.tools_expanded.get(),
-            "maximized Tools stays maximized when the pair collapses"
+            "maximized Tools stays maximized"
         );
-        assert!(!reload.editor.compare_showing(), "the right file closes");
+        assert!(
+            reload.editor.compare_showing(),
+            "a narrow maximize keeps both files"
+        );
         reload.tools_clamp_px.set(c / 5);
         sync_tools_wide_room(&reload);
         pump_slide_rest(&reload);
@@ -7724,16 +7954,18 @@ mod open_in_files_tests {
         apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
         pump_slide_rest(&reload);
         assert!(
-            !reload.editor.compare_showing(),
-            "the right markdown file closes"
+            reload.editor.compare_showing(),
+            "the markdown pair stays open"
         );
         assert_eq!(
-            reload.editor.current_rel().as_deref(),
-            Some(Path::new("a.md"))
-        );
-        assert!(
-            reload.editor.markdown_editor_shown(),
+            reload.editor.compare_side_mode(false),
+            editor::MdViewMode::Editor,
             "Tools keeps the left pane's Editor"
+        );
+        assert_eq!(
+            reload.editor.compare_side_mode(true),
+            editor::MdViewMode::Preview,
+            "Tools keeps the right pane's Preview"
         );
         assert!(
             !reload.editor.holds_preview_static(),
@@ -7772,8 +8004,8 @@ mod open_in_files_tests {
         apply_tools_pane_mode(&reload, ToolsPaneMode::Persistent);
         pump_slide_rest(&reload);
         assert!(
-            !reload.editor.compare_showing(),
-            "docked Tools closes the right file"
+            reload.editor.compare_showing(),
+            "docked Tools keeps both files"
         );
         assert_eq!(
             reload.changes.tree_picks.borrow().clone(),
@@ -7813,18 +8045,20 @@ mod open_in_files_tests {
         );
         pump_slide_rest(&reload);
         assert!(
-            reload.tools_expanded.get(),
-            "Ctrl+click while Tools is open keeps the pane maximized"
-        );
-        assert!(
-            !reload.editor.compare_showing(),
-            "the pair parks on the left file"
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "Ctrl+click while Tools is open keeps both files"
         );
         assert_eq!(
             reload.changes.tree_picks.borrow().clone(),
             vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
         );
-        assert_eq!(reload.editor.buffer_text(), edited, "the left edit stays");
+        assert_eq!(
+            reload.editor.compare_side_text_for_test(false),
+            edited,
+            "the left edit stays"
+        );
         apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
         pump_slide_rest(&reload);
         assert!(
@@ -7851,12 +8085,14 @@ mod open_in_files_tests {
         apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
         pump_slide_rest(&reload);
         assert!(
-            reload.compare_collapsed.borrow().is_some(),
-            "a failed left-file read stays parked instead of retrying every frame"
+            reload.compare_collapsed.borrow().is_none(),
+            "Tools does not park the open pair"
         );
         assert!(
-            !reload.editor.compare_showing(),
-            "a failed left-file read leaves compare"
+            reload
+                .editor
+                .shows_compare(Path::new("a.txt"), Path::new("b.txt")),
+            "a narrow Tools open keeps the pair already on screen"
         );
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         window.set_visible(false);
@@ -7923,8 +8159,8 @@ mod open_in_files_tests {
         show_tree_picks_preview(&reload);
         let after_click = reload.editor.compare_showing();
         assert!(
-            !after_sync,
-            "a room that is not wide still collapses when the stored Tools width is 0"
+            after_sync,
+            "a room that is not wide keeps the duo when the stored Tools width is 0"
         );
         assert_eq!(
             after_sync, after_click,

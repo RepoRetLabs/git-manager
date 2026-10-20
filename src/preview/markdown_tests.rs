@@ -33,6 +33,14 @@ fn texts(blocks: &[MdBlock]) -> String {
 }
 
 #[test]
+fn paragraph_copy_span_keeps_the_markers() {
+    let src = "**hi**\n";
+    let _ = parse_markdown(src);
+    let (start, end) = take_markdown_copy_span().expect("span");
+    assert_eq!(&src[start..end], "**hi**\n");
+}
+
+#[test]
 fn t1_is_markdown_path() {
     assert!(is_markdown_path(Path::new("README.md")));
     assert!(is_markdown_path(Path::new("docs/a.markdown")));
@@ -553,6 +561,8 @@ fn t42_front_matter_paints_yaml_not_fence() {
     assert!(body.contains("repo-md-yaml"));
     assert!(body.contains("md_source_language(\"yaml\")"));
     assert!(body.contains("fn md_yaml_sync_height"));
+    assert!(body.contains("FILE_HEADER_MARGIN_X"));
+    assert!(body.contains("set_height_request(-1)"));
     assert!(body.contains("connect_resize"));
     assert!(!body.contains("repo-md-fence"));
     assert!(!body.contains("md_fence_header"));
@@ -954,7 +964,7 @@ fn t9_editor_stack_has_markdown_page() {
     );
     assert!(EDITOR.contains("pages.add_named(&work_page, Some(\"work\"))"));
     assert!(EDITOR.contains("md_split.append(&scroll)"));
-    assert!(EDITOR.contains("md_split.append(&md_scroll)"));
+    assert!(EDITOR.contains("md_split.append(&md_preview_host)"));
 }
 
 #[test]
@@ -972,8 +982,8 @@ fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
     assert!(body.contains("is_markdown_path"));
     assert!(body.contains("show_work_page("));
     assert!(body.contains("MdViewMode::Split"));
-    assert!(body.contains("md_nav.md_scroll.set_visible(false)"));
-    assert!(body.contains("file_scroll.set_visible(true)"));
+    assert!(body.contains("set_preview_pane_visible(false)"));
+    assert!(body.contains("set_editor_pane_visible(true)"));
 }
 
 #[test]
@@ -1388,7 +1398,7 @@ fn t53_split_editor_tucks_under_viewer() {
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("md_split.append(&scroll)"));
-    assert!(EDITOR.contains("md_split.append(&md_scroll)"));
+    assert!(EDITOR.contains("md_split.append(&md_preview_host)"));
     assert!(EDITOR.contains("Overflow::Hidden"));
     let overlay = EDITOR
         .find("pub(crate) fn on_tools_overlay")
@@ -1499,8 +1509,28 @@ fn t59_covering_split_editor_restacks_in_front() {
         .expect("covering view");
     let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
     assert!(!cover_body.contains("covering_split.set(false)"));
-    assert!(cover_body.contains("md_scroll.set_visible(true)"));
-    assert!(cover_body.contains("file_scroll.set_visible(true)"));
+    assert!(cover_body.contains("set_preview_pane_visible(true)"));
+    assert!(cover_body.contains("set_editor_pane_visible(true)"));
+    let preview_vis = EDITOR
+        .find("fn set_preview_pane_visible")
+        .expect("preview pane");
+    let preview_body = &EDITOR[preview_vis
+        ..EDITOR
+            .find("fn set_editor_pane_visible")
+            .expect("editor pane")];
+    assert!(preview_body.contains("md_scroll.set_visible"));
+    assert!(preview_body.contains("md_preview_host.set_visible"));
+    let restack = EDITOR.find("fn restack_covering_split").expect("restack");
+    let restack_body = &EDITOR[restack
+        ..EDITOR[restack..]
+            .find("fn sync_md_view_buttons")
+            .unwrap_or(800)
+            + restack];
+    assert!(
+        restack_body.contains("md_preview_host"),
+        "restack moves the preview hold, not the inner scroll"
+    );
+    assert!(!restack_body.contains("md_nav.md_scroll"));
     assert!(cover_body.contains("restack_covering_split(true)"));
     assert!(cover_body.contains("covering_editor_front.set(true)"));
     assert!(!cover_body.contains("md_view.set"));

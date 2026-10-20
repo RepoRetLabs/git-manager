@@ -9,7 +9,7 @@ use std::time::Duration;
 use gtk::gdk::prelude::{DisplayExt, PaintableExt};
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
-use gtk::prelude::{ButtonExt, Cast, GridExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, GridExt, RootExt, TextViewExt, WidgetExt};
 
 #[path = "md_link_review.rs"]
 mod md_link_review;
@@ -45,9 +45,31 @@ pub(crate) struct MdPreviewNav {
     /// The open link review, if a Markdown link is waiting for Copy or Open.
     /// The popover's closed handler holds only a weak pointer to this slot.
     pub(crate) link_popover: Rc<RefCell<Option<gtk::Popover>>>,
+    /// Full source for this preview. Copy uses it with each label's span.
+    pub(crate) source: Rc<RefCell<String>>,
+}
+
+pub(crate) const PREVIEW_SPACER: &str = "md-resize-spacer";
+
+/// Drop resize spacers before a rebuild. A parked sibling is not in the box
+/// the next block expects.
+pub(crate) fn drop_resize_spacers(host: &gtk::Box) {
+    let mut child = host.first_child();
+    let mut drop_widgets = Vec::new();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if widget.has_css_class(PREVIEW_SPACER) {
+            drop_widgets.push(widget);
+        }
+    }
+    for widget in drop_widgets {
+        widget.unparent();
+    }
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
+    drop_resize_spacers(host);
+    nav.source.replace(text.to_string());
     close_md_link_review(nav);
     let blocks = markdown::parse_markdown(text);
     let held = super::preview_fill_held(nav.fill_scroll.get(), nav.md_scroll.vadjustment().value());
@@ -64,6 +86,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
     nav.scroll_hold.set(true);
     let gen = nav.fill_gen.get().wrapping_add(1);
     nav.fill_gen.set(gen);
+    release_preview_focus(nav);
     clear_box(host);
     nav.headings.borrow_mut().clear();
     nav.heading_at.borrow_mut().clear();
@@ -299,14 +322,36 @@ fn box_child_at(host: &gtk::Box, index: usize) -> Option<gtk::Widget> {
     None
 }
 
+fn release_preview_focus(nav: &MdPreviewNav) {
+    release_focus_inside(nav.md_scroll.upcast_ref(), &nav.md_scroll);
+}
+
+fn release_focus_inside(container: &gtk::Widget, next: &impl gtk::prelude::WidgetExt) {
+    let Some(root) = container.root() else {
+        return;
+    };
+    let Some(focus) = root.focus() else {
+        return;
+    };
+    if focus != *container && !container.is_ancestor(&focus) {
+        return;
+    }
+    next.set_focusable(true);
+    if next.grab_focus() {
+        return;
+    }
+    focus.set_focusable(false);
+}
+
 fn replace_box_child(host: &gtk::Box, index: usize, widget: &gtk::Widget) {
     let Some(old) = box_child_at(host, index) else {
         host.append(widget);
         return;
     };
+    release_focus_inside(&old, host);
     let prev = old.prev_sibling();
     host.remove(&old);
-    if let Some(prev) = prev {
+    if let Some(prev) = prev.filter(|prev| prev.parent().as_ref() == Some(host.upcast_ref())) {
         widget.insert_after(host, Some(&prev));
     } else if let Some(first) = host.first_child() {
         widget.insert_before(host, Some(&first));
@@ -360,6 +405,38 @@ fn md_fence_chars(blocks: &[MdBlock]) -> usize {
     total
 }
 
+/// Raw Markdown for the label that has a selection, using that block's source span.
+#[must_use]
+pub(crate) fn preview_selected_source(nav: &MdPreviewNav) -> Option<String> {
+    let source = nav.source.borrow().clone();
+    let label = find_selected_label(nav.md_box.upcast_ref())?;
+    let (start, end) = label_source_span(&label)?;
+    source.get(start..end).map(str::to_string)
+}
+
+fn find_selected_label(widget: &gtk::Widget) -> Option<gtk::Label> {
+    if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
+        if let Some((start, end)) = label.selection_bounds() {
+            if start != end {
+                return Some(label);
+            }
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = find_selected_label(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+fn label_source_span(label: &gtk::Label) -> Option<(usize, usize)> {
+    let ptr = unsafe { label.data::<(usize, usize)>("gm-md-src") }?;
+    Some(*unsafe { ptr.as_ref() })
+}
+
 fn finish_md_fragment(nav: &MdPreviewNav) {
     let pending = nav.pending_fragment.borrow().clone();
     if let Some(slug) = pending {
@@ -382,12 +459,12 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
         MdBlock::Heading {
             level, children, ..
         } => {
-            let widget = md_inlines_widget(children, nav);
+            let widget = md_inlines_widget(children, nav, markdown::take_markdown_copy_span());
             widget.add_css_class(md_heading_class(*level));
             widget
         }
         MdBlock::Paragraph(children) => {
-            let widget = md_inlines_widget(children, nav);
+            let widget = md_inlines_widget(children, nav, markdown::take_markdown_copy_span());
             widget.add_css_class("repo-md-p");
             widget
         }
@@ -518,12 +595,28 @@ fn md_yaml_view(body: &str) -> gtk::Widget {
 }
 
 fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
-    let for_width = if width > 0 { width } else { -1 };
-    let measured = view.measure(gtk::Orientation::Vertical, for_width).1;
-    if measured > 0 && view.height_request() != measured {
-        view.set_height_request(measured);
+    // A Maximize frame is only a few pixels wide. Recording that height
+    // makes the closing rule sit far below the YAML after Tools returns.
+    if width < crate::pane::FILE_HEADER_MARGIN_X {
+        return;
+    }
+    let seen = unsafe { view.data::<i32>(YAML_WIDTH_KEY) }.map(|ptr| unsafe { *ptr.as_ref() });
+    if seen == Some(width) {
+        return;
+    }
+    // Remember this width before clearing the request, so the resize that
+    // clear queues does not measure again.
+    unsafe { view.set_data(YAML_WIDTH_KEY, width) };
+    let previous = view.height_request();
+    view.set_height_request(-1);
+    let measured = view.measure(gtk::Orientation::Vertical, width).1;
+    let next = if measured > 0 { measured } else { previous };
+    if next > 0 {
+        view.set_height_request(next);
     }
 }
+
+const YAML_WIDTH_KEY: &str = "gm-yaml-w";
 
 fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     let body = body
@@ -913,7 +1006,7 @@ fn md_table_cell(
     cell.set_hexpand(true);
     cell.set_vexpand(false);
     cell.set_halign(gtk::Align::Fill);
-    let inner = md_inlines_widget(children, nav);
+    let inner = md_inlines_widget(children, nav, None);
     inner.set_hexpand(true);
     if let Some(label) = inner.downcast_ref::<gtk::Label>() {
         label.set_halign(gtk::Align::Fill);
@@ -959,9 +1052,13 @@ fn md_heading_class(level: u8) -> &'static str {
     }
 }
 
-fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
+fn md_inlines_widget(
+    nodes: &[MdInline],
+    nav: &MdPreviewNav,
+    span: Option<(usize, usize)>,
+) -> gtk::Widget {
     if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
-        return md_flow_label(nodes, nav).upcast();
+        return md_flow_label(nodes, nav, span).upcast();
     }
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let mut run: Vec<MdInline> = Vec::new();
@@ -969,7 +1066,7 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
         match node {
             MdInline::Image { src, alt } => {
                 if !run.is_empty() {
-                    box_.append(&md_flow_label(&run, nav));
+                    box_.append(&md_flow_label(&run, nav, span));
                     run.clear();
                 }
                 if markdown::remote_md_image(src) {
@@ -992,7 +1089,7 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
         }
     }
     if !run.is_empty() {
-        box_.append(&md_flow_label(&run, nav));
+        box_.append(&md_flow_label(&run, nav, span));
     }
     box_.upcast()
 }
@@ -1232,8 +1329,19 @@ fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
     )
 }
 
-fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
+fn md_flow_label(
+    nodes: &[MdInline],
+    nav: &MdPreviewNav,
+    span: Option<(usize, usize)>,
+) -> gtk::Label {
     let label = md_label_shell();
+    label.set_focusable(true);
+    if let Some((start, end)) = span {
+        unsafe {
+            label.set_data("gm-md-src", (start, end));
+        }
+    }
+    label.select_region(0, 0);
     md_set_flow_nodes(&label, nodes);
     adw::StyleManager::default().connect_dark_notify(glib::clone!(
         #[weak]

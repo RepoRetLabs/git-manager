@@ -283,6 +283,11 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("wheel_zoom_multiplier"));
     assert!(VIEW.contains("configure") || PDF_PAGE.contains("configure"));
     assert!(VIEW.contains("set_kinetic_scrolling"));
+    assert!(VIEW.contains("zoom-original-symbolic"));
+    assert!(VIEW.contains("zoom_to_actual"));
+    assert!(CANVAS.contains("append_scaled_texture"));
+    assert!(CANVAS.contains("ScalingFilter::Nearest"));
+    assert!(CANVAS.contains("texture_scale_is_pixel_grid"));
     let show = EDITOR.find("pub(crate) fn show_media").expect("show_media");
     let rest = &EDITOR[show..];
     let end = rest

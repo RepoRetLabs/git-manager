@@ -130,9 +130,21 @@ fn apply_variant(variant: &str) {
     adw::StyleManager::default().set_color_scheme(color_scheme_for_variant(variant));
 }
 
-/// GtkSourceView 5 GResource schemes. Default (unset) is a light classic palette.
+/// GtkSourceView 5 schemes. Adwaita has no `def:keyword`, so Rust `fn` / `let`
+/// and the same base styles in other languages stay plain. These ids parent
+/// Adwaita and add the missing styles.
 #[must_use]
 pub fn sourceview_scheme_id(dark: bool) -> &'static str {
+    if dark {
+        "git-manager-dark"
+    } else {
+        "git-manager"
+    }
+}
+
+/// Parent ids kept so a missing install can fall back. Adwaita itself has no keyword color.
+#[must_use]
+pub fn sourceview_parent_scheme_id(dark: bool) -> &'static str {
     if dark {
         "Adwaita-dark"
     } else {
@@ -201,13 +213,50 @@ pub fn vte_colorfgbg(dark: bool) -> &'static str {
 /// Match the preview buffer to [`adw::StyleManager::is_dark`] (follow / light / dark).
 pub fn apply_sourceview_scheme(buffer: &sourceview5::Buffer) {
     use sourceview5::prelude::BufferExt;
-    let id = sourceview_scheme_id(adw::StyleManager::default().is_dark());
-    let scheme = sourceview5::StyleSchemeManager::default().scheme(id);
+    let dark = adw::StyleManager::default().is_dark();
+    let mgr = sourceview5::StyleSchemeManager::default();
+    let scheme = mgr
+        .scheme(sourceview_scheme_id(dark))
+        .or_else(|| mgr.scheme(sourceview_parent_scheme_id(dark)));
     buffer.set_style_scheme(scheme.as_ref());
+}
+
+fn install_sourceview_schemes() {
+    use std::sync::OnceLock;
+    static ONCE: OnceLock<()> = OnceLock::new();
+    ONCE.get_or_init(|| {
+        let Some(dir) = sourceview_scheme_dir() else {
+            return;
+        };
+        let light = include_str!("../../data/sourceview/git-manager.xml");
+        let dark = include_str!("../../data/sourceview/git-manager-dark.xml");
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let _ = std::fs::write(dir.join("git-manager.xml"), light);
+        let _ = std::fs::write(dir.join("git-manager-dark.xml"), dark);
+        if let Some(path) = dir.to_str() {
+            sourceview5::StyleSchemeManager::default().prepend_search_path(path);
+        }
+    });
+}
+
+fn sourceview_scheme_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".cache"))
+        })?;
+    Some(
+        base.join("git-manager")
+            .join("gtksourceview-5")
+            .join("styles"),
+    )
 }
 
 /// Apply now and again when the libadwaita dark flag changes.
 pub fn bind_sourceview_scheme(buffer: &sourceview5::Buffer) {
+    install_sourceview_schemes();
     apply_sourceview_scheme(buffer);
     adw::StyleManager::default().connect_dark_notify(glib::clone!(
         #[weak]
@@ -301,8 +350,10 @@ mod tests {
 
     #[test]
     fn sourceview_scheme_matches_adwaita_light_and_dark() {
-        assert_eq!(sourceview_scheme_id(false), "Adwaita");
-        assert_eq!(sourceview_scheme_id(true), "Adwaita-dark");
+        assert_eq!(sourceview_scheme_id(false), "git-manager");
+        assert_eq!(sourceview_scheme_id(true), "git-manager-dark");
+        assert_eq!(sourceview_parent_scheme_id(false), "Adwaita");
+        assert_eq!(sourceview_parent_scheme_id(true), "Adwaita-dark");
     }
 
     #[test]

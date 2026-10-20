@@ -207,6 +207,35 @@ pub fn zoom_percent(displayed: f64, raster_factor: f64) -> u32 {
     }
 }
 
+/// True when one image pixel lands on a whole number of device pixels.
+///
+/// `displayed_per_tex` is destination CSS pixels divided by texture pixels.
+/// `scale_factor` is the monitor scale. 100% on a 2× display is 2. A
+/// fractional fit stays smooth.
+#[must_use]
+pub fn texture_scale_is_pixel_grid(displayed_per_tex: f64, scale_factor: i32) -> bool {
+    if scale_factor <= 0 || !displayed_per_tex.is_finite() || displayed_per_tex <= 0.0 {
+        return false;
+    }
+    let device = displayed_per_tex * f64::from(scale_factor);
+    let whole = device.round();
+    (device - whole).abs() < 1.0e-3 && whole >= 1.0
+}
+
+/// Move a paint origin onto a device pixel. The size stays as given.
+#[must_use]
+pub fn snap_device_origin(x: f64, y: f64, scale_factor: i32) -> (f64, f64) {
+    let scale = f64::from(scale_factor.max(1));
+    let snap = |value: f64| {
+        if value.is_finite() {
+            (value * scale).round() / scale
+        } else {
+            0.0
+        }
+    };
+    (snap(x), snap(y))
+}
+
 /// Drop float dust that would otherwise ceil a fitted edge one pixel past the view.
 ///
 /// `width * (view / width)` can sit a hair above `view`. Values that are not

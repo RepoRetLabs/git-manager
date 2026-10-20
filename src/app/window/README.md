@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.256"
+version: "1.1.257"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-15"
+last_updated: "2026-10-19"
 ---
 
 # src/app/window/
@@ -81,7 +81,8 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
 | | A linked clone returns from Push before any fetch. Every remote is refused until Detach. Pull still refreshes clone.json. |
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
-| `tools_host.rs` | Tools overlay host: tabs, maximize, wide-column clamp measurement and auto-open latch, busy poll, and terminal focus. |
+| `island.rs` | Task-complete island notice and card on the path button. |
+| `tools_host.rs` | Tools overlay host: tabs, width, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
 
 ## When to add a sibling

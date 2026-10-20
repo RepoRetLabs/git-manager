@@ -2528,7 +2528,7 @@ pub(crate) fn load_history_then(
     }
     let path = match git::resolve_git_worktree(path) {
         Ok(path) => {
-            mark_tools_task_viewed(reload, &path);
+            super::island::mark_tools_task_viewed(reload, &path);
             path
         }
         Err(err) => {

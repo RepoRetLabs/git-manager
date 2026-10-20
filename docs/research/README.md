@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.17"
+version: "1.0.18"
 status: current
 audience:
   - ai-agents
@@ -45,6 +45,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
+| [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
 | [2026-10-17-bug-mapping.md](./2026-10-17-bug-mapping.md) | Superseded handoff for the excludes seal and Safe Saving. Both are in the working tree |
 | [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
@@ -60,6 +61,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.18 | Index `rust-library-peers.md` (2026-10-19) |
 | 1.0.17 | Index the superseded 2026-10-17 bug mapping. Wide Tools is shipped (2026-10-19) |
 | 1.0.16 | Index `kit-testing-rules-prompt.md` after promotion (2026-10-16) |
 | 1.0.15 | Index `wide-tools-column.md` (2026-10-15) |

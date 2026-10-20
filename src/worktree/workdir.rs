@@ -289,10 +289,15 @@ pub fn tree_menu_locked_hides(item: TreeMenuItem, locked_dir: bool) -> bool {
     locked_dir && matches!(item, TreeMenuItem::Rename | TreeMenuItem::Delete)
 }
 
-/// Paste is enabled when in-app copy **or** an OS file list / uri-list is present.
+/// Paste is enabled when in-app copy, an OS file list / uri-list, or a screenshot image is present.
 #[must_use]
-pub fn tree_menu_paste_sensitive(internal: bool, os_file_list: bool, os_uri_list: bool) -> bool {
-    internal || os_file_list || os_uri_list
+pub fn tree_menu_paste_sensitive(
+    internal: bool,
+    os_file_list: bool,
+    os_uri_list: bool,
+    os_image: bool,
+) -> bool {
+    internal || os_file_list || os_uri_list || os_image
 }
 
 /// Existing jailed helpers — the menu does not add a write path.
@@ -771,6 +776,95 @@ pub fn paste_selection_rel<'a>(
 
 /// Clipboard / drop MIME Nautilus uses when `GdkFileList` is absent.
 pub const URI_LIST_MIME: &str = "text/uri-list";
+
+pub const IMAGE_PNG_MIME: &str = "image/png";
+
+pub const IMAGE_JPEG_MIME: &str = "image/jpeg";
+
+/// Largest screenshot read from the clipboard.
+pub const SCREENSHOT_READ_MAX: usize = 32 * 1024 * 1024;
+
+/// Prefer PNG when both image types are on the clipboard.
+#[must_use]
+pub fn clipboard_image_mime(has_png: bool, has_jpeg: bool) -> Option<&'static str> {
+    if has_png {
+        Some(IMAGE_PNG_MIME)
+    } else if has_jpeg {
+        Some(IMAGE_JPEG_MIME)
+    } else {
+        None
+    }
+}
+
+/// Append one clipboard chunk. An empty chunk means the stream finished.
+/// `Err` means the assembled image would pass [`SCREENSHOT_READ_MAX`].
+pub fn append_screenshot_chunk(buf: &mut Vec<u8>, chunk: &[u8], max: usize) -> Result<bool, ()> {
+    if chunk.is_empty() {
+        return Ok(true);
+    }
+    if buf.len().saturating_add(chunk.len()) > max {
+        return Err(());
+    }
+    buf.extend_from_slice(chunk);
+    Ok(false)
+}
+
+/// File extension for a clipboard image, after the magic bytes match.
+#[must_use]
+pub fn screenshot_image_ext(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        Some("jpg")
+    } else {
+        None
+    }
+}
+
+/// Write clipboard image bytes into a jailed folder as `Screenshot.png` or `Screenshot.jpg`.
+pub fn write_screenshot(
+    workdir: &Path,
+    parent_rel: &Path,
+    ext: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, WorkdirError> {
+    if screenshot_image_ext(bytes) != Some(ext) {
+        return Err(WorkdirError::NotFound);
+    }
+    let preferred = format!("Screenshot.{ext}");
+    validate_name(&preferred)?;
+    let parent = jail_abs(workdir, parent_rel)?;
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let name = unique_name(&parent, &preferred);
+    validate_name(&name)?;
+    let dest_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(&name)
+    } else {
+        parent_rel.join(&name)
+    };
+    refuse_mgr_dir_mutation(&dest_rel)?;
+    rel_is_safe(&dest_rel)?;
+    let dest = parent.join(&name);
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dest)
+        .and_then(|mut file| {
+            use std::io::Write;
+            file.write_all(bytes)?;
+            Ok(())
+        })
+        .map_err(|err| {
+            if err.kind() == io::ErrorKind::AlreadyExists {
+                WorkdirError::Exists
+            } else {
+                io_err(err)
+            }
+        })?;
+    Ok(dest_rel)
+}
 
 /// CSS class on the Files list host while a file drop is over it.
 pub const FILES_DROP_TARGET_CLASS: &str = "files-drop-target";

@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.113"
+version: "1.0.118"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [duo-motion-v1](./duo-motion-v1/) (no open phase; `compare-home` cancelled). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [duo-motion-v1](./duo-motion-v1/) | active | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. |
 | [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
 | [archive/debug-queue-2026-10-15](./archive/debug-queue-2026-10-15/) | done | 2026-10-15 defect queue. The session rules are closed. |
 | [archive/grok-review-3a7e5555.md](./archive/grok-review-3a7e5555.md) | done | Review of the earlier files-pair tree. Issues marked fixed. |
@@ -99,6 +100,11 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.118 | `duo-motion-v1`: `compare-home` cancelled. No open phase (2026-10-19) |
+| 1.0.117 | Open annex `duo-motion-v1`. Active phase `compare-home` (2026-10-19) |
+| 1.0.116 | Open annex `duo-motion-v1`. Active phase `host-island` (2026-10-19) |
+| 1.0.115 | Open annex `duo-motion-v1`. Active phase `duo-clock` (2026-10-19) |
+| 1.0.114 | Open annex `duo-motion-v1`. Active phase `duo-load` (2026-10-19) |
 | 1.0.113 | Duo and display annexes ship in 0.5.0 (2026-10-19) |
 | 1.0.112 | Index the trimmed workboard log, the closed debug queue, and the files-pair review (2026-10-19) |
 | 1.0.111 | `duo-polish-v1` complete. Annex archived. No open annex (2026-10-18) |

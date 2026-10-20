@@ -372,7 +372,7 @@ impl PreviewPane {
         *self.editor_slide.borrow_mut() = Some(layout);
     }
 
-    /// The editor slide follows a wide two-file compare. Other pages keep the column cap.
+    /// The editor slide follows a wide Files document. Other pages keep the column cap.
     pub(crate) fn set_editor_pair_thirds(&self, pair: bool) {
         if let Some(slide) = self.editor_slide.borrow().clone() {
             slide.set_pair_thirds(pair);

@@ -32,7 +32,7 @@ struct Shown {
 impl Drop for Shown {
     fn drop(&mut self) {
         let _window = &self.window;
-        super::tools_host::island_collapse_now(&self.reload);
+        super::island::island_collapse_now(&self.reload);
     }
 }
 
@@ -262,13 +262,10 @@ fn short_notice_stays_one_line_without_the_height_card() {
     let _windows = crate::test_support::window_permit();
     let reload = super::center_open::test_reload();
     let _shown = present(&reload);
-    super::tools_host::announce_task_complete(
-        &reload,
-        &[notice("/tmp/git-manager", 1, "bash", 5_000)],
-    );
+    super::island::announce_task_complete(&reload, &[notice("/tmp/git-manager", 1, "bash", 5_000)]);
     assert!(super::picker::island_notice_visible(&reload));
     assert!(
-        !super::tools_host::island_line_needs_card(&reload),
+        !super::island::island_line_needs_card(&reload),
         "a line that fits does not open the height card"
     );
     assert!(
@@ -277,19 +274,19 @@ fn short_notice_stays_one_line_without_the_height_card() {
     );
     let wide = "Committed on a long branch with a very wide subject. ".repeat(8);
     reload.post_toast(adw::Toast::new(&wide));
-    let shown = super::tools_host::concise_notice(&wide);
+    let shown = super::island::concise_notice(&wide);
     assert!(shown.ends_with('…'));
-    assert!(shown.chars().count() <= super::tools_host::NOTICE_LINE_CHARS + 1);
+    assert!(shown.chars().count() <= super::island::NOTICE_LINE_CHARS + 1);
     assert_eq!(reload.island_message.label().as_str(), shown);
     assert!(
-        !super::tools_host::island_line_needs_card(&reload),
+        !super::island::island_line_needs_card(&reload),
         "a long notice stays one concise line"
     );
 }
 
 #[test]
 fn concise_notice_keeps_one_short_line() {
-    use super::tools_host::{concise_notice, NOTICE_LINE_CHARS};
+    use super::island::{concise_notice, NOTICE_LINE_CHARS};
     assert_eq!(concise_notice("  Pulled 2 commits  "), "Pulled 2 commits");
     assert_eq!(concise_notice("first line\nsecond line"), "first line");
     let long = "a".repeat(NOTICE_LINE_CHARS + 10);
@@ -310,7 +307,7 @@ fn long_notice_stays_concise_and_keeps_the_header_height() {
     let text = sentence.repeat(8);
     reload.post_toast(adw::Toast::new(&text));
     assert_eq!(header.height(), h0);
-    let shown = super::tools_host::concise_notice(&text);
+    let shown = super::island::concise_notice(&text);
     assert_eq!(reload.island_message.label().as_str(), shown);
     assert!(reload.path_button.grab_focus());
     crate::test_support::drain_pending();
@@ -357,13 +354,10 @@ fn resting_path_button_stays_header_shaped() {
         "resting path button must not be header-island"
     );
     assert!(!reload.path_hint.has_css_class("header-island"));
-    super::tools_host::announce_task_complete(
-        &reload,
-        &[notice("/tmp/git-manager", 1, "true", 1_000)],
-    );
+    super::island::announce_task_complete(&reload, &[notice("/tmp/git-manager", 1, "true", 1_000)]);
     assert!(reload.path_button.has_css_class("header-island"));
     assert!(reload.path_hint.has_css_class("header-island"));
-    super::tools_host::island_collapse_now(&reload);
+    super::island::island_collapse_now(&reload);
     assert!(
         !reload.path_button.has_css_class("header-island"),
         "collapsed path button must not stay header-island"
@@ -398,11 +392,11 @@ fn task_notice_shows_count_and_only_the_width_grows() {
         notice("/tmp/two", 2, "true", 2_000),
         notice("/tmp/git-manager", 3, &command, 65_000),
     ];
-    super::tools_host::announce_task_complete(&reload, &notices);
+    super::island::announce_task_complete(&reload, &notices);
     assert_eq!(reload.island_repo.label().as_str(), "git-manager");
     assert_eq!(
         reload.island_command.label().as_str(),
-        super::tools_host::concise_notice(&command)
+        super::island::concise_notice(&command)
     );
     assert_eq!(reload.island_duration.label().as_str(), "1m 05s");
     assert_eq!(reload.island_badge.label().as_str(), "+2");
@@ -488,10 +482,7 @@ fn task_notice_tightens_the_line_and_pulses_the_launch_border() {
         reload.opened_repo.borrow().is_some(),
         "repository stays open"
     );
-    super::tools_host::announce_task_complete(
-        &reload,
-        &[notice("/tmp/git-manager", 1, "bash", 5_000)],
-    );
+    super::island::announce_task_complete(&reload, &[notice("/tmp/git-manager", 1, "bash", 5_000)]);
     assert_eq!(reload.island_repo.label().as_str(), "git-manager");
     assert_eq!(reload.island_command.label().as_str(), "bash");
     assert_eq!(reload.island_duration.label().as_str(), "5s");
@@ -517,7 +508,7 @@ fn task_notice_tightens_the_line_and_pulses_the_launch_border() {
         reload.path_button.has_css_class("header-island"),
         "notice button is header-island"
     );
-    super::tools_host::island_collapse_now(&reload);
+    super::island::island_collapse_now(&reload);
     assert!(
         !reload.path_button.has_css_class("header-island"),
         "collapsed path button must not stay header-island"
@@ -545,7 +536,7 @@ fn task_notice_collapses_and_keeps_the_dot() {
         .borrow_mut()
         .insert(repo.clone());
     super::picker::sync_path_done_dot(&reload);
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[notice("/tmp/island-kept", 4, "cargo", 12_000)],
     );
@@ -587,7 +578,7 @@ fn task_notice_click_switches_repository_and_clears_the_dot() {
         command: "make".into(),
         duration_ms: 1_500,
     };
-    super::tools_host::announce_task_complete(&reload, &[item]);
+    super::island::announce_task_complete(&reload, &[item]);
     reload.path_button.set_active(true);
     crate::test_support::drain_pending();
     let opened = reload.opened_repo.borrow().clone();
@@ -615,7 +606,7 @@ fn task_notice_click_on_the_open_repository_only_collapses() {
         command: "test".into(),
         duration_ms: 900,
     };
-    super::tools_host::announce_task_complete(&reload, &[item]);
+    super::island::announce_task_complete(&reload, &[item]);
     reload.path_button.set_active(true);
     crate::test_support::drain_pending();
     assert_eq!(reload.opened_repo.borrow().as_deref(), Some(open.as_path()));
@@ -636,7 +627,7 @@ fn task_notice_escape_collapses_without_marking_viewed() {
     let repo = PathBuf::from("/tmp/island-escape");
     reload.tools_unseen_complete.borrow_mut().insert(repo);
     super::picker::sync_path_done_dot(&reload);
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[notice("/tmp/island-escape", 5, "lint", 3_000)],
     );
@@ -658,7 +649,7 @@ fn task_notice_ctrl_o_collapses_before_the_list() {
     let _windows = crate::test_support::window_permit();
     let reload = super::center_open::test_reload();
     let _shown = present(&reload);
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[notice("/tmp/island-list", 6, "build", 4_000)],
     );
@@ -689,7 +680,7 @@ fn task_notice_does_not_expand_while_the_picker_is_open() {
     let reload = super::center_open::test_reload();
     let _shown = present(&reload);
     reload.picker_open.set(true);
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[notice("/tmp/island-parked", 7, "run", 5_000)],
     );
@@ -730,7 +721,7 @@ fn task_notice_click_keeps_the_queue_when_leave_stops() {
         .borrow_mut()
         .insert(other.clone());
     super::picker::sync_path_done_dot(&reload);
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[notice(other.to_str().expect("utf8"), 11, "make", 1_500)],
     );
@@ -759,7 +750,7 @@ fn task_notice_mark_viewed_drops_that_repository_from_the_count() {
     let alpha = PathBuf::from("/tmp/island-alpha");
     let beta = PathBuf::from("/tmp/island-beta");
     let gamma = PathBuf::from("/tmp/island-gamma");
-    super::tools_host::announce_task_complete(
+    super::island::announce_task_complete(
         &reload,
         &[
             notice("/tmp/island-alpha", 21, "one", 1_000),
@@ -768,7 +759,7 @@ fn task_notice_mark_viewed_drops_that_repository_from_the_count() {
         ],
     );
     assert_eq!(reload.island_badge.label().as_str(), "+2");
-    super::tools_host::mark_tools_task_viewed(&reload, &alpha);
+    super::island::mark_tools_task_viewed(&reload, &alpha);
     assert_eq!(reload.island_badge.label().as_str(), "+1");
     assert!(reload.island_badge.is_visible());
     let left: Vec<PathBuf> = reload
@@ -781,4 +772,30 @@ fn task_notice_mark_viewed_drops_that_repository_from_the_count() {
         })
         .collect();
     assert_eq!(left, vec![beta, gamma]);
+}
+
+#[test]
+fn island_notice_is_its_own_module() {
+    let host = include_str!("tools_host.rs");
+    let island = include_str!("island.rs");
+    assert!(
+        island.contains("fn sync_island_count") && !host.contains("fn sync_island_count"),
+        "fn sync_island_count missing from island.rs, or still present in tools_host"
+    );
+    assert!(
+        host.contains("fn ensure_tools_busy_poll"),
+        "tools_host lost fn ensure_tools_busy_poll"
+    );
+    assert!(
+        host.contains("fn apply_tools_pane_mode"),
+        "tools_host lost fn apply_tools_pane_mode"
+    );
+    assert!(
+        island.starts_with("//! Task-complete island notice and card."),
+        "island module doc"
+    );
+    assert!(
+        island.contains("fn play_task_complete_sound"),
+        "fn play_task_complete_sound missing from island.rs"
+    );
 }

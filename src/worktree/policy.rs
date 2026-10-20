@@ -122,10 +122,18 @@ pub fn file_nav_chrome_shown(header_open: bool, preview_mode: bool) -> bool {
     header_open && preview_mode
 }
 
-/// Alt+Left / Alt+Right and the mouse buttons. Markdown Editor does not use them.
+/// Alt+Left / Alt+Right and the header buttons. Markdown Editor does not use them.
+/// Tests lock this rule. The release hop path does not call it.
+#[cfg(test)]
 #[must_use]
 pub fn file_nav_actions_allowed(header_open: bool, editor_mode: bool) -> bool {
     header_open && !editor_mode
+}
+
+/// Mouse Back and Forward on any open document, including Editor and two files.
+#[must_use]
+pub fn file_nav_mouse_allowed(file_open: bool) -> bool {
+    file_open
 }
 
 /// Heading Index stays for markdown Viewer and Split. Editor hides it.
@@ -174,6 +182,23 @@ pub fn editor_highlights(chars: usize) -> bool {
 #[must_use]
 pub fn fence_highlights(chars: usize) -> bool {
     chars <= FENCE_HIGHLIGHT_MAX
+}
+
+/// A block stays in the live preview when it sits in the visible screen
+/// plus half a screen above and below (200% of the viewport).
+#[must_use]
+pub fn preview_block_in_live_window(
+    block_y: f64,
+    block_h: f64,
+    scroll_y: f64,
+    view_h: f64,
+) -> bool {
+    if view_h <= 0.0 {
+        return true;
+    }
+    let top = scroll_y - view_h * 0.5;
+    let bot = scroll_y + view_h * 1.5;
+    block_y + block_h >= top && block_y <= bot
 }
 
 /// A heavy preview fills across idle turns instead of one frozen frame.

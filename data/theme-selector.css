@@ -1021,11 +1021,6 @@ list.repo-tree .commit-file-name.files-uncommitted {
 list.repo-tree .commit-file-name.files-ignored {
   opacity: 0.55;
 }
-/* Right file hidden while Tools is open on a narrow file area.
-   The row stays selected. Fade that accent, not the name or the number. */
-list.repo-tree > row.commit-file.selected.compare-parked {
-  background-color: alpha(@accent_bg_color, 0.45);
-}
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
 list.repo-tree > row.commit-file image.files-row-pin {
   -gtk-icon-size: 12px;
@@ -1044,6 +1039,12 @@ list.repo-tree > row.commit-file.drop-hover image.files-row-change-dot {
 list.repo-tree > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
+}
+/* Right file hidden while Tools is open on a narrow file area.
+   The row stays selected. Fade that accent, not the name or the number.
+   This follows the general selected rule so the dimmer accent wins. */
+list.repo-tree > row.commit-file.selected.compare-parked {
+  background-color: alpha(@accent_bg_color, 0.45);
 }
 list.repo-tree > row.commit-file.nav-cursor:not(.selected) {
   background-color: alpha(@accent_bg_color, 0.18);

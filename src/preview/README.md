@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.55"
+version: "1.0.56"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-13"
+last_updated: "2026-10-19"
 ---
 
 # src/preview/
@@ -57,10 +57,10 @@ the repository still opens in the app. Annotations stay drawn.
 | [previewers/](./previewers/README.md) | Registered previewers. Raster, SVG, and PDF draw off the window. Markdown and text are read-only. The binary row is the fallback when nothing else matches |
 | `safety.rs` | The only preview opener for a URI or a file. Scheme checks, the repo jail, and SVG checks (external hrefs, scripts, event handlers) live here. |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
-| `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |
+| `view.rs` | GTK-free Fit/Fill/Zoom scales, the zoom step ladder, pinch, zoom percent, image dest/pan, and stacked PDF page offsets. A displayed scale is on the pixel grid when each image pixel lands on a whole number of device pixels. Automatic follows the saved PDF default: a percent of actual size, fit width, or fit page. PDF Fit Width may exceed actual size. Image Fit does not upscale |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
-| `canvas.rs` | Single-image snapshot from the live allocation. A resize refreshes Fit. Contain stays centered and does not upscale |
-| `media_view.rs` | GTK media page: Fit, Fill, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. A header gear sets that size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a keyed pdf-sharp job redraws visible pages into a sharp-texture cache. A newer zoom drops the older draw, and switching files cancels it. Opening a PDF asks that job once for the page count and every page size, and does not parse the file on the window. When that open measure fails, the editor shows the file as binary and is not shown as text. Page sizes for a tile come from that worker. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile keeps the scroll position and a known page size. PDF link rectangles come from that worker and are not clickable until the parse arrives. A link parse that returns nothing can be tried a few more times, then it is left alone. A PDF link shows a hand cursor and a review pop-up. Tab and Shift+Tab move between visible links and leave after the last or before the first. Enter or Space opens the review. Escape returns to that link. Copy is the default |
+| `canvas.rs` | Single-image snapshot from the live allocation. On the pixel grid the paint uses nearest-neighbor and the origin sits on a device pixel. A resize refreshes Fit. Contain stays centered and does not upscale |
+| `media_view.rs` | GTK media page: Fit, Fill, Actual size, Zoom, fixed steps from 25% to 800%, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). A PDF opens in Automatic. A header gear sets that size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. 100% is actual size. Double-click an image to switch between 100% and Fit. Ctrl+0 is actual size and Ctrl+9 fits. A PDF double-click chooses Fit Width. A touchscreen double-tap zooms in one step and returns to fit at 800%. After zoom or scroll settles, a keyed pdf-sharp job redraws visible pages into a sharp-texture cache. A newer zoom drops the older draw, and switching files cancels it. Opening a PDF asks that job once for the page count and every page size, and does not parse the file on the window. When that open measure fails, the editor shows the file as binary and is not shown as text. Page sizes for a tile come from that worker. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile keeps the scroll position and a known page size. PDF link rectangles come from that worker and are not clickable until the parse arrives. A link parse that returns nothing can be tried a few more times, then it is left alone. A PDF link shows a hand cursor and a review pop-up. Tab and Shift+Tab move between visible links and leave after the last or before the first. Enter or Space opens the review. Escape returns to that link. Copy is the default |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). Raster pixels and SVG pictures are drawn off the window; the texture is built here. `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed). Annotations stay drawn. Link actions are not run from the raster |

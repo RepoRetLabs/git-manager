@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.147"
+version: "1.0.148"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-18"
+last_updated: "2026-10-19"
 ---
 
 # src/worktree/
@@ -40,7 +40,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). The pair uses the one header, split by file. Each name opens that half's Worklist. A pick replaces only that pane. Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. On that wide window, two open files and Tools are each one third of the file area. Worklist bar and list share the overlay. |
+| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). The pair uses the one header, split by file. Each name opens that half's Worklist. A pick replaces only that pane. A two-file open arms the spring before syntax highlighting and before either Markdown preview is built. Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. On that wide window, two open files and Tools are each one third of the file area. Worklist bar and list share the overlay. |
 | `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
 | `ignore.rs` | Re-exports the matcher and the excludes handle so callers keep `crate::worktree::ignore`. No function body |
 | `ignore_rules.rs` | Git ignore pattern match and the Files dimming snapshot. `deciding_rule` names the pattern. A `.gitignore` drops that directory. The global file, `info/exclude`, or git config drops every shared rule. The index reloads tracked paths. Tracked files, tracked folders, and `.git-mgr` stay undimmed |

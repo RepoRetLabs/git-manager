@@ -394,6 +394,7 @@ fn code_span_from_src(src: &str, range: Range<usize>) -> &str {
 /// A closed document-start `---` … `---` is YAML front matter, not Markdown.
 #[must_use]
 pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
+    COPY_SPANS.with(|spans| spans.borrow_mut().clear());
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
     let mut blocks = Vec::new();
     let markdown = if let Some((interior, rest)) = split_yaml_front_matter(src) {
@@ -414,12 +415,15 @@ pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
         let start = range.start;
         LocatedEvent {
             event: match event {
-                Event::Code(_) => {
-                    Event::Code(code_span_from_src(markdown, range).to_string().into())
-                }
+                Event::Code(_) => Event::Code(
+                    code_span_from_src(markdown, range.clone())
+                        .to_string()
+                        .into(),
+                ),
                 other => other,
             },
             start,
+            end: range.end,
         }
     })
     .collect();
@@ -464,6 +468,32 @@ fn source_line(src: &str, byte: usize) -> u32 {
 struct LocatedEvent<'a> {
     event: Event<'a>,
     start: usize,
+    end: usize,
+}
+
+thread_local! {
+    static COPY_SPANS: std::cell::RefCell<Vec<(usize, usize)>> =
+        std::cell::RefCell::new(Vec::new());
+}
+
+/// Source span for the next heading or paragraph, in document order.
+/// The preview consumes one span each time it builds that block's label.
+#[must_use]
+pub fn take_markdown_copy_span() -> Option<(usize, usize)> {
+    COPY_SPANS.with(|spans| {
+        let mut spans = spans.borrow_mut();
+        if spans.is_empty() {
+            None
+        } else {
+            Some(spans.remove(0))
+        }
+    })
+}
+
+fn note_copy_span(start: usize, end: usize) {
+    if end > start {
+        COPY_SPANS.with(|spans| spans.borrow_mut().push((start, end)));
+    }
 }
 
 /// Closed line-1 `---` … `---` (optional BOM). Unclosed or mid-document `---` is not YAML.
@@ -516,6 +546,10 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
             Event::Start(Tag::Heading { level, .. }) => {
                 let end = find_end(events, i);
                 let line = source_line(src, origin.saturating_add(events[i].start));
+                note_copy_span(
+                    origin.saturating_add(events[i].start),
+                    origin.saturating_add(events[end].end),
+                );
                 out.push(MdBlock::Heading {
                     level: heading_level(*level),
                     children: parse_inlines(&events[i + 1..end]),
@@ -525,6 +559,10 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
             }
             Event::Start(Tag::Paragraph) => {
                 let end = find_end(events, i);
+                note_copy_span(
+                    origin.saturating_add(events[i].start),
+                    origin.saturating_add(events[end].end),
+                );
                 out.push(MdBlock::Paragraph(parse_inlines(&events[i + 1..end])));
                 i = end + 1;
             }
@@ -580,6 +618,9 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
                 }
                 let children = parse_inlines(&events[from..i]);
                 if !children.is_empty() {
+                    let start = origin.saturating_add(events[from].start);
+                    let end = origin.saturating_add(events[i - 1].end);
+                    note_copy_span(start, end);
                     out.push(MdBlock::Paragraph(children));
                 }
             }

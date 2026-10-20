@@ -6,6 +6,42 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- History keeps an open commit on screen while you scroll its file list. A long list no longer jumps past that commit, and the open row is not measured before it has a real width.
+
+#### Added
+
+- Image and PDF preview adds Actual size beside Fit and Fill.
+
+#### Changed
+
+- Restoring Tools after Maximize shows the whole markdown preview again, including the part below the screen and its syntax.
+- Restoring Tools after Maximize keeps the frontmatter rule directly under its text.
+- Maximize hides the file header, including Worklist and the pin, once the document column is thinner than the header margins.
+- Switching a file to or from markdown keeps Preview and Split available.
+- While the window is resizing, Tools keeps its share of the width and the visible preview follows. The rest of a large document fills in after the size stops.
+- With two files side by side, double-click 1 or 2 to exchange the documents. The numbers stay put, and each file keeps its scroll and edits.
+- Double-click 1 or 2 also exchanges those files while Tools is open. On a narrower window the tucked file keeps a dimmer selection color.
+- On a wide window, every open file keeps Tools at one third. A Worklist pick keeps that file's name on the dropdown. Before/After keeps Tools at one 46rem column.
+- At 100%, and at any other size where each image pixel lands on whole screen pixels, the picture stays sharp.
+
+- Files Paste saves a PNG or JPEG screenshot from the clipboard as `Screenshot.png` or `Screenshot.jpg` in the paste folder.
+- Ctrl+C in a Markdown preview copies the selected source, including its markers.
+- Back and Forward stay inactive until that document has somewhere to go. Selecting text in a Markdown preview copies the original source, including its markers.
+- The document right-click menu stays the usual text menu, with Back and Forward added. Markdown preview shows that same menu, with Paste and the other edit commands inactive.
+- Back and Forward are added to the document's existing right-click menu. Cut, copy, paste, and the other original items stay.
+- Back and Forward are on the document right-click menu and on Alt+Left / Alt+Right, for one file or either of two files, including the editor. Rust keywords and the other missing base styles are colored.
+- With two files open, both files are syntax colored, including the right-hand file. Changing one file does not read the other again. Mouse Back and Forward work on either document, including the editor.
+- With two files open, a Markdown link opens in the half that was clicked. Replacing one file from its Worklist leaves the other file's place and syntax coloring.
+- On a narrower window, file 2's number and name stay in the right half while that file tucks. They do not cross onto file 1's toolbar.
+- On a wide window, opening Tools with two files eases both files and Tools to equal thirds in one motion. The sidebar width does not change during that ease.
+- On a narrower window, opening Tools with two files slides the right file under the left. The left file keeps its width and the shared header stays. Closing Tools brings the right file back.
+- A two-file open arms the spring before syntax highlighting and before either Markdown preview is built.
+- An animated Tools open does not drop the two-file view on the starting frame.
+
 ### [0.5.0] - 2026-10-19
 
 #### Added

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::markdown::MdInline;
@@ -343,7 +343,8 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
     assert!(WINDOW.contains("fn request_file_nav_forward"));
     assert!(WINDOW.contains("clear_file_nav"));
     assert!(WINDOW.contains("drop_forward_on_leave"));
-    assert!(WINDOW.contains("file_nav_actions()"));
+    assert!(WINDOW.contains("hop_compare_side"));
+    assert!(WINDOW.contains("compare_focus_is_right"));
     assert!(EDITOR.contains("file_nav_actions_allowed"));
     let open = WINDOW
         .find("pub(crate) fn open_md_link")
@@ -5316,6 +5317,52 @@ fn worklist_menu_offers_open_in_split_view() {
 }
 
 #[gtk::test]
+fn duo_open_holds_highlight_until_the_spring_is_armed() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let window = gtk::Window::new();
+    window.set_default_size(800, 600);
+    window.set_child(Some(&pane.stack));
+    // The compare page is not the stack's visible child until a pair opens.
+    // Show it first so compare_split can map and the spring stays pending.
+    pane.pages.set_visible_child_name("compare");
+    window.present();
+    // Map compare_split. Iterate the context only until mapped, not until the spring ends.
+    let ctx = gtk::glib::MainContext::default();
+    for _ in 0..20 {
+        if pane.compare_split.is_mapped() {
+            break;
+        }
+        let _ = ctx.iteration(true);
+    }
+    assert!(
+        pane.compare_split.is_mapped(),
+        "compare_split must be mapped so the spring stays pending"
+    );
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "./src/left.rs",
+        None,
+        "fn left() {}\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        None,
+        "fn right() {}\n",
+        None,
+    );
+    assert!(pane.compare_open_pending.get(), "spring is armed");
+    assert!(
+        pane.compare_left_buf.is_highlight_syntax(),
+        "left text is colored before it is inserted"
+    );
+    assert!(
+        pane.compare_right_buf.is_highlight_syntax(),
+        "right text is colored before it is inserted"
+    );
+    window.set_visible(false);
+}
+
+#[gtk::test]
 fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     let _ = adw::init();
     let pane = EditorPane::new(None);
@@ -6040,6 +6087,70 @@ fn duo_narrow_tuck_lays_out_compare_sources_only_at_rest() {
 }
 
 #[test]
+fn duo_header_keeps_file_1_while_file_2_tucks() {
+    let rest = duo_header_slots(0.0, 800, 800, 8);
+    assert_eq!(rest.left_w, 400, "file 1 starts at half");
+    assert_eq!(rest.right_x, 400, "file 2 starts at the split");
+    assert_eq!(rest.right_w, 400, "file 2 fills the right column");
+    let mid = duo_header_slots(0.5, 800, 800, 8);
+    assert_eq!(mid.left_w, rest.left_w, "file 1 holds its width");
+    assert_eq!(mid.right_x, rest.right_x, "file 2 does not cross the split");
+    assert!(mid.right_w < rest.right_w, "file 2 shrinks in its column");
+    assert!(
+        mid.right_w >= 8,
+        "a shown half stays at least the split pad"
+    );
+    let late = duo_header_slots(0.7, 800, 800, 157);
+    assert_eq!(late.left_w, 400);
+    assert_eq!(late.right_x, 400);
+    assert_eq!(late.right_w, 0, "a half narrower than its children fades");
+    assert_eq!(
+        late.alloc_w, 400,
+        "the faded half still occupies the right column"
+    );
+    let tucked = duo_header_slots(1.0, 800, 800, 8);
+    assert_eq!(tucked.left_w, 400);
+    assert_eq!(
+        tucked.right_w, 0,
+        "file 2's header leaves when the tuck finishes"
+    );
+    assert_eq!(tucked.alloc_w, 400, "a finished tuck is not a 0×0 box");
+}
+
+#[test]
+fn compare_markdown_link_uses_the_half_that_was_clicked() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let connect = EDITOR
+        .find("fn connect_open_path")
+        .expect("connect_open_path");
+    let body = &EDITOR[connect..connect + 900];
+    assert!(
+        body.contains("bind_compare_link(false") && body.contains("bind_compare_link(true"),
+        "each compare half follows its own Markdown link"
+    );
+}
+
+#[test]
+fn duo_right_half_hides_before_the_header_allocates() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let note = EDITOR.find("fn note_compare_slide_progress").expect("note");
+    let end = EDITOR[note..].find("fn clear_compare_page").expect("clear");
+    let body = &EDITOR[note..note + end];
+    let sync = body.find("sync_duo_right_half").expect("sync");
+    let alloc = body.find("queue_allocate").expect("allocate");
+    assert!(
+        sync < alloc,
+        "file 2's half fades before the header allocates"
+    );
+    let apply = EDITOR.find("fn apply_duo_right_half").expect("apply");
+    let apply_body = &EDITOR[apply..apply + 700];
+    assert!(
+        apply_body.contains("set_opacity"),
+        "a closed right half fades instead of being hidden"
+    );
+}
+
+#[test]
 fn duo_toolbar_rule_sits_on_the_pane_split() {
     const EDITOR: &str = include_str!("editor.rs");
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -6085,6 +6196,24 @@ fn duo_outer_edge_uses_the_header_pad_only() {
         duo_half_pads(true, DUO_EDGE_PAD_PX),
         (DUO_EDGE_PAD_PX, 0),
         "file 2 pads the split, not the right edge"
+    );
+    assert_eq!(
+        duo_half_pads_for_travel(false, DUO_EDGE_PAD_PX, 0.0),
+        (0, DUO_EDGE_PAD_PX)
+    );
+    assert_eq!(
+        duo_half_pads_for_travel(true, DUO_EDGE_PAD_PX, 0.0),
+        (DUO_EDGE_PAD_PX, 0)
+    );
+    assert_eq!(
+        duo_half_pads_for_travel(false, DUO_EDGE_PAD_PX, 1.0),
+        (DUO_EDGE_PAD_PX, 0),
+        "file 1's pad follows it onto the center when it sits on the right"
+    );
+    assert_eq!(
+        duo_half_pads_for_travel(true, DUO_EDGE_PAD_PX, 1.0),
+        (0, DUO_EDGE_PAD_PX),
+        "file 2's pad follows it onto the center when it sits on the left"
     );
 }
 
@@ -6327,6 +6456,19 @@ fn duo_half_name_is_the_worklist_without_a_hamburger() {
         .is_none(),
         "picking the other open file does nothing"
     );
+    assert!(
+        compare_open_resets_side(false, None, false) && compare_open_resets_side(false, None, true),
+        "a new pair resets both sides"
+    );
+    assert!(
+        !compare_open_resets_side(true, None, false),
+        "the same pair keeps its scroll"
+    );
+    assert!(
+        compare_open_resets_side(false, Some(true), true)
+            && !compare_open_resets_side(false, Some(true), false),
+        "replacing file 2 leaves file 1's scroll"
+    );
 }
 
 #[test]
@@ -6355,6 +6497,228 @@ fn duo_load_spring_starts_before_full_buffer_and_markdown() {
     assert!(
         !spring_starts_after_full_text(),
         "spring starts before the full buffer and before either Markdown tree"
+    );
+}
+
+#[test]
+fn maximize_hides_the_file_header_before_the_margin_floor() {
+    const SLIDE: &str = include_str!("../tools/slide.rs");
+    assert!(SLIDE.contains("tools_column_below_header"));
+    assert!(!SLIDE.contains("(width - inset).max(1)"));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("fn sync_header_for_tools_cover"));
+    assert!(EDITOR.contains("tools_column_below_header(remain)"));
+}
+
+#[test]
+fn resize_drag_holds_both_documents_until_it_settles() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let note = EDITOR.find("fn note_window_resize").expect("resize");
+    let note_body = &EDITOR[note..];
+    let note_body = &note_body[..note_body.find("pub(crate) fn shows").expect("shows")];
+    assert!(
+        note_body.contains("timeout_add_local"),
+        "a drag waits until the size stays still"
+    );
+    let timeout_at = note_body.find("timeout_add_local").expect("timeout");
+    let idle_at = note_body.find("idle_add_local_once").expect("idle reflow");
+    assert!(
+        timeout_at < idle_at,
+        "the heavy reflow runs after the new size can paint"
+    );
+    assert!(EDITOR.contains("park_preview_window"));
+    assert!(
+        EDITOR.contains("if !drag.get()"),
+        "Tools cover must not park preview blocks"
+    );
+    assert!(EDITOR.contains("tools_slide_at_rest(progress)"));
+    assert!(EDITOR.contains("reveal_parked_previews"));
+    assert!(!EDITOR.contains("compare_left_preview_hold.pin()"));
+    assert!(EDITOR.contains("set_hhomogeneous(false)"));
+    assert!(EDITOR.contains("set_vhomogeneous(false)"));
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    let width = HOST.find("fn sync_tools_pane_width").expect("width");
+    let width_body = &HOST[width..];
+    let width_body = &width_body[..width_body.find("fn start_tools_width_sync").expect("tick")];
+    assert!(
+        !width_body.contains("window_resize_in_progress"),
+        "Tools keeps its share of the width while the window moves"
+    );
+    assert!(width_body.contains("set_max_sidebar_width"));
+}
+
+#[test]
+fn preview_live_window_is_two_screens() {
+    assert!(preview_block_in_live_window(0.0, 10.0, 0.0, 100.0));
+    assert!(preview_block_in_live_window(140.0, 10.0, 0.0, 100.0));
+    assert!(
+        !preview_block_in_live_window(200.0, 10.0, 0.0, 100.0),
+        "a block past the extra half screen waits until the size settles"
+    );
+    assert!(
+        preview_block_in_live_window(40.0, 20.0, 100.0, 100.0),
+        "half a screen above the scroll position stays live"
+    );
+}
+
+#[test]
+fn duo_swap_exchanges_the_columns() {
+    let (left_x, right_x) = md_split::duo_swap_origins(0.0, 1000);
+    assert_eq!((left_x, right_x), (0, 500));
+    let (left_x, right_x) = md_split::duo_swap_origins(1.0, 1000);
+    assert_eq!((left_x, right_x), (500, 0));
+    assert_eq!(duo_swap_travel(1.0, 500), 500);
+    assert_eq!(duo_swap_travel(0.0, 500), 0);
+    let (left, right) = md_split::duo_swap_paths(Path::new("a.rs"), Path::new("b.rs"));
+    assert_eq!(left, Path::new("b.rs"));
+    assert_eq!(right, Path::new("a.rs"));
+    const EDITOR: &str = include_str!("editor.rs");
+    let paint_at = EDITOR.find("fn paint_compare_swap").expect("paint");
+    let paint_body = &EDITOR[paint_at..];
+    let paint_body = &paint_body[..paint_body.find("fn commit_compare_swap").expect("commit")];
+    assert!(
+        !paint_body.contains("badge.set_margin_start(-"),
+        "a negative margin stretches the number circle"
+    );
+    assert!(EDITOR.contains("fn swap_compare_sides"));
+    assert!(EDITOR.contains("compare_swap_tuck"));
+    let allowed = EDITOR.find("fn compare_swap_allowed").expect("allowed");
+    let allowed_body = &EDITOR[allowed..];
+    let allowed_body = &allowed_body[..allowed_body.find("fn restore_swap_tuck").expect("tuck")];
+    assert!(
+        !allowed_body.contains("compare_layout.progress()"),
+        "Tools open must not refuse the swap"
+    );
+    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    assert!(TREE.contains("fn tucked_compare_right"));
+    assert!(TREE.contains("tucked_file_row_dims"));
+    assert!(TREE.contains("fn sync_tucked_file_dim"));
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    assert!(
+        HOST.contains("sync_tucked_file_dim"),
+        "opening or closing Tools repaints the tucked file dim"
+    );
+    assert!(EDITOR.contains("bar.badge.add_controller"));
+    assert!(EDITOR.contains("commit_compare_swap"));
+    let commit_at = EDITOR.find("fn commit_compare_swap").expect("commit");
+    let commit_body = &EDITOR[commit_at..];
+    let commit_body = &commit_body[..commit_body.find("fn clear_compare_page").expect("clear")];
+    assert!(
+        !commit_body.contains("load_file("),
+        "a swap keeps the text already on screen"
+    );
+    const WINDOW: &str = include_str!("../app/window/files_tree.rs");
+    assert!(WINDOW.contains("fn note_duo_swap"));
+    let note_at = WINDOW.find("fn note_duo_swap").expect("note");
+    let note_body = &WINDOW[note_at..];
+    let note_body = &note_body[..note_body
+        .find("pub(crate) fn show_tree_compare_files")
+        .expect("show")];
+    assert!(
+        !note_body.contains("load_file_head"),
+        "the list marks change without reading the files"
+    );
+}
+
+#[gtk::test]
+fn compare_swap_keeps_each_documents_text() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("src/left.rs"),
+        "./src/left.rs",
+        None,
+        "left-body\n",
+        Path::new("src/right.rs"),
+        "./src/right.rs",
+        None,
+        "right-body\n",
+        None,
+    );
+    pane.commit_compare_swap();
+    let left = pane
+        .compare_left_buf
+        .text(
+            &pane.compare_left_buf.start_iter(),
+            &pane.compare_left_buf.end_iter(),
+            false,
+        )
+        .to_string();
+    let right = pane
+        .compare_right_buf
+        .text(
+            &pane.compare_right_buf.start_iter(),
+            &pane.compare_right_buf.end_iter(),
+            false,
+        )
+        .to_string();
+    assert_eq!(left, "right-body\n");
+    assert_eq!(right, "left-body\n");
+    assert_eq!(
+        pane.compare_paths(),
+        Some((PathBuf::from("src/right.rs"), PathBuf::from("src/left.rs")))
+    );
+    assert_eq!(
+        pane.compare_left_bar.title.text().as_str(),
+        "./src/right.rs"
+    );
+    assert_eq!(
+        pane.compare_right_bar.title.text().as_str(),
+        "./src/left.rs"
+    );
+    assert_eq!(pane.compare_left_bar.badge.text().as_str(), "1");
+    assert_eq!(pane.compare_right_bar.badge.text().as_str(), "2");
+}
+
+#[test]
+fn worklist_pick_keeps_the_open_file_name() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let compare = EDITOR
+        .find("pub(crate) fn show_compare_files")
+        .expect("show_compare_files");
+    let compare_body = &EDITOR[compare..];
+    let compare_body = &compare_body[..compare_body
+        .find("fn paint_compare_open_text")
+        .expect("paint")];
+    assert!(
+        !compare_body.contains("set_path_header(\"\", None)"),
+        "opening a pair must not paint the idle Worklist label"
+    );
+    let show = EDITOR.find("pub(crate) fn show_file(").expect("show_file");
+    let show_body = &EDITOR[show..];
+    let show_body = &show_body[1..];
+    let show_body = &show_body[..show_body.find("pub(crate) fn ").expect("next fn")];
+    let path_at = show_body.find("set_path_header").expect("path");
+    let clear_at = show_body.find("clear_compare_page").expect("clear");
+    assert!(
+        path_at < clear_at,
+        "the new path is painted before the shared header is revealed"
+    );
+    let restore = EDITOR.find("fn restore_worklist_button").expect("restore");
+    let restore_body = &EDITOR[restore..];
+    let restore_body = &restore_body[..restore_body.find("fn play_edited_frame").expect("play")];
+    assert!(
+        restore_body.contains("duo_open_label"),
+        "closing Worklist on two files keeps that half's name"
+    );
+    assert!(restore_body.contains("header_path"));
+}
+
+#[test]
+fn duo_open_settles_compare_motion_before_paint_compare_open_text() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let start = EDITOR
+        .find("fn show_compare_files")
+        .expect("show_compare_files");
+    let end = EDITOR[start..]
+        .find("fn paint_compare_open_text")
+        .expect("paint_compare_open_text");
+    let body = &EDITOR[start..start + end];
+    let paint = body.find("paint_compare_open_text").expect("paint call");
+    let settle = body.find("settle_width_motion(WidthMotion::Compare, true)");
+    assert!(
+        settle.is_some_and(|at| at < paint),
+        "settle_width_motion(WidthMotion::Compare, true) must occur before paint_compare_open_text"
     );
 }
 

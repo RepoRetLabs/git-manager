@@ -361,6 +361,7 @@ pub(crate) fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
     *reload.stored.borrow_mut() = commits.to_vec();
     reload.history_filled.borrow_mut().clear();
     reload.history_open.set(None);
+    reload.history_open_extra.set(0);
     reload.history_cursor.set(None);
     reload.history_window.set((0, 0));
     reload.expanders.borrow_mut().clear();
@@ -389,23 +390,106 @@ fn history_scrolled(reload: &HistoryReload) -> Option<gtk::ScrolledWindow> {
         .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
 }
 
+fn collapsed_sample_height(reload: &HistoryReload) -> i32 {
+    let rows = reload.expanders.borrow();
+    let mut height = 0;
+    for row in rows.iter() {
+        if !row.is_expanded() {
+            height = row.height();
+            break;
+        }
+    }
+    height
+}
+
 fn history_row_px(reload: &HistoryReload) -> i32 {
     let stored = reload.history_row_height.get();
     if stored > 8 {
         return stored;
     }
-    let live = reload
-        .expanders
-        .borrow()
-        .first()
-        .map(gtk::prelude::WidgetExt::height)
-        .unwrap_or(0);
+    let live = collapsed_sample_height(reload);
     if live > 8 {
         reload.history_row_height.set(live);
         live
     } else {
         HISTORY_ROW_FALLBACK
     }
+}
+
+fn history_open_extent(reload: &HistoryReload) -> Option<HistoryOpenExtent> {
+    let index = reload.history_open.get()?;
+    let extra_px = reload.history_open_extra.get();
+    if extra_px <= 0 {
+        None
+    } else {
+        Some(HistoryOpenExtent { index, extra_px })
+    }
+}
+
+fn note_open_extra(reload: &HistoryReload, row: &adw::ExpanderRow) {
+    if !row.is_expanded() {
+        return;
+    }
+    let width = row.width();
+    if width <= 1 {
+        return;
+    }
+    // A wide allocation is already past the minimum. Do not measure the row
+    // on the scroll path; a for-size of 1 is what GTK warns about.
+    let min_width = if width >= 64 {
+        2
+    } else {
+        row.measure(gtk::Orientation::Horizontal, -1).0
+    };
+    let Some(extra) =
+        history_allocated_extra(width, min_width, row.height(), history_row_px(reload))
+    else {
+        return;
+    };
+    reload.history_open_extra.set(extra);
+}
+
+fn history_open_anchor(reload: &HistoryReload) -> Option<(usize, f64, f64)> {
+    let index = reload.history_open.get()?;
+    let row = history_expander_at(reload, index)?;
+    let bounds = row.compute_bounds(&reload.list)?;
+    let top = f64::from(bounds.y());
+    let bottom = top + f64::from(bounds.height());
+    if bounds.height() <= 0.0 {
+        None
+    } else {
+        Some((index, top, bottom))
+    }
+}
+
+fn history_scroll_first(reload: &HistoryReload, scroll_value: f64, row_px: f64) -> usize {
+    if let Some(row) = reload
+        .history_open
+        .get()
+        .and_then(|index| history_expander_at(reload, index))
+    {
+        note_open_extra(reload, &row);
+    }
+    let anchor = history_open_anchor(reload);
+    history_first_visible_anchored(
+        scroll_value,
+        row_px,
+        anchor.map(|(index, _, _)| index),
+        history_open_extent(reload),
+        anchor.map(|(_, top, _)| top),
+        anchor.map(|(_, _, bottom)| bottom),
+    )
+}
+
+fn schedule_open_extra(reload: &HistoryReload, row: &adw::ExpanderRow) {
+    note_open_extra(reload, row);
+    let reload = reload.clone();
+    let row = row.clone();
+    glib::idle_add_local_once(move || {
+        if row.is_expanded() {
+            note_open_extra(&reload, &row);
+        }
+    });
 }
 
 fn history_visible_count(reload: &HistoryReload) -> usize {
@@ -420,6 +504,13 @@ fn history_visible_count(reload: &HistoryReload) -> usize {
     }
 }
 
+/// One open commit taller than a collapsed row by `extra_px`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HistoryOpenExtent {
+    pub index: usize,
+    pub extra_px: i32,
+}
+
 /// First stored index at the top of the viewport from a scroll offset.
 #[must_use]
 pub(crate) fn history_first_visible_index(scroll_value: f64, row_px: f64) -> usize {
@@ -430,10 +521,89 @@ pub(crate) fn history_first_visible_index(scroll_value: f64, row_px: f64) -> usi
     }
 }
 
+/// First stored index at `scroll_value`. Pixels inside an open file list stay on that commit.
+#[must_use]
+pub(crate) fn history_first_visible_with_open(
+    scroll_value: f64,
+    row_px: f64,
+    open: Option<HistoryOpenExtent>,
+) -> usize {
+    if row_px <= 0.0 || scroll_value <= 0.0 {
+        return 0;
+    }
+    let Some(open) = open.filter(|open| open.extra_px > 0) else {
+        return history_first_visible_index(scroll_value, row_px);
+    };
+    let extra = f64::from(open.extra_px);
+    let top = open.index as f64 * row_px;
+    let bottom = top + row_px + extra;
+    if scroll_value < top {
+        return history_first_visible_index(scroll_value, row_px);
+    }
+    if scroll_value < bottom {
+        return open.index;
+    }
+    history_first_visible_index(scroll_value - extra, row_px)
+}
+
+/// Extra pixels of an open commit, taken from a real allocation only.
+/// A width below the row's minimum is not measured.
+#[must_use]
+pub(crate) fn history_allocated_extra(
+    width: i32,
+    min_width: i32,
+    height: i32,
+    row_px: i32,
+) -> Option<i32> {
+    if width < min_width.max(2) || height <= row_px {
+        None
+    } else {
+        Some(height.saturating_sub(row_px))
+    }
+}
+
+/// First visible commit. A live open row holds the viewport even when its extra height is not stored yet.
+#[must_use]
+pub(crate) fn history_first_visible_anchored(
+    scroll_value: f64,
+    row_px: f64,
+    open_index: Option<usize>,
+    open: Option<HistoryOpenExtent>,
+    row_top: Option<f64>,
+    row_bottom: Option<f64>,
+) -> usize {
+    if let (Some(index), Some(top), Some(bottom)) = (open_index, row_top, row_bottom) {
+        if bottom > top && scroll_value >= top && scroll_value < bottom {
+            return index;
+        }
+    }
+    history_first_visible_with_open(scroll_value, row_px, open)
+}
+
+/// Pixel height of stored commits `start..end`, including an open file list in that range.
+#[must_use]
+pub(crate) fn history_span_px(
+    start: usize,
+    end: usize,
+    row_px: i32,
+    open: Option<HistoryOpenExtent>,
+) -> i32 {
+    if end <= start {
+        return 0;
+    }
+    let mut px = (end - start) as i32 * row_px.max(0);
+    if let Some(open) = open.filter(|open| open.extra_px > 0) {
+        if open.index >= start && open.index < end {
+            px = px.saturating_add(open.extra_px);
+        }
+    }
+    px
+}
+
 fn history_first_visible(reload: &HistoryReload) -> usize {
     let row = history_row_px(reload) as f64;
     history_scrolled(reload)
-        .map(|scroll| history_first_visible_index(scroll.vadjustment().value(), row))
+        .map(|scroll| history_scroll_first(reload, scroll.vadjustment().value(), row))
         .unwrap_or(0)
 }
 
@@ -471,7 +641,7 @@ fn bind_history_scroll(reload: &HistoryReload) {
             if row <= 0.0 {
                 return;
             }
-            let first = history_first_visible_index(adj.value(), row);
+            let first = history_scroll_first(&reload, adj.value(), row);
             let vis = (adj.page_size() / row).ceil().max(1.0) as usize;
             apply_history_window(&reload, first, vis, false);
             maybe_request_history_more(&reload);
@@ -509,7 +679,12 @@ fn set_spacer_px(row: &gtk::ListBoxRow, px: i32) {
 }
 
 fn history_sync_end_spacer(reload: &HistoryReload, end: usize, stored_len: usize) {
-    let bot_px = stored_len.saturating_sub(end) as i32 * history_row_px(reload);
+    let bot_px = history_span_px(
+        end,
+        stored_len,
+        history_row_px(reload),
+        history_open_extent(reload),
+    );
     match history_trailing_spacer(&reload.list) {
         Some(row) if bot_px > 0 => set_spacer_px(&row, bot_px),
         Some(row) => reload.list.remove(&row),
@@ -559,12 +734,7 @@ fn queue_history_row_measure(reload: &HistoryReload) {
     }
     let reload = reload.clone();
     glib::idle_add_local_once(move || {
-        let live = reload
-            .expanders
-            .borrow()
-            .first()
-            .map(gtk::prelude::WidgetExt::height)
-            .unwrap_or(0);
+        let live = collapsed_sample_height(&reload);
         if live > 8 {
             reload.history_row_height.set(live);
             apply_history_window(
@@ -620,10 +790,14 @@ pub(crate) fn apply_history_window(
     reload.expanders.borrow_mut().clear();
     reload.history_filled.borrow_mut().clear();
     let row_h = history_row_px(reload);
+    let extent = history_open_extent(reload);
     if range.start > 0 {
-        reload
-            .list
-            .append(&history_spacer_row((range.start as i32) * row_h));
+        reload.list.append(&history_spacer_row(history_span_px(
+            0,
+            range.start,
+            row_h,
+            extent,
+        )));
     }
     let open = reload.history_open.get();
     for (offset, commit) in slice.iter().enumerate() {
@@ -636,13 +810,15 @@ pub(crate) fn apply_history_window(
         reload.expanders.borrow_mut().push(row);
     }
     if range.end < stored_len {
-        reload.list.append(&history_spacer_row(
-            ((stored_len - range.end) as i32) * row_h,
-        ));
+        let extent = history_open_extent(reload);
+        reload.list.append(&history_spacer_row(history_span_px(
+            range.end, stored_len, row_h, extent,
+        )));
     }
     reload.history_window.set((range.start, range.end));
     if let Some(adj) = adj {
-        let total = (stored_len as f64) * (row_h as f64);
+        let extent = history_open_extent(reload);
+        let total = f64::from(history_span_px(0, stored_len, row_h, extent));
         let page = adj.page_size();
         adj.set_upper(total.max(page));
         adj.set_value(value.clamp(0.0, (adj.upper() - page).max(0.0)));
@@ -812,13 +988,22 @@ pub(crate) fn history_reveal_scroll_px(index: usize, row_px: i32) -> f64 {
 /// A live allocation wins. `0` from an unallocated later row falls back
 /// to the uniform-row estimate.
 #[must_use]
-pub(crate) fn history_commit_scroll_y(bounds_y: Option<f64>, index: usize, row_px: i32) -> f64 {
+pub(crate) fn history_commit_scroll_y(
+    bounds_y: Option<f64>,
+    index: usize,
+    row_px: i32,
+    open: Option<HistoryOpenExtent>,
+) -> f64 {
     if let Some(y) = bounds_y {
         if y > 0.0 || index == 0 {
             return y.max(0.0);
         }
     }
-    history_reveal_scroll_px(index, row_px)
+    let mut y = history_reveal_scroll_px(index, row_px);
+    if let Some(open) = open.filter(|open| open.extra_px > 0 && open.index < index) {
+        y += f64::from(open.extra_px);
+    }
+    y
 }
 
 fn history_commit_top_px(reload: &HistoryReload, stored: usize) -> f64 {
@@ -826,7 +1011,12 @@ fn history_commit_top_px(reload: &HistoryReload, stored: usize) -> f64 {
         row.compute_bounds(&reload.list)
             .map(|bounds| f64::from(bounds.y()))
     });
-    history_commit_scroll_y(bounds_y, stored, history_row_px(reload))
+    history_commit_scroll_y(
+        bounds_y,
+        stored,
+        history_row_px(reload),
+        history_open_extent(reload),
+    )
 }
 
 fn place_history_scroll(reload: &HistoryReload, px: f64) {
@@ -938,6 +1128,7 @@ pub(crate) fn commit_expander(
                 forget_selected_file_under(&reload, row.upcast_ref());
                 if reload.history_open.get() == Some(stored_index) {
                     reload.history_open.set(None);
+                    reload.history_open_extra.set(0);
                 }
                 reload.preview.show_none();
                 maybe_live_sidebar_switch(&reload);
@@ -968,6 +1159,7 @@ pub(crate) fn commit_expander(
                     file: None,
                 }));
             }
+            schedule_open_extra(&reload, row);
         }
     ));
     row.set_expanded(false);
@@ -1354,10 +1546,11 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        history_commit_scroll_y, history_concat_page, history_expander_subtitle,
-        history_first_visible_index, history_oids_match_prefix, history_page_is_current,
-        history_reveal_scroll_px, history_reveal_step, history_viewport_covers,
-        history_window_range, HistoryRevealStep,
+        history_allocated_extra, history_commit_scroll_y, history_concat_page,
+        history_expander_subtitle, history_first_visible_anchored, history_first_visible_index,
+        history_first_visible_with_open, history_oids_match_prefix, history_page_is_current,
+        history_reveal_scroll_px, history_reveal_step, history_span_px, history_viewport_covers,
+        history_window_range, HistoryOpenExtent, HistoryRevealStep,
     };
     use crate::git;
 
@@ -1401,10 +1594,10 @@ mod tests {
         assert_eq!(history_reveal_scroll_px(0, 48), 0.0);
         assert_eq!(history_reveal_scroll_px(3, 48), 144.0);
         assert_eq!(history_reveal_scroll_px(3, 0), 3.0);
-        assert_eq!(history_commit_scroll_y(Some(120.5), 4, 48), 120.5);
-        assert_eq!(history_commit_scroll_y(None, 3, 48), 144.0);
-        assert_eq!(history_commit_scroll_y(Some(0.0), 5, 48), 240.0);
-        assert_eq!(history_commit_scroll_y(Some(0.0), 0, 48), 0.0);
+        assert_eq!(history_commit_scroll_y(Some(120.5), 4, 48, None), 120.5);
+        assert_eq!(history_commit_scroll_y(None, 3, 48, None), 144.0);
+        assert_eq!(history_commit_scroll_y(Some(0.0), 5, 48, None), 240.0);
+        assert_eq!(history_commit_scroll_y(Some(0.0), 0, 48, None), 0.0);
         let history = include_str!("history_list.rs");
         let apply = history
             .find("pub(crate) fn apply_history_window")
@@ -1445,6 +1638,99 @@ mod tests {
         assert_eq!(history_first_visible_index(48.0, 48.0), 1);
         assert_eq!(history_first_visible_index(480.0, 48.0), 10);
         assert_eq!(history_first_visible_index(100.0, 0.0), 0);
+    }
+
+    #[test]
+    fn t9_open_commit_scroll_stays_on_that_commit() {
+        let open = Some(HistoryOpenExtent {
+            index: 10,
+            extra_px: 2400,
+        });
+        let inside = 10.0 * 48.0 + 800.0;
+        assert_eq!(history_first_visible_with_open(inside, 48.0, open), 10);
+        let past = 10.0 * 48.0 + 48.0 + 2400.0;
+        assert_eq!(history_first_visible_with_open(past, 48.0, open), 11);
+        assert_eq!(history_first_visible_with_open(9.0 * 48.0, 48.0, open), 9);
+        assert_eq!(history_first_visible_with_open(inside, 48.0, None), 26);
+        assert_eq!(history_span_px(0, 30, 48, open), 30 * 48 + 2400);
+        assert_eq!(history_span_px(0, 10, 48, open), 10 * 48);
+        assert_eq!(
+            history_commit_scroll_y(None, 12, 48, open),
+            12.0 * 48.0 + 2400.0
+        );
+        let history = include_str!("history_list.rs");
+        let scroll = history
+            .find("fn bind_history_scroll")
+            .expect("bind_history_scroll");
+        assert!(
+            history[scroll..scroll + 1800].contains("history_scroll_first"),
+            "scroll must keep an open file list on that commit"
+        );
+        let apply = history
+            .find("pub(crate) fn apply_history_window")
+            .expect("apply");
+        assert!(
+            history[apply..apply + 4500].contains("history_span_px"),
+            "spacers must include an open commit that sits outside the window"
+        );
+    }
+
+    #[test]
+    fn t9_open_row_allocation_holds_the_viewport() {
+        let inside = 10.0 * 48.0 + 800.0;
+        let row_top = 10.0 * 48.0;
+        let row_bottom = row_top + 48.0 + 2400.0;
+        assert_eq!(
+            history_first_visible_anchored(
+                inside,
+                48.0,
+                Some(10),
+                None,
+                Some(row_top),
+                Some(row_bottom)
+            ),
+            10
+        );
+        let open = Some(HistoryOpenExtent {
+            index: 10,
+            extra_px: 2400,
+        });
+        let past = row_bottom;
+        assert_eq!(
+            history_first_visible_anchored(
+                past,
+                48.0,
+                Some(10),
+                open,
+                Some(row_top),
+                Some(row_bottom)
+            ),
+            11
+        );
+        assert_eq!(
+            history_first_visible_anchored(
+                100.0,
+                48.0,
+                Some(10),
+                open,
+                Some(row_top),
+                Some(row_bottom)
+            ),
+            2
+        );
+        assert_eq!(history_allocated_extra(1, 220, 5000, 48), None);
+        assert_eq!(history_allocated_extra(0, 220, 0, 48), None);
+        assert_eq!(history_allocated_extra(800, 220, 2448, 48), Some(2400));
+        let history = include_str!("history_list.rs");
+        let note = history.find("fn note_open_extra").expect("note");
+        assert!(
+            !history[note..note + 1200].contains("width().max(1)"),
+            "an unallocated expander must not be measured at width 1"
+        );
+        assert!(
+            history[note..note + 1200].contains("history_allocated_extra"),
+            "open-row height must come from a real allocation"
+        );
     }
 
     #[test]

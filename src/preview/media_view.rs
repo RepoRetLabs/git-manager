@@ -74,6 +74,7 @@ pub struct MediaBody {
     pub(in crate::preview) scroll: gtk::ScrolledWindow,
     fit: gtk::ToggleButton,
     pub(in crate::preview) fill: gtk::ToggleButton,
+    actual: gtk::ToggleButton,
     zoom_out: gtk::Button,
     zoom_label: gtk::Label,
     zoom_menu: gtk::MenuButton,
@@ -205,6 +206,7 @@ impl MediaView {
         stack.add_named(limit.widget(), Some("limit"));
         let fit = chrome_toggle("zoom-fit-best-symbolic", "Fit to window", "Fit");
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
+        let actual = chrome_toggle("zoom-original-symbolic", "Actual size", "Actual size");
         let zoom_out = chrome_button("zoom-out-symbolic", ZOOM_OUT_TIP, "Zoom out");
         let zoom_in = chrome_button("zoom-in-symbolic", ZOOM_IN_TIP, "Zoom in");
         let zoom_label = zoom_percent_label();
@@ -237,6 +239,7 @@ impl MediaView {
         mode_box.add_css_class("linked");
         mode_box.append(&fit);
         mode_box.append(&fill);
+        mode_box.append(&actual);
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         bar.add_css_class("media-chrome-bar");
         bar.set_valign(gtk::Align::Center);
@@ -264,6 +267,7 @@ impl MediaView {
                 scroll,
                 fit,
                 fill,
+                actual,
                 zoom_out,
                 zoom_label,
                 zoom_menu,
@@ -352,6 +356,16 @@ impl MediaView {
                 view.zoom_mode.set(ZoomMode::Scale);
                 view.layout.set(MediaLayout::Fill);
                 view.refresh_view(true, None, 1.0);
+            }
+        ));
+        self.actual.connect_clicked(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_| {
+                if view.syncing.get() {
+                    return;
+                }
+                view.zoom_to_actual();
             }
         ));
         self.zoom_action.connect_change_state(clone!(
@@ -1610,6 +1624,7 @@ impl MediaView {
             layout == MediaLayout::Fit
         });
         self.fill.set_active(layout == MediaLayout::Fill);
+        self.actual.set_active(self.at_shown_actual());
         let kind = self.kind.get().unwrap_or(PreviewKind::Raster);
         let pages = self.pages.get();
         let index = self.page.get();
@@ -1624,6 +1639,7 @@ impl MediaView {
         let has = has_texture || has_pdf_size;
         self.fit.set_sensitive(has);
         self.fill.set_sensitive(has);
+        self.actual.set_sensitive(has);
         let shown = self.shown_zoom_percent();
         let factor = self.percent_factor();
         let in_limit = !has || at_ladder_limit(shown, 1, factor);
@@ -1914,6 +1930,18 @@ impl MediaView {
         }
         let factor = self.raster_factor.get();
         factor.is_finite() && factor > 0.0 && (self.zoom.get() - factor).abs() < 0.02
+    }
+
+    /// The Actual size toggle. Zoom at the size the percent label calls 100%.
+    /// Fit, Fill, Fit Width, and Fit Page keep their own button.
+    fn at_shown_actual(&self) -> bool {
+        if self.layout.get() != MediaLayout::Zoom {
+            return false;
+        }
+        if matches!(self.zoom_mode.get(), ZoomMode::FitWidth | ZoomMode::FitPage) {
+            return false;
+        }
+        (self.shown_zoom_percent() - 100.0).abs() < 0.5
     }
 
     /// Ctrl+0 and the 100% preset. A PDF shows actual size; an image uses its raster factor.

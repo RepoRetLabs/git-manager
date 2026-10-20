@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<style-scheme id="git-manager" _name="Git Manager" parent-scheme="Adwaita" version="1.0">
+  <author>Git Manager</author>
+  <style name="def:keyword" foreground="#1a5fb4" bold="true"/>
+  <style name="def:character" foreground="#c64600"/>
+  <style name="def:operator" foreground="#613583"/>
+  <style name="def:builtin" foreground="#1a5fb4"/>
+</style-scheme>

@@ -4,6 +4,7 @@
 //! Path: `src/tools/slide.rs` ([files.md](../../kit/rules/files.md) `src/<segment>/<module>`).
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
@@ -125,7 +126,13 @@ mod preview_slide_layout {
                 );
                 if self.inset.get() || self.wide.get() {
                     let inset = pane::tools_empty_inset(progress, width, deployed);
-                    let child_w = (width - inset).max(1);
+                    let remain = (width - inset).max(0);
+                    // A 1px strip is thinner than the header margins and allocates at a negative width.
+                    let child_w = if pane::tools_column_below_header(remain) {
+                        0
+                    } else {
+                        remain
+                    };
                     let x = if widget.direction() == gtk::TextDirection::Rtl {
                         f64::from(inset)
                     } else {
@@ -172,6 +179,26 @@ impl PreviewSlideLayout {
         layout
     }
 
+    /// Pixels left for the document after this Tools inset.
+    #[must_use]
+    pub(crate) fn document_remain_px(&self, content_width: i32, progress: f64) -> i32 {
+        if content_width <= 0 {
+            return 0;
+        }
+        let imp = self.imp();
+        if imp.span.get() != 0 || !(imp.inset.get() || imp.wide.get()) {
+            return content_width;
+        }
+        let deployed = pane::tools_deployed_width(
+            content_width,
+            imp.clamp_px.get(),
+            imp.wide.get(),
+            imp.pair.get(),
+        );
+        let inset = pane::tools_empty_inset(progress, content_width, deployed);
+        (content_width - inset).max(0)
+    }
+
     pub(crate) fn inset() -> Self {
         let layout = Self::new();
         layout.imp().inset.set(true);
@@ -200,7 +227,7 @@ impl PreviewSlideLayout {
         }
     }
 
-    /// Wide two-file compare shares the host in thirds. Other pages stay on the column cap.
+    /// A wide Files document shares the host in thirds. Other pages stay on the column cap.
     pub(crate) fn set_pair_thirds(&self, pair: bool) {
         if self.imp().pair.replace(pair) != pair {
             self.layout_changed();
@@ -222,7 +249,8 @@ impl PreviewSlideLayout {
 }
 
 mod wrap_width_hold {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
 
     use super::*;
 
@@ -240,6 +268,9 @@ mod wrap_width_hold {
         horz_for: Cell<i32>,
         horz: Cell<(i32, i32, i32, i32)>,
         horz_ok: Cell<bool>,
+        /// Runs before a real width change reaches the child. Preview uses it
+        /// to keep only the on-screen blocks in the layout.
+        pub on_width: RefCell<Option<Rc<dyn Fn(i32)>>>,
     }
 
     impl WrapWidthHold {
@@ -342,6 +373,12 @@ mod wrap_width_hold {
             }
             let hold = self.hold.get();
             let child_w = if hold > 0 { hold } else { width };
+            if hold == 0 && width > 0 && self.last.get() > 0 && width != self.last.get() {
+                let hook = self.on_width.borrow().clone();
+                if let Some(hook) = hook {
+                    hook(width);
+                }
+            }
             if hold == 0 && width > 0 {
                 self.last.set(width);
             }
@@ -384,6 +421,11 @@ impl WrapWidthHold {
         if imp.hold.replace(0) > 0 {
             self.layout_changed();
         }
+    }
+
+    /// Called when the child is about to receive a new width.
+    pub(crate) fn on_width(&self, f: impl Fn(i32) + 'static) {
+        *self.imp().on_width.borrow_mut() = Some(Rc::new(f));
     }
 }
 

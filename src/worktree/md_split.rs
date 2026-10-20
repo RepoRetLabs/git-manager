@@ -1,5 +1,7 @@
 //! Markdown Viewer/Editor split layout (not WebKit).
 
+use std::path::PathBuf;
+
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -39,6 +41,25 @@ pub(crate) fn md_split_half_width(width: i32) -> i32 {
     (width / 2).max(1)
 }
 
+/// Where the two compare columns sit during a swap.
+/// Progress 0 leaves each column in its own half. Progress 1 places each in the other half.
+#[must_use]
+pub(crate) fn duo_swap_origins(progress: f64, width: i32) -> (i32, i32) {
+    let half = md_split_half_width(width);
+    let travel = (progress.clamp(0.0, 1.0) * f64::from(half)).round() as i32;
+    let travel = travel.min(half);
+    (travel, half - travel)
+}
+
+/// Exchange the two open paths. The left path becomes the right path.
+#[must_use]
+pub(crate) fn duo_swap_paths(
+    left: &std::path::Path,
+    right: &std::path::Path,
+) -> (PathBuf, PathBuf) {
+    (right.to_path_buf(), left.to_path_buf())
+}
+
 /// Editor origin in a Split host. Progress 0 is beside Viewer; 1 tucks fully under it.
 #[must_use]
 pub(crate) fn md_split_editor_x(progress: f64, width: i32) -> i32 {
@@ -56,12 +77,14 @@ mod md_split_layout {
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
 
+    use super::duo_swap_origins;
     use super::md_split_editor_x;
     use super::md_split_half_width;
 
     #[derive(Default)]
     pub struct MdSplitLayout {
         pub progress: Cell<f64>,
+        pub swap: Cell<f64>,
         pub stack_full: Cell<bool>,
     }
 
@@ -123,6 +146,29 @@ mod md_split_layout {
                         return;
                     }
                     let half = md_split_half_width(width);
+                    let swap = self.swap.get();
+                    if swap > 0.001 {
+                        let (left_x, right_x) = duo_swap_origins(swap, width);
+                        let (preview_x, editor_x) = if rtl {
+                            (width - half - left_x, width - half - right_x)
+                        } else {
+                            (left_x, right_x)
+                        };
+                        let place = |widget: &gtk::Widget, x: i32| {
+                            let transform = if x.abs() < 1 {
+                                None
+                            } else {
+                                Some(
+                                    gsk::Transform::new()
+                                        .translate(&graphene::Point::new(x as f32, 0.0)),
+                                )
+                            };
+                            widget.allocate(half, height, baseline, transform);
+                        };
+                        place(&preview, preview_x);
+                        place(&editor, editor_x);
+                        return;
+                    }
                     let progress = self.progress.get();
                     let editor_x = md_split_editor_x(progress, width);
                     if rtl {
@@ -173,6 +219,16 @@ impl MdSplitLayout {
     #[must_use]
     pub(crate) fn stack_full(&self) -> bool {
         self.imp().stack_full.get()
+    }
+
+    pub(crate) fn set_swap(&self, swap: f64) {
+        let swap = swap.clamp(0.0, 1.0);
+        let imp = self.imp();
+        if (imp.swap.get() - swap).abs() < 0.0001 {
+            return;
+        }
+        imp.swap.set(swap);
+        self.layout_changed();
     }
 
     pub(crate) fn set_progress(&self, progress: f64) {

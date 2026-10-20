@@ -950,6 +950,7 @@ pub(crate) fn build_changes_pane(
         tree_cursor: Rc::new(RefCell::new(None)),
         tree_current: Rc::new(RefCell::new(None)),
         tree_picks: Rc::new(RefCell::new(Vec::new())),
+        tucked_dim: Rc::new(RefCell::new(None)),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
         tree_typeahead: Rc::new(RefCell::new(String::new())),
         tree_typeahead_at: Rc::new(Cell::new(None)),
