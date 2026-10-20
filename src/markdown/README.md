@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "Pure string edits for asterisk italic and bold. Offsets are bytes. Open when changing a mark command; not the preview painter."
-version: "1.0.0"
+description: "Asterisk mark edits and the GTK-free markdown intermediate form. Offsets are bytes. Open when changing a mark or preview syntax; not the preview painter."
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-20"
 
 # src/markdown/
 
-String edits for asterisk marks. The Files editor calls this segment. Preview paint stays in `src/preview/`.
+String edits for asterisk marks, and the GTK-free markdown intermediate form. The Files editor and the preview call this segment. Preview paint stays in `src/worktree/md_preview.rs`.
 
 **Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/markdown-enhance-v1/OOO.md)
 
@@ -24,9 +24,10 @@ String edits for asterisk marks. The Files editor calls this segment. Preview pa
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment face. Declares `marks` and pulls in no GTK, VTE, or git2 |
+| `mod.rs` | Segment face. Declares `marks` and `syntax`. Pulls in no GTK, VTE, or git2 |
 | `marks.rs` | Toggle `*`, `**`, and `***` on a byte range. A caret edits one span. A selection can join spans |
 | `marks_tests.rs` | Caret map, two-word join, and code or fence left unchanged (`#[cfg(test)]`) |
+| `syntax.rs` | Intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest. No widgets |
 
 ## When to add a sibling
 

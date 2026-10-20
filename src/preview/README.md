@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.56"
+version: "1.0.57"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # src/preview/
@@ -49,7 +49,7 @@ the repository still opens in the app. Annotations stay drawn.
 | `mod.rs` | Segment mods |
 | `preview_view.rs` | Before/After view with hunk-separator paint and the hunk **+** / **-** column |
 | `line_gutter.rs` | Line numbers for source views, plus conflict hunk and merge-order marks. |
-| `markdown.rs` | GTK-free markdown parse and the jailed image path. |
+| `markdown.rs` | Re-export of the GTK-free intermediate form in `src/markdown/syntax.rs`. |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
 | `media.rs` | GTK-free `preview_kind`, caps, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64). Jail and SVG external-href checks are re-exported from `safety.rs`. Extension picks the kind. Header bytes that name a different kind refuse it |
 | `registry.rs` | One table for raster, SVG, PDF, read-only Markdown, text, and a binary fallback. The host mounts Files, History, and Markdown. Each row names its byte cap. A row can say it draws both sides; none do yet. The editor keeps editing, undo, and scroll. The binary row matches nothing and mounts only as the fallback |

@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Markdown preview shows task checkboxes, footnotes, and the five alert titles, and nests a two-space list under a wide number.
 - Image and PDF preview adds Actual size beside Fit and Fill.
 
 #### Changed

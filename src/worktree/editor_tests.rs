@@ -2118,7 +2118,7 @@ fn t39_prod_scroll_path_has_no_webview_scripts() {
         include_str!("preview_scroll.rs"),
         include_str!("scroll_sync.rs"),
         include_str!("scroll_gate.rs"),
-        include_str!("../preview/markdown.rs"),
+        include_str!("../markdown/syntax.rs"),
     ] {
         let lower = body.to_ascii_lowercase();
         assert!(!lower.contains(&engine), "forbidden engine token");

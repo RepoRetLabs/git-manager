@@ -1996,6 +1996,52 @@ button.flat.circular.file-versions-tool:disabled:active {
   color: alpha(@theme_fg_color, 0.55);
 }
 
+.repo-md-alert {
+  border-left: 3px solid alpha(@theme_fg_color, 0.28);
+  padding-left: 1rem;
+}
+
+.repo-md-alert:dir(rtl) {
+  border-left: none;
+  border-right: 3px solid alpha(@theme_fg_color, 0.28);
+  padding-left: 0;
+  padding-right: 1rem;
+}
+
+.repo-md-alert-title {
+  font-weight: 600;
+}
+
+.repo-md-alert-note .repo-md-alert-title {
+  color: @accent_color;
+}
+
+.repo-md-alert-tip .repo-md-alert-title {
+  color: @success_color;
+}
+
+.repo-md-alert-important .repo-md-alert-title {
+  color: @accent_color;
+}
+
+.repo-md-alert-warning .repo-md-alert-title {
+  color: @warning_color;
+}
+
+.repo-md-alert-caution .repo-md-alert-title {
+  color: @error_color;
+}
+
+.repo-md-footnote {
+  border-top: 1px solid @borders;
+  padding-top: 0.6em;
+}
+
+.repo-md-footnote-label {
+  color: @theme_fg_color;
+  font-weight: 600;
+}
+
 .repo-md-list-mark {
   min-width: 1.4em;
 }

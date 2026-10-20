@@ -9,10 +9,12 @@ fn texts(blocks: &[MdBlock]) -> String {
                 write_plain(children, &mut out);
                 out.push('\n');
             }
-            MdBlock::Quote(inner) => out.push_str(&texts(inner)),
+            MdBlock::Quote(inner) | MdBlock::Alert { body: inner, .. } => {
+                out.push_str(&texts(inner));
+            }
             MdBlock::List { items, .. } => {
                 for item in items {
-                    out.push_str(&texts(item));
+                    out.push_str(&texts(&item.blocks));
                 }
             }
             MdBlock::Code { body, .. } => out.push_str(body),
@@ -26,6 +28,7 @@ fn texts(blocks: &[MdBlock]) -> String {
                     }
                 }
             }
+            MdBlock::FootnoteDef { children, .. } => out.push_str(&texts(children)),
             MdBlock::Rule | MdBlock::FrontMatter { .. } => {}
         }
     }
@@ -90,7 +93,7 @@ fn heading_line(blocks: &[MdBlock], title: &str) -> u32 {
 
 #[test]
 fn t21_heading_carries_one_based_line() {
-    const SRC: &str = include_str!("markdown.rs");
+    const SRC: &str = include_str!("../markdown/syntax.rs");
     assert!(SRC.contains("line: u32"));
     let blocks = parse_markdown("# Hello\n");
     let MdBlock::Heading { line, children, .. } = &blocks[0] else {
@@ -607,7 +610,7 @@ fn t43_strikethrough_is_not_plain_text() {
         .iter()
         .any(|n| matches!(n, MdInline::Strikethrough(inner) if inlines_plain(inner) == "gone")));
     assert_eq!(inlines_plain(children), "a gone b");
-    const SRC: &str = include_str!("markdown.rs");
+    const SRC: &str = include_str!("../markdown/syntax.rs");
     let prod = SRC.split("#[cfg(test)]").next().expect("prod");
     assert!(prod.contains("ENABLE_STRIKETHROUGH"));
     const EDITOR: &str = include_str!("../worktree/md_preview.rs");
@@ -844,7 +847,7 @@ fn t46_fence_type_is_mono_scheme_tokens() {
 
 #[test]
 fn t8_pulldown_cmark_not_webkit() {
-    const SRC: &str = include_str!("markdown.rs");
+    const SRC: &str = include_str!("../markdown/syntax.rs");
     const CARGO: &str = include_str!("../../Cargo.toml");
     let prod = SRC.split("#[cfg(test)]").next().expect("prod");
     assert!(prod.contains("pulldown_cmark"));
@@ -863,13 +866,13 @@ fn first_table(blocks: &[MdBlock]) -> &MdBlock {
 
 #[test]
 fn t1_enable_tables_new_ext() {
-    const SRC: &str = include_str!("markdown.rs");
+    const SRC: &str = include_str!("../markdown/syntax.rs");
     let prod = SRC.split("#[cfg(test)]").next().expect("prod");
     assert!(prod.contains("Parser::new_ext"));
     assert!(prod.contains("ENABLE_TABLES"));
     assert!(prod.contains("ENABLE_STRIKETHROUGH"));
-    assert!(!prod.contains("ENABLE_TASKLISTS"));
-    assert!(!prod.contains("ENABLE_FOOTNOTES"));
+    assert!(prod.contains("ENABLE_TASKLISTS"));
+    assert!(prod.contains("ENABLE_FOOTNOTES"));
     assert!(!prod.contains("ENABLE_SMART_PUNCTUATION"));
 }
 
@@ -2368,7 +2371,7 @@ fn t12_html_img_omitted_no_webkit() {
         "markdown Preview layout stays GTK, not a web engine"
     );
     assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
-    assert!(!include_str!("markdown.rs")
+    assert!(!include_str!("../markdown/syntax.rs")
         .split("#[cfg(test)]")
         .next()
         .expect("prod")
@@ -3031,6 +3034,122 @@ fn theme_css_has_no_parsing_error() {
     provider.load_from_string(crate::theme::THEME_CSS);
     let found = errors.borrow().clone();
     assert!(found.is_empty(), "THEME_CSS parsing-error: {found:?}");
+}
+
+#[test]
+fn task_list_checkbox_is_a_picture_not_bracket_text() {
+    let blocks = parse_markdown("- [ ] open\n- [x] done\n");
+    let dump = format!("{blocks:?}");
+    assert!(
+        dump.contains("checked: Some(false)"),
+        "open task is an unchecked box, got {dump}"
+    );
+    assert!(
+        dump.contains("checked: Some(true)"),
+        "done task is a checked box, got {dump}"
+    );
+    let body = texts(&blocks);
+    assert!(body.contains("open") && body.contains("done"), "{body}");
+    assert!(
+        !body.contains("[ ]"),
+        "checkbox marker is not body text: {body}"
+    );
+    assert!(
+        !body.contains("[x]"),
+        "checkbox marker is not body text: {body}"
+    );
+}
+
+#[test]
+fn footnote_marker_and_definition_at_bottom() {
+    let blocks = parse_markdown("See [^1].\n\n[^1]: The note.\n");
+    let dump = format!("{blocks:?}");
+    assert!(
+        dump.contains("FootnoteRef"),
+        "marker is a footnote reference, got {dump}"
+    );
+    assert!(
+        format!("{:?}", blocks.last()).contains("FootnoteDef"),
+        "definition is the last block, got {dump}"
+    );
+    let body = texts(&blocks);
+    assert!(body.contains("The note"), "{body}");
+    assert!(
+        !body.contains("[^1]"),
+        "footnote label is not raw marker text: {body}"
+    );
+}
+
+#[test]
+fn five_alerts_use_the_type_line_as_title() {
+    for (marker, kind) in [
+        ("[!NOTE]", "kind: Note"),
+        ("[!TIP]", "kind: Tip"),
+        ("[!IMPORTANT]", "kind: Important"),
+        ("[!WARNING]", "kind: Warning"),
+        ("[!CAUTION]", "kind: Caution"),
+    ] {
+        let blocks = parse_markdown(&format!("> {marker}\n> Keep this.\n"));
+        let dump = format!("{blocks:?}");
+        assert!(dump.contains(kind), "{marker} alert, got {dump}");
+        let body = texts(&blocks);
+        assert!(body.contains("Keep this"), "{body}");
+        assert!(
+            !body.contains(marker),
+            "{marker} type line is the title, not body text: {body}"
+        );
+    }
+}
+
+#[test]
+fn mermaid_fence_stays_a_labeled_source_block() {
+    let blocks = parse_markdown("```mermaid\ngraph TD\n  A-->B\n```\n");
+    match &blocks[0] {
+        MdBlock::Code { language, body } => {
+            assert_eq!(language.as_deref(), Some("mermaid"));
+            assert!(body.contains("graph TD"), "{body}");
+            assert!(body.contains("A-->B"), "{body}");
+        }
+        other => panic!("mermaid fence is a code block, got {other:?}"),
+    }
+}
+
+#[test]
+fn two_space_child_under_wide_number_is_nested() {
+    let blocks = parse_markdown("10. parent\n  - child\n");
+    assert_eq!(
+        blocks.len(),
+        1,
+        "child must not be a sibling list: {blocks:?}"
+    );
+    let MdBlock::List { ordered, items } = &blocks[0] else {
+        panic!("parent list: {blocks:?}");
+    };
+    assert!(*ordered);
+    assert_eq!(items.len(), 1);
+    let nested = items[0]
+        .blocks
+        .iter()
+        .any(|block| matches!(block, MdBlock::List { ordered: false, .. }));
+    assert!(
+        nested,
+        "two-space dash under 10. is a child list: {blocks:?}"
+    );
+    assert!(texts(&blocks).contains("parent"));
+    assert!(texts(&blocks).contains("child"));
+
+    let indented = parse_markdown("  10. parent\n    - child\n");
+    let MdBlock::List { items, .. } = &indented[0] else {
+        panic!("indented parent list: {indented:?}");
+    };
+    let nested = items[0]
+        .blocks
+        .iter()
+        .any(|block| matches!(block, MdBlock::List { ordered: false, .. }));
+    assert!(
+        nested,
+        "two spaces under an indented 10. is a child list, not paragraph text: {indented:?}"
+    );
 }
 
 fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {

@@ -9,7 +9,7 @@ use std::time::Duration;
 use gtk::gdk::prelude::{DisplayExt, PaintableExt};
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
-use gtk::prelude::{ButtonExt, Cast, GridExt, RootExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, CheckButtonExt, GridExt, RootExt, TextViewExt, WidgetExt};
 
 #[path = "md_link_review.rs"]
 mod md_link_review;
@@ -387,12 +387,13 @@ fn md_fence_chars(blocks: &[MdBlock]) -> usize {
                 MdBlock::Code { body, .. } | MdBlock::FrontMatter { body } => {
                     *total = total.saturating_add(body.len());
                 }
-                MdBlock::Quote(inner) => walk(inner, total),
+                MdBlock::Quote(inner) | MdBlock::Alert { body: inner, .. } => walk(inner, total),
                 MdBlock::List { items, .. } => {
                     for item in items {
-                        walk(item, total);
+                        walk(&item.blocks, total);
                     }
                 }
+                MdBlock::FootnoteDef { children, .. } => walk(children, total),
                 MdBlock::Heading { .. }
                 | MdBlock::Paragraph(_)
                 | MdBlock::Table { .. }
@@ -476,29 +477,20 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             }
             box_.upcast()
         }
+        MdBlock::Alert { kind, body } => md_alert_widget(*kind, body, nav),
         MdBlock::List { ordered, items } => {
             let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
             box_.add_css_class("repo-md-list");
             for (i, item) in items.iter().enumerate() {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                 row.add_css_class("repo-md-li");
-                let mark = if *ordered {
-                    format!("{}.", i + 1)
-                } else {
-                    "•".to_string()
-                };
-                let bullet = gtk::Label::builder()
-                    .label(&mark)
-                    .xalign(0.0)
-                    .valign(gtk::Align::Start)
-                    .css_classes(["repo-md-list-mark"])
-                    .build();
+                let mark = md_list_mark(*ordered, i, item.checked);
                 let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 col.set_hexpand(true);
-                for child in item {
+                for child in &item.blocks {
                     col.append(&md_block_widget(child, nav));
                 }
-                row.append(&bullet);
+                row.append(&mark);
                 row.append(&col);
                 box_.append(&row);
             }
@@ -516,7 +508,80 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             sep.upcast()
         }
         MdBlock::FrontMatter { body } => md_front_matter_view(body),
+        MdBlock::FootnoteDef { label, children } => md_footnote_widget(label, children, nav),
     }
+}
+
+fn md_list_mark(ordered: bool, index: usize, checked: Option<bool>) -> gtk::Widget {
+    if let Some(checked) = checked {
+        return md_task_mark(checked);
+    }
+    let mark = if ordered {
+        format!("{}.", index + 1)
+    } else {
+        "•".to_string()
+    };
+    gtk::Label::builder()
+        .label(&mark)
+        .xalign(0.0)
+        .valign(gtk::Align::Start)
+        .css_classes(["repo-md-list-mark"])
+        .build()
+        .upcast()
+}
+
+/// Picture of `- [ ]` or `- [x]`. The control does not take a click, so it cannot edit the buffer.
+fn md_task_mark(checked: bool) -> gtk::Widget {
+    let check = gtk::CheckButton::new();
+    check.set_active(checked);
+    check.set_can_target(false);
+    check.set_can_focus(false);
+    check.set_focus_on_click(false);
+    check.set_halign(gtk::Align::Start);
+    check.set_valign(gtk::Align::Start);
+    check.add_css_class("repo-md-task");
+    check.upcast()
+}
+
+fn md_alert_widget(kind: markdown::MdAlert, body: &[MdBlock], nav: &MdPreviewNav) -> gtk::Widget {
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    box_.add_css_class("repo-md-alert");
+    box_.add_css_class(md_alert_class(kind));
+    let title = gtk::Label::builder()
+        .label(kind.title())
+        .xalign(0.0)
+        .css_classes(["repo-md-alert-title"])
+        .build();
+    box_.append(&title);
+    for child in body {
+        box_.append(&md_block_widget(child, nav));
+    }
+    box_.upcast()
+}
+
+fn md_alert_class(kind: markdown::MdAlert) -> &'static str {
+    match kind {
+        markdown::MdAlert::Note => "repo-md-alert-note",
+        markdown::MdAlert::Tip => "repo-md-alert-tip",
+        markdown::MdAlert::Important => "repo-md-alert-important",
+        markdown::MdAlert::Warning => "repo-md-alert-warning",
+        markdown::MdAlert::Caution => "repo-md-alert-caution",
+    }
+}
+
+fn md_footnote_widget(label: &str, children: &[MdBlock], nav: &MdPreviewNav) -> gtk::Widget {
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    box_.add_css_class("repo-md-footnote");
+    let title = gtk::Label::builder()
+        .label(label)
+        .xalign(0.0)
+        .css_classes(["repo-md-footnote-label"])
+        .build();
+    box_.append(&title);
+    for child in children {
+        box_.append(&md_block_widget(child, nav));
+    }
+    box_.upcast()
 }
 
 fn md_front_matter_hr() -> gtk::Separator {
@@ -1565,6 +1630,11 @@ pub(crate) fn inline_markup(
                 out.push_str("</a>");
             }
             MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
+            MdInline::FootnoteRef(label) => {
+                out.push_str("<sup>");
+                out.push_str(&glib::markup_escape_text(label));
+                out.push_str("</sup>");
+            }
         }
     }
     out

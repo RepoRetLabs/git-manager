@@ -145,12 +145,15 @@ fn collect_entries(blocks: &[MdBlock], out: &mut Vec<IndexEntry>) {
                     line: *line,
                 });
             }
-            MdBlock::Quote(inner) => collect_entries(inner, out),
+            MdBlock::Quote(inner) | MdBlock::Alert { body: inner, .. } => {
+                collect_entries(inner, out);
+            }
             MdBlock::List { items, .. } => {
                 for item in items {
-                    collect_entries(item, out);
+                    collect_entries(&item.blocks, out);
                 }
             }
+            MdBlock::FootnoteDef { children, .. } => collect_entries(children, out),
             _ => {}
         }
     }
