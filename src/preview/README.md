@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview safety (opener, jail, SVG checks), the preview registry and host, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, Raster/Svg/Pdf paint, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.57"
+version: "1.0.58"
 status: current
 audience:
   - developers
@@ -71,7 +71,7 @@ the repository still opens in the app. Annotations stay drawn.
 A raster file past its cap opens from here after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths.
 Tests can record a launch instead of asking the system to open it.
 
-`link_review.rs` covers PDF and Markdown. It shows the host, the full address, the warnings, Copy, and Open. A script or file link has Copy only.
+`link_review.rs` covers PDF and Markdown. It shows the host, the full address, the warnings, Copy, and Open. A script, file, or network link has Copy only. An executable offers Open in editor and is not run. Hover on a web link or an executable uses the warning color.
 
 ## When to add a sibling
 

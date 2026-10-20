@@ -13,7 +13,8 @@ use gtk::prelude::{ButtonExt, Cast, CheckButtonExt, GridExt, RootExt, TextViewEx
 
 #[path = "md_link_review.rs"]
 mod md_link_review;
-use md_link_review::{close_md_link_review, present_md_link_review};
+pub(crate) use md_link_review::present_md_link_review_for as present_shared_link_review;
+use md_link_review::{close_md_link_review, present_md_link_review, present_md_link_review_for};
 use sourceview5::prelude::*;
 
 use crate::preview::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
@@ -33,6 +34,8 @@ pub(crate) struct MdPreviewNav {
     pub(crate) heading_at: Rc<RefCell<Vec<(u32, gtk::Widget)>>>,
     pub(crate) y_cache: Rc<RefCell<Option<Vec<(u32, f64)>>>>,
     pub(crate) on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
+    /// A folder link expands that folder in Files. It does not open a buffer.
+    pub(crate) on_expand_dir: Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
     pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
     /// Bumped when a new fill starts so an in-flight slice does not append.
     pub(crate) fill_gen: Rc<Cell<u64>>,
@@ -1426,7 +1429,52 @@ fn md_flow_label(
             glib::Propagation::Stop
         }
     ));
+    label.connect_notify_local(
+        Some("current-uri"),
+        glib::clone!(
+            #[strong]
+            nav,
+            move |label, _| apply_link_hover(label, &nav)
+        ),
+    );
     label
+}
+
+fn apply_link_hover(label: &gtk::Label, nav: &MdPreviewNav) {
+    crate::preview::link_review::ensure_link_css();
+    let uri = label.current_uri().unwrap_or_default();
+    let uri = uri.to_string();
+    if uri.is_empty() {
+        label.remove_css_class("md-link-caution");
+        label.set_tooltip_text(None);
+        return;
+    }
+    let workdir = nav.workdir.borrow().clone();
+    let file_rel = nav.file_rel.borrow().clone();
+    let executable = match (workdir.as_deref(), file_rel.as_deref()) {
+        (Some(root), Some(from)) => crate::markdown::links::inside_rel(root, from, &uri)
+            .is_some_and(|rel| path_is_executable(&root.join(rel))),
+        _ => false,
+    };
+    let class = crate::markdown::links::classify_target(&uri, executable);
+    if let Some(tip) = crate::markdown::links::caution_tooltip(class) {
+        label.add_css_class("md-link-caution");
+        label.set_tooltip_text(Some(tip));
+    } else {
+        label.remove_css_class("md-link-caution");
+        label.set_tooltip_text(None);
+    }
+}
+
+fn path_is_executable(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
 }
 
 fn md_set_flow_nodes(label: &gtk::Label, nodes: &[MdInline]) {
@@ -1467,6 +1515,33 @@ fn pango_href_attr(href: &str) -> String {
 fn md_handle_link(widget: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
     let workdir = nav.workdir.borrow().clone();
     let file_rel = nav.file_rel.borrow().clone();
+    let plan = crate::markdown::links::plan_click(
+        uri,
+        workdir.as_deref(),
+        file_rel.as_deref(),
+        |path| path.is_dir(),
+        path_is_executable,
+    );
+    match plan {
+        crate::markdown::links::ClickPlan::ExpandDir(rel) => {
+            let hook = nav.on_expand_dir.borrow().clone();
+            glib::idle_add_local_once(move || {
+                if let Some(hook) = hook {
+                    hook(&rel);
+                }
+            });
+            return;
+        }
+        crate::markdown::links::ClickPlan::Review {
+            target,
+            executable,
+            editor_rel,
+        } => {
+            present_md_link_review_for(widget, nav, &target, executable, editor_rel);
+            return;
+        }
+        crate::markdown::links::ClickPlan::Pass => {}
+    }
     let target = markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref());
     match target {
         MdLinkTarget::Fragment(slug) => {

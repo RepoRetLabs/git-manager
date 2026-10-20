@@ -1,5 +1,7 @@
 //! Markdown link review. Copy stays in the app. Open goes through preview safety.
+//! Preview and the editor share this popover. An executable is not run.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -9,8 +11,28 @@ use gtk::prelude::{ButtonExt, Cast, PopoverExt, WidgetExt};
 use super::MdPreviewNav;
 
 pub(super) fn present_md_link_review(anchor: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
+    present_md_link_review_for(anchor, nav, uri, false, None);
+}
+
+pub(crate) fn present_md_link_review_for(
+    anchor: &gtk::Widget,
+    nav: &MdPreviewNav,
+    uri: &str,
+    executable: bool,
+    editor_rel: Option<PathBuf>,
+) {
     close_md_link_review(nav);
-    let review = crate::preview::pdf_links::external_link_review(uri);
+    let mut review = crate::preview::pdf_links::external_link_review(uri);
+    let class = crate::markdown::links::classify_target(uri, executable);
+    if class.copy_only {
+        review.open = None;
+    } else if class.open_in_editor {
+        review.open = Some(crate::preview::pdf_links::OpenChoice::Editor);
+        review.title = "Open link?";
+        review.url_display = uri.to_string();
+        review.url_original = uri.to_string();
+        review.warnings.push("This file is not run.".to_string());
+    }
     let widgets = crate::preview::link_review::review_widgets(&review);
     let copy = widgets.copy.clone();
     let open = widgets.open.clone();
@@ -51,13 +73,24 @@ pub(super) fn present_md_link_review(anchor: &gtk::Widget, nav: &MdPreviewNav, u
     }
     if let Some(button) = open {
         let review = review.clone();
+        let editor_rel = editor_rel.clone();
+        let open_nav = nav.clone();
         button.connect_clicked(glib::clone!(
             #[weak]
             popover,
             #[weak]
             anchor,
             move |_| {
-                launch_md_review(&anchor, &review);
+                if review.open == Some(crate::preview::pdf_links::OpenChoice::Editor) {
+                    if let Some(rel) = editor_rel.clone() {
+                        let hook = open_nav.on_open_path.borrow().clone();
+                        if let Some(hook) = hook {
+                            hook(&rel, None);
+                        }
+                    }
+                } else {
+                    launch_md_review(&anchor, &review);
+                }
                 popover.popdown();
             }
         ));

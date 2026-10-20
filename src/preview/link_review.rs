@@ -126,6 +126,7 @@ pub fn review_widgets(review: &LinkReview) -> ReviewWidgets {
         let label = match choice {
             OpenChoice::Browser => "Open in browser",
             OpenChoice::Mail => "Open in mail app",
+            OpenChoice::Editor => "Open in editor",
         };
         gtk::Button::with_label(label)
     });
@@ -208,7 +209,7 @@ fn bind_url_scroll(url: &gtk::Label, scroll: &gtk::ScrolledWindow) {
     url.connect_map(move |url| apply_url_scroll(url, &mapped));
 }
 
-fn ensure_link_css() {
+pub(crate) fn ensure_link_css() {
     use std::sync::Once;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -231,6 +232,7 @@ fn ensure_link_css() {
 .pdf-link-dim { color: alpha(@window_fg_color, 0.7); }
 .pdf-link-url { color: @window_fg_color; }
 .pdf-link-warning { color: @warning_color; }
+.md-link-caution a { color: @warning_color; }
 .pdf-link-focus { background-color: transparent; box-shadow: inset 0 0 0 2px #000000, inset 0 0 0 4px #ffffff; }",
         );
         if let Some(display) = gdk::Display::default() {

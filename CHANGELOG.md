@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
 - A Markdown right-click inserts a bullet, number, task, or two-column table at the caret, or italic and bold when text is selected, as one undo step.
 - Enter continues a Markdown list or drops an empty item one level, Tab in the Files editor inserts two spaces, and the Tools terminal still receives Tab.
 - Markdown preview shows task checkboxes, footnotes, and the five alert titles, and nests a two-space list under a wide number.

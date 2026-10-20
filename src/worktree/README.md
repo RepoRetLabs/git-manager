@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.148"
+version: "1.0.149"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # src/worktree/
@@ -52,13 +52,13 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
-| `md_link_review.rs` | Markdown link review. Copy stays in the app. Open goes through preview safety. A script or file link is copy-only. A link inside the repository still opens here |
+| `md_link_review.rs` | Markdown link review shared by Preview and the editor. Copy stays in the app. Open is explicit. An executable opens in the editor and is not run. A script, file, or network link is copy-only |
 | `md_link_tests.rs` | Markdown link click tests: nothing launches until Open, script and file links are copy-only, and an in-repo link still opens here (`#[cfg(test)]`) |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash) |
+| `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash). A left click still jumps. A right-click inserts an in-file link |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
 `tracking_review.rs`: Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists count the rows past 500.

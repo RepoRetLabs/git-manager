@@ -2400,6 +2400,27 @@ pub(crate) fn replace_compare_side(reload: &HistoryReload, right: bool, chosen: 
     scroll_tree_path_into_view(reload, chosen);
 }
 
+/// A Markdown folder link. Ancestors and this folder open in Files. The file does not.
+pub(crate) fn expand_md_folder(reload: &HistoryReload, rel: &Path) {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        show_repo_tab(reload, workdir::RepoTab::Repository, false);
+    }
+    {
+        let mut expanded = reload.changes.expanded.borrow_mut();
+        for dir in workdir::tree_ancestor_dirs(rel) {
+            expanded.insert(dir);
+        }
+        expanded.insert(rel.to_path_buf());
+    }
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_reveal_clears_filter(&query, rel) {
+        reload.changes.tree_filter.set_text("");
+    }
+    apply_tree_rows(reload);
+    select_tree_path_apply(reload, rel, false);
+    scroll_tree_path_into_view(reload, rel);
+}
+
 pub(crate) fn reveal_tree_path(reload: &HistoryReload, rel: &Path) {
     let already =
         reload.changes.tree_current.borrow().as_deref() == Some(rel) && reload.editor.shows(rel);

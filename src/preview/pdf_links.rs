@@ -84,6 +84,8 @@ pub struct PageLinks {
 pub enum OpenChoice {
     Browser,
     Mail,
+    /// Open the path in the editor. Never run it.
+    Editor,
 }
 
 /// Text and buttons for the review pop-up. `url_original` is what Copy uses.
@@ -407,7 +409,7 @@ pub fn perform_open<L: LinkLauncher>(launcher: &mut L, review: &LinkReview) -> b
             launcher.open_mail(&review.url_original);
             true
         }
-        None => false,
+        Some(OpenChoice::Editor) | None => false,
     }
 }
 

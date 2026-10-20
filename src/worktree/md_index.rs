@@ -181,6 +181,7 @@ pub struct MdIndex {
     entries: Rc<RefCell<Vec<IndexEntry>>>,
     followed: Rc<Cell<Option<u32>>>,
     jump: Rc<RefCell<Option<Rc<dyn Fn(u32)>>>>,
+    insert_link: Rc<RefCell<Option<Rc<dyn Fn(u32, String)>>>>,
 }
 
 impl MdIndex {
@@ -236,6 +237,7 @@ impl MdIndex {
             entries: Rc::new(RefCell::new(Vec::new())),
             followed: Rc::new(Cell::new(None)),
             jump: Rc::new(RefCell::new(None)),
+            insert_link: Rc::new(RefCell::new(None)),
         };
         index.list.connect_row_activated(glib::clone!(
             #[strong]
@@ -258,6 +260,42 @@ impl MdIndex {
                 }
             }
         ));
+        let click = gtk::GestureClick::new();
+        click.set_button(gtk::gdk::BUTTON_SECONDARY);
+        click.connect_pressed(glib::clone!(
+            #[strong]
+            index,
+            move |gesture, n_press, x, y| {
+                if n_press != 1 {
+                    return;
+                }
+                let Some(widget) = gesture.widget() else {
+                    return;
+                };
+                let Some(picked) = widget.pick(x, y, gtk::PickFlags::DEFAULT) else {
+                    return;
+                };
+                let Some(row) = picked
+                    .ancestor(gtk::ListBoxRow::static_type())
+                    .and_then(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
+                else {
+                    return;
+                };
+                let idx = row.index();
+                if idx < 0 {
+                    return;
+                }
+                let entry = index.entries.borrow().get(idx as usize).cloned();
+                let Some(entry) = entry else {
+                    return;
+                };
+                let hook = index.insert_link.borrow().clone();
+                if let Some(hook) = hook {
+                    hook(entry.line, entry.text);
+                }
+            }
+        ));
+        index.list.add_controller(click);
         index
     }
 
@@ -288,6 +326,11 @@ impl MdIndex {
         *self.jump.borrow_mut() = Some(Rc::new(f));
     }
 
+    /// Right-click inserts `[label](#slug)`. A left click still jumps.
+    pub fn connect_insert_link<F: Fn(u32, String) + 'static>(&self, f: F) {
+        *self.insert_link.borrow_mut() = Some(Rc::new(f));
+    }
+
     pub fn set_headings(&self, entries: Vec<IndexEntry>) {
         self.followed.set(None);
         while let Some(child) = self.list.first_child() {
@@ -307,6 +350,7 @@ impl MdIndex {
                 .build();
             let row = gtk::ListBoxRow::new();
             row.set_child(Some(&label));
+            row.set_tooltip_text(Some("Right-click inserts a link to this heading"));
             self.list.append(&row);
         }
         *self.entries.borrow_mut() = entries;

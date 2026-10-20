@@ -1433,6 +1433,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
@@ -1450,6 +1451,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
@@ -1467,6 +1469,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
@@ -1874,6 +1877,12 @@ impl EditorPane {
             let pane = pane.clone();
             move |line| pane.reveal_heading(line)
         });
+        pane.md_index.connect_insert_link({
+            let pane = pane.clone();
+            move |line, text| pane.insert_heading_link(line, &text)
+        });
+        pane.bind_markdown_link_drop();
+        pane.bind_markdown_link_click();
         let index_bound = settings.is_some_and(|settings| {
             settings::bind_active(settings, KEY_SHOW_INDEX, &pane.index_btn, "active", false)
         });
@@ -3540,6 +3549,310 @@ impl EditorPane {
 
     pub(crate) fn connect_undo_changed(&self, f: impl Fn(bool, bool) + 'static) {
         *self.on_undo.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn connect_expand_dir(&self, f: impl Fn(&Path) + 'static) {
+        let open: Rc<dyn Fn(&Path)> = Rc::new(f);
+        *self.md_nav.on_expand_dir.borrow_mut() = Some(Rc::clone(&open));
+        *self.compare_left_md_nav.on_expand_dir.borrow_mut() = Some(Rc::clone(&open));
+        *self.compare_right_md_nav.on_expand_dir.borrow_mut() = Some(open);
+    }
+
+    /// Right-click on the Markdown Map. A selection is the label. Otherwise the heading is.
+    fn insert_heading_link(&self, line: u32, heading: &str) {
+        if !self.view.is_editable() {
+            return;
+        }
+        let rel = self.current_rel.borrow().clone();
+        if !rel
+            .as_deref()
+            .is_some_and(crate::markdown::syntax::is_markdown_path)
+        {
+            return;
+        }
+        let buf = self.view.buffer();
+        let full = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        let entries = md_index::entries_from_markdown(&full);
+        let pairs: Vec<(u32, &str)> = entries
+            .iter()
+            .map(|entry| (entry.line, entry.text.as_str()))
+            .collect();
+        let Some(slug) = crate::markdown::links::slug_for_heading(&pairs, line) else {
+            return;
+        };
+        let label = selection_label(&buf).unwrap_or_else(|| heading.to_string());
+        insert_user_text(
+            &self.view,
+            &crate::markdown::links::in_file_link(&label, &slug),
+        );
+    }
+
+    fn bind_markdown_link_drop(&self) {
+        let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
+        drop.set_types(&[gtk::gdk::FileList::static_type(), glib::types::Type::STRING]);
+        drop.set_preload(true);
+        let pane = self.clone();
+        drop.connect_drop(move |_, value, _, _| pane.insert_dropped_link(value));
+        self.view.add_controller(drop);
+    }
+
+    fn insert_dropped_link(&self, value: &glib::Value) -> bool {
+        if !self.view.is_editable() {
+            return false;
+        }
+        let Some(from) = self.current_rel.borrow().clone() else {
+            return false;
+        };
+        if !crate::markdown::syntax::is_markdown_path(&from) {
+            return false;
+        }
+        let Some(root) = self.md_workdir.borrow().clone() else {
+            return false;
+        };
+        let Some(src) = first_drop_path(value) else {
+            return false;
+        };
+        if let Some(rel) = crate::markdown::links::repo_link(&root, &from, &src) {
+            if crate::markdown::links::leaves_repository(&root, &from, &rel) {
+                return true;
+            }
+            let name = src
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("link");
+            insert_user_text(
+                &self.view,
+                &crate::markdown::links::markdown_link(name, &rel),
+            );
+            return true;
+        }
+        self.ask_outside_link(src, root, from);
+        true
+    }
+
+    fn ask_outside_link(&self, src: PathBuf, root: PathBuf, from: PathBuf) {
+        let Some(window) = self
+            .view
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+        else {
+            return;
+        };
+        let dialog = adw::AlertDialog::builder()
+            .heading("This link may break")
+            .body("This file is outside the repository. The link may break if the repository is moved or shared.")
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("full", "Keep full path");
+        dialog.add_response("copy", "Copy into repository");
+        dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("copy"));
+        let pane = self.clone();
+        dialog.connect_response(None, move |_, response| {
+            if response == "full" {
+                let name = src
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("link");
+                let text = crate::markdown::links::markdown_link(name, &src.display().to_string());
+                insert_user_text(&pane.view, &text);
+                return;
+            }
+            if response != "copy" {
+                return;
+            }
+            let Some(copied) = copy_into_import(&root, &src) else {
+                return;
+            };
+            let Some(rel) = crate::markdown::links::repo_link(&root, &from, &copied) else {
+                return;
+            };
+            if crate::markdown::links::leaves_repository(&root, &from, &rel) {
+                return;
+            }
+            let name = copied
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("link");
+            insert_user_text(
+                &pane.view,
+                &crate::markdown::links::markdown_link(name, &rel),
+            );
+        });
+        dialog.present(Some(&window));
+    }
+
+    fn bind_markdown_link_click(&self) {
+        let motion = gtk::EventControllerMotion::new();
+        let hover = self.clone();
+        motion.connect_motion(move |_, x, y| hover.hover_markdown_link(x, y));
+        let leave = self.clone();
+        motion.connect_leave(move |_| leave.clear_markdown_link_hover());
+        self.view.add_controller(motion);
+        let click = gtk::GestureClick::new();
+        click.set_button(gtk::gdk::BUTTON_PRIMARY);
+        let pane = self.clone();
+        click.connect_released(move |gesture, n_press, x, y| {
+            if n_press == 1 && pane.activate_markdown_link(x, y) {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        });
+        self.view.add_controller(click);
+    }
+
+    fn hover_markdown_link(&self, x: f64, y: f64) {
+        let Some(span) = self.link_at_pointer(x, y) else {
+            self.clear_markdown_link_hover();
+            return;
+        };
+        let class = crate::markdown::links::classify_target(
+            &span.target,
+            self.link_target_is_executable(&span.target),
+        );
+        let Some(tip) = crate::markdown::links::caution_tooltip(class) else {
+            self.clear_markdown_link_hover();
+            return;
+        };
+        crate::preview::link_review::ensure_link_css();
+        self.paint_caution_span(span.start, span.end);
+        self.view.set_tooltip_text(Some(tip));
+    }
+
+    fn clear_markdown_link_hover(&self) {
+        let buf = self.view.buffer();
+        if let Some(tag) = buf.tag_table().lookup("gm-md-link-caution") {
+            let start = buf.start_iter();
+            let end = buf.end_iter();
+            buf.remove_tag(&tag, &start, &end);
+        }
+        self.view.set_tooltip_text(None);
+    }
+
+    fn link_target_is_executable(&self, target: &str) -> bool {
+        let root = self.md_workdir.borrow().clone();
+        let from = self.current_rel.borrow().clone();
+        let (Some(root), Some(from)) = (root, from) else {
+            return false;
+        };
+        if let Some(rel) = crate::markdown::links::inside_rel(&root, &from, target) {
+            return path_is_executable(&root.join(rel));
+        }
+        let path = Path::new(target);
+        path.is_absolute() && path_is_executable(path)
+    }
+
+    fn link_at_pointer(&self, x: f64, y: f64) -> Option<crate::markdown::links::LinkSpan> {
+        let (bx, by) =
+            self.view
+                .window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let iter = self.view.iter_at_location(bx, by)?;
+        let buf = self.view.buffer();
+        let full = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        let byte = bytes_for_chars(&full, iter.offset());
+        crate::markdown::links::link_at(&full, byte)
+    }
+
+    fn paint_caution_span(&self, start: usize, end: usize) {
+        let buf = self.view.buffer();
+        let full = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        let tag = caution_tag(&buf, &self.view);
+        let clear_from = buf.start_iter();
+        let clear_to = buf.end_iter();
+        buf.remove_tag(&tag, &clear_from, &clear_to);
+        let from = buf.iter_at_offset(chars_for_bytes(&full, start));
+        let to = buf.iter_at_offset(chars_for_bytes(&full, end));
+        buf.apply_tag(&tag, &from, &to);
+    }
+
+    fn activate_markdown_link(&self, x: f64, y: f64) -> bool {
+        let Some(span) = self.link_at_pointer(x, y) else {
+            return false;
+        };
+        let root = self.md_workdir.borrow().clone();
+        let from = self.current_rel.borrow().clone();
+        let plan = crate::markdown::links::plan_click(
+            &span.target,
+            root.as_deref(),
+            from.as_deref(),
+            |path| path.is_dir(),
+            path_is_executable,
+        );
+        match plan {
+            crate::markdown::links::ClickPlan::ExpandDir(rel) => {
+                let hook = self.md_nav.on_expand_dir.borrow().clone();
+                if let Some(hook) = hook {
+                    hook(&rel);
+                }
+                true
+            }
+            crate::markdown::links::ClickPlan::Review {
+                target,
+                executable,
+                editor_rel,
+            } => {
+                md_preview::present_shared_link_review(
+                    self.view.upcast_ref(),
+                    &self.md_nav,
+                    &target,
+                    executable,
+                    editor_rel,
+                );
+                true
+            }
+            crate::markdown::links::ClickPlan::Pass => self.activate_passed_link(&span.target),
+        }
+    }
+
+    fn activate_passed_link(&self, href: &str) -> bool {
+        let root = self.md_workdir.borrow().clone();
+        let from = self.current_rel.borrow().clone();
+        match markdown::classify_md_link(href, root.as_deref(), from.as_deref()) {
+            markdown::MdLinkTarget::Fragment(slug) => {
+                self.reveal_slug(&slug);
+                true
+            }
+            markdown::MdLinkTarget::Worktree { rel, fragment } => {
+                let hook = self.md_nav.on_open_path.borrow().clone();
+                if let Some(hook) = hook {
+                    hook(&rel, fragment.as_deref());
+                }
+                true
+            }
+            markdown::MdLinkTarget::External(uri) => {
+                md_preview::present_shared_link_review(
+                    self.view.upcast_ref(),
+                    &self.md_nav,
+                    &uri,
+                    false,
+                    None,
+                );
+                true
+            }
+            markdown::MdLinkTarget::Deny => false,
+        }
+    }
+
+    fn reveal_slug(&self, slug: &str) {
+        let buf = self.view.buffer();
+        let full = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        let entries = md_index::entries_from_markdown(&full);
+        let mut seen = HashMap::new();
+        for entry in entries {
+            let got =
+                markdown::unique_heading_slug(&markdown::heading_slug(&entry.text), &mut seen);
+            if got.eq_ignore_ascii_case(slug) {
+                self.reveal_heading(entry.line);
+                return;
+            }
+        }
     }
 
     pub(crate) fn connect_open_path(&self, f: impl Fn(&Path, Option<&str>) + 'static) {
@@ -8621,6 +8934,114 @@ fn place_source_caret(view: &sourceview5::View, x: f64, y: f64) {
         return;
     };
     view.buffer().place_cursor(&iter);
+}
+
+fn selection_label(buf: &gtk::TextBuffer) -> Option<String> {
+    let (start, end) = buf.selection_bounds()?;
+    if start.offset() == end.offset() {
+        return None;
+    }
+    let text = buf.text(&start, &end, true).to_string();
+    let label = crate::markdown::links::link_label(&text);
+    if label == "link" && text.trim().is_empty() {
+        None
+    } else {
+        Some(label)
+    }
+}
+
+/// One undo step. A selection is replaced. Otherwise the text goes in at the caret.
+fn insert_user_text(view: &sourceview5::View, text: &str) {
+    if text.is_empty() || !view.is_editable() {
+        return;
+    }
+    let buf = view.buffer();
+    buf.begin_user_action();
+    if let Some((mut start, mut end)) = buf.selection_bounds() {
+        if start.offset() != end.offset() {
+            buf.delete(&mut start, &mut end);
+        }
+        buf.insert(&mut start, text);
+    } else {
+        buf.insert_at_cursor(text);
+    }
+    buf.end_user_action();
+}
+
+fn first_drop_path(value: &glib::Value) -> Option<PathBuf> {
+    use gtk::gio::prelude::FileExt;
+    if let Ok(list) = value.get::<gtk::gdk::FileList>() {
+        return list.files().into_iter().find_map(|file| file.path());
+    }
+    if let Ok(text) = value.get::<String>() {
+        return crate::workdir::paths_from_uri_list(&text)
+            .into_iter()
+            .next();
+    }
+    None
+}
+
+fn copy_into_import(root: &Path, src: &Path) -> Option<PathBuf> {
+    let name = src.file_name().and_then(|name| name.to_str())?;
+    let dir = root.join(crate::markdown::links::IMPORT_DIR);
+    std::fs::create_dir_all(&dir).ok()?;
+    let dest_name =
+        crate::markdown::links::spare_import_name(name, |candidate| dir.join(candidate).exists());
+    if dest_name.is_empty() {
+        return None;
+    }
+    let dest = dir.join(&dest_name);
+    if src.is_dir() {
+        copy_import_dir(src, &dest).ok()?;
+    } else if src.is_file() {
+        std::fs::copy(src, &dest).ok()?;
+    } else {
+        return None;
+    }
+    Some(dest)
+}
+
+fn copy_import_dir(src: &Path, dest: &Path) -> std::io::Result<()> {
+    std::fs::create_dir(dest)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            continue;
+        }
+        let to = dest.join(entry.file_name());
+        if kind.is_dir() {
+            copy_import_dir(&entry.path(), &to)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
+fn path_is_executable(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+#[allow(deprecated)]
+fn caution_tag(buf: &gtk::TextBuffer, view: &sourceview5::View) -> gtk::TextTag {
+    use gtk::prelude::TextTagExt;
+    if let Some(tag) = buf.tag_table().lookup("gm-md-link-caution") {
+        return tag;
+    }
+    let tag = gtk::TextTag::new(Some("gm-md-link-caution"));
+    if let Some(color) = view.style_context().lookup_color("warning_color") {
+        tag.set_foreground_rgba(Some(&color));
+    }
+    buf.tag_table().add(&tag);
+    tag
 }
 
 /// One undo step. The caret moves to the end of the inserted text.
