@@ -7,7 +7,7 @@ use std::time::Duration;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::markdown::{self, MdBlock};
+use crate::preview::markdown::{self, MdBlock};
 
 /// Click lock so programmatic document scroll does not echo.
 pub const REVEAL_LOCK: Duration = Duration::from_millis(280);

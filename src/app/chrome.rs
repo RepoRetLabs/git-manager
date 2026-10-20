@@ -130,9 +130,11 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Viewer + Editor", "<Ctrl><Alt>2");
     add_shortcut(&tree, "Editor", "<Ctrl><Alt>3");
     add_shortcut(&tree, "Versions", "<Ctrl><Shift>v");
-    add_shortcut(&tree, "Index", "<Ctrl>i");
-    add_shortcut(&tree, "Commit message", "<Ctrl>i");
-    add_shortcut(&tree, "Worklist", "<Ctrl>b");
+    add_shortcut(&tree, "Italic", "<Ctrl>i");
+    add_shortcut(&tree, "Bold", "<Ctrl>b");
+    add_shortcut(&tree, "Markdown Map", "<Ctrl>m");
+    add_shortcut(&tree, "Commit message", "<Ctrl>m");
+    add_shortcut(&tree, "Worklist", "<Ctrl>e");
     add_shortcut(&tree, "Copy Worklist path", "<Ctrl>c");
     add_shortcut(&tree, "Pin file", "<Ctrl><Shift>period");
     add_shortcut(&tree, "Back", "<Alt>Left");

@@ -62,7 +62,7 @@ impl VersionMenu {
             .has_frame(false)
             .tooltip_text(chrome::tooltip_with_shortcut(
                 "Jump to a version",
-                "<Control>b",
+                "<Control>e",
             ))
             .css_classes(["flat", "file-edited-menu", "file-versions-menu"])
             .build();

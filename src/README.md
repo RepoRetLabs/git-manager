@@ -1,7 +1,7 @@
 ---
 title: "src/ (git-manager)"
 description: Directory index of programming source under src/ (one README per navigable child). Open when adding a segment or module.
-version: "1.1.8"
+version: "1.1.9"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../kit/rules/architecture.md
   - ../docs/project_build/src-map.md
   - ../docs/WORKBOARD.md
-last_updated: "2026-10-12"
+last_updated: "2026-10-20"
 ---
 
 # src/ (git-manager)
@@ -32,6 +32,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
 | [worktree/](./worktree/README.md) | Jailed file tree and single-pane Files editor |
 | [preview/](./preview/README.md) | Before/After SourceView, safety opener and jail, media kind, preview registry and host, raster and SVG preview off the window, PDF preview state, markdown IR, line gutter |
+| [markdown/](./markdown/README.md) | Asterisk italic and bold edits on a byte range. The preview painter stays in preview |
 | [tools/](./tools/README.md) | Tools overlay, VTE tabs, slide layout |
 | [library/](./library/README.md) | Projects-folder listing, recents, clone dest |
 | [pack/](./pack/README.md) | Zip export engine (membership, sanitized `.git/`, atomic write) |

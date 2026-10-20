@@ -33,7 +33,7 @@ pub const KEY_SCROLL_SYNC: &str = "scroll-sync";
 pub const KEY_PIN_ROOT_README: &str = "pin-root-readme";
 /// When false, GitHub sign-in is blocked and a signed-in session is cleared.
 pub const KEY_GITHUB_ACCOUNT: &str = "github-account";
-/// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+I toggle.
+/// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+M toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
 /// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
 pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";

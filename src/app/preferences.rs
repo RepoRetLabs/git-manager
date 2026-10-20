@@ -88,7 +88,7 @@ pub(crate) fn assemble(
     display.add(&line_numbers);
     let show_index = adw::SwitchRow::builder()
         .title("Show Index")
-        .subtitle("Heading list beside markdown Viewer and Split (header button or Ctrl+I)")
+        .subtitle("Heading list beside markdown Viewer and Split (header button or Ctrl+M)")
         .build();
     bind_switch_row(settings, KEY_SHOW_INDEX, &show_index, false);
     display.add(&show_index);

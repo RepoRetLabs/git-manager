@@ -1085,7 +1085,7 @@ pub(crate) fn build_preview_pane(
     let version_menu = super::version_menu::VersionMenu::new();
     let version_prev = version_step_button("go-previous-symbolic", "Older version", "<Alt>Left");
     let version_next = version_step_button("go-next-symbolic", "Newer version", "<Alt>Right");
-    let message_tip = crate::chrome::tooltip_with_shortcut("Commit message", "<Control>i");
+    let message_tip = crate::chrome::tooltip_with_shortcut("Commit message", "<Control>m");
     let version_message = hunk_icon_button(editor::versions_commit_message_icon(), &message_tip);
     let copy_tip = crate::chrome::tooltip_with_shortcut("Copy into current file", "Return");
     let version_restore = hunk_icon_button(editor::versions_copy_icon(), &copy_tip);

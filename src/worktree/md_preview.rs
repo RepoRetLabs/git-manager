@@ -16,7 +16,7 @@ mod md_link_review;
 use md_link_review::{close_md_link_review, present_md_link_review};
 use sourceview5::prelude::*;
 
-use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
+use crate::preview::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
 use crate::preview::media;
 use crate::preview::paint;
 use crate::theme;

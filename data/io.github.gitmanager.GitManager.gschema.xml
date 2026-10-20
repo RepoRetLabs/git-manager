@@ -40,7 +40,7 @@
     <key name="show-index" type="b">
       <default>false</default>
       <summary>Show Index</summary>
-      <description>When true, the markdown heading Index is shown on the Files work page (Viewer and Split). Default false (collapsed). The header Index button and Ctrl+I toggle this key.</description>
+      <description>When true, the markdown heading Index is shown on the Files work page (Viewer and Split). Default false (collapsed). The header Index button and Ctrl+M toggle this key.</description>
     </key>
     <key name="open-tools-when-wide" type="b">
       <default>false</default>

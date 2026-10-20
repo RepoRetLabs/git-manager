@@ -341,7 +341,7 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
         },
         ToolsCaptureAccel {
             action: "win.edited-files",
-            normally: &["<Control>b"],
+            normally: &["<Control>e"],
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {

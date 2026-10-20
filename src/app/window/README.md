@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.257"
+version: "1.1.258"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # src/app/window/
@@ -69,7 +69,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |
-| `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+B opens it while Versions is open |
+| `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+E opens it while Versions is open |
 | `preview_host.rs` | Before/After preview, Versions, and media. `set_empty_copy` sets the empty title and body. `show_media_page` shows the media page. `mount_binary` shows the binary page. |
 | `staged_chooser.rs` | Pull's guided choice for staged app data GitHub also changed: side-by-side sizes, Keep mine / Take theirs / Open in editor, Cancel by default. |
 | `staged_chooser_tests.rs` | `staged_chooser` modal dialog GTK tests (`#[cfg(test)]`) |

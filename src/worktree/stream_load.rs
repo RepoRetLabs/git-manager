@@ -856,7 +856,7 @@ impl super::EditorPane {
         }
         if self.preview_visible() {
             self.rebuild_markdown_preview();
-        } else if !crate::markdown::is_markdown_path(rel) {
+        } else if !crate::preview::markdown::is_markdown_path(rel) {
             let bytes = streamed.into_bytes();
             let _opened = self
                 .preview_host
@@ -865,7 +865,7 @@ impl super::EditorPane {
         if let Some((editor, viewer)) = pending {
             self.viewer_ignore.set(2);
             super::schedule_scrolled_place(self.file_scroll.clone(), editor);
-            if crate::markdown::is_markdown_path(rel) {
+            if crate::preview::markdown::is_markdown_path(rel) {
                 super::schedule_scrolled_place(self.md_nav.md_scroll.clone(), viewer);
             }
             self.clear_scroll_pending_later();

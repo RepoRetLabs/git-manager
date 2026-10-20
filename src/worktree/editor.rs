@@ -20,8 +20,8 @@ use sourceview5::prelude::*;
 
 use super::gitignore_sync::{GitignoreSync, TrackingSyncEvent};
 use crate::chrome;
-use crate::markdown;
 use crate::pane;
+use crate::preview::markdown;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
 use crate::preview::previewers::binary_message;
@@ -444,6 +444,7 @@ impl EditorPane {
             .vexpand(true)
             .build();
         view.add_css_class("repo-editor");
+        bind_mark_keys(&view);
         view.set_editable(false);
         view.set_cursor_visible(false);
         let wrap_text = Rc::new(Cell::new(true));
@@ -704,7 +705,8 @@ impl EditorPane {
         file_actions_sizer.set_valign(gtk::Align::Center);
         file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD);
         file_actions_sizer.set_visible(false);
-        let index_btn = header_index_toggle(&chrome::tooltip_with_shortcut("Index", "<Control>i"));
+        let index_btn =
+            header_index_toggle(&chrome::tooltip_with_shortcut("Markdown Map", "<Control>m"));
         index_btn.set_active(settings::show_index(settings));
         let index_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         index_sizer.add_css_class("md-index-toggle-sizer");
@@ -3918,7 +3920,7 @@ impl EditorPane {
         self.edited_open.get()
     }
 
-    /// Worklist can open, so Ctrl+B stays live when Versions is closed.
+    /// Worklist can open, so Ctrl+E stays live when Versions is closed.
     #[must_use]
     pub(crate) fn edited_files_accel_on(&self) -> bool {
         self.path_stack.visible_child_name().as_deref() == Some("menu")
@@ -5114,9 +5116,9 @@ impl EditorPane {
         self.header
             .set_tooltip_text((!path.is_empty()).then_some(path.as_str()));
         let tip = if path.is_empty() {
-            edited_menu_button_label("").to_string()
+            chrome::tooltip_with_shortcut("Edited-files List", "<Control>e")
         } else if menu_active {
-            chrome::tooltip_with_shortcut(&path, "<Control>b")
+            chrome::tooltip_with_shortcut(&path, "<Control>e")
         } else {
             path
         };
@@ -6124,7 +6126,7 @@ impl EditorPane {
             .name_btn
             .set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
                 left_display,
-                "<Control>b",
+                "<Control>e",
             )));
         self.compare_right_bar.title.set_text(right_display);
         self.compare_right_bar.title.set_tooltip_text(right_tooltip);
@@ -6132,7 +6134,7 @@ impl EditorPane {
             .name_btn
             .set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
                 right_display,
-                "<Control>b",
+                "<Control>e",
             )));
         self.sync_index_visible();
         self.sync_tools_column();
@@ -8299,6 +8301,103 @@ pub(crate) fn clear_box(box_: &gtk::Box) {
     while let Some(child) = box_.first_child() {
         box_.remove(&child);
     }
+}
+
+fn bind_mark_keys(view: &sourceview5::View) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let view_keys = view.clone();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        let Some(kind) = source_mark_kind(key, mods) else {
+            return gtk::glib::Propagation::Proceed;
+        };
+        if !view_keys.is_editable() {
+            return gtk::glib::Propagation::Proceed;
+        }
+        apply_source_mark(&view_keys, kind);
+        gtk::glib::Propagation::Stop
+    });
+    view.add_controller(keys);
+}
+
+fn source_mark_kind(
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> Option<crate::markdown::marks::MarkKind> {
+    use crate::markdown::marks::MarkKind;
+    let mods = mods
+        & (gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK);
+    if mods != gtk::gdk::ModifierType::CONTROL_MASK {
+        return None;
+    }
+    match key {
+        gtk::gdk::Key::i | gtk::gdk::Key::I => Some(MarkKind::Italic),
+        gtk::gdk::Key::b | gtk::gdk::Key::B => Some(MarkKind::Bold),
+        _ => None,
+    }
+}
+
+/// One undo step: delete and insert stay inside one user action.
+fn apply_source_mark(view: &sourceview5::View, kind: crate::markdown::marks::MarkKind) {
+    let buf = view.buffer();
+    let full = buf
+        .text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string();
+    let (char_start, char_end) = match buf.selection_bounds() {
+        Some((start, end)) => (start.offset(), end.offset()),
+        None => {
+            let caret = buf.cursor_position().max(0);
+            (caret, caret)
+        }
+    };
+    let byte_start = bytes_for_chars(&full, char_start);
+    let byte_end = bytes_for_chars(&full, char_end);
+    let edit = crate::markdown::marks::toggle_mark(&full, byte_start, byte_end, kind);
+    if !edit.changed {
+        return;
+    }
+    buf.begin_user_action();
+    let mut start = buf.iter_at_offset(chars_for_bytes(&full, edit.start));
+    let mut end = buf.iter_at_offset(chars_for_bytes(&full, edit.end));
+    buf.delete(&mut start, &mut end);
+    buf.insert(&mut start, &edit.insert);
+    let mut next = String::with_capacity(full.len() - (edit.end - edit.start) + edit.insert.len());
+    next.push_str(&full[..edit.start]);
+    next.push_str(&edit.insert);
+    next.push_str(&full[edit.end..]);
+    let sel_from = chars_for_bytes(&next, edit.sel_start);
+    let sel_to = chars_for_bytes(&next, edit.sel_end);
+    let insert_at = buf.iter_at_offset(sel_to);
+    let bound_at = buf.iter_at_offset(sel_from);
+    buf.select_range(&insert_at, &bound_at);
+    buf.end_user_action();
+}
+
+fn bytes_for_chars(text: &str, chars: i32) -> usize {
+    if chars <= 0 {
+        return 0;
+    }
+    text.char_indices()
+        .nth(usize::try_from(chars).unwrap_or(0))
+        .map(|(index, _)| index)
+        .unwrap_or(text.len())
+}
+
+fn chars_for_bytes(text: &str, byte: usize) -> i32 {
+    let byte = byte.min(text.len());
+    let byte = if text.is_char_boundary(byte) {
+        byte
+    } else {
+        text.char_indices()
+            .map(|(index, _)| index)
+            .take_while(|index| *index < byte)
+            .last()
+            .unwrap_or(0)
+    };
+    i32::try_from(text[..byte].chars().count()).unwrap_or(0)
 }
 
 pub(crate) fn editor_place_insert_start(buf: &sourceview5::Buffer) {

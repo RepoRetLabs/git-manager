@@ -1865,7 +1865,7 @@ pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::Wor
 
 /// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.
 /// While Versions is open, Alt+Left / Alt+Right step Older / Newer and
-/// Ctrl+I opens Commit message. Markdown Back / Forward and Index keep
+/// Ctrl+M opens Commit message. Markdown Back / Forward and Index keep
 /// those keys the rest of the time.
 pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions_open: bool) {
     let Some(app) = window.application() else {
@@ -1888,14 +1888,14 @@ pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions
         app.set_accels_for_action("win.toggle-index", &[]);
         app.set_accels_for_action("win.version-older", &["<Alt>Left"]);
         app.set_accels_for_action("win.version-newer", &["<Alt>Right"]);
-        app.set_accels_for_action("win.version-message", &["<Control>i"]);
+        app.set_accels_for_action("win.version-message", &["<Control>m"]);
     } else {
         app.set_accels_for_action("win.version-older", &[]);
         app.set_accels_for_action("win.version-newer", &[]);
         app.set_accels_for_action("win.version-message", &[]);
         app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
         app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
-        app.set_accels_for_action("win.toggle-index", &["<Control>i"]);
+        app.set_accels_for_action("win.toggle-index", &["<Control>m"]);
     }
 }
 

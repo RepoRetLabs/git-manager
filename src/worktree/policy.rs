@@ -659,7 +659,7 @@ pub const fn worklist_copy_accel(menu_open: bool, tools_focused: bool) -> &'stat
 }
 
 /// Edited-files control when no file is selected.
-pub const WORKLIST_LABEL: &str = "Worklist (Ctrl+B)";
+pub const WORKLIST_LABEL: &str = "Worklist (Ctrl+E)";
 
 /// Dim class when that label is showing and nothing can be opened.
 pub const RECENT_EDITS_IDLE_CLASS: &str = "recent-edits-idle";

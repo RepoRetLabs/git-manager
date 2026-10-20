@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::markdown::MdInline;
+use crate::preview::markdown::MdInline;
 
 #[test]
 fn t29_fence_lang_key_matches_id_name_and_globs() {
@@ -1143,7 +1143,7 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert_eq!(edited_file_label("src/added.rs"), "./src/added.rs");
     assert_eq!(edited_menu_button_label(""), WORKLIST_LABEL);
     assert_eq!(edited_menu_button_label("./README.md"), "./README.md");
-    assert_eq!(WORKLIST_LABEL, "Worklist (Ctrl+B)");
+    assert_eq!(WORKLIST_LABEL, "Worklist (Ctrl+E)");
     assert!(worklist_label_idle(true, false));
     assert!(!worklist_label_idle(true, true));
     assert!(!worklist_label_idle(false, false));
@@ -1370,7 +1370,11 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
         .expect("set max");
     assert!(clear_min < set_max);
     assert!(include_str!("../main.rs").contains("win.edited-files"));
-    assert!(include_str!("../main.rs").contains("<Control>b"));
+    assert!(include_str!("../main.rs").contains("win.edited-files\", &[\"<Control>e\"]"));
+    assert!(EDITOR.contains("fn apply_source_mark"));
+    assert!(EDITOR.contains("begin_user_action"));
+    assert!(EDITOR.contains("end_user_action"));
+    assert!(EDITOR.contains("crate::markdown::marks::toggle_mark"));
     assert!(include_str!("../app/chrome.rs").contains("Worklist"));
     assert!(include_str!("../app/chrome.rs").contains("Pin file"));
     assert!(!include_str!("../app/chrome.rs").contains("Recent Edits"));
@@ -1676,7 +1680,7 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(PREVIEW.contains("\"<Alt>Left\""));
     assert!(PREVIEW.contains("\"<Alt>Right\""));
     assert!(PREVIEW.contains("tooltip_with_shortcut(\"Copy into current file\", \"Return\")"));
-    assert!(PREVIEW.contains("tooltip_with_shortcut(\"Commit message\", \"<Control>i\")"));
+    assert!(PREVIEW.contains("tooltip_with_shortcut(\"Commit message\", \"<Control>m\")"));
     assert!(PREVIEW.contains("commit-message"));
     assert!(PREVIEW.contains("commit-hash"));
     assert!(PREVIEW.contains("version-commit-subject"));
@@ -1704,8 +1708,8 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(SIDEBAR.contains("fn sync_version_step_accels"));
     assert!(SIDEBAR.contains("win.version-older\", &[\"<Alt>Left\"]"));
     assert!(SIDEBAR.contains("win.version-newer\", &[\"<Alt>Right\"]"));
-    assert!(SIDEBAR.contains("win.version-message\", &[\"<Control>i\"]"));
-    assert!(SIDEBAR.contains("win.toggle-index\", &[\"<Control>i\"]"));
+    assert!(SIDEBAR.contains("win.version-message\", &[\"<Control>m\"]"));
+    assert!(SIDEBAR.contains("win.toggle-index\", &[\"<Control>m\"]"));
     assert!(SIDEBAR.contains("version_restore.emit_clicked()"));
     assert!(SIDEBAR.contains("focus_is_tools_widget"));
     assert!(SIDEBAR.contains("repo-tree-filter"));
@@ -1762,7 +1766,7 @@ fn file_versions_sensitive_only_for_real_files() {
         version_dropdown_label("2026-09-13 14:02", "abc1234", "add extra"),
         "2026-09-13 14:02  abc1234  add extra",
     );
-    assert!(include_str!("../app/chrome.rs").contains("\"Commit message\", \"<Ctrl>i\""));
+    assert!(include_str!("../app/chrome.rs").contains("\"Commit message\", \"<Ctrl>m\""));
     assert!(CSS.contains(".file-versions-sizer {"));
     let versions_rule = {
         let start = CSS.find(".file-versions-sizer {").expect("versions sizer");

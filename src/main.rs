@@ -8,6 +8,7 @@ mod git;
 mod github;
 mod jobs;
 mod library;
+mod markdown;
 mod pack;
 mod preview;
 mod tools;
@@ -21,7 +22,7 @@ mod test_support;
 
 pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};
 pub(crate) use library::recents;
-pub(crate) use preview::{line_gutter, markdown, preview_view};
+pub(crate) use preview::{line_gutter, preview_view};
 pub(crate) use tools::{pane, process, slide, terminal};
 pub(crate) use worktree::{editor, workdir};
 
@@ -122,8 +123,8 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.md-view-editor", &["<Control><Alt>3"]);
     app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
     app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
-    app.set_accels_for_action("win.toggle-index", &["<Control>i"]);
-    app.set_accels_for_action("win.edited-files", &["<Control>b"]);
+    app.set_accels_for_action("win.toggle-index", &["<Control>m"]);
+    app.set_accels_for_action("win.edited-files", &["<Control>e"]);
     app.set_accels_for_action("win.worklist-pin", editor::worklist_pin_accels());
     app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
     app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
