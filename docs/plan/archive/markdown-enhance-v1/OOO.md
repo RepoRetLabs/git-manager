@@ -1,28 +1,28 @@
 ---
 title: "markdown-enhance-v1 — order of operations"
-description: "Owns the markdown-enhance order, the file map, and the md-marks brief. Open while markdown-enhance-v1 is the workboard program."
-version: "1.0.1"
-status: active
+description: "Archived order of operations for markdown-enhance-v1."
+version: "1.0.2"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../research/markdown-enhancement/PLAN.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/rules/files.md
-  - ../../../kit/rules/code-density.md
+  - ../../../WORKBOARD.md
+  - ../../../research/markdown-enhancement/PLAN.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/rules/files.md
+  - ../../../../kit/rules/code-density.md
 last_updated: "2026-10-20"
 ---
 
 # Markdown enhance — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Decisions:** [research PLAN.md](../../research/markdown-enhancement/PLAN.md)  
-**Placement:** [files.md](../../../kit/rules/files.md) · [code-density.md](../../../kit/rules/code-density.md)
+**Decisions:** [research PLAN.md](../../../research/markdown-enhancement/PLAN.md)  
+**Placement:** [files.md](../../../../kit/rules/files.md) · [code-density.md](../../../../kit/rules/code-density.md)
 
 ---
 
@@ -46,7 +46,7 @@ last_updated: "2026-10-20"
 |------|-----|
 | Float `pulldown-cmark` past 0.10, or add WebKit | Debian pin and the existing preview tests |
 | Draw Mermaid, maps, STL, or math | No browser runtime in this program |
-| A fourth directory under `src/markdown/`, or a new crate | [files.md](../../../kit/rules/files.md). A crate waits for a second application |
+| A fourth directory under `src/markdown/`, or a new crate | [files.md](../../../../kit/rules/files.md). A crate waits for a second application |
 | Split `editor.rs` or `md_preview.rs` to get under 800 lines | One job may stay over the soft budget. `density.py` exits 0 |
 | Move every `md_*.rs` file before `md-marks` | Paint and Index stay put. The intermediate form moves at the start of `md-render` |
 | Preview task checkbox writes the buffer | `md-render` paints `- [ ]` and `- [x]`. A click-to-toggle waits on a later decision |
@@ -77,7 +77,7 @@ The Tools terminal still receives Tab.
 | `md-lists` | Enter continuation and in-place demotion. Tab is two spaces outside the Tools terminal | `done` `66c6d281` | Enter and Tab hooks are on the Files source view. |
 | `md-insert` | Caret inserts for a list or a table. Selection menu calls `md-marks` | `done` `db7995e3` | Right-click on the Files source view. |
 | `md-links` | In-file, repository, and web links. Drag-drop. Hover caution. Click dialog | `done` `d9eb43e1` | Click dialog shipped with `SECURITY.md`. |
-| `md-print` | **Ctrl+P** walks the intermediate form into the GTK print dialog | `active` | Print sink beside the preview. No PDF crate. `CLI-GUIDE.md` when the chord works |
+| `md-print` | **Ctrl+P** walks the intermediate form into the GTK print dialog | `done` `b1cf0a04` | System dialog. No PDF crate. |
 
 Parked, not rows on the active table: a heading on another file, a Rust math crate, diagram drawing, Open for `javascript:` / `data:` / `file:` / a network share, rewriting links already in a file, and `duo-link`.
 

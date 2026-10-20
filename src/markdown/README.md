@@ -10,7 +10,7 @@ doc_type: other
 related:
   - ../README.md
   - ../../kit/rules/files.md
-  - ../../docs/plan/markdown-enhance-v1/OOO.md
+  - ../../docs/plan/archive/markdown-enhance-v1/OOO.md
 last_updated: "2026-10-20"
 ---
 
@@ -18,7 +18,7 @@ last_updated: "2026-10-20"
 
 String edits for list continuation, caret inserts, asterisk marks, and link text, the GTK-free markdown intermediate form, and print items for the system dialog. The Files editor and the preview call this segment. Preview paint stays in `src/worktree/md_preview.rs`. Link text and print items do not fetch.
 
-**Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/markdown-enhance-v1/OOO.md)
+**Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md)
 
 ## Files
 

@@ -1,6 +1,6 @@
 # Markdown enhancement plan (local artifact)
 
-This folder holds the mission and the decisions. Live execution is [docs/WORKBOARD.md](../../WORKBOARD.md) program `markdown-enhance-v1`, map [docs/plan/markdown-enhance-v1/OOO.md](../../plan/markdown-enhance-v1/OOO.md).
+This folder holds the mission and the decisions. The program is complete. The map is [docs/plan/archive/markdown-enhance-v1/OOO.md](../../plan/archive/markdown-enhance-v1/OOO.md).
 
 It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-kit) WORKBOARD and PLAN patterns (frontmatter, phases, one owner per concern) but lives only here as design artifacts. It is not L4 and it is not the live product workboard.
 

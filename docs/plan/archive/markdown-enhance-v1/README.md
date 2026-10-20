@@ -1,31 +1,31 @@
 ---
 title: "markdown-enhance-v1 — program annex"
-description: "Owns the markdown-enhance annex index. Open only while the workboard Optional annex field points here."
-version: "1.0.5"
-status: active
+description: "Archived index for markdown-enhance-v1. The live board no longer points here."
+version: "1.0.6"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../../kit/rules/workboard.md
-  - ../../research/markdown-enhancement/PLAN.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../research/markdown-enhancement/PLAN.md
 last_updated: "2026-10-20"
 ---
 
 # Markdown enhance
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Decisions:** [research PLAN.md](../../research/markdown-enhancement/PLAN.md). This annex is the execution map, not a second mission.
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — this pack is archived. The program is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Decisions:** [research PLAN.md](../../../research/markdown-enhancement/PLAN.md). This annex is the execution map, not a second mission.
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `markdown-enhance-v1` |
-| **Status** | `active` |
-| **Next phase** | `md-print` |
+| **Status** | archived |
+| **Next phase** | none — program complete. `md-print` is `b1cf0a04` |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click rule changes, `src/README.md` when `src/markdown/` appears |
 
 ## Contents of this annex

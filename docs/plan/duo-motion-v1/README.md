@@ -17,7 +17,7 @@ last_updated: "2026-10-20"
 
 # Duo motion
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — the live primary is `markdown-enhance-v1`. This pack waits on review and is linked from that board’s Deferred table.  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — no live primary. This pack waits on review and is linked from that board’s Deferred table.  
 **Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
 **Mission (not todos):** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md). There is no root `PLAN.md`.
 

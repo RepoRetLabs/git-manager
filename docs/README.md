@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.88"
+version: "1.0.89"
 status: current
 audience:
   - ai-agents
@@ -32,7 +32,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | yes | [windows-port](./research/windows-port.md) · [commit-message-draft](./research/commit-message-draft.md) · [feature-enhancement-list](./research/git-manager-feature-enhancement-list.md) (not L4; not a program) |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open annex: [markdown-enhance-v1](./plan/markdown-enhance-v1/). Archaeology: [plan/archive](./plan/archive/) |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) · [test practice](./project_build/testing.md) |
 | Timing-sensitive tests | `docs/TIMING-SENSITIVE-TESTS.md` | yes | Named GUI tests to check first when a failure looks like a race |
 | Failure history | `docs/FAILURE-HISTORY.md` | yes | Repeat-failure notes. DBG16 stays open |

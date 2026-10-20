@@ -46,7 +46,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 | [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
-| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission and decisions for `markdown-enhance-v1`. The live map is the plan annex |
+| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission and decisions for the completed markdown program. The map is archived |
 | [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
 | [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
