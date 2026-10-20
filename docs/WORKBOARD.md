@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.586.0"
+version: "1.587.0"
 status: current
 audience:
   - ai-agents
@@ -42,7 +42,7 @@ last_updated: "2026-10-20"
 
 **L4 on ship (not this register):** `CLI-GUIDE.md`, `CHANGELOG.md`, and `SECURITY.md` when a click rule changes. `src/README.md` when `src/markdown/` appears.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`. `density.py` stays a report.  
-**Map:** [OOO.md](./plan/markdown-enhance-v1/OOO.md). Active phase `md-links`.
+**Map:** [OOO.md](./plan/markdown-enhance-v1/OOO.md). Active phase `md-print`.
 
 ### Phases
 
@@ -52,11 +52,12 @@ last_updated: "2026-10-20"
 | `md-render` | Move the intermediate form, then tasks, footnotes, alerts, labeled fences, two-space nests | `done` | `315ff4e9` | Checkboxes paint only. Preview re-exports `src/markdown/syntax.rs`. |
 | `md-lists` | Enter continues a list and drops one level in place. Tab is two spaces | `done` | `66c6d281` | Tools terminal keeps Tab. |
 | `md-insert` | Caret inserts a list or a table. A selection keeps the mark commands | `done` | `db7995e3` | Right-click on the Files source view. A fence keeps the text menu. |
-| `md-links` | In-file, repository, and web links. Click shows the full target | `active` | — | `SECURITY.md` ships with the dialog. |
-| `md-print` | **Ctrl+P** walks the same intermediate form into the system print dialog | `open` | — | After `md-render`. No PDF crate. |
+| `md-links` | In-file, repository, and web links. Click shows the full target | `done` | `d9eb43e1` | `SECURITY.md` ships with the dialog. |
+| `md-print` | **Ctrl+P** walks the same intermediate form into the system print dialog | `active` | — | No PDF crate. |
 
 ## Progress log
 
+- 2026-10-20 **`md-links` done.** Commit `d9eb43e1`. Next phase `md-print`.
 - 2026-10-20 **`md-insert` done.** Commit `db7995e3`. Next phase `md-links`.
 - 2026-10-20 **`md-lists` done.** Commit `66c6d281`. Next phase `md-insert`.
 - 2026-10-20 **`md-render` done.** Commit `315ff4e9`. Next phase `md-lists`.
