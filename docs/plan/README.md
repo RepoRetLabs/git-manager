@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.119"
+version: "1.0.120"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [markdown-enhance-v1](./markdown-enhance-v1/) (active phase `md-marks`). [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [markdown-enhance-v1](./markdown-enhance-v1/) (active phase `md-render`). [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,7 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [markdown-enhance-v1](./markdown-enhance-v1/) | active | Rust markdown segment, marks, preview syntax, lists, inserts, links, and print. Active phase `md-marks` |
+| [markdown-enhance-v1](./markdown-enhance-v1/) | active | Rust markdown segment, marks, preview syntax, lists, inserts, links, and print. Active phase `md-render` |
 | [duo-motion-v1](./duo-motion-v1/) | review | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not the live primary |
 | [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
 | [archive/debug-queue-2026-10-15](./archive/debug-queue-2026-10-15/) | done | 2026-10-15 defect queue. The session rules are closed. |
@@ -101,6 +101,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.120 | `markdown-enhance-v1` active phase `md-render`. `md-marks` is `589b41fc` (2026-10-20) |
 | 1.0.119 | Open annex `markdown-enhance-v1`. Active phase `md-marks`. `duo-motion-v1` waits on review (2026-10-20) |
 | 1.0.118 | `duo-motion-v1`: `compare-home` cancelled. No open phase (2026-10-19) |
 | 1.0.117 | Open annex `duo-motion-v1`. Active phase `compare-home` (2026-10-19) |

@@ -1,7 +1,7 @@
 ---
 title: "markdown-enhance-v1 — order of operations"
 description: "Owns the markdown-enhance order, the file map, and the md-marks brief. Open while markdown-enhance-v1 is the workboard program."
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -72,8 +72,8 @@ The Tools terminal still receives Tab.
 
 | ID | Work | Status | Allow until the phase is active |
 |----|------|--------|----------------------------------|
-| `md-marks` | Chords and asterisk marks | `active` | Brief below |
-| `md-render` | Move the intermediate form, then task lists, footnotes, alerts, labeled fences, two-space nests | `open` | `src/markdown/`, `src/preview/markdown.rs` as a re-export, `src/preview/markdown_tests.rs`, `Cargo.toml` pin check. No paint rewrite in `md_preview.rs` beyond a new widget call |
+| `md-marks` | Chords and asterisk marks | `done` `589b41fc` | Brief below. Shipped. |
+| `md-render` | Move the intermediate form, then task lists, footnotes, alerts, labeled fences, two-space nests | `active` | `src/markdown/`, `src/preview/markdown.rs` as a re-export, `src/preview/markdown_tests.rs`, `Cargo.toml` pin check. No paint rewrite in `md_preview.rs` beyond a new widget call |
 | `md-lists` | Enter continuation and in-place demotion. Tab is two spaces outside the Tools terminal | `open` | `src/markdown/lists.rs`, a surgical hook in `src/worktree/editor.rs`, `src/tools/terminal.rs` only to prove Tab still reaches the shell |
 | `md-insert` | Caret inserts for a list or a table. Selection menu calls `md-marks` | `open` | `src/markdown/` insert helpers, the Files text menu. No second mark implementation |
 | `md-links` | In-file, repository, and web links. Drag-drop. Hover caution. Click dialog | `open` | `src/markdown/links.rs`, Index paste, Files drop, `SECURITY.md` in the same ship as the dialog |

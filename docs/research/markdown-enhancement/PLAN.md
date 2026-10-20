@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement plan"
 description: "Order of operations for a Rust-only markdown renderer in src/markdown/, editor marks and lists, repository hyperlinks, and operating-system print."
-version: "0.1.2"
+version: "0.1.3"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ Order of operations for a Rust-only markdown renderer in `src/markdown/`, editor
 
 **Summary.** Keep the Files preview on `pulldown-cmark` 0.10 and GTK widgets. Pure markdown code lives in `src/markdown/`. Add editor commands that rewrite the source buffer, then teach the same intermediate form the syntax those commands write. Print walks that form into the operating-system print dialog. Website drawing engines stay labeled source fences.
 
-**Version:** 0.1.2  
+**Version:** 0.1.3  
 **Location:** `docs/research/markdown-enhancement/PLAN.md`  
 **Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../markdown-syntax-parametric-research.md) · [docs/research/](../README.md) · [SECURITY.md](../../../SECURITY.md)
 
@@ -60,8 +60,9 @@ Give the Files markdown surface a faster editing loop and a wider Rust render se
 | Present and switched off | Task lists, footnotes, smart punctuation |
 | Paint | GTK widgets from a GTK-free intermediate form. Tests forbid WebKit |
 | Heading slugs | GitHub style in `heading_slug` / `unique_heading_slug` (`Hello World` → `hello-world`, a repeat → `hello-world-1`) |
-| Index | **Ctrl+I** toggles the heading Index in Viewer and Split. Hidden in Editor. While Versions is open, **Ctrl+I** opens Commit message |
-| Worklist | **Ctrl+B**. While Versions is open, **Ctrl+B** opens the commit list |
+| Index | **Ctrl+M** toggles the heading Index in Viewer and Split. Hidden in Editor. While Versions is open, **Ctrl+M** opens Commit message. Tooltip **Markdown Map (Ctrl+M)** |
+| Worklist | **Ctrl+E**. Tooltip **Edited-files List (Ctrl+E)**. While Versions is open, **Ctrl+E** opens the commit list |
+| Marks | **Ctrl+I** italic and **Ctrl+B** bold in the Files editor. Shipped in `589b41fc` |
 | Link click | `SECURITY.md` 0.1.149: a file in this repository opens in the app. A link outside it shows the address and waits for Open. A script or file link is copy-only |
 | Parametric catalog | [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md), measured 2026-10-20. Reference only |
 
