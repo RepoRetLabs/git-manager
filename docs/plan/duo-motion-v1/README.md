@@ -1,7 +1,7 @@
 ---
 title: "duo-motion-v1 — program annex"
 description: Owns the duo-motion annex index. Open only while the workboard Optional annex field points here.
-version: "1.0.5"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -12,19 +12,19 @@ related:
   - ./OOO.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # Duo motion
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — the live primary is `markdown-enhance-v1`. This pack waits on review and is linked from that board’s Deferred table.  
 **Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
 **Mission (not todos):** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md). There is no root `PLAN.md`.
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `duo-motion-v1` |
-| **Status** | `active` |
+| **Status** | review — not the live primary |
 | **Next phase** | none — `compare-home` cancelled |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `src/worktree/README.md`, `src/app/window/README.md` |
 
@@ -47,6 +47,7 @@ last_updated: "2026-10-19"
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | Live primary moved to `markdown-enhance-v1`. This pack waits on review (2026-10-20) |
 | 1.0.5 | `compare-home` cancelled. No next phase (2026-10-19) |
 | 1.0.4 | Next phase `compare-home`. `host-island` is in the tree, commit `—` (2026-10-19) |
 | 1.0.3 | Next phase `host-island`. `duo-clock` is in the tree, commit `—` (2026-10-19) |

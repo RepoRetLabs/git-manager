@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.581.0"
+version: "1.582.0"
 status: current
 audience:
   - ai-agents
@@ -15,14 +15,14 @@ related:
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
   - ./research/bugs.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-19  
-**Primary program:** `duo-motion-v1`  
-**Optional annex:** [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/)  
+**Updated:** 2026-10-20  
+**Primary program:** `markdown-enhance-v1`  
+**Optional annex:** [docs/plan/markdown-enhance-v1/](./plan/markdown-enhance-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
 
 | Status | Meaning |
@@ -38,25 +38,26 @@ last_updated: "2026-10-19"
 
 ## Active program
 
-`duo-motion-v1` — two-file open stays off the UI thread where the spring can hide it, and Tools open has one width owner. Narrow holds file 1 and tucks file 2. Wide eases both files to equal thirds on one clock. Splits wait until that behavior is in the tree, and only for a second job.
+`markdown-enhance-v1` — Rust markdown segment, asterisk marks, then preview syntax, lists, inserts, links, and operating-system print. Decisions stay in the research plan. The annex holds the file map.
 
-**L4 on ship (not this register):** `CLI-GUIDE.md`, `CHANGELOG.md`, `src/worktree/README.md`, `src/app/window/README.md`.  
+**L4 on ship (not this register):** `CLI-GUIDE.md`, `CHANGELOG.md`, and `SECURITY.md` when a click rule changes. `src/README.md` when `src/markdown/` appears.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`. `density.py` stays a report.  
-**Map:** [OOO.md](./plan/duo-motion-v1/OOO.md). No phase is active. `compare-home` is cancelled. The other phases are in the tree and wait on review.
+**Map:** [OOO.md](./plan/markdown-enhance-v1/OOO.md). Active phase `md-marks`.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| `duo-load` | Defer compare highlight and Markdown until the pane is showing | `done` | — | Highlight stays off and wrap freezes before the first insert while the spring is armed. Commit waits on review. |
-| `duo-rest` | An animated Tools open is not a rest tick | `done` | — | Starting progress 0 defers wide-room and park. Half and full still snap. Commit `—`. |
-| `duo-tuck` | Narrow Tools holds file 1 and tucks file 2 | `done` | — | Duo stays. File 2 tucks. Park no longer replaces the pair on open. Commit `—`. Header still warns while the half is narrower than the toolbar. |
-| `duo-clock` | Wide Tools opens on one inset clock | `done` | — | Wide pair eases to thirds. Sidebar width stays flat from progress 0 to 1. Commit `—`. |
-| `host-island` | Move the task island out of `tools_host.rs` | `done` | — | Island notice and card are `src/app/window/island.rs`. Session switcher stays in `tools_host.rs`. Commit `—`. |
-| `compare-home` | Move the two-file compare job out of `editor.rs` | `cancelled` | — | Compare fields and `WidthMotionSet` stay on `EditorPane`. A helper-only move would be a line split. |
+| `md-marks` | Asterisk marks. **Ctrl+I** / **Ctrl+B** move. **Ctrl+E** Worklist. **Ctrl+M** Index | `active` | — | String edits born in `src/markdown/`. Exit is the caret map plus the four chords. |
+| `md-render` | Move the intermediate form, then tasks, footnotes, alerts, labeled fences, two-space nests | `open` | — | After `md-marks`. Checkboxes paint only. |
+| `md-lists` | Enter continues a list and drops one level in place. Tab is two spaces | `open` | — | After `md-render`. Tools terminal keeps Tab. |
+| `md-insert` | Caret inserts a list or a table. A selection keeps the mark commands | `open` | — | After `md-lists`. |
+| `md-links` | In-file, repository, and web links. Click shows the full target | `open` | — | After `md-marks` for **Ctrl+M**. `SECURITY.md` ships with the dialog. |
+| `md-print` | **Ctrl+P** walks the same intermediate form into the system print dialog | `open` | — | After `md-render`. No PDF crate. |
 
 ## Progress log
 
+- 2026-10-20 **`markdown-enhance-v1` registered.** Annex [docs/plan/markdown-enhance-v1/](./plan/markdown-enhance-v1/). Active phase `md-marks`. `duo-motion-v1` waits on review.
 - 2026-10-19 **Right half fades.** A closed file 2 header stays at its column width with opacity 0. It is not hidden and not allocated at 0×0.
 - 2026-10-19 **Right half hidden.** File 2's header half is not visible once its column has closed, so GTK is not given a 0×0 rectangle.
 - 2026-10-19 **Header crumb.** File 2's toolbar stays in the right half during a narrow tuck. The release build no longer compiles the unused park helpers.
@@ -75,6 +76,8 @@ last_updated: "2026-10-19"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | `review-close` | Display soak on the 0.5.0 tree | `deferred` | — | Soak was not run. DBG16 stays in [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) |
+| `duo-motion-v1` | Two-file load and Tools motion, in the tree | `deferred` | — | Waits on review. Annex [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/). `compare-home` stays cancelled |
+| `duo-link` | Ctrl+click a link into the other of two files | `deferred` | — | After `md-links`. Plain click stays in this half |
 
 ## Recently completed
 
@@ -89,4 +92,5 @@ last_updated: "2026-10-19"
 - [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) — DBG16 open, DBG17-s7 closed
 - [FUTURE-OPTIMIZATIONS.md](./FUTURE-OPTIMIZATIONS.md) — OPT-1 backlog
 - [plan/archive](./plan/archive/) — older programs, including parked `ag-refactor`
+- [research/markdown-enhancement/PLAN.md](./research/markdown-enhancement/PLAN.md) — mission and decisions. The live map is the annex
 - [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md)

@@ -1,0 +1,51 @@
+---
+title: "markdown-enhance-v1 — program annex"
+description: "Owns the markdown-enhance annex index. Open only while the workboard Optional annex field points here."
+version: "1.0.0"
+status: active
+audience:
+  - ai-agents
+  - developers
+doc_type: plan
+related:
+  - ../../WORKBOARD.md
+  - ./OOO.md
+  - ../../../kit/rules/workboard.md
+  - ../../research/markdown-enhancement/PLAN.md
+last_updated: "2026-10-20"
+---
+
+# Markdown enhance
+
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.  
+**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
+**Decisions:** [research PLAN.md](../../research/markdown-enhancement/PLAN.md). This annex is the execution map, not a second mission.
+
+| Field | Value |
+|-------|--------|
+| **Program id** | `markdown-enhance-v1` |
+| **Status** | `active` |
+| **Next phase** | `md-marks` |
+| **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click rule changes, `src/README.md` when `src/markdown/` appears |
+
+## Contents of this annex
+
+| File | Role |
+|------|------|
+| This README | Status, next phase, link back to the board |
+| [OOO.md](./OOO.md) | Full order, file map, and the `md-marks` brief |
+
+## Rules
+
+1. Do not paste this phase table into [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md).
+2. **Next phase** stays aligned with the board. The active row is `md-marks`.
+3. Later phases get a full brief when they become `active`. The map in [OOO.md](./OOO.md) is the allow list until then.
+4. Promises ship on the L4 owners. This annex is not a product contract.
+5. `density.py` is a report. A file over 800 or 1,500 lines is not a failed phase.
+6. New pure markdown functions are born in `src/markdown/`. GTK, VTE, and git2 stay out of that segment.
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | Open annex. Next phase `md-marks` (2026-10-20) |

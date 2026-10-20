@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.18"
+version: "1.0.21"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # docs/research/
@@ -45,6 +45,9 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
+| [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
+| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission and decisions for `markdown-enhance-v1`. The live map is the plan annex |
+| [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
 | [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
 | [2026-10-17-bug-mapping.md](./2026-10-17-bug-mapping.md) | Superseded handoff for the excludes seal and Safe Saving. Both are in the working tree |
@@ -61,6 +64,9 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.21 | `markdown-enhancement/` is the mission. Live map is `markdown-enhance-v1` (2026-10-20) |
+| 1.0.20 | Index `markdown-enhancement/` and the existing `sqlbook-plan/` folder (2026-10-20) |
+| 1.0.19 | Index `markdown-syntax-parametric-research.md` (2026-10-20) |
 | 1.0.18 | Index `rust-library-peers.md` (2026-10-19) |
 | 1.0.17 | Index the superseded 2026-10-17 bug mapping. Wide Tools is shipped (2026-10-19) |
 | 1.0.16 | Index `kit-testing-rules-prompt.md` after promotion (2026-10-16) |
