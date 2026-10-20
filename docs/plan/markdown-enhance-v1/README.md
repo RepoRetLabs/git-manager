@@ -1,7 +1,7 @@
 ---
 title: "markdown-enhance-v1 — program annex"
 description: "Owns the markdown-enhance annex index. Open only while the workboard Optional annex field points here."
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -25,7 +25,7 @@ last_updated: "2026-10-20"
 |-------|--------|
 | **Program id** | `markdown-enhance-v1` |
 | **Status** | `active` |
-| **Next phase** | `md-render` |
+| **Next phase** | `md-lists` |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click rule changes, `src/README.md` when `src/markdown/` appears |
 
 ## Contents of this annex
@@ -38,7 +38,7 @@ last_updated: "2026-10-20"
 ## Rules
 
 1. Do not paste this phase table into [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md).
-2. **Next phase** stays aligned with the board. The active row is `md-render`. `md-marks` is `589b41fc`.
+2. **Next phase** stays aligned with the board. The active row is `md-lists`. `md-render` is `315ff4e9`.
 3. Later phases get a full brief when they become `active`. The map in [OOO.md](./OOO.md) is the allow list until then.
 4. Promises ship on the L4 owners. This annex is not a product contract.
 5. `density.py` is a report. A file over 800 or 1,500 lines is not a failed phase.
@@ -48,5 +48,6 @@ last_updated: "2026-10-20"
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | `md-render` done at `315ff4e9`. Next phase `md-lists` (2026-10-20) |
 | 1.0.1 | `md-marks` done at `589b41fc`. Next phase `md-render` (2026-10-20) |
 | 1.0.0 | Open annex. Next phase `md-marks` (2026-10-20) |

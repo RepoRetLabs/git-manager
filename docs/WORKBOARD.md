@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.583.0"
+version: "1.584.0"
 status: current
 audience:
   - ai-agents
@@ -42,21 +42,22 @@ last_updated: "2026-10-20"
 
 **L4 on ship (not this register):** `CLI-GUIDE.md`, `CHANGELOG.md`, and `SECURITY.md` when a click rule changes. `src/README.md` when `src/markdown/` appears.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`. `density.py` stays a report.  
-**Map:** [OOO.md](./plan/markdown-enhance-v1/OOO.md). Active phase `md-render`.
+**Map:** [OOO.md](./plan/markdown-enhance-v1/OOO.md). Active phase `md-lists`.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | `md-marks` | Asterisk marks. **Ctrl+I** / **Ctrl+B** move. **Ctrl+E** Worklist. **Ctrl+M** Index | `done` | `589b41fc` | String edits born in `src/markdown/`. Nine mark tests pass. |
-| `md-render` | Move the intermediate form, then tasks, footnotes, alerts, labeled fences, two-space nests | `active` | — | Checkboxes paint only. `src/preview/markdown.rs` becomes a re-export. |
-| `md-lists` | Enter continues a list and drops one level in place. Tab is two spaces | `open` | — | After `md-render`. Tools terminal keeps Tab. |
+| `md-render` | Move the intermediate form, then tasks, footnotes, alerts, labeled fences, two-space nests | `done` | `315ff4e9` | Checkboxes paint only. Preview re-exports `src/markdown/syntax.rs`. |
+| `md-lists` | Enter continues a list and drops one level in place. Tab is two spaces | `active` | — | Tools terminal keeps Tab. |
 | `md-insert` | Caret inserts a list or a table. A selection keeps the mark commands | `open` | — | After `md-lists`. |
 | `md-links` | In-file, repository, and web links. Click shows the full target | `open` | — | After `md-marks` for **Ctrl+M**. `SECURITY.md` ships with the dialog. |
 | `md-print` | **Ctrl+P** walks the same intermediate form into the system print dialog | `open` | — | After `md-render`. No PDF crate. |
 
 ## Progress log
 
+- 2026-10-20 **`md-render` done.** Commit `315ff4e9`. Next phase `md-lists`.
 - 2026-10-20 **`md-marks` done.** Commit `589b41fc`. Next phase `md-render`.
 - 2026-10-20 **`markdown-enhance-v1` registered.** Annex [docs/plan/markdown-enhance-v1/](./plan/markdown-enhance-v1/). Active phase `md-marks`. `duo-motion-v1` waits on review.
 - 2026-10-19 **Right half fades.** A closed file 2 header stays at its column width with opacity 0. It is not hidden and not allocated at 0×0.
