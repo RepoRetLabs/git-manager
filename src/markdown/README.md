@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "List continuation, asterisk mark edits, and the GTK-free markdown intermediate form. Offsets are bytes. Open when changing a list, a mark, or preview syntax; not the preview painter."
-version: "1.2.0"
+description: "List continuation, caret inserts, asterisk mark edits, and the GTK-free markdown intermediate form. Offsets are bytes. Open when changing a list, an insert, a mark, or preview syntax; not the preview painter."
+version: "1.3.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-20"
 
 # src/markdown/
 
-String edits for list continuation and asterisk marks, and the GTK-free markdown intermediate form. The Files editor and the preview call this segment. Preview paint stays in `src/worktree/md_preview.rs`.
+String edits for list continuation, caret inserts, and asterisk marks, and the GTK-free markdown intermediate form. The Files editor and the preview call this segment. Preview paint stays in `src/worktree/md_preview.rs`.
 
 **Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/markdown-enhance-v1/OOO.md)
 
@@ -24,7 +24,9 @@ String edits for list continuation and asterisk marks, and the GTK-free markdown
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment face. Declares `lists`, `marks`, and `syntax`. Pulls in no GTK, VTE, or git2 |
+| `mod.rs` | Segment face. Declares `insert`, `lists`, `marks`, and `syntax`. Pulls in no GTK, VTE, or git2 |
+| `insert.rs` | Caret text for one bullet, number, task, or a two-column table. Every table row starts with `\|` |
+| `insert_tests.rs` | The four snippets and a fence caret (`#[cfg(test)]`) |
 | `lists.rs` | Enter continues a bullet, number, or task, and an empty marker drops one indent level |
 | `lists_tests.rs` | Continuation, in-place demotion, renumber, and the two-space Tab request (`#[cfg(test)]`) |
 | `marks.rs` | Toggle `*`, `**`, and `***` on a byte range. A caret edits one span. A selection can join spans |

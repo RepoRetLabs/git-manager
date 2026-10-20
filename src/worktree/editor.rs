@@ -1832,6 +1832,7 @@ impl EditorPane {
         attach_doc_nav_menu(&pane.view);
         attach_doc_nav_menu(&pane.compare_left_view);
         attach_doc_nav_menu(&pane.compare_right_view);
+        bind_insert_menu(&pane.view, &pane.current_rel);
         attach_doc_nav_popover(&pane.md_nav.md_scroll, &pane.md_nav);
         attach_doc_nav_popover(&pane.compare_left_md_scroll, &pane.compare_left_md_nav);
         attach_doc_nav_popover(&pane.compare_right_md_scroll, &pane.compare_right_md_nav);
@@ -8499,6 +8500,138 @@ fn chars_for_bytes(text: &str, byte: usize) -> i32 {
             .unwrap_or(0)
     };
     i32::try_from(text[..byte].chars().count()).unwrap_or(0)
+}
+
+#[derive(Clone, Copy)]
+enum InsertKind {
+    Bullet,
+    Numbered,
+    Task,
+    Table,
+    Italic,
+    Bold,
+}
+
+fn named_insert_action(group: &gio::SimpleActionGroup, name: &str) -> gio::SimpleAction {
+    group
+        .lookup_action(name)
+        .and_then(|action| action.downcast::<gio::SimpleAction>().ok())
+        .unwrap_or_else(|| panic!("missing {name}"))
+}
+
+/// Right-click inserts on the Files source view. Compare views stay untouched.
+/// GTK 4.18 does not move the caret on a secondary click, so a click with no
+/// selection places it before the text view opens its menu.
+fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>) {
+    let Some(existing) = view.extra_menu() else {
+        return;
+    };
+    let Ok(menu) = existing.downcast::<gio::Menu>() else {
+        return;
+    };
+    let section = gio::Menu::new();
+    let group = gio::SimpleActionGroup::new();
+    let rows = [
+        ("Bullet list", "bullet", InsertKind::Bullet),
+        ("Numbered list", "numbered", InsertKind::Numbered),
+        ("Task list", "task", InsertKind::Task),
+        ("Table", "table", InsertKind::Table),
+        ("Italic", "italic", InsertKind::Italic),
+        ("Bold", "bold", InsertKind::Bold),
+    ];
+    for (label, name, kind) in rows {
+        let action = gio::SimpleAction::new(name, None);
+        action.set_enabled(false);
+        let view_action = view.clone();
+        action.connect_activate(move |_, _| match kind {
+            InsertKind::Bullet => {
+                apply_source_insert(&view_action, crate::markdown::insert::bullet());
+            }
+            InsertKind::Numbered => {
+                apply_source_insert(&view_action, crate::markdown::insert::numbered());
+            }
+            InsertKind::Task => {
+                apply_source_insert(&view_action, crate::markdown::insert::task());
+            }
+            InsertKind::Table => {
+                apply_source_insert(&view_action, crate::markdown::insert::table());
+            }
+            InsertKind::Italic => {
+                apply_source_mark(&view_action, crate::markdown::marks::MarkKind::Italic);
+            }
+            InsertKind::Bold => {
+                apply_source_mark(&view_action, crate::markdown::marks::MarkKind::Bold);
+            }
+        });
+        group.add_action(&action);
+        let item = gio::MenuItem::new(Some(label), Some(&format!("md-insert.{name}")));
+        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        section.append_item(&item);
+    }
+    menu.append_section(None, &section);
+    view.insert_action_group("md-insert", Some(&group));
+    let bullet = named_insert_action(&group, "bullet");
+    let numbered = named_insert_action(&group, "numbered");
+    let task = named_insert_action(&group, "task");
+    let table = named_insert_action(&group, "table");
+    let italic = named_insert_action(&group, "italic");
+    let bold = named_insert_action(&group, "bold");
+    let click = gtk::GestureClick::new();
+    click.set_button(gtk::gdk::BUTTON_SECONDARY);
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let view_click = view.clone();
+    let rel = rel.clone();
+    click.connect_pressed(move |_, n_press, x, y| {
+        if n_press != 1 {
+            return;
+        }
+        let editable = view_click.is_editable();
+        let buf = view_click.buffer();
+        if editable && buf.selection_bounds().is_none() {
+            place_source_caret(&view_click, x, y);
+        }
+        let path = rel.borrow().clone();
+        let markdown = editable && path.as_deref().is_some_and(markdown::is_markdown_path);
+        let selected = view_click.buffer().selection_bounds().is_some();
+        let fenced = if markdown {
+            let buf = view_click.buffer();
+            let full = buf
+                .text(&buf.start_iter(), &buf.end_iter(), true)
+                .to_string();
+            let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
+            crate::markdown::insert::in_fence(&full, byte)
+        } else {
+            false
+        };
+        let inserts = markdown && !selected && !fenced;
+        let marks = markdown && selected;
+        bullet.set_enabled(inserts);
+        numbered.set_enabled(inserts);
+        task.set_enabled(inserts);
+        table.set_enabled(inserts);
+        italic.set_enabled(marks);
+        bold.set_enabled(marks);
+    });
+    view.add_controller(click);
+}
+
+fn place_source_caret(view: &sourceview5::View, x: f64, y: f64) {
+    let (bx, by) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+    let Some(iter) = view.iter_at_location(bx, by) else {
+        return;
+    };
+    view.buffer().place_cursor(&iter);
+}
+
+/// One undo step. The caret moves to the end of the inserted text.
+fn apply_source_insert(view: &sourceview5::View, text: &str) {
+    if text.is_empty() || !view.is_editable() {
+        return;
+    }
+    let buf = view.buffer();
+    buf.begin_user_action();
+    buf.insert_at_cursor(text);
+    buf.end_user_action();
 }
 
 pub(crate) fn editor_place_insert_start(buf: &sourceview5::Buffer) {
