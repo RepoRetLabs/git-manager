@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and the split scroll re-export. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.153"
+version: "1.0.154"
 status: current
 audience:
   - developers
@@ -52,6 +52,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
 | `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
 | `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits. A task checkbox click writes that marker in the source |
+| `md_print.rs` | System print dialog for the open Markdown file. The page uses the light preview colors. The on-screen preview is not restyled |
 | `md_link_review.rs` | Markdown link review shared by Preview and the editor. Copy stays in the app. Open is explicit. An executable opens in the editor and is not run. A script, file, or network link is copy-only |
 | `md_link_tests.rs` | Markdown link click tests: nothing launches until Open, script and file links are copy-only, and an in-repo link still opens here (`#[cfg(test)]`) |
 | `scroll_sync.rs` | Re-export of the heading-span scroll formula in `src/markdown/scroll.rs`. No function body |

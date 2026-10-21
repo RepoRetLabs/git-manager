@@ -1,23 +1,23 @@
 ---
 title: "md-fix-v1 — order of operations"
-description: "Map of the five issues found after markdown-enhance-v2."
-version: "1.0.2"
-status: current
+description: "Archived map of md-fix-v1. The live board no longer points here."
+version: "1.0.3"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../archive/markdown-enhance-v2/OOO.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../markdown-enhance-v2/OOO.md
 last_updated: "2026-10-21"
 ---
 
 # md-fix-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)
 
 No phase is `active`.
@@ -32,7 +32,7 @@ No phase is `active`.
 | `link-helper` | `done` | Link inserts a heading from the caret. The button should open a dropdown | Blank is `[link](path)`. Insert or Ctrl+Enter writes the helper |
 | `helper-editor-center` | `done` | In Split the helper centers on the Preview plus Editor width | The center slot is the whole header. The Editor column is the width that counts |
 | `picture-menu` | `done` | Picture opens the chooser immediately. A dropped picture becomes a link, and a `../` target does not resolve | Blank is `![image](path)`. A Files picture inserts image syntax at the pointer |
-| `print-match` | `active` | The printed page is a plain text walk, not the preview | Reflow in the preview's light colors. The on-screen preview stays |
+| `print-match` | `done` | The printed page is a plain text walk, not the preview | Reflow in the preview's light colors. The on-screen preview stays |
 
 ## `drop-at-pointer`
 

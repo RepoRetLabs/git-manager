@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.595.0"
+version: "1.596.0"
 status: current
 audience:
   - ai-agents
@@ -21,8 +21,8 @@ last_updated: "2026-10-21"
 # Workboard
 
 **Updated:** 2026-10-21  
-**Primary program:** `md-fix-v1`  
-**Optional annex:** [plan/md-fix-v1](./plan/md-fix-v1/)  
+**Primary program:** none  
+**Optional annex:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
 
 | Status | Meaning |
@@ -38,29 +38,21 @@ last_updated: "2026-10-21"
 
 ## Active program
 
-`md-fix-v1` is the primary. `markdown-enhance-v2` stays complete. The map is the annex.
+No program is active. `md-fix-v1` is complete. The map is archived.
 
-**Goal:** Drop at the pointer, close the YAML gap, spell suggestions, no format rows on the text menu, a centered helper, a link helper, picture blank or browse, and a light preview print.  
-**L4 on ship:** `CLI-GUIDE.md`, `CHANGELOG.md`.  
+**L4 shipped with the phases:** `CLI-GUIDE.md`, `CHANGELOG.md`.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test` for the phase filters. `density.py` stays a report.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| `drop-at-pointer` | Drop a file where the pointer is | `done` | `cdb3b667` | Drop places the caret at the pointer, then inserts |
-| `yaml-fold-gap` | No gap when YAML is shown again | `done` | `8015d268` | Showing the block again packs the text between the rules |
-| `spell-menu` | Right-click spell suggestions | `done` | `38c85ebe` | Suggestions and Ignore on a marked word |
-| `menu-marks` | Text menu has no format rows | `done` | `a067f37c` | Italic and bold stay on the header and the chords |
-| `helper-center` | Center the helper and keep Undo clear | `done` | `0b56268f` | Centered. Undo, Redo, and the map gutter are reserved |
-| `link-helper` | Link dropdown and caret helper | `done` | `9b533985` | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
-| `helper-editor-center` | Center the helper in the Editor column | `done` | `b9562696` | Split centers in the Editor column only |
-| `picture-menu` | Picture blank, browse, and a picture drop | `done` | — | Blank is `![image](path)`. A `../` picture target does not resolve |
-| `print-match` | Print matches the light preview | `active` | — | Reflow in light colors. The on-screen preview stays |
+| — | No open phase | — | — | Next program registers here. |
 
 ## Progress log
 
-- 2026-10-21 **`picture-menu` done.** Next phase `print-match`.
+- 2026-10-21 **`md-fix-v1` complete.** Annex [plan/archive/md-fix-v1](./plan/archive/md-fix-v1/).
+- 2026-10-21 **`picture-menu` done.** Commit `cdd8f8bb`. Next phase `print-match`.
 - 2026-10-21 **`helper-editor-center` done.** Commit `b9562696`. Next phase `picture-menu`.
 - 2026-10-21 **`link-helper` done.** Commit `9b533985`. Next phase `helper-editor-center`.
 - 2026-10-21 **`helper-center` done.** Commit `0b56268f`. Next phase `link-helper`.
@@ -97,11 +89,11 @@ last_updated: "2026-10-21"
 
 ## Recently completed
 
+- [md-fix-v1](./plan/archive/md-fix-v1/) — drop position, YAML gap, spell menu, text menu, helper center, link helper, pictures, and light print.
 - [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) — print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links. `duo-link` is `8d45523e`.
 - [markdown-enhance-v1](./plan/archive/markdown-enhance-v1/) — marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`.
 - [duo-polish-v1](./plan/archive/duo-polish-v1/) — number circle, Editor kept, Markdown Split tuck, wrap hold, selection dim. Ships in 0.5.0.
 - [duo-display-v1](./plan/archive/duo-display-v1/) — reflow, first-slice open, one split header. Ships in 0.5.0.
-- [arch-guard-v1](./plan/archive/arch-guard-v1/) — density report, ignore split, stop-tracking notes, DBG18. Ships in 0.5.0.
 
 
 ## Not on this board

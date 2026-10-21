@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
 description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a task flip, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.7.4"
+version: "1.7.5"
 status: current
 audience:
   - developers
@@ -38,7 +38,7 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 | `syntax.rs` | Intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest. A task item records the byte of `[`. No widgets |
 | `tasks.rs` | Flip `- [ ]`, `- [x]`, and `- [X]` at a byte offset. One replacement. No widgets |
 | `tasks_tests.rs` | An open marker becomes checked and the reverse (`#[cfg(test)]`) |
-| `print.rs` | Print items from that form: headings, tables, tasks, alerts, labeled fences, and jailed images. No widgets and no network |
+| `print.rs` | Print items from that form: headings, tables, tasks, alerts, labeled fences, jailed images, and link or code pieces. No widgets and no network |
 | `print_tests.rs` | Heading, table, task, alert, mermaid label, and a skipped remote image (`#[cfg(test)]`) |
 
 ## When to add a sibling

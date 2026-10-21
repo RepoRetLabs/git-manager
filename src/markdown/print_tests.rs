@@ -54,7 +54,12 @@ graph TD
     assert!(
         items.iter().any(|item| match item {
             MdPrintItem::Alert { title, body } => {
-                title == "Note" && body.iter().any(|child| matches!(child, MdPrintItem::Paragraph(text) if text.contains("Be careful")))
+                title == "Note"
+                    && body.iter().any(|child| {
+                        matches!(child, MdPrintItem::Paragraph(pieces) if pieces.iter().any(|piece| {
+                        matches!(piece, super::MdPrintPiece::Text(text) if text.contains("Be careful"))
+                    }))
+                    })
             }
             _ => false,
         }),

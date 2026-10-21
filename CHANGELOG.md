@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Ctrl+P still opens the system print dialog. The page uses the light preview colors for body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme.
 - A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.
 - Viewer + Editor centers the markdown helper in the Editor column, not across Preview and Editor. The Markdown Map recenters in the column that remains.
 - The markdown helper is centered in the free header space, clear of Undo and Redo. Buttons that do not fit move under the ellipsis, and the Markdown Map recenters the group.

@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.608"
+version: "0.1.610"
 status: current
 audience:
   - developers
@@ -148,7 +148,7 @@ A source file still scrolls while Tools is open. An outside save keeps that scro
 | Ctrl+L | Toggle **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps Ctrl+L |
 | Ctrl+E | Open or close **Worklist** (tooltip **Edited-files List (Ctrl+E)**; no file selected and at least one uncommitted file, or two or more while a file is open, or any stored pin). Pinned files stay at the top in pin order, including after a commit. Other rows are newest worktree modification first; the same time keeps path order. While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list. **Delete** unpins the hovered or highlighted row. While the list is open, **Copy path** sits to the left of **Clear all pins** (`user-trash-symbolic`, tooltip “Clear all pins”) in the header, and each row shows **Copy path** to the left of **Pin** on hover or keyboard highlight. Click **Copy path**, or press **Ctrl+C**, to copy that row (`./<rel>`), or the open file when no row is highlighted. The icon then shows **Copied**. **Undo** and **Redo** stay in the header while the list is open, so the path button does not jump. Closing the list gives **Ctrl+C** back to the Files tree and the editor. The Tools terminal keeps **Ctrl+C** |
 | Ctrl+M | Toggle the heading Index (tooltip **Markdown Map**). Hidden in Editor. While **Versions** is open, the same chord opens or closes **Commit message**. Enter still inserts a newline |
-| Ctrl+P | **Print** in the main menu. Prints the Markdown file on screen. The system dialog can send it to a printer or to PDF. A diagram fence prints as labeled source. Cancelling leaves the file unchanged. Print is not on the Editor header helper. The Tools terminal keeps this key |
+| Ctrl+P | **Print** in the main menu. Prints the Markdown file on screen. The system dialog can send it to a printer or to PDF. The page uses the light preview colors for the body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme. A diagram fence prints as labeled source. Cancelling leaves the file unchanged. Print is not on the Editor header helper. The Tools terminal keeps this key |
 | Ctrl+Shift+. | On the **Files** tab, pin or unpin the open file. While **Worklist** is open, pin or unpin the hovered or highlighted row. The Tools terminal keeps the chord |
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
@@ -175,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.610 | Ctrl+P still opens the system print dialog. The page uses the light preview colors. The on-screen preview keeps its theme (2026-10-21) |
 | 0.1.609 | Picture on the Editor header opens Insert Blank or Browse. Blank writes `![image](path)`. A Files picture dropped on the editor inserts an image at the pointer (2026-10-21) |
 | 0.1.608 | Viewer + Editor centers the markdown helper in the Editor column, not across Preview and Editor. Editor-only stays one column. The Markdown Map recenters in the column that remains (2026-10-21) |
 | 0.1.607 | Link on the Editor header opens Insert Blank or a helper at the caret. Blank writes `[link](path)`. A heading fills both fields. A file fills only the address (2026-10-21) |

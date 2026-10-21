@@ -6,6 +6,15 @@ use super::syntax::{
     inlines_plain, parse_markdown, resolve_md_image, MdBlock, MdInline, MdListItem,
 };
 
+/// One inline piece. A link or code span stays separate so the page can
+/// color it. This struct has no widgets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MdPrintPiece {
+    Text(String),
+    Code(String),
+    Link(String),
+}
+
 /// One structured item the print dialog can place.
 /// An image is included only after the worktree jail accepts it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,7 +23,7 @@ pub enum MdPrintItem {
         level: u8,
         text: String,
     },
-    Paragraph(String),
+    Paragraph(Vec<MdPrintPiece>),
     Task {
         checked: bool,
         text: String,
@@ -140,7 +149,7 @@ fn push_list(
         let text = children
             .iter()
             .find_map(|child| match child {
-                MdPrintItem::Paragraph(text) => Some(text.clone()),
+                MdPrintItem::Paragraph(pieces) => Some(pieces_plain(pieces)),
                 _ => None,
             })
             .unwrap_or_default();
@@ -170,23 +179,82 @@ fn push_paragraph(
     out: &mut Vec<MdPrintItem>,
 ) {
     let mut text = String::new();
-    for inline in inlines {
-        if let MdInline::Image { src, .. } = inline {
-            flush_paragraph(&mut text, out);
-            push_image(src, workdir, file_rel, out);
-            continue;
-        }
-        text.push_str(&inlines_plain(std::slice::from_ref(inline)));
-    }
-    flush_paragraph(&mut text, out);
+    let mut pieces = Vec::new();
+    push_inline_pieces(inlines, workdir, file_rel, out, &mut text, &mut pieces);
+    flush_text(&mut text, &mut pieces);
+    flush_pieces(&mut pieces, out);
 }
 
-fn flush_paragraph(text: &mut String, out: &mut Vec<MdPrintItem>) {
-    if text.chars().all(char::is_whitespace) {
-        text.clear();
+fn push_inline_pieces(
+    inlines: &[MdInline],
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+    out: &mut Vec<MdPrintItem>,
+    text: &mut String,
+    pieces: &mut Vec<MdPrintPiece>,
+) {
+    for inline in inlines {
+        match inline {
+            MdInline::Image { src, .. } => {
+                flush_text(text, pieces);
+                flush_pieces(pieces, out);
+                push_image(src, workdir, file_rel, out);
+            }
+            MdInline::Code(code) => {
+                flush_text(text, pieces);
+                pieces.push(MdPrintPiece::Code(code.clone()));
+            }
+            MdInline::Link { children, .. } => {
+                flush_text(text, pieces);
+                let label = inlines_plain(children);
+                if !label.is_empty() {
+                    pieces.push(MdPrintPiece::Link(label));
+                }
+            }
+            MdInline::Emphasis(children)
+            | MdInline::Strong(children)
+            | MdInline::Strikethrough(children) => {
+                push_inline_pieces(children, workdir, file_rel, out, text, pieces);
+            }
+            MdInline::SoftBreak => text.push(' '),
+            MdInline::HardBreak => text.push('\n'),
+            MdInline::Text(body) => text.push_str(body),
+            MdInline::FootnoteRef(label) => text.push_str(label),
+        }
+    }
+}
+
+fn flush_text(text: &mut String, pieces: &mut Vec<MdPrintPiece>) {
+    if text.is_empty() {
         return;
     }
-    out.push(MdPrintItem::Paragraph(std::mem::take(text)));
+    pieces.push(MdPrintPiece::Text(std::mem::take(text)));
+}
+
+fn flush_pieces(pieces: &mut Vec<MdPrintPiece>, out: &mut Vec<MdPrintItem>) {
+    if pieces_blank(pieces) {
+        pieces.clear();
+        return;
+    }
+    out.push(MdPrintItem::Paragraph(std::mem::take(pieces)));
+}
+
+fn pieces_blank(pieces: &[MdPrintPiece]) -> bool {
+    pieces.iter().all(
+        |piece| matches!(piece, MdPrintPiece::Text(text) if text.chars().all(char::is_whitespace)),
+    )
+}
+
+fn pieces_plain(pieces: &[MdPrintPiece]) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            MdPrintPiece::Text(text) | MdPrintPiece::Code(text) | MdPrintPiece::Link(text) => {
+                out.push_str(text);
+            }
+        }
+    }
+    out
 }
 
 fn push_cell_images(
