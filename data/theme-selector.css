@@ -2110,6 +2110,13 @@ button.flat.circular.file-versions-tool:disabled:active {
   min-height: 1px;
 }
 
+.repo-md-fm-toggle {
+  margin-bottom: 0;
+  margin-top: 0.15em;
+  min-height: 0;
+  padding: 0 0.35em;
+}
+
 .repo-md-yaml-probe {
   min-height: 0;
   opacity: 0;

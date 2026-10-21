@@ -35,6 +35,9 @@ pub const KEY_PIN_ROOT_README: &str = "pin-root-readme";
 pub const KEY_GITHUB_ACCOUNT: &str = "github-account";
 /// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+M toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
+/// When true, a markdown preview opens with YAML front matter hidden. Default off.
+/// The source block stays in the file. A preview control does not write this key.
+pub const KEY_AUTO_HIDE_YAML_FRONT_MATTER: &str = "auto-hide-yaml-front-matter";
 /// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
 pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";
 /// Send operating-system desktop notifications when a Tools task finishes. Default on.
@@ -91,6 +94,7 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_SCROLL_SYNC,
     KEY_PIN_ROOT_README,
     KEY_SHOW_INDEX,
+    KEY_AUTO_HIDE_YAML_FRONT_MATTER,
     KEY_OPEN_TOOLS_WHEN_WIDE,
     KEY_OS_NOTIFICATIONS,
     crate::recents::KEY_RECENT_REPOSITORIES,
@@ -290,6 +294,15 @@ pub fn set_line_change_only(settings: &gio::Settings, on: bool) -> Result<(), Se
 /// Store the Files Index switch.
 pub fn set_show_index(settings: &gio::Settings, on: bool) -> Result<(), SettingsWriteError> {
     write_bool(settings, KEY_SHOW_INDEX, on)
+}
+
+/// Store auto-hide YAML front matter. Missing key returns [`SettingsWriteError::NotStored`].
+#[cfg(test)]
+pub fn set_auto_hide_yaml_front_matter(
+    settings: &gio::Settings,
+    on: bool,
+) -> Result<(), SettingsWriteError> {
+    write_bool(settings, KEY_AUTO_HIDE_YAML_FRONT_MATTER, on)
 }
 
 /// Store the GitHub Account switch.
@@ -617,6 +630,12 @@ pub fn pin_root_readme(settings: Option<&gio::Settings>) -> bool {
 #[must_use]
 pub fn show_index(settings: Option<&gio::Settings>) -> bool {
     read_bool(settings, KEY_SHOW_INDEX, false)
+}
+
+/// Open a markdown preview with YAML front matter hidden. Default off.
+#[must_use]
+pub fn auto_hide_yaml_front_matter(settings: Option<&gio::Settings>) -> bool {
+    read_bool(settings, KEY_AUTO_HIDE_YAML_FRONT_MATTER, false)
 }
 
 #[must_use]

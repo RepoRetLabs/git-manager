@@ -45,8 +45,9 @@ pub(crate) fn last_ignore_toast() -> Option<adw::Toast> {
 }
 use crate::recents;
 use crate::settings::{
-    self, KEY_GITHUB_ACCOUNT, KEY_OPEN_TOOLS_WHEN_WIDE, KEY_OS_NOTIFICATIONS, KEY_PIN_ROOT_README,
-    KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
+    self, KEY_AUTO_HIDE_YAML_FRONT_MATTER, KEY_GITHUB_ACCOUNT, KEY_OPEN_TOOLS_WHEN_WIDE,
+    KEY_OS_NOTIFICATIONS, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
+    KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
@@ -92,6 +93,14 @@ pub(crate) fn assemble(
         .build();
     bind_switch_row(settings, KEY_SHOW_INDEX, &show_index, false);
     display.add(&show_index);
+    let hide_yaml = adw::SwitchRow::builder()
+        .title("Auto-hide YAML front matter")
+        .subtitle(
+            "Open a markdown preview with a leading --- block hidden. The file is not changed.",
+        )
+        .build();
+    bind_switch_row(settings, KEY_AUTO_HIDE_YAML_FRONT_MATTER, &hide_yaml, false);
+    display.add(&hide_yaml);
     let wrap_lines = adw::SwitchRow::builder()
         .title("Wrap Lines Automatically")
         .build();

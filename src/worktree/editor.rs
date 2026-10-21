@@ -1453,6 +1453,9 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            yaml_hidden: Rc::new(Cell::new(false)),
+            yaml_file: Rc::new(RefCell::new(None)),
+            yaml_tracked: Rc::new(Cell::new(false)),
             source_view: view.downgrade(),
         };
         let compare_left_md_nav = MdPreviewNav {
@@ -1472,6 +1475,9 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            yaml_hidden: Rc::new(Cell::new(false)),
+            yaml_file: Rc::new(RefCell::new(None)),
+            yaml_tracked: Rc::new(Cell::new(false)),
             source_view: gtk::glib::WeakRef::default(),
         };
         let compare_right_md_nav = MdPreviewNav {
@@ -1491,6 +1497,9 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            yaml_hidden: Rc::new(Cell::new(false)),
+            yaml_file: Rc::new(RefCell::new(None)),
+            yaml_tracked: Rc::new(Cell::new(false)),
             source_view: gtk::glib::WeakRef::default(),
         };
         let show_index = settings::show_index(settings);
@@ -11378,6 +11387,14 @@ fn swap_preview_document(left: &MdPreviewNav, right: &MdPreviewNav) {
     );
     let gen = left.fill_gen.replace(right.fill_gen.get());
     right.fill_gen.set(gen);
+    let hidden = left.yaml_hidden.replace(right.yaml_hidden.get());
+    right.yaml_hidden.set(hidden);
+    let tracked = left.yaml_tracked.replace(right.yaml_tracked.get());
+    right.yaml_tracked.set(tracked);
+    std::mem::swap(
+        &mut *left.yaml_file.borrow_mut(),
+        &mut *right.yaml_file.borrow_mut(),
+    );
 }
 
 fn swap_side_title(left: &CompareBar, right: &CompareBar) {

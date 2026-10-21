@@ -15,6 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Preferences can auto-hide YAML front matter when a markdown preview opens. The preview can show or hide that block for the file on screen. The source `---` block stays.
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
 - The Editor header holds Italic, Bold, lists, a table grid, Picture, and Link just left of Viewer, Split, and Editor. A narrow header puts the rest under a vertical ellipsis.

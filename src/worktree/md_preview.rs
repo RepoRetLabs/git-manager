@@ -52,6 +52,12 @@ pub(crate) struct MdPreviewNav {
     pub(crate) source: Rc<RefCell<String>>,
     /// Files editor. A task click writes this buffer. Empty for compare and tests.
     pub(crate) source_view: gtk::glib::WeakRef<sourceview5::View>,
+    /// This preview hides YAML front matter. A new file follows Preferences.
+    pub(crate) yaml_hidden: Rc<Cell<bool>>,
+    /// Path the fold belongs to. A different file takes the preference again.
+    pub(crate) yaml_file: Rc<RefCell<Option<PathBuf>>>,
+    /// False until the first fill, so an empty path still reads Preferences.
+    pub(crate) yaml_tracked: Rc<Cell<bool>>,
 }
 
 pub(crate) const PREVIEW_SPACER: &str = "md-resize-spacer";
@@ -74,6 +80,8 @@ pub(crate) fn drop_resize_spacers(host: &gtk::Box) {
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     drop_resize_spacers(host);
+    remember_yaml_fold(host, nav);
+    note_yaml_file(nav);
     nav.source.replace(text.to_string());
     close_md_link_review(nav);
     let blocks = markdown::parse_markdown(text);
@@ -193,7 +201,7 @@ fn patch_block_widget(
             }
         }
         markdown::MdBlock::FrontMatter { body } => {
-            if patch_yaml_widget(child, body) {
+            if patch_yaml_widget(child, body, nav.yaml_hidden.get()) {
                 return true;
             }
         }
@@ -228,7 +236,7 @@ fn patch_code_widget(widget: &gtk::Widget, body: &str) -> bool {
     true
 }
 
-fn patch_yaml_widget(widget: &gtk::Widget, body: &str) -> bool {
+fn patch_yaml_widget(widget: &gtk::Widget, body: &str, hidden: bool) -> bool {
     let Some(view) = find_source_view(widget) else {
         return false;
     };
@@ -237,6 +245,12 @@ fn patch_yaml_widget(widget: &gtk::Widget, body: &str) -> bool {
     if current.as_str() != body {
         buffer.set_text(body);
         md_yaml_sync_height(&view, view.width());
+    }
+    if let (Some(body_box), Some(button)) = (
+        find_css_box(widget, "repo-md-fm-body"),
+        find_yaml_toggle(widget),
+    ) {
+        apply_yaml_fold(&body_box, &button, hidden);
     }
     true
 }
@@ -512,7 +526,7 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             sep.add_css_class("repo-md-hr");
             sep.upcast()
         }
-        MdBlock::FrontMatter { body } => md_front_matter_view(body),
+        MdBlock::FrontMatter { body } => md_front_matter_view(body, nav),
         MdBlock::FootnoteDef { label, children } => md_footnote_widget(label, children, nav),
     }
 }
@@ -635,15 +649,113 @@ fn md_front_matter_hr() -> gtk::Separator {
     sep
 }
 
-fn md_front_matter_view(body: &str) -> gtk::Widget {
+fn md_front_matter_view(body: &str, nav: &MdPreviewNav) -> gtk::Widget {
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     host.add_css_class("repo-md-front-matter");
     host.set_hexpand(true);
     host.set_vexpand(false);
-    host.append(&md_front_matter_hr());
-    host.append(&md_yaml_view(body));
-    host.append(&md_front_matter_hr());
+    let body_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body_box.add_css_class("repo-md-fm-body");
+    body_box.set_hexpand(true);
+    body_box.append(&md_front_matter_hr());
+    body_box.append(&md_yaml_view(body));
+    body_box.append(&md_front_matter_hr());
+    let toggle = gtk::Button::builder()
+        .has_frame(false)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "caption", "dim-label", "repo-md-fm-toggle"])
+        .build();
+    toggle.set_widget_name(YAML_TOGGLE_NAME);
+    let folded = body_box.clone();
+    let flag = nav.yaml_hidden.clone();
+    toggle.connect_clicked(move |button| {
+        let hide = folded.is_visible();
+        flag.set(hide);
+        apply_yaml_fold(&folded, button, hide);
+    });
+    apply_yaml_fold(&body_box, &toggle, nav.yaml_hidden.get());
+    host.append(&toggle);
+    host.append(&body_box);
     host.upcast()
+}
+
+/// Hide or show the rules and YAML. The source block is not edited.
+fn apply_yaml_fold(body: &gtk::Box, button: &gtk::Button, hidden: bool) {
+    body.set_visible(!hidden);
+    if hidden {
+        button.set_label("YAML");
+        button.set_tooltip_text(Some("Show YAML front matter"));
+        button.update_property(&[gtk::accessible::Property::Label("Show YAML front matter")]);
+    } else {
+        button.set_label("Hide");
+        button.set_tooltip_text(Some("Hide YAML front matter"));
+        button.update_property(&[gtk::accessible::Property::Label("Hide YAML front matter")]);
+    }
+}
+
+const YAML_TOGGLE_NAME: &str = "md-yaml-toggle";
+
+fn remember_yaml_fold(host: &gtk::Box, nav: &MdPreviewNav) {
+    let file = nav.file_rel.borrow().clone();
+    let same = {
+        let tracked = nav.yaml_file.borrow();
+        nav.yaml_tracked.get() && tracked.as_ref() == file.as_ref()
+    };
+    if !same {
+        return;
+    }
+    let Some(body) = find_css_box(host.upcast_ref(), "repo-md-fm-body") else {
+        return;
+    };
+    nav.yaml_hidden.set(!body.is_visible());
+}
+
+fn note_yaml_file(nav: &MdPreviewNav) {
+    let file = nav.file_rel.borrow().clone();
+    let same = {
+        let tracked = nav.yaml_file.borrow();
+        nav.yaml_tracked.get() && tracked.as_ref() == file.as_ref()
+    };
+    if same {
+        return;
+    }
+    nav.yaml_tracked.set(true);
+    nav.yaml_file.replace(file);
+    let hidden = crate::settings::auto_hide_yaml_front_matter(crate::settings::load().as_ref());
+    nav.yaml_hidden.set(hidden);
+}
+
+fn find_css_box(widget: &gtk::Widget, class: &str) -> Option<gtk::Box> {
+    if widget.has_css_class(class) {
+        if let Some(box_) = widget.downcast_ref::<gtk::Box>() {
+            return Some(box_.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_css_box(&node, class) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn find_yaml_toggle(widget: &gtk::Widget) -> Option<gtk::Button> {
+    if widget.widget_name() == YAML_TOGGLE_NAME {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+            return Some(button.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_yaml_toggle(&node) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
 }
 
 fn md_yaml_view(body: &str) -> gtk::Widget {
@@ -1760,3 +1872,7 @@ pub(crate) fn inline_markup(
 #[cfg(test)]
 #[path = "md_link_tests.rs"]
 mod md_link_tests;
+
+#[cfg(test)]
+#[path = "md_yaml_tests.rs"]
+mod md_yaml_tests;
