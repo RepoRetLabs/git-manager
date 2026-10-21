@@ -81,7 +81,7 @@ fn right_click_opens_a_format_bar_at_the_caret() {
     assert!(body.contains("sidebar-show-symbolic"));
     assert!(body.contains("format-indent-more-symbolic"));
     assert!(body.contains("format-indent-less-symbolic"));
-    assert!(!body.contains("insert-image-symbolic"));
+    assert!(body.contains("insert-image-symbolic"));
     assert!(body.contains("apply_source_mark"));
     assert!(body.contains("MarkKind::Italic"));
     assert!(body.contains("MarkKind::Bold"));
@@ -116,6 +116,63 @@ fn right_click_opens_a_format_bar_at_the_caret() {
     assert!(
         place.contains("space_above >= bar_px"),
         "the bar must sit above the caret only when that space stays in the view"
+    );
+}
+
+#[test]
+fn picture_button_inserts_a_jailed_relative_image() {
+    let editor = include_str!("../worktree/editor.rs");
+    let body_at = editor.find("fn bind_format_bar").expect("bar fn");
+    let body_end = editor[body_at..]
+        .find("\nfn ")
+        .expect("bar fn ends before the next function");
+    let body = &editor[body_at..body_at + body_end];
+    assert!(
+        body.contains("insert-image-symbolic"),
+        "the format bar has no Picture button"
+    );
+    assert!(
+        body.contains("present_picture_dialog"),
+        "the Picture button does not open a chooser"
+    );
+    let dialog_at = editor.find("fn present_picture_dialog").expect("chooser");
+    let dialog_end = editor[dialog_at..].find("\nfn ").expect("chooser ends");
+    let dialog = &editor[dialog_at..dialog_at + dialog_end];
+    assert!(dialog.contains("FileDialog"), "picture chooser is missing");
+    assert!(
+        dialog.contains("insert_chosen_picture"),
+        "the chooser does not insert the chosen picture"
+    );
+    let chosen_at = editor.find("fn insert_chosen_picture").expect("insert");
+    let chosen_end = editor[chosen_at..].find("\nfn ").expect("insert ends");
+    let chosen = &editor[chosen_at..chosen_at + chosen_end];
+    assert!(
+        chosen.contains("svg_risk_denied"),
+        "an SVG is not checked with the preview jail"
+    );
+    assert!(
+        chosen.contains("resolve_md_image"),
+        "the picture path does not use the preview image resolve"
+    );
+    assert!(
+        chosen.contains("markdown_image"),
+        "the picture is not markdown image text"
+    );
+    assert!(
+        chosen.contains("insert_user_text"),
+        "the picture insert is not one undo step"
+    );
+    assert!(
+        chosen.contains("repo_link"),
+        "the picture target is not relative to the open file"
+    );
+    assert!(
+        !chosen.contains("docs/import"),
+        "a picture outside the repository is not copied in"
+    );
+    assert!(
+        !chosen.contains("display()"),
+        "a picture must not insert a machine path"
     );
 }
 

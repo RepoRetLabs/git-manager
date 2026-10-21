@@ -30,8 +30,8 @@ One active phase. `md-print` waits on a named improvement. The rest are not star
 | ID | Group | Status | Exit |
 |----|-------|--------|------|
 | `md-bar` | Format bar | `done` | Right-click opens a bar at the caret. Buttons call the commands that already exist |
-| `md-picture` | Format bar | `active` | The bar inserts a picture. An SVG is inserted only when the preview jail accepts it |
-| `md-type` | Scroll | `open` | While typing, both panes stay on the caret. Heading sync resumes after typing stops |
+| `md-picture` | Format bar | `done` | The bar inserts a picture. An SVG is inserted only when the preview jail accepts it |
+| `md-type` | Scroll | `active` | While typing, both panes stay on the caret. Heading sync resumes after typing stops |
 | `md-scroll` | Scroll | `open` | The GTK-free formula lives in `src/markdown`. Scroll bars stay in the worktree |
 | `md-print` | Print | `blocked` | **Ctrl+P** already opens the system dialog. The improvement is not named |
 | `md-nest` | Lists | `open` | Tab on `- `, `- [ ]`, or `1. ` indents that marker by two spaces |

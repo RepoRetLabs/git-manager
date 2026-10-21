@@ -48,9 +48,9 @@ last_updated: "2026-10-20"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| `md-bar` | Right-click format bar at the caret | `done` | — | Existing insert and mark commands. One undo step |
-| `md-picture` | Picture and allowed SVG on that bar | `active` | — | SVG only when the preview jail accepts it |
-| `md-type` | Typing keeps both panes on the caret | `open` | — | Heading sync resumes after typing stops |
+| `md-bar` | Right-click format bar at the caret | `done` | `4f989fdb` | Existing insert and mark commands. One undo step |
+| `md-picture` | Picture and allowed SVG on that bar | `done` | — | SVG only when the preview jail accepts it |
+| `md-type` | Typing keeps both panes on the caret | `active` | — | Heading sync resumes after typing stops |
 | `md-scroll` | Move the scroll formula into `src/markdown` | `open` | — | GTK scroll bars stay in the worktree wiring |
 | `md-print` | Improve **Ctrl+P** | `blocked` | — | The dialog exists. What to change is not named |
 | `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `open` | — | Two spaces. The marker moves with the line |
@@ -63,7 +63,8 @@ last_updated: "2026-10-20"
 
 ## Progress log
 
-- 2026-10-20 **`md-bar` done.** Next phase `md-picture`.
+- 2026-10-20 **`md-picture` done.** Next phase `md-type`.
+- 2026-10-20 **`md-bar` done.** Commit `4f989fdb`. Next phase `md-picture`.
 - 2026-10-20 **`duo-link` is the last phase** of `markdown-enhance-v2`. It left Deferred.
 - 2026-10-20 **`markdown-enhance-v2` registered.** Annex [plan/markdown-enhance-v2](./plan/markdown-enhance-v2/).
 - 2026-10-20 **`markdown-enhance-v1` complete.** Print is `b1cf0a04`. Annex [plan/archive/markdown-enhance-v1](./plan/archive/markdown-enhance-v1/).

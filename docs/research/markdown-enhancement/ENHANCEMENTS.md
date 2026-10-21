@@ -69,7 +69,7 @@ Still open for a later pass: whether the text-menu section stays beside the bar,
 
 ### 2. Picture insert
 
-**Phase:** `md-picture` (`active`).
+**Phase:** `md-picture` (`done`).
 
 The format bar inserts a picture or a photo into the markdown file. The button is `insert-image-symbolic.svg`. Stage 3 left images out of the caret inserts. This item adds them.
 
@@ -81,7 +81,7 @@ The insert is one undo step and uses the same image path rules the preview alrea
 
 ### 3. Typing keeps both panes on the caret
 
-**Phase:** `md-type` (`open`).
+**Phase:** `md-type` (`active`).
 
 While typing, the split pair should stay on the line being typed so both panes can show it. Two anchors fight. For 200ms after an edit, the editor drives from the caret. After that window, it drives from the heading span. The paired view jumps between those results.
 

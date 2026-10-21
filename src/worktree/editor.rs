@@ -9061,6 +9061,7 @@ fn bind_format_bar(pane: &EditorPane) {
     let numbered = format_bar_button("view-list-ordered-symbolic", "Numbered list");
     let task = format_bar_button("view-list-symbolic", "Task list");
     let table = format_bar_button("view-grid-symbolic", "Table");
+    let picture = format_bar_button("insert-image-symbolic", "Picture");
     let link = format_bar_button("insert-link-symbolic", "Link");
     let print_btn = format_bar_button("document-print-symbolic", "Print");
     let map_btn = format_bar_button("sidebar-show-symbolic", "Markdown Map");
@@ -9072,6 +9073,7 @@ fn bind_format_bar(pane: &EditorPane) {
     bar.append(&numbered);
     bar.append(&task);
     bar.append(&table);
+    bar.append(&picture);
     bar.append(&link);
     bar.append(&print_btn);
     bar.append(&map_btn);
@@ -9155,6 +9157,48 @@ fn bind_format_bar(pane: &EditorPane) {
             }
             apply_source_insert(&view, crate::markdown::insert::table());
             bar.set_visible(false);
+        }
+    ));
+    picture.connect_clicked(clone!(
+        #[strong]
+        pane,
+        move |_| {
+            if !pane.view.is_editable() {
+                return;
+            }
+            let markdown = {
+                let held = pane.current_rel.borrow();
+                held.as_deref()
+                    .is_some_and(crate::markdown::syntax::is_markdown_path)
+            };
+            if !markdown {
+                return;
+            }
+            let from = {
+                let held = pane.current_rel.borrow();
+                held.clone()
+            };
+            let root = {
+                let held = pane.md_workdir.borrow();
+                held.clone()
+            };
+            let (Some(root), Some(from)) = (root, from) else {
+                return;
+            };
+            let selected = pane.view.buffer().selection_bounds().is_some();
+            let fenced = {
+                let buf = pane.view.buffer();
+                let full = buf
+                    .text(&buf.start_iter(), &buf.end_iter(), true)
+                    .to_string();
+                let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
+                crate::markdown::insert::in_fence(&full, byte)
+            };
+            if selected || fenced {
+                return;
+            }
+            pane.format_bar.set_visible(false);
+            present_picture_dialog(&pane, &root, &from);
         }
     ));
     link.connect_clicked(clone!(
@@ -9306,6 +9350,8 @@ fn bind_format_bar(pane: &EditorPane) {
         #[strong]
         table,
         #[strong]
+        picture,
+        #[strong]
         link,
         #[strong]
         print_btn,
@@ -9359,6 +9405,8 @@ fn bind_format_bar(pane: &EditorPane) {
             task.set_sensitive(inserts);
             table.set_visible(inserts);
             table.set_sensitive(inserts);
+            picture.set_visible(inserts);
+            picture.set_sensitive(inserts);
             link.set_sensitive(editable);
             print_btn.set_sensitive(pane.markdown_file_on_screen());
             map_btn.set_sensitive(pane.index_chrome_allowed());
@@ -9420,6 +9468,100 @@ fn bind_format_bar(pane: &EditorPane) {
         gtk::glib::Propagation::Proceed
     });
     pane.view.add_controller(keys);
+}
+
+fn present_picture_dialog(pane: &EditorPane, root: &Path, from: &Path) {
+    use gtk::gio::prelude::FileExt;
+    let Some(window) = pane
+        .view
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+    else {
+        return;
+    };
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("Pictures"));
+    for mime in ["image/png", "image/jpeg", "image/bmp", "image/svg+xml"] {
+        filter.add_mime_type(mime);
+    }
+    for suffix in ["png", "jpg", "jpeg", "bmp", "svg"] {
+        filter.add_suffix(suffix);
+    }
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    let dialog = gtk::FileDialog::builder()
+        .title("Picture")
+        .modal(true)
+        .accept_label("Insert")
+        .default_filter(&filter)
+        .filters(&filters)
+        .build();
+    let parent = from.parent().filter(|dir| !dir.as_os_str().is_empty());
+    let start = match parent {
+        Some(dir) => root.join(dir),
+        None => root.to_path_buf(),
+    };
+    if start.is_dir() {
+        dialog.set_initial_folder(Some(&gio::File::for_path(&start)));
+    }
+    let pane = pane.clone();
+    let root = root.to_path_buf();
+    let from = from.to_path_buf();
+    dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
+        let Ok(file) = result else {
+            return;
+        };
+        let Some(path) = file.path() else {
+            return;
+        };
+        insert_chosen_picture(&pane, &root, &from, &path);
+    });
+}
+
+fn insert_chosen_picture(pane: &EditorPane, root: &Path, from: &Path, src: &Path) {
+    if !pane.view.is_editable() {
+        return;
+    }
+    let Some(rel) = crate::markdown::links::repo_link(root, from, src) else {
+        return;
+    };
+    if crate::markdown::links::leaves_repository(root, from, &rel) {
+        return;
+    }
+    let Some(abs) = crate::markdown::syntax::resolve_md_image(root, from, &rel) else {
+        return;
+    };
+    let Ok(root_abs) = crate::workdir::jail_abs(root, Path::new("")) else {
+        return;
+    };
+    let Ok(work_rel) = abs.strip_prefix(&root_abs) else {
+        return;
+    };
+    let loaded =
+        crate::workdir::load_capped_bytes(root, work_rel, crate::preview::media::IMAGE_BYTES_MAX);
+    let Ok(Some(bytes)) = loaded else {
+        return;
+    };
+    match crate::preview::media::preview_kind(work_rel, Some(&bytes)) {
+        Some(PreviewKind::Raster) => {}
+        Some(PreviewKind::Svg) => {
+            let Ok(text) = std::str::from_utf8(&bytes) else {
+                return;
+            };
+            if crate::preview::safety::svg_risk_denied(text) {
+                return;
+            }
+        }
+        Some(PreviewKind::Pdf) | None => return,
+    }
+    let name = src
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("image");
+    insert_user_text(
+        &pane.view,
+        &crate::markdown::links::markdown_image(name, &rel),
+    );
 }
 
 fn selection_label(buf: &gtk::TextBuffer) -> Option<String> {

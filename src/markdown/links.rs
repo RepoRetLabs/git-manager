@@ -55,6 +55,58 @@ pub(crate) fn markdown_link(label: &str, target: &str) -> String {
     web_link(label, target)
 }
 
+/// `![label](target)` when `target` is a relative markdown path.
+/// Empty when `target` is empty, absolute, a home path, or a Windows path.
+/// The target is not fetched and is not rewritten into a machine path.
+#[must_use]
+pub(crate) fn markdown_image(label: &str, target: &str) -> String {
+    let target = target.trim();
+    if !relative_image_target(target) {
+        return String::new();
+    }
+    let dest = if target
+        .bytes()
+        .any(|byte| byte.is_ascii_whitespace() || matches!(byte, b'(' | b')'))
+    {
+        format!("<{target}>")
+    } else {
+        target.to_string()
+    };
+    format!("![{}]({dest})", image_alt(label))
+}
+
+/// Alt text safe inside `[]`. An empty label becomes `image`.
+#[must_use]
+fn image_alt(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if matches!(ch, '[' | ']') {
+            continue;
+        }
+        if matches!(ch, '\n' | '\r') {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+    let out = out.trim();
+    if out.is_empty() {
+        "image".to_string()
+    } else {
+        out.to_string()
+    }
+}
+
+fn relative_image_target(target: &str) -> bool {
+    !target.is_empty()
+        && !target.contains('\\')
+        && !target.starts_with('/')
+        && !target.starts_with('~')
+        && !target.contains(':')
+}
+
 /// Label text safe inside `[]`. An empty label becomes `link`.
 #[must_use]
 pub(crate) fn link_label(raw: &str) -> String {

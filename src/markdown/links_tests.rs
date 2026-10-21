@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use super::{classify_target, leaves_repository, plan_click, repo_link, web_link, ClickPlan};
+use super::{
+    classify_target, leaves_repository, markdown_image, plan_click, repo_link, web_link, ClickPlan,
+};
 
 #[test]
 fn readme_from_a_nested_note_is_a_relative_link() {
@@ -25,6 +27,30 @@ fn a_target_outside_the_repository_is_none() {
         Path::new("/tmp/other.md"),
     );
     assert!(link.is_none());
+}
+
+#[test]
+fn markdown_image_keeps_a_relative_target_and_refuses_a_machine_path() {
+    assert_eq!(
+        markdown_image("Shore", "pics/shore.png"),
+        "![Shore](pics/shore.png)"
+    );
+    assert_eq!(
+        markdown_image("Shore", "../img/shore.png"),
+        "![Shore](../img/shore.png)"
+    );
+    assert_eq!(
+        markdown_image("My Photo", "pics/my photo.png"),
+        "![My Photo](<pics/my photo.png>)"
+    );
+    assert!(markdown_image("Shore", "/home/ada/shore.png").is_empty());
+    assert!(markdown_image("Shore", "~/shore.png").is_empty());
+    assert!(markdown_image("Shore", r"C:\shore.png").is_empty());
+    assert!(markdown_image("Shore", "pics\\shore.png").is_empty());
+    let relative = markdown_image("Shore", "pics/shore.png");
+    assert!(relative.contains('/'), "{relative}");
+    assert!(!relative.contains('\\'), "{relative}");
+    assert!(!relative.contains("home"), "{relative}");
 }
 
 #[test]
