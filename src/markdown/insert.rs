@@ -28,6 +28,50 @@ pub(crate) fn table() -> &'static str {
     "|  |  |\n| --- | --- |\n|  |  |"
 }
 
+/// Header, separator, then `rows - 1` body rows. `rows` counts the header.
+/// A 3×2 is three columns, one header, and one body row. Clamped to 5×5.
+/// Empty cells. Every row starts with `|`.
+#[must_use]
+pub(crate) fn table_sized(columns: usize, rows: usize) -> String {
+    let columns = columns.clamp(1, 5);
+    let rows = rows.clamp(1, 5);
+    if columns == 2 && rows == 2 {
+        return table().to_string();
+    }
+    let mut out = table_line(columns, "  ");
+    out.push('\n');
+    out.push_str(&table_line(columns, " --- "));
+    for _ in 1..rows {
+        out.push('\n');
+        out.push_str(&table_line(columns, "  "));
+    }
+    out
+}
+
+fn table_line(columns: usize, cell: &str) -> String {
+    let mut line = String::new();
+    for _ in 0..columns {
+        line.push('|');
+        line.push_str(cell);
+    }
+    line.push('|');
+    line
+}
+
+/// `true` when the line under `caret` is already a table row.
+/// A row is a trimmed line that starts with `|` and has another `|`.
+#[must_use]
+pub(crate) fn on_table_row(text: &str, caret: usize) -> bool {
+    let caret = snap_byte(text, caret);
+    let start = text[..caret].rfind('\n').map_or(0, |index| index + 1);
+    let end = text[caret..]
+        .find('\n')
+        .map_or(text.len(), |index| caret + index);
+    let line = text[start..end].trim();
+    let pipes = line.bytes().filter(|byte| *byte == b'|').count();
+    line.starts_with('|') && pipes >= 2
+}
+
 /// `true` when `caret` is on the opening fence, in the body, or on the closer.
 /// An unclosed fence runs through the end of the text.
 #[must_use]

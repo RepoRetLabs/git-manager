@@ -4,15 +4,16 @@ use super::*;
 use crate::preview::markdown::MdInline;
 
 #[test]
-fn format_bar_sits_above_the_caret_when_the_view_has_room() {
-    assert!(format_bar_above(40, 40));
-    assert!(format_bar_above(80, 36));
-    assert!(!format_bar_above(39, 40));
-    assert!(!format_bar_above(0, 28));
-    assert!(
-        !format_bar_above(-2, 28),
-        "a caret at the top of the view keeps the bar below"
-    );
+fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
+    use super::md_helper::{helper_inline_count, helper_width_px, HELPER_BUTTONS, HELPER_SLOT_PX};
+    assert_eq!(helper_inline_count(0), 0);
+    assert_eq!(helper_inline_count(HELPER_SLOT_PX), 0);
+    assert_eq!(helper_inline_count(HELPER_SLOT_PX * 2), 1);
+    assert_eq!(helper_inline_count(HELPER_SLOT_PX * 8), HELPER_BUTTONS);
+    assert_eq!(helper_inline_count(HELPER_SLOT_PX * 8 - 1), 6);
+    assert_eq!(helper_width_px(0), HELPER_SLOT_PX);
+    assert_eq!(helper_width_px(1), HELPER_SLOT_PX * 2);
+    assert_eq!(helper_width_px(HELPER_BUTTONS), HELPER_SLOT_PX * 8);
 }
 
 #[test]

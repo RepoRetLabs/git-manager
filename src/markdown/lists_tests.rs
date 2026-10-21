@@ -1,4 +1,4 @@
-use super::{enter_list, tab_indent};
+use super::{enter_list, prefix_lines, tab_indent, PrefixKind};
 
 fn apply(text: &str, caret: usize) -> (String, usize, bool) {
     let edit = enter_list(text, caret);
@@ -205,6 +205,30 @@ fn clearing_an_empty_number_renumbers_the_rest() {
     assert!(changed);
     assert_eq!(out, "3. alpha\n\n4. tail");
     assert_eq!(line_index(&out, caret), 1);
+}
+
+#[test]
+fn selected_lines_gain_numbered_markers_in_one_edit() {
+    let text = "alpha\nbeta\ngamma";
+    let edit = prefix_lines(text, 0, text.len(), PrefixKind::Numbered);
+    assert!(edit.changed);
+    assert_eq!(edit.start, 0);
+    assert_eq!(edit.end, text.len());
+    assert_eq!(edit.insert, "1. alpha\n2. beta\n3. gamma");
+}
+
+#[test]
+fn a_line_that_already_has_the_marker_stays_in_that_same_edit() {
+    let text = "alpha\n- beta";
+    let edit = prefix_lines(text, 0, text.len(), PrefixKind::Bullet);
+    assert!(edit.changed);
+    assert_eq!(edit.start, 0);
+    assert_eq!(edit.end, text.len());
+    assert_eq!(edit.insert, "- alpha\n- beta");
+    let same = "- alpha\n- beta";
+    let again = prefix_lines(same, 0, same.len(), PrefixKind::Bullet);
+    assert!(again.changed);
+    assert_eq!(again.insert, same);
 }
 
 #[test]

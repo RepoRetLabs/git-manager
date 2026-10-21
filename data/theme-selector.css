@@ -1561,19 +1561,46 @@ button.flat.file-pdf-settings:active {
   background-color: alpha(@theme_fg_color, 0.22);
 }
 
-.md-format-bar {
-  background-color: @popover_bg_color;
-  color: @popover_fg_color;
-  border: 1px solid @borders;
-  border-radius: 8px;
-  padding: 2px;
+.md-helper {
+  background-color: alpha(@theme_fg_color, 0.08);
+  border-radius: 999px;
 }
 
-.md-format-bar button.flat.md-format-bar-btn {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 4px;
-  margin: 0;
+.md-helper button.flat.md-helper-btn,
+.md-helper-overflow button.flat.md-helper-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.md-helper button.flat.md-helper-btn:hover,
+.md-helper-overflow button.flat.md-helper-btn:hover {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+.md-helper button.flat.md-helper-btn:disabled,
+.md-helper button.flat.md-helper-btn:disabled:hover,
+.md-helper-overflow button.flat.md-helper-btn:disabled,
+.md-helper-overflow button.flat.md-helper-btn:disabled:hover {
+  opacity: 0.45;
+  background-color: transparent;
+}
+
+.md-table-grid {
+  padding: 6px;
+}
+
+.md-table-cell {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  background-color: alpha(@theme_fg_color, 0.12);
+  border-radius: 3px;
+}
+
+.md-table-cell.md-table-hot {
+  background-color: @accent_bg_color;
 }
 
 popover.file-pdf-settings contents {

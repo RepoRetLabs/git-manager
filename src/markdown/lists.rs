@@ -40,6 +40,76 @@ pub(crate) fn tab_indent() -> &'static str {
     "  "
 }
 
+/// Which marker a selection prefixes. The strings match the caret inserts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PrefixKind {
+    Bullet,
+    Numbered,
+    Task,
+}
+
+/// Prefix every line touched by `start..end`. One replacement, so one undo.
+/// A line that already has that marker stays as it is. Numbers on new lines
+/// count `1.` `2.` `3.`. An empty range does not change the text.
+#[must_use]
+pub(crate) fn prefix_lines(text: &str, start: usize, end: usize, kind: PrefixKind) -> ListEdit {
+    let mut start = snap_byte(text, start);
+    let mut end = snap_byte(text, end);
+    if start > end {
+        std::mem::swap(&mut start, &mut end);
+    }
+    if start == end {
+        return unchanged(start);
+    }
+    let rows = split_rows(text);
+    let first = row_for(&rows, start);
+    let last = row_for(&rows, end - 1);
+    let range_start = rows[first].start;
+    let range_end = rows[last].end;
+    let mut insert = String::new();
+    let mut number = 1u64;
+    for index in first..=last {
+        let row = rows[index];
+        let body = &text[row.start..row.end];
+        if !already_prefixed(body, kind) {
+            insert.push_str(&prefix_marker(kind, number));
+            if kind == PrefixKind::Numbered {
+                number += 1;
+            }
+        }
+        insert.push_str(body);
+        if index != last {
+            insert.push_str(&text[row.end..rows[index + 1].start]);
+        }
+    }
+    ListEdit {
+        changed: true,
+        start: range_start,
+        end: range_end,
+        caret: range_start + insert.len(),
+        insert,
+    }
+}
+
+fn prefix_marker(kind: PrefixKind, number: u64) -> String {
+    match kind {
+        PrefixKind::Bullet => "- ".to_string(),
+        PrefixKind::Task => "- [ ] ".to_string(),
+        PrefixKind::Numbered => format!("{number}. "),
+    }
+}
+
+fn already_prefixed(body: &str, kind: PrefixKind) -> bool {
+    let Some(item) = parse_item(body, 0) else {
+        return false;
+    };
+    match kind {
+        PrefixKind::Bullet => matches!(item.kind, Kind::Bullet(_) | Kind::Task(_)),
+        PrefixKind::Task => matches!(item.kind, Kind::Task(_)),
+        PrefixKind::Numbered => matches!(item.kind, Kind::Ordered { .. }),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Row {
     start: usize,

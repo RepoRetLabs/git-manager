@@ -15,18 +15,19 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- The Markdown format bar Picture button inserts a relative image in one undo step. An SVG is inserted only when the preview jail accepts it.
-- A right-click in the Markdown editor opens a short bar at the caret, above it when there is room. The link button inserts a web address, a repository path, or a heading link.
+- The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
+- The Editor header holds Italic, Bold, lists, a table grid, Picture, and Link just left of Viewer, Split, and Editor. A narrow header puts the rest under a vertical ellipsis.
 - Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
-- A Markdown right-click inserts a bullet, number, task, or two-column table at the caret, or italic and bold when text is selected, as one undo step.
+- A Markdown right-click still offers italic and bold when text is selected. Lists and the table are on the Editor header helper, as one undo step.
 - Enter continues a Markdown list or drops an empty item one level, Tab in the Files editor inserts two spaces, and the Tools terminal still receives Tab.
 - Markdown preview shows task checkboxes, footnotes, and the five alert titles, and nests a two-space list under a wide number.
 - Image and PDF preview adds Actual size beside Fit and Fill.
 
 #### Changed
 
-- Print is in the main menu. It is no longer a button on the caret bar. Ctrl+P still prints the Markdown file on screen.
+- Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.
+- The Markdown editor header has a helper group just left of Viewer, Split, and Editor. The caret bar is gone. A button that cannot run stays visible and gray.
 - Ctrl+I sets italic and Ctrl+B sets bold with asterisks, as one undo step.
 - Ctrl+M opens the Markdown Map and Ctrl+E opens the Edited-files List. Versions uses those chords for the commit message and the commit list.
 - Restoring Tools after Maximize shows the whole markdown preview again, including the part below the screen and its syntax.

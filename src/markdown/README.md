@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
 description: "List continuation, caret inserts, asterisk mark edits, link and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.7.0"
+version: "1.7.1"
 status: current
 audience:
   - developers
@@ -27,9 +27,9 @@ String edits for list continuation, caret inserts, asterisk marks, link text, an
 | `mod.rs` | Segment face. Declares `insert`, `links`, `lists`, `marks`, `print`, `scroll`, and `syntax`. Pulls in no GTK, VTE, or git2 |
 | `links.rs` | In-file, repository-relative, and web link text, plus relative picture text. Scheme class is copy, confirm, or editor. No I/O |
 | `links_tests.rs` | Relative README link, an outside target, and scheme flags (`#[cfg(test)]`) |
-| `insert.rs` | Caret text for one bullet, number, task, or a two-column table. Every table row starts with `\|` |
-| `insert_tests.rs` | The four snippets and a fence caret (`#[cfg(test)]`) |
-| `lists.rs` | Enter continues a bullet, number, or task, and an empty marker drops one indent level |
+| `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
+| `insert_tests.rs` | The snippets, a sized table, a table-row caret, and a fence caret (`#[cfg(test)]`) |
+| `lists.rs` | Enter continues a bullet, number, or task. A selection can prefix those markers. An empty marker drops one indent level |
 | `lists_tests.rs` | Continuation, in-place demotion, renumber, and the two-space Tab request (`#[cfg(test)]`) |
 | `marks.rs` | Toggle `*`, `**`, and `***` on a byte range. A caret edits one span. A selection can join spans |
 | `marks_tests.rs` | Caret map, two-word join, and code or fence left unchanged (`#[cfg(test)]`) |

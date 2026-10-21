@@ -55,6 +55,8 @@ pub(crate) use pins::ensure_root_readme_pin;
 #[path = "md_preview.rs"]
 mod md_preview;
 pub(crate) use md_preview::*;
+#[path = "md_helper.rs"]
+mod md_helper;
 #[path = "md_print.rs"]
 mod md_print;
 
@@ -348,10 +350,10 @@ pub(crate) struct EditorPane {
     index_hide_gen: Rc<Cell<u32>>,
     index_width_tick: Rc<Cell<bool>>,
     index_last_preview_width: Rc<Cell<i32>>,
-    /// Files source format bar. Compare views do not get one.
-    format_bar: gtk::Box,
-    /// Work-page rectangle. The position handler only reads this.
-    format_bar_at: Rc<Cell<(i32, i32, i32, i32)>>,
+    /// Editor header bar. The helper group is packed here, left of the mode cluster.
+    file_header: gtk::Box,
+    /// Italic, bold, lists, table, picture, and link. One group for the focused editor.
+    md_helper: md_helper::Chrome,
     work_page: gtk::Overlay,
     preview_slide: PreviewSlideLayout,
     compare_layout: MdSplitLayout,
@@ -656,6 +658,8 @@ impl EditorPane {
         header_bar.append(&path_slot);
         let editor_load_label = stream_load::load_caption();
         header_bar.append(&editor_load_label);
+        let md_helper = md_helper::build();
+        header_bar.append(&md_helper.group);
         let versions = header_versions_button();
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
@@ -1281,22 +1285,10 @@ impl EditorPane {
         work_page.set_overflow(gtk::Overflow::Hidden);
         work_page.set_child(Some(&preview_clip));
         work_page.add_overlay(md_index.widget());
-        let format_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        format_bar.add_css_class("md-format-bar");
-        format_bar.set_visible(false);
-        let format_bar_at = Rc::new(Cell::new((0, 0, 1, 1)));
-        work_page.add_overlay(&format_bar);
-        work_page.set_clip_overlay(&format_bar, true);
         work_page.connect_get_child_position(clone!(
             #[strong]
             md_index,
-            #[strong]
-            format_bar_at,
             move |overlay, child| {
-                if child.has_css_class("md-format-bar") {
-                    let (x, y, w, h) = format_bar_at.get();
-                    return Some(gtk::gdk::Rectangle::new(x, y, w.max(1), h.max(1)));
-                }
                 if !child.has_css_class("md-index") {
                     return None;
                 }
@@ -1671,8 +1663,8 @@ impl EditorPane {
             index_hide_gen: Rc::new(Cell::new(0)),
             index_width_tick: Rc::new(Cell::new(false)),
             index_last_preview_width: Rc::new(Cell::new(0)),
-            format_bar,
-            format_bar_at,
+            file_header: header_bar.clone(),
+            md_helper,
             work_page,
             preview_slide,
             compare_layout,
@@ -1859,7 +1851,7 @@ impl EditorPane {
         attach_doc_nav_menu(&pane.compare_left_view);
         attach_doc_nav_menu(&pane.compare_right_view);
         bind_insert_menu(&pane.view, &pane.current_rel);
-        bind_format_bar(&pane);
+        bind_md_helper(&pane);
         attach_doc_nav_popover(&pane.md_nav.md_scroll, &pane.md_nav);
         attach_doc_nav_popover(&pane.compare_left_md_scroll, &pane.compare_left_md_nav);
         attach_doc_nav_popover(&pane.compare_right_md_scroll, &pane.compare_right_md_nav);
@@ -5766,6 +5758,7 @@ impl EditorPane {
         self.view.set_editable(on);
         self.view.set_cursor_visible(on);
         self.sync_file_actions();
+        self.sync_md_helper();
     }
 
     fn set_path_header(&self, display_path: &str, abs_tooltip: Option<&str>) {
@@ -5973,6 +5966,11 @@ impl EditorPane {
                 self.sync_tools_column();
             }
         }
+        self.sync_md_helper();
+    }
+
+    fn sync_md_helper(&self) {
+        md_helper::sync(self);
     }
 
     fn show_work_page(&self, md: bool) {
@@ -6175,6 +6173,7 @@ impl EditorPane {
             self.refresh_edited_menu();
         }
         self.sync_markdown_print_chord();
+        self.sync_md_helper();
     }
 
     /// File 1 and file 2 on the one header, or the single-file path when not.
@@ -7054,6 +7053,7 @@ impl EditorPane {
         bar.viewer.set_active(mode != MdViewMode::Editor);
         bar.editor.set_active(mode == MdViewMode::Editor);
         self.compare_mode_sync.set(false);
+        self.sync_md_helper();
     }
 
     fn wire_compare_bars(&self) {
@@ -7632,7 +7632,6 @@ impl EditorPane {
         language_path: &Path,
         workdir: Option<&Path>,
     ) {
-        self.format_bar.set_visible(false);
         self.end_reload_scroll();
         // Paint the new name before the pair header gives the path slot back.
         // An empty path there is the idle Worklist label.
@@ -7910,9 +7909,11 @@ impl EditorPane {
 
     pub(crate) fn set_md_view(&self, mode: MdViewMode) {
         if !self.md_mode.is_visible() {
+            self.sync_md_helper();
             return;
         }
         if self.compare_showing() {
+            self.sync_md_helper();
             return;
         }
         if self.tools_overlay.get() && !self.tools_wide.get() && mode == MdViewMode::Split {
@@ -7930,6 +7931,7 @@ impl EditorPane {
             self.sync_tools_header_chrome();
             self.sync_path_cap();
             self.hold_embedded_preview();
+            self.sync_md_helper();
             return;
         }
         if self.tools_overlay.get() && !self.tools_wide.get() && self.covering_split.get() {
@@ -7942,6 +7944,7 @@ impl EditorPane {
             self.sync_tools_header_chrome();
             self.sync_path_cap();
             self.hold_embedded_preview();
+            self.sync_md_helper();
             return;
         }
         if mode == MdViewMode::Editor {
@@ -7990,6 +7993,7 @@ impl EditorPane {
         self.sync_tools_header_chrome();
         self.sync_path_cap();
         self.hold_embedded_preview();
+        self.sync_md_helper();
     }
 
     fn hold_embedded_preview(&self) {
@@ -8958,10 +8962,6 @@ fn chars_for_bytes(text: &str, byte: usize) -> i32 {
 
 #[derive(Clone, Copy)]
 enum InsertKind {
-    Bullet,
-    Numbered,
-    Task,
-    Table,
     Italic,
     Bold,
 }
@@ -8973,7 +8973,7 @@ fn named_insert_action(group: &gio::SimpleActionGroup, name: &str) -> gio::Simpl
         .unwrap_or_else(|| panic!("missing {name}"))
 }
 
-/// Right-click inserts on the Files source view. Compare views stay untouched.
+/// Italic and bold stay on the text menu. Lists and the table live on the header.
 /// GTK 4.18 does not move the caret on a secondary click, so a click with no
 /// selection places it before the text view opens its menu.
 fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>) {
@@ -8986,10 +8986,6 @@ fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>
     let section = gio::Menu::new();
     let group = gio::SimpleActionGroup::new();
     let rows = [
-        ("Bullet list", "bullet", InsertKind::Bullet),
-        ("Numbered list", "numbered", InsertKind::Numbered),
-        ("Task list", "task", InsertKind::Task),
-        ("Table", "table", InsertKind::Table),
         ("Italic", "italic", InsertKind::Italic),
         ("Bold", "bold", InsertKind::Bold),
     ];
@@ -8998,18 +8994,6 @@ fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>
         action.set_enabled(false);
         let view_action = view.clone();
         action.connect_activate(move |_, _| match kind {
-            InsertKind::Bullet => {
-                apply_source_insert(&view_action, crate::markdown::insert::bullet());
-            }
-            InsertKind::Numbered => {
-                apply_source_insert(&view_action, crate::markdown::insert::numbered());
-            }
-            InsertKind::Task => {
-                apply_source_insert(&view_action, crate::markdown::insert::task());
-            }
-            InsertKind::Table => {
-                apply_source_insert(&view_action, crate::markdown::insert::table());
-            }
             InsertKind::Italic => {
                 apply_source_mark(&view_action, crate::markdown::marks::MarkKind::Italic);
             }
@@ -9024,10 +9008,6 @@ fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>
     }
     menu.append_section(None, &section);
     view.insert_action_group("md-insert", Some(&group));
-    let bullet = named_insert_action(&group, "bullet");
-    let numbered = named_insert_action(&group, "numbered");
-    let task = named_insert_action(&group, "task");
-    let table = named_insert_action(&group, "table");
     let italic = named_insert_action(&group, "italic");
     let bold = named_insert_action(&group, "bold");
     let click = gtk::GestureClick::new();
@@ -9047,22 +9027,7 @@ fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>
         let path = rel.borrow().clone();
         let markdown = editable && path.as_deref().is_some_and(markdown::is_markdown_path);
         let selected = view_click.buffer().selection_bounds().is_some();
-        let fenced = if markdown {
-            let buf = view_click.buffer();
-            let full = buf
-                .text(&buf.start_iter(), &buf.end_iter(), true)
-                .to_string();
-            let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
-            crate::markdown::insert::in_fence(&full, byte)
-        } else {
-            false
-        };
-        let inserts = markdown && !selected && !fenced;
         let marks = markdown && selected;
-        bullet.set_enabled(inserts);
-        numbered.set_enabled(inserts);
-        task.set_enabled(inserts);
-        table.set_enabled(inserts);
         italic.set_enabled(marks);
         bold.set_enabled(marks);
     });
@@ -9077,427 +9042,13 @@ fn place_source_caret(view: &sourceview5::View, x: f64, y: f64) {
     view.buffer().place_cursor(&iter);
 }
 
-/// The bar sits above the caret when that height still fits in the view.
-#[must_use]
-fn format_bar_above(space_above: i32, bar_px: i32) -> bool {
-    space_above >= bar_px
+fn bind_md_helper(pane: &EditorPane) {
+    md_helper::bind(pane);
 }
 
-fn format_bar_button(icon: &str, label: &str) -> gtk::Button {
-    let image = gtk::Image::from_icon_name(icon);
-    image.set_pixel_size(16);
-    let button = gtk::Button::builder()
-        .child(&image)
-        .has_frame(false)
-        .tooltip_text(label)
-        .css_classes(["flat", "md-format-bar-btn"])
-        .build();
-    button.set_focus_on_click(false);
-    button.set_focusable(false);
-    button.update_property(&[gtk::accessible::Property::Label(label.into())]);
-    button
-}
-
-/// Right-click bar on the Files source view. Buttons call the existing commands.
-fn bind_format_bar(pane: &EditorPane) {
-    let bar = pane.format_bar.clone();
-    let italic = format_bar_button("format-text-italic-symbolic", "Italic");
-    let bold = format_bar_button("format-text-bold-symbolic", "Bold");
-    let bullet = format_bar_button("view-list-bullet-symbolic", "Bullet list");
-    let numbered = format_bar_button("view-list-ordered-symbolic", "Numbered list");
-    let task = format_bar_button("view-list-symbolic", "Task list");
-    let table = format_bar_button("view-grid-symbolic", "Table");
-    let picture = format_bar_button("insert-image-symbolic", "Picture");
-    let link = format_bar_button("insert-link-symbolic", "Link");
-    let map_btn = format_bar_button("sidebar-show-symbolic", "Markdown Map");
-    let nest = format_bar_button("format-indent-more-symbolic", "Nest");
-    let demote = format_bar_button("format-indent-less-symbolic", "Demote");
-    bar.append(&italic);
-    bar.append(&bold);
-    bar.append(&bullet);
-    bar.append(&numbered);
-    bar.append(&task);
-    bar.append(&table);
-    bar.append(&picture);
-    bar.append(&link);
-    bar.append(&map_btn);
-    bar.append(&nest);
-    bar.append(&demote);
-
-    let view = pane.view.clone();
-    italic.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_mark(&view, crate::markdown::marks::MarkKind::Italic);
-            bar.set_visible(false);
-        }
-    ));
-    bold.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_mark(&view, crate::markdown::marks::MarkKind::Bold);
-            bar.set_visible(false);
-        }
-    ));
-    bullet.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_insert(&view, crate::markdown::insert::bullet());
-            bar.set_visible(false);
-        }
-    ));
-    numbered.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_insert(&view, crate::markdown::insert::numbered());
-            bar.set_visible(false);
-        }
-    ));
-    task.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_insert(&view, crate::markdown::insert::task());
-            bar.set_visible(false);
-        }
-    ));
-    table.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_source_insert(&view, crate::markdown::insert::table());
-            bar.set_visible(false);
-        }
-    ));
-    picture.connect_clicked(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            if !pane.view.is_editable() {
-                return;
-            }
-            let markdown = {
-                let held = pane.current_rel.borrow();
-                held.as_deref()
-                    .is_some_and(crate::markdown::syntax::is_markdown_path)
-            };
-            if !markdown {
-                return;
-            }
-            let from = {
-                let held = pane.current_rel.borrow();
-                held.clone()
-            };
-            let root = {
-                let held = pane.md_workdir.borrow();
-                held.clone()
-            };
-            let (Some(root), Some(from)) = (root, from) else {
-                return;
-            };
-            let selected = pane.view.buffer().selection_bounds().is_some();
-            let fenced = {
-                let buf = pane.view.buffer();
-                let full = buf
-                    .text(&buf.start_iter(), &buf.end_iter(), true)
-                    .to_string();
-                let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
-                crate::markdown::insert::in_fence(&full, byte)
-            };
-            if selected || fenced {
-                return;
-            }
-            pane.format_bar.set_visible(false);
-            present_picture_dialog(&pane, &root, &from);
-        }
-    ));
-    link.connect_clicked(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            if !pane.view.is_editable() {
-                return;
-            }
-            let markdown = {
-                let held = pane.current_rel.borrow();
-                held.as_deref()
-                    .is_some_and(crate::markdown::syntax::is_markdown_path)
-            };
-            if !markdown {
-                return;
-            }
-            let from = {
-                let held = pane.current_rel.borrow();
-                held.clone()
-            };
-            let buf = pane.view.buffer();
-            let selected = buf.selection_bounds().and_then(|(start, end)| {
-                if start.offset() == end.offset() {
-                    None
-                } else {
-                    Some(buf.text(&start, &end, true).to_string())
-                }
-            });
-            if let Some(selected) = selected {
-                let trimmed = selected.trim();
-                let lower = trimmed.to_ascii_lowercase();
-                if lower.starts_with("http://") || lower.starts_with("https://") {
-                    insert_user_text(
-                        &pane.view,
-                        &crate::markdown::links::web_link(trimmed, trimmed),
-                    );
-                    pane.format_bar.set_visible(false);
-                    return;
-                }
-                let root = {
-                    let held = pane.md_workdir.borrow();
-                    held.clone()
-                };
-                if let (Some(root), Some(from_path)) = (root.as_deref(), from.as_deref()) {
-                    let target = Path::new(trimmed);
-                    if let Some(rel) = crate::markdown::links::repo_link(root, from_path, target) {
-                        if !crate::markdown::links::leaves_repository(root, from_path, &rel) {
-                            let name = target
-                                .file_name()
-                                .and_then(|name| name.to_str())
-                                .unwrap_or("link");
-                            insert_user_text(
-                                &pane.view,
-                                &crate::markdown::links::markdown_link(name, &rel),
-                            );
-                            pane.format_bar.set_visible(false);
-                            return;
-                        }
-                    }
-                }
-            }
-            let full = buf
-                .text(&buf.start_iter(), &buf.end_iter(), true)
-                .to_string();
-            let entries = md_index::entries_from_markdown(&full);
-            let offset = buf.cursor_position().max(0);
-            let iter = buf.iter_at_offset(offset);
-            let line = u32::try_from(iter.line().saturating_add(1)).unwrap_or(1);
-            let chosen = entries
-                .iter()
-                .rev()
-                .find(|entry| entry.line <= line)
-                .cloned();
-            if let Some(entry) = chosen {
-                pane.insert_heading_link(entry.line, &entry.text);
-            }
-            pane.format_bar.set_visible(false);
-        }
-    ));
-    map_btn.connect_clicked(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            pane.toggle_index();
-            pane.format_bar.set_visible(false);
-        }
-    ));
-    nest.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_list_tab(&view);
-            bar.set_visible(false);
-        }
-    ));
-    demote.connect_clicked(clone!(
-        #[strong]
-        view,
-        #[strong]
-        bar,
-        move |_| {
-            if !view.is_editable() {
-                return;
-            }
-            apply_list_enter(&view);
-            bar.set_visible(false);
-        }
-    ));
-
-    let click = gtk::GestureClick::new();
-    click.set_button(gtk::gdk::BUTTON_SECONDARY);
-    click.set_propagation_phase(gtk::PropagationPhase::Capture);
-    click.connect_pressed(clone!(
-        #[strong]
-        pane,
-        #[strong]
-        italic,
-        #[strong]
-        bold,
-        #[strong]
-        bullet,
-        #[strong]
-        numbered,
-        #[strong]
-        task,
-        #[strong]
-        table,
-        #[strong]
-        picture,
-        #[strong]
-        link,
-        #[strong]
-        map_btn,
-        #[strong]
-        nest,
-        #[strong]
-        demote,
-        move |_, n_press, x, y| {
-            if n_press != 1 {
-                return;
-            }
-            if pane.compare_showing() {
-                pane.format_bar.set_visible(false);
-                return;
-            }
-            let editable = pane.view.is_editable();
-            let buf = pane.view.buffer();
-            if editable && buf.selection_bounds().is_none() {
-                place_source_caret(&pane.view, x, y);
-            }
-            let markdown = {
-                let held = pane.current_rel.borrow();
-                held.as_deref().is_some_and(markdown::is_markdown_path)
-            };
-            if !markdown {
-                pane.format_bar.set_visible(false);
-                return;
-            }
-            let selected = pane.view.buffer().selection_bounds().is_some();
-            let fenced = {
-                let buf = pane.view.buffer();
-                let full = buf
-                    .text(&buf.start_iter(), &buf.end_iter(), true)
-                    .to_string();
-                let byte = bytes_for_chars(&full, buf.cursor_position().max(0));
-                crate::markdown::insert::in_fence(&full, byte)
-            };
-            let inserts = editable && !selected && !fenced;
-            let marks = editable && selected;
-            italic.set_visible(marks);
-            italic.set_sensitive(marks);
-            bold.set_visible(marks);
-            bold.set_sensitive(marks);
-            bullet.set_visible(inserts);
-            bullet.set_sensitive(inserts);
-            numbered.set_visible(inserts);
-            numbered.set_sensitive(inserts);
-            task.set_visible(inserts);
-            task.set_sensitive(inserts);
-            table.set_visible(inserts);
-            table.set_sensitive(inserts);
-            picture.set_visible(inserts);
-            picture.set_sensitive(inserts);
-            link.set_sensitive(editable);
-            map_btn.set_sensitive(pane.index_chrome_allowed());
-            nest.set_sensitive(editable);
-            demote.set_sensitive(editable && !selected);
-            let buf = pane.view.buffer();
-            let offset = buf.cursor_position().max(0);
-            let iter = buf.iter_at_offset(offset);
-            let loc = pane.view.iter_location(&iter);
-            let (caret_x, caret_y) =
-                pane.view
-                    .buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
-            let Some(bounds) = pane.view.compute_bounds(&pane.work_page) else {
-                pane.format_bar.set_visible(false);
-                return;
-            };
-            let (min_w, nat_w, _, _) = pane.format_bar.measure(gtk::Orientation::Horizontal, -1);
-            let bar_w = nat_w.max(min_w).max(1);
-            let (min_h, nat_h, _, _) = pane.format_bar.measure(gtk::Orientation::Vertical, bar_w);
-            let bar_h = nat_h.max(min_h).max(1);
-            let above = format_bar_above(caret_y, bar_h);
-            let view_x = bounds.x().round() as i32;
-            let view_y = bounds.y().round() as i32;
-            let view_w = bounds.width().round() as i32;
-            let mut bar_x = view_x + caret_x;
-            let bar_y = if above {
-                view_y + caret_y - bar_h
-            } else {
-                view_y + caret_y + loc.height().max(1)
-            };
-            let max_x = view_x + view_w - bar_w;
-            if bar_x > max_x {
-                bar_x = max_x.max(view_x);
-            }
-            if bar_x < view_x {
-                bar_x = view_x;
-            }
-            pane.format_bar_at.set((bar_x, bar_y, bar_w, bar_h));
-            pane.format_bar.set_visible(true);
-            pane.work_page.queue_allocate();
-        }
-    ));
-    pane.view.add_controller(click);
-
-    let dismiss = gtk::GestureClick::new();
-    dismiss.set_button(gtk::gdk::BUTTON_PRIMARY);
-    let pane_dismiss = pane.clone();
-    dismiss.connect_pressed(move |_, _, _, _| {
-        pane_dismiss.format_bar.set_visible(false);
-    });
-    pane.view.add_controller(dismiss);
-
-    let keys = gtk::EventControllerKey::new();
-    let pane_keys = pane.clone();
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if key == gtk::gdk::Key::Escape {
-            pane_keys.format_bar.set_visible(false);
-        }
-        gtk::glib::Propagation::Proceed
-    });
-    pane.view.add_controller(keys);
-}
-
-fn present_picture_dialog(pane: &EditorPane, root: &Path, from: &Path) {
+fn present_picture_dialog(view: &sourceview5::View, root: &Path, from: &Path, alt: Option<String>) {
     use gtk::gio::prelude::FileExt;
-    let Some(window) = pane
-        .view
+    let Some(window) = view
         .root()
         .and_then(|root| root.downcast::<gtk::Window>().ok())
     else {
@@ -9528,7 +9079,7 @@ fn present_picture_dialog(pane: &EditorPane, root: &Path, from: &Path) {
     if start.is_dir() {
         dialog.set_initial_folder(Some(&gio::File::for_path(&start)));
     }
-    let pane = pane.clone();
+    let view = view.clone();
     let root = root.to_path_buf();
     let from = from.to_path_buf();
     dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
@@ -9538,12 +9089,18 @@ fn present_picture_dialog(pane: &EditorPane, root: &Path, from: &Path) {
         let Some(path) = file.path() else {
             return;
         };
-        insert_chosen_picture(&pane, &root, &from, &path);
+        insert_chosen_picture(&view, &root, &from, &path, alt.as_deref());
     });
 }
 
-fn insert_chosen_picture(pane: &EditorPane, root: &Path, from: &Path, src: &Path) {
-    if !pane.view.is_editable() {
+fn insert_chosen_picture(
+    view: &sourceview5::View,
+    root: &Path,
+    from: &Path,
+    src: &Path,
+    alt: Option<&str>,
+) {
+    if !view.is_editable() {
         return;
     }
     let Some(rel) = crate::markdown::links::repo_link(root, from, src) else {
@@ -9578,14 +9135,12 @@ fn insert_chosen_picture(pane: &EditorPane, root: &Path, from: &Path, src: &Path
         }
         Some(PreviewKind::Pdf) | None => return,
     }
-    let name = src
+    let stem = src
         .file_stem()
         .and_then(|name| name.to_str())
         .unwrap_or("image");
-    insert_user_text(
-        &pane.view,
-        &crate::markdown::links::markdown_image(name, &rel),
-    );
+    let name = alt.filter(|text| !text.trim().is_empty()).unwrap_or(stem);
+    insert_user_text(view, &crate::markdown::links::markdown_image(name, &rel));
 }
 
 fn selection_label(buf: &gtk::TextBuffer) -> Option<String> {
