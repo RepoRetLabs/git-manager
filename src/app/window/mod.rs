@@ -691,6 +691,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "<Control>o",
     ));
     file_section.append(Some("_Close Repository"), Some("win.close-repository"));
+    file_section.append_item(&chrome::accel_item(
+        "_Print",
+        "win.print-markdown",
+        "<Control>p",
+    ));
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();

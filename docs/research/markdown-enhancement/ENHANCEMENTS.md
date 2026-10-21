@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement follow-ons"
 description: "Decision record for markdown-enhance-v2. Live phase status is docs/WORKBOARD.md."
-version: "0.4.1"
+version: "0.5.0"
 status: current
 audience:
   - ai-agents
@@ -19,7 +19,7 @@ last_updated: "2026-10-20"
 
 Decision record for `markdown-enhance-v2`. Live status and the pending map are [docs/WORKBOARD.md](../../WORKBOARD.md) and [the annex](../../plan/markdown-enhance-v2/OOO.md). This file is not a second board and not a product contract.
 
-**Version:** 0.4.1  
+**Version:** 0.5.0  
 **Location:** `docs/research/markdown-enhancement/ENHANCEMENTS.md`  
 **Related:** [folder index](README.md) · [PLAN.md](PLAN.md) · [icon map](assets/README.md) · [live workboard](../../WORKBOARD.md)
 
@@ -65,7 +65,23 @@ The bar is how a person reaches the insert and format actions without hunting th
 
 Preview icons (strikethrough, note, tip, warning, code) stay off this bar. They have no editor command. Spare and unused icons stay off it too.
 
-Still open for a later pass: whether the text-menu section stays beside the bar, which of the rows above ship on the first bar, and how a fence or a selection enables each button. The menu today shows inserts only with no selection and outside a fence, and shows italic and bold only when text is selected.
+### Revision
+
+The caret bar is replaced by a group in the Editor header, just left of Viewer, Split, and Editor. It shows for the markdown editor on screen, including Split, and hides in Viewer. Compare follows the focused editor. Print, Markdown Map, Nest, and Demote are not in the group. Print is a primary-menu item. **Ctrl+P** stays. Bullet, numbered, task, and table leave the right-click menu. Italic and bold stay on that menu.
+
+Every remaining button stays visible. A button that cannot run is grayed, including inside the overflow menu. The whole group grays when the file is not markdown, the editor is read-only, or the caret is inside a fence.
+
+| Button | With no selection | With a selection |
+|--------|-------------------|------------------|
+| Italic, Bold | Insert `*italic*` or `**bold**` at the caret | Toggle the span |
+| Bullet, Numbered, Task | Insert one marker at the caret | Prefix each selected line. Numbers count `1.` `2.` `3.` |
+| Table | Opens a 5×5 grid | Grayed |
+| Picture | Chooses a picture | The selection is the alt text. The chooser still runs |
+| Link | Heading link | Web address, repository path, or heading link |
+
+A narrow header keeps the left buttons and puts the rest under a vertical ellipsis. Grayed buttons still take a slot.
+
+The table grid highlights from the top-left cell to the pointer, the same gesture as Word and Outlook. The grid does not grow past 5 by 5. A click inserts that many columns and that many rows: the first row is the header, then the separator, then the remaining rows. A 3×2 is three columns, a header, and one body row. One undo step. Escape or a click outside closes the grid. The button is gray while text is selected, inside a fence, or while the caret is already on a table row.
 
 ### 2. Picture insert
 
@@ -97,7 +113,7 @@ Move the split-view scroll formula into `src/markdown` as its own module. The fo
 
 ### 5. Print
 
-**Phase:** `md-print` (`blocked`).
+**Phase:** `md-print` (`done`).
 
 **Ctrl+P** already opens the operating-system print dialog. `src/markdown/print.rs` builds the page items. `src/worktree/md_print.rs` draws them. This item is the improvement pass on that path. What still looks wrong is not named yet.
 

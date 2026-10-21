@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.590.0"
+version: "1.592.0"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ last_updated: "2026-10-20"
 
 `markdown-enhance-v2` is the primary. `markdown-enhance-v1` stays complete. The full map is the annex.
 
-**Goal:** Format bar, picture insert, scroll behavior and placement, print improvement, list nest, interactive tasks, heading scale, YAML hide, system spell check, Files select-on-release, then `duo-link`.  
+**Goal:** Draw the open file in the print dialog, move the helper into the Editor header, then list nest, interactive tasks, heading scale, YAML hide, spell check, Files select-on-release, and `duo-link`.  
 **L4 on ship:** `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click or a write changes, `src/README.md` when a new segment appears.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test` for the phase filters. `density.py` stays a report.
 
@@ -52,7 +52,8 @@ last_updated: "2026-10-20"
 | `md-picture` | Picture and allowed SVG on that bar | `done` | `e3e06348` | SVG only when the preview jail accepts it |
 | `md-type` | Typing keeps both panes on the caret | `done` | `f35cfbea` | Heading sync resumes after typing stops |
 | `md-scroll` | Move the scroll formula into `src/markdown` | `done` | `7dab18ae` | GTK scroll bars stay in the worktree wiring |
-| `md-print` | Improve **Ctrl+P** | `blocked` | — | The dialog exists. What to change is not named |
+| `md-print` | **Ctrl+P** draws the open file | `done` | — | Dialog stays. Page is blank today. Primary menu. Not on the helper |
+| `md-helper` | Editor-header helper group | `active` | — | See Helper below. Buttons stay visible and gray when they cannot run |
 | `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `open` | — | Two spaces. The marker moves with the line |
 | `md-task` | Preview click toggles a task in the source | `open` | — | Own module under `src/markdown`. One undo step |
 | `md-heads` | Heading sizes follow the catalog scale | `open` | — | 32, 24, 20, 16, 14, 13.6 px. Dark mode keeps the sizes |
@@ -61,26 +62,36 @@ last_updated: "2026-10-20"
 | `files-release` | Files row selects on click release | `open` | — | A drag keeps the rows already selected |
 | `duo-link` | Ctrl+click a link into the other of two files | `open` | — | Last phase. Plain click stays in this half |
 
+### Helper
+
+The caret bar is replaced by a group in the Editor header, just left of Viewer, Split, and Editor. It shows while that editor is on screen, including Split, and hides in Viewer. Two open files follow the focused editor.
+
+Print, Markdown Map, Nest, and Demote are not in the group. Print is a primary-menu item. **Ctrl+P** stays. Bullet, numbered, task, and table leave the right-click menu. Italic and bold stay on that menu.
+
+Every remaining button stays visible. A button that cannot run is grayed, including in the overflow menu. The group grays when the file is not Markdown, the editor is read-only, or the caret is inside a fence. A narrow header keeps the left buttons and puts the rest under a vertical ellipsis.
+
+| Button | No selection | Selection |
+|--------|--------------|-----------|
+| Italic, Bold | Insert `*italic*` or `**bold**` at the caret | Toggle the span |
+| Bullet, Numbered, Task | Insert one marker at the caret | Prefix each selected line. Numbers count `1.` `2.` `3.` |
+| Table | 5×5 grid | Grayed |
+| Picture | Chooses a picture | The selection is the alt text |
+| Link | Heading link | Web address, repository path, or heading link |
+
+The grid highlights from the top-left cell to the pointer and does not grow past 5 by 5. A click inserts that many columns and rows: header, separator, then the other rows. A 3×2 is three columns, a header, and one body row. One undo step. Escape or a click outside closes it. The button is also gray inside a fence and while the caret is already on a table row.
+
 ## Progress log
 
-- 2026-10-20 **`md-scroll` done.** Next phase `md-print` is `blocked`.
-- 2026-10-20 **`md-type` done.** Commit `f35cfbea`. Next phase `md-scroll`.
-- 2026-10-20 **`md-picture` done.** Commit `e3e06348`. Next phase `md-type`.
-- 2026-10-20 **`md-bar` done.** Commit `4f989fdb`. Next phase `md-picture`.
-- 2026-10-20 **`duo-link` is the last phase** of `markdown-enhance-v2`. It left Deferred.
+- 2026-10-20 **`md-print` done.** Next phase `md-helper`.
+- 2026-10-20 **Helper rules on the board.** Header group, gray when unusable, table is a 5×5 grid. `md-print` draws the open file.
+- 2026-10-20 **`md-scroll` done.** Commit `7dab18ae`.
+- 2026-10-20 **`md-type` done.** Commit `f35cfbea`.
+- 2026-10-20 **`md-picture` done.** Commit `e3e06348`.
+- 2026-10-20 **`md-bar` done.** Commit `4f989fdb`.
+- 2026-10-20 **`duo-link` is the last phase.** It left Deferred.
 - 2026-10-20 **`markdown-enhance-v2` registered.** Annex [plan/markdown-enhance-v2](./plan/markdown-enhance-v2/).
-- 2026-10-20 **`markdown-enhance-v1` complete.** Print is `b1cf0a04`. Annex [plan/archive/markdown-enhance-v1](./plan/archive/markdown-enhance-v1/).
-- 2026-10-19 **Right half fades.** A closed file 2 header stays at its column width with opacity 0. It is not hidden and not allocated at 0×0.
-- 2026-10-19 **Right half hidden.** File 2's header half is not visible once its column has closed, so GTK is not given a 0×0 rectangle.
-- 2026-10-19 **Header crumb.** File 2's toolbar stays in the right half during a narrow tuck. The release build no longer compiles the unused park helpers.
-- 2026-10-19 **`compare-home` cancelled.** Compare stays in `editor.rs`. No further phase.
-- 2026-10-19 **`host-island` in the tree.** Commit `—`.
-- 2026-10-19 **`duo-clock` in the tree.** Commit `—`.
-- 2026-10-19 **`duo-tuck` in the tree.** Commit `—`.
-- 2026-10-19 **`duo-rest` in the tree.** Commit `—`.
-- 2026-10-19 **`duo-load` in the tree.** Commit `—`.
-- 2026-10-19 **`duo-motion-v1` registered.** Annex [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/).
-- 2026-10-19 **Release 0.5.0.** The mapped tree ships in that version. The 2026-10-18 diary is in [workboard-log-2026-10-18](./plan/archive/workboard-log-2026-10-18/).
+- 2026-10-20 **`markdown-enhance-v1` complete.** Print is `b1cf0a04`.
+
 ## Deferred
 
 | ID | Work | Status | Commit | Notes |

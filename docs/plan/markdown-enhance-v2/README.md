@@ -1,7 +1,7 @@
 ---
 title: "markdown-enhance-v2 — program annex"
 description: "Open index for markdown-enhance-v2. The live board points here."
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -25,7 +25,7 @@ last_updated: "2026-10-20"
 |-------|--------|
 | **Program id** | `markdown-enhance-v2` |
 | **Status** | open |
-| **Next phase** | none active. `md-scroll` is done. `md-print` is `blocked` |
+| **Next phase** | `md-helper` is `active`. `md-print` is done |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click or a write changes, `src/README.md` when a new segment appears |
 
 ## Contents of this annex
@@ -48,5 +48,6 @@ last_updated: "2026-10-20"
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Pending map includes the header helper and a drawn print page (2026-10-20) |
 | 1.0.1 | `duo-link` is the last phase (2026-10-20) |
 | 1.0.0 | Open annex. Active phase `md-bar` (2026-10-20) |

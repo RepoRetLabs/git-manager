@@ -77,7 +77,10 @@ fn right_click_opens_a_format_bar_at_the_caret() {
     assert!(body.contains("view-list-symbolic"));
     assert!(body.contains("view-grid-symbolic"));
     assert!(body.contains("insert-link-symbolic"));
-    assert!(body.contains("document-print-symbolic"));
+    assert!(
+        !body.contains("document-print-symbolic"),
+        "print stays on the primary menu, not the caret bar"
+    );
     assert!(body.contains("sidebar-show-symbolic"));
     assert!(body.contains("format-indent-more-symbolic"));
     assert!(body.contains("format-indent-less-symbolic"));
@@ -92,7 +95,10 @@ fn right_click_opens_a_format_bar_at_the_caret() {
     assert!(body.contains("crate::markdown::insert::table"));
     assert!(body.contains("apply_list_tab"));
     assert!(body.contains("apply_list_enter"));
-    assert!(body.contains("print_markdown"));
+    assert!(
+        !body.contains("print_markdown"),
+        "the caret bar must not print"
+    );
     assert!(body.contains("toggle_index"));
     assert!(body.contains("insert_heading_link"));
     assert!(

@@ -67,6 +67,16 @@ pub(crate) fn present_markdown_print(
     workdir: Option<&Path>,
     file_rel: Option<&Path>,
 ) {
+    let op = markdown_print_operation(title, src, workdir, file_rel);
+    let _ = op.run(gtk::PrintOperationAction::PrintDialog, Some(window));
+}
+
+fn markdown_print_operation(
+    title: &str,
+    src: &str,
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> gtk::PrintOperation {
     let items = Rc::new(print_items(src, workdir, file_rel));
     let pages = Rc::new(RefCell::new(Vec::<Vec<Op>>::new()));
     let workdir = workdir.map(Path::to_path_buf);
@@ -84,19 +94,46 @@ pub(crate) fn present_markdown_print(
         op.set_n_pages(count);
         *pages_for_begin.borrow_mut() = built;
     });
+    let items_for_draw = Rc::clone(&items);
     let pages_for_draw = Rc::clone(&pages);
-    let workdir_for_draw = workdir.clone();
+    let workdir_for_draw = workdir;
     op.connect_draw_page(move |_op, ctx, page_nr| {
-        let index = usize::try_from(page_nr).unwrap_or(usize::MAX);
-        let page = {
-            let pages = pages_for_draw.borrow();
-            pages.get(index).cloned()
-        };
-        if let Some(page) = page {
-            draw_page(ctx, &page, workdir_for_draw.as_deref());
-        }
+        draw_dialog_page(
+            ctx,
+            &pages_for_draw,
+            &items_for_draw,
+            page_nr,
+            workdir_for_draw.as_deref(),
+        );
     });
-    let _ = op.run(gtk::PrintOperationAction::PrintDialog, Some(window));
+    op
+}
+
+/// Paint one dialog page. The preview can emit `draw-page` while `pages` is
+/// still empty, and that call is the only paint the dialog shows.
+fn draw_dialog_page(
+    ctx: &gtk::PrintContext,
+    pages: &RefCell<Vec<Vec<Op>>>,
+    items: &[MdPrintItem],
+    page_nr: i32,
+    workdir: Option<&Path>,
+) {
+    let index = usize::try_from(page_nr).unwrap_or(usize::MAX);
+    let mut page = {
+        let pages = pages.borrow();
+        pages.get(index).cloned()
+    };
+    if page.is_none() {
+        let built = paginate(ctx, items, workdir);
+        let mut slot = pages.borrow_mut();
+        if slot.get(index).is_none() {
+            *slot = built;
+        }
+        page = slot.get(index).cloned();
+    }
+    if let Some(page) = page {
+        draw_page(ctx, &page, workdir);
+    }
 }
 
 fn paginate(
@@ -495,5 +532,167 @@ fn print_image_denied(path: &Path, bytes: &[u8]) -> bool {
             .map(media::svg_risk_denied)
             .unwrap_or(true),
         PreviewKind::Raster => paint::raster_header(bytes) != RasterHeader::Ready,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    use gtk::prelude::PrintOperationExt;
+
+    use super::markdown_print_operation;
+    use crate::markdown::print::print_items;
+
+    /// Dark pixels on page 1. A blank print has none.
+    fn page_ink(bytes: &[u8]) -> usize {
+        use hayro::hayro_interpret::InterpreterSettings;
+        use hayro::hayro_syntax::Pdf;
+        use hayro::vello_cpu::color::palette::css::WHITE;
+        use hayro::{render, RenderCache, RenderSettings};
+
+        let pdf = Pdf::new(bytes.to_vec()).expect("pdf");
+        let page = pdf.pages().first().expect("page");
+        let (width_pt, height_pt) = page.render_dimensions();
+        let pix_w = u16::try_from(width_pt.round() as u32).unwrap_or(1).max(1);
+        let pix_h = u16::try_from(height_pt.round() as u32).unwrap_or(1).max(1);
+        let settings = RenderSettings {
+            x_scale: f32::from(pix_w) / width_pt,
+            y_scale: f32::from(pix_h) / height_pt,
+            width: Some(pix_w),
+            height: Some(pix_h),
+            bg_color: WHITE,
+            ..Default::default()
+        };
+        let pixmap = render(
+            page,
+            &RenderCache::new(),
+            &InterpreterSettings::default(),
+            &settings,
+        );
+        pixmap
+            .take_unpremultiplied()
+            .into_iter()
+            .filter(|px| px.r < 250 || px.g < 250 || px.b < 250)
+            .count()
+    }
+
+    #[test]
+    fn printed_page_draws_a_heading() {
+        let _ = adw::init();
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("note.pdf");
+        let op = markdown_print_operation(
+            "note",
+            "# Visible heading\n\nA paragraph of words.\n",
+            None,
+            None,
+        );
+        op.set_export_filename(&path);
+        let parent: Option<&gtk::Window> = None;
+        op.run(gtk::PrintOperationAction::Export, parent)
+            .expect("export");
+        let bytes = std::fs::read(&path).expect("pdf bytes");
+        let ink = page_ink(&bytes);
+        assert!(
+            ink > 40,
+            "a heading and a paragraph draw no visible ink on the printed page (ink={ink})"
+        );
+    }
+
+    fn pdf_text(bytes: &[u8]) -> String {
+        #[link(name = "z")]
+        unsafe extern "C" {
+            fn uncompress(
+                dest: *mut u8,
+                dest_len: *mut libc::c_ulong,
+                source: *const u8,
+                source_len: libc::c_ulong,
+            ) -> i32;
+        }
+        let mut out = String::new();
+        let mut rest = bytes;
+        while let Some(at) = rest.windows(6).position(|w| w == b"stream") {
+            let mut start = at + 6;
+            if rest.get(start) == Some(&b'\r') {
+                start += 1;
+            }
+            if rest.get(start) == Some(&b'\n') {
+                start += 1;
+            }
+            let tail = &rest[start..];
+            let Some(end) = tail.windows(9).position(|w| w == b"endstream") else {
+                break;
+            };
+            let raw = tail[..end].strip_suffix(b"\n").unwrap_or(&tail[..end]);
+            let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+            let mut dest = vec![0u8; raw.len().saturating_mul(8).max(4096)];
+            let mut dest_len = dest.len() as libc::c_ulong;
+            let status = unsafe {
+                uncompress(
+                    dest.as_mut_ptr(),
+                    &mut dest_len,
+                    raw.as_ptr(),
+                    raw.len() as libc::c_ulong,
+                )
+            };
+            if status == 0 {
+                let n = usize::try_from(dest_len).unwrap_or(0);
+                out.push_str(&String::from_utf8_lossy(&dest[..n.min(dest.len())]));
+            }
+            rest = &tail[end + 9..];
+        }
+        out
+    }
+
+    #[test]
+    fn dialog_draw_page_paints_a_heading_when_the_page_list_starts_empty() {
+        use gtk::prelude::*;
+
+        let _ = adw::init();
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("note.pdf");
+        let op = gtk::PrintOperation::new();
+        op.set_unit(gtk::Unit::Points);
+        op.set_n_pages(1);
+        op.set_export_filename(&path);
+        let items = print_items("# Visible heading\n\nA paragraph of words.\n", None, None);
+        let pages = Rc::new(RefCell::new(Vec::<Vec<super::Op>>::new()));
+        let pages_for_draw = Rc::clone(&pages);
+        let first_draw = Rc::new(Cell::new(true));
+        op.connect_draw_page(move |_op, ctx, page_nr| {
+            if first_draw.get() {
+                assert!(
+                    pages_for_draw.borrow().is_empty(),
+                    "this draw-page must run before the page list is filled"
+                );
+                first_draw.set(false);
+            }
+            super::draw_dialog_page(ctx, &pages_for_draw, &items, page_nr, None);
+            if let Some(page) = pages_for_draw.borrow_mut().first_mut() {
+                for op in page.iter_mut() {
+                    if let super::Op::Text { text, .. } = op {
+                        if text.contains("Visible") {
+                            text.replace_range(.., "Second paint");
+                        }
+                    }
+                }
+            }
+            super::draw_dialog_page(ctx, &pages_for_draw, &items, page_nr, None);
+        });
+        let parent: Option<&gtk::Window> = None;
+        op.run(gtk::PrintOperationAction::Export, parent)
+            .expect("export");
+        let bytes = std::fs::read(&path).expect("pdf bytes");
+        let text = pdf_text(&bytes);
+        let kept = pages.borrow().first().is_some_and(|page| {
+            page.iter()
+                .any(|op| matches!(op, super::Op::Text { text, .. } if text == "Second paint"))
+        });
+        assert!(
+            kept && text.contains("Visible heading") && text.contains("Second paint"),
+            "dialog draw-page left an empty page for a heading (kept={kept}, text={text:?})"
+        );
     }
 }

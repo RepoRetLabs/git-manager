@@ -1,7 +1,7 @@
 ---
 title: "markdown-enhance-v2 — order of operations"
 description: "Pending map for markdown-enhance-v2. The live status is docs/WORKBOARD.md."
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -25,15 +25,12 @@ last_updated: "2026-10-20"
 
 ## 1. Pending map
 
-One active phase. `md-print` waits on a named improvement. The rest are not started. Order is the group order from the decision record.
+No phase is `active`. Done work stays on the board with its commit. This table is everything still pending, in order.
 
 | ID | Group | Status | Exit |
 |----|-------|--------|------|
-| `md-bar` | Format bar | `done` | Right-click opens a bar at the caret. Buttons call the commands that already exist |
-| `md-picture` | Format bar | `done` | The bar inserts a picture. An SVG is inserted only when the preview jail accepts it |
-| `md-type` | Scroll | `done` | While typing, both panes stay on the caret. Heading sync resumes after typing stops |
-| `md-scroll` | Scroll | `done` | The GTK-free formula lives in `src/markdown`. Scroll bars stay in the worktree |
-| `md-print` | Print | `blocked` | **Ctrl+P** already opens the system dialog. The improvement is not named |
+| `md-print` | Print | `done` | **Ctrl+P** opens the system dialog and the page shows the open Markdown file. Print is a primary-menu item and is not on the helper |
+| `md-helper` | Helper | `active` | The Editor header holds the group in the rules below. The caret bar is gone |
 | `md-nest` | Lists | `open` | Tab on `- `, `- [ ]`, or `1. ` indents that marker by two spaces |
 | `md-task` | Lists | `open` | A preview click flips `- [ ]` and `- [x]` in the source. One undo step |
 | `md-heads` | Preview | `open` | Heading sizes are 2em, 1.5em, 1.25em, 1em, 0.875em, and 0.85em |
@@ -42,6 +39,30 @@ One active phase. `md-print` waits on a named improvement. The rest are not star
 | `files-release` | Files | `open` | A Files row is selected on release, and only when the gesture was not a drag |
 | `duo-link` | Links | `open` | Last phase. Ctrl+click opens the link in the other of two files. A plain click stays in this half |
 
+`md-bar` (`4f989fdb`), `md-picture` (`e3e06348`), `md-type` (`f35cfbea`), and `md-scroll` (`7dab18ae`) are done.
+
+### `md-print`
+
+The system dialog already opens. The page it would print is blank. The fix draws the open file through the items in `src/markdown/print.rs`. **Ctrl+P** stays. A Print row is added to the primary menu. The helper does not get a print button.
+
+### `md-helper`
+
+The group sits in the Editor header, just left of Viewer, Split, and Editor. It shows while that editor is on screen, including Split, and hides in Viewer. Two open files follow the focused editor.
+
+Print, Markdown Map, Nest, and Demote are not in the group. Bullet, numbered, task, and table leave the right-click menu. Italic and bold stay on that menu.
+
+Every remaining button stays visible. A button that cannot run is grayed, including inside the overflow menu. The group grays when the file is not Markdown, the editor is read-only, or the caret is inside a fence. A narrow header keeps the left buttons and puts the rest under a vertical ellipsis. A grayed button still takes a slot.
+
+| Button | No selection | Selection |
+|--------|--------------|-----------|
+| Italic, Bold | Insert `*italic*` or `**bold**` at the caret | Toggle the span |
+| Bullet, Numbered, Task | Insert one marker at the caret | Prefix each selected line. Numbers count `1.` `2.` `3.` |
+| Table | Opens the 5×5 grid | Grayed |
+| Picture | Chooses a picture | The selection is the alt text. The chooser still runs |
+| Link | Heading link | Web address, repository path, or heading link |
+
+The grid highlights from the top-left cell to the pointer and does not grow past 5 by 5. A click inserts that many columns and rows. The first row is the header, then the separator, then the other rows. A 3×2 is three columns, a header, and one body row. One undo step. Escape or a click outside closes the grid. The table button is also gray inside a fence and while the caret is already on a table row. If the button sits in the overflow menu, the grid opens from that item.
+
 ## 2. Where the logic sits
 
 | Phase | Pure edit or formula | Widgets stay here |
@@ -49,7 +70,8 @@ One active phase. `md-print` waits on a named improvement. The rest are not star
 | `md-bar` | Existing `src/markdown` marks, lists, and links | Files source view |
 | `md-picture` | Image markdown text beside the existing image jail | Format bar |
 | `md-type`, `md-scroll` | New module under `src/markdown`, moved from `src/worktree/scroll_sync.rs` | `editor_scroll.rs`, `preview_scroll.rs` |
-| `md-print` | `src/markdown/print.rs` | `src/worktree/md_print.rs` |
+| `md-print` | `src/markdown/print.rs` | `src/worktree/md_print.rs` and the primary menu |
+| `md-helper` | Marks, lists, links, and the image string already in `src/markdown` | Editor header. The caret bar goes away |
 | `md-nest` | `src/markdown/lists.rs` | Files source view. The Tools terminal still receives Tab |
 | `md-task` | New module under `src/markdown` | Preview click in `md_preview.rs` |
 | `md-heads` | Catalog sizes | Preview stylesheet `repo-md-h1` through `repo-md-h6` |

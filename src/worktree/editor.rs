@@ -9109,7 +9109,6 @@ fn bind_format_bar(pane: &EditorPane) {
     let table = format_bar_button("view-grid-symbolic", "Table");
     let picture = format_bar_button("insert-image-symbolic", "Picture");
     let link = format_bar_button("insert-link-symbolic", "Link");
-    let print_btn = format_bar_button("document-print-symbolic", "Print");
     let map_btn = format_bar_button("sidebar-show-symbolic", "Markdown Map");
     let nest = format_bar_button("format-indent-more-symbolic", "Nest");
     let demote = format_bar_button("format-indent-less-symbolic", "Demote");
@@ -9121,7 +9120,6 @@ fn bind_format_bar(pane: &EditorPane) {
     bar.append(&table);
     bar.append(&picture);
     bar.append(&link);
-    bar.append(&print_btn);
     bar.append(&map_btn);
     bar.append(&nest);
     bar.append(&demote);
@@ -9325,23 +9323,6 @@ fn bind_format_bar(pane: &EditorPane) {
             pane.format_bar.set_visible(false);
         }
     ));
-    print_btn.connect_clicked(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            let Some(root) = pane.view.root() else {
-                return;
-            };
-            let Ok(window) = root.downcast::<adw::ApplicationWindow>() else {
-                return;
-            };
-            if !pane.markdown_file_on_screen() {
-                return;
-            }
-            pane.print_markdown(&window);
-            pane.format_bar.set_visible(false);
-        }
-    ));
     map_btn.connect_clicked(clone!(
         #[strong]
         pane,
@@ -9400,8 +9381,6 @@ fn bind_format_bar(pane: &EditorPane) {
         #[strong]
         link,
         #[strong]
-        print_btn,
-        #[strong]
         map_btn,
         #[strong]
         nest,
@@ -9454,7 +9433,6 @@ fn bind_format_bar(pane: &EditorPane) {
             picture.set_visible(inserts);
             picture.set_sensitive(inserts);
             link.set_sensitive(editable);
-            print_btn.set_sensitive(pane.markdown_file_on_screen());
             map_btn.set_sensitive(pane.index_chrome_allowed());
             nest.set_sensitive(editable);
             demote.set_sensitive(editable && !selected);

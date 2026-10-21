@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Print is in the main menu. It is no longer a button on the caret bar. Ctrl+P still prints the Markdown file on screen.
 - Ctrl+I sets italic and Ctrl+B sets bold with asterisks, as one undo step.
 - Ctrl+M opens the Markdown Map and Ctrl+E opens the Edited-files List. Versions uses those chords for the commit message and the commit list.
 - Restoring Tools after Maximize shows the whole markdown preview again, including the part below the screen and its syntax.
