@@ -6864,3 +6864,158 @@ fn compare_parked_selected_row_dims_selection_background_not_name() {
         "an uncommitted name keeps its warning color at full strength, got {warning}"
     );
 }
+
+/// The drop signal's first argument is a `GValue`, so the URI is boxed.
+fn emit_markdown_drop(target: &gtk::DropTarget, uri: &str, x: f64, y: f64) -> bool {
+    use gtk::glib::object::ObjectExt;
+    use gtk::glib::value::ToValue;
+    let boxed = gtk::glib::BoxedValue(uri.to_value());
+    target.emit_by_name("drop", &[&boxed, &x, &y])
+}
+
+fn markdown_drop_target(view: &sourceview5::View) -> gtk::DropTarget {
+    use gtk::gio::prelude::ListModelExt;
+    use gtk::prelude::WidgetExt;
+    let model = view.observe_controllers();
+    for index in 0..model.n_items() {
+        if let Some(target) = model
+            .item(index)
+            .and_then(|item| item.downcast::<gtk::DropTarget>().ok())
+        {
+            return target;
+        }
+    }
+    panic!("markdown editor drop target");
+}
+
+/// Widget coordinates of the character at `offset`.
+fn window_of_offset(view: &sourceview5::View, offset: i32) -> (f64, f64) {
+    use gtk::prelude::{TextBufferExt, TextViewExt};
+    let iter = view.buffer().iter_at_offset(offset);
+    let rect = view.iter_location(&iter);
+    let y = rect.y() + rect.height().max(1) / 2;
+    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, rect.x() + 1, y);
+    (f64::from(x), f64::from(y))
+}
+
+#[gtk::test]
+fn markdown_file_drop_lands_at_the_pointer_not_the_old_caret() {
+    use gtk::prelude::{TextBufferExt, TextViewExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path();
+    let dropped = root.join("other.md");
+    std::fs::write(&dropped, "other\n").expect("other");
+    let body = "alpha line at the top\n\nomega line at the bottom\n";
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new("note.md"),
+        "note.md",
+        None,
+        body,
+        Path::new("note.md"),
+        Some(root),
+    );
+    pane.choose_md_view(MdViewMode::Editor);
+    let view = pane.view.clone();
+    crate::test_support::pump_until(
+        "the markdown editor lays out more than one line",
+        move || {
+            use gtk::prelude::{TextBufferExt, TextViewExt, WidgetExt};
+            if !view.is_mapped() || view.height() < 100 {
+                return false;
+            }
+            let buf = view.buffer();
+            let start_y = view.iter_location(&buf.start_iter()).y();
+            let end_y = view.iter_location(&buf.end_iter()).y();
+            end_y > start_y
+        },
+    );
+    let view = pane.view.clone();
+    let scroll = pane.file_scroll.clone();
+    let open_top = pane.open_top_gen.clone();
+    crate::test_support::pump_until("the new file stops pinning the scroll", move || {
+        use gtk::prelude::AdjustmentExt;
+        if open_top.get() != 0 || scroll.vadjustment().value() > 0.5 {
+            return false;
+        }
+        let (_, y) = window_of_offset(&view, 0);
+        y >= 0.0
+    });
+    let buf = pane.view.buffer();
+    let end_at = buf.end_iter().offset();
+    let end = buf.end_iter();
+    buf.place_cursor(&end);
+    let view = pane.view.clone();
+    let scroll = pane.file_scroll.clone();
+    let drop_at = std::rc::Rc::new(std::cell::Cell::new((0.0_f64, 0.0_f64)));
+    let drop_slot = std::rc::Rc::clone(&drop_at);
+    let mut scroll_stuck = false;
+    crate::test_support::pump_until(
+        "the caret stays at the bottom while the top line stays on screen",
+        move || {
+            use gtk::prelude::{AdjustmentExt, TextBufferExt};
+            let adj = scroll.vadjustment();
+            if adj.value() > 0.5 {
+                adj.set_value(0.0);
+                scroll_stuck = false;
+                return false;
+            }
+            // The adjustment change is visible only on a later call.
+            if !scroll_stuck {
+                scroll_stuck = true;
+                return false;
+            }
+            if view.buffer().cursor_position() != end_at {
+                return false;
+            }
+            let (x, y) = window_of_offset(&view, 0);
+            if y < 0.0 {
+                return false;
+            }
+            drop_slot.set((x, y));
+            true
+        },
+    );
+    let (x, y) = drop_at.get();
+    assert_eq!(
+        pane.view.buffer().cursor_position(),
+        end_at,
+        "the caret starts at the bottom of the buffer"
+    );
+    assert!(y >= 0.0, "the top line is on screen at {x},{y}");
+    let (bottom_x, bottom_y) = window_of_offset(&pane.view, 23);
+    assert!(
+        bottom_y > y,
+        "the bottom line window y {bottom_y} is not below the top {y}"
+    );
+    let (bx, by) = pane.view.window_to_buffer_coords(
+        gtk::TextWindowType::Widget,
+        bottom_x as i32,
+        bottom_y as i32,
+    );
+    let bottom_at = drop_caret_iter(&pane.view, bx, by).offset();
+    assert!(
+        bottom_at >= 23,
+        "bottom coordinates {bottom_x},{bottom_y} mapped to offset {bottom_at}"
+    );
+    let target = markdown_drop_target(&pane.view);
+    let uri = gtk::gio::File::for_path(&dropped).uri();
+    let accepted = emit_markdown_drop(&target, uri.as_str(), x, y);
+    assert!(accepted, "a markdown editor accepts the file drop");
+    let link = "[other.md](other.md)";
+    let text = pane.buffer_text();
+    let at = text.find(link).map(|offset| offset as i32).unwrap_or(-1);
+    assert_eq!(
+        at, 0,
+        "drop at {x},{y} with the caret at {end_at} landed at offset {at}: {text:?}"
+    );
+    assert!(pane.can_undo(), "the drop is one undo step");
+    pane.edit_undo();
+    assert_eq!(pane.buffer_text(), body);
+    assert!(!pane.can_undo(), "undo removes only the dropped link");
+    drop(win);
+}

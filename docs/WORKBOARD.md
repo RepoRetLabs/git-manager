@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.593.0"
+version: "1.595.0"
 status: current
 audience:
   - ai-agents
@@ -15,14 +15,14 @@ related:
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
   - ./research/bugs.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-21"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-20  
-**Primary program:** none  
-**Optional annex:** none  
+**Updated:** 2026-10-21  
+**Primary program:** `md-fix-v1`  
+**Optional annex:** [plan/md-fix-v1](./plan/md-fix-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
 
 | Status | Meaning |
@@ -38,19 +38,30 @@ last_updated: "2026-10-20"
 
 ## Active program
 
-No program is active. `markdown-enhance-v2` is complete. The map is archived.
+`md-fix-v1` is the primary. `markdown-enhance-v2` stays complete. The map is the annex.
 
-**L4 shipped with the phases:** `CLI-GUIDE.md`, `CHANGELOG.md`.  
+**Goal:** Drop at the pointer, close the YAML gap, spell suggestions, no format rows on the text menu, a centered helper, a link helper, picture blank or browse, and a light preview print.  
+**L4 on ship:** `CLI-GUIDE.md`, `CHANGELOG.md`.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test` for the phase filters. `density.py` stays a report.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| — | No open phase | — | — | Next program registers here. |
+| `drop-at-pointer` | Drop a file where the pointer is | `done` | — | Drop ignores x,y and inserts at the last caret |
+| `yaml-fold-gap` | No gap when YAML is shown again | `active` | — | Hidden body still leaves space above the closing rule |
+| `spell-menu` | Right-click spell suggestions | `open` | — | Underline only. No Debian suggestion menu |
+| `menu-marks` | Text menu has no format rows | `open` | — | Italic and bold are still on the selection menu |
+| `helper-center` | Center the helper and keep Undo clear | `open` | — | No overflow into the menu. Map open does not re-center |
+| `link-helper` | Link dropdown and caret helper | `open` | — | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
+| `picture-menu` | Picture blank, browse, and a picture drop | `open` | — | Blank is `![image](path)`. A `../` picture target does not resolve |
+| `print-match` | Print matches the light preview | `open` | — | Reflow in light colors. The on-screen preview stays |
 
 ## Progress log
 
+- 2026-10-21 **`drop-at-pointer` done.** Next phase `yaml-fold-gap`.
+- 2026-10-21 **Link helper, picture menu, and print match** added to `md-fix-v1`.
+- 2026-10-21 **`md-fix-v1` registered.** Five open issues. Annex [plan/md-fix-v1](./plan/md-fix-v1/).
 - 2026-10-20 **`markdown-enhance-v2` complete.** Annex [plan/archive/markdown-enhance-v2](./plan/archive/markdown-enhance-v2/).
 - 2026-10-20 **`files-release` done.** Commit `daffeaa8`. Next phase `duo-link`.
 - 2026-10-20 **`md-spell` done.** Commit `82791f5e`. Next phase `files-release`.
@@ -78,7 +89,7 @@ No program is active. `markdown-enhance-v2` is complete. The map is archived.
 
 ## Recently completed
 
-- [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) — print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links.
+- [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) — print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links. `duo-link` is `8d45523e`.
 - [markdown-enhance-v1](./plan/archive/markdown-enhance-v1/) — marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`.
 - [duo-polish-v1](./plan/archive/duo-polish-v1/) — number circle, Editor kept, Markdown Split tuck, wrap hold, selection dim. Ships in 0.5.0.
 - [duo-display-v1](./plan/archive/duo-display-v1/) — reflow, first-slice open, one split header. Ships in 0.5.0.

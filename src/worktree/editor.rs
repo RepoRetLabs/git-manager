@@ -3737,21 +3737,23 @@ impl EditorPane {
         drop.set_types(&[gtk::gdk::FileList::static_type(), glib::types::Type::STRING]);
         drop.set_preload(true);
         let pane = self.clone();
-        drop.connect_drop(move |_, value, _, _| pane.insert_dropped_link(value));
+        drop.connect_drop(move |_, value, x, y| pane.insert_dropped_link(value, x, y));
         self.view.add_controller(drop);
     }
 
-    fn insert_dropped_link(&self, value: &glib::Value) -> bool {
+    fn insert_dropped_link(&self, value: &glib::Value, x: f64, y: f64) -> bool {
         if !self.view.is_editable() {
             return false;
         }
-        let Some(from) = self.current_rel.borrow().clone() else {
+        let from = self.current_rel.borrow().clone();
+        let Some(from) = from else {
             return false;
         };
         if !crate::markdown::syntax::is_markdown_path(&from) {
             return false;
         }
-        let Some(root) = self.md_workdir.borrow().clone() else {
+        let root = self.md_workdir.borrow().clone();
+        let Some(root) = root else {
             return false;
         };
         let Some(src) = first_drop_path(value) else {
@@ -3761,6 +3763,7 @@ impl EditorPane {
             if crate::markdown::links::leaves_repository(&root, &from, &rel) {
                 return true;
             }
+            place_drop_caret(&self.view, x, y);
             let name = src
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -3771,6 +3774,7 @@ impl EditorPane {
             );
             return true;
         }
+        place_drop_caret(&self.view, x, y);
         self.ask_outside_link(src, root, from);
         true
     }
@@ -9159,6 +9163,42 @@ fn place_source_caret(view: &sourceview5::View, x: f64, y: f64) {
         return;
     };
     view.buffer().place_cursor(&iter);
+}
+
+/// Move the caret to the drop point before the link is written. A miss uses the
+/// closest buffer position, not the caret from the last click.
+fn place_drop_caret(view: &sourceview5::View, x: f64, y: f64) {
+    let (bx, by) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+    let iter = drop_caret_iter(view, bx, by);
+    view.buffer().place_cursor(&iter);
+}
+
+fn drop_caret_iter(view: &sourceview5::View, bx: i32, by: i32) -> gtk::TextIter {
+    if let Some(iter) = view.iter_at_location(bx, by) {
+        return iter;
+    }
+    if let Some(iter) = iter_at_position_closest(view, bx, by) {
+        return iter;
+    }
+    let (mut line, line_top) = view.line_at_y(by);
+    let (_top, height) = view.line_yrange(&line);
+    let probe = line_top.saturating_add(height / 2);
+    if let Some(iter) = iter_at_position_closest(view, bx, probe) {
+        return iter;
+    }
+    let start_x = view.iter_location(&line).x();
+    if bx > start_x && !line.ends_line() {
+        let _ = line.forward_to_line_end();
+    }
+    line
+}
+
+fn iter_at_position_closest(view: &sourceview5::View, bx: i32, by: i32) -> Option<gtk::TextIter> {
+    let (mut iter, trailing) = view.iter_at_position(bx, by)?;
+    if trailing > 0 {
+        iter.forward_chars(trailing);
+    }
+    Some(iter)
 }
 
 fn bind_md_helper(pane: &EditorPane) {

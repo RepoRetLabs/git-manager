@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.129"
+version: "1.0.130"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-21"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [md-fix-v1](./md-fix-v1/). Five issues after `markdown-enhance-v2`. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [md-fix-v1](./md-fix-v1/) | open | Eight open issues, including the link helper, picture menu, and light print. No phase is active |
 | [archive/markdown-enhance-v2](./archive/markdown-enhance-v2/) | done | Print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links |
 | [archive/markdown-enhance-v1](./archive/markdown-enhance-v1/) | done | Marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`. |
 | [duo-motion-v1](./duo-motion-v1/) | review | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not the live primary |
@@ -102,6 +103,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.130 | Open annex `md-fix-v1`. Five issues. No phase is active (2026-10-21) |
 | 1.0.129 | `markdown-enhance-v2` complete. Annex archived. No open annex (2026-10-20) |
 | 1.0.128 | `markdown-enhance-v2` map: blank print page, then the header helper (2026-10-20) |
 | 1.0.127 | `markdown-enhance-v2` ends with `duo-link` (2026-10-20) |
