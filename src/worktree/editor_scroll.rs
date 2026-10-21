@@ -2,9 +2,9 @@
 
 use gtk::prelude::*;
 
-use super::scroll_sync::{self, ScrollAnchor};
+use crate::markdown::scroll::{self, ScrollAnchor};
 
-const ALIGN: f64 = scroll_sync::ALIGN;
+const ALIGN: f64 = scroll::ALIGN;
 
 /// Destination adjustment so `target_y` sits at the current sample.
 #[must_use]
@@ -12,11 +12,11 @@ pub fn place_align_scroll(target_y: f64, sample_y: f64, value: f64, max: f64) ->
     (value + (target_y - sample_y)).clamp(0.0, max.max(0.0))
 }
 
-/// ALIGN placement, then magnetic ends via [`scroll_sync::apply_scroll`].
+/// ALIGN placement, then magnetic ends via [`scroll::apply_scroll`].
 #[must_use]
 pub fn dest_scroll_value(target_y: f64, sample_y: f64, value: f64, max: f64, p: f64) -> f64 {
     let heading = place_align_scroll(target_y, sample_y, value, max);
-    scroll_sync::apply_scroll(heading, max, p)
+    scroll::apply_scroll(heading, max, p)
 }
 
 /// Heading span at the Editor insert caret — typing follow.
@@ -30,22 +30,21 @@ pub fn editor_caret_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAnc
     let y = iter_top(view, &insert);
     let end_snap = view.vadjustment().and_then(|adj| {
         let max = (adj.upper() - adj.page_size()).max(0.0);
-        scroll_sync::snap_top(adj.value(), max)
-            .or_else(|| scroll_sync::snap_bottom(adj.value(), max))
+        scroll::snap_top(adj.value(), max).or_else(|| scroll::snap_bottom(adj.value(), max))
     });
     let span = if lines.is_empty() {
-        scroll_sync::anchor_at(y, &[], start_y, end_y)
+        scroll::anchor_at(y, &[], start_y, end_y)
     } else {
         let points = heading_points(view, lines);
         if points.is_empty() {
-            scroll_sync::anchor_at(y, &[], start_y, end_y)
+            scroll::anchor_at(y, &[], start_y, end_y)
         } else {
-            scroll_sync::anchor_at(y, &points, start_y, end_y)
+            scroll::anchor_at(y, &points, start_y, end_y)
         }
     };
-    scroll_sync::typing_caret_anchor(
+    scroll::typing_caret_anchor(
         end_snap,
-        scroll_sync::caret_snaps_bottom(insert.line(), buffer.line_count(), y, end_y),
+        scroll::caret_snaps_bottom(insert.line(), buffer.line_count(), y, end_y),
         span,
     )
 }
@@ -55,10 +54,10 @@ pub fn editor_caret_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAnc
 pub fn editor_scroll_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAnchor {
     if let Some(adj) = view.vadjustment() {
         let max = (adj.upper() - adj.page_size()).max(0.0);
-        if let Some(snap) = scroll_sync::snap_top(adj.value(), max) {
+        if let Some(snap) = scroll::snap_top(adj.value(), max) {
             return snap;
         }
-        if let Some(snap) = scroll_sync::snap_bottom(adj.value(), max) {
+        if let Some(snap) = scroll::snap_bottom(adj.value(), max) {
             return snap;
         }
     }
@@ -77,13 +76,13 @@ pub fn editor_scroll_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAn
     let buffer = view.buffer();
     let start_y = iter_top(view, &buffer.start_iter());
     let end_y = iter_bottom(view, &buffer.end_iter());
-    let mut anchor = scroll_sync::anchor_at(y, &points, start_y, end_y);
+    let mut anchor = scroll::anchor_at(y, &points, start_y, end_y);
     if let Some(adj) = view.vadjustment() {
         let max = (adj.upper() - adj.page_size()).max(0.0);
-        let p = if max <= scroll_sync::END_EPS {
+        let p = if max <= scroll::END_EPS {
             0.0
         } else {
-            scroll_sync::clamp_01(adj.value() / max)
+            scroll::clamp_01(adj.value() / max)
         };
         anchor = anchor.with_progress(p);
     }
@@ -109,7 +108,7 @@ pub fn apply_anchor_to_editor(
     let buffer = view.buffer();
     let start_y = iter_top(view, &buffer.start_iter());
     let end_y = iter_bottom(view, &buffer.end_iter());
-    let Some(target_y) = scroll_sync::y_at(anchor, &points, start_y, end_y) else {
+    let Some(target_y) = scroll::y_at(anchor, &points, start_y, end_y) else {
         return;
     };
     let rect = view.visible_rect();
@@ -132,10 +131,10 @@ fn editor_ratio(view: &sourceview5::View) -> ScrollAnchor {
         return ScrollAnchor::ratio(0.0);
     };
     let max = (adj.upper() - adj.page_size()).max(0.0);
-    if max <= scroll_sync::END_EPS {
+    if max <= scroll::END_EPS {
         return ScrollAnchor::ratio(0.0);
     }
-    ScrollAnchor::ratio(scroll_sync::clamp_01(adj.value() / max))
+    ScrollAnchor::ratio(scroll::clamp_01(adj.value() / max))
 }
 
 fn heading_points(view: &sourceview5::View, lines: &[u32]) -> Vec<(u32, f64)> {
@@ -171,7 +170,7 @@ mod tests {
     use super::*;
 
     fn prefer_caret_elapsed(elapsed: Option<Duration>) -> bool {
-        scroll_sync::follow_caret_while_typing(elapsed, false)
+        scroll::follow_caret_while_typing(elapsed, false)
     }
 
     #[test]
@@ -190,7 +189,7 @@ mod tests {
         let heading = place_align_scroll(80.0, 40.0, 0.0, 1000.0);
         let with_p = dest_scroll_value(80.0, 40.0, 0.0, 1000.0, 0.5);
         assert!((with_p - heading).abs() < 1e-9);
-        let y = scroll_sync::y_at(
+        let y = scroll::y_at(
             ScrollAnchor::heading(10, 20, 0.25).with_progress(0.99),
             &[(10, 40.0), (20, 80.0)],
             0.0,
@@ -205,11 +204,11 @@ mod tests {
         assert!(prefer_caret_elapsed(Some(Duration::from_millis(0))));
         assert!(prefer_caret_elapsed(Some(Duration::from_millis(200))));
         assert!(prefer_caret_elapsed(Some(
-            scroll_sync::TYPING_QUIET - Duration::from_millis(1)
+            scroll::TYPING_QUIET - Duration::from_millis(1)
         )));
-        assert!(!prefer_caret_elapsed(Some(scroll_sync::TYPING_QUIET)));
+        assert!(!prefer_caret_elapsed(Some(scroll::TYPING_QUIET)));
         assert!(!prefer_caret_elapsed(None));
-        assert_eq!(scroll_sync::TYPING_QUIET, Duration::from_millis(1500));
+        assert_eq!(scroll::TYPING_QUIET, Duration::from_millis(1500));
     }
 
     /// A gap after a key is still typing. Heading sync must not resume at 200ms.
@@ -250,11 +249,11 @@ mod tests {
 
     #[test]
     fn t44_caret_last_line_snaps_ratio_one() {
-        assert!(scroll_sync::caret_snaps_bottom(9, 10, 0.0, 100.0));
+        assert!(scroll::caret_snaps_bottom(9, 10, 0.0, 100.0));
         const BODY: &str = include_str!("editor_scroll.rs");
         assert!(BODY.contains("caret_snaps_bottom"));
         assert!(BODY.contains("typing_caret_anchor"));
         assert!(BODY.contains("fn editor_caret_anchor"));
-        assert!(include_str!("scroll_sync.rs").contains("ScrollAnchor::ratio(1.0)"));
+        assert!(include_str!("../markdown/scroll.rs").contains("ScrollAnchor::ratio(1.0)"));
     }
 }

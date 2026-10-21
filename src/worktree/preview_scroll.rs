@@ -2,9 +2,9 @@
 
 use gtk::prelude::*;
 
-use super::scroll_sync::{self, ScrollAnchor};
+use crate::markdown::scroll::{self, ScrollAnchor};
 
-const ALIGN: f64 = scroll_sync::ALIGN;
+const ALIGN: f64 = scroll::ALIGN;
 
 /// Heading document Y from widget bounds in `md_box`.
 #[must_use]
@@ -44,10 +44,10 @@ pub fn preview_scroll_anchor(
 ) -> ScrollAnchor {
     let adj = scroll.vadjustment();
     let max = (adj.upper() - adj.page_size()).max(0.0);
-    if let Some(snap) = scroll_sync::snap_top(adj.value(), max) {
+    if let Some(snap) = scroll::snap_top(adj.value(), max) {
         return snap;
     }
-    if let Some(snap) = scroll_sync::snap_bottom(adj.value(), max) {
+    if let Some(snap) = scroll::snap_bottom(adj.value(), max) {
         return snap;
     }
     if points.is_empty() {
@@ -60,11 +60,11 @@ pub fn preview_scroll_anchor(
     let y = adj.value() + page * ALIGN;
     let start_y = 0.0;
     let end_y = f64::from(md_box.height().max(0));
-    let mut anchor = scroll_sync::anchor_at(y, points, start_y, end_y);
-    let p = if max <= scroll_sync::END_EPS {
+    let mut anchor = scroll::anchor_at(y, points, start_y, end_y);
+    let p = if max <= scroll::END_EPS {
         0.0
     } else {
-        scroll_sync::clamp_01(adj.value() / max)
+        scroll::clamp_01(adj.value() / max)
     };
     anchor = anchor.with_progress(p);
     anchor
@@ -88,7 +88,7 @@ pub fn apply_anchor_to_preview(
     }
     let start_y = 0.0;
     let end_y = f64::from(md_box.height().max(0));
-    let Some(target_y) = scroll_sync::y_at(anchor, points, start_y, end_y) else {
+    let Some(target_y) = scroll::y_at(anchor, points, start_y, end_y) else {
         return;
     };
     let page = adj.page_size();
@@ -107,8 +107,8 @@ pub fn apply_anchor_to_preview(
 
 fn preview_ratio(adj: &gtk::Adjustment) -> ScrollAnchor {
     let max = (adj.upper() - adj.page_size()).max(0.0);
-    if max <= scroll_sync::END_EPS {
+    if max <= scroll::END_EPS {
         return ScrollAnchor::ratio(0.0);
     }
-    ScrollAnchor::ratio(scroll_sync::clamp_01(adj.value() / max))
+    ScrollAnchor::ratio(scroll::clamp_01(adj.value() / max))
 }

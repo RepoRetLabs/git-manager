@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
-description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.149"
+description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and the split scroll re-export. Open when changing Save/tree writes; not History Before/After.
+version: "1.0.150"
 status: current
 audience:
   - developers
@@ -54,7 +54,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
 | `md_link_review.rs` | Markdown link review shared by Preview and the editor. Copy stays in the app. Open is explicit. An executable opens in the editor and is not run. A script, file, or network link is copy-only |
 | `md_link_tests.rs` | Markdown link click tests: nothing launches until Open, script and file links are copy-only, and an in-repo link still opens here (`#[cfg(test)]`) |
-| `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |
+| `scroll_sync.rs` | Re-export of the heading-span scroll formula in `src/markdown/scroll.rs`. No function body |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |

@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.27"
+version: "1.1.28"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-10-14"
+last_updated: "2026-10-20"
 ---
 
 # git-manager — as-built src map
@@ -52,7 +52,8 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/worktree/md_split.rs` | Markdown split layout |
 | `src/worktree/md_preview.rs` | Markdown Preview widgets. A remote image is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
 | `src/worktree/md_link_review.rs` | Markdown link review. Copy stays in the app. Open goes through preview safety |
-| `src/worktree/scroll_sync.rs` | GTK-free Split `ScrollAnchor` formula |
+| `src/markdown/scroll.rs` | GTK-free Split `ScrollAnchor` formula |
+| `src/worktree/scroll_sync.rs` | Re-export of that formula. No function body |
 | `src/worktree/scroll_gate.rs` | GTK-free Editor scroll 16ms coalesce |
 | `src/worktree/editor_scroll.rs` | SourceView heading-span sample/apply |
 | `src/worktree/preview_scroll.rs` | Preview heading Y cache and apply |
@@ -105,6 +106,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.28 | Split scroll formula lives in `src/markdown/scroll.rs`. `src/worktree/scroll_sync.rs` re-exports it (2026-10-20) |
 | 1.1.27 | Add `clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`, `clone_panel.rs`, `staged_set.rs`, `staged_choice.rs`, `mgr_commit.rs`, and `staged_chooser.rs` (2026-10-14) |
 | 1.1.26 | Markdown image cap and header check. Media, work, Center, and conflict switches each have one helper (2026-10-12) |
 | 1.1.25 | Files and History empty copy, and the tab-switch helpers (2026-10-12) |

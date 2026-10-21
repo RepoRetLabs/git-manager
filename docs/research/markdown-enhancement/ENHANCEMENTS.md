@@ -89,7 +89,7 @@ While a person is typing, both panes follow the caret. Heading sync runs again o
 
 ### 4. Scroll sync in `src/markdown`
 
-**Phase:** `md-scroll` (`active`).
+**Phase:** `md-scroll` (`done`).
 
 Move the split-view scroll formula into `src/markdown` as its own module. The formula is already free of GTK. It lives in `src/worktree/scroll_sync.rs` and interpolates between heading lines. `src/worktree/editor_scroll.rs` and `src/worktree/preview_scroll.rs` apply that result to the scroll bars. Those two files stay the wiring. The move keeps the heading anchors, end magnets, and ratio fallback, and it includes the typing rule in item 3. The preference key `scroll-sync` stays forced on.
 

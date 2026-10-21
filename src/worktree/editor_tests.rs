@@ -2014,7 +2014,7 @@ fn t30_sync_only_in_split_without_tools_overlay() {
 #[test]
 fn t66_covering_and_mode_restore_last_scroll_span() {
     const EDITOR: &str = include_str!("editor.rs");
-    const SYNC: &str = include_str!("scroll_sync.rs");
+    const SYNC: &str = include_str!("../markdown/scroll.rs");
     assert!(SYNC.contains("fn restore_peer"));
     assert!(SYNC.contains("fn restore_uncover"));
     assert!(SYNC.contains("fn records_viewer_scroll"));
@@ -2129,6 +2129,7 @@ fn t39_prod_scroll_path_has_no_webview_scripts() {
         include_str!("editor_scroll.rs"),
         include_str!("preview_scroll.rs"),
         include_str!("scroll_sync.rs"),
+        include_str!("../markdown/scroll.rs"),
         include_str!("scroll_gate.rs"),
         include_str!("../markdown/syntax.rs"),
     ] {

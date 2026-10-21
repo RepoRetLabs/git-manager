@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.205"
+version: "2.7.206"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-19"
+last_updated: "2026-10-20"
 ---
 
 # Repository Maintenance Rules
@@ -208,7 +208,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Link review | `src/preview/link_review.rs`. Theme monospace font. Whole-line scroll. Visible scrollbar. No own background. Theme colours. `focus_dialog_start` is the one starting-focus helper |
 | Link review | Host, address, warnings. Copy stays in the app. Open is separate. Script/file links have Copy only |
 | Media page | `src/preview/media_view.rs` — image and PDF Fit, Fill, and a zoom menu (Automatic on a PDF, Fit Width, Fit Page, and preset sizes). Zoom in and out use fixed steps from 25% to 800%. A PDF opens in Automatic. 100% is actual size. Leaving fullscreen or resizing the window refits Automatic, Fit Width, and Fit Page right away. A mouse double-click chooses Fit Width on a PDF and toggles 100% and Fit on an image. A touchscreen double-tap zooms in one step and returns to fit at 800%. Pinch and stacked PDF scroll stay here. After zoom or scroll settles, a keyed pdf-sharp job redraws the visible pages into a sharp-texture cache. A newer zoom drops the older draw, and switching files cancels it. When a full redraw would pass the pixel cap, the visible part is a sharp tile over the low-resolution page. Opening a PDF asks that worker once for the page count and every page size, and does not parse the file on the window. When that measure fails, the file is shown as binary and is not shown as text. Page sizes for that tile come from the worker, or from sizes it already stored. A size read that returns nothing can be tried a few more times, then it is left alone. Scrolling right after a zoom keeps the place you moved to. A sharp tile does not move the scroll position or change a known page size. The open file keeps one `Arc` of its PDF bytes. PDF link rectangles are parsed on that worker and are not clickable until the parse arrives. The review shows the full address, and a long one keeps its scrollbar visible. Nothing opens until you choose Open. A web link opens only with a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. A mail link opens only for to, cc, bcc, subject, and body. Tab leaves after the last link, and Shift+Tab leaves before the first. Escape returns to that link. An internal page link jumps. A link with no page is copy-only, as are file, script, and unknown links. A link parse that returns nothing can be tried a few more times, then it is left alone. Annotations stay drawn. A header gear sets the automatic size: fit the width, fit the page, or a cap at 100%, 125%, 150%, or 200%. The default is 100%. Versions stays visible and does nothing while a PDF is open |
-| Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
+| Split scroll formula | `src/markdown/scroll.rs` — GTK-free heading-span map, re-exported from `src/worktree/scroll_sync.rs`. `src/worktree/scroll_gate.rs` is the Editor coalesce |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
 | Tools terminal | `src/tools/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
@@ -405,6 +405,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.206 | Map the split scroll formula to `src/markdown/scroll.rs`; worktree `scroll_sync.rs` re-exports it (2026-10-20) |
 | 2.7.205 | Baseline note names unreleased testing 1.1.0 and code-density 1.0.0 on top of adopted 2.15.0 (2026-10-19) |
 | 2.7.204 | Map `rules/code-density.md` as a diagnostic report, not a gate (2026-10-18) |
 | 2.7.203 | Cite fail-first testing gates (`rules/testing.md`); baseline 2.15.0. Policy, not Domain A/B (2026-10-16) |
