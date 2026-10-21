@@ -995,6 +995,12 @@ pub(crate) enum PendingLeave {
         fragment: Option<String>,
         from: Option<editor::FileNavEntry>,
     },
+    /// Ctrl+click into the other half. The usual save runs first when that half is dirty.
+    DuoLink {
+        clicked_right: bool,
+        rel: PathBuf,
+        fragment: Option<String>,
+    },
     FileNavBack,
     FileNavForward,
 }
@@ -1047,6 +1053,11 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
             fragment,
             from,
         } => apply_md_link(reload, &rel, fragment.as_deref(), from),
+        PendingLeave::DuoLink {
+            clicked_right,
+            rel,
+            fragment,
+        } => apply_duo_link(reload, clicked_right, &rel, fragment.as_deref()),
         PendingLeave::FileNavBack => apply_file_nav_back(reload),
         PendingLeave::FileNavForward => apply_file_nav_forward(reload),
     }
@@ -2672,6 +2683,105 @@ pub(crate) fn open_md_link(reload: &HistoryReload, rel: &Path, fragment: Option<
         return;
     }
     apply_md_link(reload, rel, fragment.as_deref(), from);
+}
+
+/// Ctrl+click. One file opens the second half. Two files use the other half.
+/// A dirty half is saved through the same leave path as any other file switch.
+pub(crate) fn open_md_link_other(
+    reload: &HistoryReload,
+    clicked_right: bool,
+    rel: &Path,
+    fragment: Option<&str>,
+) {
+    let fragment = fragment.filter(|slug| !slug.is_empty()).map(str::to_string);
+    if duo_other_needs_leave(reload, clicked_right, rel) {
+        request_leave_editor(
+            reload,
+            PendingLeave::DuoLink {
+                clicked_right,
+                rel: rel.to_path_buf(),
+                fragment,
+            },
+        );
+        return;
+    }
+    apply_duo_link(reload, clicked_right, rel, fragment.as_deref());
+}
+
+/// The other half is dirty when it is the open editor file and the buffer differs.
+/// One open file is saved before the pair reloads it from disk.
+fn duo_other_needs_leave(reload: &HistoryReload, clicked_right: bool, rel: &Path) -> bool {
+    if !editor_needs_leave(reload) {
+        return false;
+    }
+    let Some((left, right)) = reload.editor.compare_paths() else {
+        return true;
+    };
+    let other = if clicked_right { left } else { right };
+    other.as_path() != rel && reload.editor.current_rel().as_deref() == Some(other.as_path())
+}
+
+fn apply_duo_link(reload: &HistoryReload, clicked_right: bool, rel: &Path, fragment: Option<&str>) {
+    if let Some((left, right)) = reload.editor.compare_paths() {
+        let clicked = if clicked_right {
+            right.as_path()
+        } else {
+            left.as_path()
+        };
+        if crate::markdown::links::duo_scrolls_this_half(clicked, rel) {
+            reload
+                .editor
+                .scroll_compare_fragment(clicked_right, fragment);
+            return;
+        }
+        let other_right = !clicked_right;
+        let other = if other_right { right } else { left };
+        if other.as_path() == rel {
+            reload.editor.scroll_compare_fragment(other_right, fragment);
+            return;
+        }
+        reload.editor.note_compare_fragment(other_right, fragment);
+        replace_compare_side(reload, other_right, rel);
+        return;
+    }
+    let Some(current) = reload.editor.current_rel() else {
+        open_md_link(reload, rel, fragment);
+        return;
+    };
+    reload.editor.note_compare_fragment(true, fragment);
+    open_second_half(reload, &current, rel);
+}
+
+/// The open file stays on the left. `right` is the Ctrl+click target.
+fn open_second_half(reload: &HistoryReload, left: &Path, right: &Path) {
+    if tree_path_is_dir(reload, right) {
+        return;
+    }
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        show_repo_tab(reload, workdir::RepoTab::Repository, false);
+    }
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_reveal_clears_filter(&query, left)
+        || workdir::tree_reveal_clears_filter(&query, right)
+    {
+        reload.changes.tree_filter.set_text("");
+    }
+    {
+        let mut expanded = reload.changes.expanded.borrow_mut();
+        for dir in workdir::tree_ancestor_dirs(left) {
+            expanded.insert(dir);
+        }
+        for dir in workdir::tree_ancestor_dirs(right) {
+            expanded.insert(dir);
+        }
+    }
+    apply_tree_rows(reload);
+    apply_tree_picks(
+        reload,
+        vec![left.to_path_buf(), right.to_path_buf()],
+        right.to_path_buf(),
+    );
+    scroll_tree_path_into_view(reload, right);
 }
 
 fn apply_md_link(

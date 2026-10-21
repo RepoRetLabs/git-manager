@@ -1446,6 +1446,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_open_other: Rc::new(RefCell::new(None)),
             on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
@@ -1468,6 +1469,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_open_other: Rc::new(RefCell::new(None)),
             on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
@@ -1490,6 +1492,7 @@ impl EditorPane {
             heading_at: Rc::new(RefCell::new(Vec::new())),
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
+            on_open_other: Rc::new(RefCell::new(None)),
             on_expand_dir: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
@@ -3835,7 +3838,10 @@ impl EditorPane {
         click.set_button(gtk::gdk::BUTTON_PRIMARY);
         let pane = self.clone();
         click.connect_released(move |gesture, n_press, x, y| {
-            if n_press == 1 && pane.activate_markdown_link(x, y) {
+            let ctrl = gesture
+                .current_event_state()
+                .contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            if n_press == 1 && pane.activate_markdown_link(x, y, ctrl) {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
             }
         });
@@ -3910,12 +3916,27 @@ impl EditorPane {
         buf.apply_tag(&tag, &from, &to);
     }
 
-    fn activate_markdown_link(&self, x: f64, y: f64) -> bool {
+    fn activate_markdown_link(&self, x: f64, y: f64, ctrl: bool) -> bool {
         let Some(span) = self.link_at_pointer(x, y) else {
             return false;
         };
         let root = self.md_workdir.borrow().clone();
         let from = self.current_rel.borrow().clone();
+        let decision = crate::markdown::links::duo_click(
+            ctrl,
+            &span.target,
+            root.as_deref(),
+            from.as_deref(),
+            |path| path.is_dir(),
+            path_is_executable,
+        );
+        if let crate::markdown::links::DuoClick::Other { rel, slug } = decision {
+            let hook = self.md_nav.on_open_other.borrow().clone();
+            if let Some(hook) = hook {
+                hook(&rel, slug.as_deref());
+                return true;
+            }
+        }
         let plan = crate::markdown::links::plan_click(
             &span.target,
             root.as_deref(),
@@ -3995,6 +4016,85 @@ impl EditorPane {
         }
     }
 
+    /// Ctrl+click. `clicked_right` is the half under the pointer. One file uses false.
+    pub(crate) fn connect_open_other(&self, f: impl Fn(bool, &Path, Option<&str>) + 'static) {
+        let hook: Rc<dyn Fn(bool, &Path, Option<&str>)> = Rc::new(f);
+        self.bind_open_other(&self.md_nav, false, Rc::clone(&hook));
+        self.bind_open_other(&self.compare_left_md_nav, false, Rc::clone(&hook));
+        self.bind_open_other(&self.compare_right_md_nav, true, hook);
+    }
+
+    fn bind_open_other(
+        &self,
+        nav: &MdPreviewNav,
+        clicked_right: bool,
+        hook: Rc<dyn Fn(bool, &Path, Option<&str>)>,
+    ) {
+        *nav.on_open_other.borrow_mut() = Some(Rc::new(move |rel, fragment| {
+            hook(clicked_right, rel, fragment);
+        }));
+    }
+
+    /// Remember a heading for the half that is about to open. The fill scrolls.
+    pub(crate) fn note_compare_fragment(&self, right: bool, slug: Option<&str>) {
+        let nav = if right {
+            &self.compare_right_md_nav
+        } else {
+            &self.compare_left_md_nav
+        };
+        nav.pending_fragment
+            .replace(slug.filter(|text| !text.is_empty()).map(str::to_string));
+    }
+
+    /// Scroll a half that already shows this document. Does not replace the file.
+    pub(crate) fn scroll_compare_fragment(&self, right: bool, slug: Option<&str>) {
+        let Some(slug) = slug.filter(|text| !text.is_empty()) else {
+            return;
+        };
+        let nav = if right {
+            &self.compare_right_md_nav
+        } else {
+            &self.compare_left_md_nav
+        };
+        if md_jump_fragment(nav, slug) {
+            nav.pending_fragment.replace(None);
+        } else {
+            nav.pending_fragment.replace(Some(slug.to_string()));
+        }
+        self.scroll_compare_editor_fragment(right, slug);
+    }
+
+    fn scroll_compare_editor_fragment(&self, right: bool, slug: &str) {
+        let (buf, view) = if right {
+            (&self.compare_right_buf, &self.compare_right_view)
+        } else {
+            (&self.compare_left_buf, &self.compare_left_view)
+        };
+        let full = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        let entries = md_index::entries_from_markdown(&full);
+        let mut seen = HashMap::new();
+        for entry in entries {
+            let got =
+                markdown::unique_heading_slug(&markdown::heading_slug(&entry.text), &mut seen);
+            if !got.eq_ignore_ascii_case(slug) {
+                continue;
+            }
+            let Some(line) = i32::try_from(entry.line)
+                .ok()
+                .and_then(|line| line.checked_sub(1))
+            else {
+                return;
+            };
+            let Some(mut iter) = buf.iter_at_line(line) else {
+                return;
+            };
+            let _ = view.scroll_to_iter(&mut iter, 0.1, true, 0.0, 0.0);
+            return;
+        }
+    }
+
     pub(crate) fn connect_open_path(&self, f: impl Fn(&Path, Option<&str>) + 'static) {
         let open: Rc<dyn Fn(&Path, Option<&str>)> = Rc::new(f);
         *self.md_nav.on_open_path.borrow_mut() = Some(Rc::clone(&open));
@@ -4003,6 +4103,7 @@ impl EditorPane {
     }
 
     /// A Markdown link in one half. Same file jumps. Another file replaces that half.
+    /// Ctrl+click uses [`Self::connect_open_other`] and the other half.
     fn bind_compare_link(&self, right: bool, fallback: Rc<dyn Fn(&Path, Option<&str>)>) {
         let pane = self.clone();
         let nav = if right {

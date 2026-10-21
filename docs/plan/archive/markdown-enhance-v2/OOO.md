@@ -1,25 +1,25 @@
 ---
 title: "markdown-enhance-v2 — order of operations"
-description: "Pending map for markdown-enhance-v2. The live status is docs/WORKBOARD.md."
-version: "1.0.2"
-status: current
+description: "Archived map for markdown-enhance-v2. The live status is docs/WORKBOARD.md."
+version: "1.0.3"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../research/markdown-enhancement/ENHANCEMENTS.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../research/markdown-enhancement/ENHANCEMENTS.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-10-20"
 ---
 
 # Markdown enhance v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Decisions:** [ENHANCEMENTS.md](../../research/markdown-enhancement/ENHANCEMENTS.md)
+**Decisions:** [ENHANCEMENTS.md](../../../research/markdown-enhancement/ENHANCEMENTS.md)
 
 ---
 
@@ -37,7 +37,7 @@ No phase is `active`. Done work stays on the board with its commit. This table i
 | `md-yaml` | Preview | `done` | Preferences sets the default. The preview can show or hide that file's front matter. The source stays |
 | `md-spell` | Spell check | `done` | System spell check is explored from its own segment under `src/`, for every editable text |
 | `files-release` | Files | `done` | A Files row is selected on release, and only when the gesture was not a drag |
-| `duo-link` | Links | `active` | Last phase. Ctrl+click opens the link in the other of two files. A plain click stays in this half |
+| `duo-link` | Links | `done` | Last phase. Ctrl+click opens the link in the other of two files. A plain click stays in this half |
 
 `md-bar` (`4f989fdb`), `md-picture` (`e3e06348`), `md-type` (`f35cfbea`), and `md-scroll` (`7dab18ae`) are done.
 

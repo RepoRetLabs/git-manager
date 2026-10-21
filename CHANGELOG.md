@@ -16,6 +16,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Ctrl+click opens a Markdown link in the other file. One open file opens the second half. A plain click stays here. A heading scrolls that half. A website still asks first, and a folder expands.
 - Editable text underlines misspellings from the operating-system dictionary. The file editor, commit fields, About, clone URLs, and the conflict result use it. No dictionary leaves editing plain.
 - Preferences can auto-hide YAML front matter when a markdown preview opens. The preview can show or hide that block for the file on screen. The source `---` block stays.
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.

@@ -1019,6 +1019,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             open_md_link(&reload, rel, fragment);
         }
     ));
+    reload.editor.connect_open_other(clone!(
+        #[strong]
+        reload,
+        move |clicked_right, rel, fragment| {
+            super::files_tree::open_md_link_other(&reload, clicked_right, rel, fragment);
+        }
+    ));
     reload.editor.connect_expand_dir(clone!(
         #[strong]
         reload,

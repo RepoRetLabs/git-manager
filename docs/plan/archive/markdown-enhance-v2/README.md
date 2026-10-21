@@ -1,31 +1,31 @@
 ---
 title: "markdown-enhance-v2 — program annex"
-description: "Open index for markdown-enhance-v2. The live board points here."
-version: "1.0.2"
-status: current
+description: "Archived index for markdown-enhance-v2. The live board no longer points here."
+version: "1.0.3"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../../kit/rules/workboard.md
-  - ../../research/markdown-enhancement/ENHANCEMENTS.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../research/markdown-enhancement/ENHANCEMENTS.md
 last_updated: "2026-10-20"
 ---
 
 # Markdown enhance v2
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is the open map.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Decisions:** [ENHANCEMENTS.md](../../research/markdown-enhancement/ENHANCEMENTS.md). This annex is the execution map, not a second mission.
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — this pack is archived. The program is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Decisions:** [ENHANCEMENTS.md](../../../research/markdown-enhancement/ENHANCEMENTS.md). This annex is the execution map, not a second mission.
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `markdown-enhance-v2` |
-| **Status** | open |
-| **Next phase** | `duo-link` is `active`. `files-release` is done |
+| **Status** | archived |
+| **Next phase** | none — program complete |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click or a write changes, `src/README.md` when a new segment appears |
 
 ## Contents of this annex
@@ -37,7 +37,7 @@ last_updated: "2026-10-20"
 
 ## Rules
 
-1. Do not paste this phase table into [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md).
+1. Do not paste this phase table into [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md).
 2. **Next phase** stays aligned with the board. The active row is `md-bar`.
 3. Later phases get a full brief when they become `active`. The map in [OOO.md](./OOO.md) is the allow list until then.
 4. Promises ship on the L4 owners. This annex is not a product contract.

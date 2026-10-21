@@ -288,6 +288,86 @@ pub(crate) fn caution_tooltip(class: LinkClass) -> Option<&'static str> {
     Some("This web link stays closed until you choose Open. Nothing is fetched before that.")
 }
 
+/// Which half a markdown link click uses. A website, a copy-only target, and
+/// a folder stay on this half. Ctrl+click of an in-repository file uses the other.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DuoClick {
+    /// Existing click in this half.
+    Stay,
+    /// Same-file heading. Scroll this half. Do not open the other half.
+    ScrollThis(String),
+    /// Open `rel` in the other half. `slug` scrolls there when set.
+    Other { rel: PathBuf, slug: Option<String> },
+}
+
+/// `true` when `rel` is the file that was clicked. A same-file heading then
+/// scrolls this half. It does not open the other half.
+#[must_use]
+pub(crate) fn duo_scrolls_this_half(clicked: &Path, rel: &Path) -> bool {
+    clicked == rel
+}
+
+/// `ctrl` is Control at click. A plain click is [`DuoClick::Stay`].
+/// This does not open a file or a socket. Directory and executable checks are
+/// the closures, which a website never calls.
+#[must_use]
+pub(crate) fn duo_click(
+    ctrl: bool,
+    href: &str,
+    repo_root: Option<&Path>,
+    from_file: Option<&Path>,
+    is_dir: impl FnMut(&Path) -> bool,
+    is_exec: impl FnMut(&Path) -> bool,
+) -> DuoClick {
+    if !ctrl {
+        return DuoClick::Stay;
+    }
+    let href = href.trim();
+    match plan_click(href, repo_root, from_file, is_dir, is_exec) {
+        ClickPlan::ExpandDir(_) | ClickPlan::Review { .. } => DuoClick::Stay,
+        ClickPlan::Pass => pass_to_other(href, repo_root, from_file),
+    }
+}
+
+/// In-repository file for the other half. A heading in the file that was
+/// clicked scrolls this half. A website and a folder never reach here.
+fn pass_to_other(href: &str, repo_root: Option<&Path>, from_file: Option<&Path>) -> DuoClick {
+    let Some(from) = from_file else {
+        return DuoClick::Stay;
+    };
+    if href.starts_with('#') {
+        let Some(slug) = fragment_slug(href) else {
+            return DuoClick::Stay;
+        };
+        return DuoClick::ScrollThis(slug);
+    }
+    let Some(root) = repo_root else {
+        return DuoClick::Stay;
+    };
+    let Some(rel) = inside_rel(root, from, href) else {
+        return DuoClick::Stay;
+    };
+    if duo_scrolls_this_half(from, &rel) {
+        return match fragment_slug(href) {
+            Some(slug) => DuoClick::ScrollThis(slug),
+            None => DuoClick::Stay,
+        };
+    }
+    DuoClick::Other {
+        rel,
+        slug: fragment_slug(href),
+    }
+}
+
+/// Heading after `#`, using the existing fragment rules. Empty is none.
+fn fragment_slug(href: &str) -> Option<String> {
+    let (_, rest) = href.split_once('#')?;
+    match syntax::classify_md_link(&format!("#{rest}"), None, None) {
+        syntax::MdLinkTarget::Fragment(slug) if !slug.is_empty() => Some(slug),
+        _ => None,
+    }
+}
+
 /// Click plan. Directory and executable checks are the closures, which `http`
 /// and `https` never call.
 pub(crate) fn plan_click(

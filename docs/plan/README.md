@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.128"
+version: "1.0.129"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [markdown-enhance-v2](./markdown-enhance-v2/). Active phase `md-bar`. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** none. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,7 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [markdown-enhance-v2](./markdown-enhance-v2/) | open | Next is `md-print`, then the header helper, through `duo-link`. No phase is active |
+| [archive/markdown-enhance-v2](./archive/markdown-enhance-v2/) | done | Print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links |
 | [archive/markdown-enhance-v1](./archive/markdown-enhance-v1/) | done | Marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`. |
 | [duo-motion-v1](./duo-motion-v1/) | review | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not the live primary |
 | [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
@@ -102,6 +102,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.129 | `markdown-enhance-v2` complete. Annex archived. No open annex (2026-10-20) |
 | 1.0.128 | `markdown-enhance-v2` map: blank print page, then the header helper (2026-10-20) |
 | 1.0.127 | `markdown-enhance-v2` ends with `duo-link` (2026-10-20) |
 | 1.0.126 | Open annex `markdown-enhance-v2`. Active phase `md-bar` (2026-10-20) |

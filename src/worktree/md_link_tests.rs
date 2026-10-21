@@ -43,6 +43,7 @@ fn empty_nav() -> MdPreviewNav {
         heading_at: Rc::new(RefCell::new(Vec::new())),
         y_cache: Rc::new(RefCell::new(None)),
         on_open_path: Rc::new(RefCell::new(None)),
+        on_open_other: Rc::new(RefCell::new(None)),
         on_expand_dir: Rc::new(RefCell::new(None)),
         pending_fragment: Rc::new(RefCell::new(None)),
         fill_gen: Rc::new(Cell::new(0)),

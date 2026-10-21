@@ -6,10 +6,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gtk::gdk::prelude::{DisplayExt, PaintableExt};
+use gtk::gdk::prelude::{DeviceExt, DisplayExt, PaintableExt, SeatExt};
 use gtk::glib;
 use gtk::glib::prelude::ObjectExt;
-use gtk::prelude::{ButtonExt, Cast, CheckButtonExt, GridExt, RootExt, TextViewExt, WidgetExt};
+use gtk::prelude::{
+    ButtonExt, Cast, CheckButtonExt, EventControllerExt, GestureSingleExt, GridExt, RootExt,
+    TextViewExt, WidgetExt,
+};
 
 #[path = "md_link_review.rs"]
 mod md_link_review;
@@ -34,6 +37,8 @@ pub(crate) struct MdPreviewNav {
     pub(crate) heading_at: Rc<RefCell<Vec<(u32, gtk::Widget)>>>,
     pub(crate) y_cache: Rc<RefCell<Option<Vec<(u32, f64)>>>>,
     pub(crate) on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
+    /// Ctrl+click opens this target in the other half. Absent keeps this half.
+    pub(crate) on_open_other: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
     /// A folder link expands that folder in Files. It does not open a buffer.
     pub(crate) on_expand_dir: Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
     pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
@@ -1575,11 +1580,30 @@ fn md_flow_label(
             md_refresh_flow_nodes(&label);
         }
     ));
+    let ctrl_at_click = Rc::new(Cell::new(false));
+    let ctrl_gesture = gtk::GestureClick::new();
+    ctrl_gesture.set_button(gtk::gdk::BUTTON_PRIMARY);
+    ctrl_gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let ctrl_clear = ctrl_at_click.clone();
+    ctrl_gesture.connect_pressed(move |_, _, _, _| ctrl_clear.set(false));
+    let ctrl_set = ctrl_at_click.clone();
+    ctrl_gesture.connect_released(move |gesture, n_press, _, _| {
+        if n_press != 1 {
+            return;
+        }
+        ctrl_set.set(
+            gesture
+                .current_event_state()
+                .contains(gtk::gdk::ModifierType::CONTROL_MASK),
+        );
+    });
+    label.add_controller(ctrl_gesture);
     label.connect_activate_link(glib::clone!(
         #[strong]
         nav,
         move |label, uri| {
-            md_handle_link(label.upcast_ref(), &nav, uri);
+            let ctrl = ctrl_at_click.get() || control_held(label.upcast_ref());
+            md_handle_link(label.upcast_ref(), &nav, uri, ctrl);
             glib::Propagation::Stop
         }
     ));
@@ -1666,7 +1690,51 @@ fn pango_href_attr(href: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn md_handle_link(widget: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
+fn control_held(widget: &gtk::Widget) -> bool {
+    widget
+        .display()
+        .default_seat()
+        .and_then(|seat| seat.pointer())
+        .is_some_and(|pointer| {
+            pointer
+                .modifier_state()
+                .contains(gtk::gdk::ModifierType::CONTROL_MASK)
+        })
+}
+
+/// Ctrl+click of an in-repository file. A website and a folder return false
+/// so the existing review or Files expand still runs.
+fn open_other_half(nav: &MdPreviewNav, uri: &str, ctrl: bool) -> bool {
+    if !ctrl {
+        return false;
+    }
+    let workdir = nav.workdir.borrow().clone();
+    let file_rel = nav.file_rel.borrow().clone();
+    let decision = crate::markdown::links::duo_click(
+        true,
+        uri,
+        workdir.as_deref(),
+        file_rel.as_deref(),
+        |path| path.is_dir(),
+        path_is_executable,
+    );
+    let crate::markdown::links::DuoClick::Other { rel, slug } = decision else {
+        return false;
+    };
+    let hook = nav.on_open_other.borrow().clone();
+    let Some(hook) = hook else {
+        return false;
+    };
+    glib::idle_add_local_once(move || {
+        hook(&rel, slug.as_deref());
+    });
+    true
+}
+
+fn md_handle_link(widget: &gtk::Widget, nav: &MdPreviewNav, uri: &str, ctrl: bool) {
+    if open_other_half(nav, uri, ctrl) {
+        return;
+    }
     let workdir = nav.workdir.borrow().clone();
     let file_rel = nav.file_rel.borrow().clone();
     let plan = crate::markdown::links::plan_click(
