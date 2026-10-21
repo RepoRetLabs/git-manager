@@ -27,7 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The Editor header holds Italic, Bold, lists, a table grid, Picture, and Link just left of Viewer, Split, and Editor. A narrow header puts the rest under a vertical ellipsis.
 - Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
-- A Markdown right-click still offers italic and bold when text is selected. Lists and the table are on the Editor header helper, as one undo step.
+- A Markdown right-click does not offer italic or bold. Those stay on the Editor header and on Ctrl+I and Ctrl+B. Lists and the table stay on that header.
 - Enter continues a Markdown list or drops an empty item one level. Tab nests a bullet, task, or number by two spaces, and otherwise inserts two spaces. The Tools terminal still receives Tab.
 - Markdown preview shows task checkboxes, footnotes, and the five alert titles, and nests a two-space list under a wide number.
 - Image and PDF preview adds Actual size beside Fit and Fill.

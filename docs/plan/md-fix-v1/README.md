@@ -25,7 +25,7 @@ last_updated: "2026-10-21"
 |-------|--------|
 | **Program id** | `md-fix-v1` |
 | **Status** | open |
-| **Next phase** | `menu-marks` is `active`. `spell-menu` is done |
+| **Next phase** | `helper-center` is `active`. `menu-marks` is done |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md` |
 
 ## Contents of this annex

@@ -1,8 +1,9 @@
 use super::{bullet, in_fence, numbered, table, task};
 
 #[test]
-fn selection_menu_calls_apply_source_mark() {
+fn selection_menu_omits_italic_and_bold() {
     let editor = include_str!("../worktree/editor.rs");
+    let helper = include_str!("../worktree/md_helper.rs");
     let hook = editor
         .find("bind_insert_menu(&pane.view")
         .expect("files source hook");
@@ -15,16 +16,29 @@ fn selection_menu_calls_apply_source_mark() {
         .find("\nfn ")
         .expect("menu fn ends before the next function");
     let body = &editor[body_at..body_at + body_end];
-    assert!(body.contains("apply_source_mark"));
-    assert!(body.contains("MarkKind::Italic"));
-    assert!(body.contains("MarkKind::Bold"));
+    assert!(
+        !body.contains("(\"Italic\""),
+        "the selection menu still has an Italic row"
+    );
+    assert!(
+        !body.contains("(\"Bold\""),
+        "the selection menu still has a Bold row"
+    );
+    assert!(!body.contains("MarkKind::Italic"));
+    assert!(!body.contains("MarkKind::Bold"));
     assert!(!body.contains("toggle_mark"));
     assert!(!body.contains("Bullet list"));
     assert!(!body.contains("Numbered list"));
     assert!(!body.contains("Task list"));
     assert!(!body.contains("InsertKind::Table"));
-    assert!(body.contains("Italic"));
-    assert!(body.contains("Bold"));
+    assert!(
+        helper.contains("\"Italic\""),
+        "the header helper no longer lists Italic"
+    );
+    assert!(
+        helper.contains("\"Bold\""),
+        "the header helper no longer lists Bold"
+    );
     let insert_at = editor.find("fn apply_source_insert").expect("insert");
     let insert_end = editor[insert_at..].find("\nfn ").expect("insert fn ends");
     let insert = &editor[insert_at..insert_at + insert_end];

@@ -1866,7 +1866,7 @@ impl EditorPane {
         attach_doc_nav_menu(&pane.view);
         attach_doc_nav_menu(&pane.compare_left_view);
         attach_doc_nav_menu(&pane.compare_right_view);
-        bind_insert_menu(&pane.view, &pane.current_rel);
+        bind_insert_menu(&pane.view);
         bind_md_helper(&pane);
         attach_doc_nav_popover(&pane.md_nav.md_scroll, &pane.md_nav);
         attach_doc_nav_popover(&pane.compare_left_md_scroll, &pane.compare_left_md_nav);
@@ -9083,61 +9083,20 @@ fn chars_for_bytes(text: &str, byte: usize) -> i32 {
     i32::try_from(text[..byte].chars().count()).unwrap_or(0)
 }
 
-#[derive(Clone, Copy)]
-enum InsertKind {
-    Italic,
-    Bold,
-}
-
-fn named_insert_action(group: &gio::SimpleActionGroup, name: &str) -> gio::SimpleAction {
-    group
-        .lookup_action(name)
-        .and_then(|action| action.downcast::<gio::SimpleAction>().ok())
-        .unwrap_or_else(|| panic!("missing {name}"))
-}
-
-/// Italic and bold stay on the text menu. Lists and the table live on the header.
 /// GTK 4.18 does not move the caret on a secondary click, so a click with no
-/// selection places it before the text view opens its menu.
-fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>) {
+/// selection places it before the text view opens its menu. Italic and bold
+/// are not rows on that menu.
+fn bind_insert_menu(view: &sourceview5::View) {
     let Some(existing) = view.extra_menu() else {
         return;
     };
-    let Ok(menu) = existing.downcast::<gio::Menu>() else {
+    if existing.downcast::<gio::Menu>().is_err() {
         return;
-    };
-    let section = gio::Menu::new();
-    let group = gio::SimpleActionGroup::new();
-    let rows = [
-        ("Italic", "italic", InsertKind::Italic),
-        ("Bold", "bold", InsertKind::Bold),
-    ];
-    for (label, name, kind) in rows {
-        let action = gio::SimpleAction::new(name, None);
-        action.set_enabled(false);
-        let view_action = view.clone();
-        action.connect_activate(move |_, _| match kind {
-            InsertKind::Italic => {
-                apply_source_mark(&view_action, crate::markdown::marks::MarkKind::Italic);
-            }
-            InsertKind::Bold => {
-                apply_source_mark(&view_action, crate::markdown::marks::MarkKind::Bold);
-            }
-        });
-        group.add_action(&action);
-        let item = gio::MenuItem::new(Some(label), Some(&format!("md-insert.{name}")));
-        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-        section.append_item(&item);
     }
-    menu.append_section(None, &section);
-    view.insert_action_group("md-insert", Some(&group));
-    let italic = named_insert_action(&group, "italic");
-    let bold = named_insert_action(&group, "bold");
     let click = gtk::GestureClick::new();
     click.set_button(gtk::gdk::BUTTON_SECONDARY);
     click.set_propagation_phase(gtk::PropagationPhase::Capture);
     let view_click = view.clone();
-    let rel = rel.clone();
     click.connect_pressed(move |_, n_press, x, y| {
         if n_press != 1 {
             return;
@@ -9147,12 +9106,6 @@ fn bind_insert_menu(view: &sourceview5::View, rel: &Rc<RefCell<Option<PathBuf>>>
         if editable && buf.selection_bounds().is_none() {
             place_source_caret(&view_click, x, y);
         }
-        let path = rel.borrow().clone();
-        let markdown = editable && path.as_deref().is_some_and(markdown::is_markdown_path);
-        let selected = view_click.buffer().selection_bounds().is_some();
-        let marks = markdown && selected;
-        italic.set_enabled(marks);
-        bold.set_enabled(marks);
     });
     view.add_controller(click);
 }
