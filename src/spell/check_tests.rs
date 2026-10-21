@@ -1,7 +1,10 @@
 use std::io::Write;
 use std::path::Path;
 
-use super::{check_language, check_text, check_word_list, SpellReport, Spelling};
+use super::{
+    check_language, check_text, check_word_list, suggestions, suggestions_for_language,
+    suggestions_for_list, SpellReport, Spelling,
+};
 
 fn marked_words<'a>(text: &'a str, spans: &[Spelling]) -> Vec<&'a str> {
     spans
@@ -14,8 +17,14 @@ fn marked_words<'a>(text: &'a str, spans: &[Spelling]) -> Vec<&'a str> {
 fn system_dictionary_reports_a_known_misspelling_or_is_unavailable() {
     let text = "hello helllo";
     let report = check_text(text);
+    let offered = suggestions("helllo");
     match report {
-        SpellReport::Unavailable => {}
+        SpellReport::Unavailable => {
+            assert!(
+                offered.is_empty(),
+                "no dictionary must not suggest, got {offered:?}"
+            );
+        }
         SpellReport::Words(spans) => {
             let marked = marked_words(text, &spans);
             assert!(
@@ -25,6 +34,10 @@ fn system_dictionary_reports_a_known_misspelling_or_is_unavailable() {
             assert!(
                 marked.iter().all(|word| *word != "hello"),
                 "hello must stay unmarked: {marked:?}"
+            );
+            assert!(
+                offered.iter().any(|word| word == "hello"),
+                "helllo should suggest hello, got {offered:?}"
             );
         }
     }
@@ -46,6 +59,30 @@ fn missing_dictionary_is_unavailable() {
         "a missing word list must be unavailable, not {report:?}"
     );
     assert!(!missing.exists(), "a missing word list must not be created");
+}
+
+#[test]
+fn fixture_word_list_suggests_hello_and_a_missing_list_is_empty() {
+    let mut file = tempfile::NamedTempFile::new().expect("word list");
+    writeln!(file, "hello").expect("word");
+    file.flush().expect("flush");
+    let got = suggestions_for_list("helllo", file.path());
+    assert!(
+        got.iter().any(|word| word == "hello"),
+        "helllo should suggest hello from the fixture, got {got:?}"
+    );
+    let missing = Path::new("/no/such/git-manager-spell-suggest");
+    let none = suggestions_for_list("helllo", missing);
+    assert!(
+        none.is_empty(),
+        "a missing dictionary must return no suggestions, not {none:?}"
+    );
+    assert!(!missing.exists(), "a missing word list must not be created");
+    let missing_lang = suggestions_for_language("helllo", "zz_ZZ");
+    assert!(
+        missing_lang.is_empty(),
+        "a missing dictionary must return no suggestions, not {missing_lang:?}"
+    );
 }
 
 #[test]

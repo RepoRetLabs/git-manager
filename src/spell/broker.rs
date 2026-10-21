@@ -11,6 +11,9 @@ type RequestDict = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_vo
 #[cfg(test)]
 type FreeDict = unsafe extern "C" fn(*mut c_void, *mut c_void);
 type DictCheck = unsafe extern "C" fn(*mut c_void, *const c_char, isize) -> i32;
+type DictSuggest =
+    unsafe extern "C" fn(*mut c_void, *const c_char, isize, *mut libc::size_t) -> *mut *mut c_char;
+type FreeStrings = unsafe extern "C" fn(*mut c_void, *mut *mut c_char);
 type DictExists = unsafe extern "C" fn(*mut c_void, *const c_char) -> i32;
 type Describe =
     unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *const c_char, *mut c_void);
@@ -24,6 +27,8 @@ struct Engine {
     #[cfg(test)]
     free_dict: FreeDict,
     dict_check: DictCheck,
+    dict_suggest: Option<DictSuggest>,
+    free_strings: Option<FreeStrings>,
     dict_exists: DictExists,
     list_dicts: ListDicts,
     system: Option<*mut c_void>,
@@ -114,6 +119,61 @@ pub(super) fn word_list<T>(
     Some(value)
 }
 
+pub(super) fn system_suggest(word: &str) -> Option<Vec<String>> {
+    let mut slot = ready()?;
+    let engine = engine(&mut slot)?;
+    let dict = engine.ensure_system()?;
+    let suggest = engine.dict_suggest?;
+    let free_strings = engine.free_strings?;
+    Some(collect_suggestions(suggest, free_strings, dict, word))
+}
+
+#[cfg(test)]
+pub(super) fn language_suggest(tag: &str, word: &str) -> Option<Vec<String>> {
+    if tag.is_empty() || tag.contains('\0') {
+        return None;
+    }
+    let mut slot = ready()?;
+    let offered = {
+        let engine = engine(&mut slot)?;
+        let dict = engine.request(tag)?;
+        let suggest = engine.dict_suggest?;
+        let free_strings = engine.free_strings?;
+        let held = DictGuard {
+            free: engine.free_dict,
+            broker: engine.broker,
+            dict,
+        };
+        let offered = collect_suggestions(suggest, free_strings, held.dict, word);
+        drop(held);
+        offered
+    };
+    Some(offered)
+}
+
+#[cfg(test)]
+pub(super) fn word_list_suggest(path: &str, word: &str) -> Option<Vec<String>> {
+    if path.is_empty() || path.contains('\0') {
+        return None;
+    }
+    let mut slot = ready()?;
+    let offered = {
+        let engine = engine(&mut slot)?;
+        let dict = engine.pwl(path)?;
+        let suggest = engine.dict_suggest?;
+        let free_strings = engine.free_strings?;
+        let held = DictGuard {
+            free: engine.free_dict,
+            broker: engine.broker,
+            dict,
+        };
+        let offered = collect_suggestions(suggest, free_strings, held.dict, word);
+        drop(held);
+        offered
+    };
+    Some(offered)
+}
+
 fn ready() -> Option<MutexGuard<'static, Load>> {
     let mut guard = ENGINE.lock().unwrap_or_else(|err| err.into_inner());
     if matches!(*guard, Load::Pending) {
@@ -131,6 +191,43 @@ fn engine(load: &mut Load) -> Option<&mut Engine> {
         Load::Ready(engine) => Some(engine),
         Load::Pending | Load::Missing => None,
     }
+}
+
+fn collect_suggestions(
+    suggest: DictSuggest,
+    free_strings: FreeStrings,
+    dict: *mut c_void,
+    word: &str,
+) -> Vec<String> {
+    if dict.is_null() || word.is_empty() || word.len() > 64 || word.contains('\0') {
+        return Vec::new();
+    }
+    let Ok(c_word) = CString::new(word) else {
+        return Vec::new();
+    };
+    let Ok(len) = isize::try_from(word.len()) else {
+        return Vec::new();
+    };
+    let mut count: libc::size_t = 0;
+    let list = unsafe { suggest(dict, c_word.as_ptr(), len, &mut count) };
+    if list.is_null() {
+        return Vec::new();
+    }
+    let limit = usize::try_from(count).unwrap_or(0).min(48);
+    let mut out = Vec::with_capacity(limit);
+    for index in 0..limit {
+        let ptr = unsafe { *list.add(index) };
+        if ptr.is_null() {
+            break;
+        }
+        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy();
+        if text.is_empty() {
+            continue;
+        }
+        out.push(text.into_owned());
+    }
+    unsafe { free_strings(dict, list) };
+    out
 }
 
 fn word_ok(check: DictCheck, dict: *mut c_void, word: &str) -> bool {
@@ -156,6 +253,8 @@ impl Engine {
         #[cfg(test)]
         let free_dict: FreeDict = sym(lib, c"enchant_broker_free_dict")?;
         let dict_check: DictCheck = sym(lib, c"enchant_dict_check")?;
+        let dict_suggest: Option<DictSuggest> = sym(lib, c"enchant_dict_suggest");
+        let free_strings: Option<FreeStrings> = sym(lib, c"enchant_dict_free_string_list");
         let dict_exists: DictExists = sym(lib, c"enchant_broker_dict_exists")?;
         let list_dicts: ListDicts = sym(lib, c"enchant_broker_list_dicts")?;
         let broker = unsafe { init() };
@@ -170,6 +269,8 @@ impl Engine {
             #[cfg(test)]
             free_dict,
             dict_check,
+            dict_suggest,
+            free_strings,
             dict_exists,
             list_dicts,
             system: None,

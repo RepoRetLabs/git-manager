@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.603"
+version: "0.1.604"
 status: current
 audience:
   - developers
@@ -175,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.604 | A right-click on a misspelled word lists dictionary suggestions and can ignore that word in the buffer. The Tools terminal is not checked (2026-10-21) |
 | 0.1.603 | Dropping a Files row onto the markdown editor inserts the relative link at the pointer, not at the last caret (2026-10-21) |
 | 0.1.602 | Ctrl+click opens a Markdown link in the other file. One open file opens the second half. A plain click stays here. A heading scrolls that half. A website still asks first, and a folder expands (2026-10-20) |
 | 0.1.601 | Releasing the pointer on a Files row selects it. A drag keeps the rows already selected and does not select the row under the pointer (2026-10-20) |

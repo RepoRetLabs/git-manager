@@ -25,7 +25,7 @@ last_updated: "2026-10-21"
 |-------|--------|
 | **Program id** | `md-fix-v1` |
 | **Status** | open |
-| **Next phase** | `spell-menu` is `active`. `yaml-fold-gap` is done |
+| **Next phase** | `menu-marks` is `active`. `spell-menu` is done |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md` |
 
 ## Contents of this annex
