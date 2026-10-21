@@ -58,7 +58,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `md_helper.rs` | Editor header helper centered in the free space after the path and the controls that stay, including Undo and Redo. Italic, bold, lists, a 5 by 5 table grid, and picture. Link opens Insert Blank or a caret helper. Blank is `[link](path)`. A heading fills both fields. A file fills only the address. Buttons that do not fit, including gray ones, move under the vertical ellipsis. Opening the Markdown Map recenters the group. One group follows the focused editor |
+| `md_helper.rs` | Editor header helper centered in the free space after the path and the controls that stay, including Undo and Redo. In Viewer + Editor that space is the Editor column, not the Preview plus Editor width. Italic, bold, lists, a 5 by 5 table grid, and picture. Link opens Insert Blank or a caret helper. Blank is `[link](path)`. A heading fills both fields. A file fills only the address. Buttons that do not fit, including gray ones, move under the vertical ellipsis. Opening the Markdown Map recenters the group in the Editor column that remains. One group follows the focused editor |
 | `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash). A left click still jumps. A right-click inserts an in-file link |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 

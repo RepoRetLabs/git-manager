@@ -17,6 +17,38 @@ fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
 }
 
 #[test]
+fn helper_split_center_uses_the_editor_column() {
+    use super::md_helper::helper_editor_span;
+    // Header 1000. Split's preview column is 500, so the center is the editor half.
+    assert_eq!(
+        helper_editor_span(1000, 500),
+        (500, 500),
+        "Split center used the full header width"
+    );
+    // Editor-only has one column.
+    assert_eq!(helper_editor_span(1000, 0), (0, 1000));
+    // Markdown Map gutter 192. The editor is the right half of what remains.
+    let gutter = 192;
+    let doc = 1000 - gutter;
+    let preview = gutter + doc / 2;
+    assert_eq!(helper_editor_span(1000, preview), (preview, 1000 - preview));
+    let helper = include_str!("md_helper.rs");
+    let at = helper.find("fn center_in_free(").expect("center_in_free");
+    let end = helper[at..].find("\nfn leading_px").expect("leading");
+    let body = &helper[at..at + end];
+    assert!(
+        body.contains("helper_editor_span") && body.contains("preview_column_px"),
+        "center_in_free does not subtract the preview width from the header"
+    );
+    let preview = helper.find("fn preview_column_px").expect("preview column");
+    let preview_body = &helper[preview..preview + 700];
+    assert!(
+        preview_body.contains("view_wrap_host") && preview_body.contains("md_split_half_width"),
+        "preview width must come from the editor allocation or the split half"
+    );
+}
+
+#[test]
 fn helper_is_centered_and_reserves_undo_before_overflow() {
     let helper = include_str!("md_helper.rs");
     assert!(

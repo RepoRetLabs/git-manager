@@ -1,9 +1,10 @@
 //! Editor-header helper for the markdown source view.
 //!
 //! One group is centered in the free space after the path and the controls
-//! that stay on screen. Compare reparents that same group onto the focused
-//! editor. Buttons call the markdown edits. No second mark, list, link, or
-//! picture string builder lives here.
+//! that stay on screen. In Viewer + Editor that space is the Editor column,
+//! not the Preview plus Editor width. Compare reparents that same group onto
+//! the focused editor. Buttons call the markdown edits. No second mark, list,
+//! link, or picture string builder lives here.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -47,6 +48,18 @@ pub(super) fn helper_width_px(inline: usize) -> i32 {
         width += HELPER_SLOT_PX;
     }
     width.max(HELPER_SLOT_PX)
+}
+
+/// `(x, width)` of the column the helper centers in, in header coordinates.
+///
+/// `preview_width` is the Preview column. The Editor column is the header
+/// minus that width. Zero is Editor-only: the one column is the header.
+#[must_use]
+pub(super) fn helper_editor_span(header_width: i32, preview_width: i32) -> (i32, i32) {
+    let header_width = header_width.max(0);
+    let preview = preview_width.clamp(0, header_width);
+    let editor_w = header_width.saturating_sub(preview);
+    (preview, editor_w)
 }
 
 #[derive(Clone)]
@@ -387,6 +400,7 @@ pub(super) fn sync(pane: &EditorPane) {
     } else {
         pane.path_slot.set_hexpand(true);
         pane.md_helper.center.set_margin_start(0);
+        pane.md_helper.center.set_margin_end(0);
         set_duo_gap_expand(&pane.compare_left_bar.half, true);
         set_duo_gap_expand(&pane.compare_right_bar.half, true);
     }
@@ -524,7 +538,7 @@ pub(super) fn fit(pane: &EditorPane) {
         .saturating_sub(map_px)
         .saturating_sub(nav_px)
         .saturating_sub(margins);
-    let (push, gap) = center_in_free(
+    let (push, end_pad, gap) = center_in_free(
         pane,
         &parent,
         &center,
@@ -543,6 +557,7 @@ pub(super) fn fit(pane: &EditorPane) {
     if pane.md_helper.fitted.get() == inline_px
         && pane.md_helper.centered.get() == push
         && pane.md_helper.map_px.get() == map_px
+        && center.margin_end() == end_pad
     {
         return;
     }
@@ -551,6 +566,9 @@ pub(super) fn fit(pane: &EditorPane) {
     pane.md_helper.map_px.set(map_px);
     if center.margin_start() != push {
         center.set_margin_start(push);
+    }
+    if center.margin_end() != end_pad {
+        center.set_margin_end(end_pad);
     }
     refill(&pane.md_helper, inline);
     let group = pane.md_helper.group.clone();
@@ -662,7 +680,8 @@ fn other_chrome_px(
     total
 }
 
-/// `(push, gap)` — margin that starts the free region, and the width inside it.
+/// `(push, end pad, gap)` — margins of the free region, and the width inside it.
+/// In Split the region is the Editor column, not the full header.
 fn center_in_free(
     pane: &EditorPane,
     parent: &gtk::Box,
@@ -675,9 +694,11 @@ fn center_in_free(
     map_px: i32,
     mode_px: i32,
     versions_px: i32,
-) -> (i32, i32) {
+) -> (i32, i32, i32) {
+    let (col_x, col_w) = editor_column_span(pane, width, on_header);
+    let col_right = col_x.saturating_add(col_w);
     let leading = leading_px(parent, center, &pane.path_slot, path_px);
-    let mut left = leading;
+    let mut left = leading.max(col_x);
     if on_header {
         left = left.max(map_px);
         if let Some(end) = edge_end(&pane.undo, parent) {
@@ -706,9 +727,61 @@ fn center_in_free(
             right = right.min(start);
         }
     }
+    let natural_right = right;
+    right = right.min(col_right);
+    left = left.min(right);
     let push = (left - leading).max(0);
+    let end_pad = natural_right.saturating_sub(right);
     let gap = right.saturating_sub(left);
-    (push, gap)
+    (push, end_pad, gap)
+}
+
+/// Editor column in header coordinates. Not Split: the header is that one column.
+fn editor_column_span(pane: &EditorPane, header_width: i32, on_header: bool) -> (i32, i32) {
+    let (x, w) = helper_editor_span(
+        header_width,
+        preview_column_px(pane, header_width, on_header),
+    );
+    if !on_header || !pane.split_half_visible() {
+        return (x, w);
+    }
+    let Some(bounds) = pane.view_wrap_host.compute_bounds(&pane.file_header) else {
+        return (x, w);
+    };
+    let alloc_w = bounds.width().round() as i32;
+    if alloc_w > 1 {
+        (x, w.min(alloc_w))
+    } else {
+        (x, w)
+    }
+}
+
+/// Preview column width. Split uses the editor widget's x, or the map gutter
+/// plus one half of the document that remains. Editor-only is zero.
+fn preview_column_px(pane: &EditorPane, header_width: i32, on_header: bool) -> i32 {
+    if !on_header || !pane.split_half_visible() {
+        return 0;
+    }
+    let header_width = header_width.max(0);
+    let gutter = map_gutter_px(pane).clamp(0, header_width);
+    let doc = header_width.saturating_sub(gutter);
+    let fallback = gutter
+        .saturating_add(super::md_split::md_split_half_width(doc))
+        .min(header_width);
+    let Some(bounds) = pane.view_wrap_host.compute_bounds(&pane.file_header) else {
+        return fallback;
+    };
+    let x = bounds.x().round() as i32;
+    let w = bounds.width().round() as i32;
+    let right = x.saturating_add(w);
+    let slack = header_width
+        .saturating_sub(right)
+        .max(right.saturating_sub(header_width));
+    // Bounds count only when they are the editor half in header coordinates.
+    if w > 1 && x > gutter && slack <= 8 {
+        return x.clamp(gutter, header_width);
+    }
+    fallback
 }
 
 fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_px: i32) -> i32 {

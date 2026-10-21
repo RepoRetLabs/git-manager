@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.607"
+version: "0.1.608"
 status: current
 audience:
   - developers
@@ -175,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.608 | Viewer + Editor centers the markdown helper in the Editor column, not across Preview and Editor. Editor-only stays one column. The Markdown Map recenters in the column that remains (2026-10-21) |
 | 0.1.607 | Link on the Editor header opens Insert Blank or a helper at the caret. Blank writes `[link](path)`. A heading fills both fields. A file fills only the address (2026-10-21) |
 | 0.1.606 | The Editor header centers the markdown helper in the free space, clear of Undo and Redo. The Markdown Map recenters it. Buttons that do not fit sit under the ellipsis (2026-10-21) |
 | 0.1.605 | Selecting text does not show Italic or Bold on the right-click menu. Those stay on the Editor header and on Ctrl+I and Ctrl+B (2026-10-21) |
