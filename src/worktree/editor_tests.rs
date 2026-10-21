@@ -17,6 +17,30 @@ fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
 }
 
 #[test]
+fn helper_is_centered_and_reserves_undo_before_overflow() {
+    let helper = include_str!("md_helper.rs");
+    assert!(
+        helper.contains("set_halign(gtk::Align::Center)") && helper.contains("set_hexpand(true)"),
+        "the helper is centered (halign center) in the free header space"
+    );
+    let fit_at = helper.find("fn fit(").expect("fit");
+    let fit_end = helper[fit_at..]
+        .find("\nfn ")
+        .expect("fit ends before the next function");
+    let fit = &helper[fit_at..fit_at + fit_end];
+    let overflow_at = fit.find("helper_inline_count").expect("overflow count");
+    let before = &fit[..overflow_at];
+    assert!(
+        before.contains("undo_px") && before.contains("redo_px"),
+        "Undo and Redo widths are reserved before the overflow count"
+    );
+    assert!(
+        fit.contains("map_px"),
+        "a Markdown Map toggle must measure again and must not skip on the old overflow count"
+    );
+}
+
+#[test]
 fn t29_fence_lang_key_matches_id_name_and_globs() {
     assert_eq!(md_fence_lang_key(" Rust ").as_deref(), Some("rust"));
     assert_eq!(md_fence_lang_key("JS").as_deref(), Some("js"));

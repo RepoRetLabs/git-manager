@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The markdown helper is centered in the free header space, clear of Undo and Redo. Buttons that do not fit move under the ellipsis, and the Markdown Map recenters the group.
 - Showing YAML front matter again packs the text between the two rules. A hidden block takes no height, and the source `---` block stays.
 - Dropping a file on the markdown editor inserts the link at the pointer, not at the last caret.
 - A Files row is selected on button release, and only when that gesture was not a drag. A drag keeps the rows already selected.
@@ -24,7 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Preferences can auto-hide YAML front matter when a markdown preview opens. The preview can show or hide that block for the file on screen. The source `---` block stays.
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
-- The Editor header holds Italic, Bold, lists, a table grid, Picture, and Link just left of Viewer, Split, and Editor. A narrow header puts the rest under a vertical ellipsis.
+- The Editor header centers Italic, Bold, lists, a table grid, Picture, and Link in the free space. A narrow header puts the rest under a vertical ellipsis.
 - Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
 - A Markdown right-click does not offer italic or bold. Those stay on the Editor header and on Ctrl+I and Ctrl+B. Lists and the table stay on that header.
@@ -36,7 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Markdown preview headings use the catalog sizes in light and dark mode.
 - Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.
-- The Markdown editor header has a helper group just left of Viewer, Split, and Editor. The caret bar is gone. A button that cannot run stays visible and gray.
+- The Markdown editor header centers its helper in the free space. The caret bar is gone. A button that cannot run stays visible and gray.
 - Ctrl+I sets italic and Ctrl+B sets bold with asterisks, as one undo step.
 - Ctrl+M opens the Markdown Map and Ctrl+E opens the Edited-files List. Versions uses those chords for the commit message and the commit list.
 - Restoring Tools after Maximize shows the whole markdown preview again, including the part below the screen and its syntax.

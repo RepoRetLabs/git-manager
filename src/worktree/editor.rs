@@ -2504,6 +2504,7 @@ impl EditorPane {
             self.md_view_syncing.set(false);
         }
         self.header_row.queue_allocate();
+        md_helper::fit(self);
     }
 
     pub(crate) fn set_versions_active(&self, on: bool) {
@@ -5198,6 +5199,13 @@ impl EditorPane {
         if self.gitignore.sizer.is_visible() {
             right += header_slot_px(&self.gitignore.sizer, 168);
         }
+        if self.md_helper.group.is_visible() {
+            let (min_w, nat_w, _, _) = self
+                .md_helper
+                .group
+                .measure(gtk::Orientation::Horizontal, -1);
+            right += nat_w.max(min_w);
+        }
         let viewer_half = self.md_mode.is_visible()
             && !self.md_split_layout.stack_full()
             && !self.covering_split.get();
@@ -6026,6 +6034,7 @@ impl EditorPane {
         self.redo_sizer.set_visible(show && !anchor);
         if layout {
             self.header_row.queue_allocate();
+            md_helper::fit(self);
         }
         if let Some(hook) = self.on_undo.borrow().clone() {
             hook(show && undo_on, show && redo_on);
