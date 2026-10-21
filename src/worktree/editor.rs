@@ -8831,11 +8831,16 @@ fn apply_list_tab(view: &sourceview5::View) {
     } else {
         (end, start)
     };
+    let edit = crate::markdown::lists::nest_lines(&full, start, end);
+    if edit.changed {
+        edit_source_span(view, &full, edit.start, edit.end, &edit.insert, edit.caret);
+        return;
+    }
     let insert = crate::markdown::lists::tab_indent();
     edit_source_span(view, &full, start, end, insert, start + insert.len());
 }
 
-/// One undo step for a list continuation, demotion, or two-space Tab.
+/// One undo step for a list continuation, demotion, nest, or two-space Tab.
 fn edit_source_span(
     view: &sourceview5::View,
     full: &str,

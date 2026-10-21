@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.596"
+version: "0.1.597"
 status: current
 audience:
   - developers
@@ -153,6 +153,7 @@ A source file still scrolls while Tools is open. An outside save keeps that scro
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
 | Enter | While **Versions** is open and the commit list is closed, copy that version into the current file. While the list is open, Enter jumps to the highlighted commit. The Tools terminal, the commit composer, the file editor, Find, and Filter files keep Enter. In the Sync tracking review, Enter runs **Apply** when that button can run |
+| Tab | In the Files editor, nest a bullet, task, or numbered item by two spaces so the marker moves with the line. Several selected list lines each nest, as one undo step. A line that is not a list item still gets two spaces at the caret. The Tools terminal still receives Tab |
 | Ctrl+S | Flush the open Files-tab buffer now (auto-save also runs 1.5 seconds after the last edit and on leave) |
 | Ctrl+Z | Undo the open Files-tab buffer (one step per group, such as a typed word). Kept when switching files, and after quit in those same groups when the file still matches the saved baseline, until that path is in a successful commit |
 | Ctrl+Shift+Z / Ctrl+Y | Redo the open Files-tab buffer |
@@ -174,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.597 | Tab in the Files editor nests a bullet, task, or numbered item by two spaces. The Tools terminal still receives Tab (2026-10-20) |
 | 0.1.596 | The Editor header holds the markdown helper just left of Viewer, Split, and Editor. The caret bar is gone (2026-10-20) |
 | 0.1.595 | A Markdown right-click opens a short bar at the caret, above it when there is room and below it when the top is too close (2026-10-20) |
 | 0.1.594 | Ctrl+P prints the Markdown file on screen through the system dialog. A diagram fence prints as labeled source. The Tools terminal keeps the key (2026-10-20) |

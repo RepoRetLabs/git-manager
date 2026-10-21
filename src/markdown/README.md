@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "List continuation, caret inserts, asterisk mark edits, link and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.7.1"
+description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, preview syntax, print items, or scroll anchors; not the preview painter."
+version: "1.7.2"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-20"
 
 # src/markdown/
 
-String edits for list continuation, caret inserts, asterisk marks, link text, and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. The Files editor and the preview call this segment. Preview paint and the scroll bars stay in `src/worktree/`. Link text, picture text, print items, and the scroll formula do not fetch.
+String edits for list continuation and Tab nest, caret inserts, asterisk marks, link text, and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. The Files editor and the preview call this segment. Preview paint and the scroll bars stay in `src/worktree/`. Link text, picture text, print items, and the scroll formula do not fetch.
 
 **Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md)
 
@@ -29,8 +29,8 @@ String edits for list continuation, caret inserts, asterisk marks, link text, an
 | `links_tests.rs` | Relative README link, an outside target, and scheme flags (`#[cfg(test)]`) |
 | `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
 | `insert_tests.rs` | The snippets, a sized table, a table-row caret, and a fence caret (`#[cfg(test)]`) |
-| `lists.rs` | Enter continues a bullet, number, or task. A selection can prefix those markers. An empty marker drops one indent level |
-| `lists_tests.rs` | Continuation, in-place demotion, renumber, and the two-space Tab request (`#[cfg(test)]`) |
+| `lists.rs` | Enter continues a bullet, number, or task. Tab nests those markers by two spaces. A selection can prefix those markers. An empty marker drops one indent level |
+| `lists_tests.rs` | Continuation, in-place demotion, renumber, marker nest, and the two-space Tab request (`#[cfg(test)]`) |
 | `marks.rs` | Toggle `*`, `**`, and `***` on a byte range. A caret edits one span. A selection can join spans |
 | `marks_tests.rs` | Caret map, two-word join, and code or fence left unchanged (`#[cfg(test)]`) |
 | `scroll.rs` | Heading-span scroll formula: align, end magnets, and caret follow while typing. No widgets |

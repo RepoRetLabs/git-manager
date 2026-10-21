@@ -1,9 +1,11 @@
-//! Continue a Markdown list on Enter, and name the two-space Tab indent.
+//! Continue a Markdown list on Enter, and nest a list item on Tab.
 //!
 //! Offsets are bytes, not characters. `enter_list` returns `changed: false`
 //! when Enter is not a list edit, so the widget can insert the newline.
-//! A child marker is indented two spaces past its parent. Numbers follow the
-//! first marker of that list. An empty marker drops one indent level in place.
+//! `nest_lines` returns `changed: false` when Tab is not on a list item, so
+//! the widget can insert two spaces at the caret. A child marker is indented
+//! two spaces past its parent. Numbers follow the first marker of that list.
+//! An empty marker drops one indent level in place.
 
 /// One replacement of `text[start..end]`. `caret` is a byte offset in the result.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,10 +36,56 @@ pub(crate) fn enter_list(text: &str, caret: usize) -> ListEdit {
     }
 }
 
-/// Tab in the Files source view inserts this. It is two spaces, not a tab.
+/// Two spaces, not a tab character. A list nest uses this. Any other Tab in
+/// the Files source view inserts it at the caret.
 #[must_use]
 pub(crate) fn tab_indent() -> &'static str {
     "  "
+}
+
+/// Tab on a list item. Each list line in `start..end` gains two spaces, so
+/// the marker moves with the line. A caret uses its line. No list item in
+/// range returns `changed: false`.
+#[must_use]
+pub(crate) fn nest_lines(text: &str, start: usize, end: usize) -> ListEdit {
+    let mut start = snap_byte(text, start);
+    let mut end = snap_byte(text, end);
+    if start > end {
+        std::mem::swap(&mut start, &mut end);
+    }
+    let rows = split_rows(text);
+    let (first, last, focus) = if start == end {
+        let index = row_for(&rows, start);
+        (index, index, start)
+    } else {
+        (row_for(&rows, start), row_for(&rows, end - 1), end)
+    };
+    let nested = (first..=last)
+        .filter(|index| rows[*index].item.is_some())
+        .count();
+    if nested == 0 {
+        return unchanged(focus);
+    }
+    let range_start = rows[first].start;
+    let range_end = rows[last].end;
+    let mut insert = String::new();
+    for index in first..=last {
+        let row = rows[index];
+        if row.item.is_some() {
+            insert.push_str(tab_indent());
+        }
+        insert.push_str(&text[row.start..row.end]);
+        if index != last {
+            insert.push_str(&text[row.end..rows[index + 1].start]);
+        }
+    }
+    ListEdit {
+        changed: true,
+        start: range_start,
+        end: range_end,
+        insert,
+        caret: focus + nested * tab_indent().len(),
+    }
 }
 
 /// Which marker a selection prefixes. The strings match the caret inserts.

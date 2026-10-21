@@ -1,4 +1,17 @@
-use super::{enter_list, prefix_lines, tab_indent, PrefixKind};
+use super::{enter_list, nest_lines, prefix_lines, tab_indent, PrefixKind};
+
+fn nest_applied(text: &str, start: usize, end: usize) -> (String, usize, bool) {
+    let edit = nest_lines(text, start, end);
+    assert!(edit.start <= edit.end && edit.end <= text.len());
+    assert!(text.is_char_boundary(edit.start) && text.is_char_boundary(edit.end));
+    let mut out = text.to_string();
+    if edit.changed {
+        out.replace_range(edit.start..edit.end, &edit.insert);
+    }
+    assert!(edit.caret <= out.len());
+    assert!(out.is_char_boundary(edit.caret));
+    (out, edit.caret, edit.changed)
+}
 
 fn apply(text: &str, caret: usize) -> (String, usize, bool) {
     let edit = enter_list(text, caret);
@@ -72,6 +85,75 @@ fn tab_request_is_two_spaces() {
     assert_eq!(indent.chars().count(), 2);
     assert!(indent.bytes().all(|byte| byte == b' '));
     assert!(!indent.contains('\t'));
+}
+
+#[test]
+fn tab_nests_a_bullet_by_moving_the_marker() {
+    let text = "- text";
+    let (out, caret, changed) = nest_applied(text, text.len(), text.len());
+    assert_eq!(out, "  - text");
+    assert!(changed);
+    assert_eq!(caret, out.len());
+
+    let at = "- te".len();
+    let (out, caret, _) = nest_applied(text, at, at);
+    assert_eq!(out, "  - text");
+    assert_eq!(caret, at + 2);
+    assert_eq!(&out[caret..caret + 2], "xt");
+    let (out, _, _) = nest_applied(text, 2, text.len());
+    assert_eq!(out, "  - text");
+
+    let task = "- [ ] text";
+    let (out, _, _) = nest_applied(task, 0, 0);
+    assert_eq!(out, "  - [ ] text");
+    let done = "- [x] text";
+    let (out, _, _) = nest_applied(done, done.len(), done.len());
+    assert_eq!(out, "  - [x] text");
+
+    let numbered = "1. text";
+    let (out, _, _) = nest_applied(numbered, numbered.len(), numbered.len());
+    assert_eq!(out, "  1. text");
+
+    let lines = "- alpha\n- beta";
+    let (out, caret, changed) = nest_applied(lines, 0, lines.len());
+    assert!(changed);
+    assert_eq!(out, "  - alpha\n  - beta");
+    assert_eq!(caret, out.len());
+    let at = "- alpha\n- b".len();
+    let (out, caret, _) = nest_applied(lines, at, at);
+    assert_eq!(out, "- alpha\n  - beta");
+    assert_eq!(caret, at + 2);
+
+    let (out, _, _) = nest_applied("  - text", 8, 8);
+    assert_eq!(out, "    - text");
+    let (out, _, _) = nest_applied("* text", 6, 6);
+    assert_eq!(out, "  * text");
+    let (out, _, _) = nest_applied("10. text", 8, 8);
+    assert_eq!(out, "  10. text");
+    let crlf = "1. a\r\n2. b";
+    let (out, _, _) = nest_applied(crlf, 0, crlf.len());
+    assert_eq!(out, "  1. a\r\n  2. b");
+
+    let mixed = "- alpha\nplain\n1. beta";
+    let (out, _, _) = nest_applied(mixed, 0, mixed.len());
+    assert_eq!(out, "  - alpha\nplain\n  1. beta");
+
+    let (nested, _, _) = nest_applied("- alpha", 7, 7);
+    let (out, caret, changed) = apply(&nested, nested.len());
+    assert!(changed);
+    assert_eq!(out, "  - alpha\n  - ");
+    assert_eq!(caret, out.len());
+
+    let plain = "hello";
+    let (out, _, changed) = nest_applied(plain, 2, 2);
+    assert!(
+        !changed,
+        "a plain line stays put so Tab can insert at the caret"
+    );
+    assert_eq!(out, plain);
+
+    let editor = include_str!("../worktree/editor.rs");
+    assert!(editor.contains("crate::markdown::lists::nest_lines"));
 }
 
 #[test]
