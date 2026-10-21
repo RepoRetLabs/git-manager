@@ -9,9 +9,15 @@
 
 #![allow(dead_code)]
 
+use std::time::Duration;
+
 /// Viewport y (0–1 from the top) used for heading alignment in both panes.
 /// Top fifth: ~20% from the top. Always in the top half.
 pub const ALIGN: f64 = 0.20;
+
+/// Quiet after the latest edit before heading-span sync may run again.
+/// A pause between keys is still typing. The old 200ms window was not.
+pub const TYPING_QUIET: Duration = Duration::from_millis(1500);
 
 /// 1.0 px, same order as `progress` span epsilon.
 pub const END_EPS: f64 = 1.0;
@@ -184,6 +190,38 @@ pub fn clamp_01(value: f64) -> f64 {
     } else {
         value.clamp(0.0, 1.0)
     }
+}
+
+/// True while both panes should follow the caret.
+/// `None` means no edit. A user scroll resumes heading sync immediately.
+#[must_use]
+pub fn follow_caret_while_typing(
+    elapsed_since_edit: Option<Duration>,
+    user_scrolled: bool,
+) -> bool {
+    if user_scrolled {
+        return false;
+    }
+    elapsed_since_edit.is_some_and(|elapsed| elapsed < TYPING_QUIET)
+}
+
+/// Caret span while typing. `end_snap` is the scrollbar magnet and does not
+/// win. Progress stays unset so [`apply_scroll`] does not pull to the ends.
+/// The last line still pins the end. Heading sync does not call this.
+#[must_use]
+pub fn typing_caret_anchor(
+    end_snap: Option<ScrollAnchor>,
+    caret_on_last_line: bool,
+    caret_span: ScrollAnchor,
+) -> ScrollAnchor {
+    let _ = end_snap;
+    if caret_on_last_line {
+        return ScrollAnchor::ratio(1.0);
+    }
+    if caret_span.is_ratio() {
+        return caret_span;
+    }
+    ScrollAnchor::heading(caret_span.from, caret_span.to, caret_span.t)
 }
 
 /// True when the caret is on the last line or at the document bottom.
@@ -546,6 +584,42 @@ mod tests {
         assert_eq!(clamp_01(-0.5), 0.0);
         assert_eq!(clamp_01(1.5), 1.0);
         assert_eq!(clamp_01(0.25), 0.25);
+    }
+
+    #[test]
+    fn user_scroll_resumes_heading_sync_while_the_quiet_is_open() {
+        assert!(follow_caret_while_typing(
+            Some(Duration::from_millis(0)),
+            false
+        ));
+        assert!(!follow_caret_while_typing(
+            Some(Duration::from_millis(0)),
+            true
+        ));
+        assert!(!follow_caret_while_typing(
+            Some(TYPING_QUIET - Duration::from_millis(1)),
+            true
+        ));
+        assert!(!follow_caret_while_typing(Some(TYPING_QUIET), false));
+        assert!(!follow_caret_while_typing(None, false));
+    }
+
+    #[test]
+    fn typing_caret_span_beats_end_snap() {
+        let caret = ScrollAnchor::heading(12, 40, 0.3).with_progress(0.02);
+        let got = typing_caret_anchor(Some(ScrollAnchor::ratio(0.0)), false, caret);
+        assert_eq!(got.from, 12, "top snap must not replace the typed line");
+        assert_eq!(got.to, 40);
+        assert!(got.p < 0.0, "typing must not arm the end magnet");
+        let bottom = typing_caret_anchor(Some(ScrollAnchor::ratio(1.0)), false, caret);
+        assert_eq!(
+            bottom.from, 12,
+            "bottom snap must not replace the typed line"
+        );
+        assert!(bottom.p < 0.0);
+        let last = typing_caret_anchor(Some(ScrollAnchor::ratio(0.0)), true, caret);
+        assert!(last.is_ratio());
+        assert!((last.t - 1.0).abs() < 1e-9);
     }
 
     #[test]

@@ -329,6 +329,8 @@ pub(crate) struct EditorPane {
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
+    /// Wheel or scrollbar. Heading sync resumes even if the quiet period is open.
+    user_scrolled: Rc<Cell<bool>>,
     /// One quiet-period source. A newer edit removes it and arms another.
     autosave_source: Rc<RefCell<Option<glib::SourceId>>>,
     on_autosave: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
@@ -1653,6 +1655,7 @@ impl EditorPane {
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
+            user_scrolled: Rc::new(Cell::new(false)),
             autosave_source: Rc::new(RefCell::new(None)),
             on_autosave: Rc::new(RefCell::new(None)),
             editing_frozen: Rc::new(Cell::new(false)),
@@ -1816,7 +1819,7 @@ impl EditorPane {
             #[strong]
             pane,
             move |_| {
-                pane.last_edit.set(Some(Instant::now()));
+                pane.note_typing();
                 pane.sync_dirty_while_typing();
                 pane.push_scroll_sync();
                 pane.schedule_markdown_preview_rebuild();
@@ -2125,6 +2128,7 @@ impl EditorPane {
         scroll_events.connect_scroll({
             let pane = self.clone();
             move |_, _, _| {
+                pane.note_user_scroll();
                 pane.open_top_gen.set(0);
                 pane.reload_scroll_gen.set(0);
                 glib::Propagation::Proceed
@@ -2136,11 +2140,35 @@ impl EditorPane {
         click.connect_pressed({
             let pane = self.clone();
             move |_, _, _, _| {
+                pane.note_user_scroll();
                 pane.open_top_gen.set(0);
                 pane.reload_scroll_gen.set(0);
             }
         });
         self.file_scroll.vscrollbar().add_controller(click);
+        let preview_wheel =
+            gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        preview_wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+        preview_wheel.connect_scroll({
+            let pane = self.clone();
+            move |_, _, _| {
+                pane.note_user_scroll();
+                glib::Propagation::Proceed
+            }
+        });
+        self.md_nav.md_scroll.add_controller(preview_wheel);
+        let preview_bar = gtk::GestureClick::new();
+        preview_bar.set_button(1);
+        preview_bar.connect_pressed({
+            let pane = self.clone();
+            move |_, _, _, _| {
+                pane.note_user_scroll();
+            }
+        });
+        self.md_nav
+            .md_scroll
+            .vscrollbar()
+            .add_controller(preview_bar);
     }
 
     /// While a new file is opening, put back a coasting scroll that is not at the top.
@@ -2196,8 +2224,9 @@ impl EditorPane {
         if !pane::tools_slide_at_rest(self.index_tools_progress.get()) {
             return;
         }
+        let typing = self.prefer_caret();
         let lines = self.heading_line_numbers();
-        let anchor = if self.prefer_caret() {
+        let anchor = if typing {
             editor_scroll::editor_caret_anchor(&self.view, &lines)
         } else {
             editor_scroll::editor_scroll_anchor(&self.view, &lines)
@@ -2220,7 +2249,8 @@ impl EditorPane {
             }
             return;
         }
-        if anchor == self.last_anchor.get() {
+        // Same caret span still has to win over a later heading sample.
+        if !typing && anchor == self.last_anchor.get() {
             return;
         }
         self.last_driver.set(ScrollDriver::Editor);
@@ -2229,7 +2259,19 @@ impl EditorPane {
 
     #[must_use]
     fn prefer_caret(&self) -> bool {
-        editor_scroll::prefer_caret_elapsed(self.last_edit.get().map(|t| t.elapsed()))
+        scroll_sync::follow_caret_while_typing(
+            self.last_edit.get().map(|t| t.elapsed()),
+            self.user_scrolled.get(),
+        )
+    }
+
+    fn note_typing(&self) {
+        self.last_edit.set(Some(Instant::now()));
+        self.user_scrolled.set(false);
+    }
+
+    fn note_user_scroll(&self) {
+        self.user_scrolled.set(true);
     }
 
     fn on_viewer_scroll(&self) {
@@ -2260,6 +2302,10 @@ impl EditorPane {
             return;
         }
         if !pane::tools_slide_at_rest(self.index_tools_progress.get()) {
+            return;
+        }
+        if self.prefer_caret() {
+            self.flush_editor_scroll();
             return;
         }
         let points = self.viewer_heading_points();
@@ -8576,7 +8622,7 @@ impl EditorPane {
                 .text(&buf.start_iter(), &buf.end_iter(), true)
                 .to_string();
             pane.note_history(&watched, &next);
-            pane.last_edit.set(Some(Instant::now()));
+            pane.note_typing();
             pane.sync_dirty_while_typing();
             pane.push_scroll_sync();
             pane.schedule_markdown_preview_rebuild();

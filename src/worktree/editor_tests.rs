@@ -528,7 +528,7 @@ fn autosave_mtime_mismatch_skips_the_write() {
             .expect("next")
             + watch];
     assert!(watch_body.contains("if pane.disk_reload.get()"));
-    assert!(watch_body.contains("last_edit.set(Some(Instant::now()))"));
+    assert!(watch_body.contains("note_typing()"));
     assert!(watch_body.contains("arm_autosave"));
     assert!(
         !watch_body.contains("write_file"),

@@ -4,11 +4,7 @@ use gtk::prelude::*;
 
 use super::scroll_sync::{self, ScrollAnchor};
 
-use std::time::Duration;
-
 const ALIGN: f64 = scroll_sync::ALIGN;
-/// After a keystroke, sample the caret Y instead of the 20% cue.
-pub const CARET_FOLLOW: Duration = Duration::from_millis(200);
 
 /// Destination adjustment so `target_y` sits at the current sample.
 #[must_use]
@@ -23,13 +19,8 @@ pub fn dest_scroll_value(target_y: f64, sample_y: f64, value: f64, max: f64, p: 
     scroll_sync::apply_scroll(heading, max, p)
 }
 
-/// True while the typing window is still open (`elapsed < 200ms`).
-#[must_use]
-pub fn prefer_caret_elapsed(elapsed: Option<Duration>) -> bool {
-    elapsed.is_some_and(|d| d < CARET_FOLLOW)
-}
-
-/// Heading span (or end snap) at the Editor insert caret — typing follow.
+/// Heading span at the Editor insert caret — typing follow.
+/// Scrollbar end snaps stay on the heading path so they do not pull the typed line.
 #[must_use]
 pub fn editor_caret_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAnchor {
     let buffer = view.buffer();
@@ -37,36 +28,26 @@ pub fn editor_caret_anchor(view: &sourceview5::View, lines: &[u32]) -> ScrollAnc
     let start_y = iter_top(view, &buffer.start_iter());
     let end_y = iter_bottom(view, &buffer.end_iter());
     let y = iter_top(view, &insert);
-    if let Some(adj) = view.vadjustment() {
+    let end_snap = view.vadjustment().and_then(|adj| {
         let max = (adj.upper() - adj.page_size()).max(0.0);
-        if let Some(snap) = scroll_sync::snap_top(adj.value(), max) {
-            return snap;
-        }
-        if let Some(snap) = scroll_sync::snap_bottom(adj.value(), max) {
-            return snap;
-        }
-    }
-    if scroll_sync::caret_snaps_bottom(insert.line(), buffer.line_count(), y, end_y) {
-        return ScrollAnchor::ratio(1.0);
-    }
-    if lines.is_empty() {
-        return scroll_sync::anchor_at(y, &[], start_y, end_y);
-    }
-    let points = heading_points(view, lines);
-    if points.is_empty() {
-        return scroll_sync::anchor_at(y, &[], start_y, end_y);
-    }
-    let mut anchor = scroll_sync::anchor_at(y, &points, start_y, end_y);
-    if let Some(adj) = view.vadjustment() {
-        let max = (adj.upper() - adj.page_size()).max(0.0);
-        let p = if max <= scroll_sync::END_EPS {
-            0.0
+        scroll_sync::snap_top(adj.value(), max)
+            .or_else(|| scroll_sync::snap_bottom(adj.value(), max))
+    });
+    let span = if lines.is_empty() {
+        scroll_sync::anchor_at(y, &[], start_y, end_y)
+    } else {
+        let points = heading_points(view, lines);
+        if points.is_empty() {
+            scroll_sync::anchor_at(y, &[], start_y, end_y)
         } else {
-            scroll_sync::clamp_01(adj.value() / max)
-        };
-        anchor = anchor.with_progress(p);
-    }
-    anchor
+            scroll_sync::anchor_at(y, &points, start_y, end_y)
+        }
+    };
+    scroll_sync::typing_caret_anchor(
+        end_snap,
+        scroll_sync::caret_snaps_bottom(insert.line(), buffer.line_count(), y, end_y),
+        span,
+    )
 }
 
 /// Heading span (or ratio fallback) at the Editor sample point (20% cue).
@@ -185,7 +166,13 @@ fn iter_bottom(view: &sourceview5::View, iter: &gtk::TextIter) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+
+    fn prefer_caret_elapsed(elapsed: Option<Duration>) -> bool {
+        scroll_sync::follow_caret_while_typing(elapsed, false)
+    }
 
     #[test]
     fn t33_apply_places_y_at_align() {
@@ -214,13 +201,51 @@ mod tests {
     }
 
     #[test]
-    fn t43_prefer_caret_window_is_200ms() {
+    fn t43_prefer_caret_until_typing_stops() {
         assert!(prefer_caret_elapsed(Some(Duration::from_millis(0))));
-        assert!(prefer_caret_elapsed(Some(Duration::from_millis(199))));
-        assert!(!prefer_caret_elapsed(Some(Duration::from_millis(200))));
-        assert!(!prefer_caret_elapsed(Some(Duration::from_millis(500))));
+        assert!(prefer_caret_elapsed(Some(Duration::from_millis(200))));
+        assert!(prefer_caret_elapsed(Some(
+            scroll_sync::TYPING_QUIET - Duration::from_millis(1)
+        )));
+        assert!(!prefer_caret_elapsed(Some(scroll_sync::TYPING_QUIET)));
         assert!(!prefer_caret_elapsed(None));
-        assert_eq!(CARET_FOLLOW, Duration::from_millis(200));
+        assert_eq!(scroll_sync::TYPING_QUIET, Duration::from_millis(1500));
+    }
+
+    /// A gap after a key is still typing. Heading sync must not resume at 200ms.
+    #[test]
+    fn typing_stays_on_the_caret_past_200ms() {
+        assert!(
+            prefer_caret_elapsed(Some(Duration::from_millis(200))),
+            "200ms is still typing; heading sync must not resume"
+        );
+        assert!(
+            prefer_caret_elapsed(Some(Duration::from_millis(500))),
+            "a pause between keys is still typing"
+        );
+        assert!(
+            prefer_caret_elapsed(Some(Duration::from_millis(1499))),
+            "typing has not stopped"
+        );
+        assert!(
+            !prefer_caret_elapsed(Some(Duration::from_millis(1500))),
+            "heading sync resumes once typing has stopped"
+        );
+        assert!(!prefer_caret_elapsed(None));
+        const EDITOR: &str = include_str!("editor.rs");
+        let flush = EDITOR.find("fn flush_viewer_scroll").expect("viewer flush");
+        let body = &EDITOR[flush..EDITOR.find("fn apply_anchor_to_editor").expect("apply")];
+        assert!(
+            body.contains("prefer_caret"),
+            "preview heading sync must wait while typing"
+        );
+        let prefer = EDITOR.find("fn prefer_caret").expect("prefer");
+        let prefer_body = &EDITOR[prefer..prefer + 360];
+        assert!(
+            prefer_body.contains("user_scrolled"),
+            "a scroll ends caret follow before the quiet period"
+        );
+        assert!(prefer_body.contains("follow_caret_while_typing"));
     }
 
     #[test]
@@ -228,7 +253,8 @@ mod tests {
         assert!(scroll_sync::caret_snaps_bottom(9, 10, 0.0, 100.0));
         const BODY: &str = include_str!("editor_scroll.rs");
         assert!(BODY.contains("caret_snaps_bottom"));
-        assert!(BODY.contains("ScrollAnchor::ratio(1.0)"));
+        assert!(BODY.contains("typing_caret_anchor"));
         assert!(BODY.contains("fn editor_caret_anchor"));
+        assert!(include_str!("scroll_sync.rs").contains("ScrollAnchor::ratio(1.0)"));
     }
 }

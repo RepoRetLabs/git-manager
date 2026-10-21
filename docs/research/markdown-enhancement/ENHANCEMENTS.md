@@ -81,7 +81,7 @@ The insert is one undo step and uses the same image path rules the preview alrea
 
 ### 3. Typing keeps both panes on the caret
 
-**Phase:** `md-type` (`active`).
+**Phase:** `md-type` (`done`).
 
 While typing, the split pair should stay on the line being typed so both panes can show it. Two anchors fight. For 200ms after an edit, the editor drives from the caret. After that window, it drives from the heading span. The paired view jumps between those results.
 
@@ -89,7 +89,7 @@ While a person is typing, both panes follow the caret. Heading sync runs again o
 
 ### 4. Scroll sync in `src/markdown`
 
-**Phase:** `md-scroll` (`open`).
+**Phase:** `md-scroll` (`active`).
 
 Move the split-view scroll formula into `src/markdown` as its own module. The formula is already free of GTK. It lives in `src/worktree/scroll_sync.rs` and interpolates between heading lines. `src/worktree/editor_scroll.rs` and `src/worktree/preview_scroll.rs` apply that result to the scroll bars. Those two files stay the wiring. The move keeps the heading anchors, end magnets, and ratio fallback, and it includes the typing rule in item 3. The preference key `scroll-sync` stays forced on.
 

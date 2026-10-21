@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Typing in Markdown Split keeps the editor and the preview on the line being typed. Heading sync returns after typing stops, or when you scroll.
 - History keeps an open commit on screen while you scroll its file list. A long list no longer jumps past that commit, and the open row is not measured before it has a real width.
 
 #### Added
