@@ -35,8 +35,8 @@ No phase is `active`. Done work stays on the board with its commit. This table i
 | `md-task` | Lists | `done` | A preview click flips `- [ ]` and `- [x]` in the source. One undo step |
 | `md-heads` | Preview | `done` | Heading sizes are 2em, 1.5em, 1.25em, 1em, 0.875em, and 0.85em |
 | `md-yaml` | Preview | `done` | Preferences sets the default. The preview can show or hide that file's front matter. The source stays |
-| `md-spell` | Spell check | `active` | System spell check is explored from its own segment under `src/`, for every editable text |
-| `files-release` | Files | `open` | A Files row is selected on release, and only when the gesture was not a drag |
+| `md-spell` | Spell check | `done` | System spell check is explored from its own segment under `src/`, for every editable text |
+| `files-release` | Files | `active` | A Files row is selected on release, and only when the gesture was not a drag |
 | `duo-link` | Links | `open` | Last phase. Ctrl+click opens the link in the other of two files. A plain click stays in this half |
 
 `md-bar` (`4f989fdb`), `md-picture` (`e3e06348`), `md-type` (`f35cfbea`), and `md-scroll` (`7dab18ae`) are done.

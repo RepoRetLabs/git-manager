@@ -302,6 +302,7 @@ pub(crate) fn present_clone_panel(
         .right_margin(6)
         .build();
     view.update_property(&[gtk::accessible::Property::Label("Repository URLs")]);
+    crate::spell::attach(&view);
     let gutter = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Start)

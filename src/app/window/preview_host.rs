@@ -1427,6 +1427,7 @@ pub(crate) fn build_preview_pane(
     result_view.set_vexpand(true);
     result_view.add_css_class("repo-editor");
     result_view.add_css_class("conflict-result");
+    crate::spell::attach(&result_view);
     crate::line_gutter::install(&result_view);
     let result_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)

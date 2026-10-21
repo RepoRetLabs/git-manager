@@ -623,6 +623,7 @@ pub(crate) fn build_changes_pane(
         .css_classes(["changes-composer-field"])
         .build();
     subject.update_property(&[gtk::accessible::Property::Label(COMMIT_SUBJECT_FIELD)]);
+    crate::spell::attach(&subject);
     install_subject_overflow_tag(&subject.buffer());
     let subject_ph = composer_placeholder(
         COMMIT_SUBJECT_FIELD,
@@ -657,6 +658,7 @@ pub(crate) fn build_changes_pane(
         .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
     body.update_property(&[gtk::accessible::Property::Label(COMMIT_COMMENT_FIELD)]);
+    crate::spell::attach(&body);
     let body_ph = composer_placeholder(
         COMMIT_COMMENT_FIELD,
         true,

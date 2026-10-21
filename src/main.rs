@@ -11,6 +11,7 @@ mod library;
 mod markdown;
 mod pack;
 mod preview;
+mod spell;
 mod tools;
 mod worktree;
 

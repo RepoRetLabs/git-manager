@@ -1135,6 +1135,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .build();
     view.buffer().set_text("No description");
     view.update_property(&[gtk::accessible::Property::Label("About")]);
+    crate::spell::attach(&view);
     let frame = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)

@@ -454,6 +454,7 @@ impl EditorPane {
             .vexpand(true)
             .build();
         view.add_css_class("repo-editor");
+        crate::spell::attach(&view);
         bind_mark_keys(&view);
         bind_list_keys(&view);
         view.set_editable(false);
