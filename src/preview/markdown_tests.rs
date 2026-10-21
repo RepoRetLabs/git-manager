@@ -2442,12 +2442,27 @@ fn t10_heading_css_underlines() {
     assert!(h1.contains("padding-bottom: 0.35em"));
     assert!(h2.contains("padding-bottom: 0.35em"));
     assert!(h3.contains("padding-bottom: 0.28em"));
-    assert!(h1.contains("font-size: 1.6em"));
-    assert!(h2.contains("font-size: 1.3em"));
-    assert!(h3.contains("font-size: 1.12em"));
+    assert!(
+        h1.contains("font-size: 2em"),
+        "h1 font-size is catalog 2em: {h1}"
+    );
+    assert!(
+        h2.contains("font-size: 1.5em"),
+        "h2 font-size is catalog 1.5em: {h2}"
+    );
+    assert!(
+        h3.contains("font-size: 1.25em"),
+        "h3 font-size is catalog 1.25em: {h3}"
+    );
     assert!(h4.contains("font-size: 1em"));
-    assert!(h5.contains("font-size: 0.83em"));
-    assert!(h6.contains("font-size: 0.67em"));
+    assert!(
+        h5.contains("font-size: 0.875em"),
+        "h5 font-size is catalog 0.875em: {h5}"
+    );
+    assert!(
+        h6.contains("font-size: 0.85em"),
+        "h6 font-size is catalog 0.85em: {h6}"
+    );
     let heads = css_rule(CSS, ".repo-md .repo-md-h1,");
     assert!(
         heads.contains("margin-top: 1.35em"),

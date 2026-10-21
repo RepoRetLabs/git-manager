@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Markdown preview headings use the catalog sizes in light and dark mode.
 - Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.
 - The Markdown editor header has a helper group just left of Viewer, Split, and Editor. The caret bar is gone. A button that cannot run stays visible and gray.
 - Ctrl+I sets italic and Ctrl+B sets bold with asterisks, as one undo step.
