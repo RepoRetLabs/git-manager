@@ -167,12 +167,8 @@ fn picture_button_inserts_a_jailed_relative_image() {
     let chosen_end = editor[chosen_at..].find("\nfn ").expect("insert ends");
     let chosen = &editor[chosen_at..chosen_at + chosen_end];
     assert!(
-        chosen.contains("svg_risk_denied"),
-        "an SVG is not checked with the preview jail"
-    );
-    assert!(
-        chosen.contains("resolve_md_image"),
-        "the picture path does not use the preview image resolve"
+        chosen.contains("picture_target"),
+        "the chooser does not use the picture target"
     );
     assert!(
         chosen.contains("markdown_image"),
@@ -182,8 +178,19 @@ fn picture_button_inserts_a_jailed_relative_image() {
         chosen.contains("insert_user_text"),
         "the picture insert is not one undo step"
     );
+    let target_at = editor.find("fn picture_target").expect("target");
+    let target_end = editor[target_at..].find("\nfn ").expect("target ends");
+    let target = &editor[target_at..target_at + target_end];
     assert!(
-        chosen.contains("repo_link"),
+        target.contains("svg_risk_denied"),
+        "an SVG is not checked with the preview jail"
+    );
+    assert!(
+        target.contains("resolve_md_image"),
+        "the picture path does not use the preview image resolve"
+    );
+    assert!(
+        target.contains("repo_link"),
         "the picture target is not relative to the open file"
     );
     assert!(

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.
 - Viewer + Editor centers the markdown helper in the Editor column, not across Preview and Editor. The Markdown Map recenters in the column that remains.
 - The markdown helper is centered in the free header space, clear of Undo and Redo. Buttons that do not fit move under the ellipsis, and the Markdown Map recenters the group.
 - Showing YAML front matter again packs the text between the two rules. A hidden block takes no height, and the source `---` block stays.
@@ -36,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The Editor header Picture button opens Insert Blank or Browse. Blank writes ![image](path). Browse is the existing picture chooser.
 - The Editor header Link button opens Insert Blank or a helper at the caret. Blank writes [link](path). A heading fills both fields, and a file fills only the address.
 - Markdown preview headings use the catalog sizes in light and dark mode.
 - Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.

@@ -7075,3 +7075,57 @@ fn markdown_file_drop_lands_at_the_pointer_not_the_old_caret() {
     assert!(!pane.can_undo(), "undo removes only the dropped link");
     drop(win);
 }
+
+#[gtk::test]
+fn picture_blank_drop_and_nested_target_open_in_the_preview() {
+    let helper = include_str!("md_helper.rs");
+    let blank = helper.contains("markdown_image(\"image\", \"path\")");
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path();
+    std::fs::create_dir_all(root.join("src/ui")).expect("nest");
+    std::fs::create_dir_all(root.join("docs")).expect("docs");
+    let png = root.join("docs/Screenshot.png");
+    std::fs::write(&png, tiny_png()).expect("png");
+    let from = Path::new("src/ui/note.md");
+    let body = "note\n";
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(from, "src/ui/note.md", None, body, from, Some(root));
+    pane.choose_md_view(MdViewMode::Editor);
+    let view = pane.view.clone();
+    crate::test_support::pump_until("the markdown editor can take a picture drop", move || {
+        view.is_editable()
+    });
+    let target = markdown_drop_target(&pane.view);
+    let uri = gtk::gio::File::for_path(&png).uri();
+    let accepted = emit_markdown_drop(&target, uri.as_str(), 4.0, 4.0);
+    let text = pane.buffer_text();
+    let image = text.contains("![Screenshot](");
+    let link = text.contains("[Screenshot.png](");
+    let dest = text
+        .split_once("](")
+        .and_then(|(_, rest)| rest.split_once(')').map(|(dest, _)| dest.to_string()));
+    let opens = dest.as_deref().is_some_and(|dest| {
+        crate::markdown::syntax::resolve_md_image(root, from, dest).is_some()
+            && dest == "../../docs/Screenshot.png"
+    });
+    let machine = root
+        .to_str()
+        .is_some_and(|abs| text.contains(abs) || text.contains("/home"));
+    assert!(
+        blank && accepted && image && !link && opens && !machine,
+        "blank {blank} accepted {accepted} image {image} link {link} opens {opens} machine {machine} text {text:?}"
+    );
+    drop(win);
+}
+
+fn tiny_png() -> Vec<u8> {
+    use image::ImageEncoder;
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(&[255, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+        .expect("png");
+    bytes
+}

@@ -54,13 +54,14 @@ last_updated: "2026-10-21"
 | `menu-marks` | Text menu has no format rows | `done` | `a067f37c` | Italic and bold stay on the header and the chords |
 | `helper-center` | Center the helper and keep Undo clear | `done` | `0b56268f` | Centered. Undo, Redo, and the map gutter are reserved |
 | `link-helper` | Link dropdown and caret helper | `done` | `9b533985` | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
-| `helper-editor-center` | Center the helper in the Editor column | `done` | — | Split must not use the Preview plus Editor width |
-| `picture-menu` | Picture blank, browse, and a picture drop | `active` | — | Blank is `![image](path)`. A `../` picture target does not resolve |
-| `print-match` | Print matches the light preview | `open` | — | Reflow in light colors. The on-screen preview stays |
+| `helper-editor-center` | Center the helper in the Editor column | `done` | `b9562696` | Split centers in the Editor column only |
+| `picture-menu` | Picture blank, browse, and a picture drop | `done` | — | Blank is `![image](path)`. A `../` picture target does not resolve |
+| `print-match` | Print matches the light preview | `active` | — | Reflow in light colors. The on-screen preview stays |
 
 ## Progress log
 
-- 2026-10-21 **`helper-editor-center` done.** Next phase `picture-menu`.
+- 2026-10-21 **`picture-menu` done.** Next phase `print-match`.
+- 2026-10-21 **`helper-editor-center` done.** Commit `b9562696`. Next phase `picture-menu`.
 - 2026-10-21 **`link-helper` done.** Commit `9b533985`. Next phase `helper-editor-center`.
 - 2026-10-21 **`helper-center` done.** Commit `0b56268f`. Next phase `link-helper`.
 - 2026-10-21 **`menu-marks` done.** Commit `a067f37c`. Next phase `helper-center`.

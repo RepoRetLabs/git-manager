@@ -76,6 +76,9 @@ pub(super) struct Chrome {
     link_menu: gtk::Popover,
     link_blank: gtk::Button,
     link_helper_row: gtk::Button,
+    picture_menu: gtk::Popover,
+    picture_blank: gtk::Button,
+    picture_browse: gtk::Button,
     link_panel: Rc<RefCell<Option<gtk::Popover>>>,
     /// Last inline count. A matching count still refits when the center or map changes.
     fitted: Rc<Cell<i32>>,
@@ -145,6 +148,8 @@ pub(super) fn build() -> Chrome {
     table_pop.set_parent(&buttons[5]);
     let (link_menu, link_blank, link_helper_row) = link_dropdown();
     link_menu.set_parent(&buttons[7]);
+    let (picture_menu, picture_blank, picture_browse) = picture_dropdown();
+    picture_menu.set_parent(&buttons[6]);
     Chrome {
         group,
         center,
@@ -157,6 +162,9 @@ pub(super) fn build() -> Chrome {
         link_menu,
         link_blank,
         link_helper_row,
+        picture_menu,
+        picture_blank,
+        picture_browse,
         link_panel: Rc::new(RefCell::new(None)),
         fitted: Rc::new(Cell::new(-1)),
         centered: Rc::new(Cell::new(-1)),
@@ -219,6 +227,7 @@ pub(super) fn bind(pane: &EditorPane) {
     let picture = chrome.buttons[6].clone();
     let link = chrome.buttons[7].clone();
     let link_menu = chrome.link_menu.clone();
+    let picture_menu = chrome.picture_menu.clone();
     italic.connect_clicked(clone!(
         #[strong]
         pane,
@@ -262,8 +271,8 @@ pub(super) fn bind(pane: &EditorPane) {
     wire_table_cells(pane);
     picture.connect_clicked(clone!(
         #[strong]
-        pane,
-        move |_| apply_picture(&pane)
+        picture_menu,
+        move |button| open_link_dropdown(button, &picture_menu)
     ));
     link.connect_clicked(clone!(
         #[strong]
@@ -271,6 +280,7 @@ pub(super) fn bind(pane: &EditorPane) {
         move |button| open_link_dropdown(button, &link_menu)
     ));
     wire_link_rows(pane);
+    wire_picture_rows(pane);
     watch_view(pane, &pane.view);
     watch_view(pane, &pane.compare_left_view);
     watch_view(pane, &pane.compare_right_view);
@@ -1005,6 +1015,65 @@ fn apply_picture(pane: &EditorPane) {
     };
     let alt = selection_text(&view);
     super::present_picture_dialog(&view, &root, &from, alt);
+}
+
+fn picture_dropdown() -> (gtk::Popover, gtk::Button, gtk::Button) {
+    let blank = menu_row("Insert Blank");
+    let browse = menu_row("Browse");
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    rows.add_css_class("md-link-menu");
+    rows.append(&blank);
+    rows.append(&browse);
+    let menu = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(false)
+        .child(&rows)
+        .build();
+    (menu, blank, browse)
+}
+
+fn wire_picture_rows(pane: &EditorPane) {
+    let blank = pane.md_helper.picture_blank.clone();
+    let browse = pane.md_helper.picture_browse.clone();
+    let menu = pane.md_helper.picture_menu.clone();
+    let more = pane.md_helper.more.clone();
+    blank.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        menu,
+        #[strong]
+        more,
+        move |_| {
+            insert_blank_picture(&pane);
+            menu.popdown();
+            more.popdown();
+        }
+    ));
+    browse.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        menu,
+        #[strong]
+        more,
+        move |_| {
+            menu.popdown();
+            more.popdown();
+            apply_picture(&pane);
+        }
+    ));
+}
+
+fn insert_blank_picture(pane: &EditorPane) {
+    let view = helper_view(pane);
+    if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
+        return;
+    }
+    super::insert_user_text(
+        &view,
+        &crate::markdown::links::markdown_image("image", "path"),
+    );
 }
 
 fn link_dropdown() -> (gtk::Popover, gtk::Button, gtk::Button) {

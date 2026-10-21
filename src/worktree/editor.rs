@@ -3760,19 +3760,27 @@ impl EditorPane {
         let Some(src) = first_drop_path(value) else {
             return false;
         };
+        let picture = preview_picture_file(&src);
         if let Some(rel) = crate::markdown::links::repo_link(&root, &from, &src) {
             if crate::markdown::links::leaves_repository(&root, &from, &rel) {
                 return true;
             }
             place_drop_caret(&self.view, x, y);
-            let name = src
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("link");
-            insert_user_text(
-                &self.view,
-                &crate::markdown::links::markdown_link(name, &rel),
-            );
+            if picture {
+                insert_chosen_picture(&self.view, &root, &from, &src, None);
+            } else {
+                let name = src
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("link");
+                insert_user_text(
+                    &self.view,
+                    &crate::markdown::links::markdown_link(name, &rel),
+                );
+            }
+            return true;
+        }
+        if picture {
             return true;
         }
         place_drop_caret(&self.view, x, y);
@@ -9214,6 +9222,39 @@ fn present_picture_dialog(view: &sourceview5::View, root: &Path, from: &Path, al
     });
 }
 
+fn preview_picture_file(src: &Path) -> bool {
+    matches!(
+        crate::preview::media::preview_kind(src, None),
+        Some(PreviewKind::Raster | PreviewKind::Svg)
+    )
+}
+
+/// Relative image target the preview opens, or `None` when the file is outside,
+/// over the byte cap, a refused SVG, or not a picture the preview accepts.
+fn picture_target(root: &Path, from: &Path, src: &Path) -> Option<String> {
+    let rel = crate::markdown::links::repo_link(root, from, src)?;
+    if crate::markdown::links::leaves_repository(root, from, &rel) {
+        return None;
+    }
+    let abs = crate::markdown::syntax::resolve_md_image(root, from, &rel)?;
+    let root_abs = crate::workdir::jail_abs(root, Path::new("")).ok()?;
+    let work_rel = abs.strip_prefix(&root_abs).ok()?;
+    let loaded =
+        crate::workdir::load_capped_bytes(root, work_rel, crate::preview::media::IMAGE_BYTES_MAX);
+    let bytes = loaded.ok()??;
+    match crate::preview::media::preview_kind(work_rel, Some(&bytes)) {
+        Some(PreviewKind::Raster) => {}
+        Some(PreviewKind::Svg) => {
+            let text = std::str::from_utf8(&bytes).ok()?;
+            if crate::preview::safety::svg_risk_denied(text) {
+                return None;
+            }
+        }
+        Some(PreviewKind::Pdf) | None => return None,
+    }
+    Some(rel)
+}
+
 fn insert_chosen_picture(
     view: &sourceview5::View,
     root: &Path,
@@ -9224,38 +9265,9 @@ fn insert_chosen_picture(
     if !view.is_editable() {
         return;
     }
-    let Some(rel) = crate::markdown::links::repo_link(root, from, src) else {
+    let Some(rel) = picture_target(root, from, src) else {
         return;
     };
-    if crate::markdown::links::leaves_repository(root, from, &rel) {
-        return;
-    }
-    let Some(abs) = crate::markdown::syntax::resolve_md_image(root, from, &rel) else {
-        return;
-    };
-    let Ok(root_abs) = crate::workdir::jail_abs(root, Path::new("")) else {
-        return;
-    };
-    let Ok(work_rel) = abs.strip_prefix(&root_abs) else {
-        return;
-    };
-    let loaded =
-        crate::workdir::load_capped_bytes(root, work_rel, crate::preview::media::IMAGE_BYTES_MAX);
-    let Ok(Some(bytes)) = loaded else {
-        return;
-    };
-    match crate::preview::media::preview_kind(work_rel, Some(&bytes)) {
-        Some(PreviewKind::Raster) => {}
-        Some(PreviewKind::Svg) => {
-            let Ok(text) = std::str::from_utf8(&bytes) else {
-                return;
-            };
-            if crate::preview::safety::svg_risk_denied(text) {
-                return;
-            }
-        }
-        Some(PreviewKind::Pdf) | None => return,
-    }
     let stem = src
         .file_stem()
         .and_then(|name| name.to_str())
