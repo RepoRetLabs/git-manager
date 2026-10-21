@@ -1987,6 +1987,8 @@ pub(crate) fn append_tree_row(
     box_.set_margin_top(TREE_ROW_Y_PAD);
     box_.set_margin_bottom(TREE_ROW_Y_PAD);
     let arrow_dragged = Rc::new(Cell::new(false));
+    let row_dragged = Rc::new(Cell::new(false));
+    let press_on_arrow = Rc::new(Cell::new(false));
     let _ = arrow_dragged.get();
     if row.node.is_dir {
         let icon_name = if row.expanded {
@@ -2074,8 +2076,8 @@ pub(crate) fn append_tree_row(
     };
     widget.update_property(&[gtk::accessible::Property::Label(&a11y)]);
     if let Some(repo) = reload.opened_repo.borrow().clone() {
-        let abs = repo.join(&row.node.rel);
         let src_rel = row.node.rel.clone();
+        let repo_root = repo.clone();
         let source = gtk::DragSource::new();
         source.set_actions(gtk::gdk::DragAction::MOVE | gtk::gdk::DragAction::COPY);
         source.connect_prepare(clone!(
@@ -2083,6 +2085,10 @@ pub(crate) fn append_tree_row(
             reload,
             #[strong]
             arrow_dragged,
+            #[strong]
+            row_dragged,
+            #[strong]
+            repo_root,
             move |source, x, y| {
                 let on_arrow = source
                     .widget()
@@ -2092,13 +2098,19 @@ pub(crate) fn append_tree_row(
                     return None;
                 }
                 arrow_dragged.set(false);
+                row_dragged.set(true);
+                let picks = reload.changes.tree_picks.borrow().clone();
+                let rels = workdir::tree_drag_rels(&src_rel, &picks);
                 reload
                     .changes
                     .tree_drag_source
                     .replace(Some(src_rel.clone()));
                 reload.changes.tree_drag_cancelled.set(false);
-                let file = gio::File::for_path(&abs);
-                let list = gtk::gdk::FileList::from_array(&[file]);
+                let files: Vec<gio::File> = rels
+                    .iter()
+                    .map(|rel| gio::File::for_path(repo_root.join(rel)))
+                    .collect();
+                let list = gtk::gdk::FileList::from_array(&files);
                 Some(gtk::gdk::ContentProvider::for_value(&list.to_value()))
             }
         ));
@@ -2127,16 +2139,42 @@ pub(crate) fn append_tree_row(
         #[strong]
         reload,
         #[strong]
-        path,
-        move |gesture, n_press, x, y| {
-            if !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
-                return;
-            }
-            // Ctrl-click and Shift-click included. The button is the only toggle.
+        row_dragged,
+        #[strong]
+        press_on_arrow,
+        move |gesture, _n_press, x, y| {
+            // Press starts a drag of the rows already selected. It does not select.
+            row_dragged.set(false);
             let on_arrow = gesture
                 .widget()
                 .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
-            if on_arrow {
+            press_on_arrow.set(on_arrow);
+            if !on_arrow {
+                hide_tree_menu(&reload);
+            }
+        }
+    ));
+    click.connect_released(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        path,
+        #[strong]
+        row_dragged,
+        #[strong]
+        press_on_arrow,
+        move |gesture, n_press, x, y| {
+            if !workdir::tree_pointer_selects(workdir::TreePointer::Release) {
+                return;
+            }
+            if row_dragged.get() {
+                return;
+            }
+            // Ctrl-click and Shift-click included. The button is the only toggle.
+            let released_on_arrow = gesture
+                .widget()
+                .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
+            if press_on_arrow.get() || released_on_arrow {
                 return;
             }
             hide_tree_menu(&reload);

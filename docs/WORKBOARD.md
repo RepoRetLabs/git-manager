@@ -58,9 +58,9 @@ last_updated: "2026-10-20"
 | `md-task` | Preview click toggles a task in the source | `done` | `25a4b613` | Own module under `src/markdown`. One undo step |
 | `md-heads` | Heading sizes follow the catalog scale | `done` | `37ccde2e` | 32, 24, 20, 16, 14, 13.6 px. Dark mode keeps the sizes |
 | `md-yaml` | Hide YAML front matter | `done` | `c689896b` | Preferences default, and a show or hide control in the preview |
-| `md-spell` | System spell check | `done` | — | Own segment under `src/`. Every editable text field |
-| `files-release` | Files row selects on click release | `active` | — | A drag keeps the rows already selected |
-| `duo-link` | Ctrl+click a link into the other of two files | `open` | — | Last phase. Plain click stays in this half |
+| `md-spell` | System spell check | `done` | `82791f5e` | Own segment under `src/`. Every editable text field |
+| `files-release` | Files row selects on click release | `done` | — | A drag keeps the rows already selected |
+| `duo-link` | Ctrl+click a link into the other of two files | `active` | — | Last phase. Plain click stays in this half |
 
 ### Helper
 
@@ -82,7 +82,8 @@ The grid highlights from the top-left cell to the pointer and does not grow past
 
 ## Progress log
 
-- 2026-10-20 **`md-spell` done.** Next phase `files-release`.
+- 2026-10-20 **`files-release` done.** Next phase `duo-link`.
+- 2026-10-20 **`md-spell` done.** Commit `82791f5e`. Next phase `files-release`.
 - 2026-10-20 **`md-yaml` done.** Commit `c689896b`. Next phase `md-spell`.
 - 2026-10-20 **`md-heads` done.** Commit `37ccde2e`. Next phase `md-yaml`.
 - 2026-10-20 **`md-task` done.** Commit `25a4b613`. Next phase `md-heads`.

@@ -530,15 +530,29 @@ pub fn tree_scroll_row_into_view(
 /// Which pointer phase selects a tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreePointer {
-    Press,
-    /// Policy counterpart of [`TreePointer::Press`]; used by T4.
+    /// Button press starts a drag. It does not select. Named by the policy test.
     #[allow(dead_code)]
+    Press,
+    /// Button release selects, and only when that gesture was not a drag.
     Release,
 }
 
 #[must_use]
 pub fn tree_pointer_selects(phase: TreePointer) -> bool {
-    matches!(phase, TreePointer::Press)
+    matches!(phase, TreePointer::Release)
+}
+
+/// Paths a Files drag carries.
+///
+/// A press on a selected row drags the rows already selected. A press on any
+/// other row drags that row alone. The press does not change the selection.
+#[must_use]
+pub fn tree_drag_rels(pressed: &Path, picks: &[PathBuf]) -> Vec<PathBuf> {
+    if picks.iter().any(|path| path.as_path() == pressed) {
+        tree_delete_roots(picks)
+    } else {
+        vec![pressed.to_path_buf()]
+    }
 }
 
 /// One directory entry. `rel` is worktree-relative (`""` is not used for rows).

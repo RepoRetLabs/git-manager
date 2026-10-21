@@ -931,19 +931,59 @@ fn t3_tree_selected_css_uses_accent() {
 }
 
 #[test]
-fn t4_tree_pointer_selects_on_press() {
-    assert!(tree_pointer_selects(TreePointer::Press));
-    assert!(!tree_pointer_selects(TreePointer::Release));
+fn t4_tree_pointer_selects_on_release() {
+    assert!(
+        tree_pointer_selects(TreePointer::Release),
+        "release selects a Files row"
+    );
+    assert!(
+        !tree_pointer_selects(TreePointer::Press),
+        "press does not select a Files row"
+    );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
     let rest = &WINDOW[start..];
     let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
     let body = &rest[..end];
-    assert!(body.contains("connect_pressed"));
+    assert!(
+        body.contains("click.connect_released"),
+        "the tree handler selects from connect_released"
+    );
+    let pressed = body
+        .find("click.connect_pressed")
+        .expect("click.connect_pressed");
+    let released = body
+        .find("click.connect_released")
+        .expect("click.connect_released");
+    let press_body = &body[pressed..released];
+    assert!(
+        !press_body.contains("select_tree_path") && !press_body.contains("on_tree_row_click"),
+        "the tree handler does not select from connect_pressed"
+    );
+    let release_body = &body[released..];
+    assert!(
+        release_body.contains("on_tree_row_click") && release_body.contains("select_tree_path"),
+        "release selects the row"
+    );
+    assert!(
+        release_body.contains("TreePointer::Release"),
+        "release asks the selecting phase"
+    );
+    assert!(
+        !release_body.contains("TreePointer::Press"),
+        "release does not treat press as the selecting phase"
+    );
+    assert!(
+        release_body.contains("row_dragged"),
+        "a drag does not select the row under the pointer"
+    );
+    assert!(
+        body.contains("tree_drag_rels"),
+        "press drags the rows already selected"
+    );
     assert!(body.contains("n_press != 1"));
     assert!(body.contains("n_press == 2"));
     assert!(body.contains("files-folder-arrow"));
-    assert!(!body.contains("connect_released"));
     assert!(!body.contains("folder_toggle_armed"));
     assert!(!body.contains("connect_stopped"));
     assert!(!body.contains("connect_activate"));
@@ -2756,6 +2796,25 @@ fn move_path_moves_files_and_folders_and_guards_subtrees() {
 }
 
 #[test]
+fn tree_drag_rels_keeps_the_rows_already_selected() {
+    let a = PathBuf::from("a.txt");
+    let b = PathBuf::from("b.txt");
+    let nested = PathBuf::from("src/main.rs");
+    let parent = PathBuf::from("src");
+    let picks = vec![a.clone(), b.clone()];
+    assert_eq!(tree_drag_rels(&a, &picks), picks);
+    assert_eq!(
+        tree_drag_rels(Path::new("c.txt"), &picks),
+        vec![PathBuf::from("c.txt")]
+    );
+    assert_eq!(
+        tree_drag_rels(&nested, &[nested.clone(), parent.clone()]),
+        vec![parent]
+    );
+    assert_eq!(tree_drag_rels(&a, &[]), vec![a]);
+}
+
+#[test]
 fn tree_drag_op_and_cancel_policy() {
     assert_eq!(tree_drop_op(false), TreeDropOp::Move);
     assert_eq!(tree_drop_op(true), TreeDropOp::Copy);
@@ -2887,19 +2946,24 @@ fn tree_filter_defers_walk_off_ui_thread() {
 }
 
 #[test]
-fn folder_click_does_not_toggle_on_release() {
+fn folder_second_release_toggles_after_select() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
     let rest = &WINDOW[start..];
     let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(!body.contains("folder_toggle_armed"));
-    assert!(!body.contains("connect_released"));
+    assert!(body.contains("connect_released"));
     assert!(!body.contains("connect_stopped"));
     assert!(body.contains("files-folder-arrow"));
-    assert!(body.contains("n_press == 2"));
     assert!(body.contains("select_tree_path(&reload, Path::new(&path), false)"));
     assert!(body.contains("toggle_tree_dir(&reload, Path::new(&path))"));
+    let single = body.find("if n_press == 1").expect("single release");
+    let doubled = body.find("n_press == 2").expect("second release");
+    assert!(
+        single < doubled && !body[single..doubled].contains("toggle_tree_dir"),
+        "a single release selects and does not toggle; the second release toggles"
+    );
 
     let hide = WINDOW
         .find("pub(crate) fn hide_tree_menu")
