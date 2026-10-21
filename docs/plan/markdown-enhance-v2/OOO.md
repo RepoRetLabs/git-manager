@@ -32,8 +32,8 @@ No phase is `active`. Done work stays on the board with its commit. This table i
 | `md-print` | Print | `done` | **Ctrl+P** opens the system dialog and the page shows the open Markdown file. Print is a primary-menu item and is not on the helper |
 | `md-helper` | Helper | `done` | The Editor header holds the group in the rules below. The caret bar is gone |
 | `md-nest` | Lists | `done` | Tab on `- `, `- [ ]`, or `1. ` indents that marker by two spaces |
-| `md-task` | Lists | `active` | A preview click flips `- [ ]` and `- [x]` in the source. One undo step |
-| `md-heads` | Preview | `open` | Heading sizes are 2em, 1.5em, 1.25em, 1em, 0.875em, and 0.85em |
+| `md-task` | Lists | `done` | A preview click flips `- [ ]` and `- [x]` in the source. One undo step |
+| `md-heads` | Preview | `active` | Heading sizes are 2em, 1.5em, 1.25em, 1em, 0.875em, and 0.85em |
 | `md-yaml` | Preview | `open` | Preferences sets the default. The preview can show or hide that file's front matter. The source stays |
 | `md-spell` | Spell check | `open` | System spell check is explored from its own segment under `src/`, for every editable text |
 | `files-release` | Files | `open` | A Files row is selected on release, and only when the gesture was not a drag |

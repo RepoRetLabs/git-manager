@@ -50,6 +50,8 @@ pub(crate) struct MdPreviewNav {
     pub(crate) link_popover: Rc<RefCell<Option<gtk::Popover>>>,
     /// Full source for this preview. Copy uses it with each label's span.
     pub(crate) source: Rc<RefCell<String>>,
+    /// Files editor. A task click writes this buffer. Empty for compare and tests.
+    pub(crate) source_view: gtk::glib::WeakRef<sourceview5::View>,
 }
 
 pub(crate) const PREVIEW_SPACER: &str = "md-resize-spacer";
@@ -487,7 +489,7 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             for (i, item) in items.iter().enumerate() {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                 row.add_css_class("repo-md-li");
-                let mark = md_list_mark(*ordered, i, item.checked);
+                let mark = md_list_mark(*ordered, i, item, nav);
                 let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 col.set_hexpand(true);
                 for child in &item.blocks {
@@ -515,9 +517,14 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
     }
 }
 
-fn md_list_mark(ordered: bool, index: usize, checked: Option<bool>) -> gtk::Widget {
-    if let Some(checked) = checked {
-        return md_task_mark(checked);
+fn md_list_mark(
+    ordered: bool,
+    index: usize,
+    item: &markdown::MdListItem,
+    nav: &MdPreviewNav,
+) -> gtk::Widget {
+    if item.checked.is_some() {
+        return md_task_mark(item.checked == Some(true), item.marker_at, nav);
     }
     let mark = if ordered {
         format!("{}.", index + 1)
@@ -533,17 +540,52 @@ fn md_list_mark(ordered: bool, index: usize, checked: Option<bool>) -> gtk::Widg
         .upcast()
 }
 
-/// Picture of `- [ ]` or `- [x]`. The control does not take a click, so it cannot edit the buffer.
-fn md_task_mark(checked: bool) -> gtk::Widget {
+/// `- [ ]` or `- [x]`. A click flips that marker in the source buffer.
+fn md_task_mark(checked: bool, at: Option<usize>, nav: &MdPreviewNav) -> gtk::Widget {
     let check = gtk::CheckButton::new();
     check.set_active(checked);
-    check.set_can_target(false);
+    let source = nav.source_view.clone();
+    let can_edit = at.is_some() && source.upgrade().is_some_and(|view| view.is_editable());
+    check.set_can_target(can_edit);
     check.set_can_focus(false);
     check.set_focus_on_click(false);
     check.set_halign(gtk::Align::Start);
     check.set_valign(gtk::Align::Start);
     check.add_css_class("repo-md-task");
+    if let Some(at) = at.filter(|_| can_edit) {
+        let guard = Rc::new(Cell::new(false));
+        check.connect_toggled(move |check| {
+            if guard.get() {
+                return;
+            }
+            let applied = source
+                .upgrade()
+                .is_some_and(|view| apply_task_toggle(&view, at));
+            if !applied {
+                guard.set(true);
+                check.set_active(!check.is_active());
+                guard.set(false);
+            }
+        });
+    }
     check.upcast()
+}
+
+/// One undo step. The buffer change does not run a Git hook.
+fn apply_task_toggle(view: &sourceview5::View, at: usize) -> bool {
+    if !view.is_editable() {
+        return false;
+    }
+    let buf = view.buffer();
+    let full = buf
+        .text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string();
+    let edit = crate::markdown::tasks::toggle_task(&full, at);
+    if !edit.changed {
+        return false;
+    }
+    super::edit_source_span(view, &full, edit.start, edit.end, &edit.insert, edit.caret);
+    true
 }
 
 fn md_alert_widget(kind: markdown::MdAlert, body: &[MdBlock], nav: &MdPreviewNav) -> gtk::Widget {

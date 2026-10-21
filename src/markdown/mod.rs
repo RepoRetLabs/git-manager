@@ -1,4 +1,4 @@
-//! List and asterisk edits, caret inserts, link and picture text, the GTK-free preview form, print items, and the split scroll formula.
+//! List and asterisk edits, caret inserts, link and picture text, task-marker flips, the GTK-free preview form, print items, and the split scroll formula.
 
 pub(crate) mod insert;
 pub(crate) mod links;
@@ -7,3 +7,4 @@ pub(crate) mod marks;
 pub(crate) mod print;
 pub(crate) mod scroll;
 pub(crate) mod syntax;
+pub(crate) mod tasks;

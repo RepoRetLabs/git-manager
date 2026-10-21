@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.7.2"
+description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a task flip, preview syntax, print items, or scroll anchors; not the preview painter."
+version: "1.7.3"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-10-20"
 
 # src/markdown/
 
-String edits for list continuation and Tab nest, caret inserts, asterisk marks, link text, and relative picture text, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. The Files editor and the preview call this segment. Preview paint and the scroll bars stay in `src/worktree/`. Link text, picture text, print items, and the scroll formula do not fetch.
+String edits for list continuation and Tab nest, caret inserts, asterisk marks, link text, relative picture text, and task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. The Files editor and the preview call this segment. Preview paint and the scroll bars stay in `src/worktree/`. Link text, picture text, print items, task flips, and the scroll formula do not fetch.
 
 **Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md)
 
@@ -24,7 +24,7 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment face. Declares `insert`, `links`, `lists`, `marks`, `print`, `scroll`, and `syntax`. Pulls in no GTK, VTE, or git2 |
+| `mod.rs` | Segment face. Declares `insert`, `links`, `lists`, `marks`, `print`, `scroll`, `syntax`, and `tasks`. Pulls in no GTK, VTE, or git2 |
 | `links.rs` | In-file, repository-relative, and web link text, plus relative picture text. Scheme class is copy, confirm, or editor. No I/O |
 | `links_tests.rs` | Relative README link, an outside target, and scheme flags (`#[cfg(test)]`) |
 | `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
@@ -35,7 +35,9 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 | `marks_tests.rs` | Caret map, two-word join, and code or fence left unchanged (`#[cfg(test)]`) |
 | `scroll.rs` | Heading-span scroll formula: align, end magnets, and caret follow while typing. No widgets |
 | `scroll_tests.rs` | Placement proof that this module owns `anchor_at` and the worktree file only re-exports (`#[cfg(test)]`) |
-| `syntax.rs` | Intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest. No widgets |
+| `syntax.rs` | Intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest. A task item records the byte of `[`. No widgets |
+| `tasks.rs` | Flip `- [ ]`, `- [x]`, and `- [X]` at a byte offset. One replacement. No widgets |
+| `tasks_tests.rs` | An open marker becomes checked and the reverse (`#[cfg(test)]`) |
 | `print.rs` | Print items from that form: headings, tables, tasks, alerts, labeled fences, and jailed images. No widgets and no network |
 | `print_tests.rs` | Heading, table, task, alert, mermaid label, and a skipped remote image (`#[cfg(test)]`) |
 

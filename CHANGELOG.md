@@ -15,6 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
 - The Editor header holds Italic, Bold, lists, a table grid, Picture, and Link just left of Viewer, Split, and Editor. A narrow header puts the rest under a vertical ellipsis.
 - Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.

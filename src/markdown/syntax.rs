@@ -33,11 +33,12 @@ pub enum MdInline {
     FootnoteRef(String),
 }
 
-/// One list item. `checked` is a picture of `- [ ]` or `- [x]`.
-/// `None` is a plain item. Painting does not write the buffer.
+/// One list item. `checked` is `- [ ]` or `- [x]`. `None` is a plain item.
+/// `marker_at` is the byte of `[` in the source buffer when this item is a task.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MdListItem {
     pub checked: Option<bool>,
+    pub marker_at: Option<usize>,
     pub blocks: Vec<MdBlock>,
 }
 
@@ -444,6 +445,7 @@ fn code_span_from_src(src: &str, range: Range<usize>) -> &str {
 #[must_use]
 pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
     COPY_SPANS.with(|spans| spans.borrow_mut().clear());
+    let bom = usize::from(src.starts_with('\u{feff}')) * 3;
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
     let mut blocks = Vec::new();
     let markdown = if let Some((interior, rest)) = split_yaml_front_matter(src) {
@@ -479,7 +481,7 @@ pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
         }
     })
     .collect();
-    blocks.extend(parse_blocks(&events, src, origin));
+    blocks.extend(parse_blocks(&events, src, origin, bom));
     promote_alerts(&mut blocks);
     hoist_footnotes(&mut blocks);
     blocks
@@ -595,7 +597,7 @@ fn strip_one_edge_newline(s: &str) -> &str {
         .unwrap_or(s)
 }
 
-fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<MdBlock> {
+fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize, bom: usize) -> Vec<MdBlock> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < events.len() {
@@ -629,6 +631,7 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
                     &events[i + 1..end],
                     src,
                     origin,
+                    bom,
                 )));
                 i = end + 1;
             }
@@ -636,7 +639,7 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
                 let end = find_end(events, i);
                 out.push(MdBlock::List {
                     ordered: start.is_some(),
-                    items: parse_list_items(&events[i + 1..end], src, origin),
+                    items: parse_list_items(&events[i + 1..end], src, origin, bom),
                 });
                 i = end + 1;
             }
@@ -644,7 +647,7 @@ fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Md
                 let end = find_end(events, i);
                 out.push(MdBlock::FootnoteDef {
                     label: label.to_string(),
-                    children: parse_blocks(&events[i + 1..end], src, origin),
+                    children: parse_blocks(&events[i + 1..end], src, origin, bom),
                 });
                 i = end + 1;
             }
@@ -769,16 +772,23 @@ fn md_align(alignment: Alignment) -> MdAlign {
     }
 }
 
-fn parse_list_items(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<MdListItem> {
+fn parse_list_items(
+    events: &[LocatedEvent<'_>],
+    src: &str,
+    origin: usize,
+    bom: usize,
+) -> Vec<MdListItem> {
     let mut items = Vec::new();
     let mut i = 0;
     while i < events.len() {
         if matches!(&events[i].event, Event::Start(Tag::Item)) {
             let end = find_end(events, i);
             let inner = &events[i + 1..end];
+            let marker = task_marker(inner, src, origin, bom);
             items.push(MdListItem {
-                checked: item_task(inner),
-                blocks: parse_blocks(inner, src, origin),
+                checked: marker.map(|(checked, _)| checked),
+                marker_at: marker.map(|(_, at)| at),
+                blocks: parse_blocks(inner, src, origin, bom),
             });
             i = end + 1;
         } else {
@@ -790,15 +800,27 @@ fn parse_list_items(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Ve
 
 /// The task marker is the first event, or the first event of a loose paragraph.
 /// A marker deeper in the item belongs to a nested list.
-fn item_task(events: &[LocatedEvent<'_>]) -> Option<bool> {
-    match events.first().map(|located| &located.event) {
-        Some(Event::TaskListMarker(checked)) => Some(*checked),
-        Some(Event::Start(Tag::Paragraph)) => match events.get(1).map(|located| &located.event) {
-            Some(Event::TaskListMarker(checked)) => Some(*checked),
-            _ => None,
-        },
+/// The byte is `[` in the source buffer, including a leading BOM.
+fn task_marker(
+    events: &[LocatedEvent<'_>],
+    src: &str,
+    origin: usize,
+    bom: usize,
+) -> Option<(bool, usize)> {
+    let located = match events.first().map(|located| &located.event) {
+        Some(Event::TaskListMarker(_)) => events.first(),
+        Some(Event::Start(Tag::Paragraph)) => events
+            .get(1)
+            .filter(|located| matches!(located.event, Event::TaskListMarker(_))),
         _ => None,
-    }
+    }?;
+    let Event::TaskListMarker(checked) = &located.event else {
+        return None;
+    };
+    let start = origin.saturating_add(located.start);
+    let end = origin.saturating_add(located.end).min(src.len());
+    let rel = src.get(start..end)?.find('[')?;
+    Some((*checked, bom + start + rel))
 }
 
 fn parse_inlines(events: &[LocatedEvent<'_>]) -> Vec<MdInline> {

@@ -54,9 +54,9 @@ last_updated: "2026-10-20"
 | `md-scroll` | Move the scroll formula into `src/markdown` | `done` | `7dab18ae` | GTK scroll bars stay in the worktree wiring |
 | `md-print` | **Ctrl+P** draws the open file | `done` | `36b80d28` | Dialog draws the file. Primary menu. Not on the helper |
 | `md-helper` | Editor-header helper group | `done` | `73904921` | See Helper below. Buttons stay visible and gray when they cannot run |
-| `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `done` | — | Two spaces. The marker moves with the line |
-| `md-task` | Preview click toggles a task in the source | `active` | — | Own module under `src/markdown`. One undo step |
-| `md-heads` | Heading sizes follow the catalog scale | `open` | — | 32, 24, 20, 16, 14, 13.6 px. Dark mode keeps the sizes |
+| `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `done` | `32b547d4` | Two spaces. The marker moves with the line |
+| `md-task` | Preview click toggles a task in the source | `done` | — | Own module under `src/markdown`. One undo step |
+| `md-heads` | Heading sizes follow the catalog scale | `active` | — | 32, 24, 20, 16, 14, 13.6 px. Dark mode keeps the sizes |
 | `md-yaml` | Hide YAML front matter | `open` | — | Preferences default, and a show or hide control in the preview |
 | `md-spell` | System spell check | `open` | — | Own segment under `src/`. Every editable text field |
 | `files-release` | Files row selects on click release | `open` | — | A drag keeps the rows already selected |
@@ -82,7 +82,8 @@ The grid highlights from the top-left cell to the pointer and does not grow past
 
 ## Progress log
 
-- 2026-10-20 **`md-nest` done.** Next phase `md-task`.
+- 2026-10-20 **`md-task` done.** Next phase `md-heads`.
+- 2026-10-20 **`md-nest` done.** Commit `32b547d4`. Next phase `md-task`.
 - 2026-10-20 **`md-helper` done.** Commit `73904921`. Next phase `md-nest`.
 - 2026-10-20 **`md-print` done.** Commit `36b80d28`. Next phase `md-helper`.
 - 2026-10-20 **Helper rules on the board.** Header group, gray when unusable, table is a 5×5 grid. `md-print` draws the open file.

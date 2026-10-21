@@ -1453,6 +1453,7 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            source_view: view.downgrade(),
         };
         let compare_left_md_nav = MdPreviewNav {
             workdir: md_workdir.clone(),
@@ -1471,6 +1472,7 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            source_view: gtk::glib::WeakRef::default(),
         };
         let compare_right_md_nav = MdPreviewNav {
             workdir: md_workdir.clone(),
@@ -1489,6 +1491,7 @@ impl EditorPane {
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
+            source_view: gtk::glib::WeakRef::default(),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {
@@ -7834,7 +7837,7 @@ impl EditorPane {
         }
     }
 
-    /// Read-only Markdown paint. Undo, scroll, and the source buffer stay here.
+    /// Paint the preview from the buffer. A task click writes that buffer.
     fn paint_markdown_preview(&self) {
         if self.embedded_help.get() {
             return;

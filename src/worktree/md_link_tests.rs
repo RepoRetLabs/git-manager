@@ -51,6 +51,7 @@ fn empty_nav() -> MdPreviewNav {
         fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
         link_popover: Rc::new(RefCell::new(None)),
         source: Rc::new(RefCell::new(String::new())),
+        source_view: gtk::glib::WeakRef::default(),
     }
 }
 
