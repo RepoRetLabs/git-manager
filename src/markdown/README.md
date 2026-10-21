@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
 description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a task flip, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.7.3"
+version: "1.7.4"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../README.md
   - ../../kit/rules/files.md
   - ../../docs/plan/archive/markdown-enhance-v1/OOO.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-21"
 ---
 
 # src/markdown/
@@ -25,8 +25,8 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment face. Declares `insert`, `links`, `lists`, `marks`, `print`, `scroll`, `syntax`, and `tasks`. Pulls in no GTK, VTE, or git2 |
-| `links.rs` | In-file, repository-relative, and web link text, plus relative picture text. Scheme class is copy, confirm, or editor. No I/O |
-| `links_tests.rs` | Relative README link, an outside target, and scheme flags (`#[cfg(test)]`) |
+| `links.rs` | In-file, repository-relative, and web link text, the link-helper field fill, and relative picture text. Scheme class is copy, confirm, or editor. No I/O |
+| `links_tests.rs` | Relative README link, an outside target, scheme flags, and the link-helper field fill (`#[cfg(test)]`) |
 | `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
 | `insert_tests.rs` | The snippets, a sized table, a table-row caret, and a fence caret (`#[cfg(test)]`) |
 | `lists.rs` | Enter continues a bullet, number, or task. Tab nests those markers by two spaces. A selection can prefix those markers. An empty marker drops one indent level |

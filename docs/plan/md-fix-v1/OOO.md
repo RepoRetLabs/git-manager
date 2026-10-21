@@ -29,7 +29,8 @@ No phase is `active`.
 | `spell-menu` | `done` | Misspellings are underlined. Right-click has no suggestion list | `src/spell/bind.rs` paints `gm-spell-miss` and does not add a menu. Debian's usual list comes from the system dictionary |
 | `menu-marks` | `done` | Selecting text still shows Italic and Bold on the right-click menu | `bind_insert_menu` keeps those two rows. Lists and the table are already gone |
 | `helper-center` | `done` | The helper is not centered, it overlaps Undo and Redo, it does not move extras into the overflow menu, and opening the Markdown Map does not find the new center | The group is packed just left of the mode cluster. `fit` measures the header once and does not reserve Undo, Redo, or the map width |
-| `link-helper` | `active` | Link inserts a heading from the caret. The button should open a dropdown | Blank is `[link](path)`. Insert or Ctrl+Enter writes the helper |
+| `link-helper` | `done` | Link inserts a heading from the caret. The button should open a dropdown | Blank is `[link](path)`. Insert or Ctrl+Enter writes the helper |
+| `helper-editor-center` | `active` | In Split the helper centers on the Preview plus Editor width | The center slot is the whole header. The Editor column is the width that counts |
 | `picture-menu` | `open` | Picture opens the chooser immediately. A dropped picture becomes a link, and a `../` target does not resolve | Blank is `![image](path)`. A Files picture inserts image syntax at the pointer |
 | `print-match` | `open` | The printed page is a plain text walk, not the preview | Reflow in the preview's light colors. The on-screen preview stays |
 
@@ -52,6 +53,10 @@ Italic and bold leave the right-click text menu. They stay on the header helper 
 ## `helper-center`
 
 The helper group is centered in the Editor header space that remains after the path and the buttons that must stay visible. Undo and Redo are in that reserved set, so the helper does not draw on top of them. Buttons that do not fit move under the vertical ellipsis, still gray when they cannot run. Opening or closing the Markdown Map changes the free width, and the group centers again in what is left.
+
+## `helper-editor-center`
+
+In Viewer + Editor the helper must be centered in the Editor column, not in the combined Preview plus Editor width. Editor-only mode still centers in that one column. Undo, Redo, and the overflow rule from `helper-center` stay.
 
 ## `link-helper`
 

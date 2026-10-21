@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and the split scroll re-export. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.152"
+version: "1.0.153"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-21"
 ---
 
 # src/worktree/
@@ -58,7 +58,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `md_helper.rs` | Editor header helper centered in the free space after the path and the controls that stay, including Undo and Redo. Italic, bold, lists, a 5 by 5 table grid, picture, and link. Buttons that do not fit, including gray ones, move under the vertical ellipsis. Opening the Markdown Map recenters the group. One group follows the focused editor |
+| `md_helper.rs` | Editor header helper centered in the free space after the path and the controls that stay, including Undo and Redo. Italic, bold, lists, a 5 by 5 table grid, and picture. Link opens Insert Blank or a caret helper. Blank is `[link](path)`. A heading fills both fields. A file fills only the address. Buttons that do not fit, including gray ones, move under the vertical ellipsis. Opening the Markdown Map recenters the group. One group follows the focused editor |
 | `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash). A left click still jumps. A right-click inserts an in-file link |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 

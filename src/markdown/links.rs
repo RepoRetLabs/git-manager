@@ -55,6 +55,64 @@ pub(crate) fn markdown_link(label: &str, target: &str) -> String {
     web_link(label, target)
 }
 
+/// Display text and address for the Link Helper. An empty address writes nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LinkFields {
+    pub display: String,
+    pub address: String,
+}
+
+/// Heading choice. Both fields change. The address is `#slug`.
+#[must_use]
+pub(crate) fn heading_fields(text: &str, slug: &str) -> LinkFields {
+    let slug = slug.trim().trim_start_matches('#');
+    LinkFields {
+        display: text.to_string(),
+        address: format!("#{slug}"),
+    }
+}
+
+/// Repository-relative address for a chosen file, using `/`.
+/// `None` for a machine path or a path that leaves the repository.
+/// Display text is not an input and is not changed here.
+#[must_use]
+pub(crate) fn file_address(repo_root: &Path, from_file: &Path, target: &Path) -> Option<String> {
+    let rel = repo_link(repo_root, from_file, target)?;
+    if leaves_repository(repo_root, from_file, &rel) || machine_address(&rel) {
+        return None;
+    }
+    Some(rel)
+}
+
+/// Link text for the helper, or `None` when the address must not be written.
+/// The string comes from [`in_file_link`] or [`markdown_link`] only.
+#[must_use]
+pub(crate) fn link_write(
+    label: &str,
+    address: &str,
+    repo_root: Option<&Path>,
+    from_file: Option<&Path>,
+) -> Option<String> {
+    let address = address.trim();
+    if address.is_empty() || machine_address(address) {
+        return None;
+    }
+    if let Some(slug) = address.strip_prefix('#') {
+        if slug.is_empty() {
+            return None;
+        }
+        return Some(in_file_link(label, slug));
+    }
+    if let (Some(root), Some(from)) = (repo_root, from_file) {
+        if !web_address(address) && leaves_repository(root, from, address) {
+            return None;
+        }
+    } else if !web_address(address) && address.contains("..") {
+        return None;
+    }
+    Some(markdown_link(label, address))
+}
+
 /// `![label](target)` when `target` is a relative markdown path.
 /// Empty when `target` is empty, absolute, a home path, or a Windows path.
 /// The target is not fetched and is not rewritten into a machine path.
@@ -570,6 +628,21 @@ fn is_copy_only_target(target: &str, lower: &str) -> bool {
         || lower.starts_with("smb:")
         || target.starts_with("\\\\")
         || target.contains("\\\\")
+}
+
+fn web_address(address: &str) -> bool {
+    let lower = address.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
+}
+
+/// `/home`, `~/`, `C:\`, a leading slash, or a `file:` target. Not written.
+fn machine_address(target: &str) -> bool {
+    let target = target.trim();
+    target.starts_with('/')
+        || target.starts_with('~')
+        || target.contains('\\')
+        || looks_like_drive(target)
+        || target.to_ascii_lowercase().starts_with("file:")
 }
 
 fn refuses_path_text(path: &Path) -> bool {

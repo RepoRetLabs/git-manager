@@ -52,14 +52,16 @@ last_updated: "2026-10-21"
 | `yaml-fold-gap` | No gap when YAML is shown again | `done` | `8015d268` | Showing the block again packs the text between the rules |
 | `spell-menu` | Right-click spell suggestions | `done` | `38c85ebe` | Suggestions and Ignore on a marked word |
 | `menu-marks` | Text menu has no format rows | `done` | `a067f37c` | Italic and bold stay on the header and the chords |
-| `helper-center` | Center the helper and keep Undo clear | `done` | — | No overflow into the menu. Map open does not re-center |
-| `link-helper` | Link dropdown and caret helper | `active` | — | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
+| `helper-center` | Center the helper and keep Undo clear | `done` | `0b56268f` | Centered. Undo, Redo, and the map gutter are reserved |
+| `link-helper` | Link dropdown and caret helper | `done` | — | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
+| `helper-editor-center` | Center the helper in the Editor column | `active` | — | Split must not use the Preview plus Editor width |
 | `picture-menu` | Picture blank, browse, and a picture drop | `open` | — | Blank is `![image](path)`. A `../` picture target does not resolve |
 | `print-match` | Print matches the light preview | `open` | — | Reflow in light colors. The on-screen preview stays |
 
 ## Progress log
 
-- 2026-10-21 **`helper-center` done.** Next phase `link-helper`.
+- 2026-10-21 **`link-helper` done.** Next phase `helper-editor-center`.
+- 2026-10-21 **`helper-center` done.** Commit `0b56268f`. Next phase `link-helper`.
 - 2026-10-21 **`menu-marks` done.** Commit `a067f37c`. Next phase `helper-center`.
 - 2026-10-21 **`spell-menu` done.** Commit `38c85ebe`. Next phase `menu-marks`.
 - 2026-10-21 **`yaml-fold-gap` done.** Commit `8015d268`. Next phase `spell-menu`.

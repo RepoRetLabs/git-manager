@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    classify_target, duo_click, duo_scrolls_this_half, leaves_repository, markdown_image,
-    plan_click, repo_link, web_link, ClickPlan, DuoClick,
+    classify_target, duo_click, duo_scrolls_this_half, file_address, heading_fields,
+    leaves_repository, link_write, markdown_image, markdown_link, plan_click, repo_link, web_link,
+    ClickPlan, DuoClick,
 };
 
 #[test]
@@ -52,6 +53,139 @@ fn markdown_image_keeps_a_relative_target_and_refuses_a_machine_path() {
     assert!(relative.contains('/'), "{relative}");
     assert!(!relative.contains('\\'), "{relative}");
     assert!(!relative.contains("home"), "{relative}");
+}
+
+fn function_body<'a>(src: &'a str, name: &str) -> Option<&'a str> {
+    let at = src.find(name)?;
+    let rest = &src[at..];
+    let end = rest.find("\nfn ").unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+#[test]
+fn link_helper_blank_heading_and_file_fill() {
+    assert_eq!(markdown_link("link", "path"), "[link](path)");
+    let heading = heading_fields("Hello World", "hello-world");
+    assert_eq!(heading.display, "Hello World");
+    assert_eq!(heading.address, "#hello-world");
+    assert_eq!(
+        link_write(&heading.display, &heading.address, None, None).as_deref(),
+        Some("[Hello World](#hello-world)")
+    );
+    let links = include_str!("links.rs");
+    let write = function_body(links, "fn link_write").expect("link_write");
+    assert!(write.contains("in_file_link"));
+    assert!(write.contains("markdown_link"));
+    assert!(
+        !write.contains("format!(\"["),
+        "link text must come from the existing helpers"
+    );
+
+    let display = "Keep me".to_string();
+    let root = Path::new("/home/ada/repo");
+    let from = Path::new("docs/note.md");
+    let rel = file_address(root, from, Path::new("/home/ada/repo/README.md")).expect("inside");
+    assert_eq!(rel, "../README.md");
+    assert!(rel.contains('/'));
+    assert!(!rel.contains("home"), "{rel}");
+    assert_eq!(
+        display, "Keep me",
+        "a file choice does not change display text"
+    );
+    let written = link_write(&display, &rel, Some(root), Some(from)).expect("relative");
+    assert_eq!(written, "[Keep me](../README.md)");
+    assert!(!written.contains("/home"), "{written}");
+    assert!(file_address(root, from, Path::new("/tmp/outside.md")).is_none());
+    assert!(file_address(root, from, Path::new("/home/ada/note.md")).is_none());
+    assert!(file_address(root, from, Path::new("~/note.md")).is_none());
+    assert!(file_address(root, from, Path::new(r"C:\note.md")).is_none());
+    assert!(link_write("Keep me", "", Some(root), Some(from)).is_none());
+    assert!(link_write("Keep me", "/home/ada/note.md", Some(root), Some(from)).is_none());
+    assert!(link_write("Keep me", "~/note.md", Some(root), Some(from)).is_none());
+    assert!(link_write("Keep me", r"C:\note.md", Some(root), Some(from)).is_none());
+    assert!(link_write("Keep me", "../../outside.md", Some(root), Some(from)).is_none());
+
+    let helper = include_str!("../worktree/md_helper.rs");
+    assert!(
+        helper.contains("\"Insert Blank\"") && helper.contains("\"Link Helper\""),
+        "the Link button does not open a dropdown"
+    );
+    let blank = function_body(helper, "fn insert_blank_link");
+    assert!(
+        blank.is_some_and(|body| {
+            body.contains("markdown_link(\"link\", \"path\")") && body.contains("insert_user_text")
+        }),
+        "Insert Blank is not [link](path) as one undo step"
+    );
+    let open = function_body(helper, "fn open_link_dropdown");
+    assert!(
+        open.is_some_and(|body| {
+            !body.contains("slug_for_heading") && !body.contains("insert_user_text")
+        }),
+        "Link still inserts a heading from the caret"
+    );
+    assert!(
+        helper.contains("\"display text\"") && helper.contains("\"hyperlink address\""),
+        "the helper fields are missing"
+    );
+    let heading_fill = function_body(helper, "fn fill_link_heading");
+    assert!(
+        heading_fill.is_some_and(|body| {
+            body.contains("heading_fields")
+                && body.contains("display.set_text")
+                && body.contains("address.set_text")
+        }),
+        "a heading choice does not fill both fields"
+    );
+    let choose = function_body(helper, "fn choose_link_heading");
+    assert!(
+        choose.is_some_and(|body| {
+            body.contains("slug_for_heading") && body.contains("fill_link_heading")
+        }),
+        "a heading choice does not use the #slug"
+    );
+    let file = function_body(helper, "fn fill_link_file");
+    assert!(
+        file.is_some_and(|body| {
+            body.contains("file_address")
+                && body.contains("address.set_text")
+                && !body.contains("display")
+        }),
+        "a file choice must fill the address and leave display text"
+    );
+    let keys = function_body(helper, "fn bind_link_panel_keys");
+    assert!(
+        keys.is_some_and(|body| {
+            let escape = body.find("Key::Escape");
+            let commit = body.find("commit_link_panel");
+            match (escape, commit) {
+                (Some(escape_at), Some(commit_at)) => {
+                    escape_at < commit_at
+                        && body[escape_at..commit_at].contains("popdown")
+                        && body[escape_at..commit_at].contains("return")
+                }
+                _ => false,
+            }
+        }),
+        "Escape must discard the helper without writing"
+    );
+    let commit = function_body(helper, "fn commit_link_panel");
+    assert!(
+        commit.is_some_and(|body| body.contains("link_write") && body.contains("insert_user_text")),
+        "Insert does not use the link helpers"
+    );
+    let place = function_body(helper, "fn place_link_panel");
+    assert!(
+        place.is_some_and(|body| {
+            body.contains("PositionType::Top") && body.contains("PositionType::Bottom")
+        }),
+        "the panel does not prefer above the caret"
+    );
+    assert!(
+        function_body(helper, "fn bind_link_handle")
+            .is_some_and(|body| body.contains("GestureDrag")),
+        "the panel handle does not move the caret"
+    );
 }
 
 #[test]

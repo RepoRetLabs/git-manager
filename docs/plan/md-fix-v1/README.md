@@ -25,7 +25,7 @@ last_updated: "2026-10-21"
 |-------|--------|
 | **Program id** | `md-fix-v1` |
 | **Status** | open |
-| **Next phase** | `link-helper` is `active`. `helper-center` is done |
+| **Next phase** | `helper-editor-center` is `active`. `link-helper` is done |
 | **L4 owners to update on ship** | `CLI-GUIDE.md`, `CHANGELOG.md` |
 
 ## Contents of this annex

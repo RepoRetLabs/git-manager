@@ -35,6 +35,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The Editor header Link button opens Insert Blank or a helper at the caret. Blank writes [link](path). A heading fills both fields, and a file fills only the address.
 - Markdown preview headings use the catalog sizes in light and dark mode.
 - Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.
 - The Markdown editor header centers its helper in the free space. The caret bar is gone. A button that cannot run stays visible and gray.

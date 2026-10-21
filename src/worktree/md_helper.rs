@@ -5,7 +5,7 @@
 //! editor. Buttons call the markdown edits. No second mark, list, link, or
 //! picture string builder lives here.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -60,6 +60,10 @@ pub(super) struct Chrome {
     buttons: Vec<gtk::Button>,
     cells: Vec<gtk::Button>,
     table_pop: gtk::Popover,
+    link_menu: gtk::Popover,
+    link_blank: gtk::Button,
+    link_helper_row: gtk::Button,
+    link_panel: Rc<RefCell<Option<gtk::Popover>>>,
     /// Last inline count. A matching count still refits when the center or map changes.
     fitted: Rc<Cell<i32>>,
     centered: Rc<Cell<i32>>,
@@ -126,6 +130,8 @@ pub(super) fn build() -> Chrome {
     more.set_visible(false);
     let (table_pop, cells) = table_grid();
     table_pop.set_parent(&buttons[5]);
+    let (link_menu, link_blank, link_helper_row) = link_dropdown();
+    link_menu.set_parent(&buttons[7]);
     Chrome {
         group,
         center,
@@ -135,6 +141,10 @@ pub(super) fn build() -> Chrome {
         buttons,
         cells,
         table_pop,
+        link_menu,
+        link_blank,
+        link_helper_row,
+        link_panel: Rc::new(RefCell::new(None)),
         fitted: Rc::new(Cell::new(-1)),
         centered: Rc::new(Cell::new(-1)),
         map_px: Rc::new(Cell::new(-1)),
@@ -195,6 +205,7 @@ pub(super) fn bind(pane: &EditorPane) {
     let table = chrome.buttons[5].clone();
     let picture = chrome.buttons[6].clone();
     let link = chrome.buttons[7].clone();
+    let link_menu = chrome.link_menu.clone();
     italic.connect_clicked(clone!(
         #[strong]
         pane,
@@ -243,9 +254,10 @@ pub(super) fn bind(pane: &EditorPane) {
     ));
     link.connect_clicked(clone!(
         #[strong]
-        pane,
-        move |_| apply_link(&pane)
+        link_menu,
+        move |button| open_link_dropdown(button, &link_menu)
     ));
+    wire_link_rows(pane);
     watch_view(pane, &pane.view);
     watch_view(pane, &pane.compare_left_view);
     watch_view(pane, &pane.compare_right_view);
@@ -922,69 +934,602 @@ fn apply_picture(pane: &EditorPane) {
     super::present_picture_dialog(&view, &root, &from, alt);
 }
 
-fn apply_link(pane: &EditorPane) {
+fn link_dropdown() -> (gtk::Popover, gtk::Button, gtk::Button) {
+    let blank = menu_row("Insert Blank");
+    let helper = menu_row("Link Helper");
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    rows.add_css_class("md-link-menu");
+    rows.append(&blank);
+    rows.append(&helper);
+    let menu = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(false)
+        .child(&rows)
+        .build();
+    (menu, blank, helper)
+}
+
+fn menu_row(label: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(label);
+    button.add_css_class("flat");
+    button.set_hexpand(true);
+    button.set_halign(gtk::Align::Fill);
+    button.set_focus_on_click(false);
+    button
+}
+
+fn wire_link_rows(pane: &EditorPane) {
+    let blank = pane.md_helper.link_blank.clone();
+    let helper = pane.md_helper.link_helper_row.clone();
+    let menu = pane.md_helper.link_menu.clone();
+    let more = pane.md_helper.more.clone();
+    blank.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        menu,
+        #[strong]
+        more,
+        move |_| {
+            insert_blank_link(&pane);
+            menu.popdown();
+            more.popdown();
+        }
+    ));
+    helper.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        menu,
+        #[strong]
+        more,
+        move |_| {
+            menu.popdown();
+            more.popdown();
+            present_link_helper(&pane);
+        }
+    ));
+}
+
+fn open_link_dropdown(button: &gtk::Button, menu: &gtk::Popover) {
+    if !button.is_sensitive() {
+        return;
+    }
+    menu.popup();
+}
+
+fn insert_blank_link(pane: &EditorPane) {
     let view = helper_view(pane);
-    if !prepare_edit(&view) {
+    if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
         return;
     }
-    if !helper_markdown(pane) {
+    super::insert_user_text(
+        &view,
+        &crate::markdown::links::markdown_link("link", "path"),
+    );
+}
+
+fn present_link_helper(pane: &EditorPane) {
+    let view = helper_view(pane);
+    if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
         return;
     }
-    let from = helper_rel(pane);
-    let buf = view.buffer();
-    let selected = selection_text(&view);
-    if let Some(selected) = selected {
-        let trimmed = selected.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("http://") || lower.starts_with("https://") {
-            super::insert_user_text(&view, &crate::markdown::links::web_link(trimmed, trimmed));
+    let open = pane.md_helper.link_panel.borrow().clone();
+    if let Some(open) = open {
+        open.popdown();
+    }
+    let handle = link_handle();
+    let display = gtk::Entry::builder()
+        .placeholder_text("display text")
+        .hexpand(true)
+        .build();
+    let address = gtk::Entry::builder()
+        .placeholder_text("hyperlink address")
+        .hexpand(true)
+        .build();
+    let selected = selection_text(&view).unwrap_or_default();
+    display.set_text(&selected);
+    address.set_text("");
+    let list = gtk::ListBox::new();
+    list.set_selection_mode(gtk::SelectionMode::None);
+    list.add_css_class("md-link-headings");
+    let empty = gtk::Label::builder()
+        .label("No headings")
+        .css_classes(["dim-label"])
+        .xalign(0.0)
+        .margin_start(6)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(&list)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .build();
+    scrolled.set_min_content_height(120);
+    scrolled.set_max_content_height(220);
+    scrolled.set_propagate_natural_height(true);
+    let list_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    list_host.append(&empty);
+    list_host.append(&scrolled);
+    list_host.set_visible(false);
+    let entries = Rc::new(RefCell::new(Vec::<super::md_index::IndexEntry>::new()));
+    list.connect_row_activated(clone!(
+        #[strong]
+        entries,
+        #[strong]
+        display,
+        #[strong]
+        address,
+        #[strong]
+        list_host,
+        move |_, row| {
+            let idx = row.index();
+            if idx < 0 {
+                return;
+            }
+            let borrowed = entries.borrow();
+            let Some(entry) = borrowed.get(idx as usize).cloned() else {
+                return;
+            };
+            let pairs: Vec<(u32, String)> = borrowed
+                .iter()
+                .map(|item| (item.line, item.text.clone()))
+                .collect();
+            drop(borrowed);
+            let refs: Vec<(u32, &str)> = pairs
+                .iter()
+                .map(|(line, text)| (*line, text.as_str()))
+                .collect();
+            choose_link_heading(&display, &address, &entry.text, entry.line, &refs);
+            list_host.set_visible(false);
+        }
+    ));
+    let map = gtk::Button::with_label("Markdown Map");
+    map.add_css_class("flat");
+    let view_map = view.clone();
+    map.connect_clicked(clone!(
+        #[strong]
+        entries,
+        #[strong]
+        list_host,
+        #[strong]
+        list,
+        #[strong]
+        empty,
+        #[strong]
+        scrolled,
+        move |_| {
+            let show = !list_host.is_visible();
+            if show {
+                let buf = view_map.buffer();
+                let full = buf
+                    .text(&buf.start_iter(), &buf.end_iter(), true)
+                    .to_string();
+                let found = super::md_index::entries_from_markdown(&full);
+                refill_link_headings(&list, &empty, &scrolled, &found);
+                *entries.borrow_mut() = found;
+            }
+            list_host.set_visible(show);
+        }
+    ));
+    let file_icon = gtk::Image::from_icon_name("system-search-symbolic");
+    file_icon.set_pixel_size(16);
+    let file = gtk::Button::builder()
+        .child(&file_icon)
+        .has_frame(false)
+        .tooltip_text("File")
+        .css_classes(["flat"])
+        .build();
+    file.update_property(&[gtk::accessible::Property::Label("File".into())]);
+    let insert = gtk::Button::with_label("Insert");
+    insert.add_css_class("suggested-action");
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    actions.append(&map);
+    actions.append(&file);
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    actions.append(&spacer);
+    actions.append(&insert);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    column.append(&display);
+    column.append(&address);
+    column.append(&actions);
+    column.append(&list_host);
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    root.set_margin_top(8);
+    root.set_margin_bottom(8);
+    root.set_margin_start(8);
+    root.set_margin_end(8);
+    root.append(&handle);
+    root.append(&column);
+    let panel = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(false)
+        .position(gtk::PositionType::Top)
+        .child(&root)
+        .build();
+    panel.add_css_class("md-link-panel");
+    let choosing = Rc::new(Cell::new(false));
+    let slot = pane.md_helper.link_panel.clone();
+    let choosing_closed = choosing.clone();
+    panel.connect_closed(move |panel| {
+        if choosing_closed.get() {
             return;
         }
-        let root = {
-            let held = pane.md_workdir.borrow();
-            held.clone()
-        };
-        if let (Some(root), Some(from_path)) = (root.as_deref(), from.as_deref()) {
-            let target = Path::new(trimmed);
-            if let Some(rel) = crate::markdown::links::repo_link(root, from_path, target) {
-                if !crate::markdown::links::leaves_repository(root, from_path, &rel) {
-                    let name = target
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or("link");
-                    super::insert_user_text(
-                        &view,
-                        &crate::markdown::links::markdown_link(name, &rel),
-                    );
-                    return;
-                }
+        let current = slot.borrow_mut().take();
+        let same = current.as_ref().is_some_and(|open| open == panel);
+        if !same {
+            *slot.borrow_mut() = current;
+        }
+        panel.unparent();
+    });
+    bind_link_handle(&view, handle.upcast_ref(), &panel);
+    bind_link_panel_keys(pane, &view, &panel, &display, &address);
+    insert.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        view,
+        #[weak]
+        panel,
+        #[strong]
+        display,
+        #[strong]
+        address,
+        move |_| {
+            if commit_link_panel(&pane, &view, &display, &address) {
+                panel.popdown();
             }
         }
+    ));
+    file.connect_clicked(clone!(
+        #[strong]
+        pane,
+        #[strong]
+        view,
+        #[strong]
+        address,
+        #[weak]
+        panel,
+        #[strong]
+        choosing,
+        move |_| {
+            let root = {
+                let held = pane.md_workdir.borrow();
+                held.clone()
+            };
+            let from = helper_rel(&pane);
+            let (Some(root), Some(from)) = (root, from) else {
+                return;
+            };
+            present_link_file(&view, &root, &from, &address, &panel, &choosing);
+        }
+    ));
+    watch_link_panel(pane, &view);
+    panel.set_parent(&view);
+    {
+        let mut held = pane.md_helper.link_panel.borrow_mut();
+        *held = Some(panel.clone());
     }
-    let full = buf
-        .text(&buf.start_iter(), &buf.end_iter(), true)
-        .to_string();
-    let entries = super::md_index::entries_from_markdown(&full);
-    let offset = buf.cursor_position().max(0);
-    let iter = buf.iter_at_offset(offset);
-    let line = u32::try_from(iter.line().saturating_add(1)).unwrap_or(1);
-    let chosen = entries
-        .iter()
-        .rev()
-        .find(|entry| entry.line <= line)
-        .cloned();
-    let Some(entry) = chosen else {
+    place_link_panel(&view, &panel);
+    panel.popup();
+    display.grab_focus();
+}
+
+fn link_handle() -> gtk::Box {
+    let handle = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    handle.add_css_class("md-link-handle");
+    handle.set_cursor_from_name(Some("grab"));
+    handle.set_size_request(18, -1);
+    handle.set_tooltip_text(Some("Move the caret"));
+    handle.set_valign(gtk::Align::Fill);
+    let grip = gtk::Label::new(Some("⋮"));
+    grip.set_halign(gtk::Align::Center);
+    grip.set_valign(gtk::Align::Center);
+    grip.set_hexpand(true);
+    grip.set_vexpand(true);
+    handle.append(&grip);
+    handle
+}
+
+fn refill_link_headings(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    scrolled: &gtk::ScrolledWindow,
+    entries: &[super::md_index::IndexEntry],
+) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+    let none = entries.is_empty();
+    empty.set_visible(none);
+    scrolled.set_visible(!none);
+    for entry in entries {
+        let label = gtk::Label::builder()
+            .label(&entry.text)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let row = gtk::ListBoxRow::new();
+        row.set_child(Some(&label));
+        list.append(&row);
+    }
+}
+
+fn choose_link_heading(
+    display: &gtk::Entry,
+    address: &gtk::Entry,
+    heading: &str,
+    line: u32,
+    pairs: &[(u32, &str)],
+) {
+    let Some(slug) = crate::markdown::links::slug_for_heading(pairs, line) else {
         return;
     };
-    let pairs: Vec<(u32, &str)> = entries
-        .iter()
-        .map(|item| (item.line, item.text.as_str()))
-        .collect();
-    let Some(slug) = crate::markdown::links::slug_for_heading(&pairs, entry.line) else {
+    fill_link_heading(display, address, heading, &slug);
+}
+
+fn fill_link_heading(display: &gtk::Entry, address: &gtk::Entry, heading: &str, slug: &str) {
+    let fields = crate::markdown::links::heading_fields(heading, slug);
+    display.set_text(&fields.display);
+    address.set_text(&fields.address);
+}
+
+fn fill_link_file(address: &gtk::Entry, root: &Path, from: &Path, target: &Path) {
+    let Some(rel) = crate::markdown::links::file_address(root, from, target) else {
         return;
     };
-    let label = super::selection_label(&buf).unwrap_or(entry.text);
-    super::insert_user_text(&view, &crate::markdown::links::in_file_link(&label, &slug));
+    address.set_text(&rel);
+}
+
+fn present_link_file(
+    view: &sourceview5::View,
+    root: &Path,
+    from: &Path,
+    address: &gtk::Entry,
+    panel: &gtk::Popover,
+    choosing: &Rc<Cell<bool>>,
+) {
+    use gtk::gio::prelude::FileExt;
+    let Some(window) = view
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+    else {
+        return;
+    };
+    let dialog = gtk::FileDialog::builder()
+        .title("File")
+        .modal(true)
+        .accept_label("Choose")
+        .build();
+    let parent = from.parent().filter(|dir| !dir.as_os_str().is_empty());
+    let start = match parent {
+        Some(dir) => root.join(dir),
+        None => root.to_path_buf(),
+    };
+    if start.is_dir() {
+        dialog.set_initial_folder(Some(&gtk::gio::File::for_path(&start)));
+    }
+    let address = address.clone();
+    let panel = panel.clone();
+    let view = view.clone();
+    let root = root.to_path_buf();
+    let from = from.to_path_buf();
+    let choosing = choosing.clone();
+    choosing.set(true);
+    dialog.open(Some(&window), gtk::gio::Cancellable::NONE, move |result| {
+        choosing.set(false);
+        if let Ok(file) = result {
+            if let Some(path) = file.path() {
+                fill_link_file(&address, &root, &from, &path);
+            }
+        }
+        if panel.parent().is_some() && !panel.is_visible() {
+            place_link_panel(&view, &panel);
+            panel.popup();
+        }
+    });
+}
+
+fn bind_link_panel_keys(
+    pane: &EditorPane,
+    view: &sourceview5::View,
+    panel: &gtk::Popover,
+    display: &gtk::Entry,
+    address: &gtk::Entry,
+) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let pane = pane.clone();
+    let view = view.clone();
+    let panel_keys = panel.clone();
+    let display = display.clone();
+    let address = address.clone();
+    keys.connect_key_pressed(clone!(
+        #[weak]
+        panel_keys,
+        #[upgrade_or]
+        gtk::glib::Propagation::Proceed,
+        move |_, key, _, mods| {
+            if key == gtk::gdk::Key::Escape {
+                panel_keys.popdown();
+                return gtk::glib::Propagation::Stop;
+            }
+            let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            let enter = key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter;
+            if ctrl && enter {
+                if commit_link_panel(&pane, &view, &display, &address) {
+                    panel_keys.popdown();
+                }
+                return gtk::glib::Propagation::Stop;
+            }
+            gtk::glib::Propagation::Proceed
+        }
+    ));
+    panel.add_controller(keys);
+}
+
+fn commit_link_panel(
+    pane: &EditorPane,
+    view: &sourceview5::View,
+    display: &gtk::Entry,
+    address: &gtk::Entry,
+) -> bool {
+    if !view.is_editable() || caret_facts(view).fenced {
+        return false;
+    }
+    let label = display.text();
+    let href = address.text();
+    let root = {
+        let held = pane.md_workdir.borrow();
+        held.clone()
+    };
+    let from = helper_rel(pane);
+    let Some(text) = crate::markdown::links::link_write(
+        label.as_str(),
+        href.as_str(),
+        root.as_deref(),
+        from.as_deref(),
+    ) else {
+        return false;
+    };
+    super::insert_user_text(view, &text);
+    true
+}
+
+const LINK_PANEL_CLEARANCE: i32 = 120;
+
+fn place_link_panel(view: &sourceview5::View, panel: &gtk::Popover) {
+    let buf = view.buffer();
+    let iter = buf.iter_at_offset(buf.cursor_position().max(0));
+    let loc = view.iter_location(&iter);
+    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
+    let height = loc.height().max(1);
+    if widget_root_y(view, y) < LINK_PANEL_CLEARANCE {
+        panel.set_position(gtk::PositionType::Bottom);
+    } else {
+        panel.set_position(gtk::PositionType::Top);
+    }
+    panel.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x, y, 1, height)));
+}
+
+fn widget_root_y(view: &sourceview5::View, widget_y: i32) -> i32 {
+    let Some(root) = view
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+    else {
+        return widget_y;
+    };
+    let Some(point) = view.compute_point(&root, &gtk::graphene::Point::new(0.0, widget_y as f32))
+    else {
+        return widget_y;
+    };
+    point.y().round() as i32
+}
+
+fn bind_link_handle(view: &sourceview5::View, handle: &gtk::Widget, panel: &gtk::Popover) {
+    let drag = gtk::GestureDrag::new();
+    drag.set_button(gtk::gdk::BUTTON_PRIMARY);
+    let last = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
+    let view_begin = view.clone();
+    let handle_begin = handle.clone();
+    drag.connect_drag_begin(clone!(
+        #[strong]
+        last,
+        #[weak]
+        view_begin,
+        #[weak]
+        handle_begin,
+        move |gesture, _, _| {
+            if let Some(point) = pointer_in_view(&view_begin, &handle_begin, gesture) {
+                last.set(point);
+            }
+            let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
+        }
+    ));
+    let view_drag = view.clone();
+    let handle_drag = handle.clone();
+    let panel_drag = panel.clone();
+    drag.connect_drag_update(clone!(
+        #[strong]
+        last,
+        #[weak]
+        panel_drag,
+        #[weak]
+        view_drag,
+        #[weak]
+        handle_drag,
+        move |gesture, _, _| {
+            let Some((px, py)) = pointer_in_view(&view_drag, &handle_drag, gesture) else {
+                return;
+            };
+            let (lx, ly) = last.get();
+            let (cx, cy) = caret_widget_point(&view_drag);
+            super::place_drop_caret(&view_drag, cx + (px - lx), cy + (py - ly));
+            last.set((px, py));
+            place_link_panel(&view_drag, &panel_drag);
+        }
+    ));
+    handle.add_controller(drag);
+}
+
+fn pointer_in_view(
+    view: &sourceview5::View,
+    handle: &gtk::Widget,
+    gesture: &gtk::GestureDrag,
+) -> Option<(f64, f64)> {
+    let (sx, sy) = gesture.start_point()?;
+    let (ox, oy) = gesture.offset()?;
+    let local = gtk::graphene::Point::new((sx + ox) as f32, (sy + oy) as f32);
+    let point = handle.compute_point(view, &local)?;
+    Some((f64::from(point.x()), f64::from(point.y())))
+}
+
+fn caret_widget_point(view: &sourceview5::View) -> (f64, f64) {
+    let buf = view.buffer();
+    let iter = buf.iter_at_offset(buf.cursor_position().max(0));
+    let loc = view.iter_location(&iter);
+    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
+    let mid = f64::from(y) + f64::from(loc.height().max(1)) / 2.0;
+    (f64::from(x), mid)
+}
+
+fn watch_link_panel(pane: &EditorPane, view: &sourceview5::View) {
+    unsafe {
+        if view.data::<bool>("gm-link-panel-watch").is_some() {
+            return;
+        }
+        view.set_data("gm-link-panel-watch", true);
+    }
+    let slot = pane.md_helper.link_panel.clone();
+    let mut widget = view.parent();
+    while let Some(current) = widget {
+        widget = current.parent();
+        let Some(scroll) = current.downcast_ref::<gtk::ScrolledWindow>() else {
+            continue;
+        };
+        for adj in [scroll.vadjustment(), scroll.hadjustment()] {
+            let slot = slot.clone();
+            let view = view.clone();
+            adj.connect_value_changed(clone!(
+                #[strong]
+                slot,
+                #[weak]
+                view,
+                move |_| {
+                    let pop = slot.borrow().clone();
+                    if let Some(pop) = pop {
+                        if pop.is_visible() {
+                            place_link_panel(&view, &pop);
+                        }
+                    }
+                }
+            ));
+        }
+        break;
+    }
 }
 
 fn selection_text(view: &sourceview5::View) -> Option<String> {
