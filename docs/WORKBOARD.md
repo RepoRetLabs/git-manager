@@ -51,7 +51,7 @@ last_updated: "2026-10-20"
 | `md-bar` | Right-click format bar at the caret | `done` | `4f989fdb` | Existing insert and mark commands. One undo step |
 | `md-picture` | Picture and allowed SVG on that bar | `done` | `e3e06348` | SVG only when the preview jail accepts it |
 | `md-type` | Typing keeps both panes on the caret | `done` | `f35cfbea` | Heading sync resumes after typing stops |
-| `md-scroll` | Move the scroll formula into `src/markdown` | `done` | — | GTK scroll bars stay in the worktree wiring |
+| `md-scroll` | Move the scroll formula into `src/markdown` | `done` | `7dab18ae` | GTK scroll bars stay in the worktree wiring |
 | `md-print` | Improve **Ctrl+P** | `blocked` | — | The dialog exists. What to change is not named |
 | `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `open` | — | Two spaces. The marker moves with the line |
 | `md-task` | Preview click toggles a task in the source | `open` | — | Own module under `src/markdown`. One undo step |
