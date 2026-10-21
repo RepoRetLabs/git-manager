@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use adw::prelude::{PreferencesDialogExt, PreferencesGroupExt, PreferencesRowExt};
 use gtk::gio::prelude::SettingsExt;
-use gtk::prelude::{ButtonExt, Cast, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, GtkWindowExt, TextBufferExt, TextViewExt, WidgetExt};
 
 use super::super::PreviewFillScroll;
 use super::{fill_markdown_preview, MdPreviewNav};
@@ -204,4 +204,146 @@ fn hide_yaml_front_matter_keeps_the_source() {
     assert!(!crate::settings::auto_hide_yaml_front_matter(Some(
         &settings
     )));
+}
+
+struct YamlPrefReset {
+    settings: gtk::gio::Settings,
+    key: &'static str,
+}
+
+impl YamlPrefReset {
+    fn arm() -> Self {
+        let settings = crate::settings::load().expect("settings");
+        let key = crate::settings::KEY_AUTO_HIDE_YAML_FRONT_MATTER;
+        settings.reset(key);
+        Self { settings, key }
+    }
+}
+
+impl Drop for YamlPrefReset {
+    fn drop(&mut self) {
+        self.settings.reset(self.key);
+    }
+}
+
+fn widgets_with_class(root: &gtk::Widget, class: &str) -> Vec<gtk::Widget> {
+    fn walk(widget: &gtk::Widget, class: &str, found: &mut Vec<gtk::Widget>) {
+        if widget.has_css_class(class) {
+            found.push(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            walk(&node, class, found);
+            child = node.next_sibling();
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, class, &mut found);
+    found
+}
+
+fn yaml_view(root: &gtk::Widget) -> sourceview5::View {
+    widgets_with_class(root, "repo-md-yaml")
+        .into_iter()
+        .find_map(|widget| widget.downcast::<sourceview5::View>().ok())
+        .expect("yaml view")
+}
+
+fn fm_body(root: &gtk::Widget) -> gtk::Widget {
+    widgets_with_class(root, "repo-md-fm-body")
+        .into_iter()
+        .next()
+        .expect("front matter body")
+}
+
+/// Space between the two rules, and the text view's request.
+fn yaml_pack(root: &gtk::Widget) -> (i32, i32, i32, i32) {
+    let host = root.clone();
+    let rules = widgets_with_class(root, "repo-md-fm-hr");
+    let between = if rules.len() >= 2 {
+        let top = rules[0].compute_bounds(&host);
+        let bottom = rules[1].compute_bounds(&host);
+        match (top, bottom) {
+            (Some(top), Some(bottom)) => (bottom.y() - (top.y() + top.height())).round() as i32,
+            _ => -1,
+        }
+    } else {
+        -1
+    };
+    let view = yaml_view(root);
+    let probe_h = widgets_with_class(root, "repo-md-yaml-probe")
+        .first()
+        .map(|probe| probe.height())
+        .unwrap_or(-1);
+    (between, view.height(), view.height_request(), probe_h)
+}
+
+fn present_preview(nav: &MdPreviewNav) -> crate::test_support::TestWindow {
+    let win = gtk::Window::new();
+    win.set_default_size(640, 480);
+    win.set_child(Some(&nav.md_box));
+    let win = crate::test_support::TestWindow::adopt(win);
+    win.present();
+    let mapped = nav.md_box.clone();
+    crate::test_support::pump_until("the markdown preview is mapped", move || {
+        mapped.is_mapped() && mapped.width() > 0
+    });
+    crate::test_support::layout_now(&win);
+    win
+}
+
+fn install_theme() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(crate::theme::THEME_CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+/// Pixel height of the YAML source at `width`, without the view's size request.
+fn yaml_text_px(view: &sourceview5::View, width: i32) -> i32 {
+    let buffer = view.buffer();
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    let layout = view.create_pango_layout(Some(text.as_str()));
+    layout.set_width(width.max(1) * gtk::pango::SCALE);
+    layout.set_wrap(gtk::pango::WrapMode::Char);
+    layout.pixel_size().1.max(1)
+}
+
+/// Shown YAML sits between the rules. Hidden YAML adds no height.
+#[gtk::test]
+fn show_yaml_again_packs_the_text_between_the_rules() {
+    let _permit = crate::test_support::window_permit();
+    let _pref = YamlPrefReset::arm();
+    adw::init().expect("adw");
+    install_theme();
+    let nav = show(SOURCE, "note.md");
+    let win = present_preview(&nav);
+    let root = nav.md_box.upcast_ref::<gtk::Widget>();
+    // A narrow frame wraps the line. The next wide frame is where the probe
+    // records that wrapped height for the restored width.
+    win.allocate(36, 480, -1, None);
+    win.allocate(640, 480, -1, None);
+    assert!(click_yaml_toggle(root), "hide control missing");
+    let hidden = fm_body(root);
+    let hidden_h = hidden.height();
+    assert!(
+        !hidden.is_visible() && hidden_h == 0,
+        "hidden front matter still takes height; visible={} height={hidden_h}",
+        hidden.is_visible()
+    );
+    assert!(click_yaml_toggle(root), "show control missing");
+    win.allocate(640, 480, -1, None);
+    win.allocate(640, 480, -1, None);
+    let (between, view_h, request, probe_h) = yaml_pack(root);
+    let text_h = yaml_text_px(&yaml_view(root), 640);
+    let limit = text_h.saturating_mul(2).saturating_add(24);
+    assert!(
+        between > 0 && between <= limit && (request < 0 || request <= limit),
+        "showing YAML again leaves a gap before the closing rule; between={between} view={view_h} request={request} probe={probe_h} text={text_h} limit={limit}"
+    );
 }

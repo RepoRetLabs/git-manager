@@ -48,9 +48,9 @@ last_updated: "2026-10-21"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| `drop-at-pointer` | Drop a file where the pointer is | `done` | — | Drop ignores x,y and inserts at the last caret |
-| `yaml-fold-gap` | No gap when YAML is shown again | `active` | — | Hidden body still leaves space above the closing rule |
-| `spell-menu` | Right-click spell suggestions | `open` | — | Underline only. No Debian suggestion menu |
+| `drop-at-pointer` | Drop a file where the pointer is | `done` | `cdb3b667` | Drop places the caret at the pointer, then inserts |
+| `yaml-fold-gap` | No gap when YAML is shown again | `done` | — | Hidden body still leaves space above the closing rule |
+| `spell-menu` | Right-click spell suggestions | `active` | — | Underline only. No Debian suggestion menu |
 | `menu-marks` | Text menu has no format rows | `open` | — | Italic and bold are still on the selection menu |
 | `helper-center` | Center the helper and keep Undo clear | `open` | — | No overflow into the menu. Map open does not re-center |
 | `link-helper` | Link dropdown and caret helper | `open` | — | Blank is `[link](path)`. Insert or Ctrl+Enter. A heading fills both fields |
@@ -59,7 +59,8 @@ last_updated: "2026-10-21"
 
 ## Progress log
 
-- 2026-10-21 **`drop-at-pointer` done.** Next phase `yaml-fold-gap`.
+- 2026-10-21 **`yaml-fold-gap` done.** Next phase `spell-menu`.
+- 2026-10-21 **`drop-at-pointer` done.** Commit `cdb3b667`. Next phase `yaml-fold-gap`.
 - 2026-10-21 **Link helper, picture menu, and print match** added to `md-fix-v1`.
 - 2026-10-21 **`md-fix-v1` registered.** Five open issues. Annex [plan/md-fix-v1](./plan/md-fix-v1/).
 - 2026-10-20 **`markdown-enhance-v2` complete.** Annex [plan/archive/markdown-enhance-v2](./plan/archive/markdown-enhance-v2/).

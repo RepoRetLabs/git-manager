@@ -688,6 +688,11 @@ fn md_front_matter_view(body: &str, nav: &MdPreviewNav) -> gtk::Widget {
 /// Hide or show the rules and YAML. The source block is not edited.
 fn apply_yaml_fold(body: &gtk::Box, button: &gtk::Button, hidden: bool) {
     body.set_visible(!hidden);
+    if !hidden {
+        // A probe resize can lock the wrapped height. Opening the fold drops
+        // that request so the text is measured at the width it is shown at.
+        release_yaml_height(body);
+    }
     if hidden {
         button.set_label("YAML");
         button.set_tooltip_text(Some("Show YAML front matter"));
@@ -700,6 +705,15 @@ fn apply_yaml_fold(body: &gtk::Box, button: &gtk::Button, hidden: bool) {
 }
 
 const YAML_TOGGLE_NAME: &str = "md-yaml-toggle";
+
+/// Drop a height recorded while the block was hidden or the column was narrow.
+fn release_yaml_height(body: &gtk::Box) {
+    let Some(view) = find_source_view(body.upcast_ref()) else {
+        return;
+    };
+    view.set_height_request(-1);
+    unsafe { view.set_data(YAML_WIDTH_KEY, 0i32) };
+}
 
 fn remember_yaml_fold(host: &gtk::Box, nav: &MdPreviewNav) {
     let file = nav.file_rel.borrow().clone();
@@ -837,10 +851,28 @@ fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
     let previous = view.height_request();
     view.set_height_request(-1);
     let measured = view.measure(gtk::Orientation::Vertical, width).1;
+    let text_h = md_yaml_text_height(view, width);
+    // `measure` reports the current wrap, not `width`. A just-shown view
+    // can still be wrapped at a few pixels. Locking that leaves a gap
+    // above the closing rule.
+    let room = text_h.saturating_add(text_h / 2).saturating_add(16);
+    if text_h > 0 && measured > room {
+        return;
+    }
     let next = if measured > 0 { measured } else { previous };
     if next > 0 {
         view.set_height_request(next);
     }
+}
+
+/// Text height at `width`, ignoring a size request left over from another wrap.
+fn md_yaml_text_height(view: &sourceview5::View, width: i32) -> i32 {
+    let buffer = view.buffer();
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    let layout = view.create_pango_layout(Some(text.as_str()));
+    layout.set_width(width.max(1) * gtk::pango::SCALE);
+    layout.set_wrap(gtk::pango::WrapMode::Char);
+    layout.pixel_size().1
 }
 
 const YAML_WIDTH_KEY: &str = "gm-yaml-w";

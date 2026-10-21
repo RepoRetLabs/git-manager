@@ -25,8 +25,8 @@ No phase is `active`.
 | ID | Status | What is wrong | Where |
 |----|--------|---------------|--------|
 | `drop-at-pointer` | `done` | A file dropped on the markdown editor inserts at the last caret, not under the pointer | `bind_markdown_link_drop` drops the x and y. `insert_dropped_link` writes at the buffer cursor |
-| `yaml-fold-gap` | `active` | Showing YAML again after it was hidden leaves a large empty gap before the closing `---` | The body is hidden with `set_visible`. The YAML text view and the rules still reserve space |
-| `spell-menu` | `open` | Misspellings are underlined. Right-click has no suggestion list | `src/spell/bind.rs` paints `gm-spell-miss` and does not add a menu. Debian's usual list comes from the system dictionary |
+| `yaml-fold-gap` | `done` | Showing YAML again after it was hidden leaves a large empty gap before the closing `---` | The body is hidden with `set_visible`. The YAML text view and the rules still reserve space |
+| `spell-menu` | `active` | Misspellings are underlined. Right-click has no suggestion list | `src/spell/bind.rs` paints `gm-spell-miss` and does not add a menu. Debian's usual list comes from the system dictionary |
 | `menu-marks` | `open` | Selecting text still shows Italic and Bold on the right-click menu | `bind_insert_menu` keeps those two rows. Lists and the table are already gone |
 | `helper-center` | `open` | The helper is not centered, it overlaps Undo and Redo, it does not move extras into the overflow menu, and opening the Markdown Map does not find the new center | The group is packed just left of the mode cluster. `fit` measures the header once and does not reserve Undo, Redo, or the map width |
 | `link-helper` | `open` | Link inserts a heading from the caret. The button should open a dropdown | Blank is `[link](path)`. Insert or Ctrl+Enter writes the helper |

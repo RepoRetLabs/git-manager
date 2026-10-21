@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Showing YAML front matter again packs the text between the two rules. A hidden block takes no height, and the source `---` block stays.
 - Dropping a file on the markdown editor inserts the link at the pointer, not at the last caret.
 - A Files row is selected on button release, and only when that gesture was not a drag. A drag keeps the rows already selected.
 - Typing in Markdown Split keeps the editor and the preview on the line being typed. Heading sync returns after typing stops, or when you scroll.
