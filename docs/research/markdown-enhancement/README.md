@@ -1,6 +1,6 @@
 # Markdown enhancement plan (local artifact)
 
-This folder holds the mission and the decisions. The program is complete. The map is [docs/plan/archive/markdown-enhance-v1/OOO.md](../../plan/archive/markdown-enhance-v1/OOO.md).
+This folder holds the mission and the decisions. `markdown-enhance-v1` is complete. Its map is [archived](../../plan/archive/markdown-enhance-v1/OOO.md). `markdown-enhance-v2` is the live program on [docs/WORKBOARD.md](../../WORKBOARD.md). The pending map is [plan/markdown-enhance-v2](../../plan/markdown-enhance-v2/OOO.md).
 
 It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-kit) WORKBOARD and PLAN patterns (frontmatter, phases, one owner per concern) but lives only here as design artifacts. It is not L4 and it is not the live product workboard.
 
@@ -9,13 +9,15 @@ It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-ki
 | File | Role |
 |------|------|
 | [PLAN.md](PLAN.md) | Mission, decisions, architecture, stages |
-| [WORKBOARD.md](WORKBOARD.md) | Active multi-phase board |
-| [docs/plan/](docs/plan/README.md) | Detailed phase briefs |
+| [WORKBOARD.md](WORKBOARD.md) | v1 decision record. Live status is the root workboard |
+| [docs/plan/](docs/plan/README.md) | v1 phase briefs |
+| [assets/](assets/README.md) | Symbolic icons and which shipped stage each one matches |
+| [ENHANCEMENTS.md](ENHANCEMENTS.md) | Decision record for `markdown-enhance-v2` |
 
 ## How to use
 
-1. Read `PLAN.md` for the overall shape.
-2. Use `WORKBOARD.md` to track which phase is active.
-3. Open the matching brief under `docs/plan/` when implementing a phase.
+1. Read `PLAN.md` for the shipped shape.
+2. Use [docs/WORKBOARD.md](../../WORKBOARD.md) for what is pending.
+3. Open [ENHANCEMENTS.md](ENHANCEMENTS.md) for the decision behind a phase.
 
 Render sizes and colors stay with the existing color engine. The dated light-theme catalog is [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md). The parser pin and the link-click trust rule stay where they are: `Cargo.toml` and [SECURITY.md](../../../SECURITY.md).

@@ -4,6 +4,18 @@ use super::*;
 use crate::preview::markdown::MdInline;
 
 #[test]
+fn format_bar_sits_above_the_caret_when_the_view_has_room() {
+    assert!(format_bar_above(40, 40));
+    assert!(format_bar_above(80, 36));
+    assert!(!format_bar_above(39, 40));
+    assert!(!format_bar_above(0, 28));
+    assert!(
+        !format_bar_above(-2, 28),
+        "a caret at the top of the view keeps the bar below"
+    );
+}
+
+#[test]
 fn t29_fence_lang_key_matches_id_name_and_globs() {
     assert_eq!(md_fence_lang_key(" Rust ").as_deref(), Some("rust"));
     assert_eq!(md_fence_lang_key("JS").as_deref(), Some("js"));

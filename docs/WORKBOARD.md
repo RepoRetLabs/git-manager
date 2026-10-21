@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.588.0"
+version: "1.590.0"
 status: current
 audience:
   - ai-agents
@@ -21,8 +21,8 @@ last_updated: "2026-10-20"
 # Workboard
 
 **Updated:** 2026-10-20  
-**Primary program:** none  
-**Optional annex:** none  
+**Primary program:** `markdown-enhance-v2`  
+**Optional annex:** [plan/markdown-enhance-v2](./plan/markdown-enhance-v2/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
 
 | Status | Meaning |
@@ -38,25 +38,35 @@ last_updated: "2026-10-20"
 
 ## Active program
 
-No program is active. `markdown-enhance-v1` is complete. The map is archived.
+`markdown-enhance-v2` is the primary. `markdown-enhance-v1` stays complete. The full map is the annex.
 
-**L4 shipped with the phases:** `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md`.  
+**Goal:** Format bar, picture insert, scroll behavior and placement, print improvement, list nest, interactive tasks, heading scale, YAML hide, system spell check, Files select-on-release, then `duo-link`.  
+**L4 on ship:** `CLI-GUIDE.md`, `CHANGELOG.md`, `SECURITY.md` when a click or a write changes, `src/README.md` when a new segment appears.  
 **Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test` for the phase filters. `density.py` stays a report.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| — | No open phase | — | — | Next program registers here. |
+| `md-bar` | Right-click format bar at the caret | `done` | — | Existing insert and mark commands. One undo step |
+| `md-picture` | Picture and allowed SVG on that bar | `active` | — | SVG only when the preview jail accepts it |
+| `md-type` | Typing keeps both panes on the caret | `open` | — | Heading sync resumes after typing stops |
+| `md-scroll` | Move the scroll formula into `src/markdown` | `open` | — | GTK scroll bars stay in the worktree wiring |
+| `md-print` | Improve **Ctrl+P** | `blocked` | — | The dialog exists. What to change is not named |
+| `md-nest` | Tab nests `- `, `- [ ]`, and `1. ` | `open` | — | Two spaces. The marker moves with the line |
+| `md-task` | Preview click toggles a task in the source | `open` | — | Own module under `src/markdown`. One undo step |
+| `md-heads` | Heading sizes follow the catalog scale | `open` | — | 32, 24, 20, 16, 14, 13.6 px. Dark mode keeps the sizes |
+| `md-yaml` | Hide YAML front matter | `open` | — | Preferences default, and a show or hide control in the preview |
+| `md-spell` | System spell check | `open` | — | Own segment under `src/`. Every editable text field |
+| `files-release` | Files row selects on click release | `open` | — | A drag keeps the rows already selected |
+| `duo-link` | Ctrl+click a link into the other of two files | `open` | — | Last phase. Plain click stays in this half |
 
 ## Progress log
 
+- 2026-10-20 **`md-bar` done.** Next phase `md-picture`.
+- 2026-10-20 **`duo-link` is the last phase** of `markdown-enhance-v2`. It left Deferred.
+- 2026-10-20 **`markdown-enhance-v2` registered.** Annex [plan/markdown-enhance-v2](./plan/markdown-enhance-v2/).
 - 2026-10-20 **`markdown-enhance-v1` complete.** Print is `b1cf0a04`. Annex [plan/archive/markdown-enhance-v1](./plan/archive/markdown-enhance-v1/).
-- 2026-10-20 **`md-links` done.** Commit `d9eb43e1`. Next phase `md-print`.
-- 2026-10-20 **`md-insert` done.** Commit `db7995e3`. Next phase `md-links`.
-- 2026-10-20 **`md-lists` done.** Commit `66c6d281`. Next phase `md-insert`.
-- 2026-10-20 **`md-render` done.** Commit `315ff4e9`. Next phase `md-lists`.
-- 2026-10-20 **`md-marks` done.** Commit `589b41fc`. Next phase `md-render`.
 - 2026-10-19 **Right half fades.** A closed file 2 header stays at its column width with opacity 0. It is not hidden and not allocated at 0×0.
 - 2026-10-19 **Right half hidden.** File 2's header half is not visible once its column has closed, so GTK is not given a 0×0 rectangle.
 - 2026-10-19 **Header crumb.** File 2's toolbar stays in the right half during a narrow tuck. The release build no longer compiles the unused park helpers.
@@ -68,15 +78,12 @@ No program is active. `markdown-enhance-v1` is complete. The map is archived.
 - 2026-10-19 **`duo-load` in the tree.** Commit `—`.
 - 2026-10-19 **`duo-motion-v1` registered.** Annex [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/).
 - 2026-10-19 **Release 0.5.0.** The mapped tree ships in that version. The 2026-10-18 diary is in [workboard-log-2026-10-18](./plan/archive/workboard-log-2026-10-18/).
-- 2026-10-18 **duo-polish-v1 complete.** Five phases in the tree. Annex archived. Commits `—`.
-
 ## Deferred
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | `review-close` | Display soak on the 0.5.0 tree | `deferred` | — | Soak was not run. DBG16 stays in [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) |
 | `duo-motion-v1` | Two-file load and Tools motion, in the tree | `deferred` | — | Waits on review. Annex [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/). `compare-home` stays cancelled |
-| `duo-link` | Ctrl+click a link into the other of two files | `deferred` | — | After `md-links`. Plain click stays in this half |
 
 ## Recently completed
 
@@ -92,5 +99,5 @@ No program is active. `markdown-enhance-v1` is complete. The map is archived.
 - [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) — DBG16 open, DBG17-s7 closed
 - [FUTURE-OPTIMIZATIONS.md](./FUTURE-OPTIMIZATIONS.md) — OPT-1 backlog
 - [plan/archive](./plan/archive/) — older programs, including parked `ag-refactor`
-- [research/markdown-enhancement/PLAN.md](./research/markdown-enhancement/PLAN.md) — mission and decisions. The live map is the annex
+- [research/markdown-enhancement/ENHANCEMENTS.md](./research/markdown-enhancement/ENHANCEMENTS.md) — decision record for `markdown-enhance-v2`. Status lives on this board
 - [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md)

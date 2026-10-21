@@ -45,6 +45,81 @@ fn four_snippets_insert_one_item_or_a_piped_table() {
 }
 
 #[test]
+fn right_click_opens_a_format_bar_at_the_caret() {
+    let editor = include_str!("../worktree/editor.rs");
+    assert!(
+        editor.contains("fn bind_format_bar"),
+        "right-click does not open a format bar at the caret"
+    );
+    assert_eq!(editor.matches("fn bind_format_bar").count(), 1);
+    assert_eq!(editor.matches("bind_format_bar(&pane)").count(), 1);
+    let hook = editor
+        .find("bind_format_bar(&pane)")
+        .expect("files source hook");
+    let hook_line = editor[hook..].lines().next().expect("hook line");
+    assert!(
+        !hook_line.contains("compare"),
+        "compare views must not grow the bar: {hook_line}"
+    );
+    assert!(!editor.contains("bind_format_bar(&pane.compare"));
+    let body_at = editor.find("fn bind_format_bar").expect("bar fn");
+    let body_end = editor[body_at..]
+        .find("\nfn ")
+        .expect("bar fn ends before the next function");
+    let body = &editor[body_at..body_at + body_end];
+    assert!(body.contains("BUTTON_SECONDARY"));
+    assert!(body.contains("format_bar_above"));
+    assert!(body.contains("compare_showing"));
+    assert!(body.contains("format-text-italic-symbolic"));
+    assert!(body.contains("format-text-bold-symbolic"));
+    assert!(body.contains("view-list-bullet-symbolic"));
+    assert!(body.contains("view-list-ordered-symbolic"));
+    assert!(body.contains("view-list-symbolic"));
+    assert!(body.contains("view-grid-symbolic"));
+    assert!(body.contains("insert-link-symbolic"));
+    assert!(body.contains("document-print-symbolic"));
+    assert!(body.contains("sidebar-show-symbolic"));
+    assert!(body.contains("format-indent-more-symbolic"));
+    assert!(body.contains("format-indent-less-symbolic"));
+    assert!(!body.contains("insert-image-symbolic"));
+    assert!(body.contains("apply_source_mark"));
+    assert!(body.contains("MarkKind::Italic"));
+    assert!(body.contains("MarkKind::Bold"));
+    assert!(body.contains("apply_source_insert"));
+    assert!(body.contains("crate::markdown::insert::bullet"));
+    assert!(body.contains("crate::markdown::insert::numbered"));
+    assert!(body.contains("crate::markdown::insert::task"));
+    assert!(body.contains("crate::markdown::insert::table"));
+    assert!(body.contains("apply_list_tab"));
+    assert!(body.contains("apply_list_enter"));
+    assert!(body.contains("print_markdown"));
+    assert!(body.contains("toggle_index"));
+    assert!(body.contains("insert_heading_link"));
+    assert!(
+        body.contains("crate::markdown::links::web_link"),
+        "the link button does not insert a web address"
+    );
+    assert!(
+        body.contains("crate::markdown::links::repo_link"),
+        "the link button does not insert a repository path"
+    );
+    assert!(body.contains("crate::markdown::links::markdown_link"));
+    assert!(body.contains("in_fence"));
+    assert!(body.contains("is_editable"));
+    assert!(body.contains("is_markdown_path"));
+    assert!(!body.contains("begin_user_action"));
+    let place_at = editor.find("fn format_bar_above").expect("placement");
+    let place_end = editor[place_at..]
+        .find("\nfn ")
+        .expect("placement ends before the next function");
+    let place = &editor[place_at..place_at + place_end];
+    assert!(
+        place.contains("space_above >= bar_px"),
+        "the bar must sit above the caret only when that space stays in the view"
+    );
+}
+
+#[test]
 fn caret_inside_a_fence_is_not_an_insert_point() {
     let text = "para\n```\ncode\n```\nafter\n";
     assert!(!in_fence(text, 0));

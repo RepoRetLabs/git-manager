@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.21"
+version: "1.0.24"
 status: current
 audience:
   - ai-agents
@@ -46,7 +46,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 | [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
-| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission and decisions for the completed markdown program. The map is archived |
+| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission and icon map. Follow-ons are `markdown-enhance-v2` on the live workboard |
 | [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
 | [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
@@ -64,6 +64,9 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.24 | Follow-ons are `markdown-enhance-v2` on the live workboard (2026-10-20) |
+| 1.0.23 | `markdown-enhancement/` holds the open follow-on list (2026-10-20) |
+| 1.0.22 | `markdown-enhancement/` also holds the symbolic-icon map (2026-10-20) |
 | 1.0.21 | `markdown-enhancement/` is the mission. Live map is `markdown-enhance-v1` (2026-10-20) |
 | 1.0.20 | Index `markdown-enhancement/` and the existing `sqlbook-plan/` folder (2026-10-20) |
 | 1.0.19 | Index `markdown-syntax-parametric-research.md` (2026-10-20) |

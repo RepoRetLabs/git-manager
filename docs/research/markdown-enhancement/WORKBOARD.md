@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement workboard"
 description: "Open multi-phase work for the Rust markdown renderer, editor marks, lists, hyperlinks, and operating-system print."
-version: "0.1.3"
+version: "0.1.4"
 status: current
 audience:
   - ai-agents
@@ -16,7 +16,7 @@ last_updated: "2026-10-20"
 
 # Workboard
 
-Decisions for the Rust markdown enhancement. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md) program `markdown-enhance-v1`. This file is not a second execution board.
+Decisions for the shipped Rust markdown enhancement. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md) program `markdown-enhance-v2`. This file is the v1 decision record, not a second execution board.
 
 **Updated:** 2026-10-20  
 **Primary program:** markdown-enhancement  
@@ -57,18 +57,19 @@ Decisions for the Rust markdown enhancement. Live status is [docs/WORKBOARD.md](
 
 | ID | Work | File | Status | Notes |
 |----|------|------|--------|-------|
-| p0 | Chords and italic/bold | [docs/plan/p0-marks-and-chords.md](docs/plan/p0-marks-and-chords.md) | open | String edits born in `src/markdown/`. Versions chords move |
-| p1 | Renderer syntax | [docs/plan/p1-render-syntax.md](docs/plan/p1-render-syntax.md) | open | Move the intermediate form first, then tasks, footnotes, alerts, fences, nests |
-| p2 | Lists and Tab | [docs/plan/p2-lists-and-indent.md](docs/plan/p2-lists-and-indent.md) | open | After p1 so preview matches the editor |
-| p3 | Insert templates | [docs/plan/p3-insert-templates.md](docs/plan/p3-insert-templates.md) | open | Caret inserts. Selection keeps marks |
-| p4 | Hyperlinks | [docs/plan/p4-hyperlinks.md](docs/plan/p4-hyperlinks.md) | open | After p0 so Markdown Map has Ctrl+M |
-| p5 | Print | [docs/plan/p5-print.md](docs/plan/p5-print.md) | open | Ctrl+P. Same intermediate form |
+| p0 | Chords and italic/bold | [docs/plan/p0-marks-and-chords.md](docs/plan/p0-marks-and-chords.md) | done | `589b41fc` |
+| p1 | Renderer syntax | [docs/plan/p1-render-syntax.md](docs/plan/p1-render-syntax.md) | done | `315ff4e9` |
+| p2 | Lists and Tab | [docs/plan/p2-lists-and-indent.md](docs/plan/p2-lists-and-indent.md) | done | `66c6d281` |
+| p3 | Insert templates | [docs/plan/p3-insert-templates.md](docs/plan/p3-insert-templates.md) | done | `db7995e3` |
+| p4 | Hyperlinks | [docs/plan/p4-hyperlinks.md](docs/plan/p4-hyperlinks.md) | done | `d9eb43e1` |
+| p5 | Print | [docs/plan/p5-print.md](docs/plan/p5-print.md) | done | `b1cf0a04` |
 
 Each phase has a brief under `docs/plan/`.
 
 ### Progress log (newest first, max ~15 lines)
 
 - 2026-10-20: Execution registered as `markdown-enhance-v1` on the live workboard. This file keeps decisions only.
+- 2026-10-20: `duo-link` is the last phase of `markdown-enhance-v2` on the live board.
 - 2026-10-20: `duo-link` parked. Ctrl+click or the link menu opens the other of two files. Plain click stays in this half.
 - 2026-10-20: Placement locked in PLAN.md. `src/markdown/`, flat noun leaves, app chrome stays put, crate deferred.
 - 2026-10-20: Initial workboard from the design discussion. All phases open.
@@ -82,7 +83,7 @@ Each phase has a brief under `docs/plan/`.
 | diagram-draw | Mermaid, GeoJSON, TopoJSON, and STL stay source until a Rust drawer exists |
 | scheme-review | `javascript:`, `data:`, `file:`, and network shares stay copy-only until Open is explicitly allowed |
 | rewrite-old-links | Existing absolute links are left as written |
-| duo-link | After the hyperlink slice: Ctrl+click or right-click a link in one of two open files and open it in the other file. Plain click stays in this half |
+| duo-link | Last phase of `markdown-enhance-v2` on the live board. Ctrl+click opens the other of two files. A plain click stays in this half |
 
 ## Not on this board
 

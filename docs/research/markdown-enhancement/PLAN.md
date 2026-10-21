@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement plan"
 description: "Order of operations for a Rust-only markdown renderer in src/markdown/, editor marks and lists, repository hyperlinks, and operating-system print."
-version: "0.1.3"
+version: "0.1.4"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ Order of operations for a Rust-only markdown renderer in `src/markdown/`, editor
 
 **Summary.** Keep the Files preview on `pulldown-cmark` 0.10 and GTK widgets. Pure markdown code lives in `src/markdown/`. Add editor commands that rewrite the source buffer, then teach the same intermediate form the syntax those commands write. Print walks that form into the operating-system print dialog. Website drawing engines stay labeled source fences.
 
-**Version:** 0.1.3  
+**Version:** 0.1.4  
 **Location:** `docs/research/markdown-enhancement/PLAN.md`  
 **Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../markdown-syntax-parametric-research.md) · [docs/research/](../README.md) · [SECURITY.md](../../../SECURITY.md)
 
@@ -49,7 +49,7 @@ Give the Files markdown surface a faster editing loop and a wider Rust render se
 - Shift+Tab as the way out of a list. Exit is Enter on an empty marker.
 - A fourth directory under `src/markdown/`.
 - A separate Cargo crate, or a `crates/` tree, before another application consumes this segment.
-- Ctrl+click or right-click to open a link in the other of two side-by-side files. That waits until the hyperlink slice is in place (`duo-link` on the workboard).
+- Ctrl+click to open a link in the other of two side-by-side files. That is `duo-link`, the last phase of `markdown-enhance-v2`.
 
 ## Current base
 

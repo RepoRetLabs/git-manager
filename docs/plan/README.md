@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.125"
+version: "1.0.127"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [markdown-enhance-v2](./markdown-enhance-v2/). Active phase `md-bar`. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [markdown-enhance-v2](./markdown-enhance-v2/) | open | Format bar through `duo-link`. Active phase `md-bar`. `md-print` is blocked |
 | [archive/markdown-enhance-v1](./archive/markdown-enhance-v1/) | done | Marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`. |
 | [duo-motion-v1](./duo-motion-v1/) | review | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not the live primary |
 | [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
@@ -101,6 +102,8 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.127 | `markdown-enhance-v2` ends with `duo-link` (2026-10-20) |
+| 1.0.126 | Open annex `markdown-enhance-v2`. Active phase `md-bar` (2026-10-20) |
 | 1.0.125 | `markdown-enhance-v1` complete. Annex archived. No open annex (2026-10-20) |
 | 1.0.124 | `markdown-enhance-v1` active phase `md-print`. `md-links` is `d9eb43e1` (2026-10-20) |
 | 1.0.123 | `markdown-enhance-v1` active phase `md-links`. `md-insert` is `db7995e3` (2026-10-20) |

@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A right-click in the Markdown editor opens a short bar at the caret, above it when there is room. The link button inserts a web address, a repository path, or a heading link.
 - Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
 - A Markdown right-click inserts a bullet, number, task, or two-column table at the caret, or italic and bold when text is selected, as one undo step.
