@@ -39,7 +39,8 @@ pub(super) fn helper_inline_count(available_px: i32) -> usize {
         .min(HELPER_BUTTONS.saturating_sub(1))
 }
 
-/// Width request for `inline` buttons plus the ellipsis when some do not fit.
+/// Slot width of `inline` buttons, plus the ellipsis when some do not fit.
+#[cfg_attr(not(test), allow(dead_code))] // tests lock the slot math; the bar does not request it
 #[must_use]
 pub(super) fn helper_width_px(inline: usize) -> i32 {
     let inline = inline.min(HELPER_BUTTONS);
@@ -308,9 +309,6 @@ pub(super) fn bind(pane: &EditorPane) {
         .connect_notify_local(Some("width"), move |_, _| fit(&pane_right_mode));
     chrome.ready.set(true);
     refill(chrome, HELPER_BUTTONS);
-    chrome
-        .group
-        .set_size_request(helper_width_px(HELPER_BUTTONS), -1);
     chrome
         .fitted
         .set(i32::try_from(HELPER_BUTTONS).unwrap_or(0));
@@ -583,7 +581,6 @@ pub(super) fn fit(pane: &EditorPane) {
     refill(&pane.md_helper, inline);
     let group = pane.md_helper.group.clone();
     group.set_halign(gtk::Align::Center);
-    group.set_size_request(helper_width_px(inline), -1);
 }
 
 fn shown_px(widget: &impl WidgetExt, floor: i32) -> i32 {

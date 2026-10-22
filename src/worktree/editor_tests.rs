@@ -73,6 +73,34 @@ fn helper_is_centered_and_reserves_undo_before_overflow() {
 }
 
 #[test]
+fn helper_group_does_not_request_a_button_width() {
+    fn without_line_comments(source: &str) -> String {
+        source
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    let code = without_line_comments(include_str!("md_helper.rs"));
+    let mut from = 0;
+    let mut width_requests = Vec::new();
+    while let Some(at) = code[from..].find("set_size_request") {
+        let start = from + at;
+        let tail = &code[start..];
+        let end = tail.find(';').unwrap_or(tail.len());
+        let call = tail[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+        if call.contains("helper_width_px") {
+            width_requests.push(call);
+        }
+        from = start + "set_size_request".len();
+    }
+    assert!(
+        width_requests.is_empty(),
+        "set_size_request still asks for the helper button width: {width_requests:?}"
+    );
+}
+
+#[test]
 fn t29_fence_lang_key_matches_id_name_and_globs() {
     assert_eq!(md_fence_lang_key(" Rust ").as_deref(), Some("rust"));
     assert_eq!(md_fence_lang_key("JS").as_deref(), Some("js"));
