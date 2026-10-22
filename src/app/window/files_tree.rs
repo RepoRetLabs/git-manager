@@ -2419,7 +2419,7 @@ pub(crate) fn replace_compare_side(reload: &HistoryReload, right: bool, chosen: 
         return;
     };
     let kept = reload.editor.compare_side_mode(!right);
-    let opened_markdown = crate::preview::markdown::is_markdown_path(chosen);
+    let opened_markdown = crate::markdown::paths::is_markdown_path(chosen);
     if !reload.editor.nav_walk_active() {
         reload.editor.push_compare_file_nav(right, chosen);
     }

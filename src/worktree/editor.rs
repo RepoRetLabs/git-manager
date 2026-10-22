@@ -20,6 +20,7 @@ use sourceview5::prelude::*;
 
 use super::gitignore_sync::{GitignoreSync, TrackingSyncEvent};
 use crate::chrome;
+use crate::markdown::paths::{self, MdLinkTarget};
 use crate::pane;
 use crate::preview::markdown;
 use crate::preview::media::PreviewKind;
@@ -2798,14 +2799,14 @@ impl EditorPane {
             return self
                 .compare_bar_rel(right)
                 .as_deref()
-                .is_some_and(markdown::is_markdown_path);
+                .is_some_and(paths::is_markdown_path);
         }
         self.work_page_showing()
             && self
                 .current_rel
                 .borrow()
                 .as_deref()
-                .is_some_and(markdown::is_markdown_path)
+                .is_some_and(paths::is_markdown_path)
     }
 
     fn sync_markdown_print_chord(&self) {
@@ -3708,10 +3709,7 @@ impl EditorPane {
             return;
         }
         let rel = self.current_rel.borrow().clone();
-        if !rel
-            .as_deref()
-            .is_some_and(crate::markdown::syntax::is_markdown_path)
-        {
+        if !rel.as_deref().is_some_and(paths::is_markdown_path) {
             return;
         }
         let buf = self.view.buffer();
@@ -3750,7 +3748,7 @@ impl EditorPane {
         let Some(from) = from else {
             return false;
         };
-        if !crate::markdown::syntax::is_markdown_path(&from) {
+        if !paths::is_markdown_path(&from) {
             return false;
         }
         let root = self.md_workdir.borrow().clone();
@@ -3986,19 +3984,19 @@ impl EditorPane {
     fn activate_passed_link(&self, href: &str) -> bool {
         let root = self.md_workdir.borrow().clone();
         let from = self.current_rel.borrow().clone();
-        match markdown::classify_md_link(href, root.as_deref(), from.as_deref()) {
-            markdown::MdLinkTarget::Fragment(slug) => {
+        match paths::classify_md_link(href, root.as_deref(), from.as_deref()) {
+            MdLinkTarget::Fragment(slug) => {
                 self.reveal_slug(&slug);
                 true
             }
-            markdown::MdLinkTarget::Worktree { rel, fragment } => {
+            MdLinkTarget::Worktree { rel, fragment } => {
                 let hook = self.md_nav.on_open_path.borrow().clone();
                 if let Some(hook) = hook {
                     hook(&rel, fragment.as_deref());
                 }
                 true
             }
-            markdown::MdLinkTarget::External(uri) => {
+            MdLinkTarget::External(uri) => {
                 md_preview::present_shared_link_review(
                     self.view.upcast_ref(),
                     &self.md_nav,
@@ -4008,7 +4006,7 @@ impl EditorPane {
                 );
                 true
             }
-            markdown::MdLinkTarget::Deny => false,
+            MdLinkTarget::Deny => false,
         }
     }
 
@@ -6227,7 +6225,7 @@ impl EditorPane {
         let Some(rel) = rel else {
             return;
         };
-        if !markdown::is_markdown_path(&rel) {
+        if !paths::is_markdown_path(&rel) {
             return;
         }
         let plan = DuoKeep::after_side_replace(left_mode, true, true);
@@ -6248,7 +6246,7 @@ impl EditorPane {
 
     fn focus_compare_left(&self) {
         let rel = self.compare_bar_rel(false);
-        let markdown = rel.as_deref().is_some_and(markdown::is_markdown_path);
+        let markdown = rel.as_deref().is_some_and(paths::is_markdown_path);
         if markdown && self.compare_left_mode.get() != MdViewMode::Editor {
             self.compare_left_md_scroll.grab_focus();
         } else {
@@ -6263,7 +6261,7 @@ impl EditorPane {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return;
         };
-        if !markdown::is_markdown_path(&rel) {
+        if !paths::is_markdown_path(&rel) {
             return;
         }
         if !self.tools_overlay.get() || self.tools_wide.get() {
@@ -6601,7 +6599,7 @@ impl EditorPane {
                 let kept = if replaced_right { left_was } else { right_was };
                 let opened = if replaced_right { right_rel } else { left_rel };
                 let plan =
-                    DuoKeep::after_side_replace(kept, markdown::is_markdown_path(opened), false);
+                    DuoKeep::after_side_replace(kept, paths::is_markdown_path(opened), false);
                 (replaced_right, plan)
             })
         };
@@ -6852,7 +6850,7 @@ impl EditorPane {
         } else {
             self.compare_left_mode.get()
         };
-        !markdown::is_markdown_path(rel) || mode == MdViewMode::Editor
+        !paths::is_markdown_path(rel) || mode == MdViewMode::Editor
     }
 
     fn arm_compare_open_defer(&self, right: bool, text: &str, paint_editor: bool) {
@@ -7007,7 +7005,7 @@ impl EditorPane {
             && mode != MdViewMode::Editor
             && rel
                 .as_ref()
-                .is_some_and(|path| markdown::is_markdown_path(path));
+                .is_some_and(|path| paths::is_markdown_path(path));
         if viewer {
             let mut markdown = rest;
             markdown.push_str(&held);
@@ -7100,7 +7098,7 @@ impl EditorPane {
         } else {
             &self.compare_left_bar
         };
-        let is_md = markdown::is_markdown_path(&rel);
+        let is_md = paths::is_markdown_path(&rel);
         let show_preview = is_md && mode != MdViewMode::Editor;
         if show_preview {
             let (buf, painted, md_box, nav, stack) = if right {
@@ -7828,7 +7826,7 @@ impl EditorPane {
         self.refresh_edited_menu();
         self.md_workdir
             .replace(workdir.map(std::path::Path::to_path_buf));
-        if markdown::is_markdown_path(rel) {
+        if paths::is_markdown_path(rel) {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.md_nav
                 .fill_scroll
@@ -9236,7 +9234,7 @@ fn picture_target(root: &Path, from: &Path, src: &Path) -> Option<String> {
     if crate::markdown::links::leaves_repository(root, from, &rel) {
         return None;
     }
-    let abs = crate::markdown::syntax::resolve_md_image(root, from, &rel)?;
+    let abs = paths::resolve_md_image(root, from, &rel)?;
     let root_abs = crate::workdir::jail_abs(root, Path::new("")).ok()?;
     let work_rel = abs.strip_prefix(&root_abs).ok()?;
     let loaded =

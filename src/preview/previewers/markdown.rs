@@ -2,7 +2,6 @@
 
 use std::path::Path;
 
-use super::super::markdown;
 use super::super::registry::{PreviewSlot, Previewer, RegisteredKind};
 use crate::workdir::EDITOR_TEXT_MAX;
 
@@ -17,7 +16,7 @@ impl Previewer for MarkdownPreviewer {
     }
 
     fn matches(&self, rel: &Path, sniff: Option<&[u8]>) -> bool {
-        if !markdown::is_markdown_path(rel) {
+        if !crate::markdown::paths::is_markdown_path(rel) {
             return false;
         }
         match sniff {

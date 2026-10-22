@@ -20,7 +20,8 @@ pub(crate) use md_link_review::present_md_link_review_for as present_shared_link
 use md_link_review::{close_md_link_review, present_md_link_review, present_md_link_review_for};
 use sourceview5::prelude::*;
 
-use crate::preview::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
+use crate::markdown::paths::{self, MdLinkTarget};
+use crate::preview::markdown::{self, MdAlign, MdBlock, MdInline};
 use crate::preview::media;
 use crate::preview::paint;
 use crate::theme;
@@ -1328,7 +1329,7 @@ fn md_inlines_widget(
                     box_.append(&md_flow_label(&run, nav, span));
                     run.clear();
                 }
-                if markdown::remote_md_image(src) {
+                if paths::remote_md_image(src) {
                     box_.append(&md_remote_image_placeholder(alt));
                     continue;
                 }
@@ -1390,7 +1391,7 @@ fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::P
 }
 
 fn md_jailed_image_path(workdir: &Path, file_rel: &Path, src: &str) -> Option<PathBuf> {
-    let abs = markdown::resolve_md_image(workdir, file_rel, src)?;
+    let abs = paths::resolve_md_image(workdir, file_rel, src)?;
     let root = crate::workdir::jail_abs(workdir, Path::new("")).ok()?;
     let rel = abs.strip_prefix(&root).ok()?;
     // The jail is safety::jail_preview_src, re-exported here.
@@ -1796,7 +1797,7 @@ fn md_handle_link(widget: &gtk::Widget, nav: &MdPreviewNav, uri: &str, ctrl: boo
         }
         crate::markdown::links::ClickPlan::Pass => {}
     }
-    let target = markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref());
+    let target = paths::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref());
     match target {
         MdLinkTarget::Fragment(slug) => {
             let nav = nav.clone();

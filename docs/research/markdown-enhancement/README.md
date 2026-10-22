@@ -13,6 +13,7 @@ It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-ki
 | [docs/plan/](docs/plan/README.md) | v1 phase briefs |
 | [assets/](assets/README.md) | Symbolic icons and which shipped stage each one matches |
 | [ENHANCEMENTS.md](ENHANCEMENTS.md) | Decision record for `markdown-enhance-v2` |
+| [LOG.md](LOG.md) | Observation log. The implementation order is [markdown-enhancement-2](../markdown-enhancement-2/README.md) |
 
 ## How to use
 

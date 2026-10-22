@@ -426,7 +426,7 @@ fn editor_on_screen(pane: &EditorPane) -> bool {
         let rel = pane.compare_bar_rel(right);
         return rel
             .as_deref()
-            .is_some_and(crate::markdown::syntax::is_markdown_path);
+            .is_some_and(crate::markdown::paths::is_markdown_path);
     }
     if !pane.md_mode.is_visible() {
         return false;
@@ -921,7 +921,7 @@ fn helper_view(pane: &EditorPane) -> sourceview5::View {
 fn helper_markdown(pane: &EditorPane) -> bool {
     let rel = helper_rel(pane);
     rel.as_deref()
-        .is_some_and(crate::markdown::syntax::is_markdown_path)
+        .is_some_and(crate::markdown::paths::is_markdown_path)
 }
 
 fn helper_rel(pane: &EditorPane) -> Option<std::path::PathBuf> {

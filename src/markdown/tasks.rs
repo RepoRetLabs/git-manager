@@ -120,7 +120,7 @@ fn list_marker_len(rest: &[u8]) -> Option<usize> {
 fn yaml_covers(text: &str, at: usize) -> bool {
     let bom = usize::from(text.starts_with('\u{feff}')) * 3;
     let body = &text[bom..];
-    let Some((_, rest)) = crate::markdown::syntax::split_yaml_front_matter(body) else {
+    let Some((_, rest)) = crate::markdown::front_matter::split_yaml_front_matter(body) else {
         return false;
     };
     at < bom + (body.len() - rest.len())

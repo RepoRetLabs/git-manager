@@ -5,6 +5,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use super::paths::{self, MdLinkTarget};
 use super::syntax;
 
 /// Folder at the repository root used when an outside drop is copied in.
@@ -420,8 +421,8 @@ fn pass_to_other(href: &str, repo_root: Option<&Path>, from_file: Option<&Path>)
 /// Heading after `#`, using the existing fragment rules. Empty is none.
 fn fragment_slug(href: &str) -> Option<String> {
     let (_, rest) = href.split_once('#')?;
-    match syntax::classify_md_link(&format!("#{rest}"), None, None) {
-        syntax::MdLinkTarget::Fragment(slug) if !slug.is_empty() => Some(slug),
+    match paths::classify_md_link(&format!("#{rest}"), None, None) {
+        MdLinkTarget::Fragment(slug) if !slug.is_empty() => Some(slug),
         _ => None,
     }
 }

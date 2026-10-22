@@ -2,9 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::syntax::{
-    inlines_plain, parse_markdown, resolve_md_image, MdBlock, MdInline, MdListItem,
-};
+use super::paths::resolve_md_image;
+use super::syntax::{inlines_plain, parse_markdown, MdBlock, MdInline, MdListItem};
 
 /// One inline piece. A link or code span stays separate so the page can
 /// color it. This struct has no widgets.

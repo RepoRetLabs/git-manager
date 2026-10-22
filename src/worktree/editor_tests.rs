@@ -7108,7 +7108,7 @@ fn picture_blank_drop_and_nested_target_open_in_the_preview() {
         .split_once("](")
         .and_then(|(_, rest)| rest.split_once(')').map(|(dest, _)| dest.to_string()));
     let opens = dest.as_deref().is_some_and(|dest| {
-        crate::markdown::syntax::resolve_md_image(root, from, dest).is_some()
+        crate::markdown::paths::resolve_md_image(root, from, dest).is_some()
             && dest == "../../docs/Screenshot.png"
     });
     let machine = root
