@@ -48,8 +48,8 @@ Order for the log. Live product status stays [docs/WORKBOARD.md](../../WORKBOARD
 |----|------|--------|-------|
 | p0 | `paths.rs` and `front_matter.rs` | done | [p0](docs/plan/p0-parser-nouns.md) |
 | p1 | Drop the helper width request | done | [p1](docs/plan/p1-helper-width.md) |
-| p2 | Center on the live Editor column | active | [p2](docs/plan/p2-helper-center.md) |
-| p3 | Collapse buttons from the right | open | [p3](docs/plan/p3-helper-collapse.md) |
+| p2 | Center on the live Editor column | done | [p2](docs/plan/p2-helper-center.md) |
+| p3 | Collapse buttons from the right | active | [p3](docs/plan/p3-helper-collapse.md) |
 | p4 | Keep the Link Helper open | open | [p4](docs/plan/p4-link-helper-open.md) |
 | p5 | One popover chrome, and a 2 px gap | open | [p5](docs/plan/p5-popover-chrome.md) |
 | p6 | Preview a `../` picture | open | [p6](docs/plan/p6-picture-climb.md) |

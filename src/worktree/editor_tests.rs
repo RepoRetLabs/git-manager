@@ -43,8 +43,31 @@ fn helper_split_center_uses_the_editor_column() {
     let preview = helper.find("fn preview_column_px").expect("preview column");
     let preview_body = &helper[preview..preview + 700];
     assert!(
-        preview_body.contains("view_wrap_host") && preview_body.contains("md_split_half_width"),
-        "preview width must come from the editor allocation or the split half"
+        preview_body.contains("view_wrap_host") && !preview_body.contains("md_split_half_width"),
+        "preview width must come from the live editor allocation, not half width"
+    );
+}
+
+#[test]
+fn helper_center_uses_the_live_editor_column_not_half_width() {
+    fn without_line_comments(source: &str) -> String {
+        source
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    let helper = without_line_comments(include_str!("md_helper.rs"));
+    let at = helper.find("fn preview_column_px").expect("preview column");
+    let end = helper[at..].find("\nfn ").expect("following fn");
+    let body = &helper[at..at + end];
+    assert!(
+        body.contains("view_wrap_host"),
+        "center must read the live Editor column"
+    );
+    assert!(
+        !body.contains("md_split_half_width") && !body.contains("slack"),
+        "preview_column_px still falls back to half width when the editor is more than 8 px off the header"
     );
 }
 

@@ -763,32 +763,22 @@ fn editor_column_span(pane: &EditorPane, header_width: i32, on_header: bool) -> 
     }
 }
 
-/// Preview column width. Split uses the editor widget's x, or the map gutter
-/// plus one half of the document that remains. Editor-only is zero.
+/// Preview column width. Split uses the editor widget's live x in header
+/// coordinates on every resize. A missing or empty allocation is zero.
+/// Never half of Preview plus Editor. Editor-only is zero.
 fn preview_column_px(pane: &EditorPane, header_width: i32, on_header: bool) -> i32 {
     if !on_header || !pane.split_half_visible() {
         return 0;
     }
     let header_width = header_width.max(0);
-    let gutter = map_gutter_px(pane).clamp(0, header_width);
-    let doc = header_width.saturating_sub(gutter);
-    let fallback = gutter
-        .saturating_add(super::md_split::md_split_half_width(doc))
-        .min(header_width);
     let Some(bounds) = pane.view_wrap_host.compute_bounds(&pane.file_header) else {
-        return fallback;
+        return 0;
     };
-    let x = bounds.x().round() as i32;
-    let w = bounds.width().round() as i32;
-    let right = x.saturating_add(w);
-    let slack = header_width
-        .saturating_sub(right)
-        .max(right.saturating_sub(header_width));
-    // Bounds count only when they are the editor half in header coordinates.
-    if w > 1 && x > gutter && slack <= 8 {
-        return x.clamp(gutter, header_width);
+    let width = bounds.width().round() as i32;
+    if width <= 1 {
+        return 0;
     }
-    fallback
+    (bounds.x().round() as i32).clamp(0, header_width)
 }
 
 fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_px: i32) -> i32 {
