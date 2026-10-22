@@ -524,7 +524,7 @@ pub(super) fn fit(pane: &EditorPane) {
     let map_px = if on_header { map_gutter_px(pane) } else { 0 };
     let path_px = if on_header { path_reserve_px(pane) } else { 0 };
     let margins = pane.md_helper.group.margin_start() + pane.md_helper.group.margin_end();
-    let (push, end_pad, gap) = center_in_free(
+    let Some((push, end_pad, gap)) = center_in_free(
         pane,
         &parent,
         &center,
@@ -536,15 +536,20 @@ pub(super) fn fit(pane: &EditorPane) {
         map_px,
         mode_px,
         versions_px,
-    );
+    ) else {
+        // No common bounds yet. Keep the margins already on screen.
+        return;
+    };
     // Column free width. The full-header remainder still fits all eight.
     let editor_free = gap.saturating_sub(margins);
     let inline = helper_inline_count(editor_free);
     let inline_px = i32::try_from(inline).unwrap_or(0);
+    let more_on = inline < pane.md_helper.buttons.len();
     if pane.md_helper.fitted.get() == inline_px
         && pane.md_helper.centered.get() == push
         && pane.md_helper.map_px.get() == map_px
         && center.margin_end() == end_pad
+        && pane.md_helper.more.is_visible() == more_on
     {
         return;
     }
@@ -645,8 +650,8 @@ fn center_in_free(
     map_px: i32,
     mode_px: i32,
     versions_px: i32,
-) -> (i32, i32, i32) {
-    let (col_x, col_w) = editor_column_span(pane, width, on_header);
+) -> Option<(i32, i32, i32)> {
+    let (col_x, col_w) = editor_column_span(pane, width, on_header)?;
     let col_right = col_x.saturating_add(col_w);
     let leading = leading_px(parent, center, &pane.path_slot, path_px);
     let mut left = leading.max(col_x);
@@ -655,7 +660,9 @@ fn center_in_free(
         if let Some(end) = edge_end(&pane.undo, parent) {
             left = left.max(end);
         } else if pane.undo_anchor_half.get() && undo_px > 0 {
-            left = left.max(anchored_undo_end(pane, undo_px, redo_px));
+            if let Some(end) = anchored_undo_end(pane, undo_px, redo_px) {
+                left = left.max(end);
+            }
         }
         if let Some(end) = edge_end(&pane.redo, parent) {
             left = left.max(end);
@@ -684,45 +691,57 @@ fn center_in_free(
     let push = (left - leading).max(0);
     let end_pad = natural_right.saturating_sub(right);
     let gap = right.saturating_sub(left);
-    (push, end_pad, gap)
+    Some((push, end_pad, gap))
 }
 
 /// Editor column in header coordinates. Not Split: the header is that one column.
-fn editor_column_span(pane: &EditorPane, header_width: i32, on_header: bool) -> (i32, i32) {
-    let (x, w) = helper_editor_span(
-        header_width,
-        preview_column_px(pane, header_width, on_header),
-    );
+/// `None` when Split has no common bounds yet. Callers keep the previous place.
+fn editor_column_span(pane: &EditorPane, header_width: i32, on_header: bool) -> Option<(i32, i32)> {
     if !on_header || !pane.split_half_visible() {
-        return (x, w);
-    }
-    let Some(bounds) = pane.view_wrap_host.compute_bounds(&pane.file_header) else {
-        return (x, w);
-    };
-    let alloc_w = bounds.width().round() as i32;
-    if alloc_w > 1 {
-        (x, w.min(alloc_w))
-    } else {
-        (x, w)
-    }
-}
-
-/// Preview column width. Split uses the editor widget's live x in header
-/// coordinates on every resize. A missing or empty allocation is zero.
-/// Never half of Preview plus Editor. Editor-only is zero.
-fn preview_column_px(pane: &EditorPane, header_width: i32, on_header: bool) -> i32 {
-    if !on_header || !pane.split_half_visible() {
-        return 0;
+        return Some((0, header_width.max(0)));
     }
     let header_width = header_width.max(0);
-    let Some(bounds) = pane.view_wrap_host.compute_bounds(&pane.file_header) else {
-        return 0;
-    };
-    let width = bounds.width().round() as i32;
-    if width <= 1 {
-        return 0;
+    let preview = preview_column_px(pane, header_width, on_header)?;
+    let (x, w) = helper_editor_span(header_width, preview);
+    let (_, alloc_w) = editor_column_against(&pane.view_wrap_host, &pane.file_header, &pane.stack)?;
+    let w = if alloc_w > 1 { w.min(alloc_w) } else { w };
+    Some((x, w))
+}
+
+/// Editor-column x in the header's coordinates.
+/// `host_x` and `header_x` are both measured on one common ancestor.
+#[must_use]
+pub(super) fn editor_column_x(host_x: i32, header_x: i32) -> i32 {
+    host_x - header_x
+}
+
+/// `(x, width)` of the editor wrap in `header` coordinates.
+/// `common` must be an ancestor of both. A missing allocation is `None`.
+pub(super) fn editor_column_against(
+    host: &impl IsA<gtk::Widget>,
+    header: &impl IsA<gtk::Widget>,
+    common: &impl IsA<gtk::Widget>,
+) -> Option<(i32, i32)> {
+    let common = common.upcast_ref::<gtk::Widget>();
+    let host_b = host.upcast_ref::<gtk::Widget>().compute_bounds(common)?;
+    let header_b = header.upcast_ref::<gtk::Widget>().compute_bounds(common)?;
+    if host_b.width() <= 1.0 || header_b.width() <= 1.0 {
+        return None;
     }
-    (bounds.x().round() as i32).clamp(0, header_width)
+    let x = editor_column_x(host_b.x().round() as i32, header_b.x().round() as i32);
+    Some((x, host_b.width().round() as i32))
+}
+
+/// Preview column width. Split uses the editor wrap's x minus the header's x,
+/// both on the pane stack. A missing allocation is `None`, not zero and not
+/// half the header. Editor-only is zero: that one column is the header.
+fn preview_column_px(pane: &EditorPane, header_width: i32, on_header: bool) -> Option<i32> {
+    if !on_header || !pane.split_half_visible() {
+        return Some(0);
+    }
+    let header_width = header_width.max(0);
+    let (x, _) = editor_column_against(&pane.view_wrap_host, &pane.file_header, &pane.stack)?;
+    Some(x.clamp(0, header_width))
 }
 
 fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_px: i32) -> i32 {
@@ -748,14 +767,11 @@ fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_p
     total
 }
 
-fn anchored_undo_end(pane: &EditorPane, undo_px: i32, redo_px: i32) -> i32 {
-    let host = pane.header_row.width();
-    if host <= 1 {
-        return undo_px.saturating_add(redo_px);
-    }
-    let origin = super::md_split::md_split_editor_x(0.0, host) + super::FILE_CHROME_END_PAD;
-    let x = origin.saturating_sub(pane.header_row.margin_start());
-    x.saturating_add(undo_px).saturating_add(redo_px)
+fn anchored_undo_end(pane: &EditorPane, undo_px: i32, redo_px: i32) -> Option<i32> {
+    let (column_x, _) =
+        editor_column_against(&pane.view_wrap_host, &pane.file_header, &pane.stack)?;
+    let origin = column_x + super::FILE_CHROME_END_PAD;
+    Some(origin.saturating_add(undo_px).saturating_add(redo_px))
 }
 
 fn edge_end(widget: &impl IsA<gtk::Widget>, origin: &impl IsA<gtk::Widget>) -> Option<i32> {

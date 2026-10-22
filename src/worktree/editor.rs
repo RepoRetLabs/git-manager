@@ -793,6 +793,15 @@ impl EditorPane {
         header_row.set_clip_overlay(&duo_rule, false);
         let undo_anchor_half = Rc::new(Cell::new(false));
         let undo_anchor = undo_anchor_half.clone();
+        // Editor wrap is created below. Allocate reads it.
+        // `stack` is the common ancestor. A strong ref from this signal would cycle.
+        let editor_column_host: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
+        let undo_column_host = editor_column_host.clone();
+        let editor_column_root: Rc<gtk::glib::WeakRef<gtk::Widget>> =
+            Rc::new(gtk::glib::WeakRef::default());
+        let undo_column_root = editor_column_root.clone();
+        let undo_column_x: Rc<Cell<Option<i32>>> = Rc::new(Cell::new(None));
+        let undo_column_kept = undo_column_x.clone();
         let duo_header = Rc::new(Cell::new(false));
         let duo_on = duo_header.clone();
         let compare_header_progress = Rc::new(Cell::new(0.0));
@@ -836,6 +845,12 @@ impl EditorPane {
             pdf_settings_sizer,
             #[strong]
             gitignore_sizer,
+            #[strong]
+            undo_column_host,
+            #[strong]
+            undo_column_root,
+            #[strong]
+            undo_column_kept,
             move |overlay, child| {
                 if duo_on.get() {
                     let right = {
@@ -910,7 +925,33 @@ impl EditorPane {
                     (nav_forward_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-undo") || child.has_css_class("file-redo") {
                     if undo_anchor.get() {
-                        let origin = md_split_editor_x(0.0, overlay.width()) + FILE_CHROME_END_PAD;
+                        let host = {
+                            let slot = undo_column_host.borrow();
+                            slot.clone()
+                        };
+                        let root = undo_column_root.upgrade();
+                        let measured =
+                            if let (Some(host), Some(root)) = (host.as_ref(), root.as_ref()) {
+                                let host_b = host.compute_bounds(root);
+                                let head_b = overlay.compute_bounds(root);
+                                match (host_b, head_b) {
+                                    (Some(host_b), Some(head_b))
+                                        if host_b.width() > 1.0 && head_b.width() > 1.0 =>
+                                    {
+                                        Some(md_helper::editor_column_x(
+                                            host_b.x().round() as i32,
+                                            head_b.x().round() as i32,
+                                        ))
+                                    }
+                                    _ => None,
+                                }
+                            } else {
+                                None
+                            };
+                        let column_x = measured
+                            .inspect(|x| undo_column_kept.set(Some(*x)))
+                            .or_else(|| undo_column_kept.get())?;
+                        let origin = column_x + FILE_CHROME_END_PAD;
                         let x0 = if child.has_css_class("file-redo") {
                             origin + UNDO_SLOT
                         } else {
@@ -1275,6 +1316,7 @@ impl EditorPane {
         // still tracks the buffer. The hold pins that window, not the view.
         let (scroll, view_wrap_hold) = pack_wrap_hold(&file_scroll);
         scroll.add_css_class("md-split-editor");
+        editor_column_host.replace(Some(scroll.clone().upcast()));
         md_split.append(&scroll);
         md_split.append(&md_preview_host);
         let md_index = MdIndex::new();
@@ -1426,6 +1468,7 @@ impl EditorPane {
         stack.set_vexpand(true);
         stack.append(&chrome_clip);
         stack.append(&pages);
+        editor_column_root.set(Some(stack.upcast_ref()));
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));

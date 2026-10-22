@@ -246,6 +246,51 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
 }
 
 #[test]
+fn undo_anchor_uses_the_live_editor_column_not_half_the_overlay() {
+    // Both x values are on one ancestor. The editor column starts at 400 in the header.
+    let header_x = 120;
+    let host_x = header_x + 400;
+    let overlay_w = 2000;
+    let x = super::md_helper::editor_column_x(host_x, header_x);
+    assert_eq!(
+        x,
+        400,
+        "undo x is half the overlay ({}) or 0, not the Editor column at 400",
+        super::md_split_editor_x(0.0, overlay_w)
+    );
+
+    use gtk::prelude::*;
+    let _ = adw::init();
+    let chrome = super::md_helper::build();
+    super::md_helper::refill(&chrome, super::md_helper::HELPER_BUTTONS);
+    let more = chrome
+        .group
+        .last_child()
+        .expect("more")
+        .downcast::<gtk::MenuButton>()
+        .expect("more");
+    assert!(!more.is_visible(), "More stays visible when inline is 8");
+    more.set_visible(true);
+    super::md_helper::refill(&chrome, super::md_helper::HELPER_BUTTONS);
+    assert!(!more.is_visible(), "More stays visible when inline is 8");
+    fn unparent_popovers(widget: &gtk::Widget) {
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            let next = node.next_sibling();
+            unparent_popovers(&node);
+            if node.downcast_ref::<gtk::Popover>().is_some() {
+                node.unparent();
+            }
+            child = next;
+        }
+    }
+    unparent_popovers(chrome.group.upcast_ref());
+    if let Some(popover) = more.popover() {
+        popover.unparent();
+    }
+}
+
+#[test]
 fn helper_group_does_not_request_a_button_width() {
     fn without_line_comments(source: &str) -> String {
         source
@@ -1122,12 +1167,13 @@ fn undo_redo_sits_on_the_editor_half_and_tools_hides_markdown_chrome() {
     assert!(versions_header_shown(true, false, true, false));
     assert!(!versions_header_shown(false, false, false, false));
     const EDITOR: &str = include_str!("editor.rs");
-    assert!(EDITOR.contains("md_split_editor_x(0.0, overlay.width())"));
     assert!(EDITOR.contains("UNDO_SLOT"));
     assert!(EDITOR.contains("fn sync_tools_header_chrome"));
     assert!(EDITOR.contains("split_closing_under_tools"));
     let pos = EDITOR.find("connect_get_child_position").expect("position");
     let pos_body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
+    assert!(pos_body.contains("editor_column_x"));
+    assert!(!pos_body.contains("md_split_editor_x(0.0, overlay.width())"));
     assert!(pos_body.contains("undo_anchor.get()"));
     assert!(pos_body.contains("file-redo"));
 }
