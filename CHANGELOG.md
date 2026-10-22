@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A narrow Editor column puts the right-hand markdown helper buttons under the vertical ellipsis. Gray buttons still take a slot, and a wider column brings those buttons back.
 - Leaving full screen no longer widens the window. The markdown helper takes the width it is given instead of setting a minimum from its buttons.
 - Ctrl+P still opens the system print dialog. The page uses the light preview colors for body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme.
 - A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.

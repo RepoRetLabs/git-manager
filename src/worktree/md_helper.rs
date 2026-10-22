@@ -516,36 +516,14 @@ pub(super) fn fit(pane: &EditorPane) {
     };
     let mode = mode_slot(pane, on_header);
     let mode_px = slot_px(&mode, if on_header { 54 } else { 44 });
-    let save_px = if on_header {
-        slot_px(&pane.file_actions_sizer, 38)
-    } else {
-        0
-    };
     let versions_px = if on_header {
         slot_px(&pane.versions_sizer, 38)
     } else {
         0
     };
-    let index_px = if on_header {
-        slot_px(&pane.index_sizer, 38)
-    } else {
-        0
-    };
     let map_px = if on_header { map_gutter_px(pane) } else { 0 };
     let path_px = if on_header { path_reserve_px(pane) } else { 0 };
-    let nav_px = other_chrome_px(&parent, &center, &pane.path_slot, &mode);
     let margins = pane.md_helper.group.margin_start() + pane.md_helper.group.margin_end();
-    let budget = width
-        .saturating_sub(path_px)
-        .saturating_sub(undo_px)
-        .saturating_sub(redo_px)
-        .saturating_sub(mode_px)
-        .saturating_sub(save_px)
-        .saturating_sub(versions_px)
-        .saturating_sub(index_px)
-        .saturating_sub(map_px)
-        .saturating_sub(nav_px)
-        .saturating_sub(margins);
     let (push, end_pad, gap) = center_in_free(
         pane,
         &parent,
@@ -559,8 +537,9 @@ pub(super) fn fit(pane: &EditorPane) {
         mode_px,
         versions_px,
     );
-    let available = budget.min(gap.saturating_sub(margins));
-    let inline = helper_inline_count(available);
+    // Column free width. The full-header remainder still fits all eight.
+    let editor_free = gap.saturating_sub(margins);
+    let inline = helper_inline_count(editor_free);
     let inline_px = i32::try_from(inline).unwrap_or(0);
     if pane.md_helper.fitted.get() == inline_px
         && pane.md_helper.centered.get() == push
@@ -650,41 +629,6 @@ fn map_gutter_px(pane: &EditorPane) -> i32 {
     }
     let raw = crate::slide::span_row_fill_x(gutter, super::INDEX_WIDTH).round() as i32;
     raw.saturating_sub(pane.header_row.margin_start())
-}
-
-fn other_chrome_px(
-    parent: &gtk::Box,
-    center: &gtk::Box,
-    path_slot: &gtk::Box,
-    mode: &gtk::Box,
-) -> i32 {
-    let center = center.upcast_ref::<gtk::Widget>();
-    let path_slot = path_slot.upcast_ref::<gtk::Widget>();
-    let mode = mode.upcast_ref::<gtk::Widget>();
-    let mut total = 0;
-    let mut child = parent.first_child();
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        if widget == *center || widget == *path_slot || widget == *mode {
-            continue;
-        }
-        if widget.has_css_class("file-undo-sizer")
-            || widget.has_css_class("file-redo-sizer")
-            || widget.has_css_class("file-actions-sizer")
-            || widget.has_css_class("file-versions-sizer")
-            || widget.has_css_class("md-index-toggle-sizer")
-            || widget.has_css_class("file-pdf-settings-sizer")
-            || widget.has_css_class("compare-duo-gap")
-        {
-            continue;
-        }
-        if !widget.is_visible() {
-            continue;
-        }
-        let (min_w, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
-        total += nat_w.max(min_w) + widget.margin_start() + widget.margin_end();
-    }
-    total
 }
 
 /// `(push, end pad, gap)` — margins of the free region, and the width inside it.
@@ -838,7 +782,7 @@ fn edge_start(widget: &impl IsA<gtk::Widget>, origin: &impl IsA<gtk::Widget>) ->
     Some(bounds.x().round() as i32)
 }
 
-fn refill(chrome: &Chrome, inline: usize) {
+pub(super) fn refill(chrome: &Chrome, inline: usize) {
     for (index, button) in chrome.buttons.iter().enumerate() {
         button.unparent();
         if index < inline {

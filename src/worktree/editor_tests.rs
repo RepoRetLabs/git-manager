@@ -96,6 +96,156 @@ fn helper_is_centered_and_reserves_undo_before_overflow() {
 }
 
 #[test]
+fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slots() {
+    use gtk::prelude::*;
+
+    use super::md_helper::{
+        helper_editor_span, helper_inline_count, refill, HELPER_BUTTONS, HELPER_SLOT_PX,
+    };
+
+    fn without_line_comments(source: &str) -> String {
+        source
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    fn unparent_popovers(widget: &gtk::Widget) {
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            let next = node.next_sibling();
+            unparent_popovers(&node);
+            if node.downcast_ref::<gtk::Popover>().is_some() {
+                node.unparent();
+            }
+            child = next;
+        }
+    }
+    fn tooltips(widget: &gtk::Widget) -> Vec<String> {
+        let mut labels = Vec::new();
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(button) = node.downcast_ref::<gtk::Button>() {
+                labels.push(
+                    button
+                        .tooltip_text()
+                        .map(|text| text.to_string())
+                        .unwrap_or_default(),
+                );
+            }
+            child = node.next_sibling();
+        }
+        labels
+    }
+
+    let eight = HELPER_SLOT_PX * i32::try_from(HELPER_BUTTONS).unwrap_or(0);
+    let header = eight * 4;
+    let column = eight - 1;
+    let (_origin, editor) = helper_editor_span(header, header - column);
+    assert_eq!(
+        editor, column,
+        "the Editor column is not the live remainder"
+    );
+    let code = without_line_comments(include_str!("md_helper.rs"));
+    let fit_at = code.find("fn fit(").expect("fit");
+    let fit_end = code[fit_at..].find("\nfn ").expect("fit ends");
+    let fit = &code[fit_at..fit_at + fit_end];
+    let count_at = fit.find("helper_inline_count").expect("overflow count");
+    assert!(
+        !fit[..count_at].contains("budget")
+            && fit[count_at..].starts_with("helper_inline_count(editor_free)"),
+        "eight buttons stay inline below the width of eight 34 px slots"
+    );
+    let inline = helper_inline_count(editor);
+    assert!(
+        inline < HELPER_BUTTONS,
+        "eight buttons stay inline below the width of eight 34 px slots"
+    );
+    let overflow_at: Vec<usize> = (inline..HELPER_BUTTONS).collect();
+    assert_eq!(
+        overflow_at.last().copied(),
+        Some(HELPER_BUTTONS - 1),
+        "the overflow is not the right-hand tail"
+    );
+
+    let _ = adw::init();
+    let chrome = super::md_helper::build();
+    let labels = [
+        "Italic",
+        "Bold",
+        "Bullet list",
+        "Numbered list",
+        "Task list",
+        "Table",
+        "Picture",
+        "Link",
+    ];
+    let mut child = chrome.group.first_child();
+    while let Some(node) = child {
+        if let Some(button) = node.downcast_ref::<gtk::Button>() {
+            if button.tooltip_text().as_deref() == Some("Bold") {
+                button.set_sensitive(false);
+            }
+        }
+        let mut nested = node.first_child();
+        while let Some(inner) = nested {
+            if let Some(button) = inner.downcast_ref::<gtk::Button>() {
+                if button.tooltip_text().as_deref() == Some("Bold") {
+                    button.set_sensitive(false);
+                }
+            }
+            nested = inner.next_sibling();
+        }
+        child = node.next_sibling();
+    }
+    chrome.group.set_visible(true);
+    refill(&chrome, inline);
+    let inline_box = chrome
+        .group
+        .first_child()
+        .expect("inline box")
+        .downcast::<gtk::Box>()
+        .expect("inline box");
+    assert!(inline_box.has_css_class("md-helper-inline"));
+    let inline_labels = tooltips(inline_box.upcast_ref());
+    assert_eq!(inline_labels, labels[..inline]);
+    assert!(
+        inline_labels.iter().any(|label| label == "Bold"),
+        "a gray button was dropped instead of keeping its slot"
+    );
+    let more = chrome
+        .group
+        .last_child()
+        .expect("more")
+        .downcast::<gtk::MenuButton>()
+        .expect("more");
+    assert!(
+        more.property::<bool>("visible"),
+        "the ellipsis stays hidden"
+    );
+    let icon = more
+        .child()
+        .and_downcast::<gtk::Image>()
+        .expect("ellipsis icon");
+    assert_eq!(icon.icon_name().as_deref(), Some("view-more-symbolic"));
+    let overflow = more.popover().expect("overflow").child().expect("overflow");
+    let overflow_labels = tooltips(&overflow);
+    assert_eq!(overflow_labels, labels[inline..]);
+    assert_eq!(overflow_labels.last().map(String::as_str), Some("Link"));
+    refill(&chrome, HELPER_BUTTONS);
+    assert_eq!(tooltips(inline_box.upcast_ref()), labels);
+    assert!(
+        tooltips(&overflow).is_empty(),
+        "widening the column left buttons under the ellipsis"
+    );
+    assert!(!more.property::<bool>("visible"));
+    unparent_popovers(chrome.group.upcast_ref());
+    if let Some(popover) = more.popover() {
+        popover.unparent();
+    }
+}
+
+#[test]
 fn helper_group_does_not_request_a_button_width() {
     fn without_line_comments(source: &str) -> String {
         source
