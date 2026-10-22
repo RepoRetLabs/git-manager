@@ -60,4 +60,4 @@ Order for the log. Live product status stays [docs/WORKBOARD.md](../../WORKBOARD
 | p11 | Two-file slide, four directions | open | [p11](docs/plan/p11-duo-slide.md) |
 | p12 | Two-file Editor edits | open | [p12](docs/plan/p12-duo-editor.md) |
 
-No phase is active. p0 is first.
+p0 through p3 are done. p4 is next and is not active.
