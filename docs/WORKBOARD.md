@@ -47,11 +47,11 @@ last_updated: "2026-10-22"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| `m0-rules-contract` | Lift the "no GTK in `src/markdown/`" rule in `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and the research plan | `done` | — | `src/markdown/<noun>.rs` owns Markdown text and Markdown GTK views |
-| `m1-split-index-review` | Move `md_split.rs`, `md_index.rs`, `md_link_review.rs`, and `md_link_tests.rs` into `src/markdown/` (`split.rs`, `index.rs`, `link_review.rs`, `link_review_tests.rs`) | `done` | — | Wired in `src/markdown/mod.rs` |
-| `m2-preview-and-yaml` | Move `md_preview.rs` and `md_yaml_tests.rs` into `src/markdown/preview.rs`, `src/markdown/yaml_view.rs`, and `src/markdown/yaml_view_tests.rs` | `done` | — | YAML fold lives in `yaml_view.rs`. `preview.rs` is still over the 1,500-line report line |
-| `m3-printer` | Move `md_print.rs` into `src/markdown/printer.rs` | `done` | — | `print.rs` stays the GTK-free item builder |
-| `m4-helper-and-link-panel` | Split `md_helper.rs` into `src/markdown/helper.rs` (header bar) and `src/markdown/link_panel.rs` (Link Helper popover), and move the Link Helper tests out of `src/worktree/editor_tests.rs` | `done` | — | `link_panel_tests.rs` holds the grab and heading-list tests. Header geometry tests stay beside the editor pane |
+| `m0-rules-contract` | Lift the "no GTK in `src/markdown/`" rule in `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and the research plan | `done` | `486a1da0` | `src/markdown/<noun>.rs` owns Markdown text and Markdown GTK views |
+| `m1-split-index-review` | Move `md_split.rs`, `md_index.rs`, `md_link_review.rs`, and `md_link_tests.rs` into `src/markdown/` (`split.rs`, `index.rs`, `link_review.rs`, `link_review_tests.rs`) | `done` | `486a1da0` | Wired in `src/markdown/mod.rs` |
+| `m2-preview-and-yaml` | Move `md_preview.rs` and `md_yaml_tests.rs` into `src/markdown/preview.rs`, `src/markdown/yaml_view.rs`, and `src/markdown/yaml_view_tests.rs` | `done` | `486a1da0` | YAML fold lives in `yaml_view.rs`. `preview.rs` is still over the 1,500-line report line |
+| `m3-printer` | Move `md_print.rs` into `src/markdown/printer.rs` | `done` | `486a1da0` | `print.rs` stays the GTK-free item builder |
+| `m4-helper-and-link-panel` | Split `md_helper.rs` into `src/markdown/helper.rs` (header bar) and `src/markdown/link_panel.rs` (Link Helper popover), and move the Link Helper tests out of `src/worktree/editor_tests.rs` | `done` | `486a1da0` | `link_panel_tests.rs` holds the grab and heading-list tests. Header geometry tests stay beside the editor pane |
 | `m5-p4-link-panel-fix` | Re-implement `p4` Link Helper inside `src/markdown/link_panel.rs` with a non-autohide lifecycle | `active` | — | Unblocks [markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) `p4`–`p12` |
 
 ## Progress log
