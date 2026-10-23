@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement 2"
 description: "Implementation order for the observation log: parser nouns, helper geometry, link helper, picture paths, YAML frontmatter, offscreen print, and two-file slides."
-version: "0.1.1"
+version: "0.1.5"
 status: current
 audience:
   - ai-agents
@@ -12,20 +12,22 @@ related:
   - docs/plan/README.md
   - ../markdown-enhancement/LOG.md
   - ../README.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # Markdown enhancement 2
 
 Implementation order for the findings in [LOG.md](../markdown-enhancement/LOG.md). Nothing in that log is dropped. A phase brief repeats the rows it owns.
 
-**Version:** 0.1.1  
+**Version:** 0.1.5  
 **Location:** `docs/research/markdown-enhancement-2/PLAN.md`  
 **Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [log](../markdown-enhancement/LOG.md) · [docs/research/](../README.md)
 
 ## Mission
 
 Repair the shipped markdown surface in an order that does not pile new work onto the wrong file, and does not print or enable a bar that is still broken.
+
+`p2` and `p3` are done. Next is `p4`: keep the Link Helper open across a file choice and the heading list. Do not start `p5` until that panel survives both. The note is [LOG.md](../markdown-enhancement/LOG.md).
 
 ## Relations
 
@@ -68,10 +70,10 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 |-------|----------|-------------------|----------|
 | `p0` | `src/markdown/paths.rs` | Noun. Path jail and link class. Evidence: editor, preview, print, and `links.rs` already call these functions | `src/markdown/paths/resolve.rs`, `classify_link.rs`, or any verb leaf |
 | `p0` | `src/markdown/front_matter.rs` | Noun. The leading `---` block. Evidence: `parse_markdown` and `tasks.rs` both need that split | `split_yaml.rs` |
-| `p1`–`p5`, `p7`–`p9` | None | Edits stay in `md_helper.rs`, `md_preview.rs`, and `data/theme-selector.css` | A new widget file per button or per popover |
+| `p1`–`p5`, `p7`–`p9` | None | Edits stay in `src/markdown/helper.rs`, `src/markdown/link_panel.rs`, `src/markdown/preview.rs`, and `data/theme-selector.css` | A new widget file per button or per popover |
 | `p6` | None | Edits `paths.rs` from `p0` and the preview call | A second resolver beside `paths.rs` |
-| `p10` | None | The snapshot is a function in the existing `src/worktree/md_print.rs`. GTK stays out of `src/markdown/` | `print_snapshot.rs`, `show_text.rs`, or a typesetter module |
-| `p11` | None | The spring stays in `md_split.rs` and `editor.rs` | `slide_file.rs` |
+| `p10` | None | The snapshot is a function in `src/markdown/printer.rs`. `print.rs` stays the item list | `print_snapshot.rs`, `show_text.rs`, or a typesetter module |
+| `p11` | None | The spring stays in `src/markdown/split.rs` and `editor.rs` | `slide_file.rs` |
 | `p12` | None | The compare views already exist. This phase turns editing on | `duo_edit.rs` |
 
 `p0` updates `src/markdown/mod.rs` and `src/markdown/README.md` in the same change. Tests are `paths_tests.rs` and `front_matter_tests.rs`, the same noun-plus-tests shape as `links_tests.rs`. `syntax.rs` keeps the form, the slugs, the outline, the shape compare, and the copy span. Those walk `MdBlock` or are written while it is built. They are one remaining job, not a size split.
@@ -83,3 +85,14 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 - A pure-Rust typesetter in this order. That remains the later choice if an offscreen preview is refused.
 - Changing the on-screen preview theme when printing.
 - Making a two-file Viewer pane editable.
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 0.1.5 | Markdown GTK views live in `src/markdown/<noun>.rs` (2026-10-22) |
+| 0.1.4 | p2 and p3 done. Next is p4 (2026-10-22) |
+| 0.1.3 | Pill tracks the editor host. Full screen and collapse remain (2026-10-22) |
+| 0.1.2 | Pause at p2 and p3. The overlay slot is not the Editor toolbar (2026-10-21) |
+| 0.1.1 | File-shape table for the phase order (2026-10-21) |
+| 0.1.0 | Implementation order for the observation log (2026-10-21) |

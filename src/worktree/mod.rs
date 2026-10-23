@@ -13,7 +13,6 @@ pub(crate) mod excludes;
 pub(crate) mod gitignore_sync;
 pub(crate) mod ignore;
 pub(crate) mod ignore_rules;
-pub(crate) mod md_index;
 pub(crate) mod mgr;
 pub(crate) mod preview_scroll;
 pub(crate) mod push_guard;

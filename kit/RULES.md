@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.206"
+version: "2.7.208"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-22"
 ---
 
 # Repository Maintenance Rules
@@ -52,6 +52,8 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
 | Current surface | Rust declared (GTK 4 Git viewer). Python declared for the optional Nautilus extension only. |
+
+**UI.** GTK 4 is the one interface, on Debian and on any later Windows or macOS build of these same crates. Do not add a Linux-only, Win32, or AppKit UI module beside the view files. `src/markdown/<noun>.rs` is the home for Markdown text and for the Markdown GTK views.
 
 | Must | Must not |
 |------|----------|
@@ -617,6 +619,8 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 | 2.7.1 | P2: inventory Notes mention GtkSourceView 5 (same Rust surface) (2026-08-26) |
 | 2.7.1 | P1: map commit-walk fixture `crates/app/tests/` (not Domain A/B) (2026-08-26) |
 | 2.7.1 | P0 overlay: Rust inventory + Domain B/A; lockstep identity `io.github.gitmanager.GitManager`; product crates/data/meson mapped (2026-08-25) |
+| 2.7.208 | `src/markdown/<noun>.rs` owns Markdown text and the Markdown GTK views (2026-10-22) |
+| 2.7.207 | UI stays on the declared GTK 4 crates. No OS-specific UI module beside the view files (2026-10-22) |
 | 2.7.1 | Workboard + foundations-v1 annex mapped (2026-08-25) |
 | 2.7.1 | Certification: track pre/post pair; gitignore logs only; operator guide under `certification/` (2026-08-25) |
 | 2.7.1 | Map [SECURITY.md](../SECURITY.md); Must + verify row for privacy/credentials (2026-08-25) |

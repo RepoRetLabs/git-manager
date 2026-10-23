@@ -14,6 +14,10 @@ fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
     assert_eq!(helper_width_px(0), HELPER_SLOT_PX);
     assert_eq!(helper_width_px(1), HELPER_SLOT_PX * 2);
     assert_eq!(helper_width_px(HELPER_BUTTONS), HELPER_SLOT_PX * 8);
+    use super::md_helper::inline_that_fit;
+    assert_eq!(inline_that_fit(100, &[30, 30, 30], 20), 3);
+    assert_eq!(inline_that_fit(40, &[20, 20, 20], 10), 1);
+    assert_eq!(inline_that_fit(34, &[34, 34], 34), 0);
 }
 
 #[test]
@@ -32,7 +36,7 @@ fn helper_split_center_uses_the_editor_column() {
     let doc = 1000 - gutter;
     let preview = gutter + doc / 2;
     assert_eq!(helper_editor_span(1000, preview), (preview, 1000 - preview));
-    let helper = include_str!("md_helper.rs");
+    let helper = include_str!("../markdown/helper.rs");
     let at = helper.find("fn center_in_free(").expect("center_in_free");
     let end = helper[at..].find("\nfn leading_px").expect("leading");
     let body = &helper[at..at + end];
@@ -57,7 +61,7 @@ fn helper_center_uses_the_live_editor_column_not_half_width() {
             .collect::<Vec<_>>()
             .join("\n")
     }
-    let helper = without_line_comments(include_str!("md_helper.rs"));
+    let helper = without_line_comments(include_str!("../markdown/helper.rs"));
     let at = helper.find("fn preview_column_px").expect("preview column");
     let end = helper[at..].find("\nfn ").expect("following fn");
     let body = &helper[at..at + end];
@@ -73,7 +77,7 @@ fn helper_center_uses_the_live_editor_column_not_half_width() {
 
 #[test]
 fn helper_is_centered_and_reserves_undo_before_overflow() {
-    let helper = include_str!("md_helper.rs");
+    let helper = include_str!("../markdown/helper.rs");
     assert!(
         helper.contains("set_halign(gtk::Align::Center)") && helper.contains("set_hexpand(true)"),
         "the helper is centered (halign center) in the free header space"
@@ -93,6 +97,423 @@ fn helper_is_centered_and_reserves_undo_before_overflow() {
         fit.contains("map_px"),
         "a Markdown Map toggle must measure again and must not skip on the old overflow count"
     );
+}
+
+fn unparent_helper_popovers(widget: &gtk::Widget) {
+    use gtk::prelude::*;
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        let next = node.next_sibling();
+        unparent_helper_popovers(&node);
+        if node.downcast_ref::<gtk::Popover>().is_some() {
+            node.unparent();
+        }
+        child = next;
+    }
+}
+
+fn present_helper_bar(bar: &gtk::Box, width: i32) -> crate::test_support::TestWindow {
+    let win = gtk::Window::new();
+    win.set_default_size(width, 48);
+    win.set_child(Some(bar));
+    let win = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::layout_now(&win);
+    win.present();
+    let mapped = bar.clone();
+    crate::test_support::pump_until("the helper slot is allocated", move || {
+        mapped.is_mapped() && mapped.width() > 1
+    });
+    crate::test_support::layout_now(&win);
+    win
+}
+
+/// The pill's midpoint is the slot's midpoint. A pack-start group sits on the left edge.
+#[test]
+fn helper_pill_sits_in_the_middle_of_the_editor_slot() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    adw::init().expect("adw");
+    let chrome = super::md_helper::build();
+    chrome.group.set_visible(true);
+    chrome.center.set_visible(true);
+    let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    path.set_size_request(160, 34);
+    let mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    mode.set_size_request(120, 34);
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.append(&path);
+    bar.append(&chrome.center);
+    bar.append(&mode);
+    let _win = present_helper_bar(&bar, 900);
+    let center_w = chrome.center.width();
+    let group_w = chrome.group.width();
+    assert!(
+        center_w > group_w + 40,
+        "the slot is {center_w}px and the pill is {group_w}px, so there is no room to center"
+    );
+    let bounds = chrome
+        .group
+        .compute_bounds(&chrome.center)
+        .expect("pill bounds in the slot");
+    let mid = bounds.x() + bounds.width() / 2.0;
+    let slot_mid = center_w as f32 / 2.0;
+    let delta = (mid - slot_mid).abs();
+    assert!(
+        delta <= 4.0,
+        "pill midpoint {mid} is {delta}px from the slot midpoint {slot_mid}"
+    );
+    unparent_helper_popovers(chrome.group.upcast_ref());
+}
+
+/// Viewer + Editor. The pill's midpoint is the Editor column's midpoint, and a
+/// wider window moves that column. Margins cached before the split allocates
+/// leave the pill on the old center.
+#[gtk::test]
+fn helper_pill_stays_centered_on_the_editor_column_after_resize() {
+    use gtk::prelude::*;
+
+    fn mids(pane: &EditorPane) -> Option<(f32, f32)> {
+        let pill = pane.md_helper.group.compute_bounds(&pane.stack)?;
+        let column = pane.view_wrap_host.compute_bounds(&pane.stack)?;
+        if pill.width() <= 1.0 || column.width() <= 1.0 {
+            return None;
+        }
+        let pill_mid = pill.x() + pill.width() / 2.0;
+        let column_mid = column.x() + column.width() / 2.0;
+        Some((pill_mid, column_mid))
+    }
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(1000, 700);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::layout_now(&win);
+    win.present();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        None,
+    );
+    let ready = pane.clone();
+    crate::test_support::pump_until("the editor column and helper are allocated", move || {
+        ready.view_wrap_host.width() > 100
+            && ready.md_helper.group.is_visible()
+            && ready.md_helper.group.width() > 1
+            && mids(&ready).is_some()
+    });
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    let frames_tick = frames.clone();
+    let tick = pane.header_row.add_tick_callback(move |_, _| {
+        frames_tick.set(frames_tick.get().saturating_add(1));
+        gtk::glib::ControlFlow::Continue
+    });
+    let frames_ready = frames.clone();
+    crate::test_support::pump_until(
+        "the header has laid out after the editor column",
+        move || frames_ready.get() >= 2,
+    );
+    tick.remove();
+    let (pill_mid, column_mid) = mids(&pane).expect("bounds");
+    let delta = (pill_mid - column_mid).abs();
+    assert!(
+        delta <= 8.0,
+        "pill midpoint {pill_mid} is {delta}px from the editor column midpoint {column_mid}"
+    );
+
+    // A mapped window does not keep `allocate` on the toplevel. Size the split,
+    // then allocate the header the way the frame tick does after the column moves.
+    let before = pane.view_wrap_host.width();
+    let split_w = pane.md_split.width().max(before.saturating_mul(2));
+    let split_h = pane.md_split.height().max(200);
+    pane.md_split.allocate(split_w + 480, split_h, -1, None);
+    assert!(
+        pane.view_wrap_host.width() > before,
+        "editor column stayed {before}px wide"
+    );
+    let header_w = pane.header_row.width().max(split_w + 480);
+    let header_h = pane.header_row.height().max(40);
+    pane.header_row.allocate(header_w, header_h, -1, None);
+    let (pill_mid, column_mid) = mids(&pane).expect("bounds after resize");
+    let delta = (pill_mid - column_mid).abs();
+    assert!(
+        delta <= 8.0,
+        "after resize, pill midpoint {pill_mid} is {delta}px from the editor column midpoint {column_mid}"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+}
+
+fn helper_has_tooltip(widget: &gtk::Widget, tip: &str) -> bool {
+    use gtk::prelude::*;
+    if widget.tooltip_text().as_deref() == Some(tip) {
+        return true;
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if helper_has_tooltip(&node, tip) {
+            return true;
+        }
+        child = node.next_sibling();
+    }
+    false
+}
+
+fn helper_link_inline(pane: &EditorPane) -> bool {
+    use gtk::prelude::*;
+    let Some(inline) = pane.md_helper.group.first_child() else {
+        return false;
+    };
+    helper_has_tooltip(&inline, "Link")
+}
+
+fn helper_more_visible(pane: &EditorPane) -> bool {
+    use gtk::prelude::*;
+    pane.md_helper
+        .group
+        .last_child()
+        .and_then(|node| node.downcast::<gtk::MenuButton>().ok())
+        .is_some_and(|more| more.is_visible())
+}
+
+/// Pill's right edge, and the left edge of the mode slot's 102px slide-out.
+fn helper_mode_clearance(pane: &EditorPane) -> (f32, f32) {
+    use gtk::prelude::*;
+    let mode = pane
+        .md_mode_sizer
+        .compute_bounds(&pane.header_row)
+        .expect("mode slot");
+    let pill = pane
+        .md_helper
+        .group
+        .compute_bounds(&pane.header_row)
+        .expect("pill");
+    let mode_end = mode.x() + mode.width();
+    let reserved = mode_end - 102.0;
+    let pill_right = pill.x() + pill.width() + pane.md_helper.group.margin_end() as f32;
+    (pill_right, reserved)
+}
+
+fn helper_place_split(pane: &EditorPane, width: i32) {
+    use gtk::prelude::*;
+    let split_h = pane.md_split.height().max(200);
+    pane.md_split.allocate(width, split_h, -1, None);
+    let header_h = pane.header_row.height().max(40);
+    pane.header_row.allocate(width, header_h, -1, None);
+}
+
+/// Tools covering Split hides the editor, so the helper leaves with Undo and Redo.
+/// Closing Tools brings the split back and the helper with it.
+#[gtk::test]
+fn helper_hides_when_tools_covers_the_editor() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        None,
+    );
+    assert!(
+        pane.md_helper.group.get_visible() && pane.undo.get_visible(),
+        "the helper or Undo starts hidden on a markdown split"
+    );
+    pane.on_tools_overlay(true);
+    assert!(
+        !pane.md_helper.group.get_visible() && !pane.undo.get_visible(),
+        "the helper stays up while Tools covers the editor"
+    );
+    pane.on_tools_overlay(false);
+    pane.set_tools_progress(0.0);
+    assert!(
+        pane.md_helper.group.get_visible() && pane.undo.get_visible(),
+        "the helper stays hidden after Tools closes"
+    );
+}
+
+/// A narrow Editor column moves Link under More. Opening Preview | Split | Editor
+/// takes more of that column and does it again. Widening, or closing the mode
+/// slot, puts Link back. The count follows measured buttons, not a fixed 34 px grid.
+#[gtk::test]
+fn helper_collapses_from_the_editor_column_and_the_mode_slot() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("../../data/theme-selector.css"));
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(1100, 700);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::layout_now(&win);
+    win.present();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        None,
+    );
+    let ready = pane.clone();
+    crate::test_support::pump_until("the helper row is on screen", move || {
+        ready.md_helper.group.is_visible()
+            && ready.md_helper.group.width() > 1
+            && ready.view_wrap_host.width() > 100
+            && ready.md_mode_sizer.width() > 1
+    });
+
+    helper_place_split(&pane, 420);
+    super::md_helper::sync_helper_collapse(&pane);
+    let column = pane.view_wrap_host.width();
+    assert!(
+        helper_more_visible(&pane) && !helper_link_inline(&pane),
+        "Link stays in the row and More stays hidden while the editor column is {column}px"
+    );
+
+    helper_place_split(&pane, 1400);
+    super::md_helper::sync_helper_collapse(&pane);
+    assert!(
+        !helper_more_visible(&pane) && helper_link_inline(&pane),
+        "more {} link {} column {} fitted {}",
+        helper_more_visible(&pane),
+        helper_link_inline(&pane),
+        pane.view_wrap_host.width(),
+        pane.md_helper.fitted.get()
+    );
+
+    // A column where the compact 54px slot still fits the row, and the 102px
+    // slide-out does not. The pill has to sit clear of that slide-out already.
+    helper_place_split(&pane, 900);
+    super::md_helper::sync_helper_collapse(&pane);
+    helper_place_split(&pane, 900);
+    let fitted = pane.md_helper.fitted.get();
+    let (pill_right, reserved) = helper_mode_clearance(&pane);
+    assert!(
+        pill_right <= reserved + 2.0,
+        "pill right {pill_right} overlaps the mode slide-out at {reserved} (fitted {}, room {:?})",
+        pane.md_helper.fitted.get(),
+        super::md_helper::helper_room(&pane)
+    );
+
+    pane.md_mode.add_css_class("md-mode-expanded");
+    pane.md_mode_sizer.add_css_class("md-mode-expanded");
+    pane.md_mode_sizer.set_size_request(102, -1);
+    helper_place_split(&pane, 900);
+    super::md_helper::sync_helper_collapse(&pane);
+    helper_place_split(&pane, 900);
+    assert_eq!(
+        pane.md_helper.fitted.get(),
+        fitted,
+        "opening Preview | Split | Editor collapsed the helper"
+    );
+    let (pill_right, reserved) = helper_mode_clearance(&pane);
+    assert!(
+        pill_right <= reserved + 2.0,
+        "open mode slot: pill right {pill_right} overlaps the slide-out at {reserved}"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+}
+
+/// A slot narrower than eight buttons keeps the left buttons and shows the ellipsis.
+#[test]
+fn helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    adw::init().expect("adw");
+    let chrome = super::md_helper::build();
+    chrome.group.set_visible(true);
+    chrome.center.set_visible(true);
+    // Path and mode leave a slot narrower than eight 34px buttons.
+    let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    path.set_size_request(100, 34);
+    let mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    mode.set_size_request(100, 34);
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.append(&path);
+    bar.append(&chrome.center);
+    bar.append(&mode);
+    let _win = present_helper_bar(&bar, 460);
+    let wait = chrome.clone();
+    crate::test_support::pump_until("the helper slot applies its width", move || {
+        wait.center.width() > 1 && wait.fitted.get() >= 0
+    });
+    let content = chrome.center.width();
+    assert!(
+        content
+            < super::md_helper::HELPER_SLOT_PX
+                * i32::try_from(super::md_helper::HELPER_BUTTONS).unwrap_or(0),
+        "the slot content is {content}px, which still holds every button"
+    );
+    let more = chrome
+        .group
+        .last_child()
+        .expect("more")
+        .downcast::<gtk::MenuButton>()
+        .expect("more");
+    assert!(
+        more.is_visible(),
+        "the ellipsis stays hidden while the slot content is {content}px"
+    );
+    fn direct_buttons(widget: &gtk::Widget) -> usize {
+        use gtk::prelude::*;
+        let mut count = 0usize;
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if node.downcast_ref::<gtk::Button>().is_some() {
+                count += 1;
+            }
+            child = node.next_sibling();
+        }
+        count
+    }
+    let inline = chrome
+        .group
+        .first_child()
+        .expect("inline")
+        .downcast::<gtk::Box>()
+        .expect("inline");
+    let shown = direct_buttons(inline.upcast_ref());
+    assert!(
+        shown < super::md_helper::HELPER_BUTTONS,
+        "all {shown} buttons stay in the row"
+    );
+    let overflow = more.popover().expect("overflow").child().expect("overflow");
+    let overflow_box = overflow.downcast_ref::<gtk::Box>().expect("overflow box");
+    assert_eq!(
+        overflow_box.orientation(),
+        gtk::Orientation::Horizontal,
+        "More stacks the helper buttons"
+    );
+    let parked = direct_buttons(&overflow);
+    assert!(parked > 0, "no button moved under the ellipsis");
+    assert_eq!(
+        shown + parked,
+        super::md_helper::HELPER_BUTTONS,
+        "a button was dropped instead of moving under the ellipsis"
+    );
+    unparent_helper_popovers(chrome.group.upcast_ref());
+    if let Some(popover) = more.popover() {
+        popover.unparent();
+    }
 }
 
 #[test]
@@ -146,7 +567,7 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
         editor, column,
         "the Editor column is not the live remainder"
     );
-    let code = without_line_comments(include_str!("md_helper.rs"));
+    let code = without_line_comments(include_str!("../markdown/helper.rs"));
     let fit_at = code.find("fn fit(").expect("fit");
     let fit_end = code[fit_at..].find("\nfn ").expect("fit ends");
     let fit = &code[fit_at..fit_at + fit_end];
@@ -299,7 +720,7 @@ fn helper_group_does_not_request_a_button_width() {
             .collect::<Vec<_>>()
             .join("\n")
     }
-    let code = without_line_comments(include_str!("md_helper.rs"));
+    let code = without_line_comments(include_str!("../markdown/helper.rs"));
     let mut from = 0;
     let mut width_requests = Vec::new();
     while let Some(at) = code[from..].find("set_size_request") {
@@ -2185,8 +2606,8 @@ fn t16_editor_undo_enabled_preview_stays_false() {
     assert!(editor_undo_enabled());
     const EDITOR: &str = concat!(
         include_str!("editor.rs"),
-        include_str!("md_preview.rs"),
-        include_str!("md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("policy.rs"),
     );
     let start = EDITOR.find("pub(crate) fn new").expect("EditorPane::new");
@@ -2230,8 +2651,8 @@ fn t18_search_defaults_wrap_case_insensitive() {
     assert!(!defaults.case_sensitive);
     const EDITOR: &str = concat!(
         include_str!("editor.rs"),
-        include_str!("md_preview.rs"),
-        include_str!("md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("policy.rs"),
     );
     let start = EDITOR.find("pub(crate) fn new").expect("EditorPane::new");
@@ -2263,7 +2684,7 @@ fn t20_find_replace_is_not_a_write() {
 
 const SCROLL_ORACLE: &str = concat!(
     include_str!("editor.rs"),
-    include_str!("md_preview.rs"),
+    include_str!("../markdown/preview.rs"),
     include_str!("editor_scroll.rs"),
     include_str!("preview_scroll.rs"),
     include_str!("../app/settings.rs"),
@@ -2377,7 +2798,7 @@ fn t32_viewer_heading_points_use_widget_bounds() {
     const BODY: &str = include_str!("preview_scroll.rs");
     assert!(BODY.contains("compute_bounds"));
     assert!(BODY.contains("md_box"));
-    assert!(include_str!("md_preview.rs").contains("heading_at"));
+    assert!(include_str!("../markdown/preview.rs").contains("heading_at"));
 }
 
 #[test]
@@ -2389,7 +2810,7 @@ fn t34_identical_anchor_is_not_applied_twice() {
 
 #[test]
 fn t35_viewer_y_cache_invalidates_on_rebuild_theme_resize() {
-    const PREVIEW: &str = include_str!("md_preview.rs");
+    const PREVIEW: &str = include_str!("../markdown/preview.rs");
     assert!(PREVIEW.contains("y_cache.replace(None)"));
     assert!(PREVIEW.contains("connect_dark_notify"));
     const EDITOR: &str = include_str!("editor.rs");
@@ -2429,7 +2850,7 @@ fn t39_prod_scroll_path_has_no_webview_scripts() {
     let js_api = ["setHeading", "Scroll"].concat();
     for body in [
         include_str!("editor.rs"),
-        include_str!("md_preview.rs"),
+        include_str!("../markdown/preview.rs"),
         include_str!("editor_scroll.rs"),
         include_str!("preview_scroll.rs"),
         include_str!("scroll_sync.rs"),
@@ -2467,12 +2888,15 @@ fn open_file_scrolls_preview_to_the_top() {
     assert!(body.contains("PreviewFillScroll::Top"));
     assert!(body.contains("PreviewFillScroll::Leave"));
     assert!(body.contains("PreviewFillScroll::Preserve"));
-    assert!(include_str!("md_preview.rs").contains("preview_fill_held"));
+    assert!(include_str!("../markdown/preview.rs").contains("preview_fill_held"));
 }
 
 #[test]
 fn t40_fragment_jump_and_open_file_top_remain() {
-    const EDITOR: &str = concat!(include_str!("editor.rs"), include_str!("md_preview.rs"),);
+    const EDITOR: &str = concat!(
+        include_str!("editor.rs"),
+        include_str!("../markdown/preview.rs"),
+    );
     assert!(EDITOR.contains("fn md_jump_fragment"));
     assert!(EDITOR.contains("editor_scroll_to_top"));
     assert!(EDITOR.contains("editor_place_insert_start"));
@@ -2515,7 +2939,7 @@ fn t47_follow_uses_same_flush_sample() {
 
 #[test]
 fn t49_index_list_scroll_does_not_move_document() {
-    const INDEX: &str = include_str!("md_index.rs");
+    const INDEX: &str = include_str!("../markdown/index.rs");
     assert!(!INDEX.contains("apply_anchor_to_editor"));
     assert!(!INDEX.contains("apply_anchor_to_preview"));
     assert!(!INDEX.contains("push_scroll_sync"));
@@ -2599,12 +3023,12 @@ fn t50_click_lock_places_heading_at_align() {
     assert!(EDITOR.contains("fn reveal_heading"));
     assert!(EDITOR.contains("md_index::REVEAL_LOCK"));
     assert!(EDITOR.contains("ScrollAnchor::heading(line, line, 0.0)"));
-    assert!(include_str!("md_index.rs").contains("from_millis(280)"));
+    assert!(include_str!("../markdown/index.rs").contains("from_millis(280)"));
 }
 
 #[test]
 fn t51_click_flash_is_one_second() {
-    const INDEX: &str = include_str!("md_index.rs");
+    const INDEX: &str = include_str!("../markdown/index.rs");
     assert!(INDEX.contains("OUTLINE_FLASH"));
     assert!(INDEX.contains("from_millis(1000)"));
     assert!(INDEX.contains("flash_row"));
@@ -2667,7 +3091,7 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(CSS.contains(".md-index {"));
     assert!(CSS.contains("background-color: @theme_bg_color"));
     assert!(!CSS.contains("md-index-float"));
-    const INDEX: &str = include_str!("md_index.rs");
+    const INDEX: &str = include_str!("../markdown/index.rs");
     assert!(INDEX.contains("index_slide_x"));
     assert!(!INDEX.contains("wrap_preview_idle"));
     let apply = INDEX
@@ -7325,7 +7749,7 @@ fn markdown_file_drop_lands_at_the_pointer_not_the_old_caret() {
 
 #[gtk::test]
 fn picture_blank_drop_and_nested_target_open_in_the_preview() {
-    let helper = include_str!("md_helper.rs");
+    let helper = include_str!("../markdown/helper.rs");
     let blank = helper.contains("markdown_image(\"image\", \"path\")");
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();

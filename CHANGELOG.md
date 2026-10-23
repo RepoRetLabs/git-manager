@@ -8,15 +8,18 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Changed
+
+- Markdown text and the Markdown GTK views share `src/markdown/<noun>.rs`.
+
 #### Fixed
 
-- Viewer + Editor keeps Undo and Redo on the live Editor column, centers the markdown helper there, and hides More while all eight buttons fit.
-- A narrow Editor column puts the right-hand markdown helper buttons under the vertical ellipsis. Gray buttons still take a slot, and a wider column brings those buttons back.
-- Leaving full screen no longer widens the window. The markdown helper takes the width it is given instead of setting a minimum from its buttons.
+- The Link Helper stays open while choosing a file and while its heading list is shown. The grab handle turns into a grabbing cursor. A mock insert mark is already on the editor, and the real caret moves once, after you release. The helper follows that caret then. A hide does not reopen the panel from its close signal, and it does not leave the panel holding the keyboard.
+- The markdown helper hides with Undo and Redo when Tools covers the editor, and comes back when that view returns.
+- A narrow Editor column moves the right-hand markdown helper buttons under More. The count uses each button's measured width and reserves the open width of Preview | Split | Editor, so hovering that control has room to slide out and does not collapse the helper. More lays those buttons in a row.
+- Viewer + Editor keeps the markdown helper centered on the Editor column. Resizing the window moves that center with the column.
 - Ctrl+P still opens the system print dialog. The page uses the light preview colors for body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme.
 - A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.
-- Viewer + Editor keeps the markdown helper centered in the Editor column when the window is resized, not across Preview and Editor. The Markdown Map recenters in the column that remains.
-- The markdown helper is centered in the free header space, clear of Undo and Redo. Buttons that do not fit move under the ellipsis, and the Markdown Map recenters the group.
 - Showing YAML front matter again packs the text between the two rules. A hidden block takes no height, and the source `---` block stays.
 - Dropping a file on the markdown editor inserts the link at the pointer, not at the last caret.
 - A Files row is selected on button release, and only when that gesture was not a drag. A drag keeps the rows already selected.

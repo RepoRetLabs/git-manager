@@ -430,7 +430,7 @@ mod tests {
         assert_eq!(entries[0].text, "A");
         assert_eq!(entries[1].level, 2);
         assert_eq!(entries[1].text, "B");
-        assert!(include_str!("md_index.rs").contains("No headings"));
+        assert!(include_str!("index.rs").contains("No headings"));
     }
 
     #[test]

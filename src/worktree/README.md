@@ -50,17 +50,10 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
 | `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Lists show 500 rows. Apply's starting focus goes through `focus_dialog_start` |
 | `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
-| `md_split.rs` | Viewer, Split, and Editor layout for the Files markdown page. |
-| `md_preview.rs` | Markdown Preview widgets. A remote image is a placeholder and is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits. A task checkbox click writes that marker in the source |
-| `md_print.rs` | System print dialog for the open Markdown file. The page uses the light preview colors. The on-screen preview is not restyled |
-| `md_link_review.rs` | Markdown link review shared by Preview and the editor. Copy stays in the app. Open is explicit. An executable opens in the editor and is not run. A script, file, or network link is copy-only |
-| `md_link_tests.rs` | Markdown link click tests: nothing launches until Open, script and file links are copy-only, and an in-repo link still opens here (`#[cfg(test)]`) |
 | `scroll_sync.rs` | Re-export of the heading-span scroll formula in `src/markdown/scroll.rs`. No function body |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `md_helper.rs` | Editor header helper centered in the free space after the path and the controls that stay, including Undo and Redo. In Viewer + Editor that space is the Editor column, not the Preview plus Editor width. Italic, bold, lists, a 5 by 5 table grid, and picture. Link opens Insert Blank or a caret helper. Blank is `[link](path)`. A heading fills both fields. A file fills only the address. Buttons that do not fit, including gray ones, move under the vertical ellipsis. Opening the Markdown Map recenters the group in the Editor column that remains. One group follows the focused editor |
-| `md_index.rs` | Heading Index list (panel or temporary overlay; follow, click lock/flash). A left click still jumps. A right-click inserts an in-file link |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
 `tracking_review.rs`: Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists count the rows past 500.

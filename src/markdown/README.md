@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "List continuation and Tab nest, caret inserts, asterisk mark edits, link and relative picture text, jailed path and image targets, a document-start YAML split, task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a path target, YAML front matter, a task flip, preview syntax, print items, or scroll anchors; not the preview painter."
-version: "1.8.0"
+description: "Markdown text and the Markdown GTK views. Each leaf is a noun in this directory. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a path, YAML, a task, preview widgets, the header helper, print, or scroll anchors."
+version: "1.9.0"
 status: current
 audience:
   - developers
@@ -11,12 +11,12 @@ related:
   - ../README.md
   - ../../kit/rules/files.md
   - ../../docs/plan/archive/markdown-enhance-v1/OOO.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # src/markdown/
 
-String edits for list continuation and Tab nest, caret inserts, asterisk marks, link text, relative picture text, and task-marker flips, the GTK-free markdown intermediate form, print items for the system dialog, and the split-view scroll formula. Path targets and the YAML split are their own files. The Files editor and the preview call this segment. Preview paint and the scroll bars stay in `src/worktree/`. Link text, picture text, print items, task flips, and the scroll formula do not fetch.
+Markdown text and the Markdown GTK views live here. Each leaf is `src/markdown/<noun>.rs`. Path targets, the YAML split, print items, and the scroll formula stay free of widgets. The header helper, preview, heading index, split layout, link review, and print dialog are noun files in this same directory. The Files editor calls this segment. Link text, picture text, print items, task flips, and the scroll formula do not fetch.
 
 **Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md)
 
@@ -24,7 +24,18 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment face. Declares `front_matter`, `insert`, `links`, `lists`, `marks`, `paths`, `print`, `scroll`, `syntax`, and `tasks`. Pulls in no GTK, VTE, or git2 |
+| `mod.rs` | Segment face. Declares the Markdown nouns, including the GTK views |
+| `split.rs` | Viewer, Split, and Editor layout for a Markdown file |
+| `index.rs` | Heading index list. A left click jumps. A right-click inserts an in-file link |
+| `link_review.rs` | Link review popover shared by the preview and the editor. An executable is not run |
+| `link_review_tests.rs` | Link click tests: nothing launches until Open (`#[cfg(test)]`) |
+| `preview.rs` | Markdown preview widgets. A remote image is a placeholder and is not loaded |
+| `yaml_view.rs` | Collapsible YAML front matter in that preview |
+| `yaml_view_tests.rs` | YAML fold tests for the preview (`#[cfg(test)]`) |
+| `printer.rs` | System print dialog. The page uses the light preview colors |
+| `helper.rs` | Editor header helper: marks, lists, table, picture, and the Link button |
+| `link_panel.rs` | Link Helper popover: file choice, heading list, and the grab handle |
+| `link_panel_tests.rs` | The helper stays open for the heading list and the grab (`#[cfg(test)]`) |
 | `links.rs` | In-file, repository-relative, and web link text, the link-helper field fill, and relative picture text. Scheme class is copy, confirm, or editor. No I/O |
 | `links_tests.rs` | Relative README link, an outside target, scheme flags, and the link-helper field fill (`#[cfg(test)]`) |
 | `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
@@ -47,4 +58,4 @@ String edits for list continuation and Tab nest, caret inserts, asterisk marks, 
 
 ## When to add a sibling
 
-When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md). A new leaf is a noun file in this directory, not a child folder.
+When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md). A new leaf is a noun file in this directory, not a child folder. A Markdown GTK view belongs in this directory.

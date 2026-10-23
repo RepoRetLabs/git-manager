@@ -13,18 +13,24 @@ use std::rc::Rc;
 use gtk::glib::clone;
 use gtk::prelude::*;
 
-use super::EditorPane;
-use super::MdViewMode;
+use crate::markdown::split::MdViewMode;
+use crate::worktree::editor::EditorPane;
 
 /// One header slot. A grayed button still uses a slot.
-pub(super) const HELPER_SLOT_PX: i32 = 34;
-pub(super) const HELPER_BUTTONS: usize = 8;
+pub(crate) const HELPER_SLOT_PX: i32 = 34;
+/// Preview | Split | Editor open width. The compact slot is 54px and grows
+/// to this width toward the path. The pill reserves it before the hover.
+/// `data/theme-selector.css` (`.md-mode-sizer.md-mode-expanded`).
+const MODE_SLOT_OPEN_PX: i32 = 102;
+pub(crate) const HELPER_BUTTONS: usize = 8;
 const TABLE_GRID: usize = 5;
 
 /// How many leading buttons stay in the header. The rest go under the ellipsis.
 /// `available_px` is the width left after the group's own margins.
+/// Each slot is [`HELPER_SLOT_PX`]. The header pill uses [`inline_that_fit`]
+/// with the buttons' measured widths instead.
 #[must_use]
-pub(super) fn helper_inline_count(available_px: i32) -> usize {
+pub(crate) fn helper_inline_count(available_px: i32) -> usize {
     if available_px <= 0 {
         return 0;
     }
@@ -42,7 +48,7 @@ pub(super) fn helper_inline_count(available_px: i32) -> usize {
 /// Slot width of `inline` buttons, plus the ellipsis when some do not fit.
 #[cfg_attr(not(test), allow(dead_code))] // tests lock the slot math; the bar does not request it
 #[must_use]
-pub(super) fn helper_width_px(inline: usize) -> i32 {
+pub(crate) fn helper_width_px(inline: usize) -> i32 {
     let inline = inline.min(HELPER_BUTTONS);
     let mut width = HELPER_SLOT_PX * i32::try_from(inline).unwrap_or(0);
     if inline < HELPER_BUTTONS {
@@ -51,12 +57,40 @@ pub(super) fn helper_width_px(inline: usize) -> i32 {
     width.max(HELPER_SLOT_PX)
 }
 
+/// How many leading buttons fit in `room`.
+///
+/// Widths are the measured buttons, left to right. A gray button keeps its width.
+/// When the sum does not fit, `more_w` is reserved and the rest go under More.
+#[must_use]
+pub(crate) fn inline_that_fit(room: i32, widths: &[i32], more_w: i32) -> usize {
+    if room <= 0 || widths.is_empty() {
+        return 0;
+    }
+    let all = widths
+        .iter()
+        .fold(0i32, |sum, width| sum.saturating_add(*width));
+    if all <= room {
+        return widths.len();
+    }
+    let mut used = more_w.max(0);
+    let mut count = 0usize;
+    for width in widths {
+        let next = used.saturating_add(*width);
+        if next > room {
+            break;
+        }
+        used = next;
+        count += 1;
+    }
+    count
+}
+
 /// `(x, width)` of the column the helper centers in, in header coordinates.
 ///
 /// `preview_width` is the Preview column. The Editor column is the header
 /// minus that width. Zero is Editor-only: the one column is the header.
 #[must_use]
-pub(super) fn helper_editor_span(header_width: i32, preview_width: i32) -> (i32, i32) {
+pub(crate) fn helper_editor_span(header_width: i32, preview_width: i32) -> (i32, i32) {
     let header_width = header_width.max(0);
     let preview = preview_width.clamp(0, header_width);
     let editor_w = header_width.saturating_sub(preview);
@@ -64,10 +98,11 @@ pub(super) fn helper_editor_span(header_width: i32, preview_width: i32) -> (i32,
 }
 
 #[derive(Clone)]
-pub(super) struct Chrome {
-    pub(super) group: gtk::Box,
-    /// Expanding slot. The group is centered in whatever width this slot keeps.
-    center: gtk::Box,
+pub(crate) struct Chrome {
+    pub(crate) group: gtk::Box,
+    /// Expanding slot. The group is centered in this overlay, and its buttons
+    /// are not part of the slot's minimum width.
+    pub(crate) center: gtk::Overlay,
     inline: gtk::Box,
     overflow: gtk::Box,
     more: gtk::MenuButton,
@@ -80,15 +115,15 @@ pub(super) struct Chrome {
     picture_menu: gtk::Popover,
     picture_blank: gtk::Button,
     picture_browse: gtk::Button,
-    link_panel: Rc<RefCell<Option<gtk::Popover>>>,
+    pub(crate) link_panel: Rc<RefCell<Option<gtk::Popover>>>,
     /// Last inline count. A matching count still refits when the center or map changes.
-    fitted: Rc<Cell<i32>>,
+    pub(crate) fitted: Rc<Cell<i32>>,
     centered: Rc<Cell<i32>>,
     map_px: Rc<Cell<i32>>,
-    pub(super) ready: Rc<Cell<bool>>,
+    pub(crate) ready: Rc<Cell<bool>>,
 }
 
-pub(super) fn build() -> Chrome {
+pub(crate) fn build() -> Chrome {
     let group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     group.add_css_class("md-helper");
     group.set_halign(gtk::Align::Center);
@@ -97,16 +132,25 @@ pub(super) fn build() -> Chrome {
     group.set_visible(false);
     group.set_margin_start(6);
     group.set_margin_end(6);
-    let center = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    // The main child gives the bar a button-height slot and no minimum width.
+    // The pill is an overlay, so halign centers it, and it does not force the
+    // header (or the window) to stay wide enough for all eight buttons.
+    let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    slot.set_size_request(0, HELPER_SLOT_PX);
+    slot.set_hexpand(true);
+    let center = gtk::Overlay::new();
     center.add_css_class("md-helper-center");
     center.set_hexpand(true);
     center.set_halign(gtk::Align::Fill);
     center.set_valign(gtk::Align::Center);
     center.set_visible(false);
-    center.append(&group);
+    center.set_overflow(gtk::Overflow::Hidden);
+    center.set_child(Some(&slot));
+    center.add_overlay(&group);
+    center.set_measure_overlay(&group, false);
     let inline = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     inline.add_css_class("md-helper-inline");
-    let overflow = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let overflow = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     overflow.add_css_class("md-helper-overflow");
     let more_icon = gtk::Image::from_icon_name("view-more-symbolic");
     more_icon.set_pixel_size(16);
@@ -119,6 +163,7 @@ pub(super) fn build() -> Chrome {
         .child(&more_icon)
         .popover(&more_pop)
         .has_frame(false)
+        .always_show_arrow(false)
         .tooltip_text("More")
         .css_classes(["flat", "md-helper-btn"])
         .valign(gtk::Align::Center)
@@ -151,7 +196,7 @@ pub(super) fn build() -> Chrome {
     link_menu.set_parent(&buttons[7]);
     let (picture_menu, picture_blank, picture_browse) = picture_dropdown();
     picture_menu.set_parent(&buttons[6]);
-    Chrome {
+    let chrome = Chrome {
         group,
         center,
         inline,
@@ -171,7 +216,21 @@ pub(super) fn build() -> Chrome {
         centered: Rc::new(Cell::new(-1)),
         map_px: Rc::new(Cell::new(-1)),
         ready: Rc::new(Cell::new(false)),
-    }
+    };
+    // GtkWidget has no width notification. Follow the allocation until it
+    // repeats, then stop. Window resizes call fit(), which can show buttons
+    // again. This tick only drops buttons that do not fit.
+    let wired = chrome.clone();
+    let seen = Rc::new(Cell::new(-1));
+    chrome.center.add_tick_callback(move |center, _| {
+        let width = center.width();
+        if width <= 1 || seen.replace(width) != width {
+            return gtk::glib::ControlFlow::Continue;
+        }
+        collapse_to_slot(&wired);
+        gtk::glib::ControlFlow::Break
+    });
+    chrome
 }
 
 fn helper_button(icon: &str, label: &str) -> gtk::Button {
@@ -217,7 +276,7 @@ fn table_grid() -> (gtk::Popover, Vec<gtk::Button>) {
     (pop, cells)
 }
 
-pub(super) fn bind(pane: &EditorPane) {
+pub(crate) fn bind(pane: &EditorPane) {
     let chrome = &pane.md_helper;
     let italic = chrome.buttons[0].clone();
     let bold = chrome.buttons[1].clone();
@@ -307,11 +366,34 @@ pub(super) fn bind(pane: &EditorPane) {
     pane.compare_right_bar
         .mode_sizer
         .connect_notify_local(Some("width"), move |_, _| fit(&pane_right_mode));
+    let pane_host = pane.clone();
+    pane.view_wrap_host
+        .connect_notify_local(Some("width"), move |_, _| fit(&pane_host));
+    let pane_host_map = pane.clone();
+    pane.view_wrap_host
+        .connect_map(move |_| fit(&pane_host_map));
     chrome.ready.set(true);
     refill(chrome, HELPER_BUTTONS);
     chrome
         .fitted
         .set(i32::try_from(HELPER_BUTTONS).unwrap_or(0));
+    let pane_room = pane.clone();
+    let seen_room = Rc::new(Cell::new(i32::MIN));
+    pane.header_row.add_tick_callback(move |header, _| {
+        if !pill_on_header(&pane_room) || !pane_room.md_helper.group.is_visible() {
+            return gtk::glib::ControlFlow::Continue;
+        }
+        let Some(room) = helper_room(&pane_room) else {
+            return gtk::glib::ControlFlow::Continue;
+        };
+        if seen_room.replace(room) == room {
+            return gtk::glib::ControlFlow::Continue;
+        }
+        if sync_helper_collapse(&pane_room) {
+            header.queue_allocate();
+        }
+        gtk::glib::ControlFlow::Continue
+    });
     sync(pane);
 }
 
@@ -388,7 +470,7 @@ fn watch_buffer(pane: &EditorPane, view: &sourceview5::View) {
     buf.connect_changed(move |_| sync_buttons(&pane_edit));
 }
 
-pub(super) fn sync(pane: &EditorPane) {
+pub(crate) fn sync(pane: &EditorPane) {
     if !pane.md_helper.ready.get() {
         return;
     }
@@ -436,9 +518,9 @@ fn editor_on_screen(pane: &EditorPane) -> bool {
 }
 
 fn place(pane: &EditorPane) {
-    seat_group(pane);
     let center = pane.md_helper.center.clone();
     if pane.compare_showing() {
+        seat_group(pane);
         let right = pane.compare_focus_right.get();
         let bar = if right {
             &pane.compare_right_bar
@@ -451,20 +533,44 @@ fn place(pane: &EditorPane) {
         pane.path_slot.set_hexpand(true);
     } else {
         insert_before(&center, &pane.file_header, &pane.md_mode_sizer);
+        seat_pill_on_header(pane);
         set_duo_gap_expand(&pane.compare_left_bar.half, true);
         set_duo_gap_expand(&pane.compare_right_bar.half, true);
         pane.path_slot.set_hexpand(false);
     }
 }
 
+fn pill_on_header(pane: &EditorPane) -> bool {
+    pane.md_helper.group.parent().as_ref() == Some(pane.header_row.upcast_ref())
+}
+
+/// The pill is an overlay on the header, like Undo. The slot stays in the bar
+/// so the path and the mode buttons keep their ends. `get_child_position`
+/// centers the pill on the Editor column.
+fn seat_pill_on_header(pane: &EditorPane) {
+    let group = &pane.md_helper.group;
+    let header = &pane.header_row;
+    if !pill_on_header(pane) {
+        group.unparent();
+        header.add_overlay(group);
+        header.set_measure_overlay(group, false);
+        header.set_clip_overlay(group, false);
+    }
+    pane.md_helper.center.set_margin_start(0);
+    pane.md_helper.center.set_margin_end(0);
+}
+
 fn seat_group(pane: &EditorPane) {
     let group = &pane.md_helper.group;
     let center = &pane.md_helper.center;
-    if group.parent().as_ref() == Some(center.upcast_ref()) {
+    if group.parent().as_ref() == Some(center.upcast_ref::<gtk::Widget>()) {
         return;
     }
     group.unparent();
-    center.append(group);
+    center.add_overlay(group);
+    center.set_measure_overlay(group, false);
+    group.set_halign(gtk::Align::Center);
+    group.set_hexpand(false);
 }
 
 fn set_duo_gap_expand(half: &gtk::Box, expand: bool) {
@@ -489,8 +595,19 @@ fn insert_before(child: &impl IsA<gtk::Widget>, parent: &gtk::Box, before: &impl
     parent.insert_child_after(child, prev.as_ref());
 }
 
-pub(super) fn fit(pane: &EditorPane) {
+pub(crate) fn fit(pane: &EditorPane) {
     if !pane.md_helper.ready.get() || !pane.md_helper.group.is_visible() {
+        return;
+    }
+    // Split places the pill from the Editor column during header allocate.
+    // Margins on the spacer would slide the mode buttons and are not the center.
+    if pill_on_header(pane) {
+        if pane.md_helper.center.margin_start() != 0 {
+            pane.md_helper.center.set_margin_start(0);
+        }
+        if pane.md_helper.center.margin_end() != 0 {
+            pane.md_helper.center.set_margin_end(0);
+        }
         return;
     }
     let center = pane.md_helper.center.clone();
@@ -505,12 +622,12 @@ pub(super) fn fit(pane: &EditorPane) {
     // Undo and Redo stay reserved even when Split hides their sizers and
     // paints the buttons over the editor half.
     let undo_px = if on_header {
-        shown_px(&pane.undo, super::UNDO_SLOT)
+        shown_px(&pane.undo, crate::worktree::editor::UNDO_SLOT)
     } else {
         0
     };
     let redo_px = if on_header {
-        shown_px(&pane.redo, super::UNDO_SLOT)
+        shown_px(&pane.redo, crate::worktree::editor::UNDO_SLOT)
     } else {
         0
     };
@@ -619,20 +736,23 @@ fn map_gutter_px(pane: &EditorPane) -> i32 {
     if pane.compare_showing() || !pane.show_index.get() {
         return 0;
     }
-    let allowed =
-        super::policy::index_header_shown(pane.md_mode.is_visible(), pane.markdown_editor_shown());
+    let allowed = crate::worktree::editor::index_header_shown(
+        pane.md_mode.is_visible(),
+        pane.markdown_editor_shown(),
+    );
     if !allowed {
         return 0;
     }
-    let gutter = super::md_index::index_gutter_progress(
+    let gutter = crate::markdown::index::index_gutter_progress(
         pane.index_kind.get(),
         pane.index_tools_progress.get(),
         pane.index_hide_progress.get(),
     );
-    if !super::md_index::index_column_visible(gutter) {
+    if !crate::markdown::index::index_column_visible(gutter) {
         return 0;
     }
-    let raw = crate::slide::span_row_fill_x(gutter, super::INDEX_WIDTH).round() as i32;
+    let raw =
+        crate::slide::span_row_fill_x(gutter, crate::markdown::index::INDEX_WIDTH).round() as i32;
     raw.saturating_sub(pane.header_row.margin_start())
 }
 
@@ -641,7 +761,7 @@ fn map_gutter_px(pane: &EditorPane) -> i32 {
 fn center_in_free(
     pane: &EditorPane,
     parent: &gtk::Box,
-    center: &gtk::Box,
+    center: &impl IsA<gtk::Widget>,
     width: i32,
     on_header: bool,
     path_px: i32,
@@ -711,13 +831,19 @@ fn editor_column_span(pane: &EditorPane, header_width: i32, on_header: bool) -> 
 /// Editor-column x in the header's coordinates.
 /// `host_x` and `header_x` are both measured on one common ancestor.
 #[must_use]
-pub(super) fn editor_column_x(host_x: i32, header_x: i32) -> i32 {
+pub(crate) fn editor_column_x(host_x: i32, header_x: i32) -> i32 {
     host_x - header_x
+}
+
+/// Left edge of a pill whose midpoint is the Editor column's midpoint.
+#[must_use]
+pub(crate) fn centered_pill_x(column_x: i32, column_w: i32, pill_w: i32) -> i32 {
+    column_x + (column_w - pill_w) / 2
 }
 
 /// `(x, width)` of the editor wrap in `header` coordinates.
 /// `common` must be an ancestor of both. A missing allocation is `None`.
-pub(super) fn editor_column_against(
+pub(crate) fn editor_column_against(
     host: &impl IsA<gtk::Widget>,
     header: &impl IsA<gtk::Widget>,
     common: &impl IsA<gtk::Widget>,
@@ -744,7 +870,12 @@ fn preview_column_px(pane: &EditorPane, header_width: i32, on_header: bool) -> O
     Some(x.clamp(0, header_width))
 }
 
-fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_px: i32) -> i32 {
+fn leading_px(
+    parent: &gtk::Box,
+    center: &impl IsA<gtk::Widget>,
+    path_slot: &gtk::Box,
+    path_px: i32,
+) -> i32 {
     let center = center.upcast_ref::<gtk::Widget>();
     let path_slot = path_slot.upcast_ref::<gtk::Widget>();
     let mut total = 0;
@@ -770,8 +901,121 @@ fn leading_px(parent: &gtk::Box, center: &gtk::Box, path_slot: &gtk::Box, path_p
 fn anchored_undo_end(pane: &EditorPane, undo_px: i32, redo_px: i32) -> Option<i32> {
     let (column_x, _) =
         editor_column_against(&pane.view_wrap_host, &pane.file_header, &pane.stack)?;
-    let origin = column_x + super::FILE_CHROME_END_PAD;
+    let origin = column_x + crate::worktree::editor::FILE_CHROME_END_PAD;
     Some(origin.saturating_add(undo_px).saturating_add(redo_px))
+}
+
+/// Width left for a pill that stays centered on the Editor column.
+/// Undo and Redo take the left. The mode slot reserves its open width, so
+/// hovering Preview | Split | Editor slides into that gap and does not
+/// collapse the pill. Versions and the PDF gear take their live left edge.
+pub(crate) fn sync_helper_collapse(pane: &EditorPane) -> bool {
+    if !pill_on_header(pane) || !pane.md_helper.group.is_visible() {
+        return false;
+    }
+    let Some(room) = helper_room(pane) else {
+        return false;
+    };
+    let before = pane.md_helper.fitted.get();
+    apply_helper_room(pane, room);
+    pane.md_helper.fitted.get() != before
+}
+
+pub(crate) fn helper_room(pane: &EditorPane) -> Option<i32> {
+    let (column_x, column_w) =
+        editor_column_against(&pane.view_wrap_host, &pane.header_row, &pane.stack)?;
+    if column_w <= 1 {
+        return None;
+    }
+    let center = column_x + column_w / 2;
+    let mut left_limit = column_x;
+    if pane.undo.is_visible() {
+        if let Some(end) = edge_end(&pane.undo, &pane.header_row) {
+            left_limit = left_limit.max(end);
+        }
+    }
+    if pane.redo.is_visible() {
+        if let Some(end) = edge_end(&pane.redo, &pane.header_row) {
+            left_limit = left_limit.max(end);
+        }
+    }
+    let mut right_limit = column_x.saturating_add(column_w);
+    if pane.md_mode_sizer.is_visible() {
+        if let Some((start, end)) = edge_span(&pane.md_mode_sizer, &pane.header_row) {
+            let open = MODE_SLOT_OPEN_PX.max(end.saturating_sub(start));
+            let reserved = end.saturating_sub(open);
+            if reserved < right_limit {
+                right_limit = reserved;
+            }
+        }
+    }
+    for widget in [
+        pane.versions_sizer.upcast_ref::<gtk::Widget>(),
+        pane.pdf_settings_sizer.upcast_ref::<gtk::Widget>(),
+    ] {
+        if !widget.is_visible() {
+            continue;
+        }
+        let Some(start) = edge_start(widget, &pane.header_row) else {
+            continue;
+        };
+        if start < right_limit {
+            right_limit = start;
+        }
+    }
+    // The pill stays on the column midpoint, so each side gets the same room.
+    // The tighter side is the mode slide-out.
+    let left_room = center.saturating_sub(left_limit);
+    let right_room = right_limit.saturating_sub(center);
+    if left_room <= 0 || right_room <= 0 {
+        return Some(0);
+    }
+    let margins = pane.md_helper.group.margin_start() + pane.md_helper.group.margin_end();
+    Some(
+        left_room
+            .min(right_room)
+            .saturating_mul(2)
+            .saturating_sub(margins),
+    )
+}
+
+fn edge_span(widget: &impl IsA<gtk::Widget>, origin: &impl IsA<gtk::Widget>) -> Option<(i32, i32)> {
+    let bounds = widget
+        .upcast_ref::<gtk::Widget>()
+        .compute_bounds(origin.upcast_ref())?;
+    if bounds.width() <= 1.0 {
+        return None;
+    }
+    let start = bounds.x().round() as i32;
+    let end = (bounds.x() + bounds.width()).round() as i32;
+    Some((start, end))
+}
+
+fn measured_px(widget: &impl WidgetExt) -> i32 {
+    let (min_w, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+    let (request, _) = widget.size_request();
+    // A button parked in the hidden More popover measures as 0. Its size
+    // request is the slot it takes when it comes back to the row.
+    nat_w.max(min_w).max(request).max(0)
+}
+
+fn apply_helper_room(pane: &EditorPane, room: i32) {
+    let widths: Vec<i32> = pane
+        .md_helper
+        .buttons
+        .iter()
+        .filter(|button| button.get_visible())
+        .map(measured_px)
+        .collect();
+    let more_w = measured_px(&pane.md_helper.more);
+    let inline = inline_that_fit(room, &widths, more_w);
+    let inline_px = i32::try_from(inline).unwrap_or(0);
+    let more_on = inline < widths.len();
+    if pane.md_helper.fitted.get() == inline_px && pane.md_helper.more.get_visible() == more_on {
+        return;
+    }
+    pane.md_helper.fitted.set(inline_px);
+    refill(&pane.md_helper, inline);
 }
 
 fn edge_end(widget: &impl IsA<gtk::Widget>, origin: &impl IsA<gtk::Widget>) -> Option<i32> {
@@ -798,7 +1042,37 @@ fn edge_start(widget: &impl IsA<gtk::Widget>, origin: &impl IsA<gtk::Widget>) ->
     Some(bounds.x().round() as i32)
 }
 
-pub(super) fn refill(chrome: &Chrome, inline: usize) {
+/// Hide the right-hand buttons once the slot's content is under eight buttons.
+/// `width()` is the content width, so the slot's margins are already out.
+/// The header pill is positioned from the Editor column. This tick is the bare
+/// slot only; the column tick owns that pill and can put buttons back.
+fn collapse_to_slot(chrome: &Chrome) {
+    if chrome.group.parent().as_ref() != Some(chrome.center.upcast_ref::<gtk::Widget>()) {
+        return;
+    }
+    let width = chrome.center.width();
+    if width <= 1 {
+        return;
+    }
+    let room = width
+        .saturating_sub(chrome.group.margin_start())
+        .saturating_sub(chrome.group.margin_end());
+    let inline = helper_inline_count(room);
+    let inline_px = i32::try_from(inline).unwrap_or(0);
+    // fit() owns putting buttons back when the column grows. A late tick
+    // must not undo that and show all eight again.
+    if chrome.fitted.get() >= 0 && inline_px > chrome.fitted.get() {
+        return;
+    }
+    let more_on = inline < chrome.buttons.len();
+    if chrome.fitted.get() == inline_px && chrome.more.is_visible() == more_on {
+        return;
+    }
+    chrome.fitted.set(inline_px);
+    refill(chrome, inline);
+}
+
+pub(crate) fn refill(chrome: &Chrome, inline: usize) {
     for (index, button) in chrome.buttons.iter().enumerate() {
         button.unparent();
         if index < inline {
@@ -811,13 +1085,13 @@ pub(super) fn refill(chrome: &Chrome, inline: usize) {
     chrome.more.set_visible(inline < chrome.buttons.len());
 }
 
-struct CaretFacts {
-    selected: bool,
-    fenced: bool,
-    on_row: bool,
+pub(crate) struct CaretFacts {
+    pub(crate) selected: bool,
+    pub(crate) fenced: bool,
+    pub(crate) on_row: bool,
 }
 
-fn caret_facts(view: &sourceview5::View) -> CaretFacts {
+pub(crate) fn caret_facts(view: &sourceview5::View) -> CaretFacts {
     let buf = view.buffer();
     let selected = buf
         .selection_bounds()
@@ -825,7 +1099,7 @@ fn caret_facts(view: &sourceview5::View) -> CaretFacts {
     let full = buf
         .text(&buf.start_iter(), &buf.end_iter(), true)
         .to_string();
-    let byte = super::bytes_for_chars(&full, buf.cursor_position().max(0));
+    let byte = crate::worktree::editor::bytes_for_chars(&full, buf.cursor_position().max(0));
     CaretFacts {
         selected,
         fenced: crate::markdown::insert::in_fence(&full, byte),
@@ -852,7 +1126,7 @@ fn sync_buttons(pane: &EditorPane) {
     }
 }
 
-fn helper_view(pane: &EditorPane) -> sourceview5::View {
+pub(crate) fn helper_view(pane: &EditorPane) -> sourceview5::View {
     if pane.compare_showing() {
         let right = pane.compare_focus_right.get();
         if right {
@@ -865,13 +1139,13 @@ fn helper_view(pane: &EditorPane) -> sourceview5::View {
     }
 }
 
-fn helper_markdown(pane: &EditorPane) -> bool {
+pub(crate) fn helper_markdown(pane: &EditorPane) -> bool {
     let rel = helper_rel(pane);
     rel.as_deref()
         .is_some_and(crate::markdown::paths::is_markdown_path)
 }
 
-fn helper_rel(pane: &EditorPane) -> Option<std::path::PathBuf> {
+pub(crate) fn helper_rel(pane: &EditorPane) -> Option<std::path::PathBuf> {
     if pane.compare_showing() {
         let right = pane.compare_focus_right.get();
         pane.compare_bar_rel(right)
@@ -881,7 +1155,7 @@ fn helper_rel(pane: &EditorPane) -> Option<std::path::PathBuf> {
     }
 }
 
-fn prepare_edit(view: &sourceview5::View) -> bool {
+pub(crate) fn prepare_edit(view: &sourceview5::View) -> bool {
     if !view.is_editable() {
         return false;
     }
@@ -894,7 +1168,7 @@ fn apply_mark(pane: &EditorPane, kind: crate::markdown::marks::MarkKind) {
     if !prepare_edit(&view) {
         return;
     }
-    super::apply_source_mark(&view, kind);
+    crate::worktree::editor::apply_source_mark(&view, kind);
 }
 
 fn apply_list(pane: &EditorPane, kind: crate::markdown::lists::PrefixKind) {
@@ -913,22 +1187,29 @@ fn apply_list(pane: &EditorPane, kind: crate::markdown::lists::PrefixKind) {
             (caret, caret)
         }
     };
-    let start = super::bytes_for_chars(&full, char_start);
-    let end = super::bytes_for_chars(&full, char_end);
+    let start = crate::worktree::editor::bytes_for_chars(&full, char_start);
+    let end = crate::worktree::editor::bytes_for_chars(&full, char_end);
     if start == end {
         let text = match kind {
             crate::markdown::lists::PrefixKind::Bullet => crate::markdown::insert::bullet(),
             crate::markdown::lists::PrefixKind::Numbered => crate::markdown::insert::numbered(),
             crate::markdown::lists::PrefixKind::Task => crate::markdown::insert::task(),
         };
-        super::apply_source_insert(&view, text);
+        crate::worktree::editor::apply_source_insert(&view, text);
         return;
     }
     let edit = crate::markdown::lists::prefix_lines(&full, start, end, kind);
     if !edit.changed {
         return;
     }
-    super::edit_source_span(&view, &full, edit.start, edit.end, &edit.insert, edit.caret);
+    crate::worktree::editor::edit_source_span(
+        &view,
+        &full,
+        edit.start,
+        edit.end,
+        &edit.insert,
+        edit.caret,
+    );
 }
 
 fn insert_table(pane: &EditorPane, columns: usize, rows: usize) {
@@ -941,7 +1222,7 @@ fn insert_table(pane: &EditorPane, columns: usize, rows: usize) {
         return;
     }
     let text = crate::markdown::insert::table_sized(columns, rows);
-    super::apply_source_insert(&view, &text);
+    crate::worktree::editor::apply_source_insert(&view, &text);
 }
 
 fn apply_picture(pane: &EditorPane) {
@@ -960,8 +1241,8 @@ fn apply_picture(pane: &EditorPane) {
     let (Some(root), Some(from)) = (root, from) else {
         return;
     };
-    let alt = selection_text(&view);
-    super::present_picture_dialog(&view, &root, &from, alt);
+    let alt = crate::markdown::link_panel::selection_text(&view);
+    crate::worktree::editor::present_picture_dialog(&view, &root, &from, alt);
 }
 
 fn picture_dropdown() -> (gtk::Popover, gtk::Button, gtk::Button) {
@@ -1017,7 +1298,7 @@ fn insert_blank_picture(pane: &EditorPane) {
     if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
         return;
     }
-    super::insert_user_text(
+    crate::worktree::editor::insert_user_text(
         &view,
         &crate::markdown::links::markdown_image("image", "path"),
     );
@@ -1075,7 +1356,7 @@ fn wire_link_rows(pane: &EditorPane) {
         move |_| {
             menu.popdown();
             more.popdown();
-            present_link_helper(&pane);
+            crate::markdown::link_panel::present_link_helper(&pane);
         }
     ));
 }
@@ -1092,540 +1373,13 @@ fn insert_blank_link(pane: &EditorPane) {
     if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
         return;
     }
-    super::insert_user_text(
+    crate::worktree::editor::insert_user_text(
         &view,
         &crate::markdown::links::markdown_link("link", "path"),
     );
 }
 
-fn present_link_helper(pane: &EditorPane) {
-    let view = helper_view(pane);
-    if !prepare_edit(&view) || !helper_markdown(pane) || caret_facts(&view).fenced {
-        return;
-    }
-    let open = pane.md_helper.link_panel.borrow().clone();
-    if let Some(open) = open {
-        open.popdown();
-    }
-    let handle = link_handle();
-    let display = gtk::Entry::builder()
-        .placeholder_text("display text")
-        .hexpand(true)
-        .build();
-    let address = gtk::Entry::builder()
-        .placeholder_text("hyperlink address")
-        .hexpand(true)
-        .build();
-    let selected = selection_text(&view).unwrap_or_default();
-    display.set_text(&selected);
-    address.set_text("");
-    let list = gtk::ListBox::new();
-    list.set_selection_mode(gtk::SelectionMode::None);
-    list.add_css_class("md-link-headings");
-    let empty = gtk::Label::builder()
-        .label("No headings")
-        .css_classes(["dim-label"])
-        .xalign(0.0)
-        .margin_start(6)
-        .margin_top(6)
-        .margin_bottom(6)
-        .build();
-    let scrolled = gtk::ScrolledWindow::builder()
-        .child(&list)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .build();
-    scrolled.set_min_content_height(120);
-    scrolled.set_max_content_height(220);
-    scrolled.set_propagate_natural_height(true);
-    let list_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    list_host.append(&empty);
-    list_host.append(&scrolled);
-    list_host.set_visible(false);
-    let entries = Rc::new(RefCell::new(Vec::<super::md_index::IndexEntry>::new()));
-    list.connect_row_activated(clone!(
-        #[strong]
-        entries,
-        #[strong]
-        display,
-        #[strong]
-        address,
-        #[strong]
-        list_host,
-        move |_, row| {
-            let idx = row.index();
-            if idx < 0 {
-                return;
-            }
-            let borrowed = entries.borrow();
-            let Some(entry) = borrowed.get(idx as usize).cloned() else {
-                return;
-            };
-            let pairs: Vec<(u32, String)> = borrowed
-                .iter()
-                .map(|item| (item.line, item.text.clone()))
-                .collect();
-            drop(borrowed);
-            let refs: Vec<(u32, &str)> = pairs
-                .iter()
-                .map(|(line, text)| (*line, text.as_str()))
-                .collect();
-            choose_link_heading(&display, &address, &entry.text, entry.line, &refs);
-            list_host.set_visible(false);
-        }
-    ));
-    let map = gtk::Button::with_label("Markdown Map");
-    map.add_css_class("flat");
-    let view_map = view.clone();
-    map.connect_clicked(clone!(
-        #[strong]
-        entries,
-        #[strong]
-        list_host,
-        #[strong]
-        list,
-        #[strong]
-        empty,
-        #[strong]
-        scrolled,
-        move |_| {
-            let show = !list_host.is_visible();
-            if show {
-                let buf = view_map.buffer();
-                let full = buf
-                    .text(&buf.start_iter(), &buf.end_iter(), true)
-                    .to_string();
-                let found = super::md_index::entries_from_markdown(&full);
-                refill_link_headings(&list, &empty, &scrolled, &found);
-                *entries.borrow_mut() = found;
-            }
-            list_host.set_visible(show);
-        }
-    ));
-    let file_icon = gtk::Image::from_icon_name("system-search-symbolic");
-    file_icon.set_pixel_size(16);
-    let file = gtk::Button::builder()
-        .child(&file_icon)
-        .has_frame(false)
-        .tooltip_text("File")
-        .css_classes(["flat"])
-        .build();
-    file.update_property(&[gtk::accessible::Property::Label("File".into())]);
-    let insert = gtk::Button::with_label("Insert");
-    insert.add_css_class("suggested-action");
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    actions.append(&map);
-    actions.append(&file);
-    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    spacer.set_hexpand(true);
-    actions.append(&spacer);
-    actions.append(&insert);
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    column.append(&display);
-    column.append(&address);
-    column.append(&actions);
-    column.append(&list_host);
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    root.set_margin_top(8);
-    root.set_margin_bottom(8);
-    root.set_margin_start(8);
-    root.set_margin_end(8);
-    root.append(&handle);
-    root.append(&column);
-    let panel = gtk::Popover::builder()
-        .autohide(true)
-        .has_arrow(false)
-        .position(gtk::PositionType::Top)
-        .child(&root)
-        .build();
-    panel.add_css_class("md-link-panel");
-    let choosing = Rc::new(Cell::new(false));
-    let slot = pane.md_helper.link_panel.clone();
-    let choosing_closed = choosing.clone();
-    panel.connect_closed(move |panel| {
-        if choosing_closed.get() {
-            return;
-        }
-        let current = slot.borrow_mut().take();
-        let same = current.as_ref().is_some_and(|open| open == panel);
-        if !same {
-            *slot.borrow_mut() = current;
-        }
-        panel.unparent();
-    });
-    bind_link_handle(&view, handle.upcast_ref(), &panel);
-    bind_link_panel_keys(pane, &view, &panel, &display, &address);
-    insert.connect_clicked(clone!(
-        #[strong]
-        pane,
-        #[strong]
-        view,
-        #[weak]
-        panel,
-        #[strong]
-        display,
-        #[strong]
-        address,
-        move |_| {
-            if commit_link_panel(&pane, &view, &display, &address) {
-                panel.popdown();
-            }
-        }
-    ));
-    file.connect_clicked(clone!(
-        #[strong]
-        pane,
-        #[strong]
-        view,
-        #[strong]
-        address,
-        #[weak]
-        panel,
-        #[strong]
-        choosing,
-        move |_| {
-            let root = {
-                let held = pane.md_workdir.borrow();
-                held.clone()
-            };
-            let from = helper_rel(&pane);
-            let (Some(root), Some(from)) = (root, from) else {
-                return;
-            };
-            present_link_file(&view, &root, &from, &address, &panel, &choosing);
-        }
-    ));
-    watch_link_panel(pane, &view);
-    panel.set_parent(&view);
-    {
-        let mut held = pane.md_helper.link_panel.borrow_mut();
-        *held = Some(panel.clone());
-    }
-    place_link_panel(&view, &panel);
-    panel.popup();
-    display.grab_focus();
-}
-
-fn link_handle() -> gtk::Box {
-    let handle = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    handle.add_css_class("md-link-handle");
-    handle.set_cursor_from_name(Some("grab"));
-    handle.set_size_request(18, -1);
-    handle.set_tooltip_text(Some("Move the caret"));
-    handle.set_valign(gtk::Align::Fill);
-    let grip = gtk::Label::new(Some("⋮"));
-    grip.set_halign(gtk::Align::Center);
-    grip.set_valign(gtk::Align::Center);
-    grip.set_hexpand(true);
-    grip.set_vexpand(true);
-    handle.append(&grip);
-    handle
-}
-
-fn refill_link_headings(
-    list: &gtk::ListBox,
-    empty: &gtk::Label,
-    scrolled: &gtk::ScrolledWindow,
-    entries: &[super::md_index::IndexEntry],
-) {
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
-    }
-    let none = entries.is_empty();
-    empty.set_visible(none);
-    scrolled.set_visible(!none);
-    for entry in entries {
-        let label = gtk::Label::builder()
-            .label(&entry.text)
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        let row = gtk::ListBoxRow::new();
-        row.set_child(Some(&label));
-        list.append(&row);
-    }
-}
-
-fn choose_link_heading(
-    display: &gtk::Entry,
-    address: &gtk::Entry,
-    heading: &str,
-    line: u32,
-    pairs: &[(u32, &str)],
-) {
-    let Some(slug) = crate::markdown::links::slug_for_heading(pairs, line) else {
-        return;
-    };
-    fill_link_heading(display, address, heading, &slug);
-}
-
-fn fill_link_heading(display: &gtk::Entry, address: &gtk::Entry, heading: &str, slug: &str) {
-    let fields = crate::markdown::links::heading_fields(heading, slug);
-    display.set_text(&fields.display);
-    address.set_text(&fields.address);
-}
-
-fn fill_link_file(address: &gtk::Entry, root: &Path, from: &Path, target: &Path) {
-    let Some(rel) = crate::markdown::links::file_address(root, from, target) else {
-        return;
-    };
-    address.set_text(&rel);
-}
-
-fn present_link_file(
-    view: &sourceview5::View,
-    root: &Path,
-    from: &Path,
-    address: &gtk::Entry,
-    panel: &gtk::Popover,
-    choosing: &Rc<Cell<bool>>,
-) {
-    use gtk::gio::prelude::FileExt;
-    let Some(window) = view
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok())
-    else {
-        return;
-    };
-    let dialog = gtk::FileDialog::builder()
-        .title("File")
-        .modal(true)
-        .accept_label("Choose")
-        .build();
-    let parent = from.parent().filter(|dir| !dir.as_os_str().is_empty());
-    let start = match parent {
-        Some(dir) => root.join(dir),
-        None => root.to_path_buf(),
-    };
-    if start.is_dir() {
-        dialog.set_initial_folder(Some(&gtk::gio::File::for_path(&start)));
-    }
-    let address = address.clone();
-    let panel = panel.clone();
-    let view = view.clone();
-    let root = root.to_path_buf();
-    let from = from.to_path_buf();
-    let choosing = choosing.clone();
-    choosing.set(true);
-    dialog.open(Some(&window), gtk::gio::Cancellable::NONE, move |result| {
-        choosing.set(false);
-        if let Ok(file) = result {
-            if let Some(path) = file.path() {
-                fill_link_file(&address, &root, &from, &path);
-            }
-        }
-        if panel.parent().is_some() && !panel.is_visible() {
-            place_link_panel(&view, &panel);
-            panel.popup();
-        }
-    });
-}
-
-fn bind_link_panel_keys(
-    pane: &EditorPane,
-    view: &sourceview5::View,
-    panel: &gtk::Popover,
-    display: &gtk::Entry,
-    address: &gtk::Entry,
-) {
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let pane = pane.clone();
-    let view = view.clone();
-    let panel_keys = panel.clone();
-    let display = display.clone();
-    let address = address.clone();
-    keys.connect_key_pressed(clone!(
-        #[weak]
-        panel_keys,
-        #[upgrade_or]
-        gtk::glib::Propagation::Proceed,
-        move |_, key, _, mods| {
-            if key == gtk::gdk::Key::Escape {
-                panel_keys.popdown();
-                return gtk::glib::Propagation::Stop;
-            }
-            let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-            let enter = key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter;
-            if ctrl && enter {
-                if commit_link_panel(&pane, &view, &display, &address) {
-                    panel_keys.popdown();
-                }
-                return gtk::glib::Propagation::Stop;
-            }
-            gtk::glib::Propagation::Proceed
-        }
-    ));
-    panel.add_controller(keys);
-}
-
-fn commit_link_panel(
-    pane: &EditorPane,
-    view: &sourceview5::View,
-    display: &gtk::Entry,
-    address: &gtk::Entry,
-) -> bool {
-    if !view.is_editable() || caret_facts(view).fenced {
-        return false;
-    }
-    let label = display.text();
-    let href = address.text();
-    let root = {
-        let held = pane.md_workdir.borrow();
-        held.clone()
-    };
-    let from = helper_rel(pane);
-    let Some(text) = crate::markdown::links::link_write(
-        label.as_str(),
-        href.as_str(),
-        root.as_deref(),
-        from.as_deref(),
-    ) else {
-        return false;
-    };
-    super::insert_user_text(view, &text);
-    true
-}
-
-const LINK_PANEL_CLEARANCE: i32 = 120;
-
-fn place_link_panel(view: &sourceview5::View, panel: &gtk::Popover) {
-    let buf = view.buffer();
-    let iter = buf.iter_at_offset(buf.cursor_position().max(0));
-    let loc = view.iter_location(&iter);
-    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
-    let height = loc.height().max(1);
-    if widget_root_y(view, y) < LINK_PANEL_CLEARANCE {
-        panel.set_position(gtk::PositionType::Bottom);
-    } else {
-        panel.set_position(gtk::PositionType::Top);
-    }
-    panel.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x, y, 1, height)));
-}
-
-fn widget_root_y(view: &sourceview5::View, widget_y: i32) -> i32 {
-    let Some(root) = view
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok())
-    else {
-        return widget_y;
-    };
-    let Some(point) = view.compute_point(&root, &gtk::graphene::Point::new(0.0, widget_y as f32))
-    else {
-        return widget_y;
-    };
-    point.y().round() as i32
-}
-
-fn bind_link_handle(view: &sourceview5::View, handle: &gtk::Widget, panel: &gtk::Popover) {
-    let drag = gtk::GestureDrag::new();
-    drag.set_button(gtk::gdk::BUTTON_PRIMARY);
-    let last = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
-    let view_begin = view.clone();
-    let handle_begin = handle.clone();
-    drag.connect_drag_begin(clone!(
-        #[strong]
-        last,
-        #[weak]
-        view_begin,
-        #[weak]
-        handle_begin,
-        move |gesture, _, _| {
-            if let Some(point) = pointer_in_view(&view_begin, &handle_begin, gesture) {
-                last.set(point);
-            }
-            let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
-        }
-    ));
-    let view_drag = view.clone();
-    let handle_drag = handle.clone();
-    let panel_drag = panel.clone();
-    drag.connect_drag_update(clone!(
-        #[strong]
-        last,
-        #[weak]
-        panel_drag,
-        #[weak]
-        view_drag,
-        #[weak]
-        handle_drag,
-        move |gesture, _, _| {
-            let Some((px, py)) = pointer_in_view(&view_drag, &handle_drag, gesture) else {
-                return;
-            };
-            let (lx, ly) = last.get();
-            let (cx, cy) = caret_widget_point(&view_drag);
-            super::place_drop_caret(&view_drag, cx + (px - lx), cy + (py - ly));
-            last.set((px, py));
-            place_link_panel(&view_drag, &panel_drag);
-        }
-    ));
-    handle.add_controller(drag);
-}
-
-fn pointer_in_view(
-    view: &sourceview5::View,
-    handle: &gtk::Widget,
-    gesture: &gtk::GestureDrag,
-) -> Option<(f64, f64)> {
-    let (sx, sy) = gesture.start_point()?;
-    let (ox, oy) = gesture.offset()?;
-    let local = gtk::graphene::Point::new((sx + ox) as f32, (sy + oy) as f32);
-    let point = handle.compute_point(view, &local)?;
-    Some((f64::from(point.x()), f64::from(point.y())))
-}
-
-fn caret_widget_point(view: &sourceview5::View) -> (f64, f64) {
-    let buf = view.buffer();
-    let iter = buf.iter_at_offset(buf.cursor_position().max(0));
-    let loc = view.iter_location(&iter);
-    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
-    let mid = f64::from(y) + f64::from(loc.height().max(1)) / 2.0;
-    (f64::from(x), mid)
-}
-
-fn watch_link_panel(pane: &EditorPane, view: &sourceview5::View) {
-    unsafe {
-        if view.data::<bool>("gm-link-panel-watch").is_some() {
-            return;
-        }
-        view.set_data("gm-link-panel-watch", true);
-    }
-    let slot = pane.md_helper.link_panel.clone();
-    let mut widget = view.parent();
-    while let Some(current) = widget {
-        widget = current.parent();
-        let Some(scroll) = current.downcast_ref::<gtk::ScrolledWindow>() else {
-            continue;
-        };
-        for adj in [scroll.vadjustment(), scroll.hadjustment()] {
-            let slot = slot.clone();
-            let view = view.clone();
-            adj.connect_value_changed(clone!(
-                #[strong]
-                slot,
-                #[weak]
-                view,
-                move |_| {
-                    let pop = slot.borrow().clone();
-                    if let Some(pop) = pop {
-                        if pop.is_visible() {
-                            place_link_panel(&view, &pop);
-                        }
-                    }
-                }
-            ));
-        }
-        break;
-    }
-}
-
-fn selection_text(view: &sourceview5::View) -> Option<String> {
-    let buf = view.buffer();
-    let (start, end) = buf.selection_bounds()?;
-    if start.offset() == end.offset() {
-        return None;
-    }
-    Some(buf.text(&start, &end, true).to_string())
-}
+pub(crate) use crate::markdown::link_panel::{
+    apply_link_handle_motion, finish_link_handle_drag, install_link_mock, link_drag_target,
+    LinkMock,
+};

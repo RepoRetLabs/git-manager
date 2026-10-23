@@ -8,9 +8,9 @@ use std::time::Duration;
 use gtk::glib;
 use gtk::prelude::{ButtonExt, Cast, PopoverExt, WidgetExt};
 
-use super::MdPreviewNav;
+use crate::markdown::preview::MdPreviewNav;
 
-pub(super) fn present_md_link_review(anchor: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
+pub(crate) fn present_md_link_review(anchor: &gtk::Widget, nav: &MdPreviewNav, uri: &str) {
     present_md_link_review_for(anchor, nav, uri, false, None);
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn present_md_link_review_for(
     *nav.link_popover.borrow_mut() = Some(popover);
 }
 
-pub(super) fn close_md_link_review(nav: &MdPreviewNav) {
+pub(crate) fn close_md_link_review(nav: &MdPreviewNav) {
     let popover = nav.link_popover.borrow_mut().take();
     if let Some(popover) = popover {
         popover.popdown();

@@ -378,8 +378,8 @@ fn t41_unclosed_and_mid_document_dashes_are_not_front_matter() {
 fn t42_front_matter_paints_yaml_not_fence() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("MdBlock::FrontMatter"));
@@ -440,7 +440,7 @@ fn t43_strikethrough_is_not_plain_text() {
     const SRC: &str = include_str!("../markdown/syntax.rs");
     let prod = SRC.split("#[cfg(test)]").next().expect("prod");
     assert!(prod.contains("ENABLE_STRIKETHROUGH"));
-    const EDITOR: &str = include_str!("../worktree/md_preview.rs");
+    const EDITOR: &str = include_str!("../markdown/preview.rs");
     let start = EDITOR.find("fn inline_markup").expect("markup");
     let body = &EDITOR[start..];
     assert!(body.contains("MdInline::Strikethrough"));
@@ -507,8 +507,8 @@ fn t44_prose_block_type_matches_document() {
     assert!(!hr.contains('#'));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("adw::Clamp"));
@@ -539,8 +539,8 @@ fn t45_links_underline_on_hover_only() {
 fn t48_open_file_scrolls_to_top() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
@@ -563,8 +563,8 @@ fn t48_open_file_scrolls_to_top() {
 fn t50_fence_paper_lives_on_the_sourceview() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("fence");
@@ -590,8 +590,8 @@ fn t50_fence_paper_lives_on_the_sourceview() {
 fn t51_header_save_and_discard_are_icons() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -624,8 +624,8 @@ fn t51_header_save_and_discard_are_icons() {
 fn t49_preview_labels_are_not_auto_focused() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let shell = EDITOR.find("fn md_label_shell").expect("shell");
@@ -658,8 +658,8 @@ fn t46_fence_type_is_mono_scheme_tokens() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -788,8 +788,8 @@ fn t7_atx_and_fence_regression() {
 fn t9_editor_stack_has_markdown_page() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("pages.add_named(&work_page, Some(\"work\"))"));
@@ -801,8 +801,8 @@ fn t9_editor_stack_has_markdown_page() {
 fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
@@ -820,8 +820,8 @@ fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
 fn t11_header_preview_source_hidden_when_not_markdown() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("view-reveal-symbolic"));
@@ -837,8 +837,8 @@ fn t11_header_preview_source_hidden_when_not_markdown() {
 fn t12_source_keeps_editable_sourceview_and_save() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
@@ -854,8 +854,8 @@ fn t12_source_keeps_editable_sourceview_and_save() {
 fn t13_preview_rebuilds_from_buffer_not_load_file() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR
@@ -880,8 +880,8 @@ fn t13_preview_rebuilds_from_buffer_not_load_file() {
 fn t33_preview_rebuilds_inline_code_on_dark_notify() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_flow_label").expect("flow label");
@@ -900,8 +900,8 @@ fn t33_preview_rebuilds_inline_code_on_dark_notify() {
 fn t34_fence_keeps_height_across_preview_rebuild() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("fence");
@@ -957,9 +957,9 @@ fn t34_fence_keeps_height_across_preview_rebuild() {
 fn t38_preview_links_are_in_flow_anchors() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_link_review.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/link_review.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let markup = EDITOR.find("fn inline_markup").expect("markup");
@@ -992,8 +992,8 @@ fn t38_preview_links_are_in_flow_anchors() {
 fn t39_preview_link_click_drops_refcell_before_rebuild() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(
@@ -1015,8 +1015,8 @@ fn t39_preview_link_click_drops_refcell_before_rebuild() {
 fn t14_preview_toggle_does_not_write_file() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR
@@ -1034,8 +1034,8 @@ fn t14_preview_toggle_does_not_write_file() {
 fn t52_markdown_view_modes_are_icons_split_default() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1069,8 +1069,8 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
     assert!(!crate::editor::md_open_covers_as_preview(false));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1128,8 +1128,8 @@ fn t86_preview_editor_stack_full_width_for_scroll_follow() {
     ));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("set_stack_full(stack)"));
@@ -1141,8 +1141,8 @@ fn t86_preview_editor_stack_full_width_for_scroll_follow() {
 fn t87_covering_preview_stays_half_width_under_tools() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let cover = EDITOR
@@ -1177,8 +1177,8 @@ fn t87_covering_preview_stays_half_width_under_tools() {
 fn t88_shortcuts_and_session_switch_keep_the_markdown_mode() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1223,8 +1223,8 @@ fn t53_split_editor_tucks_under_viewer() {
     assert_eq!(crate::editor::md_split_editor_x(2.0, 1000), 0);
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("md_split.append(&scroll)"));
@@ -1251,8 +1251,8 @@ fn t53_split_editor_tucks_under_viewer() {
 fn t55_tools_overlay_keeps_editor_only_mode() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let overlay = EDITOR
@@ -1268,8 +1268,8 @@ fn t55_tools_overlay_keeps_editor_only_mode() {
 fn t54_split_tuck_keeps_wrap_always() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1301,8 +1301,8 @@ fn t54_split_tuck_keeps_wrap_always() {
 fn t56_tools_slide_keeps_wrap_for_every_file() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let freeze = EDITOR
@@ -1319,8 +1319,8 @@ fn t56_tools_slide_keeps_wrap_for_every_file() {
 fn t59_covering_split_editor_restacks_in_front() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("md-split-editor"));
@@ -1390,8 +1390,8 @@ fn t59_covering_split_editor_restacks_in_front() {
 fn t61_covering_close_restores_the_remembered_mode() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let cover = EDITOR
@@ -1422,8 +1422,8 @@ fn t61_covering_close_restores_the_remembered_mode() {
 fn t58_covering_split_selects_viewer_before_disable() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let overlay = EDITOR
@@ -1457,8 +1457,8 @@ fn t58_covering_split_selects_viewer_before_disable() {
 fn t60_covering_split_header_uses_preview_slide_inset() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1491,8 +1491,8 @@ fn t60_covering_split_header_uses_preview_slide_inset() {
 fn t57_split_tools_insets_header_chrome() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let progress = EDITOR
@@ -1524,8 +1524,8 @@ fn t62_preview_pane_fills_view_paper() {
     assert!(!rule.contains('#'), "named GTK colors only: {rule}");
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("md-split-preview"));
@@ -1535,8 +1535,8 @@ fn t62_preview_pane_fills_view_paper() {
 fn t63_md_mode_compact_slider_fans_out_on_hover() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1582,8 +1582,8 @@ fn t63_md_mode_compact_slider_fans_out_on_hover() {
 fn t64_md_mode_fan_out_centers_on_sizer_overlay() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("md-mode-sizer"));
@@ -1603,8 +1603,8 @@ fn t64_md_mode_fan_out_centers_on_sizer_overlay() {
 fn t80_md_mode_fan_out_right_aligns_so_editor_stays_on_screen() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("from_end"));
@@ -1619,8 +1619,8 @@ fn t80_md_mode_fan_out_right_aligns_so_editor_stays_on_screen() {
 fn t81_file_header_chrome_matches_index_button_size() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1691,8 +1691,8 @@ fn t81_file_header_chrome_matches_index_button_size() {
 fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1736,8 +1736,8 @@ fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
 fn t66_header_save_stays_hidden_while_typing() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let policy = EDITOR.find("fn file_actions_shown").expect("shown");
@@ -1764,8 +1764,8 @@ fn t66_header_save_stays_hidden_while_typing() {
 fn t67_discard_uses_error_color_and_clear_icon() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1783,8 +1783,8 @@ fn t67_discard_uses_error_color_and_clear_icon() {
 fn t68_save_uses_accent_and_discard_uses_destructive() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1802,8 +1802,8 @@ fn t68_save_uses_accent_and_discard_uses_destructive() {
 fn t69_versions_sits_at_the_far_right_outside_view_modes() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
@@ -1866,8 +1866,8 @@ fn t69_versions_sits_at_the_far_right_outside_view_modes() {
 fn t79_file_chrome_matches_repo_tab_bar_pad() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
@@ -1883,8 +1883,8 @@ fn t79_file_chrome_matches_repo_tab_bar_pad() {
 fn t76_buffer_changed_calls_sync_dirty() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("let pane = Self").expect("pane");
@@ -1911,8 +1911,8 @@ fn t15_ctrl_f_stays_editor_find() {
     assert!(!tree.contains("Preview"));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(!EDITOR.contains("add_shortcut") || !EDITOR.contains("Preview Find"));
@@ -1936,8 +1936,8 @@ fn t16_security_markdown_preview_is_gtk_not_webkit() {
 fn t17_fenced_preview_guesses_language_from_info() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -1975,8 +1975,8 @@ fn md_image_height_request_is_unset() {
 fn t9_markdown_image_paints_from_jailed_bytes() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_image_picture").expect("picture");
@@ -2032,8 +2032,8 @@ fn t9_markdown_image_css_hugs_block_gap() {
 fn t10_buffer_changed_rebuilds_preview_when_visible() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("let pane = Self").expect("pane");
@@ -2071,8 +2071,8 @@ fn t11_fence_line_height_one_no_extra_pixels() {
     assert!(!view.contains("line-height: 1.25"));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let fence = EDITOR.find("fn md_fence_view").expect("fence");
@@ -2121,7 +2121,7 @@ fn t12_html_img_omitted_no_webkit() {
         "https://ex/a.png"
     )
     .is_none());
-    const SPLIT: &str = include_str!("../worktree/md_split.rs");
+    const SPLIT: &str = include_str!("../markdown/split.rs");
     const CARGO: &str = include_str!("../../Cargo.toml");
     assert!(
         SPLIT.contains("not WebKit"),
@@ -2153,8 +2153,8 @@ fn t20_repo_md_css_no_hardcoded_rgb() {
 fn t9_heading_classes_are_repo_md() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let arm_at = EDITOR.find("fn md_block_widget").expect("heading widget");
@@ -2238,8 +2238,8 @@ fn t10_heading_css_underlines() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let box_at = EDITOR.find("let md_box = gtk::Box::new").expect("md_box");
@@ -2254,8 +2254,8 @@ fn t10_heading_css_underlines() {
 fn t11_inline_code_is_in_flow_markup() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
@@ -2276,8 +2276,8 @@ fn t11_inline_code_is_in_flow_markup() {
 fn t12_inline_code_uses_theme_lookup_not_hbox() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_code_chip_mix").expect("chip mix");
@@ -2324,8 +2324,8 @@ fn t13_repo_md_css_named_colors_only() {
 fn t15_fence_wrap_mode_none() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2351,8 +2351,8 @@ fn t16_fence_radius_and_lang_label() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2384,8 +2384,8 @@ fn t27_fence_header_group_border_matches_fill() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2419,8 +2419,8 @@ fn t25_fence_group_fill_matches_code_paper() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2443,8 +2443,8 @@ fn t25_fence_group_fill_matches_code_paper() {
 fn t28_fence_header_copy_icon_and_copied_flash() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2497,8 +2497,8 @@ fn t28_fence_header_copy_icon_and_copied_flash() {
 fn t29_fence_syntax_uses_sourceview_language_id() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -2545,8 +2545,8 @@ fn t24_prose_line_height_not_code() {
 fn t17_table_paints_gtk_grid() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("MdBlock::Table"));
@@ -2561,8 +2561,8 @@ fn t17_table_paints_gtk_grid() {
 fn t18_table_header_body_css_classes() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_table_cell").expect("table cell");
@@ -2578,8 +2578,8 @@ fn t18_table_header_body_css_classes() {
 fn t19_table_align_xalign() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_align_xalign").expect("xalign");
@@ -2605,8 +2605,8 @@ fn t20_table_css_named_and_image_jail() {
     );
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let inlines = EDITOR.find("fn md_inlines_widget").expect("inlines");
@@ -2624,8 +2624,8 @@ fn t20_table_css_named_and_image_jail() {
 fn t21_table_fills_columns_no_last_row_stretch() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_table_widget").expect("table widget");
@@ -2679,8 +2679,8 @@ fn t31_table_css_column_rules_are_physical() {
 fn t22_inline_code_stays_in_flow() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
@@ -2697,8 +2697,8 @@ fn t22_inline_code_stays_in_flow() {
 fn t23_markdown_preview_constrains_width() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
+        include_str!("../markdown/preview.rs"),
+        include_str!("../markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR

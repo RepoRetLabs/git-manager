@@ -47,34 +47,31 @@ pub(crate) use stream_load::{
     set_track_panes_for_test, ReplaceDrive,
 };
 pub(crate) use stream_load::{LoadPhase, LoadSink, SaveLoadGuard, StreamTicket};
-#[path = "md_split.rs"]
-mod md_split;
 #[path = "pins.rs"]
 mod pins;
-pub(crate) use md_split::*;
+use crate::markdown::helper as md_helper;
+use crate::markdown::index as md_index;
+use crate::markdown::preview as md_preview;
+pub(crate) use crate::markdown::preview::*;
+use crate::markdown::printer as md_print;
+use crate::markdown::split as md_split;
+pub(crate) use crate::markdown::split::*;
 pub(crate) use pins::ensure_root_readme_pin;
-#[path = "md_preview.rs"]
-mod md_preview;
-pub(crate) use md_preview::*;
-#[path = "md_helper.rs"]
-mod md_helper;
-#[path = "md_print.rs"]
-mod md_print;
 
 use super::editor_scroll;
-use super::md_index::{self, IndexKind, MdIndex, INDEX_WIDTH};
 use super::preview_scroll;
 use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::{self, RestoreTarget, ScrollAnchor, ScrollDriver};
+use crate::markdown::index::{IndexKind, MdIndex, INDEX_WIDTH};
 
-const FILE_CHROME_END_PAD: i32 = 8;
+pub(crate) const FILE_CHROME_END_PAD: i32 = 8;
 /// Same duration and easing as the Open Repository list (`PICKER_ANIM_MS`).
 pub(crate) const FILE_EDITED_MENU_MS: u32 = 220;
 pub(crate) const FILE_EDITED_MENU_MAX_H: i32 = 320;
 /// Overlap so the list meets the path control, as the repository list meets its button.
 pub(crate) const FILE_EDITED_JOIN: i32 = 1;
 /// Matches `.file-undo-sizer` / `.file-redo-sizer` so the editor-half pair does not overlap.
-const UNDO_SLOT: i32 = 38;
+pub(crate) const UNDO_SLOT: i32 = 38;
 const FILE_CHROME_TOP_PAD: i32 = 2;
 const FILE_CHROME_BOTTOM_PAD: i32 = 4;
 const FILE_ACTIONS_PATH_PAD: i32 = 24;
@@ -153,8 +150,8 @@ pub(crate) struct EditorPane {
     binary: adw::StatusPage,
     media: MediaView,
     preview_host: registry::PreviewHost,
-    header: gtk::Label,
-    menu_label: gtk::Label,
+    pub(crate) header: gtk::Label,
+    pub(crate) menu_label: gtk::Label,
     path_menu: gtk::Button,
     edited_panel: gtk::Box,
     edited_rows: gtk::Box,
@@ -179,8 +176,8 @@ pub(crate) struct EditorPane {
     on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     on_pins_changed: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     on_worklist_open: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
-    path_stack: gtk::Stack,
-    path_slot: gtk::Box,
+    pub(crate) path_stack: gtk::Stack,
+    pub(crate) path_slot: gtk::Box,
     /// Closed Worklist width. Stays in the header while the bar is overlaid.
     edited_bar_slot: gtk::Box,
     edited_arrow: gtk::Image,
@@ -208,14 +205,14 @@ pub(crate) struct EditorPane {
     on_compare_nav: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
     /// Enables Back, then Forward, on the document menu.
     on_nav_dirs: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
-    header_row: gtk::Overlay,
+    pub(crate) header_row: gtk::Overlay,
     duo_rule: gtk::Box,
     header_path: Rc<RefCell<String>>,
     /// Shared by every clone. Find/replace and undo read this, not a construction-time buffer.
     buf: LiveBuffer,
     /// Empty buffer for none/binary/media. File buffers stay in `undo_files`.
     scratch: sourceview5::Buffer,
-    view: sourceview5::View,
+    pub(crate) view: sourceview5::View,
     /// Rel path → buffer and dirty baseline. Close drops the map; a commit drops one path's stack.
     undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>>,
     original: Rc<RefCell<Option<String>>>,
@@ -238,7 +235,7 @@ pub(crate) struct EditorPane {
     /// Paths removed from the session map that must leave `undo.json`.
     undo_dropped: Rc<RefCell<std::collections::HashSet<String>>>,
     /// Split: Undo and Redo are positioned at the editor half, not in the left flow.
-    undo_anchor_half: Rc<Cell<bool>>,
+    pub(crate) undo_anchor_half: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
     pub(crate) redo: gtk::Button,
     undo_sizer: gtk::Box,
@@ -257,11 +254,11 @@ pub(crate) struct EditorPane {
     pub(crate) versions_commits: Rc<RefCell<Vec<crate::git::CommitInfo>>>,
     pub(crate) versions_index: Rc<Cell<usize>>,
     versions_syncing: Rc<Cell<bool>>,
-    versions_sizer: gtk::Box,
+    pub(crate) versions_sizer: gtk::Box,
     pdf_settings: gtk::MenuButton,
-    pdf_settings_sizer: gtk::Box,
-    gitignore: GitignoreSync,
-    current_rel: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) pdf_settings_sizer: gtk::Box,
+    pub(crate) gitignore: GitignoreSync,
+    pub(crate) current_rel: Rc<RefCell<Option<PathBuf>>>,
     search_bar: gtk::SearchBar,
     find_entry: gtk::SearchEntry,
     replace_entry: gtk::Entry,
@@ -280,7 +277,7 @@ pub(crate) struct EditorPane {
     resize_watch_ready: Rc<Cell<bool>>,
     resize_surface_width: Rc<Cell<i32>>,
     view_wrap_hold: slide::WrapWidthHold,
-    view_wrap_host: gtk::Box,
+    pub(crate) view_wrap_host: gtk::Box,
     /// Direct child of the markdown split. The preview scroll lives inside this hold.
     md_preview_host: gtk::Box,
     compare_left_wrap_hold: slide::WrapWidthHold,
@@ -288,28 +285,28 @@ pub(crate) struct EditorPane {
     /// True while a window resize is still changing size. The settle timer clears it.
     resize_drag: Rc<Cell<bool>>,
     md_box: gtk::Box,
-    md_mode: gtk::Box,
-    md_mode_sizer: gtk::Box,
+    pub(crate) md_mode: gtk::Box,
+    pub(crate) md_mode_sizer: gtk::Box,
     file_actions: gtk::Box,
     file_actions_sizer: gtk::Box,
-    index_btn: gtk::ToggleButton,
+    pub(crate) index_btn: gtk::ToggleButton,
     index_sizer: gtk::Box,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
-    covering_split: Rc<Cell<bool>>,
-    covering_editor_front: Rc<Cell<bool>>,
+    pub(crate) covering_split: Rc<Cell<bool>>,
+    pub(crate) covering_editor_front: Rc<Cell<bool>>,
     file_scroll: gtk::ScrolledWindow,
     viewer_btn: gtk::ToggleButton,
     pub(crate) split_btn: gtk::ToggleButton,
     editor_btn: gtk::ToggleButton,
-    md_view: Rc<Cell<MdViewMode>>,
+    pub(crate) md_view: Rc<Cell<MdViewMode>>,
     /// One view mode for every markdown file. Split until the user picks another.
     md_view_session: Rc<Cell<MdViewMode>>,
-    tools_overlay: Rc<Cell<bool>>,
+    pub(crate) tools_overlay: Rc<Cell<bool>>,
     tools_wide: Rc<Cell<bool>>,
     md_view_syncing: Rc<Cell<bool>>,
-    md_workdir: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
     /// Preview shows embedded help, not the editor buffer and not a worktree path.
     embedded_help: Rc<Cell<bool>>,
@@ -341,20 +338,20 @@ pub(crate) struct EditorPane {
     editing_frozen: Rc<Cell<bool>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
     md_index: MdIndex,
-    show_index: Rc<Cell<bool>>,
-    index_tools_progress: Rc<Cell<f64>>,
-    index_hide_progress: Rc<Cell<f64>>,
+    pub(crate) show_index: Rc<Cell<bool>>,
+    pub(crate) index_tools_progress: Rc<Cell<f64>>,
+    pub(crate) index_hide_progress: Rc<Cell<f64>>,
     index_slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     index_slide_gen: Rc<Cell<u32>>,
-    index_kind: Rc<Cell<IndexKind>>,
+    pub(crate) index_kind: Rc<Cell<IndexKind>>,
     index_pointer_inside: Rc<Cell<bool>>,
     index_hide_gen: Rc<Cell<u32>>,
     index_width_tick: Rc<Cell<bool>>,
     index_last_preview_width: Rc<Cell<i32>>,
     /// Editor header bar. The helper group is packed here, left of the mode cluster.
-    file_header: gtk::Box,
+    pub(crate) file_header: gtk::Box,
     /// Italic, bold, lists, table, picture, and link. One group for the focused editor.
-    md_helper: md_helper::Chrome,
+    pub(crate) md_helper: md_helper::Chrome,
     work_page: gtk::Overlay,
     preview_slide: PreviewSlideLayout,
     compare_layout: MdSplitLayout,
@@ -363,8 +360,8 @@ pub(crate) struct EditorPane {
     compare_right_stack: gtk::Stack,
     compare_left_buf: sourceview5::Buffer,
     compare_right_buf: sourceview5::Buffer,
-    compare_left_view: sourceview5::View,
-    compare_right_view: sourceview5::View,
+    pub(crate) compare_left_view: sourceview5::View,
+    pub(crate) compare_right_view: sourceview5::View,
     compare_left_scroll: gtk::ScrolledWindow,
     compare_right_scroll: gtk::ScrolledWindow,
     compare_left_md_box: gtk::Box,
@@ -376,11 +373,11 @@ pub(crate) struct EditorPane {
     compare_left_md_painted: Rc<RefCell<Option<String>>>,
     compare_right_md_painted: Rc<RefCell<Option<String>>>,
     compare_pair: Rc<RefCell<Option<(PathBuf, PathBuf)>>>,
-    compare_left_bar: CompareBar,
-    compare_right_bar: CompareBar,
+    pub(crate) compare_left_bar: CompareBar,
+    pub(crate) compare_right_bar: CompareBar,
     compare_left_mode: Rc<Cell<MdViewMode>>,
     compare_right_mode: Rc<Cell<MdViewMode>>,
-    compare_focus_right: Rc<Cell<bool>>,
+    pub(crate) compare_focus_right: Rc<Cell<bool>>,
     /// Compare is showing on the shared header. Undo stays off while this is set.
     duo_header: Rc<Cell<bool>>,
     /// Compare spring progress for the file 2 header half. Not the layout object.
@@ -661,7 +658,6 @@ impl EditorPane {
         let editor_load_label = stream_load::load_caption();
         header_bar.append(&editor_load_label);
         let md_helper = md_helper::build();
-        header_bar.append(&md_helper.group);
         let versions = header_versions_button();
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
@@ -852,6 +848,29 @@ impl EditorPane {
             #[strong]
             undo_column_kept,
             move |overlay, child| {
+                if child.has_css_class("md-helper") {
+                    let host = {
+                        let slot = undo_column_host.borrow();
+                        slot.clone()
+                    };
+                    let root = undo_column_root.upgrade();
+                    let placed = if let (Some(host), Some(root)) = (host.as_ref(), root.as_ref()) {
+                        md_helper::editor_column_against(host, overlay, root)
+                    } else {
+                        None
+                    };
+                    let (column_x, column_w) = placed?;
+                    if column_w <= 1 {
+                        return None;
+                    }
+                    let (_, nat_w, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
+                    let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
+                    let w = nat_w.max(1);
+                    let h = nat_h.max(1);
+                    let x = md_helper::centered_pill_x(column_x, column_w, w);
+                    let y = ((overlay.height() - h) / 2).max(0);
+                    return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+                }
                 if duo_on.get() {
                     let right = {
                         let slot = duo_right.borrow();
@@ -1469,6 +1488,33 @@ impl EditorPane {
         stack.append(&chrome_clip);
         stack.append(&pages);
         editor_column_root.set(Some(stack.upcast_ref()));
+        {
+            // The header allocates before the split, so one pass sees the previous
+            // column. The next frame, after the editor host has moved, allocates again.
+            let header = header_row.clone();
+            let host_slot = editor_column_host.clone();
+            let root_slot = editor_column_root.clone();
+            let seen = Rc::new(Cell::new((-1i32, -1i32)));
+            header_row.add_tick_callback(move |_, _| {
+                let host = {
+                    let slot = host_slot.borrow();
+                    slot.clone()
+                };
+                let Some(host) = host else {
+                    return gtk::glib::ControlFlow::Continue;
+                };
+                let Some(root) = root_slot.upgrade() else {
+                    return gtk::glib::ControlFlow::Continue;
+                };
+                let Some(column) = md_helper::editor_column_against(&host, &header, &root) else {
+                    return gtk::glib::ControlFlow::Continue;
+                };
+                if seen.replace(column) != column {
+                    header.queue_allocate();
+                }
+                gtk::glib::ControlFlow::Continue
+            });
+        }
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
@@ -2628,7 +2674,7 @@ impl EditorPane {
     }
 
     /// Half/half Split. Covering Tools is a full-width Viewer or Editor, not this.
-    fn split_half_visible(&self) -> bool {
+    pub(crate) fn split_half_visible(&self) -> bool {
         self.md_mode.is_visible()
             && !self.covering_split.get()
             && (!self.tools_overlay.get() || self.tools_wide.get())
@@ -2645,6 +2691,7 @@ impl EditorPane {
 
     fn sync_tools_header_chrome(&self) {
         self.sync_undo_redo();
+        self.sync_md_helper();
         self.sync_file_nav();
         let open = !self.header_path.borrow().is_empty();
         self.sync_file_versions(open, false);
@@ -3015,6 +3062,9 @@ impl EditorPane {
         let gen = self.resize_settle_gen.get().wrapping_add(1);
         self.resize_settle_gen.set(gen);
         self.resize_drag.set(true);
+        // The header width property does not notify, so the helper would keep
+        // the margins from the last mode change. Place it for this size.
+        md_helper::fit(self);
         self.park_open_previews();
         self.settle_width_motion(WidthMotion::Resize, true);
         let pane = self.clone();
@@ -5744,7 +5794,7 @@ impl EditorPane {
     }
 
     /// Keep the path in the viewer half, and clear of the mode cluster.
-    fn sync_path_cap(&self) {
+    pub(crate) fn sync_path_cap(&self) {
         if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
             return;
         }
@@ -7105,7 +7155,7 @@ impl EditorPane {
         true
     }
 
-    fn compare_bar_rel(&self, right: bool) -> Option<PathBuf> {
+    pub(crate) fn compare_bar_rel(&self, right: bool) -> Option<PathBuf> {
         let (left, right_rel) = self.compare_pair.borrow().clone()?;
         Some(if right { right_rel } else { left })
     }
@@ -9017,7 +9067,7 @@ fn apply_list_tab(view: &sourceview5::View) {
 }
 
 /// One undo step for a list continuation, demotion, nest, or two-space Tab.
-fn edit_source_span(
+pub(crate) fn edit_source_span(
     view: &sourceview5::View,
     full: &str,
     start: usize,
@@ -9082,7 +9132,7 @@ fn source_mark_kind(
 }
 
 /// One undo step: delete and insert stay inside one user action.
-fn apply_source_mark(view: &sourceview5::View, kind: crate::markdown::marks::MarkKind) {
+pub(crate) fn apply_source_mark(view: &sourceview5::View, kind: crate::markdown::marks::MarkKind) {
     let buf = view.buffer();
     let full = buf
         .text(&buf.start_iter(), &buf.end_iter(), true)
@@ -9117,7 +9167,7 @@ fn apply_source_mark(view: &sourceview5::View, kind: crate::markdown::marks::Mar
     buf.end_user_action();
 }
 
-fn bytes_for_chars(text: &str, chars: i32) -> usize {
+pub(crate) fn bytes_for_chars(text: &str, chars: i32) -> usize {
     if chars <= 0 {
         return 0;
     }
@@ -9178,13 +9228,13 @@ fn place_source_caret(view: &sourceview5::View, x: f64, y: f64) {
 
 /// Move the caret to the drop point before the link is written. A miss uses the
 /// closest buffer position, not the caret from the last click.
-fn place_drop_caret(view: &sourceview5::View, x: f64, y: f64) {
+pub(crate) fn place_drop_caret(view: &sourceview5::View, x: f64, y: f64) {
     let (bx, by) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
     let iter = drop_caret_iter(view, bx, by);
     view.buffer().place_cursor(&iter);
 }
 
-fn drop_caret_iter(view: &sourceview5::View, bx: i32, by: i32) -> gtk::TextIter {
+pub(crate) fn drop_caret_iter(view: &sourceview5::View, bx: i32, by: i32) -> gtk::TextIter {
     if let Some(iter) = view.iter_at_location(bx, by) {
         return iter;
     }
@@ -9216,7 +9266,12 @@ fn bind_md_helper(pane: &EditorPane) {
     md_helper::bind(pane);
 }
 
-fn present_picture_dialog(view: &sourceview5::View, root: &Path, from: &Path, alt: Option<String>) {
+pub(crate) fn present_picture_dialog(
+    view: &sourceview5::View,
+    root: &Path,
+    from: &Path,
+    alt: Option<String>,
+) {
     use gtk::gio::prelude::FileExt;
     let Some(window) = view
         .root()
@@ -9332,7 +9387,7 @@ fn selection_label(buf: &gtk::TextBuffer) -> Option<String> {
 }
 
 /// One undo step. A selection is replaced. Otherwise the text goes in at the caret.
-fn insert_user_text(view: &sourceview5::View, text: &str) {
+pub(crate) fn insert_user_text(view: &sourceview5::View, text: &str) {
     if text.is_empty() || !view.is_editable() {
         return;
     }
@@ -9426,7 +9481,7 @@ fn caution_tag(buf: &gtk::TextBuffer, view: &sourceview5::View) -> gtk::TextTag 
 }
 
 /// One undo step. The caret moves to the end of the inserted text.
-fn apply_source_insert(view: &sourceview5::View, text: &str) {
+pub(crate) fn apply_source_insert(view: &sourceview5::View, text: &str) {
     if text.is_empty() || !view.is_editable() {
         return;
     }
@@ -9460,7 +9515,7 @@ fn apply_scrolled_place(scroll: &gtk::ScrolledWindow, place: u32) {
     ));
 }
 
-const SCROLL_PLACE_TRIES: u8 = 8;
+pub(crate) const SCROLL_PLACE_TRIES: u8 = 8;
 
 /// Keep a newly opened source view on line 1.
 /// `set_value(0)` for a few frames loses to a touchpad fling, which writes the
@@ -10415,18 +10470,18 @@ fn apply_wrap(view: &sourceview5::View, wrap: bool) {
 const RESIZE_SETTLE_MS: u64 = 150;
 
 #[derive(Clone)]
-struct CompareBar {
+pub(crate) struct CompareBar {
     col: gtk::Box,
     badge: gtk::Label,
     /// Shared-header half. Hidden unless the compare plan uses that header.
-    half: gtk::Box,
+    pub(crate) half: gtk::Box,
     /// Column bar. Hidden when the shared header is showing.
     bar: gtk::Box,
     title: gtk::Label,
     name_btn: gtk::Button,
     arrow: gtk::Image,
     modes: gtk::Box,
-    mode_sizer: gtk::Box,
+    pub(crate) mode_sizer: gtk::Box,
     viewer: gtk::ToggleButton,
     editor: gtk::ToggleButton,
     menu: gtk::Popover,

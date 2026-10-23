@@ -1,7 +1,7 @@
 ---
 title: "p4 — Link Helper stays open"
 description: "Keep the Link Helper open across a file choice and the heading list, and do not leave a hidden panel holding the keyboard."
-version: "0.1.0"
+version: "0.1.3"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
   - ./p3-helper-collapse.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # p4 — Link Helper stays open
@@ -32,3 +32,7 @@ The panel is one `gtk::Popover` with `autohide` on. `connect_closed` removes it 
 ## Unlocks
 
 `p5` styles the panel that survives this phase. `p12` enables that same panel on a two-file Editor.
+
+## Resume
+
+The file dialog turns autohide off before it opens and returns focus to the address field. The heading list turns autohide off for its resize, then restores it. `closed` does not call `popup`. An outside click, including the header Markdown Map, hides the panel and drops the key grab on idle. The mock insert mark is parented before the panel is shown. The grab only redraws that mark. After release, the real caret moves once and the helper follows it once. Esc and Insert still close the panel.

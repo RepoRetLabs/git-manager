@@ -9,8 +9,8 @@ use adw::prelude::{PreferencesDialogExt, PreferencesGroupExt, PreferencesRowExt}
 use gtk::gio::prelude::SettingsExt;
 use gtk::prelude::{ButtonExt, Cast, GtkWindowExt, TextBufferExt, TextViewExt, WidgetExt};
 
-use super::super::PreviewFillScroll;
 use super::{fill_markdown_preview, MdPreviewNav};
+use crate::worktree::editor::PreviewFillScroll;
 
 const SOURCE: &str = "---\ntitle: Keep\n---\n\n# After\n";
 const OTHER: &str = "---\nname: Other\n---\n\n# Next\n";

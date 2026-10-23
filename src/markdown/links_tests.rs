@@ -105,7 +105,7 @@ fn link_helper_blank_heading_and_file_fill() {
     assert!(link_write("Keep me", r"C:\note.md", Some(root), Some(from)).is_none());
     assert!(link_write("Keep me", "../../outside.md", Some(root), Some(from)).is_none());
 
-    let helper = include_str!("../worktree/md_helper.rs");
+    let helper = include_str!("helper.rs");
     assert!(
         helper.contains("\"Insert Blank\"") && helper.contains("\"Link Helper\""),
         "the Link button does not open a dropdown"
@@ -161,7 +161,7 @@ fn link_helper_blank_heading_and_file_fill() {
             match (escape, commit) {
                 (Some(escape_at), Some(commit_at)) => {
                     escape_at < commit_at
-                        && body[escape_at..commit_at].contains("popdown")
+                        && body[escape_at..commit_at].contains("dismiss_link_panel")
                         && body[escape_at..commit_at].contains("return")
                 }
                 _ => false,

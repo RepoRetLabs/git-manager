@@ -48,7 +48,7 @@ Touch only when the user task **names** them. One protected surface per change s
 | Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, hunk_nav, history, tools, session_bind) | High-blast-radius GTK chrome; surgical edits only |
 | Local Git | `src/git/` (`mod.rs` re-exports; align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore) | History walk, status, restore, commit, conflicts |
 | GitHub protocol | `src/github/` (`mod.rs` types; oauth, secret, repo, about, cache, pull, issue, clone, chrome) | Device flow, libsecret, REST/GraphQL; silent sockets forbidden; About cache is public JSON only |
-| Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `md_split.rs`; `md_preview.rs`; `mgr.rs`) | Jailed Save/Discard; not Before/After; `.git-mgr` reserved |
+| Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `mgr.rs`) and `src/markdown/` (`split.rs`; `preview.rs`; `helper.rs`; `link_panel.rs`) | Jailed Save/Discard; not Before/After; `.git-mgr` reserved |
 | Worktree `.git-mgr` | [git-mgr-dir.md](./git-mgr-dir.md) | Layout for app files at the worktree root; not XDG |
 | Markdown preview | `src/preview/markdown.rs` | GTK widgets only; no WebKit |
 | Trust | `SECURITY.md` | Privilege / network / secrets |

@@ -49,15 +49,19 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/worktree/push_guard.rs` | Linked-clone push refusal (`check_push_allowed`, `check_remote`: blocks all remotes while `linked: true` and blocks the original `source` remote after Detach) |
 | `src/worktree/editor.rs` | Files editor, jailed Save and Discard. `show_work_page` shows the work page. Empty state uses `set_empty_copy` |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
-| `src/worktree/md_split.rs` | Markdown split layout |
-| `src/worktree/md_preview.rs` | Markdown Preview widgets. A remote image is not loaded. A local image uses the shared byte cap. A raster paints only when its header fits |
-| `src/worktree/md_link_review.rs` | Markdown link review. Copy stays in the app. Open goes through preview safety |
+| `src/markdown/split.rs` | Markdown Viewer, Split, and Editor layout |
+| `src/markdown/preview.rs` | Markdown preview widgets. A remote image is not loaded |
+| `src/markdown/yaml_view.rs` | Collapsible YAML front matter in the preview |
+| `src/markdown/printer.rs` | System print dialog for the open Markdown file |
+| `src/markdown/helper.rs` | Editor header helper |
+| `src/markdown/link_panel.rs` | Link Helper popover |
+| `src/markdown/index.rs` | Markdown heading index |
+| `src/markdown/link_review.rs` | Markdown link review. Copy stays in the app. Open goes through preview safety |
 | `src/markdown/scroll.rs` | GTK-free Split `ScrollAnchor` formula |
 | `src/worktree/scroll_sync.rs` | Re-export of that formula. No function body |
 | `src/worktree/scroll_gate.rs` | GTK-free Editor scroll 16ms coalesce |
 | `src/worktree/editor_scroll.rs` | SourceView heading-span sample/apply |
 | `src/worktree/preview_scroll.rs` | Preview heading Y cache and apply |
-| `src/worktree/md_index.rs` | Markdown heading Index (not Files tree) |
 | `src/preview/markdown.rs` | pulldown-cmark IR (not WebKit) |
 | `src/preview/registry.rs` | Preview registry and host. Raster, SVG, PDF, read-only Markdown, text, and a binary fallback mount through one table |
 | `src/preview/previewers/markdown.rs` | Read-only Markdown row. Painting stays in the editor preview |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.596.0"
+version: "1.601.0"
 status: current
 audience:
   - ai-agents
@@ -15,14 +15,14 @@ related:
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
   - ./research/bugs.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-21  
-**Primary program:** none  
-**Optional annex:** none  
+**Updated:** 2026-10-22  
+**Primary program:** `md-modular-v1`  
+**Optional annex:** [docs/plan/md-modular-v1/](./plan/md-modular-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
 
 | Status | Meaning |
@@ -38,19 +38,31 @@ last_updated: "2026-10-21"
 
 ## Active program
 
-No program is active. `md-fix-v1` is complete. The map is archived.
-
-**L4 shipped with the phases:** `CLI-GUIDE.md`, `CHANGELOG.md`.  
-**Gates:** fail-first behavior proof, then `cargo fmt --check`, kit clippy, `cargo test` for the phase filters. `density.py` stays a report.
+**Goal:** Move all Markdown-specific GTK modules (`md_split`, `md_index`, `md_link_review`, `md_preview`, `md_print`, `md_helper`) and their tests out of `src/worktree/` into `src/markdown/` as single-job noun files (`src/markdown/<noun>.rs`) per `kit/rules/files.md` and `kit/rules/code-density.md`. Pause `p4` (Link Helper) and `p5`–`p12` until the codebase structure matches expectations.  
+**L4 shipped with the phases:** `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `src/worktree/README.md`, `docs/project_build/src-map.md`, `docs/project_build/continuity.md`, `CHANGELOG.md`.  
+**Optional annex:** [docs/plan/md-modular-v1/](./plan/md-modular-v1/)  
+**Gates:** `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`; `python3 src/build/density.py` to verify module budgets.
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| — | No open phase | — | — | Next program registers here. |
+| `m0-rules-contract` | Lift the "no GTK in `src/markdown/`" rule in `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and the research plan | `done` | — | `src/markdown/<noun>.rs` owns Markdown text and Markdown GTK views |
+| `m1-split-index-review` | Move `md_split.rs`, `md_index.rs`, `md_link_review.rs`, and `md_link_tests.rs` into `src/markdown/` (`split.rs`, `index.rs`, `link_review.rs`, `link_review_tests.rs`) | `done` | — | Wired in `src/markdown/mod.rs` |
+| `m2-preview-and-yaml` | Move `md_preview.rs` and `md_yaml_tests.rs` into `src/markdown/preview.rs`, `src/markdown/yaml_view.rs`, and `src/markdown/yaml_view_tests.rs` | `done` | — | YAML fold lives in `yaml_view.rs`. `preview.rs` is still over the 1,500-line report line |
+| `m3-printer` | Move `md_print.rs` into `src/markdown/printer.rs` | `done` | — | `print.rs` stays the GTK-free item builder |
+| `m4-helper-and-link-panel` | Split `md_helper.rs` into `src/markdown/helper.rs` (header bar) and `src/markdown/link_panel.rs` (Link Helper popover), and move the Link Helper tests out of `src/worktree/editor_tests.rs` | `done` | — | `link_panel_tests.rs` holds the grab and heading-list tests. Header geometry tests stay beside the editor pane |
+| `m5-p4-link-panel-fix` | Re-implement `p4` Link Helper inside `src/markdown/link_panel.rs` with a non-autohide lifecycle | `active` | — | Unblocks [markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) `p4`–`p12` |
 
 ## Progress log
 
+- 2026-10-22 **`m0`–`m4` done.** Markdown GTK views live in `src/markdown/`. Active phase `m5-p4-link-panel-fix`.
+- 2026-10-22 **`md-modular-v1` registered.** Annex [plan/md-modular-v1](./plan/md-modular-v1/). `p4` is reopened and paused until Markdown GTK modules are consolidated into `src/markdown/` per `kit/rules/files.md`. Active phase `m0-rules-contract`.
+- 2026-10-22 **`p4` reopened (blocked on modularization).** Repeated patches in `src/worktree/md_helper.rs` (2,230 lines) and `src/worktree/editor_tests.rs` (8,099 lines) failed to resolve the Link Helper crash.
+- 2026-10-22 **`p2` and `p3` complete.** Helper center, collapse, mode-slot reserve, More as a row, and hide with Tools. Not a program. Next is [p4](./research/markdown-enhancement-2/docs/plan/p4-link-helper-open.md).
+- 2026-10-22 **Helper collapse follows the measured buttons and the mode slot.** Not a program. Resume at [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p4 when that window is accepted.
+- 2026-10-22 **Helper pill tracks the Editor column.** Not a program. Collapse is still open. Resume at [research/markdown-enhancement/LOG.md](./research/markdown-enhancement/LOG.md) (0.15.0) and [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p2 and p3.
+- 2026-10-21 **Helper center and collapse still open.** Not a program. Resume at [research/markdown-enhancement/LOG.md](./research/markdown-enhancement/LOG.md) (0.14.0) and [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p2 and p3.
 - 2026-10-21 **`md-fix-v1` complete.** Annex [plan/archive/md-fix-v1](./plan/archive/md-fix-v1/).
 - 2026-10-21 **`picture-menu` done.** Commit `cdd8f8bb`. Next phase `print-match`.
 - 2026-10-21 **`helper-editor-center` done.** Commit `b9562696`. Next phase `picture-menu`.

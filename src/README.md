@@ -1,7 +1,7 @@
 ---
 title: "src/ (git-manager)"
 description: Directory index of programming source under src/ (one README per navigable child). Open when adding a segment or module.
-version: "1.1.16"
+version: "1.1.17"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../kit/rules/architecture.md
   - ../docs/project_build/src-map.md
   - ../docs/WORKBOARD.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-22"
 ---
 
 # src/ (git-manager)
@@ -32,7 +32,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
 | [worktree/](./worktree/README.md) | Jailed file tree and single-pane Files editor |
 | [preview/](./preview/README.md) | Before/After SourceView, safety opener and jail, media kind, preview registry and host, raster and SVG preview off the window, PDF preview state, markdown re-export, line gutter |
-| [markdown/](./markdown/README.md) | List continuation, caret inserts, asterisk marks, link text, task-marker flips, the GTK-free intermediate form, and the split scroll formula. Paint stays in the Files preview |
+| [markdown/](./markdown/README.md) | Markdown text and the Markdown GTK views. Each leaf is `src/markdown/<noun>.rs` |
 | [spell/](./spell/README.md) | Operating-system spell check for editable text. A missing dictionary does not block editing |
 | [tools/](./tools/README.md) | Tools overlay, VTE tabs, slide layout |
 | [library/](./library/README.md) | Projects-folder listing, recents, clone dest |

@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
-use super::super::PreviewFillScroll;
 use super::{fill_markdown_preview, MdPreviewNav};
+use crate::worktree::editor::PreviewFillScroll;
 
 fn web_uri() -> String {
     let mut uri = String::from("https");
@@ -349,7 +349,7 @@ fn markdown_raster_over_the_pixel_cap_paints_nothing() {
         "wide.png is denied before a pixel decode"
     );
 
-    const SRC: &str = include_str!("md_preview.rs");
+    const SRC: &str = include_str!("preview.rs");
     assert!(SRC.contains("load_capped_bytes"));
     assert!(!SRC.contains("fs::read"));
     assert!(!SRC.contains("fs::metadata"));

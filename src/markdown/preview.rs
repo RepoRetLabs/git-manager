@@ -14,10 +14,10 @@ use gtk::prelude::{
     TextViewExt, WidgetExt,
 };
 
-#[path = "md_link_review.rs"]
-mod md_link_review;
-pub(crate) use md_link_review::present_md_link_review_for as present_shared_link_review;
-use md_link_review::{close_md_link_review, present_md_link_review, present_md_link_review_for};
+pub(crate) use crate::markdown::link_review::present_md_link_review_for as present_shared_link_review;
+use crate::markdown::link_review::{
+    close_md_link_review, present_md_link_review, present_md_link_review_for,
+};
 use sourceview5::prelude::*;
 
 use crate::markdown::paths::{self, MdLinkTarget};
@@ -26,7 +26,7 @@ use crate::preview::media;
 use crate::preview::paint;
 use crate::theme;
 
-use super::{clear_box, editor_place_insert_start};
+use crate::worktree::editor::{clear_box, editor_place_insert_start};
 
 #[derive(Clone)]
 pub(crate) struct MdPreviewNav {
@@ -50,7 +50,7 @@ pub(crate) struct MdPreviewNav {
     /// Ignore preview scroll events while a full rebuild collapses the adjustment.
     pub(crate) scroll_hold: Rc<Cell<bool>>,
     /// Set by the file open before the fill. Live edits stay on Preserve.
-    pub(crate) fill_scroll: Rc<Cell<super::PreviewFillScroll>>,
+    pub(crate) fill_scroll: Rc<Cell<crate::worktree::editor::PreviewFillScroll>>,
     /// The open link review, if a Markdown link is waiting for Copy or Open.
     /// The popover's closed handler holds only a weak pointer to this slot.
     pub(crate) link_popover: Rc<RefCell<Option<gtk::Popover>>>,
@@ -86,19 +86,22 @@ pub(crate) fn drop_resize_spacers(host: &gtk::Box) {
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     drop_resize_spacers(host);
-    remember_yaml_fold(host, nav);
-    note_yaml_file(nav);
+    crate::markdown::yaml_view::remember_yaml_fold(host, nav);
+    crate::markdown::yaml_view::note_yaml_file(nav);
     nav.source.replace(text.to_string());
     close_md_link_review(nav);
     let blocks = markdown::parse_markdown(text);
-    let held = super::preview_fill_held(nav.fill_scroll.get(), nav.md_scroll.vadjustment().value());
+    let held = crate::worktree::editor::preview_fill_held(
+        nav.fill_scroll.get(),
+        nav.md_scroll.vadjustment().value(),
+    );
     if patch_markdown_preview(host, &blocks, nav) {
         nav.scroll_hold.set(false);
         if let Some(held) = held {
             let gen = nav.fill_gen.get().wrapping_add(1);
             nav.fill_gen.set(gen);
             nav.scroll_hold.set(true);
-            finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
+            finish_preview_scroll(nav, held, crate::worktree::editor::SCROLL_PLACE_TRIES, gen);
         }
         return;
     }
@@ -110,7 +113,8 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
     nav.headings.borrow_mut().clear();
     nav.heading_at.borrow_mut().clear();
     nav.y_cache.replace(None);
-    let heavy = super::markdown_preview_yields(blocks.len(), md_fence_chars(&blocks));
+    let heavy =
+        crate::worktree::editor::markdown_preview_yields(blocks.len(), md_fence_chars(&blocks));
     let seen = Rc::new(RefCell::new(HashMap::new()));
     if !heavy {
         append_md_blocks(host, nav, &blocks, &mut seen.borrow_mut());
@@ -119,7 +123,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         restore_preview_fill_scroll(nav, held, gen);
         return;
     }
-    let take = super::MD_PREVIEW_CHUNK.min(blocks.len());
+    let take = crate::worktree::editor::MD_PREVIEW_CHUNK.min(blocks.len());
     append_md_blocks(host, nav, &blocks[..take], &mut seen.borrow_mut());
     let rest = Rc::new(RefCell::new(blocks[take..].to_vec()));
     if rest.borrow().is_empty() {
@@ -137,7 +141,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         }
         let batch = {
             let mut queue = rest.borrow_mut();
-            let n = super::MD_PREVIEW_CHUNK.min(queue.len());
+            let n = crate::worktree::editor::MD_PREVIEW_CHUNK.min(queue.len());
             queue.drain(..n).collect::<Vec<_>>()
         };
         let done = rest.borrow().is_empty();
@@ -207,7 +211,7 @@ fn patch_block_widget(
             }
         }
         markdown::MdBlock::FrontMatter { body } => {
-            if patch_yaml_widget(child, body, nav.yaml_hidden.get()) {
+            if crate::markdown::yaml_view::patch_yaml_widget(child, body, nav.yaml_hidden.get()) {
                 return true;
             }
         }
@@ -242,26 +246,7 @@ fn patch_code_widget(widget: &gtk::Widget, body: &str) -> bool {
     true
 }
 
-fn patch_yaml_widget(widget: &gtk::Widget, body: &str, hidden: bool) -> bool {
-    let Some(view) = find_source_view(widget) else {
-        return false;
-    };
-    let buffer = view.buffer();
-    let current = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    if current.as_str() != body {
-        buffer.set_text(body);
-        md_yaml_sync_height(&view, view.width());
-    }
-    if let (Some(body_box), Some(button)) = (
-        find_css_box(widget, "repo-md-fm-body"),
-        find_yaml_toggle(widget),
-    ) {
-        apply_yaml_fold(&body_box, &button, hidden);
-    }
-    true
-}
-
-fn find_source_view(widget: &gtk::Widget) -> Option<sourceview5::View> {
+pub(crate) fn find_source_view(widget: &gtk::Widget) -> Option<sourceview5::View> {
     if let Some(view) = widget.downcast_ref::<sourceview5::View>() {
         return Some(view.clone());
     }
@@ -301,7 +286,7 @@ fn restore_preview_fill_scroll(nav: &MdPreviewNav, held: Option<f64>, gen: u64) 
         nav.scroll_hold.set(false);
         return;
     };
-    finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
+    finish_preview_scroll(nav, held, crate::worktree::editor::SCROLL_PLACE_TRIES, gen);
 }
 
 fn finish_preview_scroll(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64) {
@@ -532,7 +517,7 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             sep.add_css_class("repo-md-hr");
             sep.upcast()
         }
-        MdBlock::FrontMatter { body } => md_front_matter_view(body, nav),
+        MdBlock::FrontMatter { body } => crate::markdown::yaml_view::front_matter_view(body, nav),
         MdBlock::FootnoteDef { label, children } => md_footnote_widget(label, children, nav),
     }
 }
@@ -604,7 +589,14 @@ fn apply_task_toggle(view: &sourceview5::View, at: usize) -> bool {
     if !edit.changed {
         return false;
     }
-    super::edit_source_span(view, &full, edit.start, edit.end, &edit.insert, edit.caret);
+    crate::worktree::editor::edit_source_span(
+        view,
+        &full,
+        edit.start,
+        edit.end,
+        &edit.insert,
+        edit.caret,
+    );
     true
 }
 
@@ -649,235 +641,6 @@ fn md_footnote_widget(label: &str, children: &[MdBlock], nav: &MdPreviewNav) -> 
     box_.upcast()
 }
 
-fn md_front_matter_hr() -> gtk::Separator {
-    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
-    sep.add_css_class("repo-md-fm-hr");
-    sep
-}
-
-fn md_front_matter_view(body: &str, nav: &MdPreviewNav) -> gtk::Widget {
-    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    host.add_css_class("repo-md-front-matter");
-    host.set_hexpand(true);
-    host.set_vexpand(false);
-    let body_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body_box.add_css_class("repo-md-fm-body");
-    body_box.set_hexpand(true);
-    body_box.append(&md_front_matter_hr());
-    body_box.append(&md_yaml_view(body));
-    body_box.append(&md_front_matter_hr());
-    let toggle = gtk::Button::builder()
-        .has_frame(false)
-        .halign(gtk::Align::Start)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "caption", "dim-label", "repo-md-fm-toggle"])
-        .build();
-    toggle.set_widget_name(YAML_TOGGLE_NAME);
-    let folded = body_box.clone();
-    let flag = nav.yaml_hidden.clone();
-    toggle.connect_clicked(move |button| {
-        let hide = folded.is_visible();
-        flag.set(hide);
-        apply_yaml_fold(&folded, button, hide);
-    });
-    apply_yaml_fold(&body_box, &toggle, nav.yaml_hidden.get());
-    host.append(&toggle);
-    host.append(&body_box);
-    host.upcast()
-}
-
-/// Hide or show the rules and YAML. The source block is not edited.
-fn apply_yaml_fold(body: &gtk::Box, button: &gtk::Button, hidden: bool) {
-    body.set_visible(!hidden);
-    if !hidden {
-        // A probe resize can lock the wrapped height. Opening the fold drops
-        // that request so the text is measured at the width it is shown at.
-        release_yaml_height(body);
-    }
-    if hidden {
-        button.set_label("YAML");
-        button.set_tooltip_text(Some("Show YAML front matter"));
-        button.update_property(&[gtk::accessible::Property::Label("Show YAML front matter")]);
-    } else {
-        button.set_label("Hide");
-        button.set_tooltip_text(Some("Hide YAML front matter"));
-        button.update_property(&[gtk::accessible::Property::Label("Hide YAML front matter")]);
-    }
-}
-
-const YAML_TOGGLE_NAME: &str = "md-yaml-toggle";
-
-/// Drop a height recorded while the block was hidden or the column was narrow.
-fn release_yaml_height(body: &gtk::Box) {
-    let Some(view) = find_source_view(body.upcast_ref()) else {
-        return;
-    };
-    view.set_height_request(-1);
-    unsafe { view.set_data(YAML_WIDTH_KEY, 0i32) };
-}
-
-fn remember_yaml_fold(host: &gtk::Box, nav: &MdPreviewNav) {
-    let file = nav.file_rel.borrow().clone();
-    let same = {
-        let tracked = nav.yaml_file.borrow();
-        nav.yaml_tracked.get() && tracked.as_ref() == file.as_ref()
-    };
-    if !same {
-        return;
-    }
-    let Some(body) = find_css_box(host.upcast_ref(), "repo-md-fm-body") else {
-        return;
-    };
-    nav.yaml_hidden.set(!body.is_visible());
-}
-
-fn note_yaml_file(nav: &MdPreviewNav) {
-    let file = nav.file_rel.borrow().clone();
-    let same = {
-        let tracked = nav.yaml_file.borrow();
-        nav.yaml_tracked.get() && tracked.as_ref() == file.as_ref()
-    };
-    if same {
-        return;
-    }
-    nav.yaml_tracked.set(true);
-    nav.yaml_file.replace(file);
-    let hidden = crate::settings::auto_hide_yaml_front_matter(crate::settings::load().as_ref());
-    nav.yaml_hidden.set(hidden);
-}
-
-fn find_css_box(widget: &gtk::Widget, class: &str) -> Option<gtk::Box> {
-    if widget.has_css_class(class) {
-        if let Some(box_) = widget.downcast_ref::<gtk::Box>() {
-            return Some(box_.clone());
-        }
-    }
-    let mut child = widget.first_child();
-    while let Some(node) = child {
-        if let Some(found) = find_css_box(&node, class) {
-            return Some(found);
-        }
-        child = node.next_sibling();
-    }
-    None
-}
-
-fn find_yaml_toggle(widget: &gtk::Widget) -> Option<gtk::Button> {
-    if widget.widget_name() == YAML_TOGGLE_NAME {
-        if let Some(button) = widget.downcast_ref::<gtk::Button>() {
-            return Some(button.clone());
-        }
-    }
-    let mut child = widget.first_child();
-    while let Some(node) = child {
-        if let Some(found) = find_yaml_toggle(&node) {
-            return Some(found);
-        }
-        child = node.next_sibling();
-    }
-    None
-}
-
-fn md_yaml_view(body: &str) -> gtk::Widget {
-    let buf = sourceview5::Buffer::builder()
-        .enable_undo(false)
-        .highlight_syntax(true)
-        .build();
-    buf.set_highlight_matching_brackets(false);
-    let view = sourceview5::View::builder()
-        .buffer(&buf)
-        .editable(false)
-        .cursor_visible(false)
-        .monospace(true)
-        .show_line_numbers(false)
-        .highlight_current_line(false)
-        .wrap_mode(gtk::WrapMode::Char)
-        .left_margin(0)
-        .right_margin(0)
-        .top_margin(0)
-        .bottom_margin(0)
-        .focusable(false)
-        .hexpand(true)
-        .vexpand(false)
-        .css_classes(["repo-md-yaml"])
-        .build();
-    theme::bind_sourceview_scheme(&buf);
-    buf.set_language(md_source_language("yaml").as_ref());
-    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    host.set_hexpand(true);
-    host.set_vexpand(false);
-    let probe = gtk::DrawingArea::builder()
-        .hexpand(true)
-        .vexpand(false)
-        .can_target(false)
-        .content_height(0)
-        .css_classes(["repo-md-yaml-probe"])
-        .build();
-    host.append(&probe);
-    host.append(&view);
-    view.set_height_request(md_fence_min_content_height(&view, body));
-    buf.set_text(body);
-    editor_place_insert_start(&buf);
-    probe.connect_resize(glib::clone!(
-        #[weak]
-        view,
-        move |_, width, _| {
-            md_yaml_sync_height(&view, width);
-        }
-    ));
-    view.connect_map(glib::clone!(
-        #[weak]
-        view,
-        move |_| {
-            md_yaml_sync_height(&view, view.width());
-            view.queue_draw();
-        }
-    ));
-    host.upcast()
-}
-
-fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
-    // A Maximize frame is only a few pixels wide. Recording that height
-    // makes the closing rule sit far below the YAML after Tools returns.
-    if width < crate::pane::FILE_HEADER_MARGIN_X {
-        return;
-    }
-    let seen = unsafe { view.data::<i32>(YAML_WIDTH_KEY) }.map(|ptr| unsafe { *ptr.as_ref() });
-    if seen == Some(width) {
-        return;
-    }
-    // Remember this width before clearing the request, so the resize that
-    // clear queues does not measure again.
-    unsafe { view.set_data(YAML_WIDTH_KEY, width) };
-    let previous = view.height_request();
-    view.set_height_request(-1);
-    let measured = view.measure(gtk::Orientation::Vertical, width).1;
-    let text_h = md_yaml_text_height(view, width);
-    // `measure` reports the current wrap, not `width`. A just-shown view
-    // can still be wrapped at a few pixels. Locking that leaves a gap
-    // above the closing rule.
-    let room = text_h.saturating_add(text_h / 2).saturating_add(16);
-    if text_h > 0 && measured > room {
-        return;
-    }
-    let next = if measured > 0 { measured } else { previous };
-    if next > 0 {
-        view.set_height_request(next);
-    }
-}
-
-/// Text height at `width`, ignoring a size request left over from another wrap.
-fn md_yaml_text_height(view: &sourceview5::View, width: i32) -> i32 {
-    let buffer = view.buffer();
-    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    let layout = view.create_pango_layout(Some(text.as_str()));
-    layout.set_width(width.max(1) * gtk::pango::SCALE);
-    layout.set_wrap(gtk::pango::WrapMode::Char);
-    layout.pixel_size().1
-}
-
-const YAML_WIDTH_KEY: &str = "gm-yaml-w";
-
 fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     let body = body
         .strip_suffix("\r\n")
@@ -887,7 +650,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .enable_undo(false)
         .highlight_syntax(true)
         .build();
-    if !super::fence_highlights(body.len()) {
+    if !crate::worktree::editor::fence_highlights(body.len()) {
         buf.set_highlight_syntax(false);
     }
     let view = sourceview5::View::builder()
@@ -956,7 +719,7 @@ pub(crate) fn md_fence_line_count(body: &str) -> i32 {
     }
 }
 
-fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
+pub(crate) fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
     let lines = md_fence_line_count(body);
     let ctx = view.pango_context();
     let metrics = ctx.metrics(ctx.font_description().as_ref(), None);
@@ -1108,7 +871,7 @@ pub(crate) fn md_fence_lang_matches(key: &str, id: &str, name: &str, globs: &[&s
     })
 }
 
-fn md_source_language(info: &str) -> Option<sourceview5::Language> {
+pub(crate) fn md_source_language(info: &str) -> Option<sourceview5::Language> {
     let key = md_fence_lang_key(info)?;
     let mgr = sourceview5::LanguageManager::default();
     let alias = md_fence_lang_alias(&key);
@@ -1971,9 +1734,9 @@ pub(crate) fn inline_markup(
 }
 
 #[cfg(test)]
-#[path = "md_link_tests.rs"]
+#[path = "link_review_tests.rs"]
 mod md_link_tests;
 
 #[cfg(test)]
-#[path = "md_yaml_tests.rs"]
+#[path = "yaml_view_tests.rs"]
 mod md_yaml_tests;

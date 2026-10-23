@@ -3,7 +3,7 @@ use super::{bullet, in_fence, numbered, table, task};
 #[test]
 fn selection_menu_omits_italic_and_bold() {
     let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("../worktree/md_helper.rs");
+    let helper = include_str!("helper.rs");
     let hook = editor
         .find("bind_insert_menu(&pane.view")
         .expect("files source hook");
@@ -89,20 +89,18 @@ fn caret_on_a_table_row_is_not_another_table() {
 #[test]
 fn editor_header_holds_the_helper_group() {
     let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("../worktree/md_helper.rs");
+    let helper = include_str!("helper.rs");
     assert!(
         editor.contains("fn bind_md_helper"),
         "the Editor header has no helper group beside Viewer, Split, and Editor"
     );
-    let helper_at = editor
-        .find("header_bar.append(&md_helper.group)")
-        .expect("helper pack");
-    let mode_at = editor
-        .find("header_bar.append(&md_mode_sizer)")
-        .expect("mode pack");
     assert!(
-        helper_at < mode_at,
-        "the helper group must sit left of Viewer, Split, and Editor"
+        !editor.contains("header_bar.append(&md_helper.group)"),
+        "the helper group is appended to the header while it already has a parent"
+    );
+    assert!(
+        helper.contains("insert_before(&center, &pane.file_header, &pane.md_mode_sizer)"),
+        "the helper slot is not placed left of Viewer, Split, and Editor"
     );
     assert!(!editor.contains("fn bind_format_bar"));
     assert!(!editor.contains("fn format_bar_above"));
@@ -142,7 +140,7 @@ fn editor_header_holds_the_helper_group() {
 #[test]
 fn picture_button_inserts_a_jailed_relative_image() {
     let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("../worktree/md_helper.rs");
+    let helper = include_str!("helper.rs");
     assert!(
         helper.contains("insert-image-symbolic"),
         "the header helper has no Picture button"
