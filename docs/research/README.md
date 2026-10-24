@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.25"
+version: "1.0.26"
 status: current
 audience:
   - ai-agents
@@ -47,7 +47,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 | [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
 | [markdown-enhancement/](./markdown-enhancement/README.md) | Mission, icon map, and the observation log for the shipped markdown work |
-| [markdown-enhancement-2/](./markdown-enhancement-2/README.md) | Implementation order for that log. Thirteen phases, none active. Not the live workboard |
+| [markdown-enhancement-2/](./markdown-enhancement-2/README.md) | Implementation order for that log. p2 and p3 are open again. Not the live workboard |
 | [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
 | [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
@@ -65,6 +65,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.26 | `markdown-enhancement-2/` reopens p2 and p3. The helper is not accepted (2026-10-21) |
 | 1.0.25 | `markdown-enhancement-2/` is the implementation order for the observation log (2026-10-21) |
 | 1.0.24 | Follow-ons are `markdown-enhance-v2` on the live workboard (2026-10-20) |
 | 1.0.23 | `markdown-enhancement/` holds the open follow-on list (2026-10-20) |

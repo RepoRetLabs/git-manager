@@ -1,7 +1,7 @@
 ---
 title: "p2 — Helper center"
 description: "Center the markdown helper on the Editor column's live allocation on every resize."
-version: "0.1.0"
+version: "0.1.2"
 status: current
 audience:
   - ai-agents
@@ -11,7 +11,7 @@ related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
   - ./p1-helper-width.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # p2 — Helper center
@@ -29,3 +29,9 @@ last_updated: "2026-10-21"
 ## Unlocks
 
 `p3` measures the same free width.
+
+## Resume
+
+Reopened 2026-10-21. See [LOG.md](../../../markdown-enhancement/LOG.md) 0.15.0.
+
+Done 2026-10-22. The pill is an overlay on the header and is positioned from the editor host during allocate. `helper_pill_stays_centered_on_the_editor_column_after_resize` keeps the midpoint. The helper hides with Undo and Redo when Tools covers the editor.

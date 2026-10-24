@@ -169,7 +169,7 @@ An alert is a blockquote whose first line is `> [!TYPE]`. The box uses padding 0
 
 | Type | Syntax | Title color | Left border |
 |------|--------|-------------|-------------|
-| Note | `> [!NOTE]` | #0969da | #0969da |
+| NOTE | `> [!NOTE]` | #0969da | #0969da |
 | Tip | `> [!TIP]` | #1a7f37 | #1a7f37 |
 | Important | `> [!IMPORTANT]` | #8250df | #8250df |
 | Warning | `> [!WARNING]` | #9a6700 | #9a6700 |

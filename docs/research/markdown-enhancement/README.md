@@ -1,6 +1,6 @@
 # Markdown enhancement plan (local artifact)
 
-This folder holds the mission and the decisions. `markdown-enhance-v1` is complete. Its map is [archived](../../plan/archive/markdown-enhance-v1/OOO.md). `markdown-enhance-v2` is the live program on [docs/WORKBOARD.md](../../WORKBOARD.md). The pending map is [plan/markdown-enhance-v2](../../plan/markdown-enhance-v2/OOO.md).
+This folder holds the mission and the decisions. `markdown-enhance-v1` is complete. Its map is [archived](../../plan/archive/markdown-enhance-v1/OOO.md). `markdown-enhance-v2` is also complete and [archived](../../plan/archive/markdown-enhance-v2/OOO.md). Live status is [docs/WORKBOARD.md](../../WORKBOARD.md), which has no active program. The open helper work is [markdown-enhancement-2](../markdown-enhancement-2/WORKBOARD.md) `p2` and `p3`, logged in [LOG.md](LOG.md).
 
 It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-kit) WORKBOARD and PLAN patterns (frontmatter, phases, one owner per concern) but lives only here as design artifacts. It is not L4 and it is not the live product workboard.
 

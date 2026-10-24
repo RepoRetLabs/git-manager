@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement observation log"
 description: "Running log of issues found after the markdown programs. Each entry names the subject, the core cause, and the reason."
-version: "0.9.0"
+version: "0.15.0"
 status: current
 audience:
   - ai-agents
@@ -12,14 +12,14 @@ related:
   - ../../../kit/rules/files.md
   - ../../../kit/rules/code-density.md
   - ../../../src/markdown/README.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # Markdown enhancement observation log
 
 Observations after the shipped markdown work. This file is not a workboard and not a product contract. The implementation order is [markdown-enhancement-2](../markdown-enhancement-2/PLAN.md).
 
-**Version:** 0.9.0  
+**Version:** 0.15.0  
 **Location:** `docs/research/markdown-enhancement/LOG.md`  
 **Related:** [folder index](README.md) · [files.md](../../../kit/rules/files.md) · [code-density.md](../../../kit/rules/code-density.md) · [src/markdown](../../../src/markdown/README.md)
 
@@ -122,4 +122,50 @@ Two subjects. The slide is `MdSplitLayout` in `src/worktree/md_split.rs`, played
 | 2 | A wide Tools column skips that idea | `duo_tools_motion(true, …)` sets compare progress to 0 and `host_follows`. `tuck_owns` is then false, so a new pair still plays the tuck spring from underneath. The pair is also translated by the Tools inset | When Tools is already open, run the same right-edge slide in the space left of Tools. Do not tuck file 2 under file 1, and do not add a second translation |
 | 3 | Closing file 2, or replacing it, does not reverse | `show_compare_files` calls `stop_compare_slide`. A one-side change then sets progress to 0 with no spring (`side.is_some()`). There is no animation from the side-by-side stop back to a single file | Closing or replacing file 2 plays the open spring backward. File 2 leaves through the right edge. File 1's right edge moves back to the full width |
 | 4 | Closing file 1 does not hand the space to file 2 | The same stop-and-snap path runs when the left path changes. File 1 is the `md-split-preview` child and is not given an exit. File 2 does not grow into the left column | File 1 leaves toward the left. File 2 stays on the right and widens until it fills the pair. Do not reuse the tuck that parks file 2 under file 1 |
-| 5 | Editor mode on a two-file Markdown pane leaves the helper off | `build_compare_page` builds each source view with `editable(false)`, `cursor_visible(false)`, and `enable_undo(false)`. It does not bind the mark keys, the list keys, or spell check. `apply_compare_side` shows the editor stack and never calls `set_editable`. `sync_buttons` enables the helper only when `view.is_editable()` is true, so every button stays gray | When that pane's mode is Editor and the file is Markdown, make that view editable with a blinking caret, undo, the same chords, and spell check. Viewer mode stays read-only. The helper then follows the focused pane with the same rules as one open file | |
+| 5 | Editor mode on a two-file Markdown pane leaves the helper off | `build_compare_page` builds each source view with `editable(false)`, `cursor_visible(false)`, and `enable_undo(false)`. It does not bind the mark keys, the list keys, or spell check. `apply_compare_side` shows the editor stack and never calls `set_editable`. `sync_buttons` enables the helper only when `view.is_editable()` is true, so every button stays gray | When that pane's mode is Editor and the file is Markdown, make that view editable with a blinking caret, undo, the same chords, and spell check. Viewer mode stays read-only. The helper then follows the focused pane with the same rules as one open file |
+
+## 2026-10-21 — Helper screenshots after p1–p3
+
+Observed on `README.md` in Viewer + Editor. No code was changed from these shots. All three show every syntax button plus a trailing chevron. Nothing has collapsed.
+
+| Shot | What is on screen | What it means |
+|------|-------------------|---------------|
+| First load, windowed | The helper pill sits in the header over the editor, without Undo and Redo in that cluster. The chevron is at the right end of the full button row | This is the placement that looks closest to centered. The overflow control is visible even though every button already fits |
+| Full screen | Undo and Redo sit left of the split, over the preview. The helper sits just right of the split, with empty header space between it and the index button | The bar did not stay in the center of the Editor column. Undo and Redo left the helper and moved onto the preview side |
+| Restore from full screen | Undo and Redo are joined to the left of the helper. That cluster sits toward the editor, not where the first load put the helper | The window did not return to the first-load arrangement. The chevron is still beside the full set of buttons |
+
+**Cause.** The helper and Undo/Redo are not in the same layout.
+
+The helper is a box in `header_bar`. `fit` pushes that box with start and end margins from `center_in_free`. Undo and Redo are overlays on `header_row`. When `undo_anchor_half` is set, `connect_get_child_position` places them at `md_split_editor_x(0.0, overlay.width())`, which is half the header overlay, not the helper's margin box. Full screen makes those two widths disagree, so Undo and Redo land over the preview and the helper sits at the left of the editor. Restore runs both layouts again at the smaller width, so they meet in a third place. They never return to the first-load arrangement.
+
+Collapse does not run at these widths. `helper_inline_count` keeps all eight buttons until the free width is under `8 * 34` px. The Editor column in the shots is wider than that, so `refill` does not move the right-hand buttons. The trailing chevron is the More button sitting beside a full row.
+
+**Why p1–p3 did not change the window.** `build` already parents the group into `md-helper-center`. `EditorPane::new` then appends that same group to `header_bar`. GTK rejects it (`gtk_widget_get_parent (child) == NULL`). `place` later inserts the center box, so the group does end up in the header. The tests never construct `EditorPane`, so they never see this.
+
+The pill still sits at the left of its slot. `md-helper-center` is a horizontal `GtkBox` with `hexpand` set. The group inside it has `hexpand` false and `halign` center. A `GtkBox` gives a non-expanding child an allocation only as wide as the child. `halign: center` then has nothing to center inside. The extra space stays empty after the pill. `margin_start` moves that left edge: 0 on the first open (no bounds yet, `fit` returns), then the Editor column x after a resize. The pill follows the left edge. It is never placed at the midpoint.
+
+Undo uses that same left edge plus `FILE_CHROME_END_PAD`, as an overlay. It therefore sits just left of the pill, and moves whenever the left edge moves. Full screen and restore are two different left edges.
+
+Collapse uses `right - left`. That gap is the Editor column, wider than `8 * 34` px in these windows, so `helper_inline_count` stays 8. `refill` does not move a button. A trailing chevron beside the full row is the More button shown without a button leaving the bar, or the last icon read as a chevron. The count itself is not collapsing.
+
+## 2026-10-21 — Overlay slot, then a pause
+
+**Subject.** A direct edit of `src/worktree/md_helper.rs` and `src/worktree/editor.rs` after the screenshot entry above. The window is somewhat better. The same two problems remain: the pill is not reliably in the middle of the Editor toolbar, and the right-hand buttons do not collapse into the vertical ellipsis. No new screenshot was saved with this entry. Stop here. Resume from this entry, not from another margin change.
+
+**What the edit did.** `md-helper-center` is a `gtk::Overlay`. The pill is an overlay child with `halign` center, and `measure_overlay` is false, so the eight buttons are not the slot's minimum width. `EditorPane::new` no longer appends that group to `header_bar` (that append was the `gtk_box_append` critical). `place` still inserts the overlay before the mode sizer. A tick follows the slot width until that width repeats, then stops, and calls `collapse_to_slot`. That function will not put buttons back. `fit` still owns a wider column. `note_window_resize` calls `fit`. `GtkWidget` has no `width` notification, so the existing `connect_notify_local(Some("width"))` handlers do not run.
+
+**What passed, and what it does not prove.** `helper_pill_sits_in_the_middle_of_the_editor_slot` centers the pill in a bare slot. Before the overlay, the midpoint was 160 px left of a 620 px slot. `helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis` uses a 460 px bar and moves the right-hand buttons under More. Neither test builds `EditorPane`. Neither one is the Viewer + Editor window.
+
+**Still open.** `fit` still insets the overlay with `margin_start` and `margin_end` from `center_in_free`. Those margins can center the pill in the header gap, or on the editor's left edge, instead of in the Editor column. Undo and Redo are still a separate overlay on `header_row`. `helper_inline_count` still keeps all eight buttons until the content width is under `8 * 34` px. The Picture and Link icons include their own downward arrow, which is easy to read as the overflow control. The real overflow icon is `view-more-symbolic`, and it stays hidden while the count is 8. The tick stops after the first stable width, so a later resize depends on `fit`.
+
+**Do not repeat.** Do not put the pill back in a horizontal `GtkBox` and set `halign` center. Do not treat `margin_start` as the center. Do not append the group to `header_bar` while the overlay already parents it. Do not accept a source scan of `md_helper.rs`, or a slot built without `EditorPane`, as proof the Editor toolbar is fixed.
+
+**Next.** `p2` and `p3` in [markdown-enhancement-2](../markdown-enhancement-2/WORKBOARD.md) are open again. `p4` waits. The change is in the working tree and is not a finished phase.
+
+## 2026-10-22 — Pill position follows the Editor column
+
+**Subject.** The helper pill was centered with `margin_start` on the full header bar. That margin was computed before the split allocated, and nothing read the column again after a resize. Undo was already placed from the editor host during header allocate.
+
+**What changed.** The pill is an overlay on `header_row`, the same kind of child as Undo. `get_child_position` puts its midpoint on the editor host's midpoint. A frame tick allocates the header again after the split moves, because the header is allocated first. The spacer stays in the bar and its margins stay 0. Compare mode still uses the bar slot.
+
+**Proof.** `helper_pill_stays_centered_on_the_editor_column_after_resize` failed with the pill 204 px left of the column, then passed for the first layout and for a wider split. Collapse (`p3`) is still open. Full screen was not watched in a window.
