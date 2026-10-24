@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-20T15:01:42Z",
+  "GeneratedAt": "2026-10-24T02:43:54Z",
   "RepoRoot": ".",
-  "GitCommit": "739b64e594abe88c560ddb260fa2a7bf7130bfd5",
+  "GitCommit": "21e3c862111d21c13ffd2622c6400f08f1eb90bd",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1663
+      "DurationMs": 1973
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 6909
+      "DurationMs": 7524
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 114
+      "DurationMs": 122
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2397
+      "DurationMs": 2532
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 136
+      "DurationMs": 147
     },
     {
       "Name": "elf-gnu-relro",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "elf-pie",
@@ -112,7 +112,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "ELF Type DYN (PIE)",
-      "DurationMs": 0
+      "DurationMs": 1
     },
     {
       "Name": "strip-check",
@@ -120,8 +120,8 @@
       "Language": "Python",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "no test markers in packaging/staging/usr/bin/git-mgr",
-      "DurationMs": 56
+      "Detail": "no test markers in build/git-mgr",
+      "DurationMs": 79
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",
