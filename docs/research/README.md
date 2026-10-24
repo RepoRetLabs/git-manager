@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.26"
+version: "1.0.29"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-24"
 ---
 
 # docs/research/
@@ -34,6 +34,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 
 | File | Function |
 |------|----------|
+| [core-host-architecture/](./core-host-architecture/README.md) | Core / host / payload map plus kebab nouns, density cites, and README-driven src/ audit habits |
 | [windows-port.md](./windows-port.md) | Windows payload-OS friction, GTK vs native, and Tools ConPTY/PowerShell vs VTE (not a program) |
 | [commit-message-draft.md](./commit-message-draft.md) | Rust-only subject and comment draft shown as the gray composer placeholders, plus the implementation order. An untouched field is the commit text. A staged rename uses `rename` (not a program) |
 | [bugs.md](./bugs.md) | Living defect backlog; revisit after Phases 6–7 (Phase 8) |
@@ -65,6 +66,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.29 | `core-host-architecture/` adds structure.md (naming, density cite, README audit) (2026-10-24) |
+| 1.0.28 | `core-host-architecture/` maps core, host OS families, and payload channels (2026-10-24) |
 | 1.0.26 | `markdown-enhancement-2/` reopens p2 and p3. The helper is not accepted (2026-10-21) |
 | 1.0.25 | `markdown-enhancement-2/` is the implementation order for the observation log (2026-10-21) |
 | 1.0.24 | Follow-ons are `markdown-enhance-v2` on the live workboard (2026-10-20) |

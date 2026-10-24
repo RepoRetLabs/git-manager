@@ -1,7 +1,7 @@
 ---
 title: "Windows port — friction and portability habits"
 description: Research note on Git Manager as a second payload OS (Windows): GTK vs native host, ranked friction, Tools ConPTY/PowerShell vs VTE, and forward-only habits. Not SECURITY and not a kit Must.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - developers
@@ -14,17 +14,17 @@ related:
   - ../../kit/rules/architecture.md
   - ../../kit/rules/files.md
   - ../../src/tools/README.md
-  - ../project_build/src-map.md
-last_updated: "2026-09-20"
+  - ./core-host-architecture/README.md
+last_updated: "2026-10-24"
 ---
 
 # Windows port — friction and portability habits
 
 Working memory for a **possible** Windows artifact. Shipped product remains Debian 13 GTK 4 ([PLAN-CONCEPT](../concept/PLAN-CONCEPT.md), [SECURITY.md](../../SECURITY.md)). This file is **not** a promise to ship Windows, **not** a workboard program, and **not** a repo-kit Must.
 
-**Related:** [SECURITY](../../SECURITY.md) · [CLI-GUIDE](../../CLI-GUIDE.md) · [PLAN-CONCEPT](../concept/PLAN-CONCEPT.md) · [architecture overlay](../../kit/rules/architecture.md#this-repository) · [files.md](../../kit/rules/files.md) · [tools catalog](../../src/tools/README.md) · [src-map](../project_build/src-map.md)
+**Related:** [SECURITY](../../SECURITY.md) · [CLI-GUIDE](../../CLI-GUIDE.md) · [PLAN-CONCEPT](../concept/PLAN-CONCEPT.md) · [architecture overlay](../../kit/rules/architecture.md#this-repository) · [files.md](../../kit/rules/files.md) · [tools catalog](../../src/tools/README.md) · [core-host-architecture](./core-host-architecture/README.md)
 
-Do not empty-scaffold `src/windows/` or `src/core/`. Do not fold OS policy packs into `kit/`. One payload OS per artifact: a Windows installer does not inherit Debian ELF certification or `LIBGIT2_NO_VENDOR` as written for apt.
+Do not empty-scaffold `src/windows/` or `src/core/`. Do not fold OS policy packs into `kit/`. One payload OS per artifact: a Windows installer does not inherit Debian ELF certification or `LIBGIT2_NO_VENDOR` as written for apt. Layout target for native hosts: [core-host-architecture](./core-host-architecture/README.md).
 
 ---
 
@@ -156,5 +156,6 @@ When a Windows ship is real: new SECURITY runtime row, CLI-GUIDE host-only verbs
 
 | Version | Notes |
 |---------|--------|
+| 1.1.1 | Cite core-host-architecture for the native-host layout target (2026-10-24) |
 | 1.1.0 | Tools: ConPTY/PowerShell vs VTE; first cut still defers the host (2026-09-20) |
 | 1.0.0 | Export of 2026-09-18 Windows friction discussion; efficiency habits only |
