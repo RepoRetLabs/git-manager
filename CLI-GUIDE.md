@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.610"
+version: "0.1.611"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-22"
 ---
 
 # Git Manager — CLI and in-app verbs
@@ -42,7 +42,7 @@ last_updated: "2026-10-21"
 
 ## Invocation
 
-Debian 13 (GTK 4). Developer run: `./src/build/run-dev.sh`. Installed: `git-mgr`.
+Debian 13 (GTK 4). Developer run: `./src/build/run-dev.sh`. That launch uses application id `io.github.gitmanager.GitManager.Devel` and the window title `Git Manager (dev)`, so an installed `git-mgr` can stay open. Settings stay at `/io/github/gitmanager/GitManager/`. Installed: `git-mgr`.
 
 ```bash
 git-mgr [OPTION...] [PATH...]
@@ -175,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.611 | `./src/build/run-dev.sh` uses `io.github.gitmanager.GitManager.Devel` and the title Git Manager (dev). Settings stay on the installed schema (2026-10-22) |
 | 0.1.610 | Ctrl+P still opens the system print dialog. The page uses the light preview colors. The on-screen preview keeps its theme (2026-10-21) |
 | 0.1.609 | Picture on the Editor header opens Insert Blank or Browse. Blank writes `![image](path)`. A Files picture dropped on the editor inserts an image at the pointer (2026-10-21) |
 | 0.1.608 | Viewer + Editor centers the markdown helper in the Editor column, not across Preview and Editor. Editor-only stays one column. The Markdown Map recenters in the column that remains (2026-10-21) |

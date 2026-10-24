@@ -32,8 +32,6 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 
-use crate::identity::APP_ID;
-
 fn retain_ignore_settings(settings: gio::Settings) {
     use std::cell::RefCell;
     thread_local! {
@@ -47,8 +45,9 @@ fn main() -> glib::ExitCode {
     if let Some(code) = workdir::folder_tally_from_invocation(&args) {
         std::process::exit(code);
     }
+    let devel = crate::identity::devel_requested();
     let app = adw::Application::builder()
-        .application_id(APP_ID)
+        .application_id(crate::identity::running_app_id(devel))
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     app.connect_startup(on_startup);
@@ -68,6 +67,7 @@ fn on_startup(app: &adw::Application) {
         });
     }
     crate::theme::install_icons();
+    gtk::Window::set_default_icon_name(crate::identity::APP_ICON);
     crate::theme::install(loaded.as_ref());
 
     let about = gio::SimpleAction::new("about", None);

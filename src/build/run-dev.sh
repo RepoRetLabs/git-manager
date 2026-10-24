@@ -108,6 +108,10 @@ fi
 # Keep system shares after prepend so Adwaita icons still resolve.
 export XDG_DATA_DIRS="$root/data:/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 
+# A different application id from the installed git-mgr, so both can stay
+# open. Settings, the icon, and the secret schema stay on
+# io.github.gitmanager.GitManager. The window title is "Git Manager (dev)".
+
 schema_dir=$root/build/data
 mkdir -p "$schema_dir"
 if command -v glib-compile-schemas >/dev/null 2>&1; then
@@ -115,4 +119,4 @@ if command -v glib-compile-schemas >/dev/null 2>&1; then
     export GSETTINGS_SCHEMA_DIR=$schema_dir
 fi
 
-exec "$bin" "$@"
+exec env GIT_MGR_DEVEL=1 "$bin" "$@"

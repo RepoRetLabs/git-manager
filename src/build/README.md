@@ -1,7 +1,7 @@
 ---
 title: "src/build/"
 description: Catalog of cargo wrapper, certify, density report, changed-test filter list, uninstalled run, schema tool, and vendored hayro 0.7.1. Post certify byte-scans the release binary and fails when a test-only or debug-only marker is present. The density report always exits 0 and is not a certify gate.
-version: "1.0.9"
+version: "1.0.10"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../certification/README.md
   - ../../meson.build
-last_updated: "2026-10-18"
+last_updated: "2026-10-22"
 ---
 
 # src/build/
@@ -31,7 +31,7 @@ Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Un
 | `density_tests.py` | Unit tests for the inline `#[cfg(test)]` split, an over-soft product file, and a missing `//!` line |
 | `test_scope.py` | Lists one cargo filter per changed `.rs` file under `src/`; `--run` executes only those filters and is not a certify gate |
 | `test_scope_tests.py` | Unit test that `src/worktree/excludes.rs` maps to `worktree::excludes` without git |
-| `run-dev.sh` | Uninstalled meson compile + launch; runs certify unless `--no-build`; `CARGO_NET_OFFLINE` default true |
+| `run-dev.sh` | Uninstalled meson compile + launch. Sets `GIT_MGR_DEVEL=1` so the process id is `io.github.gitmanager.GitManager.Devel` and the window title is `Git Manager (dev)`. Settings stay on the installed schema. Runs certify unless `--no-build`; `CARGO_NET_OFFLINE` default true |
 | `schema_tool.rs` | Build-script helper that runs the schema compiler, or returns a warning when that tool is missing or fails |
 | `vendor/` | Vendored hayro 0.7.1 and the `render_region` patch (`vendor/README.md`) |
 

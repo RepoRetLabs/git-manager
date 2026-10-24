@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- A developer launch uses its own window title, so an installed copy can stay open. Settings stay on the installed schema.
 - The Link Helper uses the same padding as the other menus. Markdown Map and file search show a button face.
 - Insert stays quiet until both Link Helper fields are filled.
 - A bar on an existing text link fills both fields and replaces that link. Picture links stay unchanged.

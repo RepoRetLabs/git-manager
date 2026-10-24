@@ -1242,7 +1242,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title(APP_NAME)
+        .title(crate::identity::running_app_name(
+            crate::identity::devel_requested(),
+        ))
         .content(&picker_host)
         .default_width(1120)
         .default_height(640)
