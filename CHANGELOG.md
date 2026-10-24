@@ -10,11 +10,18 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The Link Helper uses the same padding as the other menus. Markdown Map and file search show a button face.
+- Insert stays quiet until both Link Helper fields are filled.
+- A bar on an existing text link fills both fields and replaces that link. Picture links stay unchanged.
+- The Link Helper opens above or below the caret. Markdown Map grows and shrinks with the Tool pane spring.
 - Markdown text and the Markdown GTK views share `src/markdown/<noun>.rs`.
 
 #### Fixed
 
-- The Link Helper stays open while choosing a file and while its heading list is shown. The grab handle turns into a grabbing cursor. A mock insert mark is already on the editor, and the real caret moves once, after you release. The helper follows that caret then. A hide does not reopen the panel from its close signal, and it does not leave the panel holding the keyboard.
+- While the editor scrolls, the Link Helper stays inside the editor and rides the edge it meets, then returns beside the caret.
+- Choosing a heading closes Markdown Map with the same ease as the other menus.
+- Closing the Link Helper, or Insert, returns the blinking caret to the editor.
+- A link in the editor source stays text. Link clicks stay in the preview.
 - The markdown helper hides with Undo and Redo when Tools covers the editor, and comes back when that view returns.
 - A narrow Editor column moves the right-hand markdown helper buttons under More. The count uses each button's measured width and reserves the open width of Preview | Split | Editor, so hovering that control has room to slide out and does not collapse the helper. More lays those buttons in a row.
 - Viewer + Editor keeps the markdown helper centered on the Editor column. Resizing the window moves that center with the column.

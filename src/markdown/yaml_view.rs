@@ -1,9 +1,6 @@
 //! Collapsible YAML front matter in the Markdown preview.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-
-use gtk::glib::clone;
+use gtk::glib;
 use gtk::prelude::*;
 use sourceview5::prelude::*;
 

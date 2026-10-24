@@ -490,6 +490,7 @@ pub(crate) fn slug_for_heading(headings: &[(u32, &str)], line: u32) -> Option<St
 pub(crate) struct LinkSpan {
     pub start: usize,
     pub end: usize,
+    pub label: String,
     pub target: String,
 }
 
@@ -593,9 +594,11 @@ fn inline_link(text: &str, start: usize) -> Option<LinkSpan> {
     if target.is_empty() {
         return None;
     }
+    let label_text = text.get(start + 1..label).unwrap_or("").to_string();
     Some(LinkSpan {
         start,
         end: cursor + 1,
+        label: label_text,
         target: target.to_string(),
     })
 }
@@ -616,6 +619,7 @@ fn auto_link(text: &str, start: usize) -> Option<LinkSpan> {
         return Some(LinkSpan {
             start,
             end: start + end + 1,
+            label: inner.to_string(),
             target: inner.to_string(),
         });
     }

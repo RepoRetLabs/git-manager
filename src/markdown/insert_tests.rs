@@ -134,7 +134,11 @@ fn editor_header_holds_the_helper_group() {
     assert!(helper.contains("is_markdown_path"));
     assert!(helper.contains("helper_inline_count"));
     assert!(helper.contains("crate::markdown::links::markdown_link"));
-    assert!(helper.contains("crate::markdown::links::file_address"));
+    let panel = include_str!("link_panel.rs");
+    assert!(
+        panel.contains("crate::markdown::links::file_address"),
+        "a file choice must fill the address"
+    );
 }
 
 #[test]

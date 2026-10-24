@@ -14,7 +14,6 @@ use gtk::prelude::{
     TextViewExt, WidgetExt,
 };
 
-pub(crate) use crate::markdown::link_review::present_md_link_review_for as present_shared_link_review;
 use crate::markdown::link_review::{
     close_md_link_review, present_md_link_review, present_md_link_review_for,
 };

@@ -2,9 +2,33 @@ use std::path::{Path, PathBuf};
 
 use super::{
     classify_target, duo_click, duo_scrolls_this_half, file_address, heading_fields,
-    leaves_repository, link_write, markdown_image, markdown_link, plan_click, repo_link, web_link,
-    ClickPlan, DuoClick,
+    leaves_repository, link_at, link_write, markdown_image, markdown_link, plan_click, repo_link,
+    web_link, ClickPlan, DuoClick,
 };
+
+#[test]
+fn link_at_reads_a_text_link_and_skips_a_picture() {
+    let text = "See [Docs](./a.md) now";
+    let inside = text.find("Docs").expect("label");
+    let span = link_at(text, inside).expect("text link");
+    assert_eq!(span.label, "Docs");
+    assert_eq!(span.target, "./a.md");
+    assert!(
+        link_at(text, 0).is_none(),
+        "the caret before the link is not inside it"
+    );
+    let end = text.find("now").expect("after");
+    assert!(
+        link_at(text, end).is_none(),
+        "the caret after the link is not inside it"
+    );
+    let picture = "See ![Pic](./a.png) now";
+    let pic = picture.find("Pic").expect("picture");
+    assert!(
+        link_at(picture, pic).is_none(),
+        "a picture link is not a text link"
+    );
+}
 
 #[test]
 fn readme_from_a_nested_note_is_a_relative_link() {
@@ -106,6 +130,7 @@ fn link_helper_blank_heading_and_file_fill() {
     assert!(link_write("Keep me", "../../outside.md", Some(root), Some(from)).is_none());
 
     let helper = include_str!("helper.rs");
+    let panel_src = include_str!("link_panel.rs");
     assert!(
         helper.contains("\"Insert Blank\"") && helper.contains("\"Link Helper\""),
         "the Link button does not open a dropdown"
@@ -125,10 +150,10 @@ fn link_helper_blank_heading_and_file_fill() {
         "Link still inserts a heading from the caret"
     );
     assert!(
-        helper.contains("\"display text\"") && helper.contains("\"hyperlink address\""),
+        panel_src.contains("\"display text\"") && panel_src.contains("\"hyperlink address\""),
         "the helper fields are missing"
     );
-    let heading_fill = function_body(helper, "fn fill_link_heading");
+    let heading_fill = function_body(panel_src, "fn fill_link_heading");
     assert!(
         heading_fill.is_some_and(|body| {
             body.contains("heading_fields")
@@ -137,14 +162,14 @@ fn link_helper_blank_heading_and_file_fill() {
         }),
         "a heading choice does not fill both fields"
     );
-    let choose = function_body(helper, "fn choose_link_heading");
+    let choose = function_body(panel_src, "fn choose_link_heading");
     assert!(
         choose.is_some_and(|body| {
             body.contains("slug_for_heading") && body.contains("fill_link_heading")
         }),
         "a heading choice does not use the #slug"
     );
-    let file = function_body(helper, "fn fill_link_file");
+    let file = function_body(panel_src, "fn fill_link_file");
     assert!(
         file.is_some_and(|body| {
             body.contains("file_address")
@@ -153,7 +178,7 @@ fn link_helper_blank_heading_and_file_fill() {
         }),
         "a file choice must fill the address and leave display text"
     );
-    let keys = function_body(helper, "fn bind_link_panel_keys");
+    let keys = function_body(panel_src, "fn bind_link_panel_keys");
     assert!(
         keys.is_some_and(|body| {
             let escape = body.find("Key::Escape");
@@ -169,12 +194,12 @@ fn link_helper_blank_heading_and_file_fill() {
         }),
         "Escape must discard the helper without writing"
     );
-    let commit = function_body(helper, "fn commit_link_panel");
+    let commit = function_body(panel_src, "fn commit_link_panel");
     assert!(
         commit.is_some_and(|body| body.contains("link_write") && body.contains("insert_user_text")),
         "Insert does not use the link helpers"
     );
-    let place = function_body(helper, "fn place_link_panel");
+    let place = function_body(panel_src, "fn point_link_panel");
     assert!(
         place.is_some_and(|body| {
             body.contains("PositionType::Top") && body.contains("PositionType::Bottom")
@@ -182,7 +207,7 @@ fn link_helper_blank_heading_and_file_fill() {
         "the panel does not prefer above the caret"
     );
     assert!(
-        function_body(helper, "fn bind_link_handle")
+        function_body(panel_src, "fn bind_link_handle")
             .is_some_and(|body| body.contains("GestureDrag")),
         "the panel handle does not move the caret"
     );

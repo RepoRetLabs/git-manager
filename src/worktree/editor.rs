@@ -20,7 +20,7 @@ use sourceview5::prelude::*;
 
 use super::gitignore_sync::{GitignoreSync, TrackingSyncEvent};
 use crate::chrome;
-use crate::markdown::paths::{self, MdLinkTarget};
+use crate::markdown::paths;
 use crate::pane;
 use crate::preview::markdown;
 use crate::preview::media::PreviewKind;
@@ -54,6 +54,7 @@ use crate::markdown::index as md_index;
 use crate::markdown::preview as md_preview;
 pub(crate) use crate::markdown::preview::*;
 use crate::markdown::printer as md_print;
+#[cfg(test)]
 use crate::markdown::split as md_split;
 pub(crate) use crate::markdown::split::*;
 pub(crate) use pins::ensure_root_readme_pin;
@@ -1333,7 +1334,13 @@ impl EditorPane {
         // Editor first so Viewer paints on top while Editor tucks underneath.
         // The source view stays the scrolled window's child so its adjustment
         // still tracks the buffer. The hold pins that window, not the view.
-        let (scroll, view_wrap_hold) = pack_wrap_hold(&file_scroll);
+        // The marker layer paints the link grab above the text.
+        let marker_layer = gtk::Overlay::new();
+        marker_layer.add_css_class("md-link-marker-layer");
+        marker_layer.set_hexpand(true);
+        marker_layer.set_vexpand(true);
+        marker_layer.set_child(Some(&file_scroll));
+        let (scroll, view_wrap_hold) = pack_wrap_hold(&marker_layer);
         scroll.add_css_class("md-split-editor");
         editor_column_host.replace(Some(scroll.clone().upcast()));
         md_split.append(&scroll);
@@ -2004,7 +2011,6 @@ impl EditorPane {
             move |line, text| pane.insert_heading_link(line, &text)
         });
         pane.bind_markdown_link_drop();
-        pane.bind_markdown_link_click();
         let index_bound = settings.is_some_and(|settings| {
             settings::bind_active(settings, KEY_SHOW_INDEX, &pane.index_btn, "active", false)
         });
@@ -3929,195 +3935,6 @@ impl EditorPane {
             );
         });
         dialog.present(Some(&window));
-    }
-
-    fn bind_markdown_link_click(&self) {
-        let motion = gtk::EventControllerMotion::new();
-        let hover = self.clone();
-        motion.connect_motion(move |_, x, y| hover.hover_markdown_link(x, y));
-        let leave = self.clone();
-        motion.connect_leave(move |_| leave.clear_markdown_link_hover());
-        self.view.add_controller(motion);
-        let click = gtk::GestureClick::new();
-        click.set_button(gtk::gdk::BUTTON_PRIMARY);
-        let pane = self.clone();
-        click.connect_released(move |gesture, n_press, x, y| {
-            let ctrl = gesture
-                .current_event_state()
-                .contains(gtk::gdk::ModifierType::CONTROL_MASK);
-            if n_press == 1 && pane.activate_markdown_link(x, y, ctrl) {
-                gesture.set_state(gtk::EventSequenceState::Claimed);
-            }
-        });
-        self.view.add_controller(click);
-    }
-
-    fn hover_markdown_link(&self, x: f64, y: f64) {
-        let Some(span) = self.link_at_pointer(x, y) else {
-            self.clear_markdown_link_hover();
-            return;
-        };
-        let class = crate::markdown::links::classify_target(
-            &span.target,
-            self.link_target_is_executable(&span.target),
-        );
-        let Some(tip) = crate::markdown::links::caution_tooltip(class) else {
-            self.clear_markdown_link_hover();
-            return;
-        };
-        crate::preview::link_review::ensure_link_css();
-        self.paint_caution_span(span.start, span.end);
-        self.view.set_tooltip_text(Some(tip));
-    }
-
-    fn clear_markdown_link_hover(&self) {
-        let buf = self.view.buffer();
-        if let Some(tag) = buf.tag_table().lookup("gm-md-link-caution") {
-            let start = buf.start_iter();
-            let end = buf.end_iter();
-            buf.remove_tag(&tag, &start, &end);
-        }
-        self.view.set_tooltip_text(None);
-    }
-
-    fn link_target_is_executable(&self, target: &str) -> bool {
-        let root = self.md_workdir.borrow().clone();
-        let from = self.current_rel.borrow().clone();
-        let (Some(root), Some(from)) = (root, from) else {
-            return false;
-        };
-        if let Some(rel) = crate::markdown::links::inside_rel(&root, &from, target) {
-            return path_is_executable(&root.join(rel));
-        }
-        let path = Path::new(target);
-        path.is_absolute() && path_is_executable(path)
-    }
-
-    fn link_at_pointer(&self, x: f64, y: f64) -> Option<crate::markdown::links::LinkSpan> {
-        let (bx, by) =
-            self.view
-                .window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
-        let iter = self.view.iter_at_location(bx, by)?;
-        let buf = self.view.buffer();
-        let full = buf
-            .text(&buf.start_iter(), &buf.end_iter(), true)
-            .to_string();
-        let byte = bytes_for_chars(&full, iter.offset());
-        crate::markdown::links::link_at(&full, byte)
-    }
-
-    fn paint_caution_span(&self, start: usize, end: usize) {
-        let buf = self.view.buffer();
-        let full = buf
-            .text(&buf.start_iter(), &buf.end_iter(), true)
-            .to_string();
-        let tag = caution_tag(&buf, &self.view);
-        let clear_from = buf.start_iter();
-        let clear_to = buf.end_iter();
-        buf.remove_tag(&tag, &clear_from, &clear_to);
-        let from = buf.iter_at_offset(chars_for_bytes(&full, start));
-        let to = buf.iter_at_offset(chars_for_bytes(&full, end));
-        buf.apply_tag(&tag, &from, &to);
-    }
-
-    fn activate_markdown_link(&self, x: f64, y: f64, ctrl: bool) -> bool {
-        let Some(span) = self.link_at_pointer(x, y) else {
-            return false;
-        };
-        let root = self.md_workdir.borrow().clone();
-        let from = self.current_rel.borrow().clone();
-        let decision = crate::markdown::links::duo_click(
-            ctrl,
-            &span.target,
-            root.as_deref(),
-            from.as_deref(),
-            |path| path.is_dir(),
-            path_is_executable,
-        );
-        if let crate::markdown::links::DuoClick::Other { rel, slug } = decision {
-            let hook = self.md_nav.on_open_other.borrow().clone();
-            if let Some(hook) = hook {
-                hook(&rel, slug.as_deref());
-                return true;
-            }
-        }
-        let plan = crate::markdown::links::plan_click(
-            &span.target,
-            root.as_deref(),
-            from.as_deref(),
-            |path| path.is_dir(),
-            path_is_executable,
-        );
-        match plan {
-            crate::markdown::links::ClickPlan::ExpandDir(rel) => {
-                let hook = self.md_nav.on_expand_dir.borrow().clone();
-                if let Some(hook) = hook {
-                    hook(&rel);
-                }
-                true
-            }
-            crate::markdown::links::ClickPlan::Review {
-                target,
-                executable,
-                editor_rel,
-            } => {
-                md_preview::present_shared_link_review(
-                    self.view.upcast_ref(),
-                    &self.md_nav,
-                    &target,
-                    executable,
-                    editor_rel,
-                );
-                true
-            }
-            crate::markdown::links::ClickPlan::Pass => self.activate_passed_link(&span.target),
-        }
-    }
-
-    fn activate_passed_link(&self, href: &str) -> bool {
-        let root = self.md_workdir.borrow().clone();
-        let from = self.current_rel.borrow().clone();
-        match paths::classify_md_link(href, root.as_deref(), from.as_deref()) {
-            MdLinkTarget::Fragment(slug) => {
-                self.reveal_slug(&slug);
-                true
-            }
-            MdLinkTarget::Worktree { rel, fragment } => {
-                let hook = self.md_nav.on_open_path.borrow().clone();
-                if let Some(hook) = hook {
-                    hook(&rel, fragment.as_deref());
-                }
-                true
-            }
-            MdLinkTarget::External(uri) => {
-                md_preview::present_shared_link_review(
-                    self.view.upcast_ref(),
-                    &self.md_nav,
-                    &uri,
-                    false,
-                    None,
-                );
-                true
-            }
-            MdLinkTarget::Deny => false,
-        }
-    }
-
-    fn reveal_slug(&self, slug: &str) {
-        let buf = self.view.buffer();
-        let full = buf
-            .text(&buf.start_iter(), &buf.end_iter(), true)
-            .to_string();
-        let entries = md_index::entries_from_markdown(&full);
-        let mut seen = HashMap::new();
-        for entry in entries {
-            let got =
-                markdown::unique_heading_slug(&markdown::heading_slug(&entry.text), &mut seen);
-            if got.eq_ignore_ascii_case(slug) {
-                self.reveal_heading(entry.line);
-                return;
-            }
-        }
     }
 
     /// Ctrl+click. `clicked_right` is the half under the pointer. One file uses false.
@@ -9453,31 +9270,6 @@ fn copy_import_dir(src: &Path, dest: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn path_is_executable(path: &Path) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return false;
-    };
-    if !meta.file_type().is_file() {
-        return false;
-    }
-    use std::os::unix::fs::PermissionsExt;
-    meta.permissions().mode() & 0o111 != 0
-}
-
-#[allow(deprecated)]
-fn caution_tag(buf: &gtk::TextBuffer, view: &sourceview5::View) -> gtk::TextTag {
-    use gtk::prelude::TextTagExt;
-    if let Some(tag) = buf.tag_table().lookup("gm-md-link-caution") {
-        return tag;
-    }
-    let tag = gtk::TextTag::new(Some("gm-md-link-caution"));
-    if let Some(color) = view.style_context().lookup_color("warning_color") {
-        tag.set_foreground_rgba(Some(&color));
-    }
-    buf.tag_table().add(&tag);
-    tag
 }
 
 /// One undo step. The caret moves to the end of the inserted text.

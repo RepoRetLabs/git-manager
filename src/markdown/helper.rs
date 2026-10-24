@@ -7,7 +7,6 @@
 //! link, or picture string builder lives here.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
 use std::rc::Rc;
 
 use gtk::glib::clone;
@@ -1378,8 +1377,3 @@ fn insert_blank_link(pane: &EditorPane) {
         &crate::markdown::links::markdown_link("link", "path"),
     );
 }
-
-pub(crate) use crate::markdown::link_panel::{
-    apply_link_handle_motion, finish_link_handle_drag, install_link_mock, link_drag_target,
-    LinkMock,
-};

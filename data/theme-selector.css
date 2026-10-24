@@ -1603,6 +1603,52 @@ button.flat.file-pdf-settings:active {
   background-color: @accent_bg_color;
 }
 
+popover.md-link-panel contents {
+  padding: 6px;
+}
+
+.md-link-action {
+  background-color: alpha(@theme_fg_color, 0.16);
+  color: @theme_fg_color;
+  border-radius: 6px;
+}
+
+.md-link-action:hover,
+.md-link-action:active {
+  background-color: alpha(@theme_fg_color, 0.22);
+}
+
+.md-link-map {
+  background-color: alpha(@theme_fg_color, 0.06);
+  border-radius: 8px;
+}
+
+.md-link-map scrolledwindow,
+.md-link-map scrolledwindow > viewport,
+list.md-link-headings,
+list.md-link-headings > row {
+  background-color: transparent;
+}
+
+list.md-link-headings > row {
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 6px;
+}
+
+list.md-link-headings > row:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+list.md-link-headings label.md-link-h1 {
+  font-weight: 700;
+}
+
+list.md-link-headings label.md-link-h2 {
+  font-weight: 600;
+}
+
 .md-link-menu {
   padding: 4px;
 }
@@ -1613,13 +1659,24 @@ button.flat.file-pdf-settings:active {
 }
 
 .md-link-handle {
-  min-width: 18px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
   border-radius: 6px;
-  background-color: alpha(@theme_fg_color, 0.12);
+  background-color: mix(@theme_bg_color, @theme_fg_color, 0.16);
+  color: @theme_fg_color;
 }
 
-.md-link-handle:hover {
-  background-color: alpha(@theme_fg_color, 0.2);
+.md-link-handle:hover,
+.md-link-handle.md-link-grabbed,
+.md-link-handle.md-link-grabbed:hover {
+  background-color: mix(@theme_bg_color, @theme_fg_color, 0.24);
+  color: @theme_fg_color;
+}
+
+.md-link-bar {
+  background-color: @accent_bg_color;
+  min-width: 3px;
 }
 
 popover.file-pdf-settings contents {

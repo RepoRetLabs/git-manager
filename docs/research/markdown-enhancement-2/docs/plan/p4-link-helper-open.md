@@ -35,4 +35,4 @@ The panel is one `gtk::Popover` with `autohide` on. `connect_closed` removes it 
 
 ## Resume
 
-The file dialog turns autohide off before it opens and returns focus to the address field. The heading list turns autohide off for its resize, then restores it. `closed` does not call `popup`. An outside click, including the header Markdown Map, hides the panel and drops the key grab on idle. The mock insert mark is parented before the panel is shown. The grab only redraws that mark. After release, the real caret moves once and the helper follows it once. Esc and Insert still close the panel.
+The placement mark is a 3 px accent bar in the editor. The grab handle sits 4 px to its left, about 175% larger than the old strip, and paints above the text. The bar snaps onto each character. The popup eases after the handle, 5 px clear of it. The editor caret stays hidden. Display text shares the close button’s row. A close button, and Escape, close the panel. Insert writes at the bar.
