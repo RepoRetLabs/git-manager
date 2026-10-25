@@ -51,8 +51,33 @@ pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
     icon_dirs_beside_exe()
 }
 
+const ICON_RESOURCE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/gm-icons.gresource"));
+const ICON_RESOURCE_PATH: &str = "/io/github/gitmanager/GitManager/icons";
+
+/// `data/icons/Adwaita/` bundled so those SVGs win over the desktop theme.
+fn register_bundled_icons() {
+    use std::sync::Once;
+
+    static ONCE: Once = Once::new();
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let display = display.clone();
+    ONCE.call_once(move || {
+        let bytes = gtk::glib::Bytes::from_static(ICON_RESOURCE);
+        match gtk::gio::Resource::from_data(&bytes) {
+            Ok(resource) => {
+                gtk::gio::resources_register(&resource);
+                gtk::IconTheme::for_display(&display).add_resource_path(ICON_RESOURCE_PATH);
+            }
+            Err(err) => eprintln!("git-mgr: icon resource failed: {err}"),
+        }
+    });
+}
+
 /// Register vendored icons on the display theme. Dev and installed layouts both apply.
 pub fn install_icons() {
+    register_bundled_icons();
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
@@ -319,11 +344,11 @@ mod tests {
     #[test]
     fn pdf_settings_gear_icon_is_installed_into_share_icons() {
         let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("data/icons/hicolor/scalable/categories/applications-system-symbolic.svg");
+            .join("data/icons/Adwaita/settings/applications-system-symbolic.svg");
         assert!(icon.is_file(), "{}", icon.display());
         let meson = include_str!("../../data/meson.build");
         assert!(
-            meson.contains("'categories'"),
+            meson.contains("hicolor' / 'scalable' / 'categories'"),
             "Windows and macOS bundles only search share/icons"
         );
     }
@@ -388,6 +413,10 @@ mod tests {
         assert!(theme.has_icon("software-update-available-symbolic"));
         assert!(theme.has_icon("object-select-symbolic"));
         assert!(theme.has_icon("document-send-symbolic"));
+        assert!(theme.has_icon("document-print-symbolic"));
+        assert!(theme.has_icon("view-list-bullet-round-symbolic"));
+        assert!(theme.has_icon("view-list-checklist-symbolic"));
+        assert!(theme.has_icon("list-drag-handle-symbolic"));
         for name in [
             "io.github.gitmanager.archive-close-symbolic",
             "package-x-generic-symbolic",
@@ -403,12 +432,13 @@ mod tests {
                 gtk::TextDirection::Ltr,
                 gtk::IconLookupFlags::empty(),
             );
-            let file = icon
-                .file()
-                .unwrap_or_else(|| panic!("{name} did not resolve"));
-            let texture = gtk::gdk::Texture::from_file(&file)
-                .unwrap_or_else(|err| panic!("{name} did not render: {err}"));
-            assert!(texture.width() > 0, "{name} rendered empty");
+            if let Some(file) = icon.file() {
+                let texture = gtk::gdk::Texture::from_file(&file)
+                    .unwrap_or_else(|err| panic!("{name} did not render: {err}"));
+                assert!(texture.width() > 0, "{name} rendered empty");
+            } else {
+                assert!(icon.icon_name().is_some(), "{name} did not resolve");
+            }
         }
     }
 }

@@ -1,0 +1,31 @@
+---
+title: "data/icons/Adwaita/chrome"
+description: "Noun catalog of chrome icons copied for portability; hicolor remains the GTK install source."
+version: "1.0.0"
+status: current
+audience:
+  - developers
+  - maintainers
+  - ai-agents
+doc_type: other
+related:
+  - ../README.md
+  - ../../README.md
+last_updated: "2026-10-24"
+---
+
+# chrome
+
+Window, tab, menu, and interactive UI chrome (including drag handle). Copied from `hicolor/` plus research `list-drag-handle-symbolic`.
+
+**Related:** [Adwaita index](../README.md) · [data/icons](../../README.md)
+
+| | File | Function |
+|---|------|----------|
+| ![](focus-legacy-systray-symbolic.svg) | [focus-legacy-systray-symbolic.svg](focus-legacy-systray-symbolic.svg) | Tools maximize glyph at rest |
+| ![](list-drag-handle-symbolic.svg) | [list-drag-handle-symbolic.svg](list-drag-handle-symbolic.svg) | Six-dot grip on the Link Helper handle |
+| ![](media-record-symbolic.svg) | [media-record-symbolic.svg](media-record-symbolic.svg) | Record / capture control |
+| ![](open-menu-symbolic.svg) | [open-menu-symbolic.svg](open-menu-symbolic.svg) | Primary / overflow menu |
+| ![](tab-new-symbolic.svg) | [tab-new-symbolic.svg](tab-new-symbolic.svg) | Open a new tab |
+| ![](window-maximize-symbolic.svg) | [window-maximize-symbolic.svg](window-maximize-symbolic.svg) | Maximize a window or Tools pane |
+| ![](window-restore-symbolic.svg) | [window-restore-symbolic.svg](window-restore-symbolic.svg) | Restore a maximized window |

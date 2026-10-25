@@ -10,7 +10,7 @@ doc_type: other
 related:
   - README.md
   - PLAN.md
-  - assets/README.md
+  - ../../../data/icons/Adwaita/README.md
   - ../../WORKBOARD.md
 last_updated: "2026-10-20"
 ---
@@ -21,9 +21,9 @@ Decision record for `markdown-enhance-v2`. Live status and the pending map are [
 
 **Version:** 0.5.0  
 **Location:** `docs/research/markdown-enhancement/ENHANCEMENTS.md`  
-**Related:** [folder index](README.md) · [PLAN.md](PLAN.md) · [icon map](assets/README.md) · [live workboard](../../WORKBOARD.md)
+**Related:** [folder index](README.md) · [PLAN.md](PLAN.md) · [icons](../../../data/icons/Adwaita/README.md) · [live workboard](../../WORKBOARD.md)
 
-The shipped program is archived at [markdown-enhance-v1](../../plan/archive/markdown-enhance-v1/). Icons and roles are in [assets/README.md](assets/README.md).
+The shipped program is archived at [markdown-enhance-v1](../../plan/archive/markdown-enhance-v1/). Icons are in [data/icons/Adwaita/](../../../data/icons/Adwaita/README.md).
 
 ## What the editor does today
 
@@ -46,15 +46,15 @@ These command icons have no row on that menu. Link insert is the Markdown Map an
 
 Right-click in the Files markdown editor opens a short bar at the caret, in the same spirit as the Microsoft Office mini toolbar. The bar prefers the space just above the caret. When that space is too small, it sits just below. It tracks that click.
 
-The bar is how a person reaches the insert and format actions without hunting the text menu. Buttons use the icons in [assets/README.md](assets/README.md). Each button calls one command. There is no second implementation. One undo step stays the rule. Compare views stay untouched.
+The bar is how a person reaches the insert and format actions without hunting the text menu. Buttons use the icons in [data/icons/Adwaita/](../../../data/icons/Adwaita/README.md). Each button calls one command. There is no second implementation. One undo step stays the rule. Compare views stay untouched.
 
 | Button | Icon | Command |
 |--------|------|---------|
 | Italic | `format-text-italic-symbolic.svg` | **Ctrl+I** |
 | Bold | `format-text-bold-symbolic.svg` | **Ctrl+B** |
-| Bullet list | `view-list-bullet-symbolic.svg` | Insert `- ` |
+| Bullet list | `view-list-bullet-round-symbolic.svg` | Insert `- ` |
 | Numbered list | `view-list-ordered-symbolic.svg` | Insert `1. ` |
-| Task list | `view-list-symbolic.svg` | Insert `- [ ]` |
+| Task list | `view-list-checklist-symbolic.svg` | Insert `- [ ]` |
 | Table | `view-grid-symbolic.svg` | Insert a two-column table |
 | Picture | `insert-image-symbolic.svg` | Item 2 |
 | Link | `insert-link-symbolic.svg` | In-file, repository, or web link |

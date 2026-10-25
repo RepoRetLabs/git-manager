@@ -1846,10 +1846,10 @@ fn library_worktree_row_uses_application_icon() {
         "a reserved session-dot slot leaves a gap when the dot is hidden"
     );
     assert!(!body.contains("dot_slot"));
-    let icons = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor");
-    let color = icons.join("scalable/apps/io.github.gitmanager.GitManager.svg");
-    let symbolic = icons.join("symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg");
-    let busy_icon = icons.join("symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg");
+    let icons = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/Adwaita/app");
+    let color = icons.join("io.github.gitmanager.GitManager.svg");
+    let symbolic = icons.join("io.github.gitmanager.GitManager-symbolic.svg");
+    let busy_icon = icons.join("io.github.gitmanager.GitManager-busy-symbolic.svg");
     assert!(
         color.is_file(),
         "application icon missing: {}",
@@ -1865,14 +1865,13 @@ fn library_worktree_row_uses_application_icon() {
         "busy dial symbolic missing: {}",
         busy_icon.display()
     );
-    const COLOR: &str = include_str!(
-        "../../../data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg"
-    );
+    const COLOR: &str =
+        include_str!("../../../data/icons/Adwaita/app/io.github.gitmanager.GitManager.svg");
     const SYMBOLIC: &str = include_str!(
-        "../../../data/icons/hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg"
+        "../../../data/icons/Adwaita/app/io.github.gitmanager.GitManager-symbolic.svg"
     );
     const BUSY: &str = include_str!(
-        "../../../data/icons/hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg"
+        "../../../data/icons/Adwaita/app/io.github.gitmanager.GitManager-busy-symbolic.svg"
     );
     assert!(
         COLOR.contains("fill-rule=\"evenodd\""),

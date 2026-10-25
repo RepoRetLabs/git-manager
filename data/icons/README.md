@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
-description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (PDF settings gear, Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.23"
+description: Hicolor install tree for the app ring and vendored symbolics, plus Adwaita noun-folder portability catalog. Open when adding a symbolic; not desktop or gschema.
+version: "1.1.3"
 status: current
 audience:
   - developers
@@ -11,7 +11,8 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/linux/debian/deb13/copyright
-last_updated: "2026-10-13"
+  - ./Adwaita/README.md
+last_updated: "2026-10-24"
 ---
 
 # data/icons/
@@ -19,25 +20,24 @@ last_updated: "2026-10-13"
 Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/linux/debian/deb13/copyright)
 (CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0; attribute GNOME Project).
 
-**Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build)
+**Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build) · [Adwaita catalog](./Adwaita/README.md)
 
 ## Files
 
 | File | Function |
 |------|----------|
-| `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color ring (About, desktop) |
-| `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Recolorable ring (`currentColor`; Ctrl+O worktree rows, empty page). Tools session tints the ring accent |
-| `hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg` | Same ring with a notch; CSS-rotated while a Tools command runs |
-| `hicolor/scalable/actions/` | Vendored Adwaita action icons, original Git Manager symbolics, and the GitHub mark. |
-| `hicolor/scalable/categories/applications-system-symbolic.svg` | Vendored Adwaita gear for the PDF settings button. |
-| `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
-| `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`, `software-update-available-symbolic` for an outdated archive) |
-| `hicolor/scalable/apps/web-browser-symbolic.svg` | Vendored Adwaita (legacy) browser glyph |
-| `hicolor/scalable/apps/preferences-desktop-display-symbolic.svg` | Vendored Adwaita (legacy) display glyph |
+| [Adwaita/](./Adwaita/README.md) | Icon files. The app bundle and Meson both read this tree. Meson installs copies into the system hicolor layout |
+
+## Install vs catalog
+
+| Tree | Role |
+|------|------|
+| `Adwaita/` | The only icon tree in the repo. Linux loads these files. Windows and Mac sets can sit beside this folder later |
+| Installed `share/icons/hicolor/` | Meson copies the Adwaita SVGs here so the desktop icon theme can find them |
 
 ## When to add a sibling
 
-Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/linux/debian/deb13/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
+Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list it in that folder’s README, and add an `install_data` row in [data/meson.build](../meson.build) for the hicolor context GTK should install. Record the license in [debian/copyright](../../packaging/linux/debian/deb13/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
 
 ---
 
@@ -45,6 +45,9 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.1.3 | Debian copyright link is `packaging/linux/debian/deb13/copyright` (2026-10-24) |
+| 1.1.2 | Removed the in-repo `hicolor/` tree. Adwaita is the only icon source; Meson still installs a hicolor layout (2026-10-24) |
+| 1.1.0 | Added `Adwaita/` noun portability catalog (copies from hicolor + markdown research). hicolor stays install source (2026-10-24) |
 | 1.0.22 | Bundled SVG icons may keep xmlns because it is never fetched. A real link stays forbidden (2026-10-12) |
 | 1.0.21 | `applications-system-symbolic` copied from Adwaita categories for the PDF settings gear. Attribution: GNOME Project (2026-10-11) |
 | 1.0.19 | `software-update-available-symbolic` copied from Adwaita. Attribution: GNOME Project (2026-10-07) |

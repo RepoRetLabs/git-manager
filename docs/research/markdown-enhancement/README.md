@@ -11,7 +11,7 @@ It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-ki
 | [PLAN.md](PLAN.md) | Mission, decisions, architecture, stages |
 | [WORKBOARD.md](WORKBOARD.md) | v1 decision record. Live status is the root workboard |
 | [docs/plan/](docs/plan/README.md) | v1 phase briefs |
-| [assets/](assets/README.md) | Symbolic icons and which shipped stage each one matches |
+| [data/icons/Adwaita/](../../../data/icons/Adwaita/README.md) | Icon files, including the former research asset set |
 | [ENHANCEMENTS.md](ENHANCEMENTS.md) | Decision record for `markdown-enhance-v2` |
 | [LOG.md](LOG.md) | Observation log. The implementation order is [markdown-enhancement-2](../markdown-enhancement-2/README.md) |
 

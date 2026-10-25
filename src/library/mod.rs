@@ -828,18 +828,17 @@ mod tests {
 
     #[test]
     fn library_status_icons_are_vendored() {
-        let actions =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
+        let icons = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/Adwaita");
         for name in [
-            "selection-mode-symbolic.svg",
-            "help-about-symbolic.svg",
-            "mail-mark-junk-symbolic.svg",
-            "mail-reply-sender-symbolic.svg",
-            "edit-clear-all-symbolic.svg",
-            "document-revert-rtl-symbolic.svg",
-            "document-revert-symbolic.svg",
+            "library/selection-mode-symbolic.svg",
+            "library/help-about-symbolic.svg",
+            "library/mail-mark-junk-symbolic.svg",
+            "github/mail-reply-sender-symbolic.svg",
+            "edit/edit-clear-all-symbolic.svg",
+            "document/document-revert-rtl-symbolic.svg",
+            "document/document-revert-symbolic.svg",
         ] {
-            let path = actions.join(name);
+            let path = icons.join(name);
             assert!(path.is_file(), "vendored icon missing: {}", path.display());
         }
     }

@@ -23,6 +23,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - While the editor scrolls, the Link Helper stays inside the editor and rides the edge it meets, then returns beside the caret.
 - Choosing a heading closes Markdown Map with the same ease as the other menus.
+- Print uses the print icon. Bullet and task list use the round-bullet and checklist icons. The grab handle uses the six-dot grip. Icon files live only under `data/icons/Adwaita/`.
 - Closing the Link Helper, or Insert, returns the blinking caret to the editor.
 - A link in the editor source stays text. Link clicks stay in the preview.
 - The markdown helper hides with Undo and Redo when Tools covers the editor, and comes back when that view returns.

@@ -13,12 +13,7 @@ License: CC0-1.0
 Comment: AppStream <metadata_license>CC0-1.0</metadata_license>.
  Project license remains GPL-3+.
 
-Files: data/icons/hicolor/scalable/actions/*
- data/icons/hicolor/scalable/places/*
- data/icons/hicolor/scalable/status/*
- data/icons/hicolor/scalable/categories/*
- data/icons/hicolor/scalable/apps/preferences-desktop-display-symbolic.svg
- data/icons/hicolor/scalable/apps/web-browser-symbolic.svg
+Files: data/icons/Adwaita/*/*
 Copyright: GNOME Project
 License: CC-BY-SA-3.0 or LGPL-3
 Comment: Copied from adwaita-icon-theme symbolic SVGs.
@@ -26,24 +21,25 @@ Comment: Copied from adwaita-icon-theme symbolic SVGs.
  software-update-available-symbolic is the archive-outdated mark.
  applications-system-symbolic is the PDF settings gear.
 
-Files: data/icons/hicolor/scalable/actions/delta-symbolic.svg
- data/icons/hicolor/scalable/actions/io.github.gitmanager.archive-close-symbolic.svg
+Files: data/icons/Adwaita/view/delta-symbolic.svg
+ data/icons/Adwaita/archive/io.github.gitmanager.archive-close-symbolic.svg
+ data/icons/Adwaita/app/*
 Copyright: 2026 Git Manager contributors
 License: GPL-3+
 Comment: Original glyphs. Not Adwaita.
  delta-symbolic is Files Versions Changes.
  io.github.gitmanager.archive-close-symbolic is Archive & Close.
 
-Files: data/icons/hicolor/scalable/actions/package-x-generic-symbolic.svg
- data/icons/hicolor/scalable/actions/document-send-symbolic.svg
+Files: data/icons/Adwaita/archive/package-x-generic-symbolic.svg
+ data/icons/Adwaita/archive/document-send-symbolic.svg
 Copyright: GNOME Project
 License: CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0
 Comment: Copied from adwaita-icon-theme symbolic SVGs
  (package-x-generic-symbolic, document-send-symbolic).
  Attribution: GNOME Project.
 
-Files: data/icons/hicolor/scalable/actions/github.svg
- data/icons/hicolor/scalable/actions/github-symbolic.svg
+Files: data/icons/Adwaita/github/github.svg
+ data/icons/Adwaita/github/github-symbolic.svg
 Copyright: GitHub, Inc.
 License: MIT
 Comment: Official GitHub Mark (Invertocat). Recolorable. GitHub is a trademark of GitHub, Inc.

@@ -225,7 +225,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Vendored hayro | `src/build/vendor/` — hayro 0.7.1 plus `render_region` (`hayro.patch`). Registry `hayro-interpret` and `hayro-syntax` stay. `cargo audit` does not cover this copy ([vendor README](../src/build/vendor/README.md)) |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
-| Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
+| Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); icon files under `data/icons/Adwaita/` (Meson installs them into hicolor) |
 | Debian packaging skeleton | [packaging/linux/debian/deb13/](../packaging/linux/debian/deb13/) — thin vendor `.deb` files; P5 polish; optional `git-manager-nautilus` |
 | Nautilus Files extension | `src/nautilus/` — optional package `git-manager-nautilus`; core `.deb` Suggests only (no Depends `nautilus`) |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |

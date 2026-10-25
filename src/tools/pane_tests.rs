@@ -760,8 +760,7 @@ fn tools_maximize_uses_focus_legacy_systray() {
         !css.contains("background: none"),
         "single-tab override must restore the selected-tab fill"
     );
-    let actions =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
+    let actions = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/Adwaita/chrome");
     let path = actions.join("focus-legacy-systray-symbolic.svg");
     assert!(path.is_file(), "vendored icon missing: {}", path.display());
 }

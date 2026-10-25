@@ -1089,7 +1089,7 @@ pub fn line_change_only_check_label() -> &'static str {
     "Changes"
 }
 
-/// Hicolor symbolic for that control (`data/icons/hicolor/scalable/actions/`).
+/// Versions line-change glyph (`data/icons/Adwaita/view/delta-symbolic.svg`).
 #[must_use]
 pub fn line_change_only_check_icon() -> &'static str {
     "delta-symbolic"

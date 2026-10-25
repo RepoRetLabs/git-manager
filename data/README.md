@@ -1,7 +1,7 @@
 ---
 title: "data/"
 description: "Catalog of installable desktop, schema, AppStream, man page, theme CSS, and icon sources (file → unique role). Open when adding a data sibling; not CLI-GUIDE or SECURITY."
-version: "1.0.0"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -12,10 +12,11 @@ related:
   - ../kit/RULES.md
   - ../kit/MARKDOWN-STANDARD.md
   - ./icons/README.md
+  - ./icons/Adwaita/README.md
   - ../CLI-GUIDE.md
   - ../packaging/linux/debian/deb13/README.md
   - ../meson.build
-last_updated: "2026-09-18"
+last_updated: "2026-10-24"
 ---
 
 # data/
@@ -36,7 +37,7 @@ Catalog of intentional files in this folder (file → unique role).
 | [io.github.gitmanager.GitManager.metainfo.xml.in](./io.github.gitmanager.GitManager.metainfo.xml.in) | AppStream metainfo (release dates; `@version@` from meson) |
 | [meson.build](./meson.build) | Installs desktop, AppStream, schema, icons, and `git-mgr(1)` |
 | [theme-selector.css](./theme-selector.css) | In-app pane-rule and chrome CSS (Files sidebar, Tools, pulse) |
-| [icons/](./icons/README.md) | Hicolor app ring and vendored Adwaita symbolics (file list there) |
+| [icons/](./icons/README.md) | Hicolor install tree plus Adwaita noun portability catalog |
 
 ## When to add a sibling
 
@@ -48,4 +49,5 @@ When adding, moving, or splitting a path here, follow [files.md](../kit/rules/fi
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Debian packaging link is `packaging/linux/debian/deb13/` (2026-10-24) |
 | 1.0.0 | Directory index (2026-09-18) |

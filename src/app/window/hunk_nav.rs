@@ -507,7 +507,7 @@ mod tests {
         assert_eq!(super::hunk_toggle_tooltip(), "Manual hunk stage selection");
         assert_eq!(super::hunk_toggle_icon(), "edit-select-symbolic");
         let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("data/icons/hicolor/scalable/actions/edit-select-symbolic.svg");
+            .join("data/icons/Adwaita/edit/edit-select-symbolic.svg");
         assert!(icon.is_file(), "vendored icon missing: {}", icon.display());
     }
 
