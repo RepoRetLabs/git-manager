@@ -1,23 +1,16 @@
 //! Write one archive zip into `{projects}/archives/`.
 //!
 //! Refresh replaces the previous zip with a temp file and a rename.
-//! The worktree is trashed only after the zip verifies.
+//! The worktree is trashed only after the zip verifies. Desktop trash is
+//! the Linux host.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use gtk::gio::prelude::FileExt;
 use zip::ZipArchive;
 
 use crate::library::archives;
 use crate::pack::{self, PackError};
-
-/// Move `path` to the desktop trash. No shell.
-pub fn trash_path(path: &Path) -> Result<(), String> {
-    gtk::gio::File::for_path(path)
-        .trash(gtk::gio::Cancellable::NONE)
-        .map_err(|err| err.to_string())
-}
 
 /// Trash the worktree only after the archive zip verified.
 #[must_use]

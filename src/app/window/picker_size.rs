@@ -1900,9 +1900,9 @@ fn library_worktree_row_uses_application_icon() {
 #[test]
 fn path_done_dot_hugs_path_text() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    const PROCESS: &str = include_str!("../../tools/process.rs");
+    const PROCESS: &str = include_str!("../../tools/task_notice.rs");
     assert!(
-        WINDOW.contains("let path_cluster = gtk::Box::new(gtk::Orientation::Horizontal, process::PATH_DONE_DOT_GAP_PX)"),
+        WINDOW.contains("let path_cluster = gtk::Box::new(\n        gtk::Orientation::Horizontal,\n        task_notice::PATH_DONE_DOT_GAP_PX,"),
         "path button child must be a hugging cluster"
     );
     assert!(
@@ -1965,11 +1965,11 @@ fn path_done_dot_hugs_path_text() {
     assert!(PROCESS.contains("pub const fn path_done_dot_valign_center"));
     assert!(PROCESS.contains("pub const fn path_done_dot_hugs_path_text"));
     assert!(PROCESS.contains("fn path_label_max_width_px"));
-    assert!(crate::process::path_done_dot_align_end());
-    assert!(crate::process::path_done_dot_valign_center());
-    assert!(crate::process::path_done_dot_hugs_path_text());
-    assert_eq!(crate::process::path_label_max_width_px(240, 0), 240);
-    assert_eq!(crate::process::path_label_max_width_px(240, 1), 226);
+    assert!(crate::task_notice::path_done_dot_align_end());
+    assert!(crate::task_notice::path_done_dot_valign_center());
+    assert!(crate::task_notice::path_done_dot_hugs_path_text());
+    assert_eq!(crate::task_notice::path_label_max_width_px(240, 0), 240);
+    assert_eq!(crate::task_notice::path_label_max_width_px(240, 1), 226);
     assert!(WINDOW.contains("path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen)"));
     assert!(WINDOW.contains("set_width_request(-1)"));
     assert!(WINDOW.contains("set_max_width_chars"));
@@ -2664,7 +2664,8 @@ fn ctrl_shift_n_create_new_only_while_repository_list_is_open() {
 
 #[test]
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
-    const PROCESS: &str = include_str!("../../tools/process.rs");
+    const PROCESS: &str = include_str!("../../host/linux/common/tools/process.rs");
+    const NOTICE: &str = include_str!("../../tools/task_notice.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));
     assert!(PROCESS.contains("parse_proc_stat"));
     assert!(PROCESS.contains("tpgid"));
@@ -2685,8 +2686,8 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("session_complete_dot()"));
     assert!(HOST.contains("tools_session_activate"));
     assert!(HOST.contains("TASK_COMPLETE_SOUND"));
-    assert!(PROCESS.contains("should_notify_task_complete"));
-    assert!(PROCESS.contains("session_complete_dot_visible"));
+    assert!(NOTICE.contains("should_notify_task_complete"));
+    assert!(NOTICE.contains("session_complete_dot_visible"));
 }
 
 #[test]
@@ -2786,7 +2787,7 @@ fn github_sync_account_primary_t11_t14() {
     const FILES: &str = include_str!("files_changes.rs");
     const HOME: &str = include_str!("github_home.rs");
     const WATCH: &str = include_str!("repo_watch.rs");
-    const TREE: &str = include_str!("files_tree.rs");
+    const TREE: &str = include_str!("../../host/linux/common/ui/files_tree.rs");
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(include_str!("repo_facts.rs").contains("github_sync_plan"));
     assert!(FILES.contains("github_clean_account_visible"));

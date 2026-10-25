@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — architecture"
 description: Shipped GTK 4 stack, window layout (Files | GitHub | History), and Debian/Cargo dependencies. Not CLI-GUIDE and not SECURITY.
-version: "1.2.10"
+version: "1.2.11"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ../WORKBOARD.md
   - ./branch-sessions.md
   - ../research/windows-port.md
-last_updated: "2026-09-19"
+last_updated: "2026-10-24"
 ---
 
 # Git Manager — architecture
@@ -67,7 +67,7 @@ sudo apt install \
   pkg-config meson ninja-build build-essential
 ```
 
-Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/debian/build-deb.sh`. Do not compile anything under `docs/` as this product.
+Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/linux/debian/deb13/build-deb.sh`. Do not compile anything under `docs/` as this product.
 
 ## 4. Next
 

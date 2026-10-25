@@ -123,9 +123,14 @@ fn attach_global_excludes_watch(repo_path: &Path, reload: &HistoryReload) {
     // The worker has not answered yet. Watch libgit2's folder now.
     let slots = excludes_watch_slots(reload);
     let queued = reload.clone();
-    let watch = crate::worktree::ignore::watch_global_excludes(&repo, None, slots, move || {
-        note_global_excludes_changed(&queued);
-    });
+    let watch = crate::host::linux::common::worktree::excludes_watch::watch_global_excludes(
+        &repo,
+        None,
+        slots,
+        move || {
+            note_global_excludes_changed(&queued);
+        },
+    );
     drop(repo);
     *reload.excludes_watch.borrow_mut() = Some(watch);
 }
@@ -146,12 +151,14 @@ fn retarget_excludes_watch(reload: &HistoryReload) {
         return;
     }
     let queued = reload.clone();
-    *slot = Some(crate::worktree::ignore::watch_global_excludes(
-        &repo,
-        cached.as_ref(),
-        slots,
-        move || note_global_excludes_changed(&queued),
-    ));
+    *slot = Some(
+        crate::host::linux::common::worktree::excludes_watch::watch_global_excludes(
+            &repo,
+            cached.as_ref(),
+            slots,
+            move || note_global_excludes_changed(&queued),
+        ),
+    );
 }
 
 fn excludes_watch_slots(reload: &HistoryReload) -> usize {
@@ -1310,7 +1317,7 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
     if !url.trim().starts_with("https://github.com/") {
         return false;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     match store.load() {
         Ok(Some(tokens)) => github::github_saved_session_is_unrecoverable(&tokens),
         _ => false,
@@ -1792,7 +1799,7 @@ fn run_github_sync_pull_ready(
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                let lookup = github::AnonymousSoup3Lookup;
+                let lookup = crate::host::linux::common::github::AnonymousSoup3Lookup;
                 let pulled = if !choices.is_empty() {
                     crate::worktree::clone_refresh::pull_with_choices_and_refresh(
                         &path, &choices, &lookup,
@@ -2571,7 +2578,7 @@ pub(crate) fn load_history_then(
     }
     reload.preview.show_none();
     if let Some(settings) = reload.settings.as_ref() {
-        if let Err(err) = recents::remember(Some(settings), &path) {
+        if let Err(err) = crate::host::linux::common::library::remember(Some(settings), &path) {
             reload.post_toast(adw::Toast::new(&err.to_string()));
         }
     }

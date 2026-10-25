@@ -592,7 +592,10 @@ impl MediaView {
                         .root
                         .root()
                         .and_then(|root| root.downcast::<gtk::Window>().ok());
-                    crate::preview::safety::launch_allowed_uri(parent.as_ref(), uri);
+                    crate::host::linux::common::preview::launch::launch_allowed_uri(
+                        parent.as_ref(),
+                        uri,
+                    );
                 }
             }
         }

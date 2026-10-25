@@ -351,8 +351,8 @@ mod tests {
         let commit_branch = &watch[commit_at..commit_at + 1200];
         assert!(commit_branch.contains("schedule_archive_after("));
         assert!(commit_branch.contains("AutoArchiveKind::Commit"));
-        let chain = include_str!("sync_chain.rs");
-        assert!(chain.contains("Pushed {name} to {remote} ({dst})."));
+        let plan = include_str!("../../github/sync_plan.rs");
+        assert!(plan.contains("Pushed {name} to {remote} ({dst})."));
         let pushed = watch.find("SyncToast::Pushed").expect("push toast");
         let push_branch = &watch[pushed..pushed + 700];
         assert!(push_branch.contains("schedule_archive_after("));

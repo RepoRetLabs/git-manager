@@ -1,6 +1,5 @@
-//! Right Tools pane: overlay, tabs, VTE.
+//! Tools pane model. Notice text stays here.
+//! VTE, the overlay slide, and the PTY busy probe are the Linux host.
 
 pub(crate) mod pane;
-pub(crate) mod process;
-pub(crate) mod slide;
-pub(crate) mod terminal;
+pub(crate) mod task_notice;

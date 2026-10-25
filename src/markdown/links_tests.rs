@@ -129,8 +129,8 @@ fn link_helper_blank_heading_and_file_fill() {
     assert!(link_write("Keep me", r"C:\note.md", Some(root), Some(from)).is_none());
     assert!(link_write("Keep me", "../../outside.md", Some(root), Some(from)).is_none());
 
-    let helper = include_str!("helper.rs");
-    let panel_src = include_str!("link_panel.rs");
+    let helper = include_str!("../host/linux/common/markdown/helper.rs");
+    let panel_src = include_str!("../host/linux/common/markdown/link_panel.rs");
     assert!(
         helper.contains("\"Insert Blank\"") && helper.contains("\"Link Helper\""),
         "the Link button does not open a dropdown"

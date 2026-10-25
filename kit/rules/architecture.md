@@ -1,7 +1,7 @@
 ---
 title: Architecture and Boundaries
 description: Package composition, entry points, runtime separation, dependency policy, and source layout (cite files.md).
-version: "1.2.1"
+version: "1.3.1"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ./contracts.md
   - ./security.md
   - ./files.md
-last_updated: "2026-09-11"
+last_updated: "2026-10-24"
 ---
 
 # Architecture and Boundaries
@@ -51,10 +51,12 @@ Public automation surfaces (CLI, API, schema fields) must follow [contracts.md](
 | Rule | This product |
 |------|----------------|
 | **Entry** | CLI binary `git-mgr`. Meson wraps Cargo. Entry `src/main.rs`. |
-| **Composition** | One GTK 4 + libadwaita process (explicit design). Optional Nautilus extension is a **separate** package (`git-manager-nautilus`); join at GNOME Files Open, not in-process Python. |
+| **Composition** | Shipped Debian binary: one GTK 4 + libadwaita process (explicit design for that channel). Optional Nautilus extension is a **separate** package (`git-manager-nautilus`); join at GNOME Files Open, not in-process Python. |
 | **Runtime separation** | Do not import Python from the Rust binary. Nautilus is GI inside Files. |
-| **Dependencies** | Distro shared libraries; `LIBGIT2_NO_VENDOR=1`; no WebKit / Electron / vendored libgit2. |
-| **Source layout** | [files.md](./files.md). Segments: `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `build`, `nautilus`. Live program: [docs/WORKBOARD.md](../../docs/WORKBOARD.md). |
+| **Dependencies** | Shipped `deb13`: distro shared libraries; `LIBGIT2_NO_VENDOR=1`; no WebKit / Electron / vendored libgit2. |
+| **Layers** | **Core** — Git and domain logic; no native widgets. **Host** — native chrome and OS APIs, one family per UI. **Payload** — packaging, certify, and channel trust; one payload OS per ship artifact. Working map: [core-host-architecture](../../docs/research/core-host-architecture/README.md). |
+| **Shipped channel** | Debian 13 (`deb13`) on the Linux host (GTK 4 + libadwaita). Packaging is [packaging/linux/debian/deb13/](../../packaging/linux/debian/deb13/). Do not empty-scaffold `windows/` or `macos/` until that payload is in progress. |
+| **Source layout** | [files.md](./files.md). Shipped segments include `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `markdown`, `build`, `nautilus` (not a closed catalog). Allowed host shape, not a tree that must exist yet: `src/host/<os-family>/<qualifier>/[<area>/]<noun>.rs` where qualifier is `common` or a distro family. Live program: [docs/WORKBOARD.md](../../docs/WORKBOARD.md). |
 | **Never** | Product source under `docs/`; compile anything under `docs/` as this binary |
 
 ---
@@ -63,6 +65,8 @@ Public automation surfaces (CLI, API, schema fields) must follow [contracts.md](
 
 | Version | Notes |
 |---------|--------|
+| 1.3.1 | Shipped `deb13` packaging is `packaging/linux/debian/deb13/` (2026-10-24) |
+| 1.3.0 | This repository: core / host / payload; shipped `deb13` GTK host; host path allowed, not scaffolded (2026-10-24) |
 | 1.2.1 | Never: no product compile under `docs/` (wrapper tree retired) (2026-09-11) |
 | 1.2.0 | Source-layout row cites files.md (kit 2.14.0); **This repository** overlay (one GTK process; Nautilus separate; historical crates/ until P3) |
 | 1.1.0 | Density restyle; rules unchanged |

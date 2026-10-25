@@ -1,7 +1,7 @@
 ---
 title: "Windows port — friction and portability habits"
 description: Research note on Git Manager as a second payload OS (Windows): GTK vs native host, ranked friction, Tools ConPTY/PowerShell vs VTE, and forward-only habits. Not SECURITY and not a kit Must.
-version: "1.1.1"
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -45,7 +45,7 @@ Do not empty-scaffold `src/windows/` or `src/core/`. Do not fold OS policy packs
 
 Meson probes pkg-config for gtk4, libadwaita, gtksourceview-5, vte-2.91-gtk4, libsoup-3.0, libsecret-1, libgit2. SECURITY forbids a private/vendored libgit2 so Debian can patch it. Windows must either ship those shared libs or **rewrite the trust row for that artifact only**.
 
-`data/` (desktop, AppStream, hicolor, `git-mgr.1`) and `packaging/debian/` do not apply. Need an installer (MSIX / WiX + GTK runtime), not a `.deb`. `src/build/certify.py --post` is ELF RELRO / BIND_NOW / PIE — not a PE binary.
+`data/` (desktop, AppStream, hicolor, `git-mgr.1`) and `packaging/linux/debian/deb13/` do not apply. Need an installer (MSIX / WiX + GTK runtime), not a `.deb`. `src/build/certify.py --post` is ELF RELRO / BIND_NOW / PIE — not a PE binary.
 
 ### Secrets
 
@@ -148,7 +148,7 @@ No layout program. No kit change. Habits when already touching a file:
 
 `src/git/` is already the best accidental core. `TokenStore` is already the secret seam. Tools and libsecret are already isolated modules. That is enough until a Windows artifact is real.
 
-When a Windows ship is real: new SECURITY runtime row, CLI-GUIDE host-only verbs, installer (not `packaging/debian/`), certify `--post` for PE or skip with OverallPass rules documented. Promote from this note; do not leave the only contract here.
+When a Windows ship is real: new SECURITY runtime row, CLI-GUIDE host-only verbs, installer (not `packaging/linux/debian/deb13/`), certify `--post` for PE or skip with OverallPass rules documented. Promote from this note; do not leave the only contract here.
 
 ---
 
@@ -156,6 +156,7 @@ When a Windows ship is real: new SECURITY runtime row, CLI-GUIDE host-only verbs
 
 | Version | Notes |
 |---------|--------|
+| 1.1.2 | Debian payload path is `packaging/linux/debian/deb13/` (2026-10-24) |
 | 1.1.1 | Cite core-host-architecture for the native-host layout target (2026-10-24) |
 | 1.1.0 | Tools: ConPTY/PowerShell vs VTE; first cut still defers the host (2026-09-20) |
 | 1.0.0 | Export of 2026-09-18 Windows friction discussion; efficiency habits only |

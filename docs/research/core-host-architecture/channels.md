@@ -1,7 +1,7 @@
 ---
 title: "Payload channels"
 description: "Ship channel IDs (deb13, win11, and peers), packaging homes, and trust/certify rows."
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -31,7 +31,7 @@ A **channel** is a ship target: OS family + release (or rolling) + install forma
 
 | Channel | Host code | Packaging (target) | Notes |
 |---------|-----------|--------------------|-------|
-| `deb13` | `host/linux/common` (+ `debian` if needed) | `packaging/linux/debian/deb13/` | Shipped today via `packaging/debian/` |
+| `deb13` | `host/linux/common` (+ `debian` if needed) | `packaging/linux/debian/deb13/` | Shipped Debian 13 `.deb` recipe |
 | `arch` (example) | `host/linux/common` (+ `arch` if needed) | `packaging/linux/arch/<channel>/` | Open when that payload exists |
 | `win11` | `host/windows/common` | `packaging/windows/win11/` | Research; see windows-port |
 | `mac27` (example) | `host/macos/common` | `packaging/macos/<channel>/` | Example ID; real tag matches the macOS release you ship |
@@ -61,4 +61,5 @@ Same Linux **common** sources can feed several Linux channels when Depends and p
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | `deb13` packaging path is shipped (2026-10-24) |
 | 1.0.0 | Initial channel table (2026-10-24) |

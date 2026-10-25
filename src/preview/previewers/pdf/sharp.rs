@@ -12,9 +12,10 @@ use gtk::glib;
 use gtk::prelude::*;
 
 use super::{PDF_READ_FAIL_CAP, PDF_SHARP_CACHE_MAX, PDF_SHARP_WAIT};
+use crate::host::linux::common::preview::paint;
+use crate::host::linux::common::preview::pdf_texture;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
-use crate::preview::paint;
 use crate::preview::pdf;
 use crate::preview::pdf_links::{self, PageLinks};
 use crate::preview::view::{
@@ -812,7 +813,7 @@ impl MediaView {
         }
         let nbytes = raster.rgba.len();
         self.note_page_layout(done.page, raster.width_pt, raster.height_pt);
-        let Some(texture) = pdf::texture_from_raster(&raster) else {
+        let Some(texture) = pdf_texture::texture_from_raster(&raster) else {
             return;
         };
         self.store_sharp(done.page, done.step, done.tile, texture.clone(), nbytes);

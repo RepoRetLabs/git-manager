@@ -146,7 +146,7 @@ pub(crate) fn add_window_toast(window: &adw::ApplicationWindow, message: &str) {
     }
     if let Some(child) = window.content() {
         if let Some(overlay) = find_toast_overlay(&child) {
-            crate::worktree::gitignore_sync::deliver_overlay_toast(
+            crate::host::linux::common::worktree::gitignore_sync::deliver_overlay_toast(
                 &overlay,
                 adw::Toast::new(message),
             );

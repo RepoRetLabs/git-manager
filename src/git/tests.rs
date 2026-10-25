@@ -1963,7 +1963,7 @@ fn commit_draft_one_test_one_chore_and_one_source_file() {
         Some("window".to_string())
     );
     assert_eq!(
-        commit_path_class("src/worktree/editor_tests.rs"),
+        commit_path_class("src/host/linux/common/worktree/editor_tests.rs"),
         CommitPathClass::Test
     );
     assert_eq!(commit_path_class("debian/control"), CommitPathClass::Chore);

@@ -234,9 +234,9 @@ fn remote_image_address_is_not_a_local_file() {
     assert!(!remote_md_image("pic.png"));
     assert!(resolve_md_image(Path::new("repo"), Path::new("note.md"), &src).is_none());
     const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("preview.rs"),
-        include_str!("split.rs"),
+        include_str!("../host/linux/common/worktree/editor.rs"),
+        include_str!("../host/linux/common/markdown/preview.rs"),
+        include_str!("../host/linux/common/markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_inlines_widget").expect("inlines");

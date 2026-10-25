@@ -751,10 +751,11 @@ fn helper_allowed(rel: &str) -> bool {
     matches!(
         rel,
         "app/window/repo_watch.rs"
-            | "app/window/files_tree.rs"
+            | "host/linux/common/ui/files_tree.rs"
             | "app/window/session.rs"
             | "app/window/session_bind.rs"
             | "worktree/ignore_rules.rs"
+            | "host/linux/common/worktree/excludes_watch.rs"
     )
 }
 
@@ -1250,7 +1251,7 @@ fn scanner_allows_named_excludes_readers() {
                    let _ = GitExcludesAnswer::for_test(repo, 1, None);\n}\n";
     for rel in [
         "app/window/repo_watch.rs",
-        "app/window/files_tree.rs",
+        "host/linux/common/ui/files_tree.rs",
         "app/window/session.rs",
         "app/window/session_bind.rs",
     ] {
@@ -1518,7 +1519,7 @@ fn gitignore_excluded_absent_from_zip() {
     for rel in [
         "src/pack/membership.rs",
         "src/worktree/tracking_sync.rs",
-        "src/worktree/gitignore_sync.rs",
+        "src/host/linux/common/worktree/gitignore_sync.rs",
     ] {
         let text = std::fs::read_to_string(root.join(rel)).expect(rel);
         assert!(!text.contains("*.tmp"), "{rel}");

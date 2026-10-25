@@ -1,7 +1,7 @@
 ---
 title: "Target source and packaging map"
 description: "Concrete target trees for core domains, host OS families, and packaging channels. Research only; no scaffold obligation."
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -76,7 +76,7 @@ Prefer `*/common/`. Add `debian/`, `arch/`, or a version folder only when APIs o
 packaging/
   linux/
     debian/
-      deb13/           # current .deb story (today: packaging/debian/)
+      deb13/           # Debian 13 .deb recipe
     arch/
       <channel>/       # when an Arch payload exists
   windows/
@@ -97,5 +97,6 @@ Host exception: `src/host/<os-family>/<common|distro>/[<area>/]<noun>.rs`. `host
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | `deb13/` is the shipped Debian 13 recipe (2026-10-24) |
 | 1.0.1 | Cite structure.md; host path exception and kebab nouns (2026-10-24) |
 | 1.0.0 | Initial target trees (2026-10-24) |

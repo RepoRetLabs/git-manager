@@ -45,7 +45,7 @@ Working identity (never `org.gnome.*`):
 | Push | Explicit GitHub-tab action | GitHub account ([SECURITY.md](./SECURITY.md)) |
 | Sign in with GitHub | Device flow; tokens in libsecret | Primary menu |
 | Open from Files | Right-click a worktree | Optional `git-manager-nautilus` |
-| Vendor `.deb` | `/usr/bin/git-mgr` | `./packaging/debian/build-deb.sh` |
+| Vendor `.deb` | `/usr/bin/git-mgr` | `./packaging/linux/debian/deb13/build-deb.sh` |
 | Review card screenshots (Linux only) | PNGs and `manifest.json` in `target/visual/` | `FONTCONFIG_FILE=$PWD/tests/fonts/card.conf GM_VISUAL=1 xvfb-run -a cargo test -- --ignored card_shots` |
 
 ### What’s included
@@ -56,7 +56,7 @@ Working identity (never `org.gnome.*`):
 | [SECURITY.md](./SECURITY.md) | Trust boundary (L4) |
 | `src/` | Product crate, Nautilus source, build helpers |
 | `data/` | Desktop, gschema, metainfo, icons, `git-mgr(1)` |
-| `packaging/debian/` | Vendor `.deb` recipe; optional Nautilus package |
+| `packaging/linux/debian/deb13/` | Vendor `.deb` recipe; optional Nautilus package |
 | `kit/` | Portable standards |
 | [CHANGELOG.md](./CHANGELOG.md) | Project history |
 
@@ -73,7 +73,7 @@ That launch does not fetch crates or the RustSec advisory database (`CARGO_NET_O
 Vendor `.deb` (do not commit `.deb` files):
 
 ```bash
-./packaging/debian/build-deb.sh
+./packaging/linux/debian/deb13/build-deb.sh
 ```
 
 Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) or anything else under `docs/` as this product. Language gates: [inventory](./kit/RULES.md#language-surface-inventory).

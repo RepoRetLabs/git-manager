@@ -34,13 +34,14 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         reload.post_toast(adw::Toast::new("GitHub Account is off."));
         return;
     }
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     if client_id.is_empty() {
         reload.post_toast(adw::Toast::new("GitHub sign-in is not available."));
         return;
     }
     reload.github_sign_in_busy.set(true);
-    let transport = github::Soup3Transport::new();
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
     let client = github::GitHubClient::new(client_id.clone());
     let device = match client.request_device_code(&transport) {
         Ok(device) => device,
@@ -201,7 +202,8 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
         .borrow()
         .as_ref()
         .and_then(|path| library_github_ref(path));
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let login = login.to_string();
     let login_done = login.clone();
     let access_token = access_token.to_string();
@@ -256,7 +258,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     let started = Instant::now();
     let (tx, rx) = std::sync::mpsc::channel::<(usize, usize, bool)>();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let _ = tx.send((0, 1, false));
         let listed = client.list_user_repos(&transport, &access_token);
@@ -502,7 +504,7 @@ pub(crate) fn github_poll_tick(session: &Rc<RefCell<GithubSignInSession>>, reloa
         finish_github_sign_in_error(session, reload, "GitHub sign-in expired");
         return;
     }
-    let transport = github::Soup3Transport::new();
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
     let client = github::GitHubClient::new(client_id);
     match client.exchange_device_code(&transport, &device_code) {
         Ok(github::PollStatus::Pending) => {
@@ -592,15 +594,17 @@ pub(crate) fn finish_github_sign_in_success(
     reload.github_sign_in_busy.set(false);
     dialog.close();
 
-    let mut store = github::LibsecretTokenStore::new();
+    let mut store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let mut tokens = tokens;
     github::stamp_token_deadlines(&mut tokens, github::unix_now());
     if let Err(err) = store.save(&tokens) {
         reload.post_toast(adw::Toast::new(&err.to_string()));
         return;
     }
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
+    let client = github::GitHubClient::new(
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
+    );
     match client.get_user(&transport, &tokens.access_token) {
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {

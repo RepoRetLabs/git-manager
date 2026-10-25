@@ -1,7 +1,7 @@
 ---
 title: "Core / host / payload architecture"
 description: "Research map for OS-native chrome plus structure habits: shared core, per-OS hosts, ship channels, kebab noun leaves, and README-driven src/ audits. Not kit law."
-version: "1.1.0"
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -37,7 +37,7 @@ Upstream shape borrowed from [repo-kit](https://github.com/shainemeister/repo-ki
 
 ```text
 PRODUCT (one binary per channel)
-├── CORE     src/<domain>/           no native UI; kebab <noun>.rs
+├── CORE     src/<domain>/           no native UI; snake_case <noun>.rs
 ├── HOST     src/host/<os>/…         native chrome + OS APIs
 └── PAYLOAD  packaging/… + trust/CI  channel IDs (deb13, win11, …)
 ```
@@ -58,7 +58,7 @@ packaging/
   macos/<channel>/
 ```
 
-Verbs name **functions inside** a leaf (`fn apply_mark`), not the `.rs` file name. Details: [structure.md](./structure.md).
+Verbs name **functions inside** a leaf (`fn apply_mark`), not the `.rs` file name. Rust leaves are snake_case. Details: [structure.md](./structure.md).
 
 ## Files
 
@@ -87,7 +87,7 @@ Verbs name **functions inside** a leaf (`fn apply_mark`), not the `.rs` file nam
 | Core | Parts of `src/git/`, host-free github/library/markdown IR | Explicit OS-free domains |
 | Linux host | `src/app/`, GTK views, VTE Tools, libsecret, GSettings | `src/host/linux/common/…` |
 | Other hosts | None | Add when a Windows/macOS program opens |
-| Payload | `packaging/debian/`, ELF certify | `packaging/linux/debian/deb13/` naming over time |
+| Payload | `packaging/linux/debian/deb13/`, ELF certify | `packaging/linux/debian/deb13/` |
 | Structure | `files.md` + `code-density.md`; mixed markdown core/GTK | Same owners + host path exception; soft cite on `src/*/README.md` |
 
 Moves and segment-README blurb rollout are later programs. This pack locks the reference map first.
@@ -96,5 +96,7 @@ Moves and segment-README blurb rollout are later programs. This pack locks the r
 
 | Version | Notes |
 |---------|--------|
+| 1.1.2 | Debian 13 payload path is `packaging/linux/debian/deb13/` (2026-10-24) |
+| 1.1.1 | Rust leaves are snake_case; hyphens stay on directories (2026-10-24) |
 | 1.1.0 | Add structure.md; cite code-density; README audit + kebab/verb habits (2026-10-24) |
 | 1.0.0 | Initial core / host / payload research map (2026-10-24) |

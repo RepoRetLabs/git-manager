@@ -36,7 +36,6 @@ use gtk::prelude::*;
 use super::canvas::MediaCanvas;
 use super::link_review;
 use super::media::{self, PreviewKind};
-use super::paint;
 use super::pdf;
 use super::previewers::pdf::PdfSession;
 use super::previewers::raster::{LimitPage, RasterJobs};
@@ -48,6 +47,9 @@ use super::view::{
     stack_fit_scale, wheel_zoom_multiplier, zoom_percent, MediaLayout, PAGE_GAP, ZOOM_MENU_PRESETS,
     ZOOM_MIN,
 };
+use crate::host::linux::common::preview::paint;
+use crate::host::linux::common::preview::pdf_texture;
+use crate::host::linux::common::preview::svg as svg_preview;
 
 /// Tooltip on Zoom in. Plain, Shift, and Ctrl all take the next ladder step.
 const ZOOM_IN_TIP: &str = "Zoom in (Ctrl++)";
@@ -118,7 +120,7 @@ pub struct MediaBody {
     pub(in crate::preview) zoom_mode: Rc<Cell<ZoomMode>>,
     pub(in crate::preview) pdf: PdfSession,
     pub(in crate::preview) chrome: gtk::Box,
-    pub(in crate::preview) jobs: RasterJobs,
+    pub(crate) jobs: RasterJobs,
     pub(in crate::preview) limit: LimitPage,
 }
 
@@ -763,7 +765,7 @@ impl MediaView {
     pub fn clear(&self) {
         self.dismiss_links();
         super::previewers::raster::cancel(self);
-        super::previewers::svg::cancel(self);
+        svg_preview::cancel(self);
         self.chrome.set_visible(true);
         self.stack.set_visible_child_name("image");
         self.gen.set(self.gen.get().wrapping_add(1));
@@ -795,11 +797,11 @@ impl MediaView {
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         self.dismiss_links();
         super::previewers::raster::cancel(self);
-        super::previewers::svg::cancel(self);
+        svg_preview::cancel(self);
         match kind {
             PreviewKind::Pdf => self.show_pdf(bytes),
             PreviewKind::Raster => super::previewers::raster::open(self, bytes),
-            PreviewKind::Svg => super::previewers::svg::open(self, bytes),
+            PreviewKind::Svg => svg_preview::open(self, bytes),
         }
     }
 
@@ -1015,7 +1017,7 @@ impl MediaView {
         {
             self.set_shown_step(index, Some(0));
         }
-        let Some(texture) = pdf::texture_from_raster(&raster) else {
+        let Some(texture) = pdf_texture::texture_from_raster(&raster) else {
             return false;
         };
         let pictures = self.pictures.borrow();
@@ -3689,7 +3691,7 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
         let _win = present(&view, 480, 360);
-        let pdf = crate::preview::paint::tiny_red_pdf();
+        let pdf = crate::preview::pdf::tiny_red_pdf();
         assert!(view.show(PreviewKind::Pdf, &pdf));
         wait_pdf_laid_out(&view);
         assert!(view.canvas.width() > 200, "canvas {}", view.canvas.width());
@@ -4886,7 +4888,8 @@ mod tests {
     fn pdf_sharp_cache_stays_under_the_cap() {
         let _windows = crate::test_support::window_permit();
         let view = MediaView::new();
-        let tex = pdf::first_page_texture(&crate::preview::paint::tiny_red_pdf()).expect("page");
+        let tex =
+            pdf_texture::first_page_texture(&crate::preview::pdf::tiny_red_pdf()).expect("page");
         let big = 200 * 1024 * 1024;
         view.store_sharp(0, 3, Some((0, 0, 32, 32)), tex.clone(), 1024);
         view.store_sharp(0, 3, Some((512, 0, 32, 32)), tex.clone(), 1024);

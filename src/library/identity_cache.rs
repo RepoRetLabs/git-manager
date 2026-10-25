@@ -1,13 +1,16 @@
 //! App-global identity cache for archive zips.
 //!
-//! One JSON file per key under the platform cache directory. The key is the
-//! zip realpath, mtime, size, and a version stamp. Essentials are read with
-//! `ZipArchive::by_name`. An entry larger than the cap is refused before its
-//! bytes are read. There is no sidecar next to the zip.
+//! One JSON file per key under the cache directory the caller passes. The key
+//! is the zip realpath, mtime, size, and a version stamp. Essentials are read
+//! with `ZipArchive::by_name`. An entry larger than the cap is refused before
+//! its bytes are read. There is no sidecar next to the zip. The platform
+//! cache directory is the Linux host.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
 use zip::ZipArchive;
@@ -59,14 +62,6 @@ impl From<zip::result::ZipError> for IdentityError {
     fn from(err: zip::result::ZipError) -> Self {
         Self::Zip(err)
     }
-}
-
-/// `{user cache}/git-manager/archive-identity`.
-#[must_use]
-pub fn platform_identity_cache_dir() -> PathBuf {
-    glib::user_cache_dir()
-        .join("git-manager")
-        .join("archive-identity")
 }
 
 /// Filename key. Changes when mtime, size, or the version stamp changes.

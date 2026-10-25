@@ -6,7 +6,7 @@
 mod app;
 mod git;
 mod github;
-mod jobs;
+mod host;
 mod library;
 mod markdown;
 mod pack;
@@ -16,16 +16,21 @@ mod tools;
 mod worktree;
 
 #[cfg(test)]
+mod host_fence;
+#[cfg(test)]
 #[path = "build/schema_tool.rs"]
 mod schema_tool;
 #[cfg(test)]
 mod test_support;
 
 pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};
+pub(crate) use host::linux::common::jobs;
+pub(crate) use host::linux::common::tools::{process, slide, terminal};
+pub(crate) use host::linux::common::worktree::editor;
 pub(crate) use library::recents;
 pub(crate) use preview::{line_gutter, preview_view};
-pub(crate) use tools::{pane, process, slide, terminal};
-pub(crate) use worktree::{editor, workdir};
+pub(crate) use tools::{pane, task_notice};
+pub(crate) use worktree::workdir;
 
 use adw::prelude::*;
 use gtk::gio;

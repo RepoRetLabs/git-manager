@@ -10,13 +10,13 @@ doc_type: other
 related:
   - ../../kit/rules/files.md
   - ../meson.build
-  - ../../packaging/debian/copyright
+  - ../../packaging/linux/debian/deb13/copyright
 last_updated: "2026-10-13"
 ---
 
 # data/icons/
 
-Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/debian/copyright)
+Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/linux/debian/deb13/copyright)
 (CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0; attribute GNOME Project).
 
 **Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build)
@@ -37,7 +37,7 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 
 ## When to add a sibling
 
-Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/debian/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
+Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/linux/debian/deb13/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
 
 ---
 

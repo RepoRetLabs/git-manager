@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn binary_message_is_the_only_display_path_sentence() {
         const HERE: &str = include_str!("binary.rs");
-        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        const EDITOR: &str = include_str!("../../host/linux/common/worktree/editor.rs");
         let needle = concat!("} is binary and ", "is not shown as text.");
         assert_eq!(HERE.matches(needle).count(), 1);
         assert_eq!(EDITOR.matches(needle).count(), 0);

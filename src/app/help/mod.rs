@@ -54,7 +54,7 @@ mod tests {
         assert!(body.contains("Local / Pull"));
         assert!(!body.contains("status:"));
         assert!(!body.contains("include_str!"));
-        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        const EDITOR: &str = include_str!("../../host/linux/common/worktree/editor.rs");
         let start = EDITOR
             .find("pub(crate) fn show_repository_icon_help")
             .expect("show");

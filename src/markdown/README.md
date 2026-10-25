@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
-description: "Markdown text and the Markdown GTK views. Each leaf is a noun in this directory. Offsets are bytes. Open when changing a list, an insert, a mark, a link, a picture, a path, YAML, a task, preview widgets, the header helper, print, or scroll anchors."
-version: "1.9.0"
+description: "Widget-free Markdown text. Lists, inserts, marks, links, paths, the YAML split, tasks, print items, and scroll anchors. GTK views are not in this directory."
+version: "1.10.0"
 status: current
 audience:
   - developers
@@ -11,31 +11,21 @@ related:
   - ../README.md
   - ../../kit/rules/files.md
   - ../../docs/plan/archive/markdown-enhance-v1/OOO.md
-last_updated: "2026-10-22"
+  - ../host/linux/common/markdown/README.md
+last_updated: "2026-10-24"
 ---
 
 # src/markdown/
 
-Markdown text and the Markdown GTK views live here. Each leaf is `src/markdown/<noun>.rs`. Path targets, the YAML split, print items, and the scroll formula stay free of widgets. The header helper, preview, heading index, split layout, link review, and print dialog are noun files in this same directory. The Files editor calls this segment. Link text, picture text, print items, task flips, and the scroll formula do not fetch.
+Widget-free Markdown text lives here. Each leaf is `src/markdown/<noun>.rs`. Offsets are bytes. Path targets, the YAML split, print items, and the scroll formula stay free of widgets. The Files editor and the Linux host views call this segment. Link text, picture text, print items, task flips, and the scroll formula do not fetch. GTK views are [host/linux/common/markdown/](../host/linux/common/markdown/README.md).
 
-**Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md)
+**Related:** [src/README.md](../README.md) · [files.md](../../kit/rules/files.md) · [markdown-enhance-v1](../../docs/plan/archive/markdown-enhance-v1/OOO.md) · [host markdown](../host/linux/common/markdown/README.md)
 
 ## Files
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment face. Declares the Markdown nouns, including the GTK views |
-| `split.rs` | Viewer, Split, and Editor layout for a Markdown file |
-| `index.rs` | Heading index list. A left click jumps. A right-click inserts an in-file link |
-| `link_review.rs` | Link review popover shared by the preview and the editor. An executable is not run |
-| `link_review_tests.rs` | Link click tests: nothing launches until Open (`#[cfg(test)]`) |
-| `preview.rs` | Markdown preview widgets. A remote image is a placeholder and is not loaded |
-| `yaml_view.rs` | Collapsible YAML front matter in that preview |
-| `yaml_view_tests.rs` | YAML fold tests for the preview (`#[cfg(test)]`) |
-| `printer.rs` | System print dialog. The page uses the light preview colors |
-| `helper.rs` | Editor header helper: marks, lists, table, picture, and the Link button |
-| `link_panel.rs` | Link Helper popover: file choice, heading list, and the grab handle |
-| `link_panel_tests.rs` | The helper stays open for the heading list and the grab (`#[cfg(test)]`) |
+| `mod.rs` | Segment face. Declares the widget-free Markdown nouns |
 | `links.rs` | In-file, repository-relative, and web link text, the link-helper field fill, and relative picture text. Scheme class is copy, confirm, or editor. No I/O |
 | `links_tests.rs` | Relative README link, an outside target, scheme flags, and the link-helper field fill (`#[cfg(test)]`) |
 | `insert.rs` | Caret text for one bullet, number, task, or a sized table up to 5 by 5. Every table row starts with `\|` |
@@ -58,4 +48,10 @@ Markdown text and the Markdown GTK views live here. Each leaf is `src/markdown/<
 
 ## When to add a sibling
 
-When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md). A new leaf is a noun file in this directory, not a child folder. A Markdown GTK view belongs in this directory.
+When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md). A new leaf is a noun file in this directory, not a child folder. A Markdown GTK view belongs under [host/linux/common/markdown/](../host/linux/common/markdown/README.md).
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.10.0 | GTK views moved whole to `src/host/linux/common/markdown/`. This directory keeps widget-free text (2026-10-24) |

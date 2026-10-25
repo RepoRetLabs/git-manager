@@ -1,7 +1,7 @@
 ---
 title: "src/tools/"
-description: Catalog of the Tools overlay (AdwOverlaySplitView, VTE tabs, PTY busy probe, path-done-dot hug helpers, shared slide layout). Open when changing the pane; not Git network.
-version: "1.0.19"
+description: Catalog of the Tools pane model and task-complete notice text. VTE, the overlay slide, and the PTY busy probe are the Linux host.
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -11,26 +11,34 @@ related:
   - ../../kit/rules/files.md
   - ../../SECURITY.md
   - ../app/window/README.md
-last_updated: "2026-10-08"
+  - ../host/linux/common/tools/README.md
+last_updated: "2026-10-24"
 ---
 
 # src/tools/
 
-User-opened Tools pane. The app does not start a PTY until the user opens it.
+User-opened Tools pane model. The app does not start a PTY until the user opens it. VTE, the overlay slide, and the `/proc` busy probe live on the Linux host.
 
-**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md) · [window/](../app/window/README.md)
+**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md) · [window/](../app/window/README.md) · [host tools](../host/linux/common/tools/README.md)
 
 ## Files
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Segment mods |
-| `pane.rs` | Tools overlay model: tabs, maximize, slide, and terminal key capture. |
+| `mod.rs` | Segment mods. The pane model and task notice stay here |
+| `pane.rs` | Tools overlay model: tabs, maximize, slide, and terminal key capture. No GTK |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
-| `process.rs` | Busy check: Grok turn via `systemd-inhibit`; else timer/CPU/I/O; task-complete notify gate; path-done-dot hug helpers (`path_done_dot_hugs_path_text`, End after the path text, Center valign, `path_label_max_width_px`) |
-| `terminal.rs` | VTE `$SHELL` in the worktree; records the shell pid; GNOME Terminal context menu |
-| `slide.rs` | Shared clip/translate layout + clamped overlay spring (Preview fill-span, chrome, Index overlay) |
+| `task_notice.rs` | Task-complete notice text and the path-done dot. No `/proc` and no `ioctl` |
+| [process.rs](../host/linux/common/tools/process.rs) | Linux host busy probe: `/proc` and `TIOCGPGRP` |
+| [terminal.rs](../host/linux/common/tools/terminal.rs) | VTE `$SHELL` in the worktree; records the shell pid; GNOME Terminal context menu |
+| [slide.rs](../host/linux/common/tools/slide.rs) | Shared clip/translate layout + clamped overlay spring (Preview fill-span, chrome, Index overlay) |
 
 ## When to add a sibling
 
 When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md).
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.1.0 | Notice text stays. VTE, slide, and the busy probe moved to the Linux host (2026-10-24) |

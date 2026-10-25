@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
-description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, shared repo card, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.258"
+description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
+version: "1.1.259"
 status: current
 audience:
   - developers
@@ -11,14 +11,15 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-10-20"
+  - ../../host/linux/common/ui/README.md
+last_updated: "2026-10-24"
 ---
 
 # src/app/window/
 
 Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity.md](../../../docs/project_build/continuity.md).
 
-**Related:** [files.md](../../../kit/rules/files.md) · [continuity.md](../../../docs/project_build/continuity.md) · [src/app/](../README.md)
+**Related:** [files.md](../../../kit/rules/files.md) · [continuity.md](../../../docs/project_build/continuity.md) · [src/app/](../README.md) · [Files tree](../../host/linux/common/ui/README.md)
 
 ## Files
 
@@ -36,11 +37,11 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `confirm_keys.rs` | Confirm defaults. Enter runs Save anyway, Push, Pull, Restore, or Commit. Other confirms stay on Cancel. Escape cancels. Dialog text is not selected when it opens. |
 | `sidebar.rs` | Files, GitHub, History tabs. `history_empty_copy` is the History empty page. One focus list and one text check. A click on the preview, left pane, or toolbar leaves the terminal. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
-| `files_tree.rs` | Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk + background file load, and two-file side-by-side compare. Dims ignored paths; tracked folders and `.git-mgr` stay normal. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
-| `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. |
+| [files_tree.rs](../../host/linux/common/ui/files_tree.rs) | Moved whole to the Linux host. Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk and background file load, and two-file side-by-side compare. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
+| `files_changes.rs` | GitHub-tab file lists, commit suggestions, conflict resolution, and Repository Management. The list is redrawn only when the status fingerprint changes, so the selection and the scroll stay. Section visibility, discard and stash copy, and `github_sync_graph` are `src/github/sync_graph.rs`. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
-| `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Catalog clone and Clone & Archive enqueue on the window queue |
+| `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Catalog clone and Clone & Archive enqueue on the window queue. `github_repo_for_path` is `src/github/repo_path.rs` |
 | `card_menu_gate.rs` | When the card shows Open and its menu, and when Archive & Close may run. Missing projects, unknown status, or a busy or dirty repository turns it off |
 | `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the repository folder |
 | `repo_card.rs` | Shared card: colour app logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Repository Center, Repository Management, and Archived Repositories share the width and padding. Long About text wraps and is clipped |
@@ -64,7 +65,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
 | `history_list.rs` | History-tab windowed commit list and its file preview. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
-| `library_picker.rs` | Repository Center overlay. A refresh keeps the selected row focused. Printable keys stay with the search box while it is focused. On Archived Repositories, arrows move that list and Enter follows Restore or Open. Escape returns to Repository Center. Back stays visible |
+| `library_picker.rs` | Repository Center overlay. A refresh keeps the selected row focused. Printable keys stay with the search box while it is focused. On Archived Repositories, arrows move that list and Enter follows Restore or Open. Escape returns to Repository Center. Back stays visible. Sort, path identity, and publish-for-open facts are `src/library/picker_facts.rs` |
 | `open_followup.rs` | `leave_center_and_account` closes Center, then the account page. `show_conflicts_tab` opens conflicts. `show_commit_tab` shows GitHub. Nothing is staged until that follow-up. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
@@ -80,7 +81,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | | Git status is read off the main thread about every 2 seconds while the window is focused and about every 5 seconds when it is not. A minimised or hidden window pauses that read. |
 | | File watches share it, one at a time, and it waits while a git operation is running. Focusing the window reads again immediately. Commit confirm and Pull / Push progress. |
 | | A linked clone returns from Push before any fetch. Every remote is refused until Detach. Pull still refreshes clone.json. |
-| `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes |
+| `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes. After-pull and the success toast are `src/github/sync_plan.rs` |
 | `island.rs` | Task-complete island notice and card on the path button. |
 | `tools_host.rs` | Tools overlay host: tabs, width, busy poll, and terminal focus. |
 | `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
@@ -88,3 +89,9 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 ## When to add a sibling
 
 When adding, moving, or splitting a path here, follow [files.md](../../../kit/rules/files.md). Update `WINDOW_ORACLE` in the same change set if a compiled leaf is added.
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.1.259 | Files tree moved whole. Sync plan, sync graph, picker facts, and repo path are core (2026-10-24) |

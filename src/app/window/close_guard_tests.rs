@@ -869,7 +869,7 @@ fn user_app_rule_reaches_sync_and_files_row() {
         "an unmatched file was dimmed"
     );
 
-    let sync = crate::worktree::gitignore_sync::GitignoreSync::new();
+    let sync = crate::host::linux::common::worktree::gitignore_sync::GitignoreSync::new();
     sync.note_open(Some(Path::new("keep.txt")), Some(&work));
     sync.wire();
     sync.button.emit_clicked();

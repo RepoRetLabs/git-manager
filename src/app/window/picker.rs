@@ -12,9 +12,9 @@ use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
 use super::*;
 use crate::library;
-use crate::process;
 use crate::recents;
 use crate::settings::{self};
+use crate::task_notice;
 
 use super::session::HistoryReload;
 
@@ -573,8 +573,8 @@ pub(crate) fn sync_path_done_dot(reload: &HistoryReload) {
     let unseen = reload.tools_unseen_complete.borrow().len();
     reload
         .path_done_dot
-        .set_visible(process::path_done_dot_visible(unseen));
-    let max_px = process::path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen);
+        .set_visible(task_notice::path_done_dot_visible(unseen));
+    let max_px = task_notice::path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen);
     reload.path_label.set_width_request(-1);
     reload
         .path_label

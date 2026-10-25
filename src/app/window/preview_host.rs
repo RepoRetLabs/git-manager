@@ -2811,7 +2811,7 @@ mod tests {
     #[test]
     fn media_and_work_pages_switch_in_one_helper() {
         const HOST: &str = include_str!("preview_host.rs");
-        const EDITOR: &str = include_str!("../../worktree/editor.rs");
+        const EDITOR: &str = include_str!("../../host/linux/common/worktree/editor.rs");
         let media_child = ["self.stack.set_visible_child_name(\"", "media\");"].concat();
         let media_seq = [
             "self.clear_hunk_chrome();",

@@ -1,58 +1,57 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 
-mod actions;
-mod archive_auto;
-mod archive_center;
-mod archive_freshness;
-mod archive_popover;
-mod card_archive_menu;
-mod card_menu_gate;
-mod card_open_links;
+pub(crate) mod actions;
+pub(crate) mod archive_auto;
+pub(crate) mod archive_center;
+pub(crate) mod archive_freshness;
+pub(crate) mod archive_popover;
+pub(crate) mod card_archive_menu;
+pub(crate) mod card_menu_gate;
+pub(crate) mod card_open_links;
 #[cfg(test)]
-mod card_shots;
-mod center_keys;
-mod center_open;
-mod center_panel;
-mod center_row_status;
-mod center_search;
-mod changes_menu;
-mod clone_open;
-mod clone_panel;
+pub(crate) mod card_shots;
+pub(crate) mod center_keys;
+pub(crate) mod center_open;
+pub(crate) mod center_panel;
+pub(crate) mod center_row_status;
+pub(crate) mod center_search;
+pub(crate) mod changes_menu;
+pub(crate) mod clone_open;
+pub(crate) mod clone_panel;
 pub(crate) mod close_guard;
-mod composer;
-mod confirm_keys;
-mod files_changes;
-mod files_reveal;
-mod files_tree;
-mod github_auth;
-mod github_home;
-mod history_list;
-mod hunk_nav;
+pub(crate) mod composer;
+pub(crate) mod confirm_keys;
+pub(crate) mod files_changes;
+pub(crate) mod files_reveal;
+pub(crate) mod github_auth;
+pub(crate) mod github_home;
+pub(crate) mod history_list;
+pub(crate) mod hunk_nav;
 #[cfg(test)]
-mod island_tests;
-mod library_picker;
-mod open_followup;
-mod picker;
+pub(crate) mod island_tests;
+pub(crate) mod library_picker;
+pub(crate) mod open_followup;
+pub(crate) mod picker;
 #[cfg(test)]
-mod picker_size;
-mod preview_host;
-mod publish_dialog;
-mod repo_busy;
-mod repo_card;
-mod repo_delete;
-mod repo_facts;
-mod repo_panel;
-mod repo_watch;
-mod session;
-mod session_bind;
+pub(crate) mod picker_size;
+pub(crate) mod preview_host;
+pub(crate) mod publish_dialog;
+pub(crate) mod repo_busy;
+pub(crate) mod repo_card;
+pub(crate) mod repo_delete;
+pub(crate) mod repo_facts;
+pub(crate) mod repo_panel;
+pub(crate) mod repo_watch;
+pub(crate) mod session;
+pub(crate) mod session_bind;
 #[cfg(test)]
 pub(crate) use session_bind::menu_host_child_position;
-mod island;
-mod sidebar;
-mod staged_chooser;
-mod sync_chain;
-mod tools_host;
-mod version_menu;
+pub(crate) mod island;
+pub(crate) mod sidebar;
+pub(crate) mod staged_chooser;
+pub(crate) mod sync_chain;
+pub(crate) mod tools_host;
+pub(crate) mod version_menu;
 
 #[cfg(test)]
 pub(crate) use card_archive_menu::archive_menu_view;
@@ -88,7 +87,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("clone_open.rs"),
     include_str!("clone_panel.rs"),
     include_str!("github_auth.rs"),
-    include_str!("files_tree.rs"),
+    include_str!("../../host/linux/common/ui/files_tree.rs"),
     include_str!("files_changes.rs"),
     include_str!("changes_menu.rs"),
     include_str!("tools_host.rs"),
@@ -110,6 +109,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("close_guard.rs"),
 );
 
+use crate::host::linux::common::ui::files_tree;
 use actions::*;
 use changes_menu::*;
 use composer::*;
@@ -150,9 +150,9 @@ use crate::editor;
 use crate::git::{self, CommitInfo};
 use crate::identity::{APP_ICON_SYMBOLIC, APP_NAME};
 use crate::pane::{self, ToolsPaneMode};
-use crate::process;
 use crate::settings::{self};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::task_notice;
 use crate::theme;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
@@ -190,7 +190,9 @@ fn github_token_saved_at_launch() -> bool {
         return false;
     }
     matches!(
-        crate::github::TokenStore::load(&crate::github::LibsecretTokenStore::new()),
+        crate::github::TokenStore::load(
+            &crate::host::linux::common::github::LibsecretTokenStore::new()
+        ),
         Ok(Some(_))
     )
 }
@@ -474,7 +476,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let path_label = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
-        .hexpand(!process::path_done_dot_hugs_path_text())
+        .hexpand(!task_notice::path_done_dot_hugs_path_text())
         .halign(gtk::Align::Start)
         .xalign(0.0)
         .css_classes(["heading", "header-repo-path"])
@@ -482,13 +484,13 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let path_done_dot = gtk::Image::from_icon_name("media-record-symbolic");
     path_done_dot.add_css_class("changes-pending-dot");
     path_done_dot.add_css_class("path-done-dot");
-    path_done_dot.set_pixel_size(process::PATH_DONE_DOT_PX);
-    path_done_dot.set_halign(if process::path_done_dot_align_end() {
+    path_done_dot.set_pixel_size(task_notice::PATH_DONE_DOT_PX);
+    path_done_dot.set_halign(if task_notice::path_done_dot_align_end() {
         gtk::Align::End
     } else {
         gtk::Align::Center
     });
-    path_done_dot.set_valign(if process::path_done_dot_valign_center() {
+    path_done_dot.set_valign(if task_notice::path_done_dot_valign_center() {
         gtk::Align::Center
     } else {
         gtk::Align::Fill
@@ -497,8 +499,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_done_dot.set_visible(false);
     path_done_dot.set_tooltip_text(Some("Unviewed completed task"));
     path_done_dot.update_property(&[gtk::accessible::Property::Label("Unviewed completed task")]);
-    let path_cluster = gtk::Box::new(gtk::Orientation::Horizontal, process::PATH_DONE_DOT_GAP_PX);
-    path_cluster.set_hexpand(!process::path_done_dot_hugs_path_text());
+    let path_cluster = gtk::Box::new(
+        gtk::Orientation::Horizontal,
+        task_notice::PATH_DONE_DOT_GAP_PX,
+    );
+    path_cluster.set_hexpand(!task_notice::path_done_dot_hugs_path_text());
     path_cluster.set_halign(gtk::Align::Center);
     path_cluster.set_valign(gtk::Align::Center);
     path_cluster.append(&path_label);
@@ -691,11 +696,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "<Control>o",
     ));
     file_section.append(Some("_Close Repository"), Some("win.close-repository"));
-    file_section.append_item(&chrome::accel_item(
-        "_Print",
-        "win.print-markdown",
-        "<Control>p",
-    ));
+    let print = chrome::accel_item("_Print", "win.print-markdown", "<Control>p");
+    print.set_icon(&gtk::gio::ThemedIcon::new("document-print-symbolic"));
+    file_section.append_item(&print);
     menu.append_section(None, &file_section);
 
     let account_menu = gio::Menu::new();

@@ -27,6 +27,19 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
+pub(crate) use crate::github::sync_graph::{
+    change_section_margins, change_section_shows, composer_inputs_enabled, composer_shows,
+    discard_all_body, discard_all_heading, discard_unstaged_body, discard_unstaged_heading,
+    discard_unstaged_tooltip, format_stash_file_size, github_sync_graph,
+    stash_batch_conflict_question, stash_drop_heading, stash_drop_path_body,
+    stash_file_conflict_question,
+};
+#[cfg(test)]
+pub(crate) use crate::github::sync_graph::{
+    stash_drop_body, stash_pop_body, stash_pop_heading, unstash_all_body, unstash_all_heading,
+    ChangeSectionShows, CHANGE_SECTION_GAP,
+};
+
 const COMMIT_SUBJECT_FIELD: &str = "Commit subject";
 const COMMIT_COMMENT_FIELD: &str = "Commit comment";
 /// Yellow caution mark on the Conflicts heading.
@@ -54,69 +67,6 @@ pub(crate) fn files_pending_commit(entries: &[git::StatusEntry]) -> usize {
 fn change_entry_is_conflict(entry: &git::StatusEntry) -> bool {
     entry.staged == Some(git::StatusKind::Conflicted)
         || entry.unstaged == Some(git::StatusKind::Conflicted)
-}
-
-/// Space above Conflicts, Files Pending Commit, Unstaged, or Staged
-/// when another of those sections is already showing.
-pub(crate) const CHANGE_SECTION_GAP: i32 = 12;
-
-/// Top margin for each section. Hidden sections stay at 0 and do not
-/// count as a section that the next one follows.
-#[must_use]
-pub(crate) fn change_section_margins(visible: &[bool]) -> Vec<i32> {
-    let mut out = Vec::with_capacity(visible.len());
-    let mut seen = false;
-    for &on in visible {
-        let gap = seen && on;
-        out.push(if gap { CHANGE_SECTION_GAP } else { 0 });
-        if on {
-            seen = true;
-        }
-    }
-    out
-}
-
-/// Which GitHub file sections are on screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ChangeSectionShows {
-    pub unstaged: bool,
-    pub staged: bool,
-    pub pending: bool,
-}
-
-/// Conflicts replace Unstaged and Staged with one pending-file count.
-#[must_use]
-pub(crate) fn change_section_shows(
-    conflicted: bool,
-    unstaged: usize,
-    staged: usize,
-    pending: usize,
-) -> ChangeSectionShows {
-    if conflicted {
-        ChangeSectionShows {
-            unstaged: false,
-            staged: false,
-            pending: pending > 0,
-        }
-    } else {
-        ChangeSectionShows {
-            unstaged: unstaged > 0,
-            staged: staged > 0,
-            pending: false,
-        }
-    }
-}
-
-/// The commit box stays on the GitHub tab whenever there is something to commit.
-#[must_use]
-pub(crate) fn composer_shows(on_github: bool, stash_open: bool, clean: bool) -> bool {
-    on_github && !stash_open && !clean
-}
-
-/// Subject, comment, and Commit accept input only after conflicts are gone.
-#[must_use]
-pub(crate) fn composer_inputs_enabled(conflicted: bool) -> bool {
-    !conflicted
 }
 
 fn github_account_button() -> (gtk::Button, gtk::Image) {
@@ -154,31 +104,6 @@ fn github_account_button() -> (gtk::Button, gtk::Image) {
 #[must_use]
 pub(crate) fn github_account_refresh_visible(open: bool) -> bool {
     open
-}
-
-/// Ahead, behind, and catalog need from one stored `ls-remote` result.
-///
-/// Repository Center and Repository Management both use this so the primary
-/// label and the pull count stay the same.
-#[must_use]
-pub(crate) fn github_sync_graph(
-    facts: Option<git::CatalogSyncFacts>,
-    local_ahead: usize,
-    local_behind: usize,
-) -> (usize, usize, Option<git::CatalogUpdateNeed>) {
-    let Some(facts) = facts else {
-        return (local_ahead, local_behind, None);
-    };
-    if facts.counts_known {
-        let need = if facts.behind > 0 {
-            Some(git::CatalogUpdateNeed::Pull)
-        } else {
-            Some(git::CatalogUpdateNeed::Current)
-        };
-        (local_ahead, facts.behind, need)
-    } else {
-        (local_ahead, local_behind, Some(facts.need))
-    }
 }
 
 /// Disclosure arrow. Down while the account page is closed; up while it is open.
@@ -1656,36 +1581,6 @@ fn listbox_len(list: &gtk::ListBox) -> usize {
     n
 }
 
-/// GitHub-tab discard is not the Files editor buffer Discard.
-#[must_use]
-pub(crate) fn discard_unstaged_heading(untracked: bool) -> &'static str {
-    if untracked {
-        "Delete untracked file?"
-    } else {
-        "Discard unstaged changes?"
-    }
-}
-
-#[must_use]
-pub(crate) fn discard_unstaged_tooltip(kind: git::StatusKind) -> &'static str {
-    if kind == git::StatusKind::Untracked {
-        "Delete untracked file"
-    } else {
-        "Discard unstaged changes"
-    }
-}
-
-#[must_use]
-pub(crate) fn discard_unstaged_body(path: &str, untracked: bool) -> String {
-    if untracked {
-        format!("This permanently deletes {path}. It has never been saved in a commit.")
-    } else {
-        format!(
-            "This restores {path} to its last saved state. Unsaved edits in this file will be lost."
-        )
-    }
-}
-
 pub(crate) fn build_discard_unstaged_dialog(untracked: bool, path: &str) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(discard_unstaged_heading(untracked))
@@ -1731,16 +1626,6 @@ pub(crate) fn confirm_discard_unstaged(
     dialog.present(Some(trigger));
 }
 
-#[must_use]
-pub(crate) fn discard_all_heading() -> &'static str {
-    "Discard all unstaged changes?"
-}
-
-#[must_use]
-pub(crate) fn discard_all_body() -> &'static str {
-    "This restores every unstaged file to its last saved state and permanently deletes untracked files. Staged files stay."
-}
-
 pub(crate) fn build_discard_all_dialog() -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(discard_all_heading())
@@ -1778,71 +1663,6 @@ pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk
         ),
     );
     dialog.present(Some(trigger));
-}
-
-#[cfg(test)]
-#[must_use]
-pub(crate) fn stash_pop_heading() -> &'static str {
-    "Unstash these files?"
-}
-
-#[must_use]
-pub(crate) fn stash_drop_heading() -> &'static str {
-    "Delete this file?"
-}
-
-#[cfg(test)]
-#[must_use]
-pub(crate) fn stash_pop_body() -> &'static str {
-    "This puts the stashed files back in the working tree."
-}
-
-#[must_use]
-pub(crate) fn stash_file_conflict_question() -> &'static str {
-    "Which file to keep?"
-}
-
-#[must_use]
-pub(crate) fn stash_batch_conflict_question() -> &'static str {
-    "Which files to keep?"
-}
-
-#[must_use]
-pub(crate) fn format_stash_file_size(bytes: u64) -> String {
-    const KIB: f64 = 1024.0;
-    const MIB: f64 = 1024.0 * 1024.0;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if (bytes as f64) < MIB {
-        format!("{:.1} KB", bytes as f64 / KIB)
-    } else {
-        format!("{:.1} MB", bytes as f64 / MIB)
-    }
-}
-
-#[cfg(test)]
-#[must_use]
-pub(crate) fn stash_drop_body() -> &'static str {
-    "This removes that file from Stashed files. Other files stay. This cannot be undone from Git Manager."
-}
-
-#[must_use]
-pub(crate) fn stash_drop_path_body(path: &str) -> String {
-    format!(
-        "This removes {path} from Stashed files. Other files stay. This cannot be undone from Git Manager."
-    )
-}
-
-#[cfg(test)]
-#[must_use]
-pub(crate) fn unstash_all_heading() -> &'static str {
-    "Unstash all saved files?"
-}
-
-#[cfg(test)]
-#[must_use]
-pub(crate) fn unstash_all_body() -> &'static str {
-    "Every stashed file is written back. If a file already exists with different content, the newest copy is kept."
 }
 
 #[must_use]
@@ -5609,12 +5429,12 @@ pub(crate) fn run_with_github_https_auth<T>(
     reason: github::GithubNetworkReason,
     op: impl FnMut(Option<&git::HttpsPlaintextAuth>) -> Result<T, String>,
 ) -> Result<T, github::GithubHttpsGitError> {
-    let mut store = github::LibsecretTokenStore::new();
-    let transport = github::Soup3Transport::new();
+    let mut store = crate::host::linux::common::github::LibsecretTokenStore::new();
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
     github::github_run_https_git(
         remote_url,
         reason,
-        &github::effective_client_id(None),
+        &crate::host::linux::common::github::effective_client_id(None),
         github::unix_now(),
         &mut store,
         &transport,
@@ -5656,7 +5476,7 @@ pub(crate) fn github_https_auth_for_fetch_push(
     if !github::github_oauth_git_https_is_allowed(reason) {
         return None;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) | Err(_) => return None,

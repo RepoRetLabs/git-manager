@@ -152,7 +152,7 @@ fn tab_nests_a_bullet_by_moving_the_marker() {
     );
     assert_eq!(out, plain);
 
-    let editor = include_str!("../worktree/editor.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
     assert!(editor.contains("crate::markdown::lists::nest_lines"));
 }
 
@@ -214,7 +214,7 @@ fn fence_line_is_not_a_list_edit() {
 
 #[test]
 fn terminal_accel_table_does_not_map_tab_to_lists() {
-    let terminal = include_str!("../tools/terminal.rs");
+    let terminal = include_str!("../host/linux/common/tools/terminal.rs");
     let table_at = terminal
         .find("let keys = gtk::ShortcutController::new();")
         .expect("accel table");
@@ -239,7 +239,7 @@ fn terminal_accel_table_does_not_map_tab_to_lists() {
 
 #[test]
 fn files_source_hooks_list_edit_as_one_undo_step() {
-    let editor = include_str!("../worktree/editor.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
     let marks = editor.find("bind_mark_keys(&view);").expect("mark hook");
     let lists = editor.find("bind_list_keys(&view);").expect("list hook");
     assert!(lists > marks);

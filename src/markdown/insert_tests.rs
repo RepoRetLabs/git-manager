@@ -2,8 +2,8 @@ use super::{bullet, in_fence, numbered, table, task};
 
 #[test]
 fn selection_menu_omits_italic_and_bold() {
-    let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("helper.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
+    let helper = include_str!("../host/linux/common/markdown/helper.rs");
     let hook = editor
         .find("bind_insert_menu(&pane.view")
         .expect("files source hook");
@@ -88,8 +88,8 @@ fn caret_on_a_table_row_is_not_another_table() {
 
 #[test]
 fn editor_header_holds_the_helper_group() {
-    let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("helper.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
+    let helper = include_str!("../host/linux/common/markdown/helper.rs");
     assert!(
         editor.contains("fn bind_md_helper"),
         "the Editor header has no helper group beside Viewer, Split, and Editor"
@@ -107,9 +107,9 @@ fn editor_header_holds_the_helper_group() {
     let icons = [
         "format-text-italic-symbolic",
         "format-text-bold-symbolic",
-        "view-list-bullet-symbolic",
+        "view-list-bullet-round-symbolic",
         "view-list-ordered-symbolic",
-        "view-list-symbolic",
+        "view-list-checklist-symbolic",
         "view-grid-symbolic",
         "insert-image-symbolic",
         "insert-link-symbolic",
@@ -134,7 +134,7 @@ fn editor_header_holds_the_helper_group() {
     assert!(helper.contains("is_markdown_path"));
     assert!(helper.contains("helper_inline_count"));
     assert!(helper.contains("crate::markdown::links::markdown_link"));
-    let panel = include_str!("link_panel.rs");
+    let panel = include_str!("../host/linux/common/markdown/link_panel.rs");
     assert!(
         panel.contains("crate::markdown::links::file_address"),
         "a file choice must fill the address"
@@ -143,8 +143,8 @@ fn editor_header_holds_the_helper_group() {
 
 #[test]
 fn picture_button_inserts_a_jailed_relative_image() {
-    let editor = include_str!("../worktree/editor.rs");
-    let helper = include_str!("helper.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
+    let helper = include_str!("../host/linux/common/markdown/helper.rs");
     assert!(
         helper.contains("insert-image-symbolic"),
         "the header helper has no Picture button"

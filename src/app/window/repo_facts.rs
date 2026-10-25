@@ -8,7 +8,7 @@ use crate::git::{self, WorktreeStatus};
 use crate::github::{self, GithubRemoteRepo};
 use crate::pack::manifest::ArchiveFreshness;
 
-use super::files_changes::github_sync_graph;
+use crate::github::sync_graph::github_sync_graph;
 
 /// The four status bits the panel needs. Copied so a `Ref` is not held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

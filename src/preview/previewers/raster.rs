@@ -18,9 +18,9 @@ static NEXT_SLOT: AtomicU64 = AtomicU64::new(1);
 
 use gtk::prelude::*;
 
+use super::super::decode::{self, RasterDecode};
 use super::super::media::{self, PreviewKind};
 use super::super::media_view::{MediaView, WeakMediaView};
-use super::super::paint::{self, RasterDecode};
 use super::super::registry::{PreviewSlot, Previewer, RegisteredKind};
 use super::super::safety;
 use crate::jobs::{JobHandle, JobRunner};
@@ -152,7 +152,9 @@ impl LimitPage {
                 let root = root_slot.borrow().clone();
                 let rel = rel_slot.borrow().clone();
                 if let (Some(root), Some(rel)) = (root, rel) {
-                    safety::launch_jailed_file(None, &root, &rel);
+                    crate::host::linux::common::preview::launch::launch_jailed_file(
+                        None, &root, &rel,
+                    );
                 }
             });
         }
@@ -181,7 +183,7 @@ impl LimitPage {
     /// Show the too-large page. The view still owns stack, canvas, and chrome.
     pub(crate) fn present(&self, view: &MediaView) {
         cancel(view);
-        super::svg::cancel(view);
+        crate::host::linux::common::preview::svg::cancel(view);
         view.show_raster_limit();
     }
 }
@@ -253,13 +255,13 @@ impl Previewer for RasterPreviewer {
 /// Start a raster preview. Over the byte or pixel cap, show the limit page.
 /// An unreadable header does not mount. A readable image decodes off the UI thread.
 pub(crate) fn open(view: &MediaView, bytes: &[u8]) -> bool {
-    match paint::raster_header(bytes) {
-        paint::RasterHeader::OverLimit => {
+    match decode::raster_header(bytes) {
+        decode::RasterHeader::OverLimit => {
             view.limit.present(view);
             true
         }
-        paint::RasterHeader::Unreadable => false,
-        paint::RasterHeader::Ready => {
+        decode::RasterHeader::Unreadable => false,
+        decode::RasterHeader::Ready => {
             let gen = view.begin_still_image(PreviewKind::Raster, bytes);
             spawn(view, gen, bytes);
             true
@@ -282,7 +284,7 @@ fn spawn(view: &MediaView, gen: u32, bytes: &[u8]) {
             if !wait_for_gate(gate.as_ref(), &cancel) {
                 return RasterDecode::Unreadable;
             }
-            paint::decode_raster(&owned)
+            decode::decode_raster(&owned)
         },
         move |decoded| {
             let Some(decoded) = decoded else {
@@ -348,7 +350,7 @@ mod tests {
     use super::*;
     use crate::preview::media::IMAGE_BYTES_MAX;
     use crate::preview::registry::{Opened, PreviewHost, PreviewSlot};
-    use crate::preview::safety::{self, RASTER_TOO_LARGE};
+    use crate::preview::safety::RASTER_TOO_LARGE;
 
     struct Flag {
         limits: Cell<u32>,
@@ -426,7 +428,7 @@ mod tests {
         view.note_raster_target(Some(tmp.path()), Some(Path::new("photo.png")));
         assert!(view.limit.open_sensitive());
         let sink = Rc::new(RefCell::new(Vec::new()));
-        let _guard = safety::install_launch_sink(sink.clone());
+        let _guard = crate::host::linux::common::preview::launch::install_launch_sink(sink.clone());
         view.limit.activate_open();
         let recorded = sink.borrow().clone();
         assert_eq!(recorded.len(), 1);
@@ -520,9 +522,9 @@ mod tests {
         let release = Release(Arc::clone(&hold));
         view.jobs.set_gate(Some(Arc::clone(&hold)));
         let bad = corrupt_png_pixels(png(2, 2, [0x11, 0x22, 0x33]));
-        assert_eq!(paint::raster_header(&bad), paint::RasterHeader::Ready);
+        assert_eq!(decode::raster_header(&bad), decode::RasterHeader::Ready);
         assert!(matches!(
-            paint::decode_raster(&bad),
+            decode::decode_raster(&bad),
             RasterDecode::Unreadable
         ));
         assert!(view.show(PreviewKind::Raster, &bad));

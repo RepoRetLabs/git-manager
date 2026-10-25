@@ -131,7 +131,7 @@ pub fn load_repo_icon_pixels(workdir: &Path, edge: u32) -> Option<RepoIconPixels
         store_icon_outcome(&key, mtime, IconOutcome::Denied);
         return None;
     }
-    let Some((width, height, rgba)) = crate::preview::paint::rgba_from_svg_icon(&bytes, edge)
+    let Some((width, height, rgba)) = crate::preview::decode::rgba_from_svg_icon(&bytes, edge)
     else {
         store_icon_outcome(&key, mtime, IconOutcome::Denied);
         return None;
@@ -237,7 +237,7 @@ pub fn install_repo_icon(workdir: &Path, bytes: &[u8]) -> Result<(), RepoIconIns
     if crate::preview::media::svg_risk_denied(markup) {
         return Err(RepoIconInstallError::External);
     }
-    if crate::preview::paint::rgba_from_svg_icon(bytes, REPO_ICON_LIBRARY_PX).is_none() {
+    if crate::preview::decode::rgba_from_svg_icon(bytes, REPO_ICON_LIBRARY_PX).is_none() {
         return Err(RepoIconInstallError::Invalid);
     }
     write_atomic_bytes(&dest, bytes).map_err(RepoIconInstallError::Io)

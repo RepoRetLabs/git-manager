@@ -5,7 +5,7 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::path::Path;
 
-use super::broker;
+use crate::host::linux::common::spell::broker;
 
 /// One misspelled word. `start` and `end` are byte offsets into the checked text.
 #[derive(Clone, Debug, Eq, PartialEq)]

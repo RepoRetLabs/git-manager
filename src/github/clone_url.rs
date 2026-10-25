@@ -2,9 +2,7 @@
 //! line copy (clone doc L65-66, L171). No token is read or sent here.
 
 use super::*;
-use gtk::gio;
 use serde_json::Value;
-use soup::prelude::*;
 
 /// One problem with one numbered line in the Clone box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,8 +62,8 @@ pub struct AnonResponse {
     pub body: String,
 }
 
-/// Anonymous `GET` with no Authorization header. Production is
-/// [`AnonymousSoup3Lookup`] (Pull refresh). Tests use a fake.
+/// Anonymous `GET` with no Authorization header. Production is the Linux
+/// host soup lookup (Pull refresh). Tests use a fake.
 pub trait AnonymousLookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError>;
 }
@@ -103,52 +101,6 @@ pub fn check_public(lookup: &(impl AnonymousLookup + ?Sized), repo: &GithubRepoR
         401 | 403 | 404 => PublicCheck::NotPublic,
         other => PublicCheck::Unreachable(format!("GitHub HTTP status {other}")),
     }
-}
-
-/// Production lookup (clone step 7c). Each call makes its own libsoup
-/// session on the calling thread: no token store, no Authorization.
-pub struct AnonymousSoup3Lookup;
-
-/// The anonymous `GET`: GitHub JSON headers and never credentials.
-pub fn anonymous_request(url: &str) -> Result<soup::Message, GitHubError> {
-    let msg = soup::Message::new("GET", url)
-        .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
-    let Some(headers) = msg.request_headers() else {
-        return Err(GitHubError::Transport("missing request headers".into()));
-    };
-    headers.replace("Accept", ACCEPT_GITHUB_JSON);
-    headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
-    Ok(msg)
-}
-
-/// Seconds before an anonymous lookup gives up. A
-/// timeout is a transport error, so a Pull refresh counts it as Skipped.
-pub const ANON_LOOKUP_TIMEOUT_SECS: u32 = 5;
-
-impl AnonymousLookup for AnonymousSoup3Lookup {
-    fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
-        get_anonymous_within(url, ANON_LOOKUP_TIMEOUT_SECS)
-    }
-}
-
-/// The anonymous `GET` with an I/O timeout of `secs` seconds.
-pub(super) fn get_anonymous_within(url: &str, secs: u32) -> Result<AnonResponse, GitHubError> {
-    let msg = anonymous_request(url)?;
-    let session = soup::Session::new();
-    session.set_user_agent(&github_user_agent());
-    session.set_timeout(secs);
-    let bytes = session
-        .send_and_read(&msg, gio::Cancellable::NONE)
-        .map_err(|err| GitHubError::Transport(sanitize_error_text(&err.to_string())))?;
-    let rate_limit_remaining = msg
-        .response_headers()
-        .and_then(|headers| headers.one("X-RateLimit-Remaining"))
-        .and_then(|value| value.trim().parse().ok());
-    Ok(AnonResponse {
-        status: u16::try_from(msg.status_code()).unwrap_or(0),
-        rate_limit_remaining,
-        body: String::from_utf8_lossy(bytes.as_ref()).into_owned(),
-    })
 }
 
 /// About text and stars from the anonymous `GET /repos/{owner}/{name}`

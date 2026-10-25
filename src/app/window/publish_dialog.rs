@@ -243,7 +243,7 @@ fn publish_name_exists(
             "repository name check is not allowed".into(),
         ));
     }
-    let transport = github::Soup3Transport::new();
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
     let client = github::GitHubClient::new(client_id);
     let repo = github::GithubRepoRef {
         owner: owner.to_string(),
@@ -379,7 +379,7 @@ fn bind_publish_name_mark(
                         });
                     }
                     NameProbe::Live => {
-                        let store = github::LibsecretTokenStore::new();
+                        let store = crate::host::linux::common::github::LibsecretTokenStore::new();
                         let access = match store.load() {
                             Ok(Some(tokens)) => tokens.access_token,
                             _ => {
@@ -570,7 +570,8 @@ pub(crate) fn present_publish_dialog(
     dialog.set_close_response("cancel");
     let alive = Rc::new(Cell::new(true));
     let remote = Rc::new(Cell::new(NameRemote::pending()));
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let on_session_invalid = {
         let reload = reload.clone();
         Rc::new(move || {
@@ -674,14 +675,15 @@ fn load_publish_orgs(
     if !github::github_list_orgs_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let Ok(Some(tokens)) = store.load() else {
         return;
     };
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let result = client.list_user_orgs(&transport, &tokens.access_token);
         let _ = tx.send(result);

@@ -1,7 +1,7 @@
 //! GTK-free media kind and caps for Files/GitHub/History preview.
 //! Jail and SVG external-ref checks live in [`super::safety`] and are
-//! re-exported here. Scheme denial is re-exported for tests. Paint lives in
-//! `paint.rs`; PDF hayro in `pdf.rs`. Untrusted bytes are data.
+//! re-exported here. Scheme denial is re-exported for tests. Raster decode
+//! lives in `decode.rs`; PDF hayro in `pdf.rs`. Untrusted bytes are data.
 
 #![allow(dead_code)]
 

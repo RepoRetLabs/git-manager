@@ -571,7 +571,8 @@ pub(crate) struct HistoryReload {
     /// more than the latest path.
     pub(crate) files_pending: Rc<RefCell<Vec<PathBuf>>>,
     /// Global excludes directory monitors. The folders stay inside the watch.
-    pub(crate) excludes_watch: Rc<RefCell<Option<crate::worktree::ignore::ExcludesWatch>>>,
+    pub(crate) excludes_watch:
+        Rc<RefCell<Option<crate::host::linux::common::worktree::excludes_watch::ExcludesWatch>>>,
     /// The excludes watch reported a change. The path stays in the watch.
     pub(crate) excludes_rules_pending: Rc<Cell<bool>>,
     pub(crate) refreshing: Rc<Cell<bool>>,

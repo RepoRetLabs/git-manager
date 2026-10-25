@@ -1,13 +1,13 @@
 //! GitHub App OAuth **device flow** (RFC 8628) and `GET /user`.
 //!
 //! Public client only: a `client_id` may be empty or the test id [`TEST_CLIENT_ID`].
-//! There is no `client_secret` field or constant. Production HTTP is
-//! [`Soup3Transport`] (distro libsoup 3 + glib-networking, not rustls). This
+//! There is no `client_secret` field or constant. Production HTTP is the Linux
+//! host soup transport (distro libsoup 3 + glib-networking, not rustls). This
 //! module still does not open sockets except through the injected
-//! [`GitHubTransport`]. Production tokens go to [`LibsecretTokenStore`];
+//! [`GitHubTransport`]. Production tokens go to the Linux host libsecret store;
 //! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
 //! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
-//! [`sign_out_session`], [`verification_uri_to_open`], [`github_home_copy`],
+//! [`verification_uri_to_open`], [`github_home_copy`],
 //! [`github_repo_page_url`], [`github_compare_url`],
 //! [`github_new_pull_request_url`], [`github_browser_uri_to_open`],
 //! [`parse_user_repos`])
@@ -58,8 +58,11 @@ mod oauth;
 mod panel;
 mod pull;
 mod repo;
+pub(crate) mod repo_path;
 mod secret;
 mod session;
+pub(crate) mod sync_graph;
+pub(crate) mod sync_plan;
 
 pub use about::*;
 pub use cache::*;
@@ -78,15 +81,14 @@ pub use session::*;
 pub(crate) use chrome::{
     github_numbered_item_ok, github_path_segment, github_query_page_url, looks_like_oauth_token,
 };
-#[cfg(test)]
-pub(crate) use oauth::github_user_agent;
 pub(crate) use oauth::{
-    json_array, json_object, optional_string, parse_token_set, require_bool, require_string,
-    require_u64, sanitize_error_text,
+    encode_form_urlencoded, github_user_agent, json_array, json_object, optional_string,
+    parse_token_set, require_bool, require_string, require_u64, sanitize_error_text,
 };
 #[cfg(test)]
 pub(crate) use repo::github_viewer_private_repos_body;
 pub(crate) use repo::parse_user_repo_value;
+pub(crate) use secret::{parse_stored_token_set, token_set_secret_json};
 
 /// Exact `verification_uri` GitHub must return. Any other URI is a protocol error.
 pub const ALLOWED_VERIFICATION_URI: &str = "https://github.com/login/device";
@@ -267,7 +269,7 @@ pub struct TransportResponse {
     pub body: String,
 }
 
-/// Injectable HTTP. Tests supply a mock; production is [`Soup3Transport`].
+/// Injectable HTTP. Tests supply a mock; production is the Linux host soup transport.
 pub trait GitHubTransport {
     fn post_form(
         &self,
@@ -292,7 +294,7 @@ pub trait GitHubTransport {
     ) -> Result<TransportResponse, GitHubError>;
 }
 
-/// Persist a [`TokenSet`]. Production is [`LibsecretTokenStore`].
+/// Persist a [`TokenSet`]. Production is the Linux host libsecret store.
 pub trait TokenStore {
     fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError>;
     fn load(&self) -> Result<Option<TokenSet>, GitHubError>;

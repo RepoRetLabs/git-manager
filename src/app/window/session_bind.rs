@@ -18,10 +18,10 @@ use crate::chrome;
 use crate::editor;
 use crate::git::{self};
 use crate::github::{self};
+use crate::host::linux::common::worktree::gitignore_sync::TrackingSyncEvent;
 use crate::pane::{self, ToolsPaneMode};
 use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
-use crate::worktree::gitignore_sync::TrackingSyncEvent;
 
 /// Ctrl+Shift+. on the Files tab pins the open file. The terminal keeps the chord.
 fn files_pin_chord(
@@ -186,7 +186,7 @@ pub(crate) fn menu_host_child_position(
 
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     super::island::wire_island_card(reload);
-    crate::worktree::gitignore_sync::install_toast_poster(&reload.overlay, {
+    crate::host::linux::common::worktree::gitignore_sync::install_toast_poster(&reload.overlay, {
         let reload = reload.clone();
         move |toast| reload.post_toast(toast)
     });
@@ -1933,7 +1933,7 @@ mod tests {
             .expect("simple action");
         assert!(action.is_enabled());
 
-        let pdf = crate::preview::paint::tiny_red_pdf();
+        let pdf = crate::preview::pdf::tiny_red_pdf();
         assert!(reload.editor.show_media(
             Path::new("notes/page.pdf"),
             "notes/page.pdf",

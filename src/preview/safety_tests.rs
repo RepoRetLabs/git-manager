@@ -55,7 +55,7 @@ fn launchers_stay_in_safety_or_the_allowlist() {
     assert_scan_shapes(&command_new, &openers, &app_info);
     let allowed = [
         (
-            "preview/safety.rs",
+            "host/linux/common/preview/launch.rs",
             "Preview opens a URI or a file only from here.",
         ),
         (
@@ -111,11 +111,11 @@ fn launchers_stay_in_safety_or_the_allowlist() {
     }
     assert!(
         hits.is_empty(),
-        "open calls belong in safety.rs or the allowlist:\n{}",
+        "open calls belong in launch.rs or the allowlist:\n{}",
         hits.join("\n")
     );
-    let safety = fs::read(src.join("preview/safety.rs")).expect("safety");
-    assert!(bytes_contain(&safety, &needles[0]));
+    let launch = fs::read(src.join("host/linux/common/preview/launch.rs")).expect("launch");
+    assert!(bytes_contain(&launch, &needles[0]));
     let links = fs::read(src.join("app/window/card_open_links.rs")).expect("links");
     assert!(bytes_contain(&links, &needles[1]));
 }

@@ -1150,7 +1150,7 @@ fn file_path_tooltip_is_home_through_open_repo() {
 
 #[test]
 fn file_path_tooltip_wires_files_header() {
-    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    const TREE: &str = include_str!("../host/linux/common/ui/files_tree.rs");
     assert!(TREE.contains("fn files_header_tooltip"));
     assert!(TREE.contains("file_path_tooltip"));
     let paint = TREE.find("fn paint_worktree_file").expect("paint");
@@ -2566,8 +2566,7 @@ fn t11_tree_folder_icons_open_and_visiting() {
         !body.contains("from_icon_name(\"folder-symbolic\")"),
         "directory rows must not use the closed folder-symbolic glyph"
     );
-    let status =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/status");
+    let status = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/Adwaita/folder");
     for name in ["folder-open-symbolic.svg", "folder-visiting-symbolic.svg"] {
         let path = status.join(name);
         assert!(path.is_file(), "vendored icon missing: {}", path.display());

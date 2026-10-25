@@ -16,6 +16,7 @@ use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::process;
 use crate::recents;
+use crate::task_notice;
 use crate::terminal;
 
 use super::session::HistoryReload;
@@ -1050,7 +1051,7 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
             .remove(serial)
             .map(|start| now.saturating_duration_since(start).as_millis())
             .unwrap_or(0);
-        if process::should_notify_task_complete(true, false, live, busy_ms) {
+        if task_notice::should_notify_task_complete(true, false, live, busy_ms) {
             completed.push((*serial, busy_ms));
         }
     }

@@ -1,7 +1,7 @@
 ---
 title: File creation, placement, and naming
 description: Evidence, category, path shape (repo-root src/ home; segment and module are nouns; verb is a function), and forward-only directory indexes for versioned paths. Open when adding, moving, splitting, or naming a path; kit-vs-product packaging stays in hygiene.
-version: "1.1.1"
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ related:
   - ../agents/HABITAT.md
   - ./ai-docs-workspace.md
   - ./code-density.md
-last_updated: "2026-10-18"
+last_updated: "2026-10-24"
 ---
 
 # File creation, placement, and naming
@@ -92,7 +92,7 @@ New durable markdown (not on the MARKDOWN-STANDARD omit list) gets YAML in the s
 | Instruct views | `kit/agents/` | Views over L4; not a second RULES tree |
 | Style catalog | `kit/configs/` | Copy only for [inventory](./security.md#language-surface-inventory) languages; leftover files are dormant |
 | Regenerable | gitignored workspace | Never commit |
-| Language / source | Repo-root `src/` | All programming source: compiled product, extension source, developer/build helper scripts. Three layers: segment (noun) = first directory under `src/`; module (noun) = code leaf (`window.rs`, `mod.rs`); verb = **function** inside the noun module |
+| Language / source | Repo-root `src/` | All programming source. Default three layers: segment noun, module noun, verb as function. Host exception: `src/host/<os-family>/…` ([path shape](#path-shape-and-naming)). Rust leaves are snake_case |
 
 **Not `src/`:** `kit/`, `data/`, packaging metadata, `docs/`, landing / CHANGELOG / `AGENTS.md`, regenerable.
 
@@ -102,13 +102,23 @@ New durable markdown (not on the MARKDOWN-STANDARD omit list) gets YAML in the s
 <category>/<noun-or-procedure>/…
 ```
 
-Language / source (do not add a fourth path layer):
+Language / source default (three layers). A host tree may go deeper; see the exception under the table:
 
 ```text
 src/<segment>/<module>
 ```
 
 Line budgets for that shape are a diagnostic report in [code-density.md](./code-density.md), not a placement rule.
+
+The three-layer shape stays the default. Segment and leaf are nouns. A multi-word **directory** is kebab (1–3 words). A Rust leaf is **snake_case** (`link_review.rs`); a hyphen is not a Rust module identifier. Verbs stay functions inside the leaf. Kebab leaves are not a rename gate on the shipped tree.
+
+One deeper shape is allowed, and only for a host:
+
+```text
+src/host/<os-family>/<common|distro>/[<area>/]<noun>.rs
+```
+
+Do not empty-scaffold `windows/` or `macos/`. OS family, `common` or distro, and the optional area are qualifiers. The leaf stays a noun. Line budgets for either shape stay the [code-density](./code-density.md) report, not a second table and not Domain A/B. The directory index stays `README.md` ([Directory index](#directory-index)).
 
 | Kind | Rule |
 |------|------|
@@ -163,6 +173,7 @@ Hygiene keeps kit-vs-product and SETUP/UPGRADE lifecycle ([hygiene](./hygiene.md
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Host path exception; directories may be kebab; Rust leaves stay snake_case nouns (2026-10-24) |
 | 1.1.1 | Point at code-density.md as a report, not a placement rule; three-layer path shape unchanged |
 | 1.1.0 | Language/source home is repo-root `src/`; three layers (segment noun, module noun, verb as function); historical `crates/` not a complete-fail (kit 2.14.0) |
 | 1.0.3 | Function cells cite uniqueness tests 2–3; current-content summary stays on YAML `description` (kit 2.12.0) |

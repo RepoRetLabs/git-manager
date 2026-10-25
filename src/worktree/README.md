@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
-description: Catalog of the jailed worktree tree, Files editor, gitignore matcher, tracking sync plan, the .gitignore sync review, and the split scroll re-export. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.154"
+description: Catalog of the jailed worktree tree, gitignore matcher, tracking review lists, and GTK-free editor policy. The Files editor lives under the Linux host.
+version: "1.0.155"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-24"
 ---
 
 # src/worktree/
@@ -37,26 +37,23 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `clone_refresh_pull_route_tests.rs` | Linked-clone Pull routing and auth-isolation tests (`#[cfg(test)]`) |
 | `push_guard.rs` | Linked clone: clone.json on HEAD refuses every push to every remote until Detach, and refuses the original source remote after Detach. Commit and Pull stay allowed. Worker and status share one sentence. |
 | `push_guard_tests.rs` | `push_guard` unit tests (`#[cfg(test)]`) |
-| `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
+| `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored). Real module, not an editor `#[path]` child |
 | `undo.rs` | Per-file Undo and Redo stored for the next open of that file. |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files editor and two-file side-by-side compare (`show_compare_files`). The pair uses the one header, split by file. Each name opens that half's Worklist. A pick replaces only that pane. A two-file open arms the spring before syntax highlighting and before either Markdown preview is built. Empty: `set_empty_copy`, `tree_empty_copy`. `show_work_page` shows work. Enter opens the highlight. Scrolls with Tools open. `set_tools_wide` keeps Markdown Split, Undo/Redo, Versions, and scroll-sync live beside a wide Tools column. On that wide window, two open files and Tools are each one third of the file area. Worklist bar and list share the overlay. |
-| `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. |
+| `policy.rs` | GTK-free rules for Files dirty state, auto-save, Undo, and the path menu. Real module. The Files editor calls it from `src/host/linux/common/worktree/editor.rs` |
 | `ignore.rs` | Re-exports the matcher and the excludes handle so callers keep `crate::worktree::ignore`. No function body |
 | `ignore_rules.rs` | Git ignore pattern match and the Files dimming snapshot. `deciding_rule` names the pattern. A `.gitignore` drops that directory. The global file, `info/exclude`, or git config drops every shared rule. The index reloads tracked paths. Tracked files, tracked folders, and `.git-mgr` stay undimmed |
 | `ignore_rules_tests.rs` | Pattern table, wildmatch, `git check-ignore`, and dimming snapshot tests (`#[cfg(test)]`) |
-| `excludes.rs` | Read-only handle for the user's excludes file, the folder watch, and the worker `git config` lookup. Callers read bytes. The path stays in this file |
-| `excludes_tests.rs` | Excludes lookup, watch, and route tests (`#[cfg(test)]`) |
+| `excludes.rs` | Read-only handle for the user's excludes file, path resolve, read rules, and the worker `git config` lookup. Callers read bytes. The path stays in this file. The folder watch is `src/host/linux/common/worktree/excludes_watch.rs` |
+| `excludes_tests.rs` | Excludes lookup and route tests (`#[cfg(test)]`). The three watch tests live with the host half |
 | `tracking_sync.rs` | Diff of the index against those rules. Tracked files a rule covers, and untracked files no rule covers. No index write. `.git-mgr` and gitlinks are never candidates. A symlink is one file and is not followed. A cancel flag drops the partial plan. |
-| `tracking_review.rs` | Review of that plan. Stop tracking starts checked. Start tracking starts unchecked. Lists show 500 rows. Apply's starting focus goes through `focus_dialog_start` |
-| `gitignore_sync.rs` | **Sync tracking** on a `.gitignore` preview. The compare runs on a worker and a second click stops it. The button is off while that repository is busy. The review lists both sets. Apply and undo write the index on a worker. A toast names the counts, and Undo puts the index back. Undo writes nothing if the index lock is held, the index changed, or the undo is for a different repository. |
+| `review_model.rs` | Review lists for that plan. Stop tracking starts checked. Start tracking starts unchecked. Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. Lists keep 500 rows. The Adwaita dialog is `src/host/linux/common/worktree/tracking_review.rs` |
 | `scroll_sync.rs` | Re-export of the heading-span scroll formula in `src/markdown/scroll.rs`. No function body |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
-| `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
-| `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
-`tracking_review.rs`: Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists count the rows past 500.
+The Files editor, scroll apply, **Sync tracking**, the excludes folder watch, and the review dialog live under [src/host/linux/common/worktree/](../host/linux/common/worktree/README.md).
+
+`review_model.rs`: Select all skips secrets, keys, certificates, files over 10 MB, build paths, and LFS adds. A personal rule starts unchecked. Lists count the rows past 500.
 
 ## When to add a sibling
 

@@ -323,7 +323,7 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
     if !delete_copy::deletion_trashes() || delete_copy::deletion_calls_github() {
         return;
     }
-    match trash_worktree_with(path, crate::library::archive_write::trash_path) {
+    match trash_worktree_with(path, crate::host::linux::common::library::trash_path) {
         Ok(()) => {
             super::library_picker::fill_library(reload);
             super::library_picker::refresh_catalog_after_archive(reload);
@@ -528,7 +528,7 @@ mod tests {
         assert!(plain.is_dir());
 
         let src = include_str!("repo_delete.rs");
-        assert!(src.contains("archive_write::trash_path"));
+        assert!(src.contains("host::linux::common::library::trash_path"));
         assert_absent(src, &["remove_", "dir"]);
         assert_absent(src, &["remove_", "file"]);
         assert_absent(src, &["https:", "//"]);

@@ -10,6 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Architecture law: native UI per OS. GTK 4 is the shipped Linux host. Core, host, and payload are named in `kit/rules/architecture.md`. The live board uses the repo-kit column shape and stays at `docs/WORKBOARD.md`.
+- packaging for Debian 13 now lives at packaging/linux/debian/deb13/.
 - A developer launch uses its own window title, so an installed copy can stay open. Settings stay on the installed schema.
 - The Link Helper uses the same padding as the other menus. Markdown Map and file search show a button face.
 - Insert stays quiet until both Link Helper fields are filled.
@@ -36,6 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A test-only import fence checks `src/git/`, `src/pack/`, and the markdown IR leaves for GTK, Adwaita, SourceView, VTE, libsecret, and gio settings or trash.
 - A right-click on a misspelled word lists dictionary suggestions and can ignore that word in the buffer. The Tools terminal stays unchecked.
 - Ctrl+click opens a Markdown link in the other file. One open file opens the second half. A plain click stays here. A heading scrolls that half. A website still asks first, and a folder expands.
 - Editable text underlines misspellings from the operating-system dictionary. The file editor, commit fields, About, clone URLs, and the conflict result use it. No dictionary leaves editing plain.

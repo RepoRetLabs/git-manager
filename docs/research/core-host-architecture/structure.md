@@ -1,7 +1,7 @@
 ---
 title: "Structure: naming, density, and indexes"
 description: "Kebab noun paths, verbs as functions, density as a report, and README-driven audits for src/ segment catalogs. Cites files.md and code-density.md; does not fork them."
-version: "1.0.0"
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -28,10 +28,10 @@ Kebab noun paths, verbs as functions, density as a report, and README-driven aud
 | Part | Form | Example |
 |------|------|---------|
 | Segment / area folder | Kebab **noun**, 1–3 words | `markdown/`, `link-helper/` |
-| Code leaf (`.rs`) | Kebab **noun**, 1–3 words | `link-review.rs`, `front-matter.rs` |
+| Rust leaf (`.rs`) | **snake_case noun** (valid module ident) | `link_review.rs`, `front_matter.rs` |
 | Programmatic API | **Verb** (or short verb phrase) **inside** the leaf | `fn apply_mark(...)`, `fn flip_task(...)` |
 
-No brackets in paths (`markdown-core`, not `markdown-[core]`). No verbish product leaves (`apply-stash.rs`). Procedure **scripts** under a procedure segment (e.g. `src/build/certify.py`) may keep verb filenames per [files.md](../../../kit/rules/files.md).
+No brackets in paths (`markdown-core`, not `markdown-[core]`). Do not name Rust leaves with hyphens (`link-review.rs` is not a Rust module identifier). No verbish product leaves (`apply_stash.rs` as “do the thing”). Procedure **scripts** under a procedure segment (e.g. `src/build/certify.py`) may keep verb filenames per [files.md](../../../kit/rules/files.md).
 
 **One job per leaf.** The first `//!` line states that job. Two jobs in one file corrupt module identity, density meaning, and core/host placement. Split on job divergence. Do not split on line count alone ([code-density.md](../../../kit/rules/code-density.md)).
 
@@ -96,4 +96,5 @@ Template work for the exact blurb comes later. This note defines the habit.
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Rust leaves are snake_case nouns; hyphens are for folders, not `.rs` module idents (2026-10-24) |
 | 1.0.0 | Naming, host path exception, density cite, README audit graph, src/ reminder habit (2026-10-24) |

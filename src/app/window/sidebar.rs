@@ -2380,7 +2380,7 @@ mod tests {
     #[test]
     fn history_empty_copy_is_the_only_history_sentence() {
         const SIDEBAR: &str = include_str!("sidebar.rs");
-        const TREE: &str = include_str!("files_tree.rs");
+        const TREE: &str = include_str!("../../host/linux/common/ui/files_tree.rs");
         const WINDOW: &str = include_str!("mod.rs");
         let body = [
             "Expand a commit and choose a file ",

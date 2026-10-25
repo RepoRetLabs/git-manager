@@ -1,8 +1,6 @@
 //! PDF raster via hayro. One page at a time. No JS, no browser engine, no C FFI.
+//! The texture upload lives on the Linux host.
 
-use gtk::gdk;
-use gtk::glib;
-use gtk::prelude::Cast;
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -98,19 +96,6 @@ pub struct PageRaster {
     pub height_pt: f64,
 }
 
-/// First page. Fail closed (`None`) on error or oversize.
-#[must_use]
-pub fn first_page_texture(bytes: &[u8]) -> Option<gdk::Texture> {
-    page_texture(bytes, 0)
-}
-
-/// Raster one page at 96 CSS pixels per inch.
-#[must_use]
-pub fn page_texture(bytes: &[u8], index: u32) -> Option<gdk::Texture> {
-    let raster = page_texture_at(bytes, index, 96.0 / 72.0)?;
-    texture_from_raster(&raster)
-}
-
 /// Pixel size for `px_per_pt`, capped on each edge by [`media::pdf_page_pixel_size`].
 #[must_use]
 pub fn pdf_raster_pixels(width_pt: f64, height_pt: f64, px_per_pt: f64) -> Option<(i32, i32)> {
@@ -165,7 +150,7 @@ pub fn pdf_needs_tile(width_pt: f64, height_pt: f64, px_per_pt: f64) -> bool {
 /// Raster one page at `px_per_pt` device pixels per PDF point.
 ///
 /// Fail closed on error, oversize, or a bad index. The buffer is plain bytes.
-/// Build the [`gdk::Texture`] on the main thread with [`texture_from_raster`].
+/// The Linux host builds the texture on the main thread.
 #[must_use]
 pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageRaster> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -300,26 +285,41 @@ fn raster_from_pixmap(
     })
 }
 
-/// Main-thread texture for a buffer from [`page_texture_at`].
-#[must_use]
-pub fn texture_from_raster(raster: &PageRaster) -> Option<gdk::Texture> {
-    if raster.width <= 0 || raster.height <= 0 {
-        return None;
+#[cfg(test)]
+pub(crate) fn tiny_red_pdf() -> Vec<u8> {
+    fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+        let offset = u32::try_from(body.len()).expect("offset");
+        body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+        body.extend_from_slice(payload);
+        body.extend_from_slice(b"\nendobj\n");
+        offset
     }
-    let rows = usize::try_from(raster.height).ok()?;
-    if raster.rgba.len() != raster.stride.checked_mul(rows)? {
-        return None;
+
+    let mut body = Vec::new();
+    body.extend_from_slice(b"%PDF-1.4\n");
+    let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let o2 = push_pdf_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    let o3 = push_pdf_obj(
+        &mut body,
+        3,
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Contents 4 0 R /Resources << >> >>",
+    );
+    let stream = b"1 0 0 rg 0 0 72 72 re f\n";
+    let o4 = u32::try_from(body.len()).expect("stream offset");
+    body.extend_from_slice(b"4 0 obj\n");
+    body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+    body.extend_from_slice(stream);
+    body.extend_from_slice(b"endstream\nendobj\n");
+    let xref_start = body.len();
+    body.extend_from_slice(b"xref\n0 5\n");
+    body.extend_from_slice(b"0000000000 65535 f \n");
+    for off in [o1, o2, o3, o4] {
+        body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
     }
-    Some(
-        gdk::MemoryTexture::new(
-            raster.width,
-            raster.height,
-            gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from(raster.rgba.as_slice()),
-            raster.stride,
-        )
-        .upcast(),
-    )
+    body.extend_from_slice(
+        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n").as_bytes(),
+    );
+    body
 }
 
 #[cfg(test)]
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn page_texture_at_keeps_each_edge_within_8192() {
-        let pdf = crate::preview::paint::tiny_red_pdf();
+        let pdf = super::tiny_red_pdf();
         let px = crate::preview::view::pdf_px_per_pt(8.0, 1.0);
         let raster = page_texture_at(&pdf, 0, px).expect("800% page");
         assert!(raster.width <= 8192 && raster.height <= 8192);
@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn measure_pages_matches_page_count_and_rejects_bad_files() {
-        let pdf = crate::preview::paint::tiny_red_pdf();
+        let pdf = super::tiny_red_pdf();
         let (measured, first) = measure_pages(&pdf).expect("one page");
         assert_eq!(measured.pages, page_count(&pdf).expect("count"));
         assert_eq!(measured.sizes.len(), measured.pages as usize);

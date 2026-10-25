@@ -191,8 +191,8 @@ impl Previewer for PdfPreviewer {
 
 use gtk::prelude::*;
 
+use crate::host::linux::common::preview::paint;
 use crate::preview::media_view::{MediaView, ZoomMode};
-use crate::preview::paint;
 use crate::preview::view::{
     clamp_scroll, lazy_range, next_page, offset_for_page, page_at_center, pdf_automatic_zoom,
     pdf_zoom_for_percent, prev_page, snap_layout_px, stack_fit_scale, zoom_about, zoom_request,

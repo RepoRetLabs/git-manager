@@ -1,7 +1,7 @@
 ---
 title: Workboard Lifecycle
 description: Single live multi-phase board, annex archive, and parent/child phase packet. Open when registering or advancing multi-phase work; not the Progress Tracker and not product API law.
-version: "1.2.0"
+version: "1.3.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ related:
   - ../agents/PLAN-HOOK.md
   - ../agents/OPS.md
   - ../templates/docs/WORKBOARD.md
-last_updated: "2026-09-01"
+last_updated: "2026-10-24"
 ---
 
 # Workboard Lifecycle
@@ -188,12 +188,15 @@ Keep `docs/WORKBOARD.md` scannable (ideal cap ~200 lines). Required sections:
 
 1. **Header** — Updated date · Primary program id · Link to this rule  
 2. **Status legend** — table above (short form OK)  
-3. **Active program** — goal · L4 docs to update · annex path · gates  
-4. **Phases table** — ID · Work · Status · Commit · Notes  
-5. **Progress log** — newest first; trim to ~15 lines. Log register, blocked/unblocked, and program complete. Drop lines that still call a phase `active` after its table row is `done` with a SHA  
-6. **Deferred** — optional  
-7. **Recently completed** — max ~5 programs, **one line** each  
-8. **Not on this board** — pointers to PLAN / L4 / archive / CHANGELOG  
+3. **Active program** — goal · base (optional) · L4 docs to update · annex path · gates  
+4. **Decisions** — short rule → owner table (cite; do not paste a second law)  
+5. **Phases table** — ID · Work · File · Draft · Status · Commit · Notes. **File** is the primary product path (or `—`). **Draft** is `docs/plan/<program>/<id>.md` when that note exists (or `—`). **Commit** stays; the parent fills the SHA. Upstream repo-kit’s root board omits Commit; this product keeps it.  
+6. **Progress log** — newest first; trim to ~15 lines. Log register, blocked/unblocked, and program complete. Drop lines that still call a phase `active` after its table row is `done` with a SHA  
+7. **Deferred** — optional  
+8. **Recently completed** — max ~5 programs, **one line** each  
+9. **Not on this board** — pointers to PLAN / L4 / archive / CHANGELOG  
+
+The live board stays **`docs/WORKBOARD.md`**. Do not add a second board at repo-root `WORKBOARD.md`. The column shape follows [repo-kit WORKBOARD.md](https://github.com/shainemeister/repo-kit/blob/main/WORKBOARD.md) plus this product’s Commit column and Recently completed cap.
 
 Copy [templates/docs/WORKBOARD.md](../templates/docs/WORKBOARD.md). Prefer copying a healthy existing board over inventing a new outline.
 
@@ -385,6 +388,7 @@ Do **not** run two live boards. Do **not** force a rename on upgrade—preserve 
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | Board shape adds Decisions, File, and Draft. Path stays `docs/WORKBOARD.md`. Commit column kept (2026-10-24) |
 | 1.2.0 | Sub-agent phase packet; keep full Progress Tracker; stale-log drop; archive body prefers `kit/` cites; Notes / one-allow-list (kit 2.11.1). Must index unchanged |
 | 1.1.0 | Restore unique Must-not digest; OPS on related:; SHA / duplicate-id / archive path substitutions (kit 2.8.2). Invert does not delete unique prohibitions; Must not is a separate list (not a second 5-row Must table). |
 | 1.0.3 | Density restyle (kit 2.8.0); unique rules unchanged |

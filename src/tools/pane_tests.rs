@@ -375,7 +375,7 @@ fn tools_wide_pair_shares_the_file_area_in_thirds() {
     assert!(host.contains("fn tools_pair_open"));
     assert!(host.contains("reload.editor.compare_showing()"));
     assert!(host.contains("set_editor_pair_thirds(thirds)"));
-    let slide = include_str!("slide.rs");
+    let slide = include_str!("../host/linux/common/tools/slide.rs");
     assert!(slide.contains("self.pair.get()"));
 }
 
@@ -447,7 +447,7 @@ fn tools_wide_markdown_split_shares_the_file_area_in_thirds() {
         !arm_body.contains("if wide && thirds"),
         "a markdown page must keep the Tools slide"
     );
-    let editor = include_str!("../worktree/editor.rs");
+    let editor = include_str!("../host/linux/common/worktree/editor.rs");
     let thirds_fn = editor
         .find("fn markdown_column_thirds")
         .expect("markdown_column_thirds");
@@ -689,7 +689,7 @@ fn t1_play_preview_slide_uses_tools_split_clock() {
     assert!(body.contains("slide_clock_widget"));
     assert!(!body.contains("self.stack.is_mapped()"));
     assert!(body.contains("overlay_spring"));
-    const SLIDE: &str = include_str!("slide.rs");
+    const SLIDE: &str = include_str!("../host/linux/common/tools/slide.rs");
     assert!(SLIDE.contains("anim.set_clamp(true)"));
     assert!(!SLIDE.contains("set_clamp(to < 0.5)"));
 }

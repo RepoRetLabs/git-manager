@@ -48,10 +48,9 @@
 //! (`github_check_repo_name_is_allowed` is `UserConfirm` only: typing a name in
 //! the open publish dialog is that confirm), Refresh missing-remote check
 //! (`github_refresh_missing_repo_is_allowed`, `github_refresh_deleted_candidates`;
-//! 404 on Refresh or first catalog open), browser URIs, Sign out.
+//! 404 on Refresh or first catalog open), browser URIs.
 
 use super::*;
-use gtk::gio;
 
 /// Copy icon beside the device-flow code. Not a Versions copy control.
 #[must_use]
@@ -88,15 +87,6 @@ pub fn resolve_client_id(compile_time: &str, stored: &str) -> String {
         return compile_time.to_string();
     }
     stored.trim().to_string()
-}
-
-/// [`resolve_client_id`] of the compile-time ID and any saved public ID.
-#[must_use]
-pub fn effective_client_id(settings: Option<&gio::Settings>) -> String {
-    resolve_client_id(
-        compile_time_client_id(),
-        &crate::settings::load_github_client_id(settings),
-    )
 }
 
 /// Primary-menu account chrome (T12). Login is a public string, never a token.
@@ -1897,18 +1887,4 @@ pub(crate) fn github_numbered_item_ok(uri: &str, repo: &GithubRepoRef, kind: &st
         return false;
     };
     !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// Delete the token store and clear `github-login` (T13).
-pub fn sign_out_session(
-    store: &mut impl TokenStore,
-    settings: Option<&gio::Settings>,
-) -> Result<(), GitHubError> {
-    let deleted = store.delete();
-    let cleared = crate::settings::store_github_login(settings, "");
-    if settings.is_none() {
-        return deleted;
-    }
-    cleared.map_err(|err| GitHubError::Store(err.to_string()))?;
-    deleted
 }

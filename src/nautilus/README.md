@@ -1,7 +1,7 @@
 ---
 title: "src/nautilus/"
 description: Catalog of the optional GNOME Files extension (Open in Git Manager). Open when changing the Python menu; not MimeType=inode/directory.
-version: "1.1.1"
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -9,17 +9,17 @@ audience:
 doc_type: other
 related:
   - ../../kit/rules/files.md
-  - ../../packaging/debian/README.md
+  - ../../packaging/linux/debian/deb13/README.md
   - ../../kit/RULES.md
   - ../../SECURITY.md
-last_updated: "2026-09-16"
+last_updated: "2026-10-24"
 ---
 
 # src/nautilus/
 
 Optional GNOME Files extension. **Not** in the core `git-manager` `.deb`. The core package **Suggests** this package and does **not** Depends `nautilus`.
 
-**Related:** [files.md](../../kit/rules/files.md) · [Debian packaging](../../packaging/debian/README.md) · [RULES](../../kit/RULES.md) · [SECURITY.md](../../SECURITY.md)
+**Related:** [files.md](../../kit/rules/files.md) · [Debian packaging](../../packaging/linux/debian/deb13/README.md) · [RULES](../../kit/RULES.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Files
 
@@ -31,7 +31,7 @@ Installs under `/usr/share/nautilus-python/extensions/`. Runtime Depends: `pytho
 
 ## Manual Files probe (not Domain A/B)
 
-1. Build both packages: `./packaging/debian/build-deb.sh`
+1. Build both packages: `./packaging/linux/debian/deb13/build-deb.sh`
 2. As root: `dpkg -i packaging/git-manager_*.deb packaging/git-manager-nautilus_*.deb`
 3. Restart Files: `nautilus -q` then open Files again
 4. Right-click a Git **worktree** folder → **Open in Git Manager**

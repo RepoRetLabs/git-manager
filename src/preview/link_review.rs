@@ -282,7 +282,9 @@ fn fpc_adopt_composer(src: &str) -> &str {
 #[cfg(test)]
 #[test]
 fn fpc_dialog_start_focus_has_one_owner_tracking() {
-    let tracking = fpc_production(include_str!("../worktree/tracking_review.rs"));
+    let tracking = fpc_production(include_str!(
+        "../host/linux/common/worktree/tracking_review.rs"
+    ));
     assert!(
         tracking.contains("focus_dialog_start(") && !tracking.contains("connect_map"),
         "tracking review must call focus_dialog_start and not own a map handler"

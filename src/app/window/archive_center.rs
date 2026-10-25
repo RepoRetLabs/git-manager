@@ -477,7 +477,7 @@ pub(crate) fn fill_archive_list(center: &ArchiveCenter, projects: Option<&Path>)
 
 fn load_archive_row_icons(center: &ArchiveCenter, zips: Vec<std::path::PathBuf>) {
     let gen = center.icon_gen.get();
-    let cache = identity_cache::platform_identity_cache_dir();
+    let cache = crate::host::linux::common::library::platform_identity_cache_dir();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut out = Vec::with_capacity(zips.len());
@@ -520,10 +520,9 @@ fn paint_archive_row_icons(list: &gtk::ListBox, rows: &[(std::path::PathBuf, Opt
 }
 
 fn paint_archive_prefix(icon: &gtk::Image, svg: Option<&str>) {
-    if let Some(texture) = svg
-        .filter(|text| !text.is_empty())
-        .and_then(|text| crate::preview::paint::catalog_svg_texture(text.as_bytes()))
-    {
+    if let Some(texture) = svg.filter(|text| !text.is_empty()).and_then(|text| {
+        crate::host::linux::common::preview::paint::catalog_svg_texture(text.as_bytes())
+    }) {
         icon.set_paintable(Some(&texture));
         return;
     }
@@ -691,10 +690,9 @@ fn archive_size_footer(bytes: u64) -> String {
 
 fn paint_archive_logo(logo: &gtk::Image, svg: Option<&str>) {
     logo.set_pixel_size(super::repo_card::REPO_CARD_LOGO_PX);
-    if let Some(texture) = svg
-        .filter(|text| !text.is_empty())
-        .and_then(|text| crate::preview::paint::catalog_svg_texture(text.as_bytes()))
-    {
+    if let Some(texture) = svg.filter(|text| !text.is_empty()).and_then(|text| {
+        crate::host::linux::common::preview::paint::catalog_svg_texture(text.as_bytes())
+    }) {
         logo.set_paintable(Some(&texture));
         return;
     }

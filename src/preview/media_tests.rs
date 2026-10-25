@@ -220,7 +220,7 @@ fn t15_svg_pdf_caps_and_traversal_deny() {
 #[test]
 fn t13_files_github_history_use_preview_kind() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    const EDITOR: &str = include_str!("../worktree/editor.rs");
+    const EDITOR: &str = include_str!("../host/linux/common/worktree/editor.rs");
     let paint = WINDOW
         .find("fn paint_worktree_file")
         .expect("paint_worktree_file");
@@ -248,7 +248,7 @@ fn t13_files_github_history_use_preview_kind() {
 #[test]
 fn t14_raster_opens_media_not_binary_copy() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    const EDITOR: &str = include_str!("../worktree/editor.rs");
+    const EDITOR: &str = include_str!("../host/linux/common/worktree/editor.rs");
     let paint = WINDOW
         .find("fn paint_worktree_file")
         .expect("paint_worktree_file");
@@ -324,13 +324,14 @@ fn changelog_top(doc: &str) -> &str {
 #[test]
 fn t8_pdf_uses_hayro_not_poppler_ffi() {
     const PDF: &str = include_str!("pdf.rs");
+    const PDF_TEX: &str = include_str!("../host/linux/common/preview/pdf_texture.rs");
     const CARGO: &str = include_str!("../../Cargo.toml");
     assert!(PDF.contains("hayro"));
     assert!(PDF.contains("hayro::render") || PDF.contains("render("));
     assert!(PDF.contains("Pdf::new"));
     assert!(PDF.contains("InterpreterSettings"));
     assert!(PDF.contains("RenderSettings"));
-    assert!(PDF.contains("MemoryFormat::R8g8b8a8"));
+    assert!(PDF_TEX.contains("MemoryFormat::R8g8b8a8"));
     assert!(!PDF.contains("extern \"C\""));
     assert!(!PDF.contains("unsafe"));
     assert!(!PDF.to_ascii_lowercase().contains("poppler"));
@@ -341,7 +342,7 @@ fn t8_pdf_uses_hayro_not_poppler_ffi() {
 #[test]
 fn t9_meson_debian_drop_poppler() {
     const MESON: &str = include_str!("../../meson.build");
-    const DEB: &str = include_str!("../../packaging/debian/control");
+    const DEB: &str = include_str!("../../packaging/linux/debian/deb13/control");
     assert!(!MESON.contains("poppler-glib"));
     assert!(!MESON.to_ascii_lowercase().contains("poppler"));
     assert!(!DEB.contains("libpoppler-glib8t64"));
@@ -350,7 +351,7 @@ fn t9_meson_debian_drop_poppler() {
 
 #[test]
 fn bug11_icon_licence_text_has_no_website_urls() {
-    const COPYRIGHT: &str = include_str!("../../packaging/debian/copyright");
+    const COPYRIGHT: &str = include_str!("../../packaging/linux/debian/deb13/copyright");
     const README: &str = include_str!("../../data/icons/README.md");
     for (index, line) in COPYRIGHT.lines().enumerate() {
         if index == 0 {

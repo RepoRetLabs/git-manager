@@ -14,6 +14,7 @@ pub(crate) mod clone_queue;
 pub(crate) mod delete_copy;
 pub(crate) mod identity_cache;
 pub(crate) mod name_search;
+pub(crate) mod picker_facts;
 pub(crate) mod recents;
 pub(crate) mod restore;
 

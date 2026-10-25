@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.131"
+version: "1.0.134"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-21"
+last_updated: "2026-10-24"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. [duo-motion-v1](./duo-motion-v1/) waits on review. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [core-host-v1](./core-host-v1/README.md) (placement map; no code moves). [duo-motion-v1](./duo-motion-v1/) and [md-modular-v1](./md-modular-v1/) wait. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [core-host-v1](./core-host-v1/README.md) | open | Placement, fidelity audit, and the split list for `p3`–`p11`. No phase is active |
 | [archive/md-fix-v1](./archive/md-fix-v1/) | done | Drop position, YAML gap, spell menu, helper center, link helper, pictures, and light print |
 | [archive/markdown-enhance-v2](./archive/markdown-enhance-v2/) | done | Print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links |
 | [archive/markdown-enhance-v1](./archive/markdown-enhance-v1/) | done | Marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`. |
@@ -103,6 +104,9 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.134 | `core-host-v1` adds the fidelity audit and the split list (2026-10-24) |
+| 1.0.133 | `core-host-v1` records rewire phases `p3`–`p11` as open (2026-10-24) |
+| 1.0.132 | Open annex `core-host-v1` (placement map, no source moves) (2026-10-24) |
 | 1.0.131 | `md-fix-v1` complete. Annex archived. No open annex (2026-10-21) |
 | 1.0.130 | Open annex `md-fix-v1`. Five issues. No phase is active (2026-10-21) |
 | 1.0.129 | `markdown-enhance-v2` complete. Annex archived. No open annex (2026-10-20) |

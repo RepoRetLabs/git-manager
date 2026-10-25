@@ -13,7 +13,7 @@ related:
   - ../kit/MARKDOWN-STANDARD.md
   - ./icons/README.md
   - ../CLI-GUIDE.md
-  - ../packaging/debian/README.md
+  - ../packaging/linux/debian/deb13/README.md
   - ../meson.build
 last_updated: "2026-09-18"
 ---
@@ -22,7 +22,7 @@ last_updated: "2026-09-18"
 
 Catalog of intentional files in this folder (file → unique role).
 
-**Related:** [files.md](../kit/rules/files.md) · [RULES.md](../kit/RULES.md) · [MARKDOWN-STANDARD.md](../kit/MARKDOWN-STANDARD.md) · [icons](./icons/README.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [Debian packaging](../packaging/debian/README.md)
+**Related:** [files.md](../kit/rules/files.md) · [RULES.md](../kit/RULES.md) · [MARKDOWN-STANDARD.md](../kit/MARKDOWN-STANDARD.md) · [icons](./icons/README.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [Debian packaging](../packaging/linux/debian/deb13/README.md)
 
 ---
 

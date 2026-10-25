@@ -15,8 +15,8 @@ use gtk::prelude::{
 use super::*;
 use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane;
-use crate::process;
 use crate::recents;
+use crate::task_notice;
 
 use super::session::HistoryReload;
 
@@ -91,7 +91,7 @@ fn sync_island_count(reload: &HistoryReload) {
 }
 
 pub(crate) fn record_unseen_complete(reload: &HistoryReload, path: &Path) {
-    if !process::unseen_complete_should_record(reload.opened_repo.borrow().as_deref(), path) {
+    if !task_notice::unseen_complete_should_record(reload.opened_repo.borrow().as_deref(), path) {
         return;
     }
     reload
@@ -108,7 +108,8 @@ pub(crate) fn notify_tools_tasks_complete(reload: &HistoryReload, done: &[(u32, 
     let notices = island_notices_for(reload, done);
     announce_task_complete(reload, &notices);
     for &(serial, _) in done {
-        let (title, body) = process::task_complete_notice(&tools_serial_repo_label(reload, serial));
+        let (title, body) =
+            task_notice::task_complete_notice(&tools_serial_repo_label(reload, serial));
         if send_os {
             if let Some(app) = reload
                 .overlay
@@ -335,7 +336,7 @@ fn restore_repository_label(reload: &HistoryReload) {
 
 fn paint_island(reload: &HistoryReload, notice: &super::session::IslandNotice) {
     let repo = crate::recents::basename_label(&notice.repo);
-    let duration = process::task_duration_label(notice.duration_ms);
+    let duration = task_notice::task_duration_label(notice.duration_ms);
     let command = concise_notice(&notice.command);
     reload.island_repo.set_label(&repo);
     reload.island_command.set_label(&command);
@@ -688,7 +689,7 @@ fn fill_island_card(reload: &HistoryReload) {
     match latest {
         super::session::IslandQueued::Task(notice) => {
             let repo = crate::recents::basename_label(&notice.repo);
-            let duration = process::task_duration_label(notice.duration_ms);
+            let duration = task_notice::task_duration_label(notice.duration_ms);
             let line = format!("{repo} · {} · {duration}", concise_notice(&notice.command));
             reload.island_card_label.set_label(&line);
             reload.island_card_action.set_visible(false);
@@ -970,7 +971,7 @@ fn close_island_card(reload: &HistoryReload) {
 }
 
 fn play_task_complete_sound(reload: &HistoryReload) {
-    let path = std::path::Path::new(process::TASK_COMPLETE_SOUND);
+    let path = std::path::Path::new(task_notice::TASK_COMPLETE_SOUND);
     if !path.is_file() {
         return;
     }

@@ -119,7 +119,8 @@ pub trait Previewer: Sync {
 }
 
 static RASTER: super::previewers::RasterPreviewer = super::previewers::RasterPreviewer;
-static SVG: super::previewers::SvgPreviewer = super::previewers::SvgPreviewer;
+static SVG: crate::host::linux::common::preview::svg::SvgPreviewer =
+    crate::host::linux::common::preview::svg::SvgPreviewer;
 static PDF: super::previewers::PdfPreviewer = super::previewers::PdfPreviewer;
 static MARKDOWN: super::previewers::MarkdownPreviewer = super::previewers::MarkdownPreviewer;
 static TEXT: super::previewers::TextPreviewer = super::previewers::TextPreviewer;

@@ -11,40 +11,7 @@ use crate::github::{self, GithubSyncNeed};
 use crate::recents;
 use crate::settings;
 
-/// What a landed pull does next. Anything other than a push stops.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AfterPull {
-    Push,
-    Stop,
-}
-
-/// Push only when the fresh plan is ahead and nothing is left to pull.
-#[must_use]
-pub(crate) fn after_pull(need: GithubSyncNeed) -> AfterPull {
-    match need {
-        GithubSyncNeed::Push { .. } => AfterPull::Push,
-        GithubSyncNeed::Pull
-        | GithubSyncNeed::PullDirty
-        | GithubSyncNeed::Conflicts
-        | GithubSyncNeed::CreateAndPush
-        | GithubSyncNeed::Idle => AfterPull::Stop,
-    }
-}
-
-/// Success copy that names the repository. Failures stay on their own text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SyncToast<'a> {
-    Pulled,
-    Pushed { remote: &'a str, dst: &'a str },
-}
-
-#[must_use]
-pub(crate) fn sync_toast(name: &str, outcome: SyncToast<'_>) -> String {
-    match outcome {
-        SyncToast::Pulled => format!("Pulled {name} from GitHub."),
-        SyncToast::Pushed { remote, dst } => format!("Pushed {name} to {remote} ({dst})."),
-    }
-}
+pub(crate) use crate::github::sync_plan::{after_pull, sync_toast, AfterPull, SyncToast};
 
 struct FreshPlan {
     publish: github::PublishNeed,
@@ -292,7 +259,8 @@ mod tests {
             "pull success must not auto-push: {apply_body}"
         );
         assert!(chain.contains("if after_pull(plan.need) != AfterPull::Push"));
-        assert!(chain.contains("fn after_pull"));
+        let plan = include_str!("../../github/sync_plan.rs");
+        assert!(plan.contains("fn after_pull"));
     }
 
     fn file_remote(dir: &Path) -> String {

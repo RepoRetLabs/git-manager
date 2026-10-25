@@ -1,7 +1,6 @@
 //! library picker helpers for the window shell.
 
 use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -27,9 +26,14 @@ use crate::git::{self};
 use crate::github::{self, TokenStore};
 use crate::identity::{APP_ICON, APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
 use crate::library;
-use crate::process;
+use crate::library::picker_facts::{self, cmp_picker_sort};
+
+pub(crate) use crate::library::picker_facts::{
+    catalog_same_path, library_github_ref, missing_repo_publish_for_open, open_took,
+};
 use crate::recents;
 use crate::settings::{self};
+use crate::task_notice;
 
 use super::session::{GithubCatalogPane, HistoryReload};
 
@@ -94,7 +98,7 @@ pub(crate) fn session_complete_dot() -> gtk::Image {
 }
 
 pub(crate) fn paint_session_complete_dot(dot: &gtk::Image, done: bool, busy: bool) {
-    let on = process::session_complete_dot_visible(done, busy);
+    let on = task_notice::session_complete_dot_visible(done, busy);
     dot.set_visible(on);
     if on {
         dot.set_tooltip_text(Some("Task complete, not viewed"));
@@ -168,9 +172,11 @@ pub(crate) fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> b
         icon.set_paintable(Option::<&gtk::gdk::Paintable>::None);
         return false;
     };
-    let Some(texture) =
-        crate::preview::paint::texture_from_rgba(pixels.width, pixels.height, &pixels.rgba)
-    else {
+    let Some(texture) = crate::host::linux::common::preview::paint::texture_from_rgba(
+        pixels.width,
+        pixels.height,
+        &pixels.rgba,
+    ) else {
         icon.set_paintable(Option::<&gtk::gdk::Paintable>::None);
         return false;
     };
@@ -716,18 +722,11 @@ pub(crate) fn refresh_recent_ui(reload: &HistoryReload) {
     fill_library(reload);
 }
 
-pub(crate) fn cmp_picker_sort(left: &PickerSort, right: &PickerSort) -> Ordering {
-    match (left.rank, right.rank) {
-        (Some(left_rank), Some(right_rank)) => left_rank
-            .cmp(&right_rank)
-            .then_with(|| right.mtime.cmp(&left.mtime))
-            .then_with(|| left.path.cmp(&right.path)),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => right
-            .mtime
-            .cmp(&left.mtime)
-            .then_with(|| left.path.cmp(&right.path)),
+fn picker_sort_key(item: &PickerSort) -> picker_facts::PickerSortKey<'_> {
+    picker_facts::PickerSortKey {
+        rank: item.rank,
+        mtime: item.mtime,
+        path: &item.path,
     }
 }
 
@@ -766,7 +765,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
         return;
     };
     reload.library_choose.set_visible(true);
-    let opened = recents::load(reload.settings.as_ref());
+    let opened = crate::host::linux::common::library::load(reload.settings.as_ref());
     let listed = library::list_worktrees_ordered(&grant, 1, &opened);
     if listed.truncated {
         reload.post_toast(adw::Toast::new("Project list was truncated."));
@@ -781,7 +780,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
             row: library_worktree_row(path, &grant, reload).upcast(),
         })
         .collect();
-    pending.sort_by(cmp_picker_sort);
+    pending.sort_by(|left, right| cmp_picker_sort(&picker_sort_key(left), &picker_sort_key(right)));
     let rows = pending.len() as u32;
     for item in pending {
         reload.library_list.append(&item.row);
@@ -844,7 +843,8 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
             row,
         });
     }
-    folder_pending.sort_by(cmp_picker_sort);
+    folder_pending
+        .sort_by(|left, right| cmp_picker_sort(&picker_sort_key(left), &picker_sort_key(right)));
     let folder_rows = folder_pending.len() as u32;
     for item in folder_pending {
         reload.library_folders.append(&item.row);
@@ -1078,21 +1078,6 @@ pub(crate) fn present_git_identity_dialog(
         ),
     );
     dialog.present(Some(&reload.overlay));
-}
-
-pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
-    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
-        if state.linked {
-            return Some(state.record.source);
-        }
-    }
-    let remotes = git::list_remotes(path).ok()?;
-    github::github_repo_from_remotes(
-        remotes
-            .iter()
-            .map(|remote| (remote.name.as_str(), remote.url.as_str())),
-        Some("origin"),
-    )
 }
 
 /// Gap between the catalog list and the preview.
@@ -2243,7 +2228,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                     archive_center::show_archive_identity(
                         &page,
                         &path,
-                        &crate::library::identity_cache::platform_identity_cache_dir(),
+                        &crate::host::linux::common::library::platform_identity_cache_dir(),
                     );
                     *selected_archive.borrow_mut() = Some(path);
                 } else {
@@ -3347,28 +3332,6 @@ pub(crate) fn center_shows_path(reload: &HistoryReload, path: &Path) -> bool {
     local.is_some_and(|local| catalog_same_path(&local, path))
 }
 
-pub(crate) fn catalog_same_path(left: &Path, right: &Path) -> bool {
-    if left == right {
-        return true;
-    }
-    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
-        (Ok(left), Ok(right)) => left == right,
-        _ => false,
-    }
-}
-
-/// The open took when `opened` is `target`, including after canonicalize.
-#[must_use]
-pub(crate) fn open_took(opened: Option<&Path>, target: &Path) -> bool {
-    opened.is_some_and(|have| catalog_same_path(have, target))
-}
-
-/// The missing-repository publish dialog is only for the repository already open.
-#[must_use]
-pub(crate) fn missing_repo_publish_for_open(opened: Option<&Path>, pushed: &Path) -> bool {
-    open_took(opened, pushed)
-}
-
 pub(crate) fn catalog_row_path(row: &gtk::ListBoxRow) -> Option<PathBuf> {
     let name = row.widget_name();
     let name = name.as_str();
@@ -4271,12 +4234,13 @@ fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
     let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
         return;
     };
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         _ => return,
     };
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let access_token = tokens.access_token;
     let gen = reload.github_catalog_about_gen.get().saturating_add(1);
     reload.github_catalog_about_gen.set(gen);
@@ -4288,7 +4252,7 @@ fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
     let fetch_slug = slug.to_string();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let result = client.get_repo_about(&transport, &access_token, &repo);
         let _ = tx.send(result);
@@ -4704,7 +4668,7 @@ fn run_github_catalog_pull_with(
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                let lookup = github::AnonymousSoup3Lookup;
+                let lookup = crate::host::linux::common::github::AnonymousSoup3Lookup;
                 let pulled = if choices_for_worker.is_empty() {
                     crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
                         &path, &name, auth, &lookup,
@@ -5570,7 +5534,7 @@ fn trash_archive_zip(
     {
         return;
     }
-    match crate::library::archive_write::trash_path(path) {
+    match crate::host::linux::common::library::trash_path(path) {
         Ok(()) => {
             selected.borrow_mut().take();
             show_archived_repositories(reload, catalog_signed_in(reload));
@@ -5750,7 +5714,7 @@ fn spawn_archive(
                         }
                         crate::library::archive_write::VerifiedClose::TrashOnly => {}
                     }
-                    match crate::library::archive_write::trash_path(&workdir) {
+                    match crate::host::linux::common::library::trash_path(&workdir) {
                         Ok(()) => {
                             reload.post_toast(adw::Toast::new("Archived and closed."));
                         }

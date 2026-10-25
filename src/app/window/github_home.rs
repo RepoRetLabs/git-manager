@@ -23,6 +23,8 @@ use crate::settings::{self};
 
 use super::session::{GitHubHomePane, HistoryReload};
 
+pub(crate) use crate::github::repo_path::github_repo_for_path;
+
 /// One About-row count. The icon stays dim. The number stays visible at 0.
 fn about_count_pair(icon_name: &str, tooltip: &str) -> (gtk::Box, gtk::Label) {
     let icon = gtk::Image::builder()
@@ -305,30 +307,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         issues_empty,
         issues_list,
     }
-}
-
-pub(crate) fn github_repo_for_path(path: &Path) -> Option<github::GithubRepoRef> {
-    if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
-        if state.linked {
-            return Some(state.record.source);
-        }
-        let remotes = git::list_remotes(path).ok()?;
-        let prefer = git::default_remote_name(&remotes).map(str::to_string);
-        return github::github_repo_from_remotes(
-            remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
-            prefer.as_deref(),
-        )
-        .filter(|r| {
-            !(r.owner.eq_ignore_ascii_case(&state.record.source.owner)
-                && r.name.eq_ignore_ascii_case(&state.record.source.name))
-        });
-    }
-    let remotes = git::list_remotes(path).ok()?;
-    let prefer = git::default_remote_name(&remotes).map(str::to_string);
-    github::github_repo_from_remotes(
-        remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
-        prefer.as_deref(),
-    )
 }
 
 pub(crate) fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {
@@ -906,7 +884,7 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
     if reload.github_about_inflight.get() {
         return;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -918,7 +896,8 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
             return;
         }
     };
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let access_token = tokens.access_token;
     let slug = repo.slug();
     let gen = reload.github_about_fetch_gen.get();
@@ -926,7 +905,7 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let result = client.get_repo_about(&transport, &access_token, &repo);
         let _ = tx.send(result);
@@ -1508,7 +1487,7 @@ fn upload_repo_about(
             "Saved on this computer. GitHub will be updated when a connection works.".into(),
         );
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -1518,8 +1497,10 @@ fn upload_repo_about(
         }
         Err(err) => return Err(format!("Saved on this computer. {err}")),
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
+    let client = github::GitHubClient::new(
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
+    );
     match client.update_repo_about(&transport, &tokens.access_token, repo, description) {
         Ok(about) => Ok(about),
         Err(github::GitHubError::SessionInvalid) => Err(
@@ -1691,7 +1672,7 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
         reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -1705,8 +1686,10 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
             return;
         }
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
+    let client = github::GitHubClient::new(
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
+    );
     match client.list_repo_pulls(&transport, &tokens.access_token, &repo) {
         Ok(pulls) => {
             let n = pulls.len();
@@ -1877,7 +1860,7 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
         reload.post_toast(adw::Toast::new("This repository has no github.com remote."));
         return;
     };
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -1889,8 +1872,10 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
             return;
         }
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
+    let client = github::GitHubClient::new(
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
+    );
     match client.list_repo_issues(&transport, &tokens.access_token, &repo) {
         Ok(issues) => {
             let n = issues.len();
@@ -2027,7 +2012,7 @@ pub(crate) fn github_repos_cache_workdirs(reload: &HistoryReload) -> Vec<std::pa
         out.push(open);
     }
     if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
-        let opened = crate::recents::load(reload.settings.as_ref());
+        let opened = crate::host::linux::common::library::load(reload.settings.as_ref());
         for path in library::list_worktrees_ordered(&grant, 1, &opened).paths {
             if !out.iter().any(|have| have == &path) {
                 out.push(path);
@@ -2066,7 +2051,7 @@ pub(crate) fn refresh_github_repos(
     if reason == github::GithubNetworkReason::FirstEnter && reload.github_repos_network_ok.get() {
         return;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -2078,7 +2063,8 @@ pub(crate) fn refresh_github_repos(
             return;
         }
     };
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let access_token = tokens.access_token;
     let gen = reload.github_repos_fetch_gen.get().saturating_add(1);
     reload.github_repos_fetch_gen.set(gen);
@@ -2086,7 +2072,7 @@ pub(crate) fn refresh_github_repos(
     begin_github_catalog_refresh_progress(reload);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let result = client.list_user_repos(&transport, &access_token);
         let _ = tx.send(result);
@@ -2213,15 +2199,16 @@ fn note_github_deleted_remotes(
     if candidates.is_empty() {
         return;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let Ok(Some(tokens)) = store.load() else {
         return;
     };
-    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let client_id =
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref());
     let access_token = tokens.access_token;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let mut gone = Vec::new();
         let mut session_invalid = false;
@@ -2842,7 +2829,7 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
         &parent,
         Rc::clone(&reload.clone_queue),
         super::clone_panel::production_clone_source(&projects),
-        Arc::new(crate::github::AnonymousSoup3Lookup),
+        Arc::new(crate::host::linux::common::github::AnonymousSoup3Lookup),
         known,
         false,
     );
@@ -2920,8 +2907,10 @@ fn record_finished_clone(
             .map_err(|_| "Pull could not wait for the clone record.".to_string())?;
         set.insert(dest.to_path_buf());
     }
-    let (about, stars) =
-        crate::github::anonymous_about(&crate::github::AnonymousSoup3Lookup, &repo);
+    let (about, stars) = crate::github::anonymous_about(
+        &crate::host::linux::common::github::AnonymousSoup3Lookup,
+        &repo,
+    );
     let record = crate::worktree::clone_record::CloneRecord {
         source: repo,
         about,
@@ -3159,7 +3148,7 @@ fn launch_github_create_and_push(
             let _ = done_tx.send(GithubCreateJob::Cancelled);
             return;
         }
-        let transport = github::Soup3Transport::new();
+        let transport = crate::host::linux::common::github::Soup3Transport::new();
         let client = github::GitHubClient::new(client_id);
         let login = login.trim();
         let owner = if worker_owner.trim().is_empty() {
@@ -3390,7 +3379,7 @@ pub(crate) fn do_github_create(
     } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    let store = github::LibsecretTokenStore::new();
+    let store = crate::host::linux::common::github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
@@ -3404,8 +3393,10 @@ pub(crate) fn do_github_create(
             return;
         }
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let transport = crate::host::linux::common::github::Soup3Transport::new();
+    let client = github::GitHubClient::new(
+        crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
+    );
     let login = settings::load_github_login(reload.settings.as_ref());
     let owner = if owner.trim().is_empty() {
         login.trim().to_string()
@@ -3441,7 +3432,7 @@ pub(crate) fn do_github_create(
             make_folder,
             login,
             tokens.access_token,
-            github::effective_client_id(reload.settings.as_ref()),
+            crate::host::linux::common::github::effective_client_id(reload.settings.as_ref()),
         );
         return;
     }
@@ -3648,8 +3639,9 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
 /// Returns whether the token and login were cleared.
 pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> bool {
     let login = settings::load_github_login(reload.settings.as_ref());
-    let mut store = github::LibsecretTokenStore::new();
-    match github::sign_out_session(&mut store, reload.settings.as_ref()) {
+    let mut store = crate::host::linux::common::github::LibsecretTokenStore::new();
+    match crate::host::linux::common::github::sign_out_session(&mut store, reload.settings.as_ref())
+    {
         Ok(()) => {
             reload.github_sign_in_repair.set(false);
             sync_github_fix_sign_in_button(reload);

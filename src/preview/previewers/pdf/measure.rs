@@ -7,9 +7,10 @@ use gtk::gdk;
 
 use super::sharp::PdfJob;
 use super::PDF_READ_FAIL_CAP;
+use crate::host::linux::common::preview::paint;
+use crate::host::linux::common::preview::pdf_texture;
 use crate::preview::media::{self};
 use crate::preview::media_view::MediaView;
-use crate::preview::paint;
 use crate::preview::pdf;
 
 impl MediaView {
@@ -84,7 +85,7 @@ impl MediaView {
                 self.note_page_layout(index as u32, width_pt, height_pt);
             }
         }
-        if let Some(texture) = raster.and_then(|raster| pdf::texture_from_raster(&raster)) {
+        if let Some(texture) = raster.and_then(|raster| pdf_texture::texture_from_raster(&raster)) {
             self.store_base_texture(0, texture);
         }
         for (index, size) in measured.sizes.iter().enumerate() {

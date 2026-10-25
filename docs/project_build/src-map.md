@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.28"
+version: "1.1.33"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-10-20"
+last_updated: "2026-10-24"
 ---
 
 # git-manager — as-built src map
@@ -22,7 +22,7 @@ Living destinations under `src/`. Law: [files.md](../../kit/rules/files.md) (`sr
 
 **Cargo:** package at repo root; `[[bin]]` `git-mgr` `path = src/main.rs`. `src/build/` and `src/nautilus/` are **not** Cargo `mod`s.
 
-**Not source:** `data/`, `packaging/debian/`, `kit/`, `docs/`. Archaeology of `crates/` / `build-aux/` / `extensions/`: [archive/org-v1](../plan/archive/org-v1/).
+**Not source:** `data/`, `packaging/linux/debian/deb13/`, `kit/`, `docs/`. Archaeology of `crates/` / `build-aux/` / `extensions/`: [archive/org-v1](../plan/archive/org-v1/).
 
 Every navigable directory under `src/` has a directory-index `README.md` (quality-v1).
 
@@ -31,7 +31,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | Path | Role |
 |------|------|
 | `src/main.rs` | AdwApplication entry |
-| `src/jobs/` | Keyed background jobs. The same key cancels the older job. Sync tracking's compare and quiet probe use it |
+| `src/host/linux/common/jobs/` | Keyed background jobs. The same key cancels the older job. Results return on the GTK main thread |
 | `src/app/identity.rs` | Lockstep application ID |
 | `src/app/about.rs` | About dialog |
 | `src/app/chrome.rs` | Tooltips, accels, shortcuts overlay (Files/GitHub/History tabs) |
@@ -47,8 +47,11 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/worktree/clone_record.rs` | `.git-mgr/data/clone.json` schema, `0600` atomic write, `CloneState`, detach/restore mutators, and pull-update log |
 | `src/worktree/clone_refresh.rs` | Linked-clone Pull metadata refresh (5 s `GET /repos/{owner}/{repo}`), merge-commit fold or fallback commit, and staged-overlap detection |
 | `src/worktree/push_guard.rs` | Linked-clone push refusal (`check_push_allowed`, `check_remote`: blocks all remotes while `linked: true` and blocks the original `source` remote after Detach) |
-| `src/worktree/editor.rs` | Files editor, jailed Save and Discard. `show_work_page` shows the work page. Empty state uses `set_empty_copy` |
+| `src/host/linux/common/worktree/editor.rs` | Files editor, jailed Save and Discard. `show_work_page` shows the work page. Empty state uses `set_empty_copy` |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
+| `src/worktree/pins.rs` | Worklist pin file. GTK-free |
+| `src/worktree/review_model.rs` | Tracking review lists, row cap, and Select all skips |
+| `src/host/linux/common/worktree/tracking_review.rs` | Tracking review dialog |
 | `src/markdown/split.rs` | Markdown Viewer, Split, and Editor layout |
 | `src/markdown/preview.rs` | Markdown preview widgets. A remote image is not loaded |
 | `src/markdown/yaml_view.rs` | Collapsible YAML front matter in the preview |
@@ -60,30 +63,35 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/markdown/scroll.rs` | GTK-free Split `ScrollAnchor` formula |
 | `src/worktree/scroll_sync.rs` | Re-export of that formula. No function body |
 | `src/worktree/scroll_gate.rs` | GTK-free Editor scroll 16ms coalesce |
-| `src/worktree/editor_scroll.rs` | SourceView heading-span sample/apply |
-| `src/worktree/preview_scroll.rs` | Preview heading Y cache and apply |
+| `src/host/linux/common/worktree/editor_scroll.rs` | SourceView heading-span sample/apply |
+| `src/host/linux/common/worktree/preview_scroll.rs` | Preview heading Y cache and apply |
 | `src/preview/markdown.rs` | pulldown-cmark IR (not WebKit) |
 | `src/preview/registry.rs` | Preview registry and host. Raster, SVG, PDF, read-only Markdown, text, and a binary fallback mount through one table |
 | `src/preview/previewers/markdown.rs` | Read-only Markdown row. Painting stays in the editor preview |
 | `src/preview/previewers/text.rs` | Read-only text row. Editing, undo, and scroll stay in the editor |
 | `src/preview/previewers/binary.rs` | Binary fallback. It matches nothing. `binary_message` is the display-path sentence |
 | `src/preview/previewers/raster.rs` | Raster preview. Pixels decode off the window, one job per slot. A file past the cap shows the too-large page |
-| `src/preview/previewers/svg.rs` | SVG preview. Pictures rasterize off the window. External references are refused before parse and are not fetched |
+| `src/preview/svg_raster.rs` | SVG resvg raster. External references are refused before parse and are not fetched |
+| `src/host/linux/common/preview/svg.rs` | SVG preview widget. One raster job per preview slot |
 | `src/preview/previewers/pdf.rs` | PDF preview state. The sharp worker, the open measure, and link review live here |
 | `src/preview/previewers/pdf/sharp.rs` | PDF sharp draw. One keyed job per page. The generation is the zoom |
 | `src/preview/previewers/pdf/measure.rs` | PDF open measure and the read-fail cap |
 | `src/preview/previewers/pdf/links.rs` | PDF link rectangles and the review pop-up |
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
-| `src/tools/pane.rs` | Tools overlay model |
-| `src/tools/process.rs` | PTY foreground busy (`TIOCGPGRP`) |
-| `src/tools/terminal.rs` | VTE PTY |
-| `src/tools/slide.rs` | Shared overlay clip/translate layout and spring (Preview, chrome, Index row) |
+| `src/tools/pane.rs` | Tools overlay model. No GTK |
+| `src/tools/task_notice.rs` | Task-complete notice text and the path-done dot |
+| `src/host/linux/common/tools/process.rs` | PTY foreground busy (`/proc` and `TIOCGPGRP`) |
+| `src/host/linux/common/tools/terminal.rs` | VTE PTY |
+| `src/host/linux/common/tools/slide.rs` | Shared overlay clip/translate layout and spring (Preview, chrome, Index row) |
+| `src/spell/check.rs` | Spell checker. Byte spans and suggestions. No widgets |
+| `src/host/linux/common/spell/` | Enchant broker and text-view spell tags |
+| `src/host/linux/common/library/` | GSettings recent paths, desktop trash, and the archive identity cache directory |
 | `src/library/mod.rs` | Projects-folder list |
 | `src/library/clone_url.rs` | Public GitHub URL parsing, normalization, and collision destination suffixing |
 | `src/library/clone_queue.rs` | Shared clone progress area and FIFO queue state |
 | `src/library/clone_batch.rs` | Serial FIFO clone batch runner shared across panel, catalog, and archive clones |
-| `src/library/recents.rs` | Recent paths |
+| `src/library/recents.rs` | Recent-path merge, basename, and display label |
 | `src/build/cargo.sh` | Meson cargo wrapper |
 | `src/build/certify.py` | Pre/post certificates |
 | `src/build/run-dev.sh` | Uninstalled run |
@@ -110,6 +118,11 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.33 | Debian packaging is not source. It lives at `packaging/linux/debian/deb13/` (2026-10-24) |
+| 1.1.32 | Tools VTE, slide, and the busy probe are Linux host leaves. Notice text and the spell checker stay core (2026-10-24) |
+| 1.1.31 | Job runner, GSettings recents, desktop trash, and the identity cache directory are Linux host leaves (2026-10-24) |
+| 1.1.30 | Files editor and scroll apply are Linux host leaves. Review lists and pin rules stay in `src/worktree/` (2026-10-24) |
+| 1.1.29 | SVG raster stays in `src/preview/svg_raster.rs`. The widget mount is `src/host/linux/common/preview/svg.rs` (2026-10-24) |
 | 1.1.28 | Split scroll formula lives in `src/markdown/scroll.rs`. `src/worktree/scroll_sync.rs` re-exports it (2026-10-20) |
 | 1.1.27 | Add `clone_record.rs`, `clone_refresh.rs`, `push_guard.rs`, `clone_url.rs`, `clone_queue.rs`, `clone_batch.rs`, `clone_panel.rs`, `staged_set.rs`, `staged_choice.rs`, `mgr_commit.rs`, and `staged_chooser.rs` (2026-10-14) |
 | 1.1.26 | Markdown image cap and header check. Media, work, Center, and conflict switches each have one helper (2026-10-12) |

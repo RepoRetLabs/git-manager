@@ -104,7 +104,8 @@ fn push_worker_goes_through_the_guard() {
 fn push_guard_module_is_compiled_in() {
     let module = include_str!("mod.rs");
     assert!(
-        module.contains("pub(crate) mod preview_scroll;\npub(crate) mod push_guard;\n"),
+        module.contains("pub(crate) mod push_guard;\n")
+            && !module.contains("#[cfg(test)]\npub(crate) mod push_guard"),
         "push_guard has no cfg(test) gate"
     );
     assert!(

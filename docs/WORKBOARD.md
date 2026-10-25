@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
-description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.601.0"
+description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
+version: "1.609.0"
 status: current
 audience:
   - ai-agents
@@ -9,109 +9,126 @@ audience:
 doc_type: other
 related:
   - ../kit/rules/workboard.md
-  - ../kit/rules/files.md
-  - ../SECURITY.md
-  - ../CHANGELOG.md
   - ../kit/RULES.md
-  - ../CLI-GUIDE.md
-  - ./research/bugs.md
-last_updated: "2026-10-22"
+  - ./plan/core-host-v1/README.md
+  - ./research/core-host-architecture/README.md
+  - ../CHANGELOG.md
+  - ./concept/PLAN-CONCEPT.md
+last_updated: "2026-10-24"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-22  
-**Primary program:** `md-modular-v1`  
-**Optional annex:** [docs/plan/md-modular-v1/](./plan/md-modular-v1/)  
-**Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history) · [bugs.md](./research/bugs.md)
+Open multi-phase work. One program is active at a time.
+
+**Updated:** 2026-10-24  
+**Primary program:** `core-host-v1`  
+**Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md)
 
 | Status | Meaning |
 |--------|---------|
 | `open` | Not started |
 | `active` | Current phase (prefer exactly one) |
-| `blocked` | Waiting on user / decision |
-| `done` | Shipped + verified + L4/CHANGELOG as required |
-| `cancelled` | Explicitly dropped |
+| `blocked` | Waiting on a decision |
+| `done` | Finished |
+| `cancelled` | Dropped |
 | `deferred` | Parked |
 
----
+The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORKBOARD.md](https://github.com/shainemeister/repo-kit/blob/main/WORKBOARD.md) (Decisions, File, Draft) and keep **Commit** plus **Recently completed**.
 
 ## Active program
 
-**Goal:** Move all Markdown-specific GTK modules (`md_split`, `md_index`, `md_link_review`, `md_preview`, `md_print`, `md_helper`) and their tests out of `src/worktree/` into `src/markdown/` as single-job noun files (`src/markdown/<noun>.rs`) per `kit/rules/files.md` and `kit/rules/code-density.md`. Pause `p4` (Link Helper) and `p5`–`p12` until the codebase structure matches expectations.  
-**L4 shipped with the phases:** `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `src/worktree/README.md`, `docs/project_build/src-map.md`, `docs/project_build/continuity.md`, `CHANGELOG.md`.  
-**Optional annex:** [docs/plan/md-modular-v1/](./plan/md-modular-v1/)  
-**Gates:** `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`; `python3 src/build/density.py` to verify module budgets.
+| Field | Value |
+|-------|--------|
+| **Goal** | Core / host rewire. `p3` through `p11` are done. Parent still fills the commit SHAs. |
+| **Base** | Research pack `docs/research/core-host-architecture/` (`c7f37885`) |
+| **L4 docs to update** | `kit/RULES.md`, `kit/rules/architecture.md`, `kit/rules/files.md`, `kit/rules/workboard.md`, `CHANGELOG.md` |
+| **Optional annex** | [docs/plan/core-host-v1/](./plan/core-host-v1/README.md) |
+| **Smoke / gates** | Docs-only. No product compile. |
+
+### Decisions
+
+| Rule | Owner |
+|------|--------|
+| Native UI per OS; GTK 4 is the shipped Linux host | [architecture.md](../kit/rules/architecture.md) · [RULES.md](../kit/RULES.md) |
+| Host path allowed; do not empty-scaffold foreign hosts | [files.md](../kit/rules/files.md) |
+| Rust leaves are snake_case nouns; verbs are functions | [structure.md](./research/core-host-architecture/structure.md) |
+| Density stays a report | [code-density.md](../kit/rules/code-density.md) |
+| One payload OS per artifact | [channels.md](./research/core-host-architecture/channels.md) |
+| Board stays under `docs/`; Commit column stays | [workboard.md](../kit/rules/workboard.md) |
 
 ### Phases
 
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| `m0-rules-contract` | Lift the "no GTK in `src/markdown/`" rule in `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and the research plan | `done` | `486a1da0` | `src/markdown/<noun>.rs` owns Markdown text and Markdown GTK views |
-| `m1-split-index-review` | Move `md_split.rs`, `md_index.rs`, `md_link_review.rs`, and `md_link_tests.rs` into `src/markdown/` (`split.rs`, `index.rs`, `link_review.rs`, `link_review_tests.rs`) | `done` | `486a1da0` | Wired in `src/markdown/mod.rs` |
-| `m2-preview-and-yaml` | Move `md_preview.rs` and `md_yaml_tests.rs` into `src/markdown/preview.rs`, `src/markdown/yaml_view.rs`, and `src/markdown/yaml_view_tests.rs` | `done` | `486a1da0` | YAML fold lives in `yaml_view.rs`. `preview.rs` is still over the 1,500-line report line |
-| `m3-printer` | Move `md_print.rs` into `src/markdown/printer.rs` | `done` | `486a1da0` | `print.rs` stays the GTK-free item builder |
-| `m4-helper-and-link-panel` | Split `md_helper.rs` into `src/markdown/helper.rs` (header bar) and `src/markdown/link_panel.rs` (Link Helper popover), and move the Link Helper tests out of `src/worktree/editor_tests.rs` | `done` | `486a1da0` | `link_panel_tests.rs` holds the grab and heading-list tests. Header geometry tests stay beside the editor pane |
-| `m5-p4-link-panel-fix` | Re-implement `p4` Link Helper inside `src/markdown/link_panel.rs` with a non-autohide lifecycle | `active` | — | Unblocks [markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) `p4`–`p12` |
+| ID | Work | File | Draft | Status | Commit | Notes |
+|----|------|------|-------|--------|--------|-------|
+| `p0-board` | Adopt repo-kit board columns on `docs/WORKBOARD.md` | `docs/WORKBOARD.md` | — | `done` | — | Parent fills SHA |
+| `p1-remap` | High-level placement map | `docs/plan/core-host-v1/README.md` | `docs/plan/core-host-v1/README.md` | `done` | — | No source moves |
+| `p2-kit` | Architecture, files, hub UI, workboard law | `kit/rules/architecture.md` | — | `done` | — | Cites research; does not replace the hub with upstream RULES 3.5 |
+| `p3-fence` | Import fence on modules that are already host-free | `src/host_fence.rs` | [splits](./plan/core-host-v1/splits.md) | `done` | — | `cargo test host_fence` 3 passed. Also SourceView. No tree rename |
+| `p4-markdown` | Move whole GTK markdown leaves to `host/linux/common/markdown/` | `src/host/linux/common/markdown/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Eleven leaves moved. Host-fence still passes. Scan failures are pre-existing |
+| `p5-github` | Split secret, soup, and GSettings adapters out of mixed GitHub leaves | `src/host/linux/common/github/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | QA: github:: 161 passed. TokenStore stays core |
+| `p6-preview` | Split preview leaves that mix jail or raster with a GDK or launch job | `src/host/linux/common/preview/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | QA: preview:: 141 passed |
+| `p7-worktree` | Promote host-free leaves. Split excludes watch and review dialog | `src/host/linux/common/worktree/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Editor moves whole. `policy.rs` and `pins.rs` stay core |
+| `p8-library-jobs` | Split recents, trash, and cache-dir probes from library | `src/host/linux/common/library/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Jobs moved whole. QA: library:: 108, jobs:: 9, host_fence 3. Parent fills SHA |
+| `p9-app-shell` | Split job-mixed window leaves. Move `files_tree.rs` whole | `src/github/sync_plan.rs` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Files tree is `src/host/linux/common/ui/files_tree.rs`. Parent fills SHA |
+| `p10-host-rest` | Host Tools under `linux/common/tools/`. Split `process.rs` | `src/host/linux/common/tools/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Notice text is `src/tools/task_notice.rs`. Spell checker stays core. No ConPTY or WinUI. Parent fills SHA |
+| `p11-payload` | Rename packaging to `packaging/linux/debian/deb13/` | `packaging/linux/debian/deb13/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Host code stays `linux/common`. data/ and certification/ stayed put |
 
-## Progress log
+### Progress log (newest first, max ~15 lines)
 
-- 2026-10-22 **`m0`–`m4` done.** Markdown GTK views live in `src/markdown/`. Active phase `m5-p4-link-panel-fix`.
-- 2026-10-22 **`md-modular-v1` registered.** Annex [plan/md-modular-v1](./plan/md-modular-v1/). `p4` is reopened and paused until Markdown GTK modules are consolidated into `src/markdown/` per `kit/rules/files.md`. Active phase `m0-rules-contract`.
-- 2026-10-22 **`p4` reopened (blocked on modularization).** Repeated patches in `src/worktree/md_helper.rs` (2,230 lines) and `src/worktree/editor_tests.rs` (8,099 lines) failed to resolve the Link Helper crash.
-- 2026-10-22 **`p2` and `p3` complete.** Helper center, collapse, mode-slot reserve, More as a row, and hide with Tools. Not a program. Next is [p4](./research/markdown-enhancement-2/docs/plan/p4-link-helper-open.md).
-- 2026-10-22 **Helper collapse follows the measured buttons and the mode slot.** Not a program. Resume at [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p4 when that window is accepted.
-- 2026-10-22 **Helper pill tracks the Editor column.** Not a program. Collapse is still open. Resume at [research/markdown-enhancement/LOG.md](./research/markdown-enhancement/LOG.md) (0.15.0) and [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p2 and p3.
-- 2026-10-21 **Helper center and collapse still open.** Not a program. Resume at [research/markdown-enhancement/LOG.md](./research/markdown-enhancement/LOG.md) (0.14.0) and [research/markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) p2 and p3.
-- 2026-10-21 **`md-fix-v1` complete.** Annex [plan/archive/md-fix-v1](./plan/archive/md-fix-v1/).
-- 2026-10-21 **`picture-menu` done.** Commit `cdd8f8bb`. Next phase `print-match`.
-- 2026-10-21 **`helper-editor-center` done.** Commit `b9562696`. Next phase `picture-menu`.
-- 2026-10-21 **`link-helper` done.** Commit `9b533985`. Next phase `helper-editor-center`.
-- 2026-10-21 **`helper-center` done.** Commit `0b56268f`. Next phase `link-helper`.
-- 2026-10-21 **`menu-marks` done.** Commit `a067f37c`. Next phase `helper-center`.
-- 2026-10-21 **`spell-menu` done.** Commit `38c85ebe`. Next phase `menu-marks`.
-- 2026-10-21 **`yaml-fold-gap` done.** Commit `8015d268`. Next phase `spell-menu`.
-- 2026-10-21 **`drop-at-pointer` done.** Commit `cdb3b667`. Next phase `yaml-fold-gap`.
-- 2026-10-21 **Link helper, picture menu, and print match** added to `md-fix-v1`.
-- 2026-10-21 **`md-fix-v1` registered.** Five open issues. Annex [plan/md-fix-v1](./plan/md-fix-v1/).
-- 2026-10-20 **`markdown-enhance-v2` complete.** Annex [plan/archive/markdown-enhance-v2](./plan/archive/markdown-enhance-v2/).
-- 2026-10-20 **`files-release` done.** Commit `daffeaa8`. Next phase `duo-link`.
-- 2026-10-20 **`md-spell` done.** Commit `82791f5e`. Next phase `files-release`.
-- 2026-10-20 **`md-yaml` done.** Commit `c689896b`. Next phase `md-spell`.
-- 2026-10-20 **`md-heads` done.** Commit `37ccde2e`. Next phase `md-yaml`.
-- 2026-10-20 **`md-task` done.** Commit `25a4b613`. Next phase `md-heads`.
-- 2026-10-20 **`md-nest` done.** Commit `32b547d4`. Next phase `md-task`.
-- 2026-10-20 **`md-helper` done.** Commit `73904921`. Next phase `md-nest`.
-- 2026-10-20 **`md-print` done.** Commit `36b80d28`. Next phase `md-helper`.
-- 2026-10-20 **Helper rules on the board.** Header group, gray when unusable, table is a 5×5 grid. `md-print` draws the open file.
-- 2026-10-20 **`md-scroll` done.** Commit `7dab18ae`.
-- 2026-10-20 **`md-type` done.** Commit `f35cfbea`.
-- 2026-10-20 **`md-picture` done.** Commit `e3e06348`.
-- 2026-10-20 **`md-bar` done.** Commit `4f989fdb`.
-- 2026-10-20 **`duo-link` is the last phase.** It left Deferred.
-- 2026-10-20 **`markdown-enhance-v2` registered.** Annex [plan/markdown-enhance-v2](./plan/markdown-enhance-v2/).
-- 2026-10-20 **`markdown-enhance-v1` complete.** Print is `b1cf0a04`.
+- 2026-10-24 **`p11-payload` done.** Debian packaging is `packaging/linux/debian/deb13/`. QA passed after the plan row was retargeted. No next phase.
+- 2026-10-24 **`p10-host-rest` done.** VTE, slide, and the busy probe are under `src/host/linux/common/tools/`. Spell checker stayed core.
+- 2026-10-24 **`p9-app-shell` done.** Sync plan, sync graph, picker facts, and repo path are core. Files tree is `src/host/linux/common/ui/files_tree.rs`.
+- 2026-10-24 **`p8-library-jobs` done.** Library host adapters and the job runner moved. QA: library:: 108, jobs:: 9, host_fence 3.
+- 2026-10-24 **`p7-worktree` done.** Editor, scroll, excludes watch, and the review dialog are under `src/host/linux/common/worktree/`.
+- 2026-10-24 **`p7-worktree` done.** Editor moved whole. QA passed on the new core halves.
+- 2026-10-24 **`p6-preview` done.** QA preview:: 141 passed.
+- 2026-10-24 **`p5-github` done.** Adapters under `src/host/linux/common/github/`. QA 161 passed.
+- 2026-10-24 **`p4-markdown` done.** GTK leaves live under `src/host/linux/common/markdown/`. QA passed.
+- 2026-10-24 **`p3-fence` done.** `src/host_fence.rs`. `cargo test host_fence` 3 passed.
+- 2026-10-24 **Fidelity audit.** Phase notes corrected. Split list is [plan/core-host-v1/splits.md](./plan/core-host-v1/splits.md). Still no source moves.
+- 2026-10-24 **Rewire order recorded.** `p3-fence` through `p11-payload` are `open`. None is `active`. No source moves.
+- 2026-10-24 **`core-host-v1` registered.** `p0`–`p2` written. `md-modular-v1` `m5` parked.
+- 2026-10-22 **`md-modular-v1` `m0`–`m4` done** (`486a1da0`). `m5` was active (Link Helper). Parked when `core-host-v1` became primary.
 
 ## Deferred
 
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| `review-close` | Display soak on the 0.5.0 tree | `deferred` | — | Soak was not run. DBG16 stays in [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) |
-| `duo-motion-v1` | Two-file load and Tools motion, in the tree | `deferred` | — | Waits on review. Annex [docs/plan/duo-motion-v1/](./plan/duo-motion-v1/). `compare-home` stays cancelled |
+| ID | Note |
+|----|------|
+| `md-modular-v1` / `m5-p4-link-panel-fix` | Link Helper in `src/markdown/link_panel.rs`. Was `active` on 2026-10-22. Annex [plan/md-modular-v1](./plan/md-modular-v1/). |
+| `review-close` | Display soak on the 0.5.0 tree. DBG16 stays in [FAILURE-HISTORY.md](./FAILURE-HISTORY.md). |
+| `duo-motion-v1` | Two-file load and Tools motion. Annex [plan/duo-motion-v1](./plan/duo-motion-v1/). |
 
-## Recently completed
+## Recently completed (max 5 programs)
 
-- [md-fix-v1](./plan/archive/md-fix-v1/) — drop position, YAML gap, spell menu, text menu, helper center, link helper, pictures, and light print.
-- [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) — print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links. `duo-link` is `8d45523e`.
-- [markdown-enhance-v1](./plan/archive/markdown-enhance-v1/) — marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`.
-- [duo-polish-v1](./plan/archive/duo-polish-v1/) — number circle, Editor kept, Markdown Split tuck, wrap hold, selection dim. Ships in 0.5.0.
-- [duo-display-v1](./plan/archive/duo-display-v1/) — reflow, first-slice open, one split header. Ships in 0.5.0.
-
+| Program | Ended | L4 pointer |
+|---------|-------|------------|
+| [md-fix-v1](./plan/archive/md-fix-v1/) | 2026-10-21 | Drop, YAML, spell, helper, pictures, light print |
+| [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) | 2026-10-20 | `duo-link` is `8d45523e` |
+| [markdown-enhance-v1](./plan/archive/markdown-enhance-v1/) | 2026-10-20 | Print `b1cf0a04` |
+| [duo-polish-v1](./plan/archive/duo-polish-v1/) | 0.5.0 | Number circle, split tuck, wrap hold |
+| [duo-display-v1](./plan/archive/duo-display-v1/) | 0.5.0 | Reflow, first-slice open, one split header |
 
 ## Not on this board
 
-- [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) — DBG16 open, DBG17-s7 closed
-- [FUTURE-OPTIMIZATIONS.md](./FUTURE-OPTIMIZATIONS.md) — OPT-1 backlog
-- [plan/archive](./plan/archive/) — older programs, including parked `ag-refactor`
-- [research/markdown-enhancement/ENHANCEMENTS.md](./research/markdown-enhancement/ENHANCEMENTS.md) — decision record for `markdown-enhance-v2`. Status lives on this board
-- [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md)
+| Concern | Where |
+|---------|--------|
+| Mission / shipped stack | [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (no root `PLAN.md`) |
+| Working architecture map | [core-host-architecture](./research/core-host-architecture/README.md) |
+| Kit law | [kit/RULES.md](../kit/RULES.md) |
+| Release notes | [CHANGELOG.md](../CHANGELOG.md) |
+| Deep history | [plan/archive](./plan/archive/) |
+| Session order | `AGENTS.md` |
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.609.0 | `p11-payload` done. Debian packaging is `packaging/linux/debian/deb13/` (2026-10-24) |
+| 1.608.0 | `p10-host-rest` done. Tools host leaves and the spell checker split. `p11-payload` stays open (2026-10-24) |
+| 1.607.0 | `p9-app-shell` done. Core facts split out of the window leaves. Files tree moved whole (2026-10-24) |
+| 1.606.0 | `p8-library-jobs` done. Library host adapters and the job runner moved. `p9-app-shell` stays open (2026-10-24) |
+| 1.604.0 | Audit versus the architecture pack. Split list recorded. Phase notes corrected (2026-10-24) |
+| 1.603.0 | `p3-fence` through `p11-payload` recorded as `open`. No source moves (2026-10-24) |
+| 1.602.0 | `core-host-v1` primary. Repo-kit columns. `md-modular-v1` m5 parked (2026-10-24) |
+| 1.601.0 | `md-modular-v1` m0–m4 done; m5 active (2026-10-22) |
