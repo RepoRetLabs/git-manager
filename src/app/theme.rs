@@ -51,33 +51,8 @@ pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
     icon_dirs_beside_exe()
 }
 
-const ICON_RESOURCE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/gm-icons.gresource"));
-const ICON_RESOURCE_PATH: &str = "/io/github/gitmanager/GitManager/icons";
-
-/// `data/icons/Adwaita/` bundled so those SVGs win over the desktop theme.
-fn register_bundled_icons() {
-    use std::sync::Once;
-
-    static ONCE: Once = Once::new();
-    let Some(display) = gtk::gdk::Display::default() else {
-        return;
-    };
-    let display = display.clone();
-    ONCE.call_once(move || {
-        let bytes = gtk::glib::Bytes::from_static(ICON_RESOURCE);
-        match gtk::gio::Resource::from_data(&bytes) {
-            Ok(resource) => {
-                gtk::gio::resources_register(&resource);
-                gtk::IconTheme::for_display(&display).add_resource_path(ICON_RESOURCE_PATH);
-            }
-            Err(err) => eprintln!("git-mgr: icon resource failed: {err}"),
-        }
-    });
-}
-
 /// Register vendored icons on the display theme. Dev and installed layouts both apply.
 pub fn install_icons() {
-    register_bundled_icons();
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
