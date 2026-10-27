@@ -94,10 +94,11 @@ pub(crate) fn assemble(
     bind_switch_row(settings, KEY_SHOW_INDEX, &show_index, false);
     display.add(&show_index);
     let hide_yaml = adw::SwitchRow::builder()
-        .title("Auto-hide YAML front matter")
+        .title("Auto-hide YAML frontmatter")
         .subtitle(
             "Open a markdown preview with a leading --- block hidden. The file is not changed.",
         )
+        .tooltip_text("Auto-hide YAML frontmatter")
         .build();
     bind_switch_row(settings, KEY_AUTO_HIDE_YAML_FRONT_MATTER, &hide_yaml, false);
     display.add(&hide_yaml);

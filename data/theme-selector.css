@@ -2049,7 +2049,13 @@ button.flat.circular.file-versions-tool:disabled:active {
 .repo-md > .repo-md-h3:first-child,
 .repo-md > .repo-md-h4:first-child,
 .repo-md > .repo-md-h5:first-child,
-.repo-md > .repo-md-h6:first-child {
+.repo-md > .repo-md-h6:first-child,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h1,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h2,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h3,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h4,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h5,
+.repo-md > .repo-md-front-matter.repo-md-fm-collapsed + .repo-md-h6 {
   margin-top: 0;
 }
 

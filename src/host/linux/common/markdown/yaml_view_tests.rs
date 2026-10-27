@@ -16,10 +16,12 @@ const SOURCE: &str = "---\ntitle: Keep\n---\n\n# After\n";
 const OTHER: &str = "---\nname: Other\n---\n\n# Next\n";
 
 fn empty_nav() -> MdPreviewNav {
+    let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    md_box.add_css_class("repo-md");
     MdPreviewNav {
         workdir: Rc::new(RefCell::new(None)),
         file_rel: Rc::new(RefCell::new(None)),
-        md_box: gtk::Box::new(gtk::Orientation::Vertical, 0),
+        md_box,
         md_scroll: gtk::ScrolledWindow::new(),
         headings: Rc::new(RefCell::new(HashMap::new())),
         heading_at: Rc::new(RefCell::new(Vec::new())),
@@ -141,20 +143,41 @@ fn switch_titles(dialog: &adw::PreferencesDialog) -> Vec<(String, String, bool)>
 fn hide_yaml_front_matter_keeps_the_source() {
     adw::init().expect("adw");
     let nav = show(SOURCE, "note.md");
+    let initial_toggle = find_toggle(nav.md_box.upcast_ref()).expect("toggle");
+    assert_eq!(
+        initial_toggle.label().as_deref(),
+        Some("Hide - Frontmatter")
+    );
+    assert_eq!(
+        initial_toggle.tooltip_text().as_deref(),
+        Some("Hide YAML frontmatter")
+    );
     let _clicked = click_yaml_toggle(nav.md_box.upcast_ref());
+    assert_eq!(
+        initial_toggle.label().as_deref(),
+        Some("YAML - Frontmatter")
+    );
+    assert_eq!(
+        initial_toggle.tooltip_text().as_deref(),
+        Some("Show YAML frontmatter")
+    );
     let shown = yaml_shown(nav.md_box.upcast_ref());
     let kept = source_kept(&nav, SOURCE);
     let toggle_up = yaml_toggle_visible(nav.md_box.upcast_ref());
     assert!(
         !shown && kept && toggle_up,
-        "hiding front matter must keep the source block and leave a control; shown={shown} kept={kept} toggle={toggle_up} source={}",
+        "hiding frontmatter must keep the source block and leave a control; shown={shown} kept={kept} toggle={toggle_up} source={}",
         nav.source.borrow()
     );
 
     assert!(click_yaml_toggle(nav.md_box.upcast_ref()));
+    assert_eq!(
+        initial_toggle.label().as_deref(),
+        Some("Hide - Frontmatter")
+    );
     assert!(
         yaml_shown(nav.md_box.upcast_ref()) && source_kept(&nav, SOURCE),
-        "showing front matter again must keep the source; source={}",
+        "showing frontmatter again must keep the source; source={}",
         nav.source.borrow()
     );
 
@@ -182,7 +205,7 @@ fn hide_yaml_front_matter_keeps_the_source() {
     );
     assert!(
         crate::settings::auto_hide_yaml_front_matter(Some(&settings)),
-        "showing front matter must not turn the preference off"
+        "showing frontmatter must not turn the preference off"
     );
 
     let parent = gtk::Window::new();
@@ -190,7 +213,7 @@ fn hide_yaml_front_matter_keeps_the_source() {
     let rows = switch_titles(&dialog);
     assert!(
         rows.iter().any(|(group, title, active)| {
-            group == "Display" && title == "Auto-hide YAML front matter" && *active
+            group == "Display" && title == "Auto-hide YAML frontmatter" && *active
         }),
         "Display switch missing or off: {rows:?}"
     );
@@ -254,6 +277,23 @@ fn fm_body(root: &gtk::Widget) -> gtk::Widget {
         .into_iter()
         .next()
         .expect("front matter body")
+}
+
+fn fm_revealer(root: &gtk::Widget) -> Option<gtk::Revealer> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Revealer> {
+        if let Some(revealer) = widget.downcast_ref::<gtk::Revealer>() {
+            return Some(revealer.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(root)
 }
 
 /// Space between the two rules, and the text view's request.
@@ -321,29 +361,91 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     let _pref = YamlPrefReset::arm();
     adw::init().expect("adw");
     install_theme();
-    let nav = show(SOURCE, "note.md");
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_enable_animations(true);
+    }
+    let doc = "---\ntitle: Keep\nsummary: Short line that wraps in a narrow pane\n---\n\n# After\n";
+    let nav = show(doc, "note.md");
     let win = present_preview(&nav);
     let root = nav.md_box.upcast_ref::<gtk::Widget>();
-    // A narrow frame wraps the line. The next wide frame is where the probe
-    // records that wrapped height for the restored width.
-    win.allocate(36, 480, -1, None);
-    win.allocate(640, 480, -1, None);
+    let revealer = fm_revealer(root).expect("YAML body must sit in a gtk::Revealer");
+    assert_eq!(
+        revealer.transition_type(),
+        gtk::RevealerTransitionType::SlideDown
+    );
+    // A narrow pass wraps the second line (3 visual lines vs 2 at 640px, which sits
+    // under 1.5x text height + 16px). Hiding at that width and showing at 640px
+    // must not keep the narrower pass's wrapped height.
+    for _ in 0..2 {
+        win.measure(gtk::Orientation::Horizontal, -1);
+        win.measure(gtk::Orientation::Vertical, 200);
+        win.allocate(200, 480, -1, None);
+        while gtk::glib::MainContext::default().iteration(false) {}
+    }
+    let (narrow_between, narrow_view_h, narrow_req, _) = yaml_pack(root);
     assert!(click_yaml_toggle(root), "hide control missing");
+    assert!(
+        !revealer.reveals_child(),
+        "hide starts closing the revealer"
+    );
+    let rev_close = revealer.clone();
+    crate::test_support::pump_until("YAML revealer finishes sliding closed", move || {
+        !rev_close.is_child_revealed()
+    });
+    win.measure(gtk::Orientation::Horizontal, -1);
+    win.measure(gtk::Orientation::Vertical, 640);
+    win.allocate(640, 480, -1, None);
     let hidden = fm_body(root);
-    let hidden_h = hidden.height();
+    let hidden_h = revealer.height();
     assert!(
         !hidden.is_visible() && hidden_h == 0,
-        "hidden front matter still takes height; visible={} height={hidden_h}",
+        "hidden frontmatter still takes height; visible={} height={hidden_h}",
         hidden.is_visible()
     );
+    let toggle = find_toggle(root).expect("toggle button");
+    let h1 = widgets_with_class(root, "repo-md-h1")
+        .into_iter()
+        .next()
+        .expect("h1");
+    let toggle_b = toggle.compute_bounds(root).expect("toggle bounds");
+    let h1_b = h1.compute_bounds(root).expect("h1 bounds");
+    let hidden_gap = (h1_b.y() - (toggle_b.y() + toggle_b.height())).round() as i32;
+    assert!(
+        hidden_gap <= 4,
+        "hidden YAML button leaves a large gap before # After: gap={hidden_gap}px"
+    );
+
     assert!(click_yaml_toggle(root), "show control missing");
+    assert!(revealer.reveals_child(), "show starts opening the revealer");
+    if !revealer.is_child_revealed() {
+        win.measure(gtk::Orientation::Horizontal, -1);
+        win.measure(gtk::Orientation::Vertical, 640);
+        win.allocate(640, 480, -1, None);
+        assert_eq!(
+            yaml_view(root).height_request(),
+            -1,
+            "height lock must not run while the YAML slide is in progress"
+        );
+    }
+    let rev_open = revealer.clone();
+    crate::test_support::pump_until("YAML revealer finishes sliding open", move || {
+        rev_open.is_child_revealed()
+    });
+    win.measure(gtk::Orientation::Horizontal, -1);
+    win.measure(gtk::Orientation::Vertical, 640);
     win.allocate(640, 480, -1, None);
+    while gtk::glib::MainContext::default().iteration(false) {}
+    win.measure(gtk::Orientation::Horizontal, -1);
+    win.measure(gtk::Orientation::Vertical, 640);
     win.allocate(640, 480, -1, None);
     let (between, view_h, request, probe_h) = yaml_pack(root);
-    let text_h = yaml_text_px(&yaml_view(root), 640);
-    let limit = text_h.saturating_mul(2).saturating_add(24);
+    let text_h = yaml_text_px(&yaml_view(root), 616);
     assert!(
-        between > 0 && between <= limit && (request < 0 || request <= limit),
-        "showing YAML again leaves a gap before the closing rule; between={between} view={view_h} request={request} probe={probe_h} text={text_h} limit={limit}"
+        between > 0
+            && request == text_h
+            && view_h <= text_h + 12
+            && view_h < narrow_view_h
+            && between < narrow_between,
+        "showing YAML again leaves a gap before the closing rule; between={between} (narrow={narrow_between}) view={view_h} (narrow={narrow_view_h}) request={request} (narrow={narrow_req}) probe={probe_h} text={text_h}"
     );
 }

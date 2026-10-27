@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement 2 workboard"
 description: "Phase status for the implementation order in this research folder. Not the live product workboard."
-version: "0.1.7"
+version: "0.1.8"
 status: current
 audience:
   - ai-agents
@@ -53,19 +53,20 @@ Order for the log. Live product status stays [docs/WORKBOARD.md](../../WORKBOARD
 | p4 | Keep the Link Helper open | done | [p4](docs/plan/p4-link-helper-open.md) |
 | p5 | One popover chrome, and a 2 px gap | done | [p5](docs/plan/p5-popover-chrome.md) |
 | p6 | Preview a `../` picture | done | [p6](docs/plan/p6-picture-climb.md) |
-| p7 | YAML gaps, hidden and shown | open | [p7](docs/plan/p7-yaml-gaps.md) |
-| p8 | Frontmatter words | open | [p8](docs/plan/p8-yaml-words.md) |
-| p9 | Slide the YAML body | open | [p9](docs/plan/p9-yaml-slide.md) |
+| p7 | YAML gaps, hidden and shown | done | [p7](docs/plan/p7-yaml-gaps.md) |
+| p8 | Frontmatter words | done | [p8](docs/plan/p8-yaml-words.md) |
+| p9 | Slide the YAML body | done | [p9](docs/plan/p9-yaml-slide.md) |
 | p10 | Print the light preview | open | [p10](docs/plan/p10-print-preview.md) |
 | p11 | Two-file slide, four directions | open | [p11](docs/plan/p11-duo-slide.md) |
 | p12 | Two-file Editor edits | open | [p12](docs/plan/p12-duo-editor.md) |
 
-p0 through p6 are done. Next is p7 on [docs/WORKBOARD.md](../../WORKBOARD.md).
+p0 through p9 are done. Next is p10 on [docs/WORKBOARD.md](../../WORKBOARD.md).
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 0.1.8 | p7 through p9 done. Next is p10 (2026-10-26) |
 | 0.1.7 | p4 through p6 done. Next is p7 (2026-10-26) |
 | 0.1.6 | p4 reopened and blocked on `md-modular-v1` (2026-10-22) |
 | 0.1.5 | p4 done. Next is p5 (2026-10-22) |

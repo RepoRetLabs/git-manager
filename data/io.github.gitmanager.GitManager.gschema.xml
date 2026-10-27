@@ -44,8 +44,8 @@
     </key>
     <key name="auto-hide-yaml-front-matter" type="b">
       <default>false</default>
-      <summary>Auto-hide YAML front matter</summary>
-      <description>When true, a markdown preview opens with a leading YAML front matter block hidden. The source block stays in the file. Default false. The preview control does not change this key.</description>
+      <summary>Auto-hide YAML frontmatter</summary>
+      <description>When true, a markdown preview opens with a leading YAML frontmatter block hidden. The source block stays in the file. Default false. The preview control does not change this key.</description>
     </key>
     <key name="open-tools-when-wide" type="b">
       <default>false</default>

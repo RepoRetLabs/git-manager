@@ -378,12 +378,13 @@ fn t41_unclosed_and_mid_document_dashes_are_not_front_matter() {
 fn t42_front_matter_paints_yaml_not_fence() {
     const EDITOR: &str = concat!(
         include_str!("../host/linux/common/worktree/editor.rs"),
+        include_str!("../host/linux/common/markdown/yaml_view.rs"),
         include_str!("../host/linux/common/markdown/preview.rs"),
         include_str!("../host/linux/common/markdown/split.rs"),
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("MdBlock::FrontMatter"));
-    assert!(EDITOR.contains("fn md_front_matter_view"));
+    assert!(EDITOR.contains("fn front_matter_view"));
     assert!(EDITOR.contains("fn md_yaml_view"));
     let start = EDITOR.find("fn md_yaml_view").expect("yaml view");
     let body = &EDITOR[start..EDITOR.find("fn md_fence_view").unwrap_or(start + 1600)];
@@ -398,9 +399,9 @@ fn t42_front_matter_paints_yaml_not_fence() {
     assert!(!body.contains("md_fence_header"));
     assert!(!body.contains("edit-copy"));
     let hr = EDITOR.find("fn md_front_matter_hr").expect("fm hr");
-    let hr_body = &EDITOR[hr..EDITOR.find("fn md_front_matter_view").expect("fm view")];
+    let hr_body = &EDITOR[hr..EDITOR.find("fn front_matter_view").expect("fm view")];
     assert!(hr_body.contains("repo-md-fm-hr"));
-    let fm = EDITOR.find("fn md_front_matter_view").expect("fm view");
+    let fm = EDITOR.find("fn front_matter_view").expect("fm view");
     let fm_body = &EDITOR[fm..EDITOR.find("fn md_yaml_view").expect("yaml")];
     assert!(fm_body.contains("md_front_matter_hr"));
     assert!(fm_body.contains("repo-md-front-matter"));
@@ -539,6 +540,7 @@ fn t45_links_underline_on_hover_only() {
 fn t48_open_file_scrolls_to_top() {
     const EDITOR: &str = concat!(
         include_str!("../host/linux/common/worktree/editor.rs"),
+        include_str!("../host/linux/common/markdown/yaml_view.rs"),
         include_str!("../host/linux/common/markdown/preview.rs"),
         include_str!("../host/linux/common/markdown/split.rs"),
         include_str!("../worktree/policy.rs"),

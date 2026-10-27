@@ -18,11 +18,12 @@ pub(crate) fn patch_yaml_widget(widget: &gtk::Widget, body: &str, hidden: bool) 
         buffer.set_text(body);
         md_yaml_sync_height(&view, view.width());
     }
-    if let (Some(body_box), Some(button)) = (
+    if let (Some(revealer), Some(body_box), Some(button)) = (
+        find_yaml_revealer(widget),
         find_css_box(widget, "repo-md-fm-body"),
         find_yaml_toggle(widget),
     ) {
-        apply_yaml_fold(&body_box, &button, hidden);
+        apply_yaml_fold(&revealer, &body_box, &button, hidden);
     }
     true
 }
@@ -44,6 +45,35 @@ pub(crate) fn front_matter_view(body: &str, nav: &MdPreviewNav) -> gtk::Widget {
     body_box.append(&md_front_matter_hr());
     body_box.append(&md_yaml_view(body));
     body_box.append(&md_front_matter_hr());
+    let hidden = nav.yaml_hidden.get();
+    let revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::None)
+        .transition_duration(YAML_SLIDE_MS)
+        .reveal_child(!hidden)
+        .hexpand(true)
+        .vexpand(false)
+        .child(&body_box)
+        .build();
+    revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    let rev_body = body_box.clone();
+    revealer.connect_child_revealed_notify(move |rev| {
+        if !rev.reveals_child() && !rev.is_child_revealed() {
+            rev_body.set_visible(false);
+            return;
+        }
+        if rev.reveals_child() && rev.is_child_revealed() {
+            if let Some(view) = preview::find_source_view(rev_body.upcast_ref()) {
+                let width = rev
+                    .parent()
+                    .map(|host| host.width())
+                    .unwrap_or(0)
+                    .max(rev.width())
+                    .max(rev_body.width())
+                    .max(view.width());
+                md_yaml_sync_height(&view, width);
+            }
+        }
+    });
     let toggle = gtk::Button::builder()
         .has_frame(false)
         .halign(gtk::Align::Start)
@@ -52,38 +82,86 @@ pub(crate) fn front_matter_view(body: &str, nav: &MdPreviewNav) -> gtk::Widget {
         .build();
     toggle.set_widget_name(YAML_TOGGLE_NAME);
     let folded = body_box.clone();
+    let rev = revealer.clone();
     let flag = nav.yaml_hidden.clone();
     toggle.connect_clicked(move |button| {
-        let hide = folded.is_visible();
+        let hide = rev.reveals_child();
         flag.set(hide);
-        apply_yaml_fold(&folded, button, hide);
+        apply_yaml_fold(&rev, &folded, button, hide);
     });
-    apply_yaml_fold(&body_box, &toggle, nav.yaml_hidden.get());
     host.append(&toggle);
-    host.append(&body_box);
+    host.append(&revealer);
+    apply_yaml_fold(&revealer, &body_box, &toggle, hidden);
     host.upcast()
 }
 
-/// Hide or show the rules and YAML. The source block is not edited.
-fn apply_yaml_fold(body: &gtk::Box, button: &gtk::Button, hidden: bool) {
-    body.set_visible(!hidden);
+/// Slide the rules and YAML open or closed. The source block is not edited.
+fn apply_yaml_fold(revealer: &gtk::Revealer, body: &gtk::Box, button: &gtk::Button, hidden: bool) {
+    if let Some(host) = revealer.parent() {
+        if hidden {
+            host.add_css_class("repo-md-fm-collapsed");
+        } else {
+            host.remove_css_class("repo-md-fm-collapsed");
+        }
+    }
     if !hidden {
         // A probe resize can lock the wrapped height. Opening the fold drops
         // that request so the text is measured at the width it is shown at.
         release_yaml_height(body);
+        body.set_visible(true);
+        if let Some(view) = preview::find_source_view(body.upcast_ref()) {
+            let width = revealer
+                .parent()
+                .map(|host| host.width())
+                .unwrap_or(0)
+                .max(revealer.width())
+                .max(body.width())
+                .max(view.width());
+            if width >= crate::pane::FILE_HEADER_MARGIN_X && view.width() != width {
+                let text_h = md_yaml_text_height(&view, width);
+                if text_h > 0 {
+                    view.allocate(width, text_h, -1, None);
+                }
+            }
+        }
+        revealer.set_reveal_child(true);
+        if revealer.is_child_revealed() {
+            if let Some(view) = preview::find_source_view(body.upcast_ref()) {
+                let width = revealer
+                    .parent()
+                    .map(|host| host.width())
+                    .unwrap_or(0)
+                    .max(revealer.width())
+                    .max(body.width())
+                    .max(view.width());
+                if width >= crate::pane::FILE_HEADER_MARGIN_X {
+                    md_yaml_sync_height(&view, width);
+                } else {
+                    let buf = view.buffer();
+                    let text = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+                    view.set_height_request(preview::md_fence_min_content_height(&view, &text));
+                }
+            }
+        }
+    } else {
+        revealer.set_reveal_child(false);
+        if !revealer.is_child_revealed() {
+            body.set_visible(false);
+        }
     }
     if hidden {
-        button.set_label("YAML");
-        button.set_tooltip_text(Some("Show YAML front matter"));
-        button.update_property(&[gtk::accessible::Property::Label("Show YAML front matter")]);
+        button.set_label("YAML - Frontmatter");
+        button.set_tooltip_text(Some("Show YAML frontmatter"));
+        button.update_property(&[gtk::accessible::Property::Label("Show YAML frontmatter")]);
     } else {
-        button.set_label("Hide");
-        button.set_tooltip_text(Some("Hide YAML front matter"));
-        button.update_property(&[gtk::accessible::Property::Label("Hide YAML front matter")]);
+        button.set_label("Hide - Frontmatter");
+        button.set_tooltip_text(Some("Hide YAML frontmatter"));
+        button.update_property(&[gtk::accessible::Property::Label("Hide YAML frontmatter")]);
     }
 }
 
 const YAML_TOGGLE_NAME: &str = "md-yaml-toggle";
+const YAML_SLIDE_MS: u32 = 180;
 
 /// Drop a height recorded while the block was hidden or the column was narrow.
 fn release_yaml_height(body: &gtk::Box) {
@@ -101,6 +179,10 @@ pub(crate) fn remember_yaml_fold(host: &gtk::Box, nav: &MdPreviewNav) {
         nav.yaml_tracked.get() && tracked.as_ref() == file.as_ref()
     };
     if !same {
+        return;
+    }
+    if let Some(revealer) = find_yaml_revealer(host.upcast_ref()) {
+        nav.yaml_hidden.set(!revealer.reveals_child());
         return;
     }
     let Some(body) = find_css_box(host.upcast_ref(), "repo-md-fm-body") else {
@@ -133,6 +215,20 @@ fn find_css_box(widget: &gtk::Widget, class: &str) -> Option<gtk::Box> {
     let mut child = widget.first_child();
     while let Some(node) = child {
         if let Some(found) = find_css_box(&node, class) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn find_yaml_revealer(widget: &gtk::Widget) -> Option<gtk::Revealer> {
+    if let Some(revealer) = widget.downcast_ref::<gtk::Revealer>() {
+        return Some(revealer.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_yaml_revealer(&node) {
             return Some(found);
         }
         child = node.next_sibling();
@@ -214,34 +310,44 @@ fn md_yaml_view(body: &str) -> gtk::Widget {
     host.upcast()
 }
 
+fn yaml_slide_blocks_lock(view: &sourceview5::View) -> bool {
+    if !view.is_visible() {
+        return true;
+    }
+    let mut current = view.parent();
+    while let Some(node) = current {
+        if let Some(revealer) = node.downcast_ref::<gtk::Revealer>() {
+            return !revealer.reveals_child() || !revealer.is_child_revealed();
+        }
+        current = node.parent();
+    }
+    false
+}
+
 fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
     // A Maximize frame is only a few pixels wide. Recording that height
     // makes the closing rule sit far below the YAML after Tools returns.
-    if width < crate::pane::FILE_HEADER_MARGIN_X {
+    if yaml_slide_blocks_lock(view) || width < crate::pane::FILE_HEADER_MARGIN_X {
         return;
     }
     let seen = unsafe { view.data::<i32>(YAML_WIDTH_KEY) }.map(|ptr| unsafe { *ptr.as_ref() });
     if seen == Some(width) {
         return;
     }
-    // Remember this width before clearing the request, so the resize that
-    // clear queues does not measure again.
-    unsafe { view.set_data(YAML_WIDTH_KEY, width) };
-    let previous = view.height_request();
-    view.set_height_request(-1);
-    let measured = view.measure(gtk::Orientation::Vertical, width).1;
     let text_h = md_yaml_text_height(view, width);
-    // `measure` reports the current wrap, not `width`. A just-shown view
-    // can still be wrapped at a few pixels. Locking that leaves a gap
-    // above the closing rule.
-    let room = text_h.saturating_add(text_h / 2).saturating_add(16);
-    if text_h > 0 && measured > room {
+    if text_h <= 0 {
         return;
     }
-    let next = if measured > 0 { measured } else { previous };
-    if next > 0 {
-        view.set_height_request(next);
+    unsafe { view.set_data(YAML_WIDTH_KEY, width) };
+    view.set_height_request(-1);
+    view.set_height_request(text_h);
+    if view.width() != width {
+        view.allocate(width, text_h, -1, None);
     }
+    let view = view.clone();
+    glib::idle_add_local_once(move || {
+        view.queue_resize();
+    });
 }
 
 /// Text height at `width`, ignoring a size request left over from another wrap.

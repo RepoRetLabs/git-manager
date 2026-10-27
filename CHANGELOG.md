@@ -36,7 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Viewer + Editor keeps the markdown helper centered on the Editor column. Resizing the window moves that center with the column.
 - Ctrl+P still opens the system print dialog. The page uses the light preview colors for body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme.
 - A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.
-- Showing YAML front matter again packs the text between the two rules. A hidden block takes no height, and the source `---` block stays.
+- Showing YAML frontmatter again slides the block open and packs the text between the two rules. A hidden block leaves no gap above the first heading, and the source `---` block stays.
 - Dropping a file on the markdown editor inserts the link at the pointer, not at the last caret.
 - A Files row is selected on button release, and only when that gesture was not a drag. A drag keeps the rows already selected.
 - Typing in Markdown Split keeps the editor and the preview on the line being typed. Heading sync returns after typing stops, or when you scroll.
@@ -48,7 +48,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A right-click on a misspelled word lists dictionary suggestions and can ignore that word in the buffer. The Tools terminal stays unchecked.
 - Ctrl+click opens a Markdown link in the other file. One open file opens the second half. A plain click stays here. A heading scrolls that half. A website still asks first, and a folder expands.
 - Editable text underlines misspellings from the operating-system dictionary. The file editor, commit fields, About, clone URLs, and the conflict result use it. No dictionary leaves editing plain.
-- Preferences can auto-hide YAML front matter when a markdown preview opens. The preview can show or hide that block for the file on screen. The source `---` block stays.
+- Preferences can auto-hide YAML frontmatter when a markdown preview opens. The preview control (`YAML - Frontmatter` and `Hide - Frontmatter`) slides that block open or closed.
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
 - The Editor header centers Italic, Bold, lists, a table grid, Picture, and Link in the free space. A narrow header puts the rest under a vertical ellipsis.

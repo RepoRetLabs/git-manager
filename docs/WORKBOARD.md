@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.612.0"
+version: "1.613.0"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Field | Value |
 |-------|--------|
-| **Goal** | Finish the markdown enhancement order. `p4`–`p6` are done. Next is `p7`. `p8`–`p12` stay queued. |
+| **Goal** | Finish the markdown enhancement order. `p4`–`p9` are done. Next is `p10`. `p11`–`p12` stay queued. |
 | **Base** | [PLAN.md](./research/markdown-enhancement-2/PLAN.md) · [LOG.md](./research/markdown-enhancement/LOG.md) |
 | **L4 docs to update** | `CLI-GUIDE.md` and `CHANGELOG.md` when a phase changes a label, a click, or a write. `SECURITY.md` only if a link confirm changes |
 | **Optional annex** | Briefs under [markdown-enhancement-2/docs/plan/](./research/markdown-enhancement-2/docs/plan/) |
@@ -61,17 +61,18 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 |----|------|------|-------|--------|--------|-------|
 | `p4` | Keep the Link Helper open across a file choice and the heading list | `src/host/linux/common/markdown/link_panel.rs` | [p4](./research/markdown-enhancement-2/docs/plan/p4-link-helper-open.md) | `done` | `fd0c03cf` | Confirmed working. Was `md-modular-v1` `m5` |
 | `p5` | One popover chrome, and a 2 px gap | `src/host/linux/common/markdown/helper.rs` | [p5](./research/markdown-enhancement-2/docs/plan/p5-popover-chrome.md) | `done` | `7e47cc40` | Helper menus, code block submenu, More toggle, and popover chrome |
-| `p6` | Preview a `../` picture | `src/markdown/paths.rs` | [p6](./research/markdown-enhancement-2/docs/plan/p6-picture-climb.md) | `done` | — | Preview call stays in the host preview leaf |
-| `p7` | YAML gaps, hidden and shown | `src/host/linux/common/markdown/yaml_view.rs` | [p7](./research/markdown-enhancement-2/docs/plan/p7-yaml-gaps.md) | `open` | — | Next |
-| `p8` | Frontmatter words | `src/host/linux/common/markdown/yaml_view.rs` | [p8](./research/markdown-enhancement-2/docs/plan/p8-yaml-words.md) | `open` | — | |
-| `p9` | Slide the YAML body | `src/host/linux/common/markdown/yaml_view.rs` | [p9](./research/markdown-enhancement-2/docs/plan/p9-yaml-slide.md) | `open` | — | |
-| `p10` | Print the light preview | `src/host/linux/common/markdown/printer.rs` | [p10](./research/markdown-enhancement-2/docs/plan/p10-print-preview.md) | `open` | — | `print.rs` stays the item list |
+| `p6` | Preview a `../` picture | `src/markdown/paths.rs` | [p6](./research/markdown-enhancement-2/docs/plan/p6-picture-climb.md) | `done` | `ed6abe74` | Preview call stays in the host preview leaf |
+| `p7` | YAML gaps, hidden and shown | `src/host/linux/common/markdown/yaml_view.rs` | [p7](./research/markdown-enhancement-2/docs/plan/p7-yaml-gaps.md) | `done` | — | Collapsed heading top margin and shown YAML text height |
+| `p8` | Frontmatter words | `src/host/linux/common/markdown/yaml_view.rs` | [p8](./research/markdown-enhancement-2/docs/plan/p8-yaml-words.md) | `done` | — | `YAML - Frontmatter`, `Hide - Frontmatter`, and `frontmatter` copy |
+| `p9` | Slide the YAML body | `src/host/linux/common/markdown/yaml_view.rs` | [p9](./research/markdown-enhancement-2/docs/plan/p9-yaml-slide.md) | `done` | — | `SlideDown` revealer without locking height mid-slide |
+| `p10` | Print the light preview | `src/host/linux/common/markdown/printer.rs` | [p10](./research/markdown-enhancement-2/docs/plan/p10-print-preview.md) | `open` | — | Next. `print.rs` stays the item list |
 | `p11` | Two-file slide, four directions | `src/host/linux/common/markdown/split.rs` | [p11](./research/markdown-enhancement-2/docs/plan/p11-duo-slide.md) | `open` | — | Open, wide Tools, close file 2, close file 1 |
 | `p12` | Two-file Editor edits | `src/host/linux/common/worktree/editor.rs` | [p12](./research/markdown-enhancement-2/docs/plan/p12-duo-editor.md) | `open` | — | Turns editing on. No new `duo_edit.rs` |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-26 **`p6` done.** In-repository `..` picture climb resolves in `paths.rs` and paints in the preview. Next is `p7`.
+- 2026-10-26 **`p7`–`p9` done.** YAML frontmatter gaps, `YAML - Frontmatter` / `Hide - Frontmatter` labels, and `SlideDown` revealer. Next is `p10`.
+- 2026-10-26 **`p6` done** (`ed6abe74`). In-repository `..` picture climb resolves in `paths.rs` and paints in the preview.
 - 2026-10-26 **`p5` done** (`7e47cc40`). Helper menus, code block submenu, More toggle, and popover chrome.
 - 2026-10-25 **`markdown-enhancement-2` is primary.** `p4` is done. `p5`–`p12` are `open`. None is `active`.
 - 2026-10-25 **`core-host-v1` complete.** Rewire is `53f9d9f8`. Icon sources are `598626f6`. Theme card is `10351782`.
@@ -110,6 +111,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.613.0 | `p7`–`p9` done. Next is `p10` (2026-10-26) |
 | 1.612.0 | `p6` done. Next is `p7` (2026-10-26) |
 | 1.611.0 | `p5` done. Next is `p6` (2026-10-26) |
 | 1.610.0 | `markdown-enhancement-2` is primary. `p4` done. `p5`–`p12` queued. `core-host-v1` closed (2026-10-25) |
