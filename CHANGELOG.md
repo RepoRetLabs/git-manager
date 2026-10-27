@@ -34,7 +34,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The markdown helper hides with Undo and Redo when Tools covers the editor, and comes back when that view returns.
 - A narrow Editor column moves the right-hand markdown helper buttons under More. The count uses each button's measured width and reserves the open width of Preview | Split | Editor, so hovering that control has room to slide out and does not collapse the helper. More lays those buttons in a row.
 - Viewer + Editor keeps the markdown helper centered on the Editor column. Resizing the window moves that center with the column.
-- Ctrl+P still opens the system print dialog. The page uses the light preview colors for body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme.
 - A picture dropped on the markdown editor inserts an image at the pointer. The path is one the preview opens, and a machine path is not written.
 - Showing YAML frontmatter again slides the block open and packs the text between the two rules. A hidden block leaves no gap above the first heading, and the source `---` block stays.
 - Dropping a file on the markdown editor inserts the link at the pointer, not at the last caret.
@@ -53,7 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
 - The Editor header centers Italic, Bold, lists, a table grid, Picture, and Link in the free space. A narrow header puts the rest under a vertical ellipsis.
-- Ctrl+P prints the Markdown file on screen through the system dialog, including headings, tables, tasks, alerts, and labeled fences.
+- Ctrl+P opens Print Preview for the text or Markdown file on screen, with paper, margins, scale, color, headers, Save as PDF, and Print. The on-screen preview keeps its theme.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
 - A Markdown right-click does not offer italic or bold. Those stay on the Editor header and on Ctrl+I and Ctrl+B. Lists and the table stay on that header.
 - Enter continues a Markdown list or drops an empty item one level. Tab nests a bullet, task, or number by two spaces, and otherwise inserts two spaces. The Tools terminal still receives Tab.
@@ -66,7 +65,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The Editor header Picture button opens Insert Blank or Browse. Blank writes ![image](path). Browse is the existing picture chooser.
 - The Editor header Link button opens Insert Blank or a helper at the caret. Blank writes [link](path). A heading fills both fields, and a file fills only the address.
 - Markdown preview headings use the catalog sizes in light and dark mode.
-- Print is in the main menu. It is not on the Editor header helper. Ctrl+P still prints the Markdown file on screen.
+- Print is in the main menu. It is not on the Editor header helper.
 - The Markdown editor header centers its helper in the free space. The caret bar is gone. A button that cannot run stays visible and gray.
 - Ctrl+I sets italic and Ctrl+B sets bold with asterisks, as one undo step.
 - Ctrl+M opens the Markdown Map and Ctrl+E opens the Edited-files List. Versions uses those chords for the commit message and the commit list.

@@ -1,7 +1,7 @@
 ---
 title: "src/host/linux/common/markdown/"
 description: "Index of Linux host Markdown GTK views moved whole from src/markdown. Widget-free text is not in this folder."
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../../README.md
   - ../../../../../kit/rules/files.md
   - ../../../../markdown/README.md
-last_updated: "2026-10-24"
+last_updated: "2026-10-27"
 ---
 
 # src/host/linux/common/markdown/
@@ -32,7 +32,7 @@ Markdown GTK views on the Linux host. Each leaf is one noun file, moved whole. P
 | `preview.rs` | Markdown preview widgets. A remote image is a placeholder and is not loaded |
 | `yaml_view.rs` | Collapsible YAML front matter in that preview |
 | `yaml_view_tests.rs` | YAML fold tests for the preview (`#[cfg(test)]`) |
-| `printer.rs` | System print dialog. The page uses the light preview colors |
+| `printer.rs` | In-app Print Preview dialog, Save as PDF, and OS printer handoff for `src/markdown/print.rs` |
 | `helper.rs` | Editor header helper: marks, lists, table, picture, and the Link button |
 | `link_panel.rs` | Link Helper popover: file choice, heading list, and the grab handle |
 | `link_panel_tests.rs` | The helper stays open for the heading list and the grab (`#[cfg(test)]`) |
@@ -45,4 +45,5 @@ When adding, moving, or splitting a path here, follow [files.md](../../../../../
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | `printer.rs` opens in-app Print Preview, writes a vector PDF, and hands pages to the system dialog (2026-10-27) |
 | 1.0.0 | GTK Markdown leaves moved whole from `src/markdown/` (2026-10-24) |

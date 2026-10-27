@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.613"
+version: "0.1.614"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-10-26"
+last_updated: "2026-10-27"
 ---
 
 # Git Manager — CLI and in-app verbs
@@ -148,7 +148,7 @@ A source file still scrolls while Tools is open. An outside save keeps that scro
 | Ctrl+L | Toggle **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps Ctrl+L |
 | Ctrl+E | Open or close **Worklist** (tooltip **Edited-files List (Ctrl+E)**; no file selected and at least one uncommitted file, or two or more while a file is open, or any stored pin). Pinned files stay at the top in pin order, including after a commit. Other rows are newest worktree modification first; the same time keeps path order. While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list. **Delete** unpins the hovered or highlighted row. While the list is open, **Copy path** sits to the left of **Clear all pins** (`user-trash-symbolic`, tooltip “Clear all pins”) in the header, and each row shows **Copy path** to the left of **Pin** on hover or keyboard highlight. Click **Copy path**, or press **Ctrl+C**, to copy that row (`./<rel>`), or the open file when no row is highlighted. The icon then shows **Copied**. **Undo** and **Redo** stay in the header while the list is open, so the path button does not jump. Closing the list gives **Ctrl+C** back to the Files tree and the editor. The Tools terminal keeps **Ctrl+C** |
 | Ctrl+M | Toggle the heading Index (tooltip **Markdown Map**). Hidden in Editor. While **Versions** is open, the same chord opens or closes **Commit message**. Enter still inserts a newline |
-| Ctrl+P | **Print** in the main menu. Prints the Markdown file on screen. The system dialog can send it to a printer or to PDF. The page uses the light preview colors for the body, headings, code, links, quotes, and lists. The on-screen preview keeps its theme. A diagram fence prints as labeled source. Cancelling leaves the file unchanged. Print is not on the Editor header helper. The Tools terminal keeps this key |
+| Ctrl+P | **Print** in the main menu. Opens the in-app **Print Preview** dialog for any viewable text or Markdown file on screen, with a multi-page preview rendered off the UI thread in pure Rust (showing a loading spinner and page progress bar, and coalescing option changes with a 1-second delay so large files never freeze the window). Markdown uses the rich light-preview styling with rounded tables and code fences; source and text files use wrapped monospace with optional line numbers, while keeping the on-screen theme. Setup controls cover paper size (US Letter, A4, US Legal), orientation (Portrait, Landscape), margins (Narrow, Normal, Wide), text scale (80%–125%), color mode (**Color**, **Grayscale**, or **Black & White (Archival)**), a **Headers & Footers** settings pop-up (document header at top-left, file modified date at top-right, print date at bottom-left, and `Page X of Y` at bottom-right; all four on by default, with a **Set as default** button), YAML frontmatter (mirroring the `Auto-hide YAML frontmatter` default), background shading, and line numbers. **Save as PDF…** writes a 100% vector `.pdf` file with selectable/searchable text in pure Rust (embedding image `XObject`s only for embedded pictures, using 1-bit monochrome `/DeviceGray` in archival Black & White mode); **Print…** hands the rendered pages to the OS print dialog. A diagram fence prints as labeled source. Cancelling leaves the file unchanged. Print is not on the Editor header helper. The Tools terminal keeps this key |
 | Ctrl+Shift+. | On the **Files** tab, pin or unpin the open file. While **Worklist** is open, pin or unpin the hovered or highlighted row. The Tools terminal keeps the chord |
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
@@ -175,6 +175,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.614 | Ctrl+P opens an in-app Print Preview dialog with pure-Rust page layout, rounded tables, paper/orientation/margin/scale/content setup, direct Save as PDF, and OS Print handoff (2026-10-27) |
 | 0.1.613 | Preview YAML frontmatter uses `YAML - Frontmatter` and `Hide - Frontmatter`, slides open and closed without a heading or closing-rule gap, and names `Auto-hide YAML frontmatter` in Preferences (2026-10-26) |
 | 0.1.612 | The Editor header helper groups Text (Italic, Bold, Strikethrough, Inline code, and a scrollable Code block language submenu) and List (Bullet, Numbered, and Task) (2026-10-26) |
 | 0.1.611 | `./src/build/run-dev.sh` uses `io.github.gitmanager.GitManager.Devel` and the title Git Manager (dev). Settings stay on the installed schema (2026-10-22) |

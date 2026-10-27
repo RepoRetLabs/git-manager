@@ -3011,7 +3011,8 @@ impl EditorPane {
         Some((title, src, rel, workdir))
     }
 
-    /// The focused document is a Markdown file. A compare uses the focused half.
+    /// The focused document is a viewable text file (Markdown, source code, or plain text).
+    /// A compare uses the focused half. Binary and media pages return `false`.
     #[must_use]
     pub(crate) fn markdown_file_on_screen(&self) -> bool {
         if self.embedded_help.get() {
@@ -3019,17 +3020,9 @@ impl EditorPane {
         }
         if self.compare_showing() {
             let right = self.compare_focus_right.get();
-            return self
-                .compare_bar_rel(right)
-                .as_deref()
-                .is_some_and(paths::is_markdown_path);
+            return self.compare_bar_rel(right).is_some();
         }
-        self.work_page_showing()
-            && self
-                .current_rel
-                .borrow()
-                .as_deref()
-                .is_some_and(paths::is_markdown_path)
+        self.work_page_showing() && self.current_rel.borrow().is_some()
     }
 
     fn sync_markdown_print_chord(&self) {
@@ -7722,6 +7715,7 @@ impl EditorPane {
         self.sync_file_versions(false, false);
         self.sync_file_nav();
         self.sync_undo_redo();
+        self.sync_markdown_print_chord();
     }
 
     pub(crate) fn show_media(
@@ -7797,6 +7791,7 @@ impl EditorPane {
         self.pages.set_visible_child_name("media");
         self.sync_file_versions(true, false);
         self.sync_file_nav();
+        self.sync_markdown_print_chord();
         self.sync_undo_redo();
     }
 
