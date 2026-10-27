@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use super::{
@@ -6,6 +7,70 @@ use super::{
     render_print_pages_with_options, MdPrintItem, PrintColorMode, PrintMargins, PrintOptions,
     PrintOrientation, PrintPaper, PrintScale,
 };
+
+fn bytes_contain(haystack: &[u8], needle: &[u8]) -> bool {
+    needle.len() <= haystack.len()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+/// Concatenate page content streams, inflating FlateDecode streams.
+fn pdf_content_text(pdf: &[u8]) -> String {
+    let mut out = String::new();
+    let mut pos = 0usize;
+    let marker = b"stream\n";
+    while let Some(rel) = pdf[pos..]
+        .windows(marker.len())
+        .position(|window| window == marker)
+    {
+        let stream_at = pos + rel;
+        let dict_start = pdf[..stream_at]
+            .windows(2)
+            .rposition(|window| window == b"<<")
+            .unwrap_or(0);
+        let dict = &pdf[dict_start..stream_at];
+        let data_start = stream_at + marker.len();
+        let Some(length) = pdf_dict_length(dict) else {
+            pos = data_start;
+            continue;
+        };
+        let Some(data_end) = data_start.checked_add(length) else {
+            break;
+        };
+        if data_end > pdf.len() {
+            break;
+        }
+        let data = &pdf[data_start..data_end];
+        if bytes_contain(dict, b"/FlateDecode") {
+            let mut decoder = flate2::read::ZlibDecoder::new(data);
+            let mut inflated = Vec::new();
+            if decoder.read_to_end(&mut inflated).is_ok() {
+                if let Ok(text) = String::from_utf8(inflated) {
+                    out.push_str(&text);
+                    out.push('\n');
+                }
+            }
+        } else if let Ok(text) = String::from_utf8(data.to_vec()) {
+            out.push_str(&text);
+            out.push('\n');
+        }
+        pos = data_end;
+    }
+    out
+}
+
+fn pdf_dict_length(dict: &[u8]) -> Option<usize> {
+    let key = b"/Length ";
+    let rel = dict.windows(key.len()).rposition(|window| window == key)?;
+    let rest = &dict[rel + key.len()..];
+    let digits: String = rest
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .map(|byte| char::from(*byte))
+        .collect();
+    digits.parse().ok()
+}
 
 #[test]
 fn md_print_items_are_structured_without_network() {
@@ -195,9 +260,10 @@ fn print_options_control_header_frontmatter_backgrounds_and_code_line_numbers() 
         !pdf_str.contains("/Subtype /Image"),
         "a text-only document must export as 100% vector PDF with zero image XObjects"
     );
+    let decoded = pdf_content_text(&pdf_bytes);
     assert!(
-        pdf_str.contains("BT /F1") && pdf_str.contains("(Heading) Tj"),
-        "vector PDF must include a selectable/searchable text stream"
+        decoded.contains("/F2 ") && decoded.contains("(H) Tj") && !decoded.contains("3 Tr"),
+        "vector PDF must include one visible selectable text stream"
     );
     let pdf = hayro::hayro_syntax::Pdf::new(pdf_bytes).expect("pure-Rust PDF parses in hayro");
     assert_eq!(pdf.pages().len(), 1);
@@ -249,4 +315,107 @@ fn print_options_control_header_frontmatter_backgrounds_and_code_line_numbers() 
     );
     assert_eq!(plain_pages.len(), 1);
     assert!(count_ink(&plain_pages[0].rgba) > 400);
+}
+
+#[test]
+fn vector_pdf_uses_one_visible_text_layer_and_compressed_streams() {
+    let md = "\
+# Heading
+
+| A | B |
+| --- | --- |
+| 1 | 2 |
+
+```rust
+fn main() {}
+```
+";
+    let opts = PrintOptions {
+        title: "guide.md".to_string(),
+        is_markdown: true,
+        print_backgrounds: true,
+        show_header: false,
+        show_file_date: false,
+        show_print_date: false,
+        show_page_numbers: false,
+        include_front_matter: false,
+        ..PrintOptions::default()
+    };
+    let pages = render_print_document(md, None, Some(Path::new("guide.md")), &opts);
+    assert_eq!(pages.len(), 1);
+    let pdf = encode_print_pdf(&pages);
+    let decoded = pdf_content_text(&pdf);
+    assert!(
+        !decoded.contains("3 Tr"),
+        "vector text must be the visible layer, with no invisible text mode"
+    );
+    assert!(
+        decoded.contains("/F2 ") && decoded.contains("/F5 "),
+        "headings use Helvetica-Bold (/F2) and code fences use Courier (/F5)"
+    );
+    assert!(
+        decoded.contains("(H) Tj") && decoded.contains("(f) Tj"),
+        "each glyph is a visible text show at the layout position"
+    );
+    assert!(
+        bytes_contain(&pdf, b"/Filter /FlateDecode"),
+        "page content streams are Flate compressed"
+    );
+    assert!(
+        decoded.contains("0.835 0.835 0.843 RG") && decoded.contains(" c\n"),
+        "table borders are stroked rounded vector paths"
+    );
+    assert!(
+        pdf.len() < 40_000,
+        "a short text document stays small once glyph outlines are gone (len={})",
+        pdf.len()
+    );
+}
+
+#[test]
+fn archival_picture_pdf_is_smaller_than_color_and_grayscale() {
+    use image::ImageEncoder as _;
+
+    let tmp = tempfile::tempdir().expect("tmp");
+    let w = 180u32;
+    let h = 120u32;
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for i in 0..w * h {
+        let v = (i.wrapping_mul(17)) as u8;
+        rgba.extend_from_slice(&[v, v.wrapping_mul(3), v.wrapping_mul(9), 255]);
+    }
+    let mut png_bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png_bytes)
+        .write_image(&rgba, w, h, image::ExtendedColorType::Rgba8)
+        .expect("png");
+    fs::write(tmp.path().join("noise.png"), &png_bytes).expect("write");
+    let md = "# Title\n\n![noise](noise.png)\n";
+    let encode = |mode: PrintColorMode| {
+        let opts = PrintOptions {
+            title: "note.md".to_string(),
+            color_mode: mode,
+            show_header: false,
+            show_file_date: false,
+            show_print_date: false,
+            show_page_numbers: false,
+            ..PrintOptions::default()
+        };
+        let pages = render_print_document(md, Some(tmp.path()), Some(Path::new("note.md")), &opts);
+        encode_print_pdf(&pages)
+    };
+    let color = encode(PrintColorMode::Color);
+    let gray = encode(PrintColorMode::Grayscale);
+    let bw = encode(PrintColorMode::BlackAndWhite);
+    assert!(
+        bw.len() < gray.len() && gray.len() < color.len(),
+        "archival 1-bit is smaller than grayscale, which is smaller than color ({}, {}, {})",
+        bw.len(),
+        gray.len(),
+        color.len()
+    );
+    let bw_text = String::from_utf8_lossy(&bw);
+    assert!(
+        bw_text.contains("/BitsPerComponent 1") && !bw_text.contains("DecodeParms"),
+        "1-bit images are packed bitmaps without a PNG predictor"
+    );
 }

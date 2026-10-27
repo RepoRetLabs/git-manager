@@ -1,7 +1,7 @@
 ---
 title: "src/host/linux/common/markdown/"
 description: "Index of Linux host Markdown GTK views moved whole from src/markdown. Widget-free text is not in this folder."
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -45,5 +45,6 @@ When adding, moving, or splitting a path here, follow [files.md](../../../../../
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Save as PDF is one visible text layer with vector boxes and compressed pages (2026-10-27) |
 | 1.0.1 | `printer.rs` opens in-app Print Preview, writes a vector PDF, and hands pages to the system dialog (2026-10-27) |
 | 1.0.0 | GTK Markdown leaves moved whole from `src/markdown/` (2026-10-24) |

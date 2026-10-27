@@ -1,7 +1,7 @@
 ---
 title: "src/markdown/"
 description: "Widget-free Markdown text. Lists, inserts, marks, links, paths, the YAML split, tasks, print items, and scroll anchors. GTK views are not in this directory."
-version: "1.10.1"
+version: "1.10.2"
 status: current
 audience:
   - developers
@@ -43,7 +43,7 @@ Widget-free Markdown text lives here. Each leaf is `src/markdown/<noun>.rs`. Off
 | `syntax.rs` | Intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest. A task item records the byte of `[`. No widgets |
 | `tasks.rs` | Flip `- [ ]`, `- [x]`, and `- [X]` at a byte offset. One replacement. No widgets |
 | `tasks_tests.rs` | An open marker becomes checked and the reverse (`#[cfg(test)]`) |
-| `print.rs` | Print items, pure-Rust light-preview page renderer (`resvg`/`usvg`, `tiny-skia`, `image`), and pure-Rust `.pdf` encoder. No widgets and no network |
+| `print.rs` | Print items, pure-Rust light-preview page renderer (`resvg`/`usvg`, `tiny-skia`, `image`), and a pure-Rust `.pdf` encoder (one visible text layer, vector boxes, compressed pages). No widgets and no network |
 | `print_tests.rs` | Heading, table, task, alert, mermaid label, and a skipped remote image (`#[cfg(test)]`) |
 
 ## When to add a sibling
@@ -54,5 +54,6 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.10.2 | `print.rs` PDF export uses one visible text layer, vector boxes, and compressed pages (2026-10-27) |
 | 1.10.1 | `print.rs` adds the pure-Rust light-preview page typesetter and renderer (2026-10-27) |
 | 1.10.0 | GTK views moved whole to `src/host/linux/common/markdown/`. This directory keeps widget-free text (2026-10-24) |

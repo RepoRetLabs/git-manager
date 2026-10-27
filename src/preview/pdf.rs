@@ -405,9 +405,10 @@ mod tests {
         );
         let workspace = std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml");
         assert!(
-            workspace
-                .lines()
-                .any(|line| line.trim() == "hayro = \"=0.7.1\""),
+            workspace.lines().any(|line| {
+                let line = line.trim();
+                line.starts_with("hayro") && line.contains("=0.7.1")
+            }),
             "workspace hayro pin is not =0.7.1"
         );
     }

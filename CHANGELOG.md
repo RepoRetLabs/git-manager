@@ -52,7 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A click on a Markdown preview task checkbox writes the source. An open box becomes checked, and a checked box becomes open, as one undo step.
 - The Markdown header helper Picture button inserts a relative image in one undo step. A selection is the alt text. An SVG is inserted only when the preview jail accepts it.
 - The Editor header centers Italic, Bold, lists, a table grid, Picture, and Link in the free space. A narrow header puts the rest under a vertical ellipsis.
-- Ctrl+P opens Print Preview for the text or Markdown file on screen, with paper, margins, scale, color, headers, Save as PDF, and Print. The on-screen preview keeps its theme.
+- Ctrl+P opens Print Preview for the on-screen text or Markdown file. Save as PDF uses one visible Helvetica and Courier layer, vector boxes, and compressed pages. The preview keeps its theme.
 - A Markdown heading or a Files drop can insert a link, and a click shows the full target before anything opens.
 - A Markdown right-click does not offer italic or bold. Those stay on the Editor header and on Ctrl+I and Ctrl+B. Lists and the table stay on that header.
 - Enter continues a Markdown list or drops an empty item one level. Tab nests a bullet, task, or number by two spaces, and otherwise inserts two spaces. The Tools terminal still receives Tab.

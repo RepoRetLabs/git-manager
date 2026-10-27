@@ -517,8 +517,8 @@ pub struct MdPrintPlacedImage {
     pub h_pt: f32,
 }
 
-/// One rendered print page: high-DPI preview RGBA8 pixels (`width_px` by `height_px`)
-/// plus the vector SVG source and placed images for 100% vector PDF export.
+/// One rendered print page: high-DPI preview RGBA8 pixels (`width_px` by `height_px`),
+/// the preview SVG, placed images, and the vector marks used for PDF export.
 #[derive(Clone, Debug)]
 pub struct MdPrintPage {
     pub width_pt: f64,
@@ -526,9 +526,12 @@ pub struct MdPrintPage {
     pub width_px: u32,
     pub height_px: u32,
     pub rgba: Vec<u8>,
+    /// Preview SVG kept with the page. The raster is `rgba`; PDF export uses `draws`.
+    #[allow(dead_code)]
     pub vector_svg: String,
     pub images: Vec<MdPrintPlacedImage>,
     pub color_mode: PrintColorMode,
+    draws: Vec<PdfDraw>,
 }
 
 /// Walk the preview intermediate form into print items.
@@ -1127,10 +1130,63 @@ fn coalesce_runs(runs: Vec<InlineRun>) -> Vec<InlineRun> {
     out
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LabelAnchor {
+    Start,
+    Middle,
+    End,
+}
+
+/// One vector mark recorded while the page is laid out.
+/// The preview still paints `svg_nodes`. The PDF writer paints these marks.
+#[derive(Clone, Debug)]
+enum PdfDraw {
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        rx: f32,
+        fill: Option<[u8; 3]>,
+        stroke: Option<([u8; 3], f32)>,
+        /// Black & White drops a light fill. A chip has no other stroke, so keep a hairline.
+        bw_hairline: bool,
+    },
+    TopRounded {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        r: f32,
+        fill: [u8; 3],
+    },
+    Line {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        color: [u8; 3],
+        width: f32,
+    },
+    Text {
+        x: f32,
+        baseline: f32,
+        size: f32,
+        bold: bool,
+        italic: bool,
+        mono: bool,
+        color: [u8; 3],
+        text: String,
+        strike: bool,
+        sup: bool,
+    },
+}
+
 #[derive(Default)]
 struct PageDraft {
     svg_nodes: String,
     images: Vec<MdPrintPlacedImage>,
+    draws: Vec<PdfDraw>,
 }
 
 struct Paginator<'a> {
@@ -1236,24 +1292,38 @@ impl<'a> Paginator<'a> {
         let show_page_nums = self.options.show_page_numbers;
         for (idx, page) in self.pages.iter_mut().enumerate() {
             if show_left_header {
-                page.svg_nodes.push_str(&format!(
-                    r#"<text x="{:.2}" y="{:.2}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="8.50" fill="{INK_MUTED}" xml:space="preserve">{}</text>"#,
+                emit_label(
+                    page,
+                    self.fonts,
+                    title,
                     self.margin,
                     self.margin + 8.5,
-                    xml_escape(title)
-                ));
+                    8.5,
+                    INK_MUTED,
+                    false,
+                    false,
+                    false,
+                    LabelAnchor::Start,
+                );
             }
             if show_right_header {
-                page.svg_nodes.push_str(&format!(
-                    r#"<text x="{:.2}" y="{:.2}" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="8.50" fill="{INK_MUTED}" xml:space="preserve">{}</text>"#,
+                emit_label(
+                    page,
+                    self.fonts,
+                    file_date,
                     self.page_w - self.margin,
                     self.margin + 8.5,
-                    xml_escape(file_date)
-                ));
+                    8.5,
+                    INK_MUTED,
+                    false,
+                    false,
+                    false,
+                    LabelAnchor::End,
+                );
             }
             if show_left_header || show_right_header {
                 emit_line(
-                    &mut page.svg_nodes,
+                    page,
                     self.margin,
                     self.margin + 12.5,
                     self.page_w - self.margin,
@@ -1265,7 +1335,7 @@ impl<'a> Paginator<'a> {
             if show_left_footer || show_page_nums {
                 let rule_y = self.page_h - self.margin - 12.5;
                 emit_line(
-                    &mut page.svg_nodes,
+                    page,
                     self.margin,
                     rule_y,
                     self.page_w - self.margin,
@@ -1276,23 +1346,31 @@ impl<'a> Paginator<'a> {
             }
             let footer_y = self.page_h - self.margin - 2.0;
             if show_left_footer {
-                page.svg_nodes.push_str(&format!(
-                    r#"<text x="{:.2}" y="{footer_y:.2}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="8.50" fill="{INK_MUTED}" xml:space="preserve">{}</text>"#,
+                emit_label(
+                    page,
+                    self.fonts,
+                    print_date,
                     self.margin,
-                    xml_escape(print_date)
-                ));
+                    footer_y,
+                    8.5,
+                    INK_MUTED,
+                    false,
+                    false,
+                    false,
+                    LabelAnchor::Start,
+                );
             }
             if show_page_nums {
                 let label = format!("Page {} of {total}", idx + 1);
                 let (x_pos, anchor) = if show_left_footer {
-                    (self.page_w - self.margin, "end")
+                    (self.page_w - self.margin, LabelAnchor::End)
                 } else {
-                    (self.page_w * 0.5, "middle")
+                    (self.page_w * 0.5, LabelAnchor::Middle)
                 };
-                page.svg_nodes.push_str(&format!(
-                    r#"<text x="{x_pos:.2}" y="{footer_y:.2}" text-anchor="{anchor}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="8.50" fill="{INK_MUTED}" xml:space="preserve">{}</text>"#,
-                    xml_escape(&label)
-                ));
+                emit_label(
+                    page, self.fonts, &label, x_pos, footer_y, 8.5, INK_MUTED, false, false, false,
+                    anchor,
+                );
             }
         }
         self.pages
@@ -1331,10 +1409,19 @@ impl<'a> Paginator<'a> {
                 self.ensure_space(line_h);
                 if self.options.code_line_numbers {
                     let baseline = self.y + cf * 0.86;
-                    self.cur.svg_nodes.push_str(&format!(
-                        r#"<text x="{:.2}" y="{baseline:.2}" text-anchor="end" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="{cf:.2}" fill="{INK_MUTED}" xml:space="preserve">{line_no}</text>"#,
-                        x + num_gutter - 6.0
-                    ));
+                    emit_label(
+                        &mut self.cur,
+                        self.fonts,
+                        &line_no.to_string(),
+                        x + num_gutter - 6.0,
+                        baseline,
+                        cf,
+                        INK_MUTED,
+                        true,
+                        false,
+                        false,
+                        LabelAnchor::End,
+                    );
                 }
                 self.y += line_h;
                 continue;
@@ -1351,12 +1438,28 @@ impl<'a> Paginator<'a> {
                 self.ensure_space(line_h);
                 let baseline = self.y + cf * 0.86;
                 if self.options.code_line_numbers && seg_idx == 0 {
-                    self.cur.svg_nodes.push_str(&format!(
-                        r#"<text x="{:.2}" y="{baseline:.2}" text-anchor="end" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="{cf:.2}" fill="{INK_MUTED}" xml:space="preserve">{line_no}</text>"#,
-                        x + num_gutter - 6.0
-                    ));
+                    emit_label(
+                        &mut self.cur,
+                        self.fonts,
+                        &line_no.to_string(),
+                        x + num_gutter - 6.0,
+                        baseline,
+                        cf,
+                        INK_MUTED,
+                        true,
+                        false,
+                        false,
+                        LabelAnchor::End,
+                    );
                 }
-                emit_code_line(&mut self.cur.svg_nodes, &seg, x + num_gutter, baseline, cf);
+                emit_code_line(
+                    &mut self.cur,
+                    self.fonts,
+                    &seg,
+                    x + num_gutter,
+                    baseline,
+                    cf,
+                );
                 self.y += line_h;
             }
         }
@@ -1384,7 +1487,8 @@ impl<'a> Paginator<'a> {
                     self.ensure_space(line_h);
                     let baseline = self.y + size * 0.88;
                     emit_text_line(
-                        &mut self.cur.svg_nodes,
+                        &mut self.cur,
+                        self.fonts,
                         line,
                         x,
                         baseline,
@@ -1397,20 +1501,12 @@ impl<'a> Paginator<'a> {
                 }
                 if *level <= 2 {
                     let rule_y = self.y + 2.0;
-                    emit_line(
-                        &mut self.cur.svg_nodes,
-                        x,
-                        rule_y,
-                        x + avail_w,
-                        rule_y,
-                        INK_RULE,
-                        1.0,
-                    );
+                    emit_line(&mut self.cur, x, rule_y, x + avail_w, rule_y, INK_RULE, 1.0);
                     self.y += 6.0;
                 } else if *level == 3 {
                     let rule_y = self.y + 2.0;
                     emit_line(
-                        &mut self.cur.svg_nodes,
+                        &mut self.cur,
                         x,
                         rule_y,
                         x + avail_w,
@@ -1428,15 +1524,7 @@ impl<'a> Paginator<'a> {
             MdBlock::Rule => {
                 self.ensure_space(14.0);
                 let rule_y = self.y + 5.0;
-                emit_line(
-                    &mut self.cur.svg_nodes,
-                    x,
-                    rule_y,
-                    x + avail_w,
-                    rule_y,
-                    INK_RULE,
-                    1.0,
-                );
+                emit_line(&mut self.cur, x, rule_y, x + avail_w, rule_y, INK_RULE, 1.0);
                 self.y += 12.0;
             }
             MdBlock::Code { language, body } => {
@@ -1481,7 +1569,8 @@ impl<'a> Paginator<'a> {
                 };
                 let baseline = self.y + tf * 0.88;
                 emit_text_line(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
+                    self.fonts,
                     &[run],
                     x,
                     baseline,
@@ -1529,7 +1618,8 @@ impl<'a> Paginator<'a> {
             self.ensure_space(line_h);
             let baseline = self.y + bf * 0.88;
             emit_text_line(
-                &mut self.cur.svg_nodes,
+                &mut self.cur,
+                self.fonts,
                 line,
                 x,
                 baseline,
@@ -1604,7 +1694,8 @@ impl<'a> Paginator<'a> {
         };
         let tag_size = 8.5 * self.scale();
         emit_text_line(
-            &mut self.cur.svg_nodes,
+            &mut self.cur,
+            self.fonts,
             &[tag],
             x,
             self.y + 8.0,
@@ -1614,32 +1705,16 @@ impl<'a> Paginator<'a> {
             avail_w,
         );
         self.y += 12.0;
-        emit_line(
-            &mut self.cur.svg_nodes,
-            x,
-            self.y,
-            x + avail_w,
-            self.y,
-            INK_RULE,
-            1.0,
-        );
+        emit_line(&mut self.cur, x, self.y, x + avail_w, self.y, INK_RULE, 1.0);
         self.y += 5.0;
         for line in &wrapped {
             self.ensure_space(line_h);
             let baseline = self.y + cf * 0.86;
-            emit_code_line(&mut self.cur.svg_nodes, line, x, baseline, cf);
+            emit_code_line(&mut self.cur, self.fonts, line, x, baseline, cf);
             self.y += line_h;
         }
         self.y += 3.0;
-        emit_line(
-            &mut self.cur.svg_nodes,
-            x,
-            self.y,
-            x + avail_w,
-            self.y,
-            INK_RULE,
-            1.0,
-        );
+        emit_line(&mut self.cur, x, self.y, x + avail_w, self.y, INK_RULE, 1.0);
         self.y += 8.0;
     }
 
@@ -1704,7 +1779,7 @@ impl<'a> Paginator<'a> {
             let take = max_lines.min(wrapped.len() - idx);
             let box_h = pad_y * 2.0 + cur_header + take as f32 * line_h;
             emit_rect(
-                &mut self.cur.svg_nodes,
+                &mut self.cur,
                 x,
                 self.y,
                 avail_w,
@@ -1724,7 +1799,8 @@ impl<'a> Paginator<'a> {
                 };
                 let lang_size = 8.0 * self.scale();
                 emit_code_line(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
+                    self.fonts,
                     &[lang_run],
                     x + pad_x,
                     text_y + 8.0,
@@ -1736,14 +1812,24 @@ impl<'a> Paginator<'a> {
                 let baseline = text_y + cf * 0.86;
                 if self.options.code_line_numbers {
                     if let Some(n) = line_no {
-                        self.cur.svg_nodes.push_str(&format!(
-                            r#"<text x="{:.2}" y="{baseline:.2}" text-anchor="end" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="{cf:.2}" fill="{INK_MUTED}" xml:space="preserve">{n}</text>"#,
-                            x + pad_x + num_gutter - 6.0
-                        ));
+                        emit_label(
+                            &mut self.cur,
+                            self.fonts,
+                            &n.to_string(),
+                            x + pad_x + num_gutter - 6.0,
+                            baseline,
+                            cf,
+                            INK_MUTED,
+                            true,
+                            false,
+                            false,
+                            LabelAnchor::End,
+                        );
                     }
                 }
                 emit_code_line(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
+                    self.fonts,
                     line,
                     x + pad_x + num_gutter,
                     baseline,
@@ -1777,12 +1863,19 @@ impl<'a> Paginator<'a> {
         if let Some((label, color)) = title {
             let line_h = bf * 1.4;
             let baseline = self.y + bf * 0.88;
-            self.cur.svg_nodes.push_str(&format!(
-                r#"<text x="{:.2}" y="{:.2}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="{bf:.2}" font-weight="bold" fill="{color}" xml:space="preserve">{}</text>"#,
+            emit_label(
+                &mut self.cur,
+                self.fonts,
+                label,
                 x + 12.0,
                 baseline,
-                xml_escape(label)
-            ));
+                bf,
+                color,
+                false,
+                true,
+                false,
+                LabelAnchor::Start,
+            );
             self.y += line_h + 2.0;
         }
         for (i, block) in body.iter().enumerate() {
@@ -1791,7 +1884,7 @@ impl<'a> Paginator<'a> {
             if self.pages.len() != prev_page {
                 if let Some(prev) = self.pages.get_mut(page_idx) {
                     emit_rect(
-                        &mut prev.svg_nodes,
+                        prev,
                         x,
                         bar_start,
                         3.0,
@@ -1808,7 +1901,7 @@ impl<'a> Paginator<'a> {
         let bar_end = (self.y - 4.0).max(bar_start + 8.0);
         let _ = avail_w;
         emit_rect(
-            &mut self.cur.svg_nodes,
+            &mut self.cur,
             x,
             bar_start,
             3.0,
@@ -1831,7 +1924,7 @@ impl<'a> Paginator<'a> {
                 let box_y = mark_y + 2.5;
                 if checked {
                     emit_rect(
-                        &mut self.cur.svg_nodes,
+                        &mut self.cur,
                         x,
                         box_y,
                         10.0,
@@ -1840,18 +1933,10 @@ impl<'a> Paginator<'a> {
                         Some(INK_LINK),
                         None,
                     );
-                    self.cur.svg_nodes.push_str(&format!(
-                        r##"<path d="M {:.2} {:.2} L {:.2} {:.2} L {:.2} {:.2}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"##,
-                        x + 2.2,
-                        box_y + 5.2,
-                        x + 4.3,
-                        box_y + 7.4,
-                        x + 7.9,
-                        box_y + 3.0
-                    ));
+                    emit_checkmark(&mut self.cur, x, box_y);
                 } else {
                     emit_rect(
-                        &mut self.cur.svg_nodes,
+                        &mut self.cur,
                         x,
                         box_y,
                         10.0,
@@ -1868,12 +1953,19 @@ impl<'a> Paginator<'a> {
                     "•".to_string()
                 };
                 let baseline = mark_y + bf * 0.88;
-                self.cur.svg_nodes.push_str(&format!(
-                    r#"<text x="{:.2}" y="{:.2}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="{bf:.2}" fill="{INK_MUTED}" xml:space="preserve">{}</text>"#,
+                emit_label(
+                    &mut self.cur,
+                    self.fonts,
+                    &marker,
                     x,
                     baseline,
-                    xml_escape(&marker)
-                ));
+                    bf,
+                    INK_MUTED,
+                    false,
+                    false,
+                    false,
+                    LabelAnchor::Start,
+                );
             }
             for (b_idx, child) in item.blocks.iter().enumerate() {
                 self.emit_block(child, indent + 16.0, quote, b_idx == 0);
@@ -1959,7 +2051,7 @@ impl<'a> Paginator<'a> {
             let row_h = row_box_height(row_cells, line_h, pad_y);
             if self.y + row_h > self.bottom {
                 finish_table_slice(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
                     x0,
                     slice_start_y,
                     avail_w,
@@ -1997,7 +2089,7 @@ impl<'a> Paginator<'a> {
             );
         }
         finish_table_slice(
-            &mut self.cur.svg_nodes,
+            &mut self.cur,
             x0,
             slice_start_y,
             avail_w,
@@ -2026,7 +2118,7 @@ impl<'a> Paginator<'a> {
         if is_header && self.options.print_backgrounds {
             if has_rows_below {
                 emit_top_rounded_rect(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
                     x0,
                     self.y,
                     avail_w,
@@ -2036,7 +2128,7 @@ impl<'a> Paginator<'a> {
                 );
             } else {
                 emit_rect(
-                    &mut self.cur.svg_nodes,
+                    &mut self.cur,
                     x0,
                     self.y,
                     avail_w,
@@ -2048,7 +2140,7 @@ impl<'a> Paginator<'a> {
             }
         } else if !is_header {
             emit_line(
-                &mut self.cur.svg_nodes,
+                &mut self.cur,
                 x0,
                 self.y,
                 x0 + avail_w,
@@ -2066,7 +2158,8 @@ impl<'a> Paginator<'a> {
                 for line in lines {
                     let baseline = line_y + tf * 0.86;
                     emit_text_line(
-                        &mut self.cur.svg_nodes,
+                        &mut self.cur,
+                        self.fonts,
                         line,
                         col_x + pad_x,
                         baseline,
@@ -2085,7 +2178,7 @@ impl<'a> Paginator<'a> {
 }
 
 fn finish_table_slice(
-    svg: &mut String,
+    page: &mut PageDraft,
     x0: f32,
     y0: f32,
     avail_w: f32,
@@ -2098,12 +2191,12 @@ fn finish_table_slice(
     let mut col_x = x0;
     for (c, col_w) in col_widths.iter().copied().enumerate() {
         if c > 0 {
-            emit_line(svg, col_x, y0, col_x, y0 + height, INK_TABLE_BORDER, 0.8);
+            emit_line(page, col_x, y0, col_x, y0 + height, INK_TABLE_BORDER, 0.8);
         }
         col_x += col_w;
     }
     emit_rect(
-        svg,
+        page,
         x0,
         y0,
         avail_w,
@@ -2114,17 +2207,25 @@ fn finish_table_slice(
     );
 }
 
-fn emit_top_rounded_rect(svg: &mut String, x: f32, y: f32, w: f32, h: f32, r: f32, fill: &str) {
+fn emit_top_rounded_rect(page: &mut PageDraft, x: f32, y: f32, w: f32, h: f32, r: f32, fill: &str) {
     let r = r.min(h).min(w * 0.5).max(0.0);
     let x_end = x + w;
     let y_end = y + h;
-    svg.push_str(&format!(
+    page.svg_nodes.push_str(&format!(
         r#"<path d="M {x:.2} {y_end:.2} L {x:.2} {:.2} A {r:.2} {r:.2} 0 0 1 {:.2} {y:.2} L {:.2} {y:.2} A {r:.2} {r:.2} 0 0 1 {x_end:.2} {:.2} L {x_end:.2} {y_end:.2} Z" fill="{fill}"/>"#,
         y + r,
         x + r,
         x_end - r,
         y + r
     ));
+    page.draws.push(PdfDraw::TopRounded {
+        x,
+        y,
+        w,
+        h,
+        r,
+        fill: parse_hex_color(fill),
+    });
 }
 
 fn compute_table_col_widths(
@@ -2220,9 +2321,19 @@ fn heading_font_size(level: u8) -> f32 {
     }
 }
 
+fn run_width(fonts: &PrintFonts, run: &InlineRun, base_size: f32, force_bold: bool) -> f32 {
+    let mut style = run.style;
+    if force_bold {
+        style.bold = true;
+    }
+    let fsize = span_font_size(base_size, style);
+    fonts.str_width(&run.text, fsize, style.bold, style.code)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_text_line(
-    svg: &mut String,
+    page: &mut PageDraft,
+    fonts: &PrintFonts,
     line: &[InlineRun],
     x: f32,
     baseline_y: f32,
@@ -2234,14 +2345,19 @@ fn emit_text_line(
     if line.is_empty() || line.iter().all(|r| r.text.is_empty()) {
         return;
     }
-    let (anchor_x, anchor) = match align {
-        MdAlign::None | MdAlign::Left => (x, "start"),
-        MdAlign::Center => (x + avail_w * 0.5, "middle"),
-        MdAlign::Right => (x + avail_w, "end"),
+    let total: f32 = line
+        .iter()
+        .map(|run| run_width(fonts, run, base_size, force_bold))
+        .sum();
+    let (anchor_x, anchor, left) = match align {
+        MdAlign::None | MdAlign::Left => (x, "start", x),
+        MdAlign::Center => (x + avail_w * 0.5, "middle", x + avail_w * 0.5 - total * 0.5),
+        MdAlign::Right => (x + avail_w, "end", x + avail_w - total),
     };
-    svg.push_str(&format!(
+    page.svg_nodes.push_str(&format!(
         r#"<text x="{anchor_x:.2}" y="{baseline_y:.2}" text-anchor="{anchor}" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="{base_size:.2}" fill="{INK_BODY}" xml:space="preserve">"#
     ));
+    let mut cursor = left;
     for run in line {
         if run.text.is_empty() {
             continue;
@@ -2278,12 +2394,34 @@ fn emit_text_line(
         if style.sup {
             attrs.push_str(r#" baseline-shift="super""#);
         }
-        svg.push_str(&format!("<tspan {attrs}>{}</tspan>", xml_escape(&run.text)));
+        page.svg_nodes
+            .push_str(&format!("<tspan {attrs}>{}</tspan>", xml_escape(&run.text)));
+        let width = fonts.str_width(&run.text, fsize, style.bold, style.code);
+        page.draws.push(PdfDraw::Text {
+            x: cursor,
+            baseline: baseline_y,
+            size: fsize,
+            bold: style.bold,
+            italic: style.italic,
+            mono: style.code,
+            color: parse_hex_color(fill),
+            text: run.text.clone(),
+            strike: style.strike,
+            sup: style.sup,
+        });
+        cursor += width;
     }
-    svg.push_str("</text>");
+    page.svg_nodes.push_str("</text>");
 }
 
-fn emit_code_line(svg: &mut String, line: &[InlineRun], x: f32, baseline_y: f32, size: f32) {
+fn emit_code_line(
+    page: &mut PageDraft,
+    _fonts: &PrintFonts,
+    line: &[InlineRun],
+    x: f32,
+    baseline_y: f32,
+    size: f32,
+) {
     let text: String = line.iter().map(|r| r.text.as_str()).collect();
     if text.is_empty() {
         return;
@@ -2293,20 +2431,140 @@ fn emit_code_line(svg: &mut String, line: &[InlineRun], x: f32, baseline_y: f32,
     } else {
         INK_BODY
     };
-    svg.push_str(&format!(
+    page.svg_nodes.push_str(&format!(
         r#"<text x="{x:.2}" y="{baseline_y:.2}" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="{size:.2}" fill="{fill}" xml:space="preserve">{}</text>"#,
         xml_escape(&text)
     ));
+    page.draws.push(PdfDraw::Text {
+        x,
+        baseline: baseline_y,
+        size,
+        bold: false,
+        italic: false,
+        mono: true,
+        color: parse_hex_color(fill),
+        text,
+        strike: false,
+        sup: false,
+    });
 }
 
-fn emit_line(svg: &mut String, x1: f32, y1: f32, x2: f32, y2: f32, stroke: &str, width: f32) {
-    svg.push_str(&format!(
+#[allow(clippy::too_many_arguments)]
+fn emit_label(
+    page: &mut PageDraft,
+    fonts: &PrintFonts,
+    text: &str,
+    anchor_x: f32,
+    baseline: f32,
+    size: f32,
+    fill: &str,
+    mono: bool,
+    bold: bool,
+    italic: bool,
+    anchor: LabelAnchor,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let width = fonts.str_width(text, size, bold, mono);
+    let (svg_anchor, left) = match anchor {
+        LabelAnchor::Start => ("start", anchor_x),
+        LabelAnchor::Middle => ("middle", anchor_x - width * 0.5),
+        LabelAnchor::End => ("end", anchor_x - width),
+    };
+    let family = if mono {
+        "DejaVu Sans Mono, Liberation Mono, monospace"
+    } else {
+        "DejaVu Sans, Liberation Sans, sans-serif"
+    };
+    let weight = if bold { "bold" } else { "normal" };
+    let fstyle = if italic { "italic" } else { "normal" };
+    page.svg_nodes.push_str(&format!(
+        r#"<text x="{anchor_x:.2}" y="{baseline:.2}" text-anchor="{svg_anchor}" font-family="{family}" font-size="{size:.2}" font-weight="{weight}" font-style="{fstyle}" fill="{fill}" xml:space="preserve">{}</text>"#,
+        xml_escape(text)
+    ));
+    page.draws.push(PdfDraw::Text {
+        x: left,
+        baseline,
+        size,
+        bold,
+        italic,
+        mono,
+        color: parse_hex_color(fill),
+        text: text.to_string(),
+        strike: false,
+        sup: false,
+    });
+}
+
+fn emit_checkmark(page: &mut PageDraft, x: f32, box_y: f32) {
+    page.svg_nodes.push_str(&format!(
+        r##"<path d="M {:.2} {:.2} L {:.2} {:.2} L {:.2} {:.2}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"##,
+        x + 2.2,
+        box_y + 5.2,
+        x + 4.3,
+        box_y + 7.4,
+        x + 7.9,
+        box_y + 3.0
+    ));
+    let color = [255, 255, 255];
+    page.draws.push(PdfDraw::Line {
+        x1: x + 2.2,
+        y1: box_y + 5.2,
+        x2: x + 4.3,
+        y2: box_y + 7.4,
+        color,
+        width: 1.5,
+    });
+    page.draws.push(PdfDraw::Line {
+        x1: x + 4.3,
+        y1: box_y + 7.4,
+        x2: x + 7.9,
+        y2: box_y + 3.0,
+        color,
+        width: 1.5,
+    });
+}
+
+fn emit_line(page: &mut PageDraft, x1: f32, y1: f32, x2: f32, y2: f32, stroke: &str, width: f32) {
+    page.svg_nodes.push_str(&format!(
         r#"<line x1="{x1:.2}" y1="{y1:.2}" x2="{x2:.2}" y2="{y2:.2}" stroke="{stroke}" stroke-width="{width:.2}"/>"#
     ));
+    page.draws.push(PdfDraw::Line {
+        x1,
+        y1,
+        x2,
+        y2,
+        color: parse_hex_color(stroke),
+        width,
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
 fn emit_rect(
+    page: &mut PageDraft,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    rx: f32,
+    fill: Option<&str>,
+    stroke: Option<(&str, f32)>,
+) {
+    push_svg_rect(&mut page.svg_nodes, x, y, w, h, rx, fill, stroke);
+    page.draws.push(PdfDraw::Rect {
+        x,
+        y,
+        w,
+        h,
+        rx,
+        fill: fill.map(parse_hex_color),
+        stroke: stroke.map(|(color, width)| (parse_hex_color(color), width)),
+        bw_hairline: false,
+    });
+}
+
+fn push_svg_rect(
     svg: &mut String,
     x: f32,
     y: f32,
@@ -2329,6 +2587,18 @@ fn emit_rect(
         svg.push_str(&format!(
             r#"<rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{fill_attr}"{stroke_attr}/>"#
         ));
+    }
+}
+
+fn parse_hex_color(s: &str) -> [u8; 3] {
+    let hex = s.trim_start_matches('#');
+    if hex.len() == 6 {
+        let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0x33);
+        let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0x33);
+        let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0x38);
+        [r, g, b]
+    } else {
+        [0x33, 0x33, 0x38]
     }
 }
 
@@ -2471,17 +2741,31 @@ fn render_page_draft(
         ..usvg::Options::default()
     };
     let mut final_svg = full_svg.clone();
+    let mut chip_draws = Vec::new();
     if let Ok(tree) = usvg::Tree::from_str(&full_svg, &opt) {
         let mut chip_rects = Vec::new();
-        if print_backgrounds && color_mode != PrintColorMode::BlackAndWhite {
+        if print_backgrounds {
             collect_inline_code_chips(tree.root(), &mut chip_rects);
         }
-        if !chip_rects.is_empty() {
+        for (x, y, w, h) in &chip_rects {
+            chip_draws.push(PdfDraw::Rect {
+                x: x - 2.0,
+                y: y - 1.5,
+                w: w + 4.0,
+                h: h + 3.0,
+                rx: 2.5,
+                fill: Some([INK_CHIP_BG.0, INK_CHIP_BG.1, INK_CHIP_BG.2]),
+                stroke: None,
+                bw_hairline: true,
+            });
+        }
+        let paint_chips = color_mode != PrintColorMode::BlackAndWhite && !chip_rects.is_empty();
+        if paint_chips {
             let mut chip_svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{page_w:.2}" height="{page_h:.2}" viewBox="0 0 {page_w:.2} {page_h:.2}">"#
             );
             for (x, y, w, h) in chip_rects {
-                emit_rect(
+                push_svg_rect(
                     &mut chip_svg,
                     x - 2.0,
                     y - 1.5,
@@ -2522,7 +2806,8 @@ fn render_page_draft(
         composite_image(&mut rgba, width_px, height_px, img);
     }
     apply_color_mode_to_rgba(&mut rgba, color_mode);
-    let _ = INK_CHIP_BG;
+    let mut draws = chip_draws;
+    draws.extend(draft.draws.iter().cloned());
 
     MdPrintPage {
         width_pt: f64::from(page_w),
@@ -2533,6 +2818,7 @@ fn render_page_draft(
         vector_svg: final_svg,
         images: draft.images.clone(),
         color_mode,
+        draws,
     }
 }
 
@@ -2735,12 +3021,11 @@ pub fn pdf_default_filename(title: &str) -> String {
 
 /// Encode rendered [`MdPrintPage`]s into a multi-page PDF 1.4 byte vector in pure Rust.
 ///
-/// All text, tables, rounded borders, code fences, inline code chips, rules, and checkboxes
-/// are emitted as 100% vector PDF path operators (`m`, `l`, `c`, `h`, `f`, `S`) plus a
-/// selectable/searchable PDF text layer (`BT ... 3 Tr ... Tj ET`). Raster `XObject` images
-/// (`/Subtype /Image`) are embedded **only** when a page contains an actual Markdown image
-/// (`![alt](src)`), encoded in 24-bit RGB (`Color`), 8-bit `/DeviceGray` (`Grayscale`), or
-/// 1-bit monochrome `/DeviceGray` (`BlackAndWhite` archival mode).
+/// Text is one visible Standard 14 layer (`BT /F1..F6 ... Tj ET`), placed with the
+/// same advances as the preview. Tables, fences, chips, rules, and checkboxes are
+/// vector paths. Page content streams are Flate-compressed. Raster `XObject` images
+/// are embedded only for a Markdown picture: 24-bit RGB, 8-bit gray, or 1-bit
+/// monochrome.
 #[must_use]
 pub fn encode_print_pdf(pages: &[MdPrintPage]) -> Vec<u8> {
     use std::io::Write as _;
@@ -2749,14 +3034,28 @@ pub fn encode_print_pdf(pages: &[MdPrintPage]) -> Vec<u8> {
     let mut out = Vec::with_capacity(32 * 1024);
     out.extend_from_slice(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
 
-    let mut offsets: Vec<usize> = vec![0; 4];
+    let mut offsets: Vec<usize> = vec![0; 9];
     offsets[1] = out.len();
     out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
 
-    offsets[3] = out.len();
-    out.extend_from_slice(
-        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n",
-    );
+    for (idx, name) in [
+        "Helvetica",
+        "Helvetica-Bold",
+        "Helvetica-Oblique",
+        "Helvetica-BoldOblique",
+        "Courier",
+        "Courier-Bold",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let id = 3 + idx;
+        offsets[id] = out.len();
+        let _ = write!(
+            out,
+            "{id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /{name} /Encoding /WinAnsiEncoding >>\nendobj\n"
+        );
+    }
 
     let mut page_obj_ids = Vec::with_capacity(pages.len());
 
@@ -2785,7 +3084,7 @@ pub fn encode_print_pdf(pages: &[MdPrintPage]) -> Vec<u8> {
         offsets.push(out.len());
         let _ = write!(
             out,
-            "{content_id} 0 obj\n<< /Length {} >>\nstream\n",
+            "{content_id} 0 obj\n<< /Filter /FlateDecode /Length {} >>\nstream\n",
             content_bytes.len()
         );
         out.extend_from_slice(&content_bytes);
@@ -2805,7 +3104,7 @@ pub fn encode_print_pdf(pages: &[MdPrintPage]) -> Vec<u8> {
         offsets.push(out.len());
         let _ = write!(
             out,
-            "{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt:.2} {h_pt:.2}] /Resources << /Font << /F1 3 0 R >>{xobj_dict} >> /Contents {content_id} 0 R >>\nendobj\n"
+            "{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt:.2} {h_pt:.2}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >>{xobj_dict} >> /Contents {content_id} 0 R >>\nendobj\n"
         );
         page_obj_ids.push(page_id);
     }
@@ -2838,15 +3137,87 @@ pub fn encode_print_pdf(pages: &[MdPrintPage]) -> Vec<u8> {
 fn build_vector_page_content(fonts: &PrintFonts, page: &MdPrintPage, page_h: f32) -> Vec<u8> {
     use std::fmt::Write as _;
 
-    let mut s = String::with_capacity(16 * 1024);
-    let opt = usvg::Options {
-        fontdb: Arc::clone(&fonts.fontdb),
-        font_family: "DejaVu Sans".to_string(),
-        ..usvg::Options::default()
-    };
-    if let Ok(tree) = usvg::Tree::from_str(&page.vector_svg, &opt) {
-        emit_pdf_vector_group(tree.root(), page_h, page.color_mode, &mut s);
-        emit_pdf_searchable_text(tree.root(), page_h, &mut s);
+    let mut s = String::with_capacity(8 * 1024);
+    for draw in &page.draws {
+        match draw {
+            PdfDraw::Rect {
+                x,
+                y,
+                w,
+                h,
+                rx,
+                fill,
+                stroke,
+                bw_hairline,
+            } => emit_pdf_rect(
+                &mut s,
+                *x,
+                *y,
+                *w,
+                *h,
+                *rx,
+                *fill,
+                *stroke,
+                *bw_hairline,
+                page_h,
+                page.color_mode,
+            ),
+            PdfDraw::TopRounded {
+                x,
+                y,
+                w,
+                h,
+                r,
+                fill,
+            } => {
+                emit_pdf_top_rounded(&mut s, *x, *y, *w, *h, *r, *fill, page_h, page.color_mode);
+            }
+            PdfDraw::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                color,
+                width,
+            } => emit_pdf_line(
+                &mut s,
+                *x1,
+                *y1,
+                *x2,
+                *y2,
+                *color,
+                *width,
+                page_h,
+                page.color_mode,
+            ),
+            PdfDraw::Text {
+                x,
+                baseline,
+                size,
+                bold,
+                italic,
+                mono,
+                color,
+                text,
+                strike,
+                sup,
+            } => emit_pdf_text_run(
+                &mut s,
+                fonts,
+                *x,
+                *baseline,
+                *size,
+                *bold,
+                *italic,
+                *mono,
+                *color,
+                text,
+                *strike,
+                *sup,
+                page_h,
+                page.color_mode,
+            ),
+        }
     }
     for (idx, img) in page.images.iter().enumerate() {
         let pdf_y = page_h - (img.y_pt + img.h_pt);
@@ -2856,155 +3227,74 @@ fn build_vector_page_content(fonts: &PrintFonts, page: &MdPrintPage, page_h: f32
             img.w_pt, img.h_pt, img.x_pt, pdf_y
         );
     }
-    s.into_bytes()
+    flate_zlib(s.as_bytes())
 }
 
-fn emit_pdf_vector_group(group: &usvg::Group, page_h: f32, mode: PrintColorMode, out: &mut String) {
-    for node in group.children() {
-        match node {
-            usvg::Node::Group(g) => emit_pdf_vector_group(g, page_h, mode, out),
-            usvg::Node::Path(path) => emit_pdf_vector_path(path, page_h, mode, out),
-            usvg::Node::Text(text) => emit_pdf_vector_group(text.flattened(), page_h, mode, out),
-            usvg::Node::Image(_) => {}
-        }
+fn flate_zlib(data: &[u8]) -> Vec<u8> {
+    use std::io::Write as _;
+
+    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
+    if enc.write_all(data).is_err() {
+        return data.to_vec();
     }
+    enc.finish().unwrap_or_else(|_| data.to_vec())
 }
 
-fn emit_pdf_vector_path(path: &usvg::Path, page_h: f32, mode: PrintColorMode, out: &mut String) {
-    use std::fmt::Write as _;
-
-    if !path.is_visible() {
-        return;
-    }
-    let fill_rgb = path.fill().and_then(|f| match f.paint() {
-        usvg::Paint::Color(c) => Some((c.red, c.green, c.blue)),
-        _ => None,
-    });
-    let stroke_info = path.stroke().and_then(|st| match st.paint() {
-        usvg::Paint::Color(c) => Some(((c.red, c.green, c.blue), st.width().get())),
-        _ => None,
-    });
-
-    let effective_fill = match (fill_rgb, mode) {
-        (None, _) => None,
-        (Some((255, 255, 255)), _) => Some((255, 255, 255)),
-        (Some((r, g, b)), PrintColorMode::BlackAndWhite) => {
-            let luma = (u32::from(r) * 77 + u32::from(g) * 150 + u32::from(b) * 29) >> 8;
-            if luma >= 210 {
-                None
-            } else {
-                Some((0, 0, 0))
-            }
-        }
-        (Some(rgb), _) => Some(rgb),
-    };
-    let effective_stroke = match (stroke_info, fill_rgb, mode) {
-        (Some((rgb, w)), _, PrintColorMode::BlackAndWhite) => {
-            let _ = rgb;
-            Some(((0, 0, 0), w.max(0.75)))
-        }
-        (Some(s), _, _) => Some(s),
-        (None, Some((r, g, b)), PrintColorMode::BlackAndWhite) => {
-            let luma = (u32::from(r) * 77 + u32::from(g) * 150 + u32::from(b) * 29) >> 8;
-            if (210..254).contains(&luma) {
-                Some(((0, 0, 0), 0.6))
-            } else {
-                None
-            }
-        }
-        (None, _, _) => None,
-    };
-
-    if effective_fill.is_none() && effective_stroke.is_none() {
-        return;
-    }
-
-    let _ = writeln!(out, "q");
-    if let Some((r, g, b)) = effective_fill {
-        write_pdf_color(out, r, g, b, mode, false);
-    }
-    if let Some(((r, g, b), width)) = effective_stroke {
-        write_pdf_color(out, r, g, b, mode, true);
-        let _ = writeln!(out, "{width:.2} w 1 J 1 j");
-    }
-
-    let ts = path.abs_transform();
-    for seg in path.data().segments() {
-        match seg {
-            usvg::tiny_skia_path::PathSegment::MoveTo(mut p) => {
-                ts.map_point(&mut p);
-                let _ = writeln!(out, "{:.2} {:.2} m", p.x, page_h - p.y);
-            }
-            usvg::tiny_skia_path::PathSegment::LineTo(mut p) => {
-                ts.map_point(&mut p);
-                let _ = writeln!(out, "{:.2} {:.2} l", p.x, page_h - p.y);
-            }
-            usvg::tiny_skia_path::PathSegment::QuadTo(mut p1, mut p2) => {
-                ts.map_point(&mut p1);
-                ts.map_point(&mut p2);
-                let _ = writeln!(
-                    out,
-                    "{:.2} {:.2} {:.2} {:.2} v",
-                    p1.x,
-                    page_h - p1.y,
-                    p2.x,
-                    page_h - p2.y
-                );
-            }
-            usvg::tiny_skia_path::PathSegment::CubicTo(mut p1, mut p2, mut p3) => {
-                ts.map_point(&mut p1);
-                ts.map_point(&mut p2);
-                ts.map_point(&mut p3);
-                let _ = writeln!(
-                    out,
-                    "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
-                    p1.x,
-                    page_h - p1.y,
-                    p2.x,
-                    page_h - p2.y,
-                    p3.x,
-                    page_h - p3.y
-                );
-            }
-            usvg::tiny_skia_path::PathSegment::Close => {
-                let _ = writeln!(out, "h");
-            }
-        }
-    }
-
-    let even_odd = path
-        .fill()
-        .is_some_and(|f| f.rule() == usvg::FillRule::EvenOdd);
-    match (
-        effective_fill.is_some(),
-        effective_stroke.is_some(),
-        even_odd,
-    ) {
-        (true, true, true) => {
-            let _ = writeln!(out, "B*");
-        }
-        (true, true, false) => {
-            let _ = writeln!(out, "B");
-        }
-        (true, false, true) => {
-            let _ = writeln!(out, "f*");
-        }
-        (true, false, false) => {
-            let _ = writeln!(out, "f");
-        }
-        (false, true, _) => {
-            let _ = writeln!(out, "S");
-        }
-        (false, false, _) => {}
-    }
-    let _ = writeln!(out, "Q");
+#[derive(Clone, Copy)]
+enum PdfInk {
+    Rgb(u8, u8, u8),
+    Gray(u8),
 }
 
-fn write_pdf_color(out: &mut String, r: u8, g: u8, b: u8, mode: PrintColorMode, stroke: bool) {
-    use std::fmt::Write as _;
+fn luma_of(r: u8, g: u8, b: u8) -> u8 {
+    ((u32::from(r) * 77 + u32::from(g) * 150 + u32::from(b) * 29) >> 8) as u8
+}
 
+fn is_paper_white(r: u8, g: u8, b: u8) -> bool {
+    r > 250 && g > 250 && b > 250
+}
+
+fn fill_ink(rgb: [u8; 3], mode: PrintColorMode) -> Option<PdfInk> {
     match mode {
-        PrintColorMode::Color => {
+        PrintColorMode::Color => Some(PdfInk::Rgb(rgb[0], rgb[1], rgb[2])),
+        PrintColorMode::Grayscale => Some(PdfInk::Gray(luma_of(rgb[0], rgb[1], rgb[2]))),
+        PrintColorMode::BlackAndWhite => {
+            if luma_of(rgb[0], rgb[1], rgb[2]) >= 210 {
+                None
+            } else {
+                Some(PdfInk::Gray(0))
+            }
+        }
+    }
+}
+
+fn stroke_ink(rgb: [u8; 3], mode: PrintColorMode) -> PdfInk {
+    match mode {
+        PrintColorMode::Color => PdfInk::Rgb(rgb[0], rgb[1], rgb[2]),
+        PrintColorMode::Grayscale => PdfInk::Gray(luma_of(rgb[0], rgb[1], rgb[2])),
+        PrintColorMode::BlackAndWhite => {
+            if is_paper_white(rgb[0], rgb[1], rgb[2]) {
+                PdfInk::Gray(255)
+            } else {
+                PdfInk::Gray(0)
+            }
+        }
+    }
+}
+
+fn text_ink(rgb: [u8; 3], mode: PrintColorMode) -> PdfInk {
+    match mode {
+        PrintColorMode::Color => PdfInk::Rgb(rgb[0], rgb[1], rgb[2]),
+        PrintColorMode::Grayscale => PdfInk::Gray(luma_of(rgb[0], rgb[1], rgb[2])),
+        PrintColorMode::BlackAndWhite => PdfInk::Gray(0),
+    }
+}
+
+fn write_pdf_ink(out: &mut String, ink: PdfInk, stroke: bool) {
+    use std::fmt::Write as _;
+
+    match ink {
+        PdfInk::Rgb(r, g, b) => {
             let rf = f32::from(r) / 255.0;
             let gf = f32::from(g) / 255.0;
             let bf = f32::from(b) / 255.0;
@@ -3014,81 +3304,321 @@ fn write_pdf_color(out: &mut String, r: u8, g: u8, b: u8, mode: PrintColorMode, 
                 let _ = writeln!(out, "{rf:.3} {gf:.3} {bf:.3} rg");
             }
         }
-        PrintColorMode::Grayscale => {
-            let luma = (u32::from(r) * 77 + u32::from(g) * 150 + u32::from(b) * 29) >> 8;
-            let gf = luma as f32 / 255.0;
+        PdfInk::Gray(g) => {
+            let gf = f32::from(g) / 255.0;
             if stroke {
                 let _ = writeln!(out, "{gf:.3} G");
             } else {
                 let _ = writeln!(out, "{gf:.3} g");
             }
         }
-        PrintColorMode::BlackAndWhite => {
-            let g_val = if r == 255 && g == 255 && b == 255 {
-                1.0
-            } else {
-                0.0
-            };
-            if stroke {
-                let _ = writeln!(out, "{g_val:.1} G");
-            } else {
-                let _ = writeln!(out, "{g_val:.1} g");
-            }
-        }
     }
 }
 
-fn emit_pdf_searchable_text(group: &usvg::Group, page_h: f32, out: &mut String) {
+#[allow(clippy::too_many_arguments)]
+fn emit_pdf_rect(
+    out: &mut String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    rx: f32,
+    fill: Option<[u8; 3]>,
+    stroke: Option<([u8; 3], f32)>,
+    bw_hairline: bool,
+    page_h: f32,
+    mode: PrintColorMode,
+) {
     use std::fmt::Write as _;
 
-    for node in group.children() {
-        match node {
-            usvg::Node::Group(g) => emit_pdf_searchable_text(g, page_h, out),
-            usvg::Node::Text(text) => {
-                for chunk in text.chunks() {
-                    let raw = chunk.text().trim();
-                    if raw.is_empty() {
-                        continue;
-                    }
-                    let x = chunk.x().unwrap_or(0.0);
-                    let y = page_h - chunk.y().unwrap_or(0.0);
-                    let size = chunk
-                        .spans()
-                        .first()
-                        .map(|sp| sp.font_size().get())
-                        .unwrap_or(10.0);
-                    let escaped = pdf_escape_string(raw);
-                    if !escaped.is_empty() {
-                        let _ = writeln!(
-                            out,
-                            "BT /F1 {size:.2} Tf 3 Tr {x:.2} {y:.2} Td ({escaped}) Tj ET"
-                        );
-                    }
-                }
-            }
-            _ => {}
-        }
+    let fill_paint = fill.and_then(|rgb| fill_ink(rgb, mode));
+    let mut stroke_paint = stroke.map(|(rgb, width)| {
+        let width =
+            if mode == PrintColorMode::BlackAndWhite && !is_paper_white(rgb[0], rgb[1], rgb[2]) {
+                width.max(0.75)
+            } else {
+                width
+            };
+        (stroke_ink(rgb, mode), width)
+    });
+    if fill_paint.is_none()
+        && stroke_paint.is_none()
+        && bw_hairline
+        && mode == PrintColorMode::BlackAndWhite
+    {
+        stroke_paint = Some((PdfInk::Gray(0), 0.6));
     }
+    if fill_paint.is_none() && stroke_paint.is_none() {
+        return;
+    }
+    let _ = writeln!(out, "q");
+    if let Some(ink) = fill_paint {
+        write_pdf_ink(out, ink, false);
+    }
+    if let Some((ink, width)) = stroke_paint {
+        write_pdf_ink(out, ink, true);
+        let _ = writeln!(out, "{width:.2} w 1 J 1 j");
+    }
+    emit_pdf_round_rect(out, x, y, w, h, rx, page_h);
+    match (fill_paint.is_some(), stroke_paint.is_some()) {
+        (true, true) => {
+            let _ = writeln!(out, "B");
+        }
+        (true, false) => {
+            let _ = writeln!(out, "f");
+        }
+        (false, true) => {
+            let _ = writeln!(out, "S");
+        }
+        (false, false) => {}
+    }
+    let _ = writeln!(out, "Q");
 }
 
-fn pdf_escape_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+#[allow(clippy::too_many_arguments)]
+fn emit_pdf_top_rounded(
+    out: &mut String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    fill: [u8; 3],
+    page_h: f32,
+    mode: PrintColorMode,
+) {
+    use std::fmt::Write as _;
+
+    let Some(ink) = fill_ink(fill, mode) else {
+        return;
+    };
+    let _ = writeln!(out, "q");
+    write_pdf_ink(out, ink, false);
+    emit_pdf_top_round_path(out, x, y, w, h, r, page_h);
+    let _ = writeln!(out, "f");
+    let _ = writeln!(out, "Q");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_pdf_line(
+    out: &mut String,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    color: [u8; 3],
+    width: f32,
+    page_h: f32,
+    mode: PrintColorMode,
+) {
+    use std::fmt::Write as _;
+
+    let ink = stroke_ink(color, mode);
+    let width =
+        if mode == PrintColorMode::BlackAndWhite && !is_paper_white(color[0], color[1], color[2]) {
+            width.max(0.75)
+        } else {
+            width
+        };
+    let _ = writeln!(out, "q");
+    write_pdf_ink(out, ink, true);
+    let _ = writeln!(out, "{width:.2} w 1 J 1 j");
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} m {:.2} {:.2} l S",
+        x1,
+        page_h - y1,
+        x2,
+        page_h - y2
+    );
+    let _ = writeln!(out, "Q");
+}
+
+fn emit_pdf_round_rect(out: &mut String, x: f32, y_top: f32, w: f32, h: f32, rx: f32, page_h: f32) {
+    use std::fmt::Write as _;
+
+    let r = rx.min(w * 0.5).min(h * 0.5).max(0.0);
+    let y = page_h - (y_top + h);
+    if r < 0.05 {
+        let _ = writeln!(out, "{x:.2} {y:.2} {w:.2} {h:.2} re");
+        return;
+    }
+    let k = 0.552_284_8 * r;
+    let x0 = x;
+    let x1 = x + w;
+    let y0 = y;
+    let y1 = y + h;
+    let _ = writeln!(out, "{:.2} {:.2} m", x0 + r, y0);
+    let _ = writeln!(out, "{:.2} {:.2} l", x1 - r, y0);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x1 - r + k,
+        y0,
+        x1,
+        y0 + r - k,
+        x1,
+        y0 + r
+    );
+    let _ = writeln!(out, "{:.2} {:.2} l", x1, y1 - r);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x1,
+        y1 - r + k,
+        x1 - r + k,
+        y1,
+        x1 - r,
+        y1
+    );
+    let _ = writeln!(out, "{:.2} {:.2} l", x0 + r, y1);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x0 + r - k,
+        y1,
+        x0,
+        y1 - r + k,
+        x0,
+        y1 - r
+    );
+    let _ = writeln!(out, "{:.2} {:.2} l", x0, y0 + r);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x0,
+        y0 + r - k,
+        x0 + r - k,
+        y0,
+        x0 + r,
+        y0
+    );
+    let _ = writeln!(out, "h");
+}
+
+fn emit_pdf_top_round_path(
+    out: &mut String,
+    x: f32,
+    y_top: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    page_h: f32,
+) {
+    use std::fmt::Write as _;
+
+    let r = r.min(h).min(w * 0.5).max(0.0);
+    let y0 = page_h - (y_top + h);
+    let y1 = page_h - y_top;
+    if r < 0.05 {
+        let _ = writeln!(out, "{x:.2} {y0:.2} {w:.2} {h:.2} re");
+        return;
+    }
+    let k = 0.552_284_8 * r;
+    let x1 = x + w;
+    let _ = writeln!(out, "{:.2} {:.2} m", x, y0);
+    let _ = writeln!(out, "{:.2} {:.2} l", x, y1 - r);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x,
+        y1 - r + k,
+        x + r - k,
+        y1,
+        x + r,
+        y1
+    );
+    let _ = writeln!(out, "{:.2} {:.2} l", x1 - r, y1);
+    let _ = writeln!(
+        out,
+        "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
+        x1 - r + k,
+        y1,
+        x1,
+        y1 - r + k,
+        x1,
+        y1 - r
+    );
+    let _ = writeln!(out, "{:.2} {:.2} l", x1, y0);
+    let _ = writeln!(out, "h");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_pdf_text_run(
+    out: &mut String,
+    fonts: &PrintFonts,
+    x: f32,
+    baseline: f32,
+    size: f32,
+    bold: bool,
+    italic: bool,
+    mono: bool,
+    color: [u8; 3],
+    text: &str,
+    strike: bool,
+    sup: bool,
+    page_h: f32,
+    mode: PrintColorMode,
+) {
+    use std::fmt::Write as _;
+
+    if text.is_empty() {
+        return;
+    }
+    let font = match (mono, bold, italic) {
+        (true, true, _) => "/F6",
+        (true, false, _) => "/F5",
+        (false, true, true) => "/F4",
+        (false, true, false) => "/F2",
+        (false, false, true) => "/F3",
+        (false, false, false) => "/F1",
+    };
+    let baseline = if sup {
+        baseline - size * 0.35
+    } else {
+        baseline
+    };
+    let pdf_y = page_h - baseline;
+    write_pdf_ink(out, text_ink(color, mode), false);
+    let _ = writeln!(out, "BT {font} {size:.2} Tf");
+    let mut cursor = x;
     for ch in text.chars() {
-        match ch {
-            '(' => out.push_str("\\("),
-            ')' => out.push_str("\\)"),
-            '\\' => out.push_str("\\\\"),
-            c if (' '..='~').contains(&c) => out.push(c),
-            '•' => out.push('*'),
-            '—' | '–' => out.push('-'),
-            '→' => out.push_str("->"),
-            _ if ch.is_whitespace() => out.push(' '),
-            _ => {}
+        let adv = fonts.char_width(ch, size, bold, mono);
+        if let Some(glyph) = pdf_winansi_glyph(ch) {
+            let _ = writeln!(out, "1 0 0 1 {cursor:.2} {pdf_y:.2} Tm ({glyph}) Tj");
         }
+        cursor += adv;
     }
-    out
+    let _ = writeln!(out, "ET");
+    if strike && cursor > x {
+        let mid = baseline - size * 0.30;
+        emit_pdf_line(
+            out,
+            x,
+            mid,
+            cursor,
+            mid,
+            color,
+            (size * 0.06).max(0.4),
+            page_h,
+            mode,
+        );
+    }
 }
 
+fn pdf_winansi_glyph(ch: char) -> Option<String> {
+    match ch {
+        '(' => Some("\\(".to_string()),
+        ')' => Some("\\)".to_string()),
+        '\\' => Some("\\\\".to_string()),
+        c if (' '..='~').contains(&c) => Some(c.to_string()),
+        '•' => Some("*".to_string()),
+        '—' | '–' => Some("-".to_string()),
+        '→' => Some(">".to_string()),
+        c if c.is_whitespace() => Some(" ".to_string()),
+        _ => None,
+    }
+}
 fn encode_placed_image_xobject(
     img: &MdPrintPlacedImage,
     mode: PrintColorMode,
@@ -3164,17 +3694,10 @@ fn encode_placed_image_xobject(
                     }
                 }
             }
-            let mut png = Vec::new();
-            let _ = image::codecs::png::PngEncoder::new(&mut png).write_image(
-                &packed,
-                row_bytes as u32,
-                h,
-                image::ExtendedColorType::L8,
-            );
             let header = format!(
-                "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 1 /Interpolate false /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 1 /Columns {w} >>"
+                "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 1 /Interpolate false /Filter /FlateDecode"
             );
-            (header, extract_png_idat(&png))
+            (header, flate_zlib(&packed))
         }
     }
 }

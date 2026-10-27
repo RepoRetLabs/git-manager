@@ -39,10 +39,12 @@ libc = "0.2"
 # Preview decode: image (jpeg/png/bmp), resvg, hayro. Display is GTK MemoryTexture.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp"] }
 resvg = "0.48"
-hayro = "=0.7.1"
+hayro = { version = "=0.7.1", features = ["embed-fonts"] }
 # Archive/Export zip read, write, and STORE. No shell tar/zip.
 # 9.0.5 clears RUSTSEC-2026-0369, RUSTSEC-2026-0367, and RUSTSEC-2026-0368.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Page-stream FlateDecode for vector PDF. Already locked via zip and image.
+flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 
 [package]
 name = "git-manager"
@@ -75,6 +77,7 @@ image.workspace = true
 resvg.workspace = true
 hayro.workspace = true
 zip.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

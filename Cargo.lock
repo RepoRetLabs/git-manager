@@ -556,6 +556,7 @@ name = "git-manager"
 version = "0.5.0"
 dependencies = [
  "auth-git2",
+ "flate2",
  "git2",
  "glib",
  "gtk4",
