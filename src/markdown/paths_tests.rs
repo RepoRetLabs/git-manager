@@ -246,3 +246,49 @@ fn remote_image_address_is_not_a_local_file() {
     assert!(body.contains("Picture"));
     assert!(!body.contains("Picture::for_filename"));
 }
+
+#[test]
+fn dotdot_climb_to_in_repo_picture_resolves_and_outside_climb_is_refused() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let repo = tmp.path().join("repo");
+    fs::create_dir_all(repo.join("docs/research")).expect("dirs");
+    fs::write(
+        repo.join("docs/note.md"),
+        "![Screenshot](../../Screenshot.png)\n",
+    )
+    .expect("md");
+    fs::write(
+        repo.join("docs/research/note.md"),
+        "![Screenshot](../../Screenshot.png)\n",
+    )
+    .expect("deep md");
+    fs::write(repo.join("Screenshot.png"), b"png").expect("root png");
+    fs::write(tmp.path().join("outside.png"), b"png").expect("outside png");
+
+    let climbed = resolve_md_image(&repo, Path::new("docs/note.md"), "../../Screenshot.png")
+        .expect("in-repo ../../Screenshot.png from docs/note.md");
+    assert!(climbed.ends_with("Screenshot.png"));
+    assert!(climbed.starts_with(&repo));
+
+    let abs_from = resolve_md_image(
+        &repo,
+        &repo.join("docs/research/note.md"),
+        "../../Screenshot.png",
+    )
+    .expect("in-repo ../../Screenshot.png with absolute in-repo file_rel");
+    assert!(abs_from.ends_with("Screenshot.png"));
+
+    fs::remove_file(repo.join("Screenshot.png")).expect("remove root png");
+    fs::write(repo.join("docs/Screenshot.png"), b"png").expect("docs png");
+    let docs_climbed = resolve_md_image(
+        &repo,
+        Path::new("docs/research/note.md"),
+        "../../Screenshot.png",
+    )
+    .expect("in-repo docs/Screenshot.png from docs/research/note.md");
+    assert!(docs_climbed.ends_with("docs/Screenshot.png"));
+
+    assert!(resolve_md_image(&repo, Path::new("docs/note.md"), "../../outside.png").is_none());
+    assert!(resolve_md_image(&repo, Path::new("docs/note.md"), "../../escape.png").is_none());
+    assert!(resolve_md_image(&repo, Path::new("note.md"), "../outside.png").is_none());
+}

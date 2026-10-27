@@ -9701,6 +9701,7 @@ fn editor_disable_scroll_to_focus(scroll: &gtk::ScrolledWindow) {
     while let Some(widget) = child {
         if let Ok(viewport) = widget.clone().downcast::<gtk::Viewport>() {
             viewport.set_scroll_to_focus(false);
+            viewport.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
             return;
         }
         child = widget.first_child();

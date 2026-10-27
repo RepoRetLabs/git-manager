@@ -2,6 +2,8 @@
 
 Native GNOME Git history viewer for Debian — accordion commit history and a per-file before/after preview, not a full IDE.
 
+![Screenshot](docs/Screenshot.png)
+
 ## Overview
 
 Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app. It walks a **local** Git repository, lists commits, and previews each file before and after. Open a worktree, a `.git` directory, or a gitdir file; the app resolves the worktree and does not execute gitdir contents. Optional GNOME Files “Open in Git Manager” is a separate `git-manager-nautilus` package.

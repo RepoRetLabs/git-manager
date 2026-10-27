@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.611.0"
+version: "1.612.0"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Field | Value |
 |-------|--------|
-| **Goal** | Finish the markdown enhancement order. `p4` and `p5` are done. Next is `p6`. `p7`–`p12` stay queued. |
+| **Goal** | Finish the markdown enhancement order. `p4`–`p6` are done. Next is `p7`. `p8`–`p12` stay queued. |
 | **Base** | [PLAN.md](./research/markdown-enhancement-2/PLAN.md) · [LOG.md](./research/markdown-enhancement/LOG.md) |
 | **L4 docs to update** | `CLI-GUIDE.md` and `CHANGELOG.md` when a phase changes a label, a click, or a write. `SECURITY.md` only if a link confirm changes |
 | **Optional annex** | Briefs under [markdown-enhancement-2/docs/plan/](./research/markdown-enhancement-2/docs/plan/) |
@@ -60,9 +60,9 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
 | `p4` | Keep the Link Helper open across a file choice and the heading list | `src/host/linux/common/markdown/link_panel.rs` | [p4](./research/markdown-enhancement-2/docs/plan/p4-link-helper-open.md) | `done` | `fd0c03cf` | Confirmed working. Was `md-modular-v1` `m5` |
-| `p5` | One popover chrome, and a 2 px gap | `src/host/linux/common/markdown/helper.rs` | [p5](./research/markdown-enhancement-2/docs/plan/p5-popover-chrome.md) | `done` | — | Helper menus, code block submenu, More toggle, and popover chrome |
-| `p6` | Preview a `../` picture | `src/markdown/paths.rs` | [p6](./research/markdown-enhancement-2/docs/plan/p6-picture-climb.md) | `open` | — | Next. Preview call stays in the host preview leaf |
-| `p7` | YAML gaps, hidden and shown | `src/host/linux/common/markdown/yaml_view.rs` | [p7](./research/markdown-enhancement-2/docs/plan/p7-yaml-gaps.md) | `open` | — | |
+| `p5` | One popover chrome, and a 2 px gap | `src/host/linux/common/markdown/helper.rs` | [p5](./research/markdown-enhancement-2/docs/plan/p5-popover-chrome.md) | `done` | `7e47cc40` | Helper menus, code block submenu, More toggle, and popover chrome |
+| `p6` | Preview a `../` picture | `src/markdown/paths.rs` | [p6](./research/markdown-enhancement-2/docs/plan/p6-picture-climb.md) | `done` | — | Preview call stays in the host preview leaf |
+| `p7` | YAML gaps, hidden and shown | `src/host/linux/common/markdown/yaml_view.rs` | [p7](./research/markdown-enhancement-2/docs/plan/p7-yaml-gaps.md) | `open` | — | Next |
 | `p8` | Frontmatter words | `src/host/linux/common/markdown/yaml_view.rs` | [p8](./research/markdown-enhancement-2/docs/plan/p8-yaml-words.md) | `open` | — | |
 | `p9` | Slide the YAML body | `src/host/linux/common/markdown/yaml_view.rs` | [p9](./research/markdown-enhancement-2/docs/plan/p9-yaml-slide.md) | `open` | — | |
 | `p10` | Print the light preview | `src/host/linux/common/markdown/printer.rs` | [p10](./research/markdown-enhancement-2/docs/plan/p10-print-preview.md) | `open` | — | `print.rs` stays the item list |
@@ -71,7 +71,8 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-26 **`p5` done.** Helper menus, code block submenu, More toggle, and popover chrome. Next is `p6`.
+- 2026-10-26 **`p6` done.** In-repository `..` picture climb resolves in `paths.rs` and paints in the preview. Next is `p7`.
+- 2026-10-26 **`p5` done** (`7e47cc40`). Helper menus, code block submenu, More toggle, and popover chrome.
 - 2026-10-25 **`markdown-enhancement-2` is primary.** `p4` is done. `p5`–`p12` are `open`. None is `active`.
 - 2026-10-25 **`core-host-v1` complete.** Rewire is `53f9d9f8`. Icon sources are `598626f6`. Theme card is `10351782`.
 - 2026-10-22 **`md-modular-v1` `m0`–`m4` done** (`486a1da0`). `m5` was the Link Helper grab. Confirmed done with `p4`.
@@ -109,6 +110,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.612.0 | `p6` done. Next is `p7` (2026-10-26) |
 | 1.611.0 | `p5` done. Next is `p6` (2026-10-26) |
 | 1.610.0 | `markdown-enhancement-2` is primary. `p4` done. `p5`–`p12` queued. `core-host-v1` closed (2026-10-25) |
 | 1.609.0 | `p11-payload` done. Debian packaging is `packaging/linux/debian/deb13/` (2026-10-24) |

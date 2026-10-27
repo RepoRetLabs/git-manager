@@ -85,6 +85,15 @@ pub(crate) fn drop_resize_spacers(host: &gtk::Box) {
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
+    if let Some(viewport) = nav
+        .md_scroll
+        .child()
+        .and_then(|child| child.downcast::<gtk::Viewport>().ok())
+    {
+        if viewport.vscroll_policy() != gtk::ScrollablePolicy::Natural {
+            viewport.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
+        }
+    }
     drop_resize_spacers(host);
     crate::host::linux::common::markdown::yaml_view::remember_yaml_fold(host, nav);
     crate::host::linux::common::markdown::yaml_view::note_yaml_file(nav);

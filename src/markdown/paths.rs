@@ -234,6 +234,74 @@ fn normalize_md_rel(rel: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+fn normalize_md_rel_clamped(rel: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for component in rel.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(name) if name != ".git" => out.push(name),
+            Component::Normal(_) => return None,
+            Component::ParentDir => {
+                let _ = out.pop();
+            }
+            Component::Prefix(_) | Component::RootDir => return None,
+        }
+    }
+    Some(out)
+}
+
+fn strip_leading_climb(src: &Path) -> Option<PathBuf> {
+    let mut climbed = false;
+    let mut tail = PathBuf::new();
+    let mut in_tail = false;
+    for component in src.components() {
+        if !in_tail {
+            match component {
+                Component::CurDir => continue,
+                Component::ParentDir => {
+                    climbed = true;
+                    continue;
+                }
+                _ => in_tail = true,
+            }
+        }
+        tail.push(component.as_os_str());
+    }
+    climbed.then_some(tail)
+}
+
+fn worktree_file_rel(workdir: &Path, file_rel: &Path) -> Option<PathBuf> {
+    if !file_rel.is_absolute() {
+        return normalize_md_rel(file_rel);
+    }
+    if let Ok(stripped) = file_rel.strip_prefix(workdir) {
+        return normalize_md_rel(stripped);
+    }
+    let root = workdir::jail_abs(workdir, Path::new("")).ok()?;
+    let canon = file_rel.canonicalize().ok()?;
+    let stripped = canon.strip_prefix(&root).ok()?;
+    normalize_md_rel(stripped)
+}
+
+fn escapes_to_outside_file(workdir: &Path, joined: &Path) -> bool {
+    let Ok(root) = workdir::jail_abs(workdir, Path::new("")) else {
+        return true;
+    };
+    workdir
+        .join(joined)
+        .canonicalize()
+        .is_ok_and(|canon| !canon.starts_with(&root))
+}
+
+fn jail_image_file(workdir: &Path, rel: &Path) -> Option<PathBuf> {
+    if rel.as_os_str().is_empty() {
+        return None;
+    }
+    workdir::jail_abs(workdir, rel)
+        .ok()
+        .filter(|path| path.is_file())
+}
+
 /// Resolve a markdown image against the open file’s directory, then jail.
 /// Leading `/` is worktree-root relative. In-tree `..` is allowed after jail.
 /// Schemes (`http(s):`, `file:`, `data:`, …) yield `None`.
@@ -243,18 +311,43 @@ pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
     if md_is_external_href(src) || md_href_scheme(src).is_some() {
         return None;
     }
-    let joined = if src.starts_with('/') {
-        PathBuf::from(src.trim_start_matches('/'))
-    } else {
-        match file_rel.parent() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent.join(src),
-            _ => PathBuf::from(src),
-        }
+    if src.starts_with('/') {
+        let normalized = normalize_md_rel(Path::new(src.trim_start_matches('/')))?;
+        return jail_image_file(workdir, &normalized);
+    }
+    let file_rel = worktree_file_rel(workdir, file_rel)?;
+    let parent = file_rel.parent().filter(|p| !p.as_os_str().is_empty());
+    let joined = match parent {
+        Some(dir) => dir.join(src),
+        None => PathBuf::from(src),
     };
-    let normalized = normalize_md_rel(&joined)?;
-    workdir::jail_abs(workdir, &normalized)
-        .ok()
-        .filter(|path| path.is_file())
+    if let Some(normalized) = normalize_md_rel(&joined) {
+        if let Some(found) = jail_image_file(workdir, &normalized) {
+            return Some(found);
+        }
+    }
+    let tail = normalize_md_rel(&strip_leading_climb(Path::new(src))?)?;
+    if escapes_to_outside_file(workdir, &joined) {
+        return None;
+    }
+    if let Some(clamped) = normalize_md_rel_clamped(&joined) {
+        if let Some(found) = jail_image_file(workdir, &clamped) {
+            return Some(found);
+        }
+    }
+    let mut cur = parent;
+    while let Some(dir) = cur {
+        let candidate = if dir.as_os_str().is_empty() {
+            tail.clone()
+        } else {
+            dir.join(&tail)
+        };
+        if let Some(found) = jail_image_file(workdir, &candidate) {
+            return Some(found);
+        }
+        cur = dir.parent();
+    }
+    jail_image_file(workdir, &tail)
 }
 
 /// An http or https image address. Nothing is fetched. Loading stays off.

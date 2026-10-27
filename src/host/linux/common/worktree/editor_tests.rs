@@ -8446,6 +8446,11 @@ fn picture_blank_drop_and_nested_target_open_in_the_preview() {
         crate::markdown::paths::resolve_md_image(root, from, dest).is_some()
             && dest == "../../docs/Screenshot.png"
     });
+    pane.choose_md_view(MdViewMode::Preview);
+    let md_box = pane.md_box.clone();
+    crate::test_support::pump_until("dropped nested picture paints in the preview", move || {
+        preview_picture_count(&md_box) == 1
+    });
     let machine = root
         .to_str()
         .is_some_and(|abs| text.contains(abs) || text.contains("/home"));
@@ -8456,11 +8461,116 @@ fn picture_blank_drop_and_nested_target_open_in_the_preview() {
     drop(win);
 }
 
-fn tiny_png() -> Vec<u8> {
+#[gtk::test]
+fn preview_paints_a_picture_written_as_dotdot_climb_to_screenshot() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(repo.join("docs")).expect("docs");
+    std::fs::write(repo.join("Screenshot.png"), sample_png(120, 80)).expect("in-repo png");
+    std::fs::write(repo.join("docs/Screenshot.png"), sample_png(120, 80)).expect("docs png");
+    std::fs::write(tmp.path().join("outside.png"), sample_png(120, 80)).expect("outside png");
+    let prose = (0..60)
+        .map(|i| format!("Paragraph {i} with enough prose lines to scroll past the viewport.\n"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let from = Path::new("docs/note.md");
+    let body = format!(
+        "# Note\n\n![Screenshot](../../Screenshot.png)\n\n![Outside](../../outside.png)\n\n{prose}"
+    );
+    std::fs::write(repo.join(from), &body).expect("note");
+
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(from, "docs/note.md", None, &body, from, Some(&repo));
+    let md_box = pane.md_box.clone();
+    crate::test_support::pump_until(
+        "the preview paints and allocates the in-repository ../../Screenshot.png picture",
+        move || {
+            preview_picture_count(&md_box) == 1
+                && first_picture_size(&md_box).is_some_and(|(w, h)| w >= 80 && h >= 50)
+        },
+    );
+    assert_eq!(
+        preview_picture_count(&pane.md_box),
+        1,
+        "in-repository ../../Screenshot.png paints a gtk::Picture while ../../outside.png stays refused"
+    );
+
+    let readme_rel = Path::new("README.md");
+    let readme_body = format!("# Git Manager\n\n![Screenshot](docs/Screenshot.png)\n\n{prose}");
+    std::fs::write(repo.join(readme_rel), &readme_body).expect("readme");
+    pane.show_file(
+        readme_rel,
+        "README.md",
+        None,
+        &readme_body,
+        readme_rel,
+        Some(&repo),
+    );
+    let md_box = pane.md_box.clone();
+    crate::test_support::pump_until(
+        "root README.md paints and allocates docs/Screenshot.png in a scrollable document",
+        move || {
+            preview_picture_count(&md_box) == 1
+                && first_picture_size(&md_box).is_some_and(|(w, h)| w >= 80 && h >= 50)
+        },
+    );
+    let (pic_w, pic_h) = first_picture_size(&pane.md_box).expect("picture in README.md");
+    assert!(
+        pic_w >= 80 && pic_h >= 50,
+        "README.md picture has non-zero allocated size, got {pic_w}x{pic_h}"
+    );
+    drop(win);
+}
+
+fn first_picture_size(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<(i32, i32)> {
+    use gtk::prelude::{Cast, WidgetExt};
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    if let Some(picture) = widget.downcast_ref::<gtk::Picture>() {
+        return Some((picture.width(), picture.height()));
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = first_picture_size(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+fn preview_picture_count(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> usize {
+    use gtk::prelude::{Cast, WidgetExt};
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    if let Some(picture) = widget.downcast_ref::<gtk::Picture>() {
+        return usize::from(
+            picture.has_css_class("repo-md-img")
+                && picture.paintable().is_some()
+                && picture.width() > 0
+                && picture.height() > 0,
+        );
+    }
+    let mut total = 0;
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        total += preview_picture_count(&next);
+        child = next.next_sibling();
+    }
+    total
+}
+
+fn sample_png(width: u32, height: u32) -> Vec<u8> {
     use image::ImageEncoder;
     let mut bytes = Vec::new();
+    let rgba = vec![255u8; (width as usize) * (height as usize) * 4];
     image::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(&[255, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+        .write_image(&rgba, width, height, image::ExtendedColorType::Rgba8)
         .expect("png");
     bytes
+}
+
+fn tiny_png() -> Vec<u8> {
+    sample_png(1, 1)
 }

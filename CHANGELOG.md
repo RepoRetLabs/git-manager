@@ -22,6 +22,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Markdown preview shows an in-repository picture even when its relative target climbs, and scrolls the natural picture height. A path that leaves the repository stays refused.
 - Undo, Redo, and the markdown helper sit in the editor half from the first frame, and narrow columns collapse into More. Helper menus open on hover, including inside More.
 - While the editor scrolls, the Link Helper stays inside the editor and rides the edge it meets, then returns beside the caret.
 - Choosing a heading closes Markdown Map with the same ease as the other menus.
