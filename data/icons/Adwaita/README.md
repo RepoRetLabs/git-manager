@@ -1,7 +1,7 @@
 ---
 title: "data/icons/Adwaita/"
 description: "Noun-folder icon source for Linux. Meson installs these files into the hicolor layout."
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../meson.build
   - ../../../packaging/linux/debian/deb13/copyright
-last_updated: "2026-10-24"
+last_updated: "2026-10-27"
 ---
 
 # data/icons/Adwaita/
@@ -36,14 +36,16 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 
 | Folder | SVGs | Function |
 |--------|------|----------|
+| [ai/](ai/README.md) | 2 | AI mark and generated-content sparkle. |
 | [alert/](alert/README.md) | 3 | Markdown alert and caution glyphs. |
 | [app/](app/README.md) | 3 | Application identity rings (full-color, symbolic, busy). |
 | [archive/](archive/README.md) | 4 | Archive, package, export, and update marks. |
+| [branch/](branch/README.md) | 9 | Version-control branch, merge, and Git marks. |
 | [chrome/](chrome/README.md) | 7 | Window, tab, menu, and interactive UI chrome (including drag handle). |
 | [document/](document/README.md) | 7 | Document open/save/edit/revert and print. |
 | [edit/](edit/README.md) | 3 | Edit and selection helpers on GitHub and Icon menus. |
 | [emoji/](emoji/README.md) | 1 | Emoji candidate; no command yet. |
-| [folder/](folder/README.md) | 6 | Files-tree and place folder glyphs. |
+| [folder/](folder/README.md) | 7 | Files-tree and place folder glyphs. |
 | [github/](github/README.md) | 3 | GitHub marks and stash-return mail glyph. |
 | [image/](image/README.md) | 1 | Markdown Picture parent dropdown. |
 | [library/](library/README.md) | 3 | Ctrl+O library status and Icon Info glyphs. |
@@ -51,7 +53,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [list/](list/README.md) | 12 | Markdown list parents/commands and list add/remove. |
 | [navigation/](navigation/README.md) | 4 | Up/down and pan disclose controls. |
 | [object/](object/README.md) | 8 | Markdown object inserts (table, rule, code) and object-select. |
-| [settings/](settings/README.md) | 3 | System, display, and browser preferences. |
+| [settings/](settings/README.md) | 4 | System, display, browser, and diagnostics glyphs. |
 | [sidebar/](sidebar/README.md) | 2 | Left/right sidebar show controls and Markdown Map. |
 | [spell/](spell/README.md) | 1 | Spell-check candidate glyph. |
 | [text/](text/README.md) | 7 | Markdown text-format parent and mark glyphs. |
@@ -76,5 +78,6 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Catalogued version-control, AI, diagnostics, and public-share symbolics (2026-10-27) |
 | 1.0.1 | Debian copyright link is `packaging/linux/debian/deb13/copyright` (2026-10-24) |
 | 1.0.0 | Initial noun catalog: copies from hicolor and markdown research assets (2026-10-24) |

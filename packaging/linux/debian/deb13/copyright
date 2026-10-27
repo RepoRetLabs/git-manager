@@ -24,11 +24,15 @@ Comment: Copied from adwaita-icon-theme symbolic SVGs.
 Files: data/icons/Adwaita/view/delta-symbolic.svg
  data/icons/Adwaita/archive/io.github.gitmanager.archive-close-symbolic.svg
  data/icons/Adwaita/app/*
+ data/icons/Adwaita/ai/*
+ data/icons/Adwaita/branch/*
+ data/icons/Adwaita/settings/system-diagnostics-symbolic.svg
 Copyright: 2026 Git Manager contributors
 License: GPL-3+
 Comment: Original glyphs. Not Adwaita.
  delta-symbolic is Files Versions Changes.
  io.github.gitmanager.archive-close-symbolic is Archive & Close.
+ ai/, branch/, and system-diagnostics-symbolic are original symbolics.
 
 Files: data/icons/Adwaita/archive/package-x-generic-symbolic.svg
  data/icons/Adwaita/archive/document-send-symbolic.svg

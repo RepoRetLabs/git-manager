@@ -56,6 +56,7 @@ install_data(
 
 install_data(
   'icons/Adwaita/folder/folder-documents-symbolic.svg',
+  'icons/Adwaita/folder/folder-publicshare-symbolic.svg',
   'icons/Adwaita/folder/folder-symbolic.svg',
   'icons/Adwaita/folder/user-trash-symbolic.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'places',
@@ -72,6 +73,8 @@ install_data(
 )
 
 install_data(
+  'icons/Adwaita/ai/ai-generated-symbolic.svg',
+  'icons/Adwaita/ai/ai-symbolic.svg',
   'icons/Adwaita/list/checkbox-symbolic.svg',
   'icons/Adwaita/view/delta-symbolic.svg',
   'icons/Adwaita/document/document-edit-symbolic.svg',
@@ -121,11 +124,21 @@ install_data(
   'icons/Adwaita/navigation/pan-down-symbolic.svg',
   'icons/Adwaita/navigation/pan-end-symbolic.svg',
   'icons/Adwaita/library/selection-mode-symbolic.svg',
+  'icons/Adwaita/settings/system-diagnostics-symbolic.svg',
   'icons/Adwaita/sidebar/sidebar-show-right-symbolic.svg',
   'icons/Adwaita/sidebar/sidebar-show-symbolic.svg',
   'icons/Adwaita/chrome/tab-new-symbolic.svg',
   'icons/Adwaita/spell/tools-check-spelling-symbolic.svg',
   'icons/Adwaita/object/utilities-terminal-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-arrow-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-compare-arrows-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-compare-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-delete-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-fork-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-merged-symbolic.svg',
+  'icons/Adwaita/branch/vcs-branch-symbolic.svg',
+  'icons/Adwaita/branch/vcs-git-symbolic.svg',
+  'icons/Adwaita/branch/vcs-merge-symbolic.svg',
   'icons/Adwaita/view/view-dual-symbolic.svg',
   'icons/Adwaita/object/view-grid-symbolic.svg',
   'icons/Adwaita/object/view-horizontal-line-symbolic.svg',

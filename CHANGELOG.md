@@ -44,6 +44,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Version-control, AI, computer-diagnostics, and public-share marks join the installed icon set.
 - A test-only import fence checks `src/git/`, `src/pack/`, and the markdown IR leaves for GTK, Adwaita, SourceView, VTE, libsecret, and gio settings or trash.
 - A right-click on a misspelled word lists dictionary suggestions and can ignore that word in the buffer. The Tools terminal stays unchecked.
 - Ctrl+click opens a Markdown link in the other file. One open file opens the second half. A plain click stays here. A heading scrolls that half. A website still asks first, and a folder expands.
