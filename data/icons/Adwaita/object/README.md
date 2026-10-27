@@ -22,7 +22,8 @@ Markdown object inserts (table, rule, code) and object-select. Copied from markd
 
 | | File | Function |
 |---|------|----------|
-| ![](format-text-codeblock-symbolic.svg) | [format-text-codeblock-symbolic.svg](format-text-codeblock-symbolic.svg) | Follow-on: fenced code block insert |
+| ![](format-text-codeblock-symbolic.svg) | [format-text-codeblock-symbolic.svg](format-text-codeblock-symbolic.svg) | Command: fenced code block submenu (`</>`) |
+| ![](format-text-inlinecode-symbolic.svg) | [format-text-inlinecode-symbolic.svg](format-text-inlinecode-symbolic.svg) | Command: inline code span (`` `text` ``) |
 | ![](insert-object-symbolic.svg) | [insert-object-symbolic.svg](insert-object-symbolic.svg) | Parent: object dropdown candidate (table, rule, code) |
 | ![](lang-function-symbolic.svg) | [lang-function-symbolic.svg](lang-function-symbolic.svg) | Preview: braces for inline code or a fence |
 | ![](object-select-symbolic.svg) | [object-select-symbolic.svg](object-select-symbolic.svg) | Select an object |

@@ -105,8 +105,10 @@ if [ ! -x "$bin" ]; then
     exit 1
 fi
 
-# Keep system shares after prepend so Adwaita icons still resolve.
-export XDG_DATA_DIRS="$root/data:/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+# Noun-folder SVGs stay the only source. This links them into the hicolor
+# layout GTK searches. System shares stay after it so Adwaita still resolves.
+sh "$root/src/build/link-dev-icons.sh"
+export XDG_DATA_DIRS="$root/build/share:$root/data:/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 
 # A different application id from the installed git-mgr, so both can stay
 # open. Settings, the icon, and the secret schema stay on

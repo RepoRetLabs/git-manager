@@ -42,6 +42,12 @@ pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
         let mut out = icon_dirs_beside_exe();
         out.push(
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("build")
+                .join("share")
+                .join("icons"),
+        );
+        out.push(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("data")
                 .join("icons"),
         );
@@ -380,6 +386,11 @@ mod tests {
 
     #[gtk::test]
     fn archive_close_icon_is_registered() {
+        let status = std::process::Command::new("sh")
+            .arg("src/build/link-dev-icons.sh")
+            .status()
+            .expect("link dev icons");
+        assert!(status.success(), "link-dev-icons.sh failed");
         install_icons();
         let display = gtk::gdk::Display::default().expect("display");
         let theme = gtk::IconTheme::for_display(&display);
@@ -392,6 +403,22 @@ mod tests {
         assert!(theme.has_icon("view-list-bullet-round-symbolic"));
         assert!(theme.has_icon("view-list-checklist-symbolic"));
         assert!(theme.has_icon("list-drag-handle-symbolic"));
+        assert!(
+            theme.has_icon("format-text-group-symbolic"),
+            "format-text-group-symbolic is not in the icon theme"
+        );
+        assert!(
+            theme.has_icon("format-text-inlinecode-symbolic"),
+            "format-text-inlinecode-symbolic is not in the icon theme"
+        );
+        assert!(
+            theme.has_icon("format-text-codeblock-symbolic"),
+            "format-text-codeblock-symbolic is not in the icon theme"
+        );
+        assert!(
+            theme.has_icon("view-list-group-symbolic"),
+            "view-list-group-symbolic is not in the icon theme"
+        );
         for name in [
             "io.github.gitmanager.archive-close-symbolic",
             "package-x-generic-symbolic",

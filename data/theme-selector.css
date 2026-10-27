@@ -1587,10 +1587,6 @@ button.flat.file-pdf-settings:active {
   background-color: transparent;
 }
 
-.md-table-grid {
-  padding: 6px;
-}
-
 .md-table-cell {
   min-width: 18px;
   min-height: 18px;
@@ -1603,7 +1599,8 @@ button.flat.file-pdf-settings:active {
   background-color: @accent_bg_color;
 }
 
-popover.md-link-panel contents {
+popover.md-link-panel contents,
+popover.md-helper-menu contents {
   padding: 6px;
 }
 
@@ -1647,10 +1644,6 @@ list.md-link-headings label.md-link-h1 {
 
 list.md-link-headings label.md-link-h2 {
   font-weight: 600;
-}
-
-.md-link-menu {
-  padding: 4px;
 }
 
 .md-link-menu button.flat {

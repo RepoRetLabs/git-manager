@@ -92,6 +92,7 @@ install_data(
   'icons/Adwaita/list/format-indent-more-symbolic.svg',
   'icons/Adwaita/text/format-text-bold-symbolic.svg',
   'icons/Adwaita/object/format-text-codeblock-symbolic.svg',
+  'icons/Adwaita/object/format-text-inlinecode-symbolic.svg',
   'icons/Adwaita/text/format-text-group-symbolic.svg',
   'icons/Adwaita/text/format-text-italic-symbolic.svg',
   'icons/Adwaita/text/format-text-normal-symbolic.svg',

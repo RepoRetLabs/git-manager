@@ -986,6 +986,9 @@ fn sync_link_under_bar(view: &sourceview5::View) {
     if let Some(span) = span {
         display.set_text(&span.label);
         address.set_text(&span.target);
+    } else {
+        display.set_text(&selection_text(view).unwrap_or_default());
+        address.set_text("");
     }
 }
 

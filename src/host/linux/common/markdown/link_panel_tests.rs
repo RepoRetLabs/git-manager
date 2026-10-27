@@ -902,6 +902,45 @@ fn link_bar_on_a_text_link_fills_the_fields_and_insert_replaces_it() {
 }
 
 #[gtk::test]
+fn link_bar_clears_the_fields_after_leaving_the_link() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(900, 600);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::layout_now(&win);
+    win.present();
+    let body = "See [Docs](./a.md) and more.\n";
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        body,
+        Path::new("README.md"),
+        Some(Path::new(".")),
+    );
+    let docs = i32::try_from(body.find("Docs").expect("docs")).expect("offset");
+    pane.view
+        .buffer()
+        .place_cursor(&pane.view.buffer().iter_at_offset(docs));
+    let panel = open_link_helper(&pane);
+    let display = entry_with_placeholder(panel.upcast_ref(), "display text").expect("display");
+    let address = entry_with_placeholder(panel.upcast_ref(), "hyperlink address").expect("address");
+    assert_eq!(display.text().as_str(), "Docs");
+    assert_eq!(address.text().as_str(), "./a.md");
+    let away = i32::try_from(body.find(" and").expect("away")).expect("offset");
+    super::set_link_at(&pane.view, away);
+    super::sync_link_under_bar(&pane.view);
+    assert_eq!(display.text().as_str(), "", "display kept the old link");
+    assert_eq!(address.text().as_str(), "", "address kept the old link");
+    drop(win);
+}
+
+#[gtk::test]
 fn link_bar_on_a_picture_does_not_fill_the_fields() {
     use gtk::prelude::*;
 

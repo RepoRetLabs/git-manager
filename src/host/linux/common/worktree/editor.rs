@@ -335,6 +335,8 @@ pub(crate) struct EditorPane {
     /// Archive & Close holds the buffer until the pack finishes.
     editing_frozen: Rc<Cell<bool>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
+    /// Preview paint is waiting until the Editor column has settled.
+    preview_layout_wait: Rc<Cell<bool>>,
     md_index: MdIndex,
     pub(crate) show_index: Rc<Cell<bool>>,
     pub(crate) index_tools_progress: Rc<Cell<f64>>,
@@ -427,6 +429,66 @@ fn status_part(page: &adw::StatusPage, class: &str) -> Option<gtk::Widget> {
 fn header_slot_px(widget: &impl gtk::prelude::WidgetExt, floor: i32) -> i32 {
     let (min_w, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
     nat_w.max(min_w).max(widget.width()).max(floor)
+}
+
+fn header_split_half(overlay: &gtk::Overlay) -> bool {
+    unsafe {
+        match overlay.data::<bool>("gm-md-split-half") {
+            Some(ptr) => *ptr.as_ref(),
+            None => false,
+        }
+    }
+}
+
+/// Editor half in header coordinates. The origin is the split host.
+/// The x and width come from the layout, or from the header width when the
+/// header allocates before `md_split` has its first width.
+fn split_half_in_header(
+    header: &gtk::Widget,
+    split: &gtk::Widget,
+    layout: &MdSplitLayout,
+    root: &gtk::Widget,
+) -> Option<(i32, i32)> {
+    let head_w = header.width();
+    let split_w = split.width();
+    if split_w > 1 && head_w > 1 {
+        if let (Some(split_b), Some(head_b)) =
+            (split.compute_bounds(root), header.compute_bounds(root))
+        {
+            if split_b.width() > 1.0 && head_b.width() > 1.0 {
+                let (local_x, width) = split_editor_rect(
+                    split_w,
+                    layout.progress(),
+                    layout.stack_full(),
+                    FILE_CHROME_END_PAD + UNDO_SLOT * 2,
+                )?;
+                let origin = md_helper::editor_column_x(
+                    split_b.x().round() as i32,
+                    head_b.x().round() as i32,
+                );
+                return Some((origin.saturating_add(local_x), width));
+            }
+        }
+    }
+    if head_w <= 1 {
+        return None;
+    }
+    let root_w = root.width();
+    let host_w = if root_w > 1 {
+        root_w
+    } else {
+        head_w
+            .saturating_add(header.margin_start())
+            .saturating_add(header.margin_end())
+    };
+    let (local_x, width) = split_editor_rect(
+        host_w,
+        layout.progress(),
+        layout.stack_full(),
+        FILE_CHROME_END_PAD + UNDO_SLOT * 2,
+    )?;
+    let origin = local_x.saturating_sub(header.margin_start());
+    Some((origin, width))
 }
 
 impl EditorPane {
@@ -789,13 +851,16 @@ impl EditorPane {
         let undo_anchor = undo_anchor_half.clone();
         // Editor wrap is created below. Allocate reads it.
         // `stack` is the common ancestor. A strong ref from this signal would cycle.
-        let editor_column_host: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
-        let undo_column_host = editor_column_host.clone();
         let editor_column_root: Rc<gtk::glib::WeakRef<gtk::Widget>> =
             Rc::new(gtk::glib::WeakRef::default());
         let undo_column_root = editor_column_root.clone();
-        let undo_column_x: Rc<Cell<Option<i32>>> = Rc::new(Cell::new(None));
-        let undo_column_kept = undo_column_x.clone();
+        let split_layout_slot: Rc<RefCell<Option<MdSplitLayout>>> = Rc::new(RefCell::new(None));
+        let split_widget_slot: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
+        let split_layout_for_pos = split_layout_slot.clone();
+        let split_widget_for_pos = split_widget_slot.clone();
+        let split_layout_for_tick = split_layout_slot.clone();
+        let split_widget_for_tick = split_widget_slot.clone();
+        let settled_column = md_helper.settled_column.clone();
         let duo_header = Rc::new(Cell::new(false));
         let duo_on = duo_header.clone();
         let compare_header_progress = Rc::new(Cell::new(0.0));
@@ -840,34 +905,77 @@ impl EditorPane {
             #[strong]
             gitignore_sizer,
             #[strong]
-            undo_column_host,
-            #[strong]
             undo_column_root,
             #[strong]
-            undo_column_kept,
+            split_layout_for_pos,
+            #[strong]
+            split_widget_for_pos,
+            #[strong]
+            settled_column,
             move |overlay, child| {
-                if child.has_css_class("md-helper") {
-                    let host = {
-                        let slot = undo_column_host.borrow();
+                let current_split_half = || {
+                    let layout = {
+                        let slot = split_layout_for_pos.borrow();
+                        slot.clone()
+                    };
+                    let widget = {
+                        let slot = split_widget_for_pos.borrow();
                         slot.clone()
                     };
                     let root = undo_column_root.upgrade();
-                    let placed = if let (Some(host), Some(root)) = (host.as_ref(), root.as_ref()) {
-                        md_helper::editor_column_against(host, overlay, root)
-                    } else {
-                        None
+                    let measured = match (layout, widget, root) {
+                        (Some(layout), Some(widget), Some(root)) => split_half_in_header(
+                            overlay.upcast_ref(),
+                            &widget,
+                            &layout,
+                            root.upcast_ref(),
+                        ),
+                        _ => None,
                     };
-                    let (column_x, column_w) = placed?;
-                    if column_w <= 1 {
-                        return None;
+                    if let Some(col) = measured {
+                        settled_column.set(Some(col));
+                        Some(col)
+                    } else {
+                        settled_column.get()
                     }
+                };
+                if child.has_css_class("md-helper") {
                     let (_, nat_w, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
                     let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
-                    let w = nat_w.max(1);
                     let h = nat_h.max(1);
-                    let x = md_helper::centered_pill_x(column_x, column_w, w);
                     let y = ((overlay.height() - h) / 2).max(0);
-                    return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+                    let (w, h) = md_helper::overlay_size(nat_w, nat_h);
+                    if header_split_half(overlay) {
+                        let column = current_split_half();
+                        let place = md_helper::pill_overlay_place(
+                            overlay.width(),
+                            overlay.height(),
+                            w,
+                            h,
+                            true,
+                            column,
+                            column,
+                        );
+                        let x = if place.hidden {
+                            column
+                                .map(|(column_x, _)| column_x.saturating_add(FILE_CHROME_END_PAD))
+                                .unwrap_or_else(|| md_split_half_width(overlay.width()))
+                        } else {
+                            place.x
+                        };
+                        return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+                    }
+                    let place = md_helper::pill_overlay_place(
+                        overlay.width(),
+                        overlay.height(),
+                        nat_w,
+                        nat_h,
+                        false,
+                        Some((0, overlay.width().max(0))),
+                        None,
+                    );
+                    let (w, h) = md_helper::overlay_size(place.w, place.h);
+                    return Some(gtk::gdk::Rectangle::new(place.x, place.y.max(0), w, h));
                 }
                 if duo_on.get() {
                     let right = {
@@ -942,37 +1050,26 @@ impl EditorPane {
                     (nav_forward_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-undo") || child.has_css_class("file-redo") {
                     if undo_anchor.get() {
-                        let host = {
-                            let slot = undo_column_host.borrow();
-                            slot.clone()
-                        };
-                        let root = undo_column_root.upgrade();
-                        let measured =
-                            if let (Some(host), Some(root)) = (host.as_ref(), root.as_ref()) {
-                                let host_b = host.compute_bounds(root);
-                                let head_b = overlay.compute_bounds(root);
-                                match (host_b, head_b) {
-                                    (Some(host_b), Some(head_b))
-                                        if host_b.width() > 1.0 && head_b.width() > 1.0 =>
-                                    {
-                                        Some(md_helper::editor_column_x(
-                                            host_b.x().round() as i32,
-                                            head_b.x().round() as i32,
-                                        ))
-                                    }
-                                    _ => None,
-                                }
+                        let column = current_split_half();
+                        let place = md_helper::split_chrome_place(
+                            column,
+                            1,
+                            None,
+                            FILE_CHROME_END_PAD,
+                            UNDO_SLOT,
+                        );
+                        let fallback_x = md_split_half_width(overlay.width())
+                            .saturating_add(FILE_CHROME_END_PAD);
+                        let x0 = if place.hidden {
+                            if child.has_css_class("file-redo") {
+                                fallback_x.saturating_add(UNDO_SLOT)
                             } else {
-                                None
-                            };
-                        let column_x = measured
-                            .inspect(|x| undo_column_kept.set(Some(*x)))
-                            .or_else(|| undo_column_kept.get())?;
-                        let origin = column_x + FILE_CHROME_END_PAD;
-                        let x0 = if child.has_css_class("file-redo") {
-                            origin + UNDO_SLOT
+                                fallback_x
+                            }
+                        } else if child.has_css_class("file-redo") {
+                            place.redo_x
                         } else {
-                            origin
+                            place.undo_x
                         };
                         let (_, nat_w, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
                         let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
@@ -1323,6 +1420,7 @@ impl EditorPane {
             });
         }
         let md_split_layout = MdSplitLayout::new();
+        split_layout_slot.replace(Some(md_split_layout.clone()));
         let md_split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         md_split.set_overflow(gtk::Overflow::Hidden);
         md_split.set_hexpand(true);
@@ -1339,9 +1437,10 @@ impl EditorPane {
         marker_layer.set_child(Some(&file_scroll));
         let (scroll, view_wrap_hold) = pack_wrap_hold(&marker_layer);
         scroll.add_css_class("md-split-editor");
-        editor_column_host.replace(Some(scroll.clone().upcast()));
+        header_row.queue_allocate();
         md_split.append(&scroll);
         md_split.append(&md_preview_host);
+        split_widget_slot.replace(Some(md_split.clone().upcast()));
         let md_index = MdIndex::new();
         let preview_slide = PreviewSlideLayout::fill_span(INDEX_WIDTH);
         let preview_clip = wrap_preview_idle(&md_split, &preview_slide);
@@ -1492,28 +1591,57 @@ impl EditorPane {
         stack.append(&chrome_clip);
         stack.append(&pages);
         editor_column_root.set(Some(stack.upcast_ref()));
+        let pane_slot_fill: Rc<RefCell<Option<EditorPane>>> = Rc::new(RefCell::new(None));
         {
             // The header allocates before the split, so one pass sees the previous
             // column. The next frame, after the editor host has moved, allocates again.
             let header = header_row.clone();
-            let host_slot = editor_column_host.clone();
             let root_slot = editor_column_root.clone();
-            let seen = Rc::new(Cell::new((-1i32, -1i32)));
+            let column_prev = md_helper.column_prev.clone();
+            let column_hits = md_helper.column_hits.clone();
+            let settled_column = md_helper.settled_column.clone();
+            let layout_slot = split_layout_for_tick.clone();
+            let widget_slot = split_widget_for_tick.clone();
+            let pane_slot = pane_slot_fill.clone();
             header_row.add_tick_callback(move |_, _| {
-                let host = {
-                    let slot = host_slot.borrow();
-                    slot.clone()
+                let split = header_split_half(&header);
+                let sample = if split {
+                    let layout = {
+                        let slot = layout_slot.borrow();
+                        slot.clone()
+                    };
+                    let widget = {
+                        let slot = widget_slot.borrow();
+                        slot.clone()
+                    };
+                    let root = root_slot.upgrade();
+                    match (layout, widget, root) {
+                        (Some(layout), Some(widget), Some(root)) => split_half_in_header(
+                            header.upcast_ref(),
+                            &widget,
+                            &layout,
+                            root.upcast_ref(),
+                        ),
+                        _ => None,
+                    }
+                } else if header.width() > 1 {
+                    Some((0, header.width()))
+                } else {
+                    None
                 };
-                let Some(host) = host else {
-                    return gtk::glib::ControlFlow::Continue;
-                };
-                let Some(root) = root_slot.upgrade() else {
-                    return gtk::glib::ControlFlow::Continue;
-                };
-                let Some(column) = md_helper::editor_column_against(&host, &header, &root) else {
-                    return gtk::glib::ControlFlow::Continue;
-                };
-                if seen.replace(column) != column {
+                let (stored, hits, _) =
+                    md_helper::note_column_sample(column_prev.get(), column_hits.get(), sample);
+                column_prev.set(stored);
+                column_hits.set(hits);
+                let column_changed = settled_column.replace(sample) != sample;
+                if column_changed {
+                    let pane = {
+                        let slot = pane_slot.borrow();
+                        slot.clone()
+                    };
+                    if let Some(pane) = pane {
+                        let _ = md_helper::sync_helper_collapse(&pane);
+                    }
                     header.queue_allocate();
                 }
                 gtk::glib::ControlFlow::Continue
@@ -1762,6 +1890,7 @@ impl EditorPane {
             on_autosave: Rc::new(RefCell::new(None)),
             editing_frozen: Rc::new(Cell::new(false)),
             preview_rebuild_queued: Rc::new(Cell::new(false)),
+            preview_layout_wait: Rc::new(Cell::new(false)),
             md_index,
             show_index: Rc::new(Cell::new(show_index)),
             index_tools_progress: Rc::new(Cell::new(0.0)),
@@ -2055,6 +2184,7 @@ impl EditorPane {
             }
         ));
         pane.md_index.widget().add_controller(index_motion);
+        *pane_slot_fill.borrow_mut() = Some(pane.clone());
         #[cfg(test)]
         stream_load::note_tracked_pane(&pane);
         if let Some(preview) = pane.work_page.child() {
@@ -5931,18 +6061,25 @@ impl EditorPane {
             ),
             self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open"),
         );
-        let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible());
+        let half_ready = !self.split_half_visible()
+            || self.md_helper.settled_column.get().is_some()
+            || self.header_row.width() > 1
+            || self.md_split.width() > 1
+            || !self.md_split_layout.stack_full();
+        let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible()) && half_ready;
         self.undo_anchor_half.set(anchor);
         let steps = undo_redo_steps(open, self.at_document_floor(), can_undo, can_redo);
         let undo_on = steps.undo;
         let redo_on = steps.redo;
+        self.md_helper.undo_show.set(show);
+        let mapped = show;
         let layout = self.undo_sizer.is_visible() != (show && !anchor)
             || self.redo_sizer.is_visible() != (show && !anchor)
-            || self.undo.is_visible() != show;
-        self.undo.set_visible(show);
+            || self.undo.is_visible() != mapped;
+        self.undo.set_visible(mapped);
         self.undo.set_sensitive(undo_on);
         self.undo_sizer.set_visible(show && !anchor);
-        self.redo.set_visible(show);
+        self.redo.set_visible(mapped);
         self.redo.set_sensitive(redo_on);
         self.redo_sizer.set_visible(show && !anchor);
         if layout {
@@ -6014,8 +6151,8 @@ impl EditorPane {
     }
 
     fn show_work_page(&self, md: bool) {
-        self.set_md_mode_chrome(md);
         self.pages.set_visible_child_name("work");
+        self.set_md_mode_chrome(md);
     }
 
     /// Window owns `editor_slide`. Call this when Split no longer holds the host full width.
@@ -7804,6 +7941,7 @@ impl EditorPane {
         self.sync_file_versions(true, false);
         self.sync_file_nav();
         self.sync_markdown_print_chord();
+        self.sync_md_helper();
     }
 
     /// Paint embedded help in the preview pane. The editor stays hidden and the text is not a file.
@@ -7874,7 +8012,31 @@ impl EditorPane {
         }
     }
 
-    /// Paint the preview from the buffer. A task click writes that buffer.
+    /// Paint the preview after the header frame that gives the toolbar a width.
+    /// The parse does not run on the mode-switch turn.
+    fn schedule_preview_after_column(&self) {
+        if self.embedded_help.get() || self.preview_layout_wait.get() {
+            return;
+        }
+        self.preview_layout_wait.set(true);
+        let pane = self.clone();
+        let tries = Rc::new(Cell::new(0u8));
+        self.header_row.add_tick_callback(move |header, _| {
+            let n = tries.get().saturating_add(1);
+            tries.set(n);
+            let helper_w = pane.md_helper.group.width();
+            let undo_w = pane.undo.width();
+            let icons = helper_w > 1 || undo_w > 1;
+            let no_width = header.width() <= 1 && n >= 2;
+            if (header.width() > 1 && icons) || no_width || n >= 8 {
+                pane.preview_layout_wait.set(false);
+                pane.paint_markdown_preview();
+                return gtk::glib::ControlFlow::Break;
+            }
+            gtk::glib::ControlFlow::Continue
+        });
+    }
+
     fn paint_markdown_preview(&self) {
         if self.embedded_help.get() {
             return;
@@ -8007,16 +8169,11 @@ impl EditorPane {
         self.md_nav
             .md_scroll
             .set_can_target(mode != MdViewMode::Editor);
-        if preview && !self.embedded_help.get() {
-            let text = self.buffer_text();
-            if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
-                fill_markdown_preview(&self.md_box, &text, &self.md_nav);
-                self.md_painted.replace(Some(text));
-                self.refresh_index();
-            }
-        }
         if mode == MdViewMode::Split {
             self.md_split_layout.layout_changed();
+        }
+        if preview && !self.embedded_help.get() {
+            self.schedule_preview_after_column();
         }
         if mode == MdViewMode::Editor {
             self.view.grab_focus();
@@ -8099,12 +8256,8 @@ impl EditorPane {
                 // Split holds Preview at half width. Preview-only fills the inset column.
                 self.md_split_layout
                     .set_stack_full(self.md_view.get() != MdViewMode::Split);
-                let text = self.buffer_text();
-                if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
-                    fill_markdown_preview(&self.md_box, &text, &self.md_nav);
-                    self.md_painted.replace(Some(text));
-                    self.refresh_index();
-                }
+                self.md_split_layout.layout_changed();
+                self.schedule_preview_after_column();
             }
         }
         self.sync_index_visible();

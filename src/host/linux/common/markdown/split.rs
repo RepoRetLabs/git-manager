@@ -68,6 +68,32 @@ pub(crate) fn md_split_editor_x(progress: f64, width: i32) -> i32 {
     (half - slide).max(0)
 }
 
+/// Editor half in the split host's coordinates.
+/// `None` when the half is missing, still the full host, or only a sliver on the seam.
+#[must_use]
+pub(crate) fn split_editor_rect(
+    host_w: i32,
+    progress: f64,
+    stack_full: bool,
+    min_w: i32,
+) -> Option<(i32, i32)> {
+    if stack_full || host_w <= 1 {
+        return None;
+    }
+    let half = md_split_half_width(host_w);
+    if half <= 1 || half >= host_w.saturating_sub(1) {
+        return None;
+    }
+    let x = md_split_editor_x(progress, host_w);
+    let right = x.saturating_add(half).min(host_w);
+    let left = if x >= half { x } else { half };
+    let width = right.saturating_sub(left);
+    if width < min_w.max(1) {
+        return None;
+    }
+    Some((left, width))
+}
+
 mod md_split_layout {
     use std::cell::Cell;
 
@@ -229,6 +255,11 @@ impl MdSplitLayout {
         }
         imp.swap.set(swap);
         self.layout_changed();
+    }
+
+    #[must_use]
+    pub(crate) fn progress(&self) -> f64 {
+        self.imp().progress.get()
     }
 
     pub(crate) fn set_progress(&self, progress: f64) {

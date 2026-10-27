@@ -921,16 +921,22 @@ fn t34_fence_keeps_height_across_preview_rebuild() {
         .find("pub(crate) fn set_md_view")
         .expect("set_md_view");
     let apply = &EDITOR[apply_at..EDITOR.find("fn sync_md_view_buttons").expect("sync")];
-    assert!(apply.contains("md_painted"));
+    assert!(apply.contains("schedule_preview_after_column"));
+    assert!(EDITOR.contains("fn paint_markdown_preview"));
+    assert!(EDITOR.contains("self.md_painted.replace(Some(text))"));
     let vis = apply
-        .find("md_scroll.set_visible(preview)")
+        .find("set_preview_pane_visible(preview)")
         .expect("preview visible");
     let fill = apply
-        .find("fill_markdown_preview")
-        .expect("set_md_view fills preview");
+        .find("schedule_preview_after_column")
+        .expect("set_md_view paints after the column settles");
     assert!(
         vis < fill,
-        "Preview must be visible before GtkSourceView fences are built: {apply}"
+        "Preview must be visible before the deferred paint: {apply}"
+    );
+    assert!(
+        !apply.contains("fill_markdown_preview"),
+        "set_md_view must not build the preview on the mode-switch turn"
     );
     let show_at = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let show = &EDITOR[show_at..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];

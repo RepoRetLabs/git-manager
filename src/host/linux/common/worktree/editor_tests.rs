@@ -9,15 +9,136 @@ fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
     assert_eq!(helper_inline_count(0), 0);
     assert_eq!(helper_inline_count(HELPER_SLOT_PX), 0);
     assert_eq!(helper_inline_count(HELPER_SLOT_PX * 2), 1);
-    assert_eq!(helper_inline_count(HELPER_SLOT_PX * 8), HELPER_BUTTONS);
-    assert_eq!(helper_inline_count(HELPER_SLOT_PX * 8 - 1), 6);
+    let full = HELPER_SLOT_PX * i32::try_from(HELPER_BUTTONS).unwrap_or(0);
+    assert_eq!(helper_inline_count(full), HELPER_BUTTONS);
+    assert_eq!(helper_inline_count(full - 1), HELPER_BUTTONS - 2);
     assert_eq!(helper_width_px(0), HELPER_SLOT_PX);
     assert_eq!(helper_width_px(1), HELPER_SLOT_PX * 2);
-    assert_eq!(helper_width_px(HELPER_BUTTONS), HELPER_SLOT_PX * 8);
+    assert_eq!(helper_width_px(HELPER_BUTTONS), full);
     use super::md_helper::inline_that_fit;
     assert_eq!(inline_that_fit(100, &[30, 30, 30], 20), 3);
     assert_eq!(inline_that_fit(40, &[20, 20, 20], 10), 1);
     assert_eq!(inline_that_fit(34, &[34, 34], 34), 0);
+}
+
+#[test]
+fn helper_stays_in_the_header_until_the_half_settles() {
+    let helper = include_str!("../markdown/helper.rs");
+    let sync_at = helper.find("pub(crate) fn sync").expect("sync");
+    let sync_end = helper[sync_at..]
+        .find("\nfn editor_on_screen")
+        .expect("sync ends");
+    let sync = &helper[sync_at..sync_at + sync_end];
+    assert!(sync.contains("group.set_visible(show)"));
+    assert!(
+        !sync.contains("settled_column.set(None)"),
+        "sync clears the editor half and hides the helper on every open"
+    );
+    let editor = include_str!("editor.rs");
+    let undo = editor.find("fn sync_undo_redo").expect("undo");
+    let undo_body = &editor[undo..undo + 1400];
+    assert!(undo_body.contains("let mapped = show"));
+    assert!(undo_body.contains("half_ready"));
+}
+
+#[test]
+fn overlay_size_never_asks_gtk_for_zero() {
+    use super::md_helper::overlay_size;
+    assert_eq!(overlay_size(0, 0), (1, 1));
+    assert_eq!(overlay_size(182, 34), (182, 34));
+    assert_eq!(overlay_size(-12, 0), (1, 1));
+}
+
+#[test]
+fn split_chrome_sits_inside_the_editor_half() {
+    use super::md_helper::split_chrome_place;
+    use super::split_editor_rect;
+    let half = split_editor_rect(1000, 0.0, false, 84).expect("editor half");
+    assert_eq!(half, (500, 500));
+    assert_eq!(split_editor_rect(1000, 0.0, true, 84), None);
+    assert_eq!(split_editor_rect(1000, 1.0, false, 84), None);
+    let place = split_chrome_place(Some(half), 160, Some(900), 8, 38);
+    assert!(!place.hidden);
+    assert!(place.pill_ok);
+    assert_eq!(place.undo_x, 508);
+    assert_eq!(place.redo_x, 546);
+    assert!(place.pill_x > 546, "the pill sits on the seam");
+    assert!(place.pill_x + 160 <= 900);
+    assert!(split_chrome_place(None, 160, None, 8, 38).hidden);
+}
+
+#[test]
+fn split_pill_waits_for_two_column_samples_and_keeps_buttons() {
+    use super::md_helper::{note_column_sample, pill_hides_on_room};
+    let (prev, hits, settled) = note_column_sample(None, 0, Some((500, 400)));
+    assert!(!settled);
+    assert_eq!(hits, 0);
+    let (_, hits, settled) = note_column_sample(prev, hits, Some((500, 400)));
+    assert!(settled);
+    assert_eq!(hits, 1);
+    let (_, _, settled) = note_column_sample(Some((500, 400)), 1, Some((0, 1000)));
+    assert!(!settled, "a full-header sample must not count as settled");
+    assert!(pill_hides_on_room(0));
+    assert!(!pill_hides_on_room(200));
+}
+
+#[test]
+fn split_pill_stays_hidden_until_the_editor_column_exists() {
+    use super::md_helper::{centered_pill_x, pill_overlay_place};
+    let early = pill_overlay_place(1000, 40, 80, 34, true, Some((0, 1000)), None);
+    assert!(early.hidden, "a full-header column centered the pill");
+    assert_eq!(early.kept, None);
+    assert_eq!((early.x, early.y, early.w, early.h), (0, 0, 0, 0));
+    let missing = pill_overlay_place(1000, 40, 80, 34, true, None, None);
+    assert!(missing.hidden);
+    assert_ne!(missing.x, (1000 - 80) / 2);
+    let kept = pill_overlay_place(1000, 40, 80, 34, true, Some((0, 1000)), Some((500, 500)));
+    assert!(!kept.hidden);
+    assert_eq!(kept.kept, Some((500, 500)));
+    assert_eq!(kept.x, centered_pill_x(500, 500, 80));
+    let half = pill_overlay_place(1000, 40, 80, 34, true, Some((500, 500)), None);
+    assert!(!half.hidden);
+    assert_eq!(half.kept, Some((500, 500)));
+    assert_eq!(half.x, centered_pill_x(500, 500, 80));
+}
+
+#[test]
+fn split_pill_skips_a_column_as_wide_as_the_header() {
+    use super::md_helper::{centered_pill_x, split_pill_column};
+    assert_eq!(
+        split_pill_column(1000, 0, 1000),
+        None,
+        "a full-header column centered the pill on the split"
+    );
+    let (x, w) = split_pill_column(1000, 500, 500).expect("editor half");
+    assert_eq!(centered_pill_x(x, w, 40), 730);
+    let helper = include_str!("../markdown/helper.rs");
+    let at = helper
+        .find("fn show_helper_menu")
+        .expect("show_helper_menu");
+    let end = helper[at..].find("\nfn ").expect("show_helper_menu ends");
+    let body = &helper[at..at + end];
+    assert!(
+        !body.contains("idle_add_local_once"),
+        "show_helper_menu maps a popup on an idle while another grab is up"
+    );
+    assert!(
+        body.contains("helper_popup_ready"),
+        "show_helper_menu maps a second menu while one is visible"
+    );
+    let editor = include_str!("editor.rs");
+    assert!(
+        editor.contains("pill_overlay_place"),
+        "the header still centers a full-width Split column"
+    );
+    let place = editor
+        .find("child.has_css_class(\"md-helper\")")
+        .expect("helper place");
+    let body = &editor[place..place + 900];
+    assert!(
+        !body.contains("return None"),
+        "a missing column returns None and GTK centers the overlay"
+    );
 }
 
 #[test]
@@ -249,6 +370,557 @@ fn helper_pill_stays_centered_on_the_editor_column_after_resize() {
     unparent_helper_popovers(pane.md_helper.group.upcast_ref());
 }
 
+fn button_with_tooltip(root: &gtk::Widget, text: &str) -> Option<gtk::Button> {
+    use gtk::prelude::*;
+    if let Some(button) = root.downcast_ref::<gtk::Button>() {
+        if button.tooltip_text().as_deref() == Some(text) {
+            return Some(button.clone());
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if let Some(found) = button_with_tooltip(&node, text) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn menu_button_with_tooltip(root: &gtk::Widget, text: &str) -> Option<gtk::MenuButton> {
+    use gtk::prelude::*;
+    if let Some(button) = root.downcast_ref::<gtk::MenuButton>() {
+        if button.tooltip_text().as_deref() == Some(text) {
+            return Some(button.clone());
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if let Some(found) = menu_button_with_tooltip(&node, text) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn inline_helper_count(group: &gtk::Widget) -> i32 {
+    use gtk::prelude::*;
+    let mut count = 0;
+    let mut child = group.first_child();
+    while let Some(node) = child {
+        if node.is_visible() {
+            if node.downcast_ref::<gtk::Button>().is_some() {
+                count += 1;
+            } else {
+                count += inline_helper_count(&node);
+            }
+        }
+        child = node.next_sibling();
+    }
+    count
+}
+
+fn emit_pointer(button: &gtk::Button, signal: &str) {
+    use gtk::prelude::*;
+    let model = button.observe_controllers();
+    for index in 0..model.n_items() {
+        let Some(item) = model.item(index) else {
+            continue;
+        };
+        if item.type_() != gtk::EventControllerMotion::static_type() {
+            continue;
+        }
+        if signal == "enter" {
+            item.emit_by_name::<()>("enter", &[&1.0_f64, &1.0_f64]);
+        } else {
+            item.emit_by_name::<()>("leave", &[]);
+        }
+        return;
+    }
+    panic!(
+        "{signal} missing on {}",
+        button.tooltip_text().as_deref().unwrap_or("button")
+    );
+}
+
+fn menu_points_at(header: &gtk::Widget, button: &gtk::Button) -> bool {
+    use gtk::prelude::*;
+    let mut child = header.first_child();
+    while let Some(node) = child {
+        if let Some(pop) = node.downcast_ref::<gtk::Popover>() {
+            if pop.is_visible() && pop.is_mapped() {
+                if let Some(bounds) = button.compute_bounds(header) {
+                    let (has_rect, rect) = pop.pointing_to();
+                    if has_rect {
+                        let center = rect.x() + rect.width() / 2;
+                        let button_center =
+                            bounds.x().round() as i32 + bounds.width().round() as i32 / 2;
+                        if (center - button_center).abs() < 48 {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        if menu_points_at(&node, button) {
+            return true;
+        }
+        child = node.next_sibling();
+    }
+    false
+}
+
+fn open_split_markdown(width: i32) -> (crate::test_support::TestWindow, EditorPane) {
+    use gtk::prelude::*;
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(width, 700);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    crate::test_support::layout_now(&win);
+    win.present();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        None,
+    );
+    pane.set_md_view(MdViewMode::Split);
+    (win, pane)
+}
+
+#[derive(Clone, Copy)]
+struct FirstSplitFrame {
+    header_w: i32,
+    undo_x: f32,
+    pill_x: f32,
+    inline: i32,
+    more_visible: bool,
+}
+
+fn present_split_markdown(width: i32) -> (crate::test_support::TestWindow, EditorPane) {
+    use gtk::prelude::*;
+    let (win, pane) = open_split_markdown(width);
+    let ready = pane.clone();
+    crate::test_support::pump_until("the split header has a width", move || {
+        ready.header_row.width() > 200
+            && ready.md_helper.group.is_visible()
+            && ready.undo.is_visible()
+    });
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    let frames_tick = frames.clone();
+    let tick = pane.header_row.add_tick_callback(move |_, _| {
+        frames_tick.set(frames_tick.get().saturating_add(1));
+        gtk::glib::ControlFlow::Continue
+    });
+    let frames_ready = frames.clone();
+    crate::test_support::pump_until("two header frames", move || frames_ready.get() >= 2);
+    tick.remove();
+    (win, pane)
+}
+
+/// The first time Undo and the helper are visible. No extra header frames:
+/// those are the settled-column slide.
+fn first_split_frame(pane: &EditorPane) -> FirstSplitFrame {
+    use gtk::prelude::*;
+    let shot = std::rc::Rc::new(std::cell::Cell::new(None::<FirstSplitFrame>));
+    let shot_ready = shot.clone();
+    let watch = pane.clone();
+    crate::test_support::pump_until("the split header has a width", move || {
+        if shot_ready.get().is_some() {
+            return true;
+        }
+        let header = &watch.header_row;
+        if header.width() <= 200 || !watch.md_helper.group.is_visible() || !watch.undo.is_visible()
+        {
+            return false;
+        }
+        let more_visible = menu_button_with_tooltip(watch.md_helper.group.upcast_ref(), "More")
+            .is_some_and(|more| more.is_visible());
+        shot_ready.set(Some(FirstSplitFrame {
+            header_w: header.width(),
+            undo_x: watch
+                .undo
+                .compute_bounds(header)
+                .map(|bounds| bounds.x())
+                .unwrap_or(0.0),
+            pill_x: watch
+                .md_helper
+                .group
+                .compute_bounds(header)
+                .map(|bounds| bounds.x())
+                .unwrap_or(0.0),
+            inline: inline_helper_count(watch.md_helper.group.upcast_ref()),
+            more_visible,
+        }));
+        true
+    });
+    shot.get().expect("the first split frame")
+}
+
+/// Undo and the helper sit in the editor half, past the header midpoint.
+#[gtk::test]
+fn split_toolbar_icons_sit_in_the_editor_half() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    let (win, pane) = open_split_markdown(1000);
+    let frame = first_split_frame(&pane);
+    let header_w = frame.header_w;
+    let undo_x = frame.undo_x;
+    let pill_x = frame.pill_x;
+    let mid = header_w as f32 / 2.0;
+    assert!(
+        undo_x > mid,
+        "Undo x {undo_x} is on the left of a {header_w}px header"
+    );
+    assert!(
+        pill_x > mid,
+        "helper x {pill_x} is on the left of a {header_w}px header"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
+/// A narrow editor half moves helper buttons under More.
+#[gtk::test]
+fn split_helper_collapses_when_the_editor_half_is_narrow() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    // Five 34px buttons need 170px. The editor half is half the header.
+    // After the 38px Undo slot and the 54px mode cluster that free width is
+    // 250 - 38 - 54 = 158. The center slot is the rest of the header, so it
+    // still holds every button.
+    let width = 500;
+    let (win, pane) = open_split_markdown(width);
+    let frame = first_split_frame(&pane);
+    let header_w = frame.header_w;
+    let inline = frame.inline;
+    assert!(
+        frame.more_visible && inline < 5,
+        "helper kept {inline} buttons and More visible={} in a {header_w}px split",
+        frame.more_visible
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
+/// Crossing the helper closes the menu you left. Leaving the pill closes it.
+#[gtk::test]
+fn helper_menu_closes_when_the_pointer_crosses_or_leaves() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    let (win, pane) = present_split_markdown(1000);
+    let text = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Text").expect("Text");
+    let list = button_with_tooltip(pane.md_helper.group.upcast_ref(), "List").expect("List");
+    emit_pointer(&text, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &text),
+        "the Text menu did not open on hover"
+    );
+    emit_pointer(&list, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        !menu_points_at(pane.header_row.upcast_ref(), &text),
+        "the Text menu stayed open after the pointer moved to List"
+    );
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &list),
+        "the List menu did not open when the pointer crossed onto it"
+    );
+    emit_pointer(&list, "leave");
+    crate::test_support::pump_for(200);
+    assert!(
+        !menu_points_at(pane.header_row.upcast_ref(), &list),
+        "the List menu stayed open after the pointer left the helper"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
+/// Opening More and hovering a collapsed button maps its submenu on More without
+/// a grabbing-popup conflict, switches submenus across overflow buttons while
+/// keeping More open, and closes More when the pointer moves to an inline button.
+#[gtk::test]
+fn more_overflow_buttons_open_hover_menus_without_locking_clicks() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    let (win, pane) = present_split_markdown(760);
+    let more = menu_button_with_tooltip(pane.md_helper.group.upcast_ref(), "More").expect("More");
+    assert!(more.is_visible(), "More is hidden in a 760px split");
+    let more_pop = more.popover().expect("More popover");
+    let link = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Link").expect("Link");
+    let list = button_with_tooltip(pane.md_helper.group.upcast_ref(), "List").expect("List");
+    let text = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Text").expect("Text");
+    more.popup();
+    let wait_pop = more_pop.clone();
+    let wait_link = link.clone();
+    crate::test_support::pump_until("the More popover maps the Link button", move || {
+        wait_pop.is_visible() && wait_link.is_mapped() && wait_link.width() > 1
+    });
+    emit_pointer(&link, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &link),
+        "the Link menu inside More did not map at the Link button"
+    );
+    emit_pointer(&list, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        more_pop.is_visible(),
+        "More closed when crossing between two overflow buttons"
+    );
+    assert!(
+        !menu_points_at(pane.header_row.upcast_ref(), &link),
+        "the Link menu stayed open after crossing to List inside More"
+    );
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &list),
+        "the List menu inside More did not map at the List button"
+    );
+    emit_pointer(&text, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        !more_pop.is_visible(),
+        "More stayed open after the pointer moved to an inline button"
+    );
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &text),
+        "the inline Text menu did not open after leaving More"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
+fn widget_has_icon_name(root: &gtk::Widget, name: &str) -> bool {
+    use gtk::prelude::*;
+    if let Some(img) = root.downcast_ref::<gtk::Image>() {
+        if img.icon_name().as_deref() == Some(name) {
+            return true;
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if widget_has_icon_name(&node, name) {
+            return true;
+        }
+        child = node.next_sibling();
+    }
+    false
+}
+
+/// Text menu offers Inline code (`...`) and a Code block slide-out sub-menu with
+/// a right arrow and prebuilt language templates.
+#[gtk::test]
+fn text_menu_offers_inline_code_and_code_block_language_submenu() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    let (win, pane) = present_split_markdown(1000);
+    let text_btn = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Text").expect("Text");
+    emit_pointer(&text_btn, "enter");
+    crate::test_support::pump_for(200);
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &text_btn),
+        "the Text menu did not open"
+    );
+    let inline_code = button_with_tooltip(pane.header_row.upcast_ref(), "Inline code")
+        .expect("Inline code row in Text menu");
+    assert!(
+        widget_has_icon_name(inline_code.upcast_ref(), "format-text-inlinecode-symbolic"),
+        "Inline code row does not use format-text-inlinecode-symbolic"
+    );
+    let code_block = button_with_tooltip(pane.header_row.upcast_ref(), "Code block")
+        .expect("Code block row in Text menu");
+    assert!(
+        widget_has_icon_name(code_block.upcast_ref(), "format-text-codeblock-symbolic"),
+        "Code block row does not use format-text-codeblock-symbolic"
+    );
+    assert!(
+        widget_has_icon_name(code_block.upcast_ref(), "pan-end-symbolic"),
+        "Code block row is missing the right submenu arrow (pan-end-symbolic)"
+    );
+
+    pane.select_range_for_test(10, 14);
+    inline_code.emit_clicked();
+    assert_eq!(pane.buffer_text(), "# Header\n\n`Body`.\n");
+    pane.select_range_for_test(10, 16);
+    inline_code.emit_clicked();
+    assert_eq!(pane.buffer_text(), "# Header\n\nBody.\n");
+
+    emit_pointer(&text_btn, "enter");
+    crate::test_support::pump_for(200);
+    emit_pointer(&code_block, "enter");
+    crate::test_support::pump_for(200);
+    for lang in [
+        "Plain",
+        "text",
+        "markdown",
+        "bash",
+        "python",
+        "rust",
+        "json",
+        "yaml",
+        "toml",
+        "html",
+        "css",
+        "javascript",
+        "sql",
+        "c",
+        "cpp",
+    ] {
+        let row = button_with_tooltip(pane.header_row.upcast_ref(), lang)
+            .unwrap_or_else(|| panic!("missing Code block language template {lang}"));
+        assert!(
+            row.is_mapped(),
+            "Code block template {lang} is not mapped in the slide-out submenu"
+        );
+    }
+    let python =
+        button_with_tooltip(pane.header_row.upcast_ref(), "python").expect("python template");
+    pane.select_range_for_test(10, 14);
+    python.emit_clicked();
+    assert_eq!(pane.buffer_text(), "# Header\n\n```python\nBody\n```\n.\n");
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
+fn emit_more_mouse_press(pane: &EditorPane, more: &gtk::MenuButton) {
+    use gtk::prelude::*;
+    let bounds = more.compute_bounds(&pane.stack).expect("more bounds");
+    let mx = f64::from(bounds.x() + bounds.width() / 2.0);
+    let my = f64::from(bounds.y() + bounds.height() / 2.0);
+    // 1. Capture-phase click on `pane.stack` (`wire_outside_dismiss`) runs first.
+    let stack_model = pane.stack.observe_controllers();
+    for index in 0..stack_model.n_items() {
+        let Some(item) = stack_model.item(index) else {
+            continue;
+        };
+        let Ok(ctrl) = item.downcast::<gtk::EventController>() else {
+            continue;
+        };
+        if ctrl.propagation_phase() == gtk::PropagationPhase::Capture
+            && ctrl.type_() == gtk::GestureClick::static_type()
+            && ctrl
+                .downcast_ref::<gtk::GestureSingle>()
+                .map(|g| g.button())
+                == Some(0)
+        {
+            ctrl.emit_by_name::<()>("pressed", &[&1_i32, &mx, &my]);
+        }
+    }
+    // 2. Capture press + release on `more`'s internal `ToggleButton`.
+    let toggle = more.first_child().expect("toggle");
+    let model = toggle.observe_controllers();
+    for index in 0..model.n_items() {
+        let Some(item) = model.item(index) else {
+            continue;
+        };
+        let Ok(ctrl) = item.downcast::<gtk::EventController>() else {
+            continue;
+        };
+        if ctrl.type_() == gtk::GestureClick::static_type() {
+            ctrl.emit_by_name::<()>("pressed", &[&1_i32, &8.0_f64, &8.0_f64]);
+            ctrl.emit_by_name::<()>("released", &[&1_i32, &8.0_f64, &8.0_f64]);
+        }
+    }
+}
+
+#[gtk::test]
+fn helper_dropdown_leave_delay_code_scroll_and_more_click_toggle() {
+    use gtk::prelude::*;
+    let _permit = crate::test_support::window_permit();
+    let (win, pane) = present_split_markdown(760);
+    let text_btn = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Text").expect("Text");
+    emit_pointer(&text_btn, "enter");
+    crate::test_support::pump_for(120);
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &text_btn),
+        "the Text menu did not open on hover"
+    );
+    emit_pointer(&text_btn, "leave");
+    crate::test_support::pump_for(80);
+    assert!(
+        menu_points_at(pane.header_row.upcast_ref(), &text_btn),
+        "the Text menu closed before the 200ms Markdown Map leave delay elapsed"
+    );
+    crate::test_support::pump_for(180);
+    assert!(
+        !menu_points_at(pane.header_row.upcast_ref(), &text_btn),
+        "the Text menu stayed open after the 200ms leave delay elapsed"
+    );
+
+    emit_pointer(&text_btn, "enter");
+    crate::test_support::pump_for(120);
+    let code_block = button_with_tooltip(pane.header_row.upcast_ref(), "Code block")
+        .expect("Code block row in Text menu");
+    emit_pointer(&code_block, "enter");
+    crate::test_support::pump_for(120);
+    let scroll = pane
+        .md_helper
+        .code_menu
+        .child()
+        .and_then(|w| w.downcast::<gtk::ScrolledWindow>().ok())
+        .expect("code_menu child must be a ScrolledWindow");
+    assert!(
+        scroll.max_content_height() > 0 && scroll.max_content_height() <= 240,
+        "code_menu ScrolledWindow max_content_height is {}",
+        scroll.max_content_height()
+    );
+    emit_pointer(&code_block, "leave");
+    emit_pointer(&text_btn, "leave");
+    crate::test_support::pump_for(250);
+
+    let more = menu_button_with_tooltip(pane.md_helper.group.upcast_ref(), "More").expect("More");
+    let more_pop = more.popover().expect("More popover");
+    let toggle = more
+        .first_child()
+        .and_then(|w| w.downcast::<gtk::ToggleButton>().ok())
+        .expect("More internal ToggleButton");
+    emit_more_mouse_press(&pane, &more);
+    crate::test_support::pump_for(80);
+    assert!(
+        more_pop.is_visible(),
+        "first click on More did not open the overflow popover"
+    );
+    emit_more_mouse_press(&pane, &more);
+    crate::test_support::pump_for(80);
+    assert!(
+        !more_pop.is_visible(),
+        "second click on More did not close the overflow popover"
+    );
+
+    // Programmatic popdown (e.g. from outside click or action) must also sync
+    // the toggle button so the next click opens More and the second click closes it.
+    emit_more_mouse_press(&pane, &more);
+    crate::test_support::pump_for(80);
+    assert!(more_pop.is_visible(), "More did not reopen");
+    more.popdown();
+    crate::test_support::pump_for(80);
+    assert!(!more_pop.is_visible(), "more.popdown() did not hide More");
+    assert!(
+        !toggle.is_active(),
+        "More toggle button stayed active after popdown, breaking the next click"
+    );
+    emit_more_mouse_press(&pane, &more);
+    crate::test_support::pump_for(80);
+    assert!(
+        more_pop.is_visible(),
+        "click on More after popdown did not open the overflow popover"
+    );
+    emit_more_mouse_press(&pane, &more);
+    crate::test_support::pump_for(80);
+    assert!(
+        !more_pop.is_visible(),
+        "second click on More after popdown did not close the overflow popover"
+    );
+    unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    drop(win);
+}
+
 fn helper_has_tooltip(widget: &gtk::Widget, tip: &str) -> bool {
     use gtk::prelude::*;
     if widget.tooltip_text().as_deref() == Some(tip) {
@@ -442,7 +1114,7 @@ fn helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis() {
     let chrome = super::md_helper::build();
     chrome.group.set_visible(true);
     chrome.center.set_visible(true);
-    // Path and mode leave a slot narrower than eight 34px buttons.
+    // Path and mode leave a slot narrower than the helper buttons.
     let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     path.set_size_request(100, 34);
     let mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -451,7 +1123,7 @@ fn helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis() {
     bar.append(&path);
     bar.append(&chrome.center);
     bar.append(&mode);
-    let _win = present_helper_bar(&bar, 460);
+    let _win = present_helper_bar(&bar, 340);
     let wait = chrome.clone();
     crate::test_support::pump_until("the helper slot applies its width", move || {
         wait.center.width() > 1 && wait.fitted.get() >= 0
@@ -575,12 +1247,12 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
     assert!(
         !fit[..count_at].contains("budget")
             && fit[count_at..].starts_with("helper_inline_count(editor_free)"),
-        "eight buttons stay inline below the width of eight 34 px slots"
+        "the helper buttons stay inline below a full row of slots"
     );
     let inline = helper_inline_count(editor);
     assert!(
         inline < HELPER_BUTTONS,
-        "eight buttons stay inline below the width of eight 34 px slots"
+        "the helper buttons stay inline below a full row of slots"
     );
     let overflow_at: Vec<usize> = (inline..HELPER_BUTTONS).collect();
     assert_eq!(
@@ -591,27 +1263,18 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
 
     let _ = adw::init();
     let chrome = super::md_helper::build();
-    let labels = [
-        "Italic",
-        "Bold",
-        "Bullet list",
-        "Numbered list",
-        "Task list",
-        "Table",
-        "Picture",
-        "Link",
-    ];
+    let labels = ["Text", "List", "Table", "Picture", "Link"];
     let mut child = chrome.group.first_child();
     while let Some(node) = child {
         if let Some(button) = node.downcast_ref::<gtk::Button>() {
-            if button.tooltip_text().as_deref() == Some("Bold") {
+            if button.tooltip_text().as_deref() == Some("Text") {
                 button.set_sensitive(false);
             }
         }
         let mut nested = node.first_child();
         while let Some(inner) = nested {
             if let Some(button) = inner.downcast_ref::<gtk::Button>() {
-                if button.tooltip_text().as_deref() == Some("Bold") {
+                if button.tooltip_text().as_deref() == Some("List") {
                     button.set_sensitive(false);
                 }
             }
@@ -631,7 +1294,7 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
     let inline_labels = tooltips(inline_box.upcast_ref());
     assert_eq!(inline_labels, labels[..inline]);
     assert!(
-        inline_labels.iter().any(|label| label == "Bold"),
+        inline_labels.iter().any(|label| label == "List"),
         "a gray button was dropped instead of keeping its slot"
     );
     let more = chrome

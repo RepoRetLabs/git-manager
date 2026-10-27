@@ -105,20 +105,29 @@ fn editor_header_holds_the_helper_group() {
     assert!(!editor.contains("fn bind_format_bar"));
     assert!(!editor.contains("fn format_bar_above"));
     let icons = [
-        "format-text-italic-symbolic",
-        "format-text-bold-symbolic",
-        "view-list-bullet-round-symbolic",
-        "view-list-ordered-symbolic",
-        "view-list-checklist-symbolic",
+        "format-text-group-symbolic",
+        "view-list-group-symbolic",
         "view-grid-symbolic",
         "insert-image-symbolic",
         "insert-link-symbolic",
+        "format-text-italic-symbolic",
+        "format-text-bold-symbolic",
+        "format-text-strikethrough-symbolic",
+        "format-text-inlinecode-symbolic",
+        "format-text-codeblock-symbolic",
+        "view-list-bullet-round-symbolic",
+        "view-list-ordered-symbolic",
+        "view-list-checklist-symbolic",
     ];
     let mut at = 0usize;
     for icon in icons {
         let found = helper[at..].find(icon).expect(icon);
         at += found + icon.len();
     }
+    assert!(
+        !helper.contains("Image::from_file"),
+        "helper icons must load by icon name so GTK can recolor them"
+    );
     assert!(helper.contains("view-more-symbolic"));
     assert!(!helper.contains("document-print-symbolic"));
     assert!(!helper.contains("sidebar-show-symbolic"));

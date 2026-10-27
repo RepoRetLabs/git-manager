@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.29"
+version: "1.0.30"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-24"
+last_updated: "2026-10-25"
 ---
 
 # docs/research/
@@ -55,6 +55,8 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [2026-10-17-bug-mapping.md](./2026-10-17-bug-mapping.md) | Superseded handoff for the excludes seal and Safe Saving. Both are in the working tree |
 | [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
 | [kit-testing-rules-prompt.md](./kit-testing-rules-prompt.md) | Handoff for testing gates; promoted to `kit/rules/testing.md` and `docs/project_build/testing.md` |
+| [icon-transformation-update/](./icon-transformation-update/README.md) | Map of markdown research glyphs copied into `data/icons/Adwaita/` and loaded by GTK theme name |
+| [identify-dirty-svg-research.md](./identify-dirty-svg-research.md) | `xmlns:serif` picks the seven Serif exports in the Adwaita icon tree |
 
 ## When to add a sibling
 
@@ -66,6 +68,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.30 | Index `identify-dirty-svg-research.md` (2026-10-25) |
 | 1.0.29 | `core-host-architecture/` adds structure.md (naming, density cite, README audit) (2026-10-24) |
 | 1.0.28 | `core-host-architecture/` maps core, host OS families, and payload channels (2026-10-24) |
 | 1.0.26 | `markdown-enhancement-2/` reopens p2 and p3. The helper is not accepted (2026-10-21) |

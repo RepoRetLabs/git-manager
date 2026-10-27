@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - packaging for Debian 13 now lives at packaging/linux/debian/deb13/.
 - A developer launch uses its own window title, so an installed copy can stay open. Settings stay on the installed schema.
 - The Link Helper uses the same padding as the other menus. Markdown Map and file search show a button face.
+- The Text helper menu includes Inline code and a scrollable Code block submenu with language templates.
 - Insert stays quiet until both Link Helper fields are filled.
 - A bar on an existing text link fills both fields and replaces that link. Picture links stay unchanged.
 - The Link Helper opens above or below the caret. Markdown Map grows and shrinks with the Tool pane spring.
@@ -21,8 +22,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Undo, Redo, and the markdown helper sit in the editor half from the first frame, and narrow columns collapse into More. Helper menus open on hover, including inside More.
 - While the editor scrolls, the Link Helper stays inside the editor and rides the edge it meets, then returns beside the caret.
 - Choosing a heading closes Markdown Map with the same ease as the other menus.
+- Markdown Map closes without a jump at the end. The frame around the heading list shrinks away.
+- The grab handle moves the placement bar. The heading list stays inside the map frame.
 - Print uses the print icon. Bullet and task list use the round-bullet and checklist icons. The grab handle uses the six-dot grip. Icon files live only under `data/icons/Adwaita/`.
 - Closing the Link Helper, or Insert, returns the blinking caret to the editor.
 - A link in the editor source stays text. Link clicks stay in the preview.

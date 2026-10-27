@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.609.0"
+version: "1.611.0"
 status: current
 audience:
   - ai-agents
@@ -10,19 +10,19 @@ doc_type: other
 related:
   - ../kit/rules/workboard.md
   - ../kit/RULES.md
-  - ./plan/core-host-v1/README.md
-  - ./research/core-host-architecture/README.md
+  - ./research/markdown-enhancement-2/PLAN.md
+  - ./research/markdown-enhancement/LOG.md
   - ../CHANGELOG.md
   - ./concept/PLAN-CONCEPT.md
-last_updated: "2026-10-24"
+last_updated: "2026-10-26"
 ---
 
 # Workboard
 
 Open multi-phase work. One program is active at a time.
 
-**Updated:** 2026-10-24  
-**Primary program:** `core-host-v1`  
+**Updated:** 2026-10-26  
+**Primary program:** `markdown-enhancement-2`  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md)
 
 | Status | Meaning |
@@ -40,62 +40,46 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Field | Value |
 |-------|--------|
-| **Goal** | Core / host rewire. `p3` through `p11` are done. Parent still fills the commit SHAs. |
-| **Base** | Research pack `docs/research/core-host-architecture/` (`c7f37885`) |
-| **L4 docs to update** | `kit/RULES.md`, `kit/rules/architecture.md`, `kit/rules/files.md`, `kit/rules/workboard.md`, `CHANGELOG.md` |
-| **Optional annex** | [docs/plan/core-host-v1/](./plan/core-host-v1/README.md) |
-| **Smoke / gates** | Docs-only. No product compile. |
+| **Goal** | Finish the markdown enhancement order. `p4` and `p5` are done. Next is `p6`. `p7`–`p12` stay queued. |
+| **Base** | [PLAN.md](./research/markdown-enhancement-2/PLAN.md) · [LOG.md](./research/markdown-enhancement/LOG.md) |
+| **L4 docs to update** | `CLI-GUIDE.md` and `CHANGELOG.md` when a phase changes a label, a click, or a write. `SECURITY.md` only if a link confirm changes |
+| **Optional annex** | Briefs under [markdown-enhancement-2/docs/plan/](./research/markdown-enhancement-2/docs/plan/) |
+| **Smoke / gates** | Fail-first for a behavior change, then `cargo fmt --check`, kit clippy, and `cargo test` for the phase filter |
 
 ### Decisions
 
 | Rule | Owner |
 |------|--------|
-| Native UI per OS; GTK 4 is the shipped Linux host | [architecture.md](../kit/rules/architecture.md) · [RULES.md](../kit/RULES.md) |
-| Host path allowed; do not empty-scaffold foreign hosts | [files.md](../kit/rules/files.md) |
-| Rust leaves are snake_case nouns; verbs are functions | [structure.md](./research/core-host-architecture/structure.md) |
-| Density stays a report | [code-density.md](../kit/rules/code-density.md) |
-| One payload OS per artifact | [channels.md](./research/core-host-architecture/channels.md) |
-| Board stays under `docs/`; Commit column stays | [workboard.md](../kit/rules/workboard.md) |
+| One job per leaf. Do not split on line count alone | [code-density.md](../kit/rules/code-density.md) |
+| Markdown GTK leaves stay on the Linux host | [architecture.md](../kit/rules/architecture.md) |
+| No new widget file per button or popover | [PLAN.md](./research/markdown-enhancement-2/PLAN.md) |
+| `p5` waits until the Link Helper stays open | This board. `p4` is that gate |
 
 ### Phases
 
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
-| `p0-board` | Adopt repo-kit board columns on `docs/WORKBOARD.md` | `docs/WORKBOARD.md` | — | `done` | — | Parent fills SHA |
-| `p1-remap` | High-level placement map | `docs/plan/core-host-v1/README.md` | `docs/plan/core-host-v1/README.md` | `done` | — | No source moves |
-| `p2-kit` | Architecture, files, hub UI, workboard law | `kit/rules/architecture.md` | — | `done` | — | Cites research; does not replace the hub with upstream RULES 3.5 |
-| `p3-fence` | Import fence on modules that are already host-free | `src/host_fence.rs` | [splits](./plan/core-host-v1/splits.md) | `done` | — | `cargo test host_fence` 3 passed. Also SourceView. No tree rename |
-| `p4-markdown` | Move whole GTK markdown leaves to `host/linux/common/markdown/` | `src/host/linux/common/markdown/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Eleven leaves moved. Host-fence still passes. Scan failures are pre-existing |
-| `p5-github` | Split secret, soup, and GSettings adapters out of mixed GitHub leaves | `src/host/linux/common/github/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | QA: github:: 161 passed. TokenStore stays core |
-| `p6-preview` | Split preview leaves that mix jail or raster with a GDK or launch job | `src/host/linux/common/preview/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | QA: preview:: 141 passed |
-| `p7-worktree` | Promote host-free leaves. Split excludes watch and review dialog | `src/host/linux/common/worktree/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Editor moves whole. `policy.rs` and `pins.rs` stay core |
-| `p8-library-jobs` | Split recents, trash, and cache-dir probes from library | `src/host/linux/common/library/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Jobs moved whole. QA: library:: 108, jobs:: 9, host_fence 3. Parent fills SHA |
-| `p9-app-shell` | Split job-mixed window leaves. Move `files_tree.rs` whole | `src/github/sync_plan.rs` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Files tree is `src/host/linux/common/ui/files_tree.rs`. Parent fills SHA |
-| `p10-host-rest` | Host Tools under `linux/common/tools/`. Split `process.rs` | `src/host/linux/common/tools/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Notice text is `src/tools/task_notice.rs`. Spell checker stays core. No ConPTY or WinUI. Parent fills SHA |
-| `p11-payload` | Rename packaging to `packaging/linux/debian/deb13/` | `packaging/linux/debian/deb13/` | [splits](./plan/core-host-v1/splits.md) | `done` | — | Host code stays `linux/common`. data/ and certification/ stayed put |
+| `p4` | Keep the Link Helper open across a file choice and the heading list | `src/host/linux/common/markdown/link_panel.rs` | [p4](./research/markdown-enhancement-2/docs/plan/p4-link-helper-open.md) | `done` | `fd0c03cf` | Confirmed working. Was `md-modular-v1` `m5` |
+| `p5` | One popover chrome, and a 2 px gap | `src/host/linux/common/markdown/helper.rs` | [p5](./research/markdown-enhancement-2/docs/plan/p5-popover-chrome.md) | `done` | — | Helper menus, code block submenu, More toggle, and popover chrome |
+| `p6` | Preview a `../` picture | `src/markdown/paths.rs` | [p6](./research/markdown-enhancement-2/docs/plan/p6-picture-climb.md) | `open` | — | Next. Preview call stays in the host preview leaf |
+| `p7` | YAML gaps, hidden and shown | `src/host/linux/common/markdown/yaml_view.rs` | [p7](./research/markdown-enhancement-2/docs/plan/p7-yaml-gaps.md) | `open` | — | |
+| `p8` | Frontmatter words | `src/host/linux/common/markdown/yaml_view.rs` | [p8](./research/markdown-enhancement-2/docs/plan/p8-yaml-words.md) | `open` | — | |
+| `p9` | Slide the YAML body | `src/host/linux/common/markdown/yaml_view.rs` | [p9](./research/markdown-enhancement-2/docs/plan/p9-yaml-slide.md) | `open` | — | |
+| `p10` | Print the light preview | `src/host/linux/common/markdown/printer.rs` | [p10](./research/markdown-enhancement-2/docs/plan/p10-print-preview.md) | `open` | — | `print.rs` stays the item list |
+| `p11` | Two-file slide, four directions | `src/host/linux/common/markdown/split.rs` | [p11](./research/markdown-enhancement-2/docs/plan/p11-duo-slide.md) | `open` | — | Open, wide Tools, close file 2, close file 1 |
+| `p12` | Two-file Editor edits | `src/host/linux/common/worktree/editor.rs` | [p12](./research/markdown-enhancement-2/docs/plan/p12-duo-editor.md) | `open` | — | Turns editing on. No new `duo_edit.rs` |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-24 **`p11-payload` done.** Debian packaging is `packaging/linux/debian/deb13/`. QA passed after the plan row was retargeted. No next phase.
-- 2026-10-24 **`p10-host-rest` done.** VTE, slide, and the busy probe are under `src/host/linux/common/tools/`. Spell checker stayed core.
-- 2026-10-24 **`p9-app-shell` done.** Sync plan, sync graph, picker facts, and repo path are core. Files tree is `src/host/linux/common/ui/files_tree.rs`.
-- 2026-10-24 **`p8-library-jobs` done.** Library host adapters and the job runner moved. QA: library:: 108, jobs:: 9, host_fence 3.
-- 2026-10-24 **`p7-worktree` done.** Editor, scroll, excludes watch, and the review dialog are under `src/host/linux/common/worktree/`.
-- 2026-10-24 **`p7-worktree` done.** Editor moved whole. QA passed on the new core halves.
-- 2026-10-24 **`p6-preview` done.** QA preview:: 141 passed.
-- 2026-10-24 **`p5-github` done.** Adapters under `src/host/linux/common/github/`. QA 161 passed.
-- 2026-10-24 **`p4-markdown` done.** GTK leaves live under `src/host/linux/common/markdown/`. QA passed.
-- 2026-10-24 **`p3-fence` done.** `src/host_fence.rs`. `cargo test host_fence` 3 passed.
-- 2026-10-24 **Fidelity audit.** Phase notes corrected. Split list is [plan/core-host-v1/splits.md](./plan/core-host-v1/splits.md). Still no source moves.
-- 2026-10-24 **Rewire order recorded.** `p3-fence` through `p11-payload` are `open`. None is `active`. No source moves.
-- 2026-10-24 **`core-host-v1` registered.** `p0`–`p2` written. `md-modular-v1` `m5` parked.
-- 2026-10-22 **`md-modular-v1` `m0`–`m4` done** (`486a1da0`). `m5` was active (Link Helper). Parked when `core-host-v1` became primary.
+- 2026-10-26 **`p5` done.** Helper menus, code block submenu, More toggle, and popover chrome. Next is `p6`.
+- 2026-10-25 **`markdown-enhancement-2` is primary.** `p4` is done. `p5`–`p12` are `open`. None is `active`.
+- 2026-10-25 **`core-host-v1` complete.** Rewire is `53f9d9f8`. Icon sources are `598626f6`. Theme card is `10351782`.
+- 2026-10-22 **`md-modular-v1` `m0`–`m4` done** (`486a1da0`). `m5` was the Link Helper grab. Confirmed done with `p4`.
 
 ## Deferred
 
 | ID | Note |
 |----|------|
-| `md-modular-v1` / `m5-p4-link-panel-fix` | Link Helper in `src/markdown/link_panel.rs`. Was `active` on 2026-10-22. Annex [plan/md-modular-v1](./plan/md-modular-v1/). |
 | `review-close` | Display soak on the 0.5.0 tree. DBG16 stays in [FAILURE-HISTORY.md](./FAILURE-HISTORY.md). |
 | `duo-motion-v1` | Two-file load and Tools motion. Annex [plan/duo-motion-v1](./plan/duo-motion-v1/). |
 
@@ -103,18 +87,19 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| [core-host-v1](./plan/core-host-v1/README.md) | 2026-10-25 | Host split `53f9d9f8` |
 | [md-fix-v1](./plan/archive/md-fix-v1/) | 2026-10-21 | Drop, YAML, spell, helper, pictures, light print |
 | [markdown-enhance-v2](./plan/archive/markdown-enhance-v2/) | 2026-10-20 | `duo-link` is `8d45523e` |
 | [markdown-enhance-v1](./plan/archive/markdown-enhance-v1/) | 2026-10-20 | Print `b1cf0a04` |
 | [duo-polish-v1](./plan/archive/duo-polish-v1/) | 0.5.0 | Number circle, split tuck, wrap hold |
-| [duo-display-v1](./plan/archive/duo-display-v1/) | 0.5.0 | Reflow, first-slice open, one split header |
 
 ## Not on this board
 
 | Concern | Where |
 |---------|--------|
 | Mission / shipped stack | [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (no root `PLAN.md`) |
-| Working architecture map | [core-host-architecture](./research/core-host-architecture/README.md) |
+| Phase briefs | [markdown-enhancement-2](./research/markdown-enhancement-2/WORKBOARD.md) is not the live board |
+| Core / host map | [core-host-architecture](./research/core-host-architecture/README.md) |
 | Kit law | [kit/RULES.md](../kit/RULES.md) |
 | Release notes | [CHANGELOG.md](../CHANGELOG.md) |
 | Deep history | [plan/archive](./plan/archive/) |
@@ -124,11 +109,9 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.611.0 | `p5` done. Next is `p6` (2026-10-26) |
+| 1.610.0 | `markdown-enhancement-2` is primary. `p4` done. `p5`–`p12` queued. `core-host-v1` closed (2026-10-25) |
 | 1.609.0 | `p11-payload` done. Debian packaging is `packaging/linux/debian/deb13/` (2026-10-24) |
-| 1.608.0 | `p10-host-rest` done. Tools host leaves and the spell checker split. `p11-payload` stays open (2026-10-24) |
-| 1.607.0 | `p9-app-shell` done. Core facts split out of the window leaves. Files tree moved whole (2026-10-24) |
-| 1.606.0 | `p8-library-jobs` done. Library host adapters and the job runner moved. `p9-app-shell` stays open (2026-10-24) |
-| 1.604.0 | Audit versus the architecture pack. Split list recorded. Phase notes corrected (2026-10-24) |
-| 1.603.0 | `p3-fence` through `p11-payload` recorded as `open`. No source moves (2026-10-24) |
-| 1.602.0 | `core-host-v1` primary. Repo-kit columns. `md-modular-v1` m5 parked (2026-10-24) |
-| 1.601.0 | `md-modular-v1` m0–m4 done; m5 active (2026-10-22) |
+| 1.608.0 | `p10-host-rest` done. Tools host leaves and the spell checker split (2026-10-24) |
+| 1.607.0 | `p9-app-shell` done. Files tree moved whole (2026-10-24) |
+| 1.606.0 | `p8-library-jobs` done (2026-10-24) |

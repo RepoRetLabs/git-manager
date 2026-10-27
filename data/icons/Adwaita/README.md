@@ -50,7 +50,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [link/](link/README.md) | 1 | Markdown Link parent dropdown. |
 | [list/](list/README.md) | 12 | Markdown list parents/commands and list add/remove. |
 | [navigation/](navigation/README.md) | 4 | Up/down and pan disclose controls. |
-| [object/](object/README.md) | 7 | Markdown object inserts (table, rule, code) and object-select. |
+| [object/](object/README.md) | 8 | Markdown object inserts (table, rule, code) and object-select. |
 | [settings/](settings/README.md) | 3 | System, display, and browser preferences. |
 | [sidebar/](sidebar/README.md) | 2 | Left/right sidebar show controls and Markdown Map. |
 | [spell/](spell/README.md) | 1 | Spell-check candidate glyph. |
