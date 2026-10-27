@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-24T02:43:54Z",
+  "GeneratedAt": "2026-10-27T04:12:22Z",
   "RepoRoot": ".",
-  "GitCommit": "21e3c862111d21c13ffd2622c6400f08f1eb90bd",
+  "GitCommit": "7e47cc4026a589b20703874bb4b1e6e78faabf82",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1973
+      "DurationMs": 1908
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 7524
+      "DurationMs": 177
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 122
+      "DurationMs": 115
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2532
+      "DurationMs": 2388
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 147
+      "DurationMs": 136
     },
     {
       "Name": "elf-gnu-relro",
@@ -112,7 +112,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "ELF Type DYN (PIE)",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "strip-check",
@@ -121,7 +121,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "no test markers in build/git-mgr",
-      "DurationMs": 79
+      "DurationMs": 77
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",
