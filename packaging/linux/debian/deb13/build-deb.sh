@@ -58,6 +58,13 @@ fi
 meson compile -C "$builddir"
 DESTDIR="$staging" meson install -C "$builddir"
 
+# libgtksourceview-5-common owns this path. Shipping it makes dpkg refuse the unpack.
+forbidden="$staging/usr/share/icons/hicolor/scalable/actions/lang-function-symbolic.svg"
+if [ -e "$forbidden" ]; then
+    echo "refusing to ship $forbidden; libgtksourceview-5-common owns it" >&2
+    exit 1
+fi
+
 bin="$staging/usr/bin/git-mgr"
 if [ ! -f "$bin" ]; then
     echo "meson install did not produce usr/bin/git-mgr" >&2

@@ -1,7 +1,7 @@
 ---
 title: "data/icons/Adwaita/"
 description: "Noun-folder icon source for Linux. Meson installs these files into the hicolor layout."
-version: "1.0.2"
+version: "1.0.4"
 status: current
 audience:
   - developers
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../meson.build
   - ../../../packaging/linux/debian/deb13/copyright
-last_updated: "2026-10-27"
+last_updated: "2026-10-28"
 ---
 
 # data/icons/Adwaita/
@@ -41,8 +41,8 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [app/](app/README.md) | 3 | Application identity rings (full-color, symbolic, busy). |
 | [archive/](archive/README.md) | 4 | Archive, package, export, and update marks. |
 | [branch/](branch/README.md) | 9 | Version-control branch, merge, and Git marks. |
-| [chrome/](chrome/README.md) | 7 | Window, tab, menu, and interactive UI chrome (including drag handle). |
-| [document/](document/README.md) | 7 | Document open/save/edit/revert and print. |
+| [chrome/](chrome/README.md) | 9 | Window, tab, menu, search, and interactive UI chrome (including drag handle). |
+| [document/](document/README.md) | 8 | Document open/save/edit/revert, recent, and print. |
 | [edit/](edit/README.md) | 3 | Edit and selection helpers on GitHub and Icon menus. |
 | [emoji/](emoji/README.md) | 1 | Emoji candidate; no command yet. |
 | [folder/](folder/README.md) | 7 | Files-tree and place folder glyphs. |
@@ -51,20 +51,21 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [library/](library/README.md) | 3 | Ctrl+O library status and Icon Info glyphs. |
 | [link/](link/README.md) | 1 | Markdown Link parent dropdown. |
 | [list/](list/README.md) | 12 | Markdown list parents/commands and list add/remove. |
-| [navigation/](navigation/README.md) | 4 | Up/down and pan disclose controls. |
+| [navigation/](navigation/README.md) | 5 | Up, down, next, and pan disclose controls. |
 | [object/](object/README.md) | 8 | Markdown object inserts (table, rule, code) and object-select. |
 | [settings/](settings/README.md) | 4 | System, display, browser, and diagnostics glyphs. |
 | [sidebar/](sidebar/README.md) | 2 | Left/right sidebar show controls and Markdown Map. |
 | [spell/](spell/README.md) | 1 | Spell-check candidate glyph. |
 | [text/](text/README.md) | 7 | Markdown text-format parent and mark glyphs. |
-| [view/](view/README.md) | 5 | Viewer mode and Versions delta glyphs. |
+| [view/](view/README.md) | 7 | Viewer mode, pin, overflow, and Versions delta glyphs. |
 
 ## Coverage
 
 | Source | Role in this catalog |
 |--------|----------------------|
 | This tree | The only SVG copies in the repo |
-| Installed `share/icons/hicolor/` | Meson writes these files into Freedesktop contexts at install time |
+| Installed `share/icons/git-manager/` | Meson writes these files into the `git-manager` icon theme. The app selects that theme, so these files win over Adwaita. `object/lang-function-symbolic.svg` is not installed |
+| Installed `share/icons/hicolor/` | Application icon only, so the desktop shell can find it |
 
 ## When to add a sibling
 
@@ -78,6 +79,8 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | Six Adwaita names used by the app join the catalog. Install goes to the `git-manager` theme (2026-10-28) |
+| 1.0.3 | `object/lang-function-symbolic.svg` stays in the catalog and is not installed (2026-10-28) |
 | 1.0.2 | Catalogued version-control, AI, diagnostics, and public-share symbolics (2026-10-27) |
 | 1.0.1 | Debian copyright link is `packaging/linux/debian/deb13/copyright` (2026-10-24) |
 | 1.0.0 | Initial noun catalog: copies from hicolor and markdown research assets (2026-10-24) |

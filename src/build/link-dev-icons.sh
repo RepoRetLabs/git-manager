@@ -1,11 +1,11 @@
 #!/bin/sh
-# Symlink data/icons/Adwaita sources into the hicolor layout Meson installs.
+# Symlink data/icons/Adwaita sources into the layouts Meson installs.
 # Bytes stay in the noun folders. build/ is gitignored.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 src_icons=$root/data/icons
-dest=$root/build/share/icons/hicolor
+dest=$root/build/share/icons
 app_id=$(sed -n "s/^application_id = '\\([^']*\\)'/\\1/p" "$root/meson.build")
 if [ -z "$app_id" ]; then
     echo "link-dev-icons: application_id missing in meson.build" >&2
@@ -36,15 +36,15 @@ for line in text.splitlines():
         continue
     block = "\n".join(chunk)
     started = False
-    if "icons" not in block or "hicolor" not in block:
+    if "icons" not in block:
         continue
     install = block.split("install_dir:", 1)[1]
     quoted = re.findall(r"'([^']+)'", install)
     rel = [token for token in quoted if token not in ("datadir", "icons")]
-    # rel begins with hicolor / size / context
-    if not rel or rel[0] != "hicolor":
+    # rel begins with the theme name, then size and context.
+    if not rel or rel[0] not in ("hicolor", "git-manager"):
         raise SystemExit(f"link-dev-icons: unexpected install_dir in:\n{block}")
-    out_dir = dest.joinpath(*rel[1:])
+    out_dir = dest.joinpath(*rel)
     out_dir.mkdir(parents=True, exist_ok=True)
     for raw in block.split("install_dir:")[0].splitlines():
         raw = raw.strip().rstrip(",")
@@ -56,7 +56,7 @@ for line in text.splitlines():
                 suffix = "-symbolic.svg"
             src = icons / "Adwaita" / "app" / f"{app_id}{suffix}"
             name = src.name
-        elif raw.startswith("'icons/Adwaita/"):
+        elif raw.startswith("'icons/Adwaita/") or raw.startswith("'icons/git-manager/"):
             rel_src = raw.strip("'")[len("icons/"):]
             src = icons / rel_src
             name = src.name

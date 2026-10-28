@@ -10,6 +10,9 @@ use crate::settings::{self, KEY_STYLE_VARIANT};
 
 pub(crate) const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
 
+/// Icon theme that holds this repo's SVGs. It inherits Adwaita.
+pub const VENDORED_ICON_THEME: &str = "git-manager";
+
 /// Icon directories implied by an executable path.
 /// Linux prefix, a `share/icons` folder beside the executable, and a macOS bundle.
 #[must_use]
@@ -63,9 +66,21 @@ pub fn install_icons() {
         return;
     };
     let theme = gtk::IconTheme::for_display(&display);
+    let mut use_vendored = false;
     for path in vendored_icon_dirs() {
         if path.is_dir() {
             theme.add_search_path(&path);
+        }
+        if path.join(VENDORED_ICON_THEME).join("index.theme").is_file() {
+            use_vendored = true;
+        }
+    }
+    if use_vendored {
+        // The display icon theme rejects set_theme_name. The process-local
+        // GTK setting is what that theme follows, and it does not write
+        // the desktop icon-theme setting.
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_icon_theme_name(Some(VENDORED_ICON_THEME));
         }
     }
 }
@@ -329,7 +344,7 @@ mod tests {
         assert!(icon.is_file(), "{}", icon.display());
         let meson = include_str!("../../data/meson.build");
         assert!(
-            meson.contains("hicolor' / 'scalable' / 'categories'"),
+            meson.contains("git-manager' / 'scalable' / 'categories'"),
             "Windows and macOS bundles only search share/icons"
         );
     }
@@ -442,5 +457,55 @@ mod tests {
                 assert!(icon.icon_name().is_some(), "{name} did not resolve");
             }
         }
+    }
+
+    #[gtk::test]
+    fn vendored_theme_supplies_icons_the_system_theme_also_has() {
+        let status = std::process::Command::new("sh")
+            .arg("src/build/link-dev-icons.sh")
+            .status()
+            .expect("link dev icons");
+        assert!(status.success(), "link-dev-icons.sh failed");
+        install_icons();
+        let display = gtk::gdk::Display::default().expect("display");
+        let theme = gtk::IconTheme::for_display(&display);
+        assert_eq!(theme.theme_name().as_str(), "git-manager");
+        for name in [
+            "document-open-recent-symbolic",
+            "go-next-symbolic",
+            "system-search-symbolic",
+            "view-more-symbolic",
+            "view-pin-symbolic",
+            "window-close-symbolic",
+            "edit-copy-symbolic",
+        ] {
+            let path = icon_file_path(&theme, name);
+            assert!(
+                path.components()
+                    .any(|part| part.as_os_str() == "git-manager"),
+                "{name} resolved to {path:?}, outside the git-manager icon theme"
+            );
+        }
+        let fallback = icon_file_path(&theme, "go-previous-symbolic");
+        assert!(
+            fallback
+                .components()
+                .any(|part| part.as_os_str() == "Adwaita"),
+            "go-previous-symbolic should stay on the inherited Adwaita theme, got {fallback:?}"
+        );
+    }
+
+    fn icon_file_path(theme: &gtk::IconTheme, name: &str) -> std::path::PathBuf {
+        let icon = theme.lookup_icon(
+            name,
+            &[],
+            16,
+            1,
+            gtk::TextDirection::Ltr,
+            gtk::IconLookupFlags::empty(),
+        );
+        icon.file()
+            .and_then(|file| file.path())
+            .unwrap_or_else(|| panic!("{name} did not resolve to a file"))
     }
 }

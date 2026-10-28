@@ -34,12 +34,16 @@ custom_target(
   build_by_default: true,
 )
 
-# Source files live under icons/Adwaita/. Install them into the Freedesktop
-# hicolor layout so the desktop and share/icons lookup still work.
+# Source files live under icons/Adwaita/. The desktop shell looks up the
+# application icon in hicolor. In-app names use the git-manager theme, which
+# inherits Adwaita for anything this package does not ship.
+install_data(
+  'icons/git-manager/index.theme',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager',
+)
+
 install_data(
   'icons/Adwaita/app' / (application_id + '.svg'),
-  'icons/Adwaita/settings/preferences-desktop-display-symbolic.svg',
-  'icons/Adwaita/settings/web-browser-symbolic.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
 )
 
@@ -50,8 +54,21 @@ install_data(
 )
 
 install_data(
+  'icons/Adwaita/app' / (application_id + '.svg'),
+  'icons/Adwaita/settings/preferences-desktop-display-symbolic.svg',
+  'icons/Adwaita/settings/web-browser-symbolic.svg',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'apps',
+)
+
+install_data(
+  'icons/Adwaita/app' / (application_id + '-symbolic.svg'),
+  'icons/Adwaita/app' / (application_id + '-busy-symbolic.svg'),
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'symbolic' / 'apps',
+)
+
+install_data(
   'icons/Adwaita/settings/applications-system-symbolic.svg',
-  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'categories',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'categories',
 )
 
 install_data(
@@ -59,7 +76,7 @@ install_data(
   'icons/Adwaita/folder/folder-publicshare-symbolic.svg',
   'icons/Adwaita/folder/folder-symbolic.svg',
   'icons/Adwaita/folder/user-trash-symbolic.svg',
-  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'places',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'places',
 )
 
 install_data(
@@ -69,7 +86,7 @@ install_data(
   'icons/Adwaita/folder/folder-open-symbolic.svg',
   'icons/Adwaita/folder/folder-visiting-symbolic.svg',
   'icons/Adwaita/archive/software-update-available-symbolic.svg',
-  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'status',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'status',
 )
 
 install_data(
@@ -79,6 +96,7 @@ install_data(
   'icons/Adwaita/view/delta-symbolic.svg',
   'icons/Adwaita/document/document-edit-symbolic.svg',
   'icons/Adwaita/document/document-new-symbolic.svg',
+  'icons/Adwaita/document/document-open-recent-symbolic.svg',
   'icons/Adwaita/document/document-open-symbolic.svg',
   'icons/Adwaita/document/document-print-symbolic.svg',
   'icons/Adwaita/document/document-revert-rtl-symbolic.svg',
@@ -104,6 +122,7 @@ install_data(
   'icons/Adwaita/github/github-symbolic.svg',
   'icons/Adwaita/github/github.svg',
   'icons/Adwaita/navigation/go-down-symbolic.svg',
+  'icons/Adwaita/navigation/go-next-symbolic.svg',
   'icons/Adwaita/navigation/go-up-symbolic.svg',
   'icons/Adwaita/library/help-about-symbolic.svg',
   'icons/Adwaita/image/insert-image-symbolic.svg',
@@ -111,7 +130,8 @@ install_data(
   'icons/Adwaita/object/insert-object-symbolic.svg',
   'icons/Adwaita/text/insert-text-symbolic.svg',
   'icons/Adwaita/archive/io.github.gitmanager.archive-close-symbolic.svg',
-  'icons/Adwaita/object/lang-function-symbolic.svg',
+  # object/lang-function-symbolic.svg stays in the catalog and is not
+  # installed. Debian libgtksourceview-5-common owns that hicolor path.
   'icons/Adwaita/list/list-add-symbolic.svg',
   'icons/Adwaita/chrome/list-drag-handle-symbolic.svg',
   'icons/Adwaita/list/list-remove-symbolic.svg',
@@ -124,6 +144,7 @@ install_data(
   'icons/Adwaita/navigation/pan-down-symbolic.svg',
   'icons/Adwaita/navigation/pan-end-symbolic.svg',
   'icons/Adwaita/library/selection-mode-symbolic.svg',
+  'icons/Adwaita/chrome/system-search-symbolic.svg',
   'icons/Adwaita/settings/system-diagnostics-symbolic.svg',
   'icons/Adwaita/sidebar/sidebar-show-right-symbolic.svg',
   'icons/Adwaita/sidebar/sidebar-show-symbolic.svg',
@@ -149,12 +170,15 @@ install_data(
   'icons/Adwaita/list/view-list-ordered-symbolic.svg',
   'icons/Adwaita/list/view-list-symbolic.svg',
   'icons/Adwaita/list/view-list-theme-symbolic.svg',
+  'icons/Adwaita/view/view-more-symbolic.svg',
+  'icons/Adwaita/view/view-pin-symbolic.svg',
   'icons/Adwaita/view/view-paged-symbolic.svg',
   'icons/Adwaita/view/view-restore-symbolic.svg',
   'icons/Adwaita/view/view-reveal-symbolic.svg',
+  'icons/Adwaita/chrome/window-close-symbolic.svg',
   'icons/Adwaita/chrome/window-maximize-symbolic.svg',
   'icons/Adwaita/chrome/window-restore-symbolic.svg',
-  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'actions',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'actions',
 )
 
 install_man('git-mgr.1')

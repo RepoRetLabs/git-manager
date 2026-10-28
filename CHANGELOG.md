@@ -6,6 +6,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- The Debian package installs when GtkSourceView already ships the same icon.
+- Icons in the app come from the set shipped with Git Manager. Names that set omits still use the system theme.
+
 ### [0.6.0] - 2026-10-28
 
 #### Added

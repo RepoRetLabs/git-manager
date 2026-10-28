@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor install tree for the app ring and vendored symbolics, plus Adwaita noun-folder portability catalog. Open when adding a symbolic; not desktop or gschema.
-version: "1.1.3"
+version: "1.1.5"
 status: current
 audience:
   - developers
@@ -12,12 +12,12 @@ related:
   - ../meson.build
   - ../../packaging/linux/debian/deb13/copyright
   - ./Adwaita/README.md
-last_updated: "2026-10-24"
+last_updated: "2026-10-28"
 ---
 
 # data/icons/
 
-Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/linux/debian/deb13/copyright)
+Installable icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/linux/debian/deb13/copyright)
 (CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0; attribute GNOME Project).
 
 **Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build) · [Adwaita catalog](./Adwaita/README.md)
@@ -26,18 +26,21 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 
 | File | Function |
 |------|----------|
-| [Adwaita/](./Adwaita/README.md) | Icon files. The app bundle and Meson both read this tree. Meson installs copies into the system hicolor layout |
+| [Adwaita/](./Adwaita/README.md) | Icon files. Meson installs copies into the `git-manager` theme |
+| [git-manager/](./git-manager/README.md) | Theme index. The app selects this theme so lookup uses the repo SVGs |
 
 ## Install vs catalog
 
 | Tree | Role |
 |------|------|
-| `Adwaita/` | The only icon tree in the repo. Linux loads these files. Windows and Mac sets can sit beside this folder later |
-| Installed `share/icons/hicolor/` | Meson copies the Adwaita SVGs here so the desktop icon theme can find them |
+| `Adwaita/` | The only SVG tree in the repo. Windows and Mac sets can sit beside this folder later |
+| `git-manager/` | Theme index. Installed beside the copied SVGs under `share/icons/git-manager/` |
+| Installed `share/icons/git-manager/` | In-app lookup. The theme inherits Adwaita for a name this package does not ship. `Adwaita/object/lang-function-symbolic.svg` is not installed |
+| Installed `share/icons/hicolor/` | Application icon for the desktop shell |
 
 ## When to add a sibling
 
-Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list it in that folder’s README, and add an `install_data` row in [data/meson.build](../meson.build) for the hicolor context GTK should install. Record the license in [debian/copyright](../../packaging/linux/debian/deb13/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
+Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list it in that folder’s README, and add an `install_data` row in [data/meson.build](../meson.build) for the `git-manager` theme context GTK should install. Keep the application icon in `hicolor` as well. Record the license in [debian/copyright](../../packaging/linux/debian/deb13/copyright). Bundled SVG icons may keep an xmlns attribute because that address is never fetched. A real link (href or an external reference) stays forbidden.
 
 ---
 
@@ -45,6 +48,8 @@ Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list 
 
 | Version | Notes |
 |---------|--------|
+| 1.1.5 | In-app icons install into the `git-manager` theme. Six Adwaita names join the catalog (2026-10-28) |
+| 1.1.4 | Do not install `lang-function-symbolic.svg`; GtkSourceView owns that hicolor path (2026-10-28) |
 | 1.1.3 | Debian copyright link is `packaging/linux/debian/deb13/copyright` (2026-10-24) |
 | 1.1.2 | Removed the in-repo `hicolor/` tree. Adwaita is the only icon source; Meson still installs a hicolor layout (2026-10-24) |
 | 1.1.0 | Added `Adwaita/` noun portability catalog (copies from hicolor + markdown research). hicolor stays install source (2026-10-24) |

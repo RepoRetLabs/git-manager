@@ -1,7 +1,7 @@
 ---
 title: "Debian packaging"
 description: How to build the vendor git-manager and git-manager-nautilus .debs; when Debian Policy applies.
-version: "1.2.7"
+version: "1.2.9"
 status: current
 audience:
   - developers
@@ -60,7 +60,7 @@ dpkg-deb --contents packaging/git-manager_*_amd64.deb
 dpkg-deb --info packaging/git-manager-nautilus_*_all.deb
 ```
 
-Ship under `/usr`: binary `/usr/bin/git-mgr`, schema under `share/glib-2.0/schemas`, desktop under `share/applications`, metainfo under `share/metainfo`, icons in hicolor, docs under `share/doc/git-manager`. The Nautilus package ships `share/nautilus-python/extensions/git_manager_nautilus.py` only.
+Ship under `/usr`: binary `/usr/bin/git-mgr`, schema under `share/glib-2.0/schemas`, desktop under `share/applications`, metainfo under `share/metainfo`, in-app icons in `share/icons/git-manager/`, the application icon in hicolor, docs under `share/doc/git-manager`. Do not ship `hicolor/scalable/actions/lang-function-symbolic.svg`. Debian `libgtksourceview-5-common` already owns that file, and dpkg refuses the unpack. The Nautilus package ships `share/nautilus-python/extensions/git_manager_nautilus.py` only.
 
 Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](../../../../src/nautilus/README.md).
 
@@ -68,6 +68,8 @@ Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](..
 
 | Version | Notes |
 |---------|--------|
+| 1.2.9 | In-app icons ship in the `git-manager` theme. Hicolor keeps the application icon (2026-10-28) |
+| 1.2.8 | Omit `lang-function-symbolic.svg`; `libgtksourceview-5-common` owns it (2026-10-28) |
 | 1.2.7 | Deb filename 0.6.0 (2026-10-28) |
 | 1.2.6 | Recipe path is `packaging/linux/debian/deb13/` (2026-10-24) |
 | 1.2.5 | Deb filename 0.5.0 (2026-10-19) |
