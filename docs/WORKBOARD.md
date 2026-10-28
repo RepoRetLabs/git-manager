@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.633.0"
+version: "1.634.0"
 status: current
 audience:
   - ai-agents
@@ -58,7 +58,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-28 **No active program.** `files-list-v1` is complete. The phase table is empty.
+- 2026-10-28 **No active program.** `files-list-v1` is complete at `2b5335af`. The phase table is empty.
 
 ## Deferred
 
@@ -70,7 +70,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
-| [files-list-v1](./plan/archive/files-list-v1/README.md) | 2026-10-28 | Files list, trash undo, and OS open |
+| [files-list-v1](./plan/archive/files-list-v1/README.md) | 2026-10-28 | Files list, trash undo, and OS open at `2b5335af` |
 | [markdown-enhancement-2](./research/archive/markdown-enhancement-2/README.md) | 2026-10-28 | `p4`–`p16` at `f621512a` |
 | [core-host-v1](./plan/core-host-v1/README.md) | 2026-10-25 | Host split `53f9d9f8` |
 | [md-fix-v1](./plan/archive/md-fix-v1/) | 2026-10-21 | Drop, YAML, spell, helper, pictures, light print |
@@ -95,6 +95,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.634.0 | `files-list-v1` recorded at `2b5335af` (2026-10-28) |
 | 1.633.0 | No active program. `files-list-v1` archived. The phase table is empty (2026-10-28) |
 | 1.632.0 | `launch-jail` through `open-native` done. Commit — (2026-10-28) |
 | 1.631.0 | Open checkpoint. `launch-jail` through `preview-gate`, then `open-native` (2026-10-28) |
