@@ -7496,6 +7496,919 @@ fn duo_narrow_tuck_lays_out_compare_sources_only_at_rest() {
 }
 
 #[test]
+fn duo_enter_parks_file_2_at_the_right_edge() {
+    let rest = duo_enter_columns(0.0, 800);
+    assert_eq!(rest.left_w, 400, "file 1 starts at half");
+    assert_eq!(rest.right_x, 400, "file 2 starts beside file 1");
+    assert_eq!(rest.right_w, 400, "file 2 is one half");
+    let gone = duo_enter_columns(1.0, 800);
+    assert_eq!(
+        gone.left_w, 800,
+        "file 1 fills the pair when file 2 has left"
+    );
+    assert_eq!(
+        gone.right_x, 800,
+        "file 2 sits on the right edge, the same direction as the Tools pane"
+    );
+    let mid = duo_enter_columns(0.5, 800);
+    assert_eq!(mid.right_x, 600, "file 2 is halfway in from the right edge");
+    assert_eq!(mid.left_w, 600, "file 1's right edge meets file 2");
+    let head = duo_enter_header_slots(1.0, 800, 8);
+    assert_eq!(
+        head.left_w, 800,
+        "file 1's name fills the header as file 2 leaves"
+    );
+    assert_eq!(head.right_w, 0, "file 2's name is off the right edge");
+    let side = duo_enter_header_slots(0.0, 800, 8);
+    assert_eq!(side.left_w, 400);
+    assert_eq!(side.right_x, 400);
+    assert_eq!(side.right_w, 400);
+    let handoff = duo_split_handoff_columns(1.0, 800);
+    assert_eq!(
+        handoff.left_w, 400,
+        "Preview | Editor keeps the preview half while file 2 is still off stage"
+    );
+    assert_eq!(handoff.right_x, 800, "file 2 starts at the right edge");
+    let mid = duo_split_handoff_columns(0.5, 800);
+    assert_eq!(mid.left_w, 400, "the preview half does not grow");
+    assert_eq!(mid.right_x, 600, "file 2 crosses the editor column");
+}
+
+fn find_label_text(widget: &impl gtk::prelude::IsA<gtk::Widget>, text: &str) -> Option<gtk::Label> {
+    fn walk(widget: &gtk::Widget, text: &str, depth: u32) -> Option<gtk::Label> {
+        use gtk::prelude::{Cast, WidgetExt};
+
+        if depth > 32 {
+            return None;
+        }
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            if label.text().as_str() == text {
+                return Some(label.clone());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node, text, depth + 1) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(widget.upcast_ref(), text, 0)
+}
+
+fn preview_label_texts(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> String {
+    fn walk(widget: &gtk::Widget, out: &mut String, depth: u32) {
+        use gtk::prelude::{Cast, WidgetExt};
+
+        if depth > 32 {
+            return;
+        }
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            out.push_str(label.text().as_str());
+            out.push('|');
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            walk(&node, out, depth + 1);
+            child = node.next_sibling();
+        }
+    }
+    let mut out = String::new();
+    walk(widget.upcast_ref(), &mut out, 0);
+    out
+}
+
+fn href_label(root: &gtk::Widget, href: &str) -> gtk::Label {
+    fn walk(widget: &gtk::Widget, href: &str) -> Option<gtk::Label> {
+        use gtk::prelude::{Cast, WidgetExt};
+
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            if label.label().contains(href) {
+                return Some(label.clone());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node, href) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(root, href).unwrap_or_else(|| panic!("missing link {href}"))
+}
+
+fn activate_href(label: &gtk::Label, href: &str) {
+    use gtk::glib::prelude::ObjectExt;
+
+    let _stopped: bool = label.emit_by_name("activate-link", &[&href]);
+}
+
+#[gtk::test]
+fn ctrl_activation_opens_the_other_pane_from_each_preview() {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let paths = Rc::new(Cell::new(0u32));
+    let picks = Rc::new(Cell::new(0u32));
+    let record = opened.clone();
+    pane.connect_open_other(move |right, rel, _| {
+        record.borrow_mut().push((right, rel.to_path_buf()));
+    });
+    let path_hits = paths.clone();
+    pane.connect_open_path(move |_, _| {
+        path_hits.set(path_hits.get().saturating_add(1));
+    });
+    let pick_hits = picks.clone();
+    pane.connect_duo_pick(move |_, _| {
+        pick_hits.set(pick_hits.get().saturating_add(1));
+    });
+
+    let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        "# A\n\n[from-main](main-target.md)\n",
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let main = href_label(pane.md_box.upcast_ref(), "main-target.md");
+    crate::host::linux::common::markdown::preview::arm_preview_link_press(&main, 1, ctrl);
+    activate_href(&main, "main-target.md");
+    let wait = opened.clone();
+    assert!(
+        crate::test_support::try_pump_until_for(2_000, move || wait.borrow().len() == 1),
+        "the main preview Ctrl+Click did not open the other pane: {:?}",
+        opened.borrow()
+    );
+    assert_eq!(
+        opened.borrow().as_slice(),
+        &[(false, PathBuf::from("main-target.md"))]
+    );
+    assert_eq!(paths.get(), 0, "Ctrl+Click must not open in this pane");
+    assert_eq!(
+        picks.get(),
+        0,
+        "Ctrl+Click must not replace the clicked compare side"
+    );
+
+    let main_body = "# A\n\n[from-main](main-target.md)\n";
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        main_body,
+        Path::new("docs/b.md"),
+        "docs/b.md",
+        None,
+        "# B\n\n[from-right](right-target.md)\n",
+        Some(tmp.path()),
+    );
+    let left = href_label(pane.md_box.upcast_ref(), "main-target.md");
+    crate::host::linux::common::markdown::preview::arm_preview_link_press(&left, 1, ctrl);
+    activate_href(&left, "main-target.md");
+    let wait = opened.clone();
+    assert!(
+        crate::test_support::try_pump_until_for(2_000, move || wait.borrow().len() == 2),
+        "the left preview Ctrl+Click did not open the other pane: {:?}",
+        opened.borrow()
+    );
+    let right = href_label(pane.compare_right_md_box.upcast_ref(), "right-target.md");
+    crate::host::linux::common::markdown::preview::arm_preview_link_press(&right, 1, ctrl);
+    activate_href(&right, "right-target.md");
+    let wait = opened.clone();
+    assert!(
+        crate::test_support::try_pump_until_for(2_000, move || wait.borrow().len() == 3),
+        "the right preview Ctrl+Click did not open the other pane: {:?}",
+        opened.borrow()
+    );
+    assert_eq!(
+        opened.borrow().as_slice(),
+        &[
+            (false, PathBuf::from("main-target.md")),
+            (false, PathBuf::from("main-target.md")),
+            (true, PathBuf::from("docs/right-target.md")),
+        ]
+    );
+    assert_eq!(paths.get(), 0, "Ctrl+Click must not open in this pane");
+    assert_eq!(
+        picks.get(),
+        0,
+        "Ctrl+Click must not replace the clicked compare side"
+    );
+}
+
+fn widget_is_in(widget: &gtk::Widget, ancestor: &gtk::Widget) -> bool {
+    use gtk::prelude::WidgetExt;
+
+    if widget == ancestor {
+        return true;
+    }
+    let mut parent = widget.parent();
+    while let Some(node) = parent {
+        if node == *ancestor {
+            return true;
+        }
+        parent = node.parent();
+    }
+    false
+}
+
+#[gtk::test]
+fn file1_keeps_its_preview_scroller() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let body = "# A\n\n[to-c](c.md)\n";
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let scroll = pane.md_nav.md_scroll.clone();
+    let before = scroll.vadjustment().value();
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let same_scroller = widget_is_in(scroll.upcast_ref(), pane.compare_left_stack.upcast_ref());
+    let after = pane.md_nav.md_scroll.vadjustment().value();
+    assert!(
+        same_scroller && (after - before).abs() < 0.5,
+        "file 1 changed scrollers"
+    );
+}
+
+#[gtk::test]
+fn second_file_reuses_the_open_preview() {
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let body = "# A\n\n[to-c](c.md)\n";
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let label = find_label_text(&pane.md_box, "to-c").expect("the open preview link");
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    assert!(
+        widget_is_in(label.upcast_ref(), pane.md_box.upcast_ref()),
+        "file 1 keeps the preview that was already open"
+    );
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    assert!(
+        widget_is_in(label.upcast_ref(), pane.md_box.upcast_ref()),
+        "closing the pair puts that same preview back"
+    );
+}
+
+#[gtk::test]
+fn second_file_keeps_the_preview_scroll() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let mut body = String::from("# Top\n\n");
+    for n in 0..60 {
+        body.push_str(&format!(
+            "Paragraph {n} is long enough to fill the preview column.\n\n"
+        ));
+    }
+    body.push_str("[to-c](c.md)\n");
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let preview = pane.md_nav.md_scroll.clone();
+    crate::test_support::pump_until("the open preview can scroll", {
+        let preview = preview.clone();
+        move || {
+            let adj = preview.vadjustment();
+            preview.width() > 1 && adj.upper() > adj.page_size() + 120.0
+        }
+    });
+    let adj = pane.md_nav.md_scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value((max * 0.55).clamp(80.0, max));
+    let saved = adj.value();
+    assert!(
+        saved > 40.0,
+        "the preview did not leave the top before the second file opened"
+    );
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the second file finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    let value = pane.md_nav.md_scroll.vadjustment().value();
+    assert!(
+        widget_is_in(
+            pane.md_nav.md_scroll.upcast_ref(),
+            pane.compare_left_stack.upcast_ref()
+        ) && (value - saved).abs() < 0.5,
+        "the open preview returned to the top at {value} instead of {saved}"
+    );
+    drop(win);
+}
+
+fn long_markdown(mark: &str) -> String {
+    let mut body = format!("# Top\n\n[{mark}](c.md)\n\n");
+    for n in 0..60 {
+        body.push_str(&format!(
+            "Paragraph {n} is long enough to fill the preview column.\n\n"
+        ));
+    }
+    body
+}
+
+#[gtk::test]
+fn reopen_pair_uses_the_scroll_from_the_single_file() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let body = long_markdown("kept-mark");
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let preview = pane.md_nav.md_scroll.clone();
+    crate::test_support::pump_until("the open preview can scroll", {
+        let preview = preview.clone();
+        move || {
+            let adj = preview.vadjustment();
+            preview.width() > 1 && adj.upper() > adj.page_size() + 120.0
+        }
+    });
+    let adj = pane.md_nav.md_scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value((max * 0.55).clamp(80.0, max));
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the first pair finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("file 1 is alone again", move || {
+        pane_wait.pages.visible_child_name().as_deref() == Some("work")
+            && pane_wait.current_rel.borrow().as_deref() == Some(Path::new("a.md"))
+            && pane_wait.compare_anim.borrow().is_none()
+    });
+    let adj = pane.md_nav.md_scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    let fresh = (max * 0.2).clamp(0.0, max);
+    adj.set_value(fresh);
+    let saved = adj.value();
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the same pair opens again", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    let value = pane.md_nav.md_scroll.vadjustment().value();
+    assert!(
+        widget_is_in(
+            pane.md_nav.md_scroll.upcast_ref(),
+            pane.compare_left_stack.upcast_ref()
+        ) && (value - saved).abs() < 0.5,
+        "the second open restored an older pair offset at {value} instead of {saved}"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn replacing_one_side_scrolls_only_that_side() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let body = long_markdown("kept-mark");
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let preview = pane.md_nav.md_scroll.clone();
+    crate::test_support::pump_until("file 1 can scroll", {
+        let preview = preview.clone();
+        move || {
+            let adj = preview.vadjustment();
+            preview.width() > 1 && adj.upper() > adj.page_size() + 120.0
+        }
+    });
+    let adj = pane.md_nav.md_scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value((max * 0.55).clamp(80.0, max));
+    let saved = adj.value();
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the pair finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    let held = pane.md_nav.md_scroll.vadjustment().value();
+    assert!(
+        (held - saved).abs() < 0.5,
+        "the first pair left file 1 at {held} instead of {saved}"
+    );
+    assert!(
+        pane.compare_right_md_scroll.vadjustment().value() < 0.5,
+        "file 2 did not start at the top"
+    );
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("c.md"),
+        "c.md",
+        None,
+        "# C\n",
+        Some(tmp.path()),
+    );
+    let value = pane.md_nav.md_scroll.vadjustment().value();
+    let home = widget_is_in(
+        pane.md_nav.md_scroll.upcast_ref(),
+        pane.compare_left_stack.upcast_ref(),
+    );
+    assert!(
+        pane.file1_preview_scroller_in_pair.get() && home && (value - saved).abs() < 0.5,
+        "replacing file 2 moved file 1 to {value} instead of {saved} home={home} flag={}",
+        pane.file1_preview_scroller_in_pair.get()
+    );
+    pane.show_compare_files(
+        Path::new("d.md"),
+        "d.md",
+        None,
+        &body,
+        Path::new("c.md"),
+        "c.md",
+        None,
+        "# C\n",
+        Some(tmp.path()),
+    );
+    assert!(
+        !pane.file1_preview_scroller_in_pair.get()
+            && !widget_is_in(
+                pane.md_nav.md_scroll.upcast_ref(),
+                pane.compare_left_stack.upcast_ref()
+            )
+            && widget_is_in(
+                pane.compare_left_md_scroll.upcast_ref(),
+                pane.compare_left_stack.upcast_ref()
+            )
+            && pane.compare_left_md_scroll.vadjustment().value() < 0.5,
+        "replacing file 1 kept the previous file's scroller"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn split_editor_scroll_stays_on_its_scroller() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let body = long_markdown("kept-mark");
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.set_md_view(MdViewMode::Split);
+    let editor = pane.file_scroll.clone();
+    crate::test_support::pump_until("the editor can scroll", {
+        let editor = editor.clone();
+        move || {
+            let adj = editor.vadjustment();
+            editor.width() > 1 && adj.upper() > adj.page_size() + 80.0
+        }
+    });
+    pane.open_top_gen.set(0);
+    let adj = pane.file_scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value((max * 0.45).clamp(40.0, max));
+    let saved = adj.value();
+    assert!(
+        saved > 40.0,
+        "the editor did not leave the top before the second file opened, max {max}"
+    );
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("split opens the second file", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    let during_adj = pane.file_scroll.vadjustment();
+    let during = during_adj.value();
+    assert!(
+        !widget_is_in(
+            pane.file_scroll.upcast_ref(),
+            pane.compare_left_stack.upcast_ref()
+        ) && (during - saved).abs() < 0.5,
+        "opening file 2 moved the editor scroll to {during} instead of {saved} upper={} page={} width={}",
+        during_adj.upper(),
+        during_adj.page_size(),
+        pane.file_scroll.width()
+    );
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("split file 1 is alone again", move || {
+        pane_wait.pages.visible_child_name().as_deref() == Some("work")
+            && pane_wait.compare_anim.borrow().is_none()
+    });
+    let value = pane.file_scroll.vadjustment().value();
+    assert!(
+        (value - saved).abs() < 0.5,
+        "leaving the pair moved the editor scroll to {value} instead of {saved}"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn empty_preview_box_paints_again() {
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let body = "# Top\n\n[kept-mark](c.md)\n";
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    assert!(
+        find_label_text(&pane.md_box, "kept-mark").is_some(),
+        "the open preview painted"
+    );
+    reparent_children(&pane.md_box, &pane.compare_left_md_box);
+    pane.paint_markdown_preview();
+    assert!(
+        find_label_text(&pane.md_box, "kept-mark").is_some(),
+        "the first return to the open file paints its preview"
+    );
+}
+
+#[gtk::test]
+fn kept_side_keeps_its_loaded_text() {
+    use gtk::prelude::TextBufferExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let body = "# Top\n\n[kept-mark](c.md)\n\nParagraph fills the preview.\n";
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the second file finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    let text = pane
+        .compare_left_buf
+        .text(
+            &pane.compare_left_buf.start_iter(),
+            &pane.compare_left_buf.end_iter(),
+            false,
+        )
+        .to_string();
+    assert!(
+        text.contains("kept-mark"),
+        "the kept file's text stays loaded, buffer is {text:?}"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn return_to_kept_file_paints_the_preview() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let mut body = String::from("# Top\n\n[kept-mark](c.md)\n\n");
+    for n in 0..40 {
+        body.push_str(&format!("Paragraph {n} fills the preview.\n\n"));
+    }
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let kept = find_label_text(&pane.md_box, "kept-mark").expect("the open preview link");
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the second file finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    assert!(
+        widget_is_in(kept.upcast_ref(), pane.md_box.upcast_ref())
+            && widget_is_in(
+                pane.md_nav.md_scroll.upcast_ref(),
+                pane.compare_left_stack.upcast_ref()
+            ),
+        "the open spring rebuilt the kept preview"
+    );
+    pane.show_file(
+        Path::new("c.md"),
+        "c.md",
+        None,
+        "# C\n\n[other](d.md)\n",
+        Path::new("c.md"),
+        Some(tmp.path()),
+    );
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the original file is the only file", move || {
+        pane_wait.pages.visible_child_name().as_deref() == Some("work")
+            && pane_wait.current_rel.borrow().as_deref() == Some(Path::new("a.md"))
+            && pane_wait.compare_anim.borrow().is_none()
+    });
+    let painted = find_label_text(&pane.md_box, "kept-mark")
+        .expect("the first return to the open file paints its preview");
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    let pane_wait = pane.clone();
+    crate::test_support::pump_until("the second open finishes sliding in", move || {
+        pane_wait.compare_anim.borrow().is_none() && !pane_wait.compare_open_pending.get()
+    });
+    assert!(
+        widget_is_in(painted.upcast_ref(), pane.md_box.upcast_ref())
+            && widget_is_in(
+                pane.md_nav.md_scroll.upcast_ref(),
+                pane.compare_left_stack.upcast_ref()
+            ),
+        "the second open rebuilt the kept preview"
+    );
+    drop(win);
+}
+
+#[gtk::test]
+fn swapped_preview_link_stays_with_its_column() {
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        "# A\n\n[to-c](c.md)\n",
+        Path::new("docs/b.md"),
+        "docs/b.md",
+        None,
+        "# B\n\n[to-d](d.md)\n",
+        Some(tmp.path()),
+    );
+    let original = find_label_text(&pane.compare_left_md_box, "to-c").expect("file 1 link");
+    pane.commit_compare_swap();
+    let shown = find_label_text(&pane.compare_right_md_box, "to-c").unwrap_or_else(|| {
+        panic!(
+            "file 2 shows the link that crossed with A. right [{}] left [{}] pending {} modes {:?} {:?}",
+            preview_label_texts(&pane.compare_right_md_box),
+            preview_label_texts(&pane.compare_left_md_box),
+            pane.compare_open_pending.get(),
+            pane.compare_side_mode(false),
+            pane.compare_side_mode(true),
+        )
+    });
+    assert_ne!(
+        original, shown,
+        "crossing the documents must not move file 1's link onto file 2"
+    );
+    assert_eq!(
+        pane.compare_right_md_nav.file_rel.borrow().as_deref(),
+        Some(Path::new("a.md"))
+    );
+}
+
+#[gtk::test]
+fn duo_plain_text_types_and_markdown_editor_types() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("src/main.rs"),
+        "src/main.rs",
+        None,
+        "fn main() {}\n",
+        Path::new("docs/note.md"),
+        "docs/note.md",
+        None,
+        "# Note\n",
+        None,
+    );
+    assert!(
+        pane.compare_left_view.is_editable(),
+        "a non-Markdown side accepts typing"
+    );
+    assert!(
+        !pane.compare_right_view.is_editable(),
+        "Markdown Preview stays read-only"
+    );
+    pane.set_compare_focus(true);
+    pane.choose_md_view(MdViewMode::Editor);
+    assert!(
+        pane.compare_right_view.is_editable() && pane.compare_right_view.is_cursor_visible(),
+        "Markdown Editor on a side accepts typing"
+    );
+    assert!(
+        !pane.compare_left_buf.can_undo(),
+        "loading the plain-text file is not an undo step"
+    );
+    pane.compare_left_view.buffer().insert_at_cursor("x");
+    assert!(
+        pane.compare_left_buf.can_undo(),
+        "a typed character on the plain-text side can be undone"
+    );
+}
+
+#[test]
 fn duo_header_keeps_file_1_while_file_2_tucks() {
     let rest = duo_header_slots(0.0, 800, 800, 8);
     assert_eq!(rest.left_w, 400, "file 1 starts at half");
@@ -7866,17 +8779,27 @@ fn duo_half_name_is_the_worklist_without_a_hamburger() {
         "picking the other open file does nothing"
     );
     assert!(
-        compare_open_resets_side(false, None, false) && compare_open_resets_side(false, None, true),
+        compare_open_resets_side(false, None, false, false)
+            && compare_open_resets_side(false, None, true, false),
         "a new pair resets both sides"
     );
     assert!(
-        !compare_open_resets_side(true, None, false),
+        !compare_open_resets_side(true, None, false, false),
         "the same pair keeps its scroll"
     );
     assert!(
-        compare_open_resets_side(false, Some(true), true)
-            && !compare_open_resets_side(false, Some(true), false),
+        compare_open_resets_side(false, Some(true), true, false)
+            && !compare_open_resets_side(false, Some(true), false, false),
         "replacing file 2 leaves file 1's scroll"
+    );
+    assert!(
+        !compare_open_resets_side(false, None, false, true)
+            && compare_open_resets_side(false, None, true, true),
+        "opening a second file resets only the new side"
+    );
+    assert!(
+        !compare_kept_side_streams(true, true),
+        "a kept side does not start another stream"
     );
 }
 

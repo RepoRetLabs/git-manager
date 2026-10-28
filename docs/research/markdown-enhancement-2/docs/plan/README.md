@@ -17,3 +17,7 @@ Each brief repeats the log rows it owns. Do not start a phase before the one it 
 | [p10-print-preview.md](p10-print-preview.md) | p10 | p6 and p7 |
 | [p11-duo-slide.md](p11-duo-slide.md) | p11 | Nothing in the helper chain |
 | [p12-duo-editor.md](p12-duo-editor.md) | p12 | p3, p4, and p5 |
+| [p13-duo-link-ctrl.md](p13-duo-link-ctrl.md) | p13 | Nothing in the helper chain. Pair with p14 |
+| [p14-duo-pane-reuse.md](p14-duo-pane-reuse.md) | p14 | Nothing in the helper chain. Pair with p13 |
+| [p15-preview-owner.md](p15-preview-owner.md) | p15 | p14 |
+| [p16-one-scroller.md](p16-one-scroller.md) | p16 | p15 |

@@ -1,7 +1,7 @@
 ---
 title: "Markdown enhancement 2"
-description: "Implementation order for the observation log: parser nouns, helper geometry, link helper, picture paths, YAML frontmatter, offscreen print, and two-file slides."
-version: "0.1.5"
+description: "Implementation order for the observation log: parser nouns, helper geometry, link helper, picture paths, YAML frontmatter, offscreen print, two-file slides, Ctrl+Click other-pane links, one-to-two pane reuse, and one preview writer."
+version: "0.1.10"
 status: current
 audience:
   - ai-agents
@@ -12,14 +12,14 @@ related:
   - docs/plan/README.md
   - ../markdown-enhancement/LOG.md
   - ../README.md
-last_updated: "2026-10-22"
+last_updated: "2026-10-28"
 ---
 
 # Markdown enhancement 2
 
 Implementation order for the findings in [LOG.md](../markdown-enhancement/LOG.md). Nothing in that log is dropped. A phase brief repeats the rows it owns.
 
-**Version:** 0.1.5  
+**Version:** 0.1.9  
 **Location:** `docs/research/markdown-enhancement-2/PLAN.md`  
 **Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [log](../markdown-enhancement/LOG.md) · [docs/research/](../README.md)
 
@@ -27,7 +27,7 @@ Implementation order for the findings in [LOG.md](../markdown-enhancement/LOG.md
 
 Repair the shipped markdown surface in an order that does not pile new work onto the wrong file, and does not print or enable a bar that is still broken.
 
-`p2` and `p3` are done. Next is `p4`: keep the Link Helper open across a file choice and the heading list. Do not start `p5` until that panel survives both. The note is [LOG.md](../markdown-enhancement/LOG.md).
+`p4` through `p16` are done on the [live board](../../WORKBOARD.md). The note is [LOG.md](../markdown-enhancement/LOG.md).
 
 ## Relations
 
@@ -43,6 +43,8 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 | YAML words (`p8`) | After the fold layout, so the labels are not mid-animation |
 | Two-file Editor (`p12`) | The helper geometry (`p1`–`p3`) and the link panel (`p4`, `p5`) are what that pane will enable. A read-only view stays read-only until then |
 | Two-file slide (`p11`) | Does not wait on the helper. It does wait on one spring. Open, wide Tools, close file 2, and close file 1 are four directions of that spring, in that order inside the phase |
+| One preview writer (`p15`) | `p14` already moves the widgets. This phase stops the other painters from clearing them or from skipping an empty box |
+| One scroller per slot (`p16`) | `p15` keeps the preview tree. This phase keeps the scroller that holds it. The editor scroller follows only after the preview scroller move is proven |
 
 ## Order
 
@@ -61,6 +63,10 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 | `p10` | Print rows 1, 2, and 3, one offscreen preview |
 | `p11` | Two-file rows 1, 2, 3, and 4 |
 | `p12` | Two-file row 5, Editor mode edits |
+| `p13` | Ctrl+Click on a link opens the target in the other pane |
+| `p14` | Reuse the open pane between one file and two |
+| `p15` | One preview writer. The painted record travels with the widgets |
+| `p16` | One scroller per slot. File 1 keeps the scroller already on screen |
 
 ## File shape
 
@@ -75,8 +81,14 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 | `p10` | None | The snapshot is a function in `src/markdown/printer.rs`. `print.rs` stays the item list | `print_snapshot.rs`, `show_text.rs`, or a typesetter module |
 | `p11` | None | The spring stays in `src/markdown/split.rs` and `editor.rs` | `slide_file.rs` |
 | `p12` | None | The compare views already exist. This phase turns editing on | `duo_edit.rs` |
+| `p13` | None | Edits stay in `src/host/linux/common/markdown/preview.rs`. No new leaf until a structure ruling | A new leaf without a structure ruling |
+| `p14` | None | Edits stay in `src/host/linux/common/worktree/editor.rs` and `src/host/linux/common/ui/files_tree.rs`. No new leaf until a structure ruling | A new leaf without a structure ruling |
+| `p15` | None | Edits stay in `editor.rs`. `files_tree.rs` and `preview.rs` only for the empty kept buffer and the block-cache copy | A new leaf, or a second painted flag that does not travel with the widgets |
+| `p16` | None | File 1's existing scroller becomes the left column. Edits stay in `editor.rs` | A scroll table, a timer, or moving only the preview children |
 
 `p0` updates `src/markdown/mod.rs` and `src/markdown/README.md` in the same change. Tests are `paths_tests.rs` and `front_matter_tests.rs`, the same noun-plus-tests shape as `links_tests.rs`. `syntax.rs` keeps the form, the slugs, the outline, the shape compare, and the copy span. Those walk `MdBlock` or are written while it is built. They are one remaining job, not a size split.
+
+No new leaf is added in `p13`, `p14`, `p15`, or `p16` until a structure ruling (one job per module) for `preview.rs`, `editor.rs`, and `files_tree.rs`. Size alone is not a split reason ([code-density.md](../../../kit/rules/code-density.md): "It is not split on size alone").
 
 ## Non-goals
 
@@ -90,6 +102,11 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 
 | Version | Notes |
 |---------|--------|
+| 0.1.10 | `p16` done. File 1 keeps its scroller (2026-10-28) |
+| 0.1.9 | `p16` open. One scroller per slot (2026-10-28) |
+| 0.1.8 | `p15` done. The kept buffer stays loaded. An empty preview box paints (2026-10-28) |
+| 0.1.7 | `p15` in Order and File-shape. One preview writer. No new leaf (2026-10-28) |
+| 0.1.6 | `p13` and `p14` in Order and File-shape. Mission points at the live board. No new leaf until a structure ruling (2026-10-27) |
 | 0.1.5 | Markdown GTK views live in `src/markdown/<noun>.rs` (2026-10-22) |
 | 0.1.4 | p2 and p3 done. Next is p4 (2026-10-22) |
 | 0.1.3 | Pill tracks the editor host. Full screen and collapse remain (2026-10-22) |

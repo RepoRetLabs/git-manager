@@ -3145,6 +3145,20 @@ fn compare_side_head(
     rel: &Path,
     right: bool,
 ) -> Result<workdir::WorktreeFileHead, workdir::WorkdirError> {
+    if !right {
+        if let Some(text) = reload.editor.open_text_if_current(rel) {
+            return Ok(workdir::WorktreeFileHead {
+                file: workdir::WorktreeFile {
+                    rel: rel.to_path_buf(),
+                    text: Some(text),
+                    binary: false,
+                    editable: true,
+                },
+                truncated: false,
+                size: 0,
+            });
+        }
+    }
     if let Some(text) = reload.editor.compare_text_if_current(rel, right) {
         return Ok(workdir::WorktreeFileHead {
             file: workdir::WorktreeFile {
@@ -3239,25 +3253,35 @@ fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximi
         &right_text,
         Some(&repo),
     );
-    if let (true, Some(text)) = (left_head.truncated, left_head.file.text.as_deref()) {
-        let ticket = reload.editor.begin_compare_stream(
-            editor::LoadSink::CompareLeft,
-            left,
-            &repo,
-            left_head.size,
-            text.len() as u64,
-        );
-        start_stream_load(reload, &repo, left, editor::LoadSink::CompareLeft, ticket);
+    if editor::compare_kept_side_streams(
+        left_head.truncated,
+        reload.editor.skip_compare_left_stream(),
+    ) {
+        if let Some(text) = left_head.file.text.as_deref() {
+            let ticket = reload.editor.begin_compare_stream(
+                editor::LoadSink::CompareLeft,
+                left,
+                &repo,
+                left_head.size,
+                text.len() as u64,
+            );
+            start_stream_load(reload, &repo, left, editor::LoadSink::CompareLeft, ticket);
+        }
     }
-    if let (true, Some(text)) = (right_head.truncated, right_head.file.text.as_deref()) {
-        let ticket = reload.editor.begin_compare_stream(
-            editor::LoadSink::CompareRight,
-            right,
-            &repo,
-            right_head.size,
-            text.len() as u64,
-        );
-        start_stream_load(reload, &repo, right, editor::LoadSink::CompareRight, ticket);
+    if editor::compare_kept_side_streams(
+        right_head.truncated,
+        reload.editor.skip_compare_right_stream(),
+    ) {
+        if let Some(text) = right_head.file.text.as_deref() {
+            let ticket = reload.editor.begin_compare_stream(
+                editor::LoadSink::CompareRight,
+                right,
+                &repo,
+                right_head.size,
+                text.len() as u64,
+            );
+            start_stream_load(reload, &repo, right, editor::LoadSink::CompareRight, ticket);
+        }
     }
 }
 
@@ -3625,6 +3649,20 @@ fn open_worktree_file(reload: &HistoryReload, rel: &Path, unmaximize: bool) -> R
         .borrow()
         .clone()
         .ok_or_else(|| "no repository is open.".to_string())?;
+    if let Some((text, _)) = reload.editor.compare_memory(rel) {
+        let file = workdir::WorktreeFile {
+            rel: rel.to_path_buf(),
+            text: Some(text),
+            binary: false,
+            editable: true,
+        };
+        if unmaximize {
+            present_worktree_file(reload, &repo, &file);
+        } else if !refresh_worktree_file_already_showing(reload, rel) {
+            paint_worktree_file(reload, &repo, &file, false);
+        }
+        return Ok(());
+    }
     if reload.editor.shows(rel)
         && !reload.editor.compare_showing()
         && reload.editor.editor_phase_loading()

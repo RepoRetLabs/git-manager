@@ -1383,29 +1383,34 @@ fn md_flow_label(
             md_refresh_flow_nodes(&label);
         }
     ));
-    let ctrl_at_click = Rc::new(Cell::new(false));
+    let _ = link_press(&label);
     let ctrl_gesture = gtk::GestureClick::new();
     ctrl_gesture.set_button(gtk::gdk::BUTTON_PRIMARY);
     ctrl_gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let ctrl_clear = ctrl_at_click.clone();
-    ctrl_gesture.connect_pressed(move |_, _, _, _| ctrl_clear.set(false));
-    let ctrl_set = ctrl_at_click.clone();
-    ctrl_gesture.connect_released(move |gesture, n_press, _, _| {
-        if n_press != 1 {
+    ctrl_gesture.connect_pressed(move |gesture, n_press, _, _| {
+        let Some(widget) = gesture.widget() else {
             return;
-        }
-        ctrl_set.set(
-            gesture
-                .current_event_state()
-                .contains(gtk::gdk::ModifierType::CONTROL_MASK),
-        );
+        };
+        let Ok(pressed) = widget.downcast::<gtk::Label>() else {
+            return;
+        };
+        // The label claims the sequence on press, so release never arrives.
+        // `n_press` 1 with Control is the other-pane click.
+        let state = gesture.current_event_state();
+        let mods = if n_press == 1 && state.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
+            state
+        } else {
+            gtk::gdk::ModifierType::empty()
+        };
+        store_link_press(&pressed, n_press, mods);
     });
     label.add_controller(ctrl_gesture);
     label.connect_activate_link(glib::clone!(
         #[strong]
         nav,
         move |label, uri| {
-            let ctrl = ctrl_at_click.get() || control_held(label.upcast_ref());
+            let (n_press, mods) = take_link_press(label);
+            let ctrl = preview_link_ctrl(n_press, mods, keyboard_control_held(label.upcast_ref()));
             md_handle_link(label.upcast_ref(), &nav, uri, ctrl);
             glib::Propagation::Stop
         }
@@ -1493,13 +1498,77 @@ fn pango_href_attr(href: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn control_held(widget: &gtk::Widget) -> bool {
+/// `n_press` 1 is the mouse click and decides by itself. `n_press` 0 is a key
+/// activation, which uses the keyboard fallback. A double-click is neither.
+#[must_use]
+pub(crate) fn preview_link_ctrl(
+    n_press: i32,
+    press_mods: gtk::gdk::ModifierType,
+    keyboard_ctrl: bool,
+) -> bool {
+    if n_press == 1 {
+        return press_mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    }
+    if n_press > 1 {
+        return false;
+    }
+    keyboard_ctrl
+}
+
+struct LinkPress {
+    n_press: Cell<i32>,
+    mods: Cell<gtk::gdk::ModifierType>,
+}
+
+fn link_press(label: &gtk::Label) -> &LinkPress {
+    unsafe {
+        if label.data::<LinkPress>("gm-link-press").is_none() {
+            label.set_data(
+                "gm-link-press",
+                LinkPress {
+                    n_press: Cell::new(0),
+                    mods: Cell::new(gtk::gdk::ModifierType::empty()),
+                },
+            );
+        }
+        label
+            .data::<LinkPress>("gm-link-press")
+            .expect("link press")
+            .as_ref()
+    }
+}
+
+fn store_link_press(label: &gtk::Label, n_press: i32, mods: gtk::gdk::ModifierType) {
+    let note = link_press(label);
+    note.n_press.set(n_press);
+    note.mods.set(mods);
+}
+
+fn take_link_press(label: &gtk::Label) -> (i32, gtk::gdk::ModifierType) {
+    let note = link_press(label);
+    (
+        note.n_press.replace(0),
+        note.mods.replace(gtk::gdk::ModifierType::empty()),
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn arm_preview_link_press(
+    label: &gtk::Label,
+    n_press: i32,
+    mods: gtk::gdk::ModifierType,
+) {
+    store_link_press(label, n_press, mods);
+}
+
+/// Ctrl+Enter. The pointer device does not carry the keyboard Ctrl key.
+fn keyboard_control_held(widget: &gtk::Widget) -> bool {
     widget
         .display()
         .default_seat()
-        .and_then(|seat| seat.pointer())
-        .is_some_and(|pointer| {
-            pointer
+        .and_then(|seat| seat.keyboard())
+        .is_some_and(|keyboard| {
+            keyboard
                 .modifier_state()
                 .contains(gtk::gdk::ModifierType::CONTROL_MASK)
         })
@@ -1738,6 +1807,57 @@ pub(crate) fn inline_markup(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod link_ctrl_tests {
+    use super::preview_link_ctrl;
+
+    #[test]
+    fn preview_link_ctrl_uses_the_press_and_the_keyboard() {
+        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
+        let none = gtk::gdk::ModifierType::empty();
+        assert!(
+            preview_link_ctrl(1, ctrl, false),
+            "Ctrl on the press opens the other pane"
+        );
+        assert!(
+            !preview_link_ctrl(1, none, true),
+            "a plain press stays in this pane"
+        );
+        assert!(
+            preview_link_ctrl(0, none, true),
+            "Ctrl+Enter uses the keyboard"
+        );
+        assert!(!preview_link_ctrl(0, none, false));
+        assert!(
+            !preview_link_ctrl(2, ctrl, true),
+            "a double-click does not open the other pane"
+        );
+    }
+
+    #[test]
+    fn preview_link_ctrl_reads_the_press_and_the_keyboard() {
+        let src = include_str!("preview.rs");
+        let press = src
+            .find("ctrl_gesture.connect_pressed")
+            .expect("press handler");
+        let press_body = &src[press..press + 700];
+        assert!(
+            press_body.contains("current_event_state()")
+                && press_body.contains("CONTROL_MASK")
+                && press_body.contains("n_press == 1"),
+            "Ctrl is read on the capture press"
+        );
+        let keyboard = src
+            .find("fn keyboard_control_held")
+            .expect("keyboard fallback");
+        let keyboard_body = &src[keyboard..keyboard + 450];
+        assert!(
+            keyboard_body.contains("keyboard()") && !keyboard_body.contains(".pointer()"),
+            "the fallback is the seat keyboard, not the pointer"
+        );
+    }
 }
 
 #[cfg(test)]

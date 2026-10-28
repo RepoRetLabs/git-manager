@@ -13,5 +13,5 @@ Implementation order built from [the observation log](../markdown-enhancement/LO
 ## How to use
 
 1. Read `PLAN.md` for why a phase waits on another.
-2. Use `WORKBOARD.md` for which phase is next. `p4` is paused and blocked on `md-modular-v1` in [docs/WORKBOARD.md](../../WORKBOARD.md).
+2. Use `WORKBOARD.md` for which phase is next. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md). `p4` through `p16` are done.
 3. Open the matching brief under `docs/plan/` before changing code. The brief holds the issue, the explanation, and the recommendation from the log.

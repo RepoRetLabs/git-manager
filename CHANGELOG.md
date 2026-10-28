@@ -22,6 +22,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Two files: the second file slides in from the right and leaves through that edge. Changing one slot stays in place. Non-Markdown and Markdown Editor sides can be typed in.
+- Ctrl+click on a preview link is read on press. One open file opens the second pane. A left-pane link opens on the right, and a right-pane link opens on the left.
+- Opening a second file keeps that file's scroller, preview, and caret, and does not read it again. The first return paints the preview. Closing the pair puts it back.
+- From Markdown Split, the preview half stays put while the second file slides into the editor column. Replacing the other file leaves the first scroll. Replacing the first file starts at the top.
+- After 1 and 2 exchange, a Markdown link stays on the column that shows that file. The address comes from the file on screen.
 - The Markdown preview shows an in-repository picture even when its relative target climbs, and scrolls the natural picture height. A path that leaves the repository stays refused.
 - Undo, Redo, and the markdown helper sit in the editor half from the first frame, and narrow columns collapse into More. Helper menus open on hover, including inside More.
 - While the editor scrolls, the Link Helper stays inside the editor and rides the edge it meets, then returns beside the caret.

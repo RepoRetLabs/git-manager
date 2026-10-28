@@ -60,6 +60,46 @@ pub(crate) fn duo_swap_paths(
     (right.to_path_buf(), left.to_path_buf())
 }
 
+/// File 2 entering from the right edge, or leaving through it.
+///
+/// Progress 0 is side by side. Progress 1 gives file 1 the full width and parks
+/// file 2 on the right edge. Narrow Tools keeps [`md_split_editor_x`] instead.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DuoEnterColumns {
+    pub left_w: i32,
+    pub right_x: i32,
+    pub right_w: i32,
+}
+
+/// Preview | Editor hands off to a second file. The preview half stays put.
+/// File 2 travels in from the right edge, through the column the editor held.
+#[must_use]
+pub(crate) fn duo_split_handoff_columns(progress: f64, width: i32) -> DuoEnterColumns {
+    let width = width.max(0);
+    let half = md_split_half_width(width).min(width);
+    let t = progress.clamp(0.0, 1.0);
+    let travel = ((t * f64::from(half)).round() as i32).clamp(0, half);
+    DuoEnterColumns {
+        left_w: half,
+        right_x: half.saturating_add(travel).min(width),
+        right_w: half,
+    }
+}
+
+#[must_use]
+pub(crate) fn duo_enter_columns(progress: f64, width: i32) -> DuoEnterColumns {
+    let width = width.max(0);
+    let half = md_split_half_width(width);
+    let t = progress.clamp(0.0, 1.0);
+    let travel = ((t * f64::from((width - half).max(0))).round() as i32).clamp(0, width);
+    let right_x = half.saturating_add(travel).min(width);
+    DuoEnterColumns {
+        left_w: right_x,
+        right_x,
+        right_w: half,
+    }
+}
+
 /// Editor origin in a Split host. Progress 0 is beside Viewer; 1 tucks fully under it.
 #[must_use]
 pub(crate) fn md_split_editor_x(progress: f64, width: i32) -> i32 {
@@ -112,6 +152,11 @@ mod md_split_layout {
         pub progress: Cell<f64>,
         pub swap: Cell<f64>,
         pub stack_full: Cell<bool>,
+        /// File 2 enters and leaves at the right edge. Narrow Tools leaves this false
+        /// and keeps the tuck under file 1.
+        pub from_right: Cell<bool>,
+        /// Preview | Editor keeps file 1 at half width while file 2 enters.
+        pub hold_left: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -196,6 +241,33 @@ mod md_split_layout {
                         return;
                     }
                     let progress = self.progress.get();
+                    if self.from_right.get() {
+                        let cols = if self.hold_left.get() {
+                            super::duo_split_handoff_columns(progress, width)
+                        } else {
+                            super::duo_enter_columns(progress, width)
+                        };
+                        if rtl {
+                            let file1_x = (width - cols.left_w) as f32;
+                            let file2_x = (width - cols.right_x - cols.right_w) as f32;
+                            let p_t = gsk::Transform::new()
+                                .translate(&graphene::Point::new(file1_x, 0.0));
+                            preview.allocate(cols.left_w, height, baseline, Some(p_t));
+                            let e_t = gsk::Transform::new()
+                                .translate(&graphene::Point::new(file2_x, 0.0));
+                            editor.allocate(cols.right_w, height, baseline, Some(e_t));
+                        } else {
+                            preview.allocate(cols.left_w, height, baseline, None);
+                            let x = cols.right_x as f32;
+                            let transform = if x.abs() < 0.5 {
+                                None
+                            } else {
+                                Some(gsk::Transform::new().translate(&graphene::Point::new(x, 0.0)))
+                            };
+                            editor.allocate(cols.right_w, height, baseline, transform);
+                        }
+                        return;
+                    }
                     let editor_x = md_split_editor_x(progress, width);
                     if rtl {
                         let preview_x = (width - half) as f32;
@@ -260,6 +332,29 @@ impl MdSplitLayout {
     #[must_use]
     pub(crate) fn progress(&self) -> f64 {
         self.imp().progress.get()
+    }
+
+    pub(crate) fn set_from_right(&self, from_right: bool) {
+        let imp = self.imp();
+        if imp.from_right.get() == from_right {
+            return;
+        }
+        imp.from_right.set(from_right);
+        self.layout_changed();
+    }
+
+    pub(crate) fn set_hold_left(&self, hold: bool) {
+        let imp = self.imp();
+        if imp.hold_left.get() == hold {
+            return;
+        }
+        imp.hold_left.set(hold);
+        self.layout_changed();
+    }
+
+    #[must_use]
+    pub(crate) fn hold_left(&self) -> bool {
+        self.imp().hold_left.get()
     }
 
     pub(crate) fn set_progress(&self, progress: f64) {
