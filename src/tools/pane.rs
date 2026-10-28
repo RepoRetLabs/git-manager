@@ -307,7 +307,7 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
         ToolsCaptureAccel {
             action: "win.toggle-tools-expanded",
             normally: &[TOOLS_MAXIMIZE_ACCEL, TOOLS_MAXIMIZE_ACCEL_US],
-            while_terminal: TOOLS_CAPTURE_NONE,
+            while_terminal: &[TOOLS_MAXIMIZE_ACCEL, TOOLS_MAXIMIZE_ACCEL_US],
         },
         ToolsCaptureAccel {
             action: "win.new-tools-tab",
@@ -322,7 +322,7 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
         ToolsCaptureAccel {
             action: "win.cycle-tools-session",
             normally: &["<Control>equal"],
-            while_terminal: TOOLS_CAPTURE_NONE,
+            while_terminal: &["<Control>equal"],
         },
         ToolsCaptureAccel {
             action: "win.md-view-preview",
@@ -440,8 +440,8 @@ pub fn tools_deployed_width(content_width: i32, clamp_px: i32, wide: bool, third
     }
 }
 
-/// Wide compare and any open Files document share the file area in thirds.
-/// The empty page, History, and GitHub stay on the document-column cap.
+/// Wide compare and any Files page, including no file, share the file area in thirds.
+/// History and GitHub stay on the document-column cap.
 #[must_use]
 pub fn tools_shares_thirds(pair: bool, markdown_split: bool) -> bool {
     pair || markdown_split

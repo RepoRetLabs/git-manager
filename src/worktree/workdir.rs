@@ -31,6 +31,8 @@ pub struct RepoView {
     pub tab: RepoTab,
     pub tree_file: Option<PathBuf>,
     pub tree_cursor: Option<PathBuf>,
+    /// Every selected Files row. A two-file view needs both, not only `tree_file`.
+    pub tree_picks: Vec<PathBuf>,
     pub expanded: Vec<PathBuf>,
     pub github_file: Option<(String, StatusSide)>,
     pub history_commit: Option<usize>,
@@ -40,6 +42,12 @@ pub struct RepoView {
     pub editor_scroll: u32,
     /// Markdown Viewer vertical place, same scale.
     pub viewer_scroll: u32,
+    /// Left file of a two-file view. Editor half, then preview half.
+    pub compare_left_editor: u32,
+    pub compare_left_viewer: u32,
+    /// Right file of a two-file view. Editor half, then preview half.
+    pub compare_right_editor: u32,
+    pub compare_right_viewer: u32,
 }
 
 /// Denominator for [`scroll_place`]: `0` is top, this value is the bottom.

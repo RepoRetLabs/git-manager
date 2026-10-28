@@ -6,7 +6,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [Unreleased]
+### [0.6.0] - 2026-10-28
 
 #### Added
 
@@ -26,6 +26,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Switching repositories leaves the keyboard in the preview or the file list when Tools did not have it.
+- Switching to another repository and coming back keeps each file's scroll in a side-by-side view.
+- Switching to another repository and coming back keeps a two-file selection and the side-by-side view.
+- While the Tools terminal has the keyboard, Ctrl+Shift+] still resizes the pane and Ctrl+= still switches the session.
+- A too-large picture asks before it opens in another application. A preview does not follow a dangling link. A desktop entry is held even under another name.
+- On a wide window, Tools stays one third of the file area when no file is selected.
 - Files rows have a 2px gap above the selection, and one empty row under the last file.
 - Dragging a file near the top or bottom of the Files list keeps scrolling, and moves faster at the edge.
 - Copy and Ctrl+C copy every selected file. A right-click on a file that is not selected copies that file.

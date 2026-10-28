@@ -5080,6 +5080,10 @@ fn show_none_writes_the_empty_title_and_body() {
     pane.show_none(title, body);
     assert_eq!(pane.empty.title().as_str(), title);
     assert_eq!(pane.empty.description().as_deref(), Some(body));
+    assert!(
+        pane.document_column_thirds(),
+        "no file selected still takes a third of a wide Tools column"
+    );
 }
 
 #[gtk::test]

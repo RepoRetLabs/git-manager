@@ -60,6 +60,14 @@ fn open_class_holds_an_executable_and_opens_a_plain_file() {
         OpenClass::Hold(OpenHold::DesktopExec),
         "a desktop Exec line was opened"
     );
+    let renamed = tmp.path().join("notes.txt");
+    fs::write(&renamed, b"[Desktop Entry]\nType=Application\nExec=true\n")
+        .expect("renamed desktop");
+    assert_eq!(
+        classify_open_file(&renamed),
+        OpenClass::Hold(OpenHold::DesktopExec),
+        "a desktop entry under another name was opened"
+    );
 }
 
 #[test]
@@ -83,6 +91,12 @@ fn jail_refuses_dotdot_and_absolute_paths() {
         Err(MediaDeny::Absolute)
     );
     assert!(jail_preview_src(root, "photo.png").is_ok());
+    std::os::unix::fs::symlink("missing-target", root.join("dangling")).expect("dangling");
+    assert_eq!(
+        jail_preview_src(root, "dangling"),
+        Err(MediaDeny::Outside),
+        "a dangling symlink was previewed"
+    );
 }
 
 #[test]

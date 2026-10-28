@@ -45,7 +45,7 @@ pub fn classify_open_bytes(name: &str, bytes: &[u8], executable: bool) -> OpenCl
     } else {
         bytes
     };
-    if desktop_name(name) {
+    if desktop_name(name) || desktop_entry_header(prefix) {
         if desktop_exec(prefix) {
             return OpenClass::Hold(OpenHold::DesktopExec);
         }
@@ -89,6 +89,11 @@ pub fn classify_open_file(path: &Path) -> OpenClass {
 
 fn desktop_name(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".desktop")
+}
+
+fn desktop_entry_header(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    text.lines().any(|line| line.trim() == "[Desktop Entry]")
 }
 
 fn desktop_exec(bytes: &[u8]) -> bool {
@@ -185,7 +190,7 @@ pub fn jail_preview_src(workdir: &Path, src: &str) -> Result<PathBuf, MediaDeny>
         return Err(MediaDeny::Absolute);
     }
     let normalized = normalize_preview_rel(Path::new(src))?;
-    workdir::jail_abs(workdir, &normalized).map_err(|err| match err {
+    let abs = workdir::jail_abs(workdir, &normalized).map_err(|err| match err {
         WorkdirError::GitDir => MediaDeny::GitDir,
         WorkdirError::AppDir => MediaDeny::AppDir,
         WorkdirError::Outside | WorkdirError::NotFound | WorkdirError::InvalidName => {
@@ -194,7 +199,15 @@ pub fn jail_preview_src(workdir: &Path, src: &str) -> Result<PathBuf, MediaDeny>
         WorkdirError::Exists | WorkdirError::InsideSource | WorkdirError::Io { .. } => {
             MediaDeny::Outside
         }
-    })
+    })?;
+    if fs::symlink_metadata(&abs)
+        .ok()
+        .is_some_and(|meta| meta.file_type().is_symlink())
+        && fs::canonicalize(&abs).is_err()
+    {
+        return Err(MediaDeny::Outside);
+    }
+    Ok(abs)
 }
 
 /// External href / network in SVG markup. Local fragment refs stay allowed.

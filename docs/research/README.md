@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.34"
+version: "1.0.35"
 status: current
 audience:
   - ai-agents
@@ -55,6 +55,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
 | [kit-testing-rules-prompt.md](./kit-testing-rules-prompt.md) | Handoff for testing gates; promoted to `kit/rules/testing.md` and `docs/project_build/testing.md` |
 | [identify-dirty-svg-research.md](./identify-dirty-svg-research.md) | `xmlns:serif` picks the seven Serif exports in the Adwaita icon tree |
+| [security-audit-2026-10-28.md](./security-audit-2026-10-28.md) | Read of the jail, OS open, archive restore, and preview. Three fixes. Not a penetration test |
 
 ## When to add a sibling
 
@@ -66,6 +67,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.35 | Index the 2026-10-28 security read (2026-10-28) |
 | 1.0.34 | `icon-transformation-update/`, `markdown-enhancement/`, and `markdown-enhancement-2/` are archived (2026-10-28) |
 | 1.0.33 | `markdown-enhancement-2/` runs through `p16`. The live board owns status (2026-10-28) |
 | 1.0.32 | `markdown-enhancement-2/` runs through `p15`. The live board owns status (2026-10-28) |

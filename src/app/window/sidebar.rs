@@ -1911,7 +1911,7 @@ pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions
 }
 
 /// Suspend startup accelerators while the VTE has the keyboard.
-/// Ctrl+] stays bound so it can close the pane. Other chords return
+/// Ctrl+], Ctrl+Shift+], and Ctrl+= stay bound. Other chords return
 /// when focus leaves the terminal.
 /// Ctrl+P prints only while a Markdown file is the one on screen.
 /// The Tools terminal keeps the key (`win.print-markdown` in the capture table).

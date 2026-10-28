@@ -44,10 +44,19 @@ pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
     expanded.sort();
     let history = reload.history_cursor.get();
     let (editor_scroll, viewer_scroll) = reload.editor.capture_scroll_place();
+    let (compare_left_editor, compare_left_viewer, compare_right_editor, compare_right_viewer) =
+        if reload.editor.compare_showing() {
+            let (left_editor, left_viewer) = reload.editor.capture_compare_scroll(false);
+            let (right_editor, right_viewer) = reload.editor.capture_compare_scroll(true);
+            (left_editor, left_viewer, right_editor, right_viewer)
+        } else {
+            (0, 0, 0, 0)
+        };
     let view = workdir::RepoView {
         tab: reload.changes.tab.get(),
         tree_file: reload.changes.tree_current.borrow().clone(),
         tree_cursor: reload.changes.tree_cursor.borrow().clone(),
+        tree_picks: reload.changes.tree_picks.borrow().clone(),
         expanded,
         github_file: reload.changes.current.borrow().clone(),
         history_commit: history.map(|cursor| cursor.commit),
@@ -55,6 +64,10 @@ pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
         clipboard: reload.changes.clipboard.borrow().clone(),
         editor_scroll,
         viewer_scroll,
+        compare_left_editor,
+        compare_left_viewer,
+        compare_right_editor,
+        compare_right_viewer,
     };
     reload
         .repo_views
@@ -162,12 +175,20 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
         return;
     };
     *reload.changes.expanded.borrow_mut() = view.expanded.iter().cloned().collect();
-    reload.changes.tree_current.replace(view.tree_file.clone());
-    reload.changes.tree_cursor.replace(view.tree_cursor.clone());
+    let picks = if view.tree_picks.is_empty() {
+        view.tree_file.clone().into_iter().collect()
+    } else {
+        view.tree_picks.clone()
+    };
     reload
         .changes
-        .tree_picks
-        .replace(view.tree_file.clone().into_iter().collect());
+        .tree_current
+        .replace(view.tree_file.clone().or_else(|| picks.first().cloned()));
+    reload
+        .changes
+        .tree_cursor
+        .replace(view.tree_cursor.clone().or_else(|| view.tree_file.clone()));
+    reload.changes.tree_picks.replace(picks.clone());
     reload.changes.clipboard.replace(view.clipboard.clone());
     reload.changes.current.replace(view.github_file.clone());
     reload.changes.cursor.replace(view.github_file.clone());
@@ -189,6 +210,15 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     if conflicted {
         show_open_conflict(reload);
         return;
+    }
+    if view.tab == workdir::RepoTab::Repository && picks.len() == 2 {
+        reload.editor.queue_compare_scroll(
+            view.compare_left_editor,
+            view.compare_left_viewer,
+            view.compare_right_editor,
+            view.compare_right_viewer,
+        );
+        show_tree_picks_preview(reload);
     }
     if view.tab == workdir::RepoTab::History {
         if let Some(commit) = view.history_commit {
@@ -6332,6 +6362,142 @@ mod open_in_files_tests {
 
     fn row_dimmed(reload: &HistoryReload, rel: &str) -> bool {
         listed_dim(reload, rel).unwrap_or_else(|| panic!("no Files row for {rel}"))
+    }
+
+    #[gtk::test]
+    fn returning_to_a_repo_keeps_the_two_file_selection() {
+        use std::path::Path;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo_a = init_repo(&tmp.path().join("a"));
+        commit_keep(&repo_a);
+        let work_a = repo_a.workdir().expect("work a").to_path_buf();
+        drop(repo_a);
+        std::fs::write(work_a.join("left.txt"), "left\n").expect("left");
+        std::fs::write(work_a.join("right.txt"), "right\n").expect("right");
+        let repo_b = init_repo(&tmp.path().join("b"));
+        commit_keep(&repo_b);
+        let work_b = repo_b.workdir().expect("work b").to_path_buf();
+        drop(repo_b);
+
+        load_history(&work_a, &reload);
+        stop_status_poll(&reload);
+        reload
+            .changes
+            .tree_picks
+            .replace(vec![PathBuf::from("left.txt"), PathBuf::from("right.txt")]);
+        reload
+            .changes
+            .tree_current
+            .replace(Some(PathBuf::from("left.txt")));
+        show_tree_picks_preview(&reload);
+        assert!(
+            reload.editor.compare_showing(),
+            "the two files did not open side by side"
+        );
+
+        load_history(&work_b, &reload);
+        stop_status_poll(&reload);
+        load_history(&work_a, &reload);
+        stop_status_poll(&reload);
+
+        assert_eq!(
+            reload.changes.tree_picks.borrow().as_slice(),
+            &[Path::new("left.txt"), Path::new("right.txt")],
+            "returning to the repository dropped the two-file selection"
+        );
+        assert!(
+            reload.editor.compare_showing(),
+            "returning to the repository closed the side-by-side view"
+        );
+    }
+
+    #[gtk::test]
+    fn returning_to_a_repo_keeps_both_files_scrolled() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo_a = init_repo(&tmp.path().join("a"));
+        commit_keep(&repo_a);
+        let work_a = repo_a.workdir().expect("work a").to_path_buf();
+        drop(repo_a);
+        let body = (1..=240)
+            .map(|n| format!("line {n} of the side by side file\n"))
+            .collect::<String>();
+        std::fs::write(work_a.join("left.txt"), &body).expect("left");
+        std::fs::write(work_a.join("right.txt"), body.replace("line", "right")).expect("right");
+        let repo_b = init_repo(&tmp.path().join("b"));
+        commit_keep(&repo_b);
+        let work_b = repo_b.workdir().expect("work b").to_path_buf();
+        drop(repo_b);
+
+        load_history(&work_a, &reload);
+        stop_status_poll(&reload);
+        reload
+            .changes
+            .tree_picks
+            .replace(vec![PathBuf::from("left.txt"), PathBuf::from("right.txt")]);
+        reload
+            .changes
+            .tree_current
+            .replace(Some(PathBuf::from("left.txt")));
+        show_tree_picks_preview(&reload);
+        assert!(
+            reload.editor.compare_showing(),
+            "the two files did not open side by side"
+        );
+        pump_until("both files can scroll", || {
+            let (_, left_upper, left_page) = reload.editor.compare_editor_metrics(false);
+            let (_, right_upper, right_page) = reload.editor.compare_editor_metrics(true);
+            !reload.editor.compare_open_pending_for_test()
+                && left_upper > left_page + 80.0
+                && right_upper > right_page + 80.0
+        });
+        let (_, left_upper, left_page) = reload.editor.compare_editor_metrics(false);
+        let left_max = (left_upper - left_page).max(0.0);
+        reload
+            .editor
+            .set_compare_editor_value(false, (left_max * 0.35).clamp(40.0, left_max));
+        let (_, right_upper, right_page) = reload.editor.compare_editor_metrics(true);
+        let right_max = (right_upper - right_page).max(0.0);
+        reload
+            .editor
+            .set_compare_editor_value(true, (right_max * 0.70).clamp(40.0, right_max));
+        let (left_saved, left_upper, left_page) = reload.editor.compare_editor_metrics(false);
+        let (right_saved, right_upper, right_page) = reload.editor.compare_editor_metrics(true);
+        assert!(
+            left_saved > 30.0 && right_saved > 30.0,
+            "could not place the two files before leaving ({left_saved}, {right_saved})"
+        );
+        let left_place = crate::workdir::scroll_place(left_saved, left_upper, left_page);
+        let right_place = crate::workdir::scroll_place(right_saved, right_upper, right_page);
+
+        load_history(&work_b, &reload);
+        stop_status_poll(&reload);
+        load_history(&work_a, &reload);
+        stop_status_poll(&reload);
+        pump_until("both files laid out again", || {
+            let (_, left_upper, left_page) = reload.editor.compare_editor_metrics(false);
+            let (_, right_upper, right_page) = reload.editor.compare_editor_metrics(true);
+            !reload.editor.compare_open_pending_for_test()
+                && left_upper > left_page + 80.0
+                && right_upper > right_page + 80.0
+        });
+        pump_ms(80);
+        let (left_back, left_upper, left_page) = reload.editor.compare_editor_metrics(false);
+        let (right_back, right_upper, right_page) = reload.editor.compare_editor_metrics(true);
+        let left_target = crate::workdir::scroll_value(left_place, left_upper, left_page);
+        let right_target = crate::workdir::scroll_value(right_place, right_upper, right_page);
+        assert!(
+            (left_back - left_target).abs() < 48.0,
+            "left file scroll reset to {left_back} instead of {left_target}"
+        );
+        assert!(
+            (right_back - right_target).abs() < 48.0,
+            "right file scroll reset to {right_back} instead of {right_target}"
+        );
     }
 
     fn init_repo(dir: &std::path::Path) -> git2::Repository {

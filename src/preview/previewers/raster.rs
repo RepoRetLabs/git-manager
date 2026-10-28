@@ -148,12 +148,15 @@ impl LimitPage {
         {
             let root_slot = Rc::clone(&root);
             let rel_slot = Rc::clone(&rel);
-            open.connect_clicked(move |_| {
+            open.connect_clicked(move |button| {
                 let root = root_slot.borrow().clone();
                 let rel = rel_slot.borrow().clone();
                 if let (Some(root), Some(rel)) = (root, rel) {
-                    crate::host::linux::common::preview::launch::launch_jailed_file(
-                        None, &root, &rel,
+                    crate::host::linux::common::preview::launch::present_native_open(
+                        button.upcast_ref(),
+                        &root,
+                        &rel,
+                        None,
                     );
                 }
             });
@@ -352,6 +355,61 @@ mod tests {
     use crate::preview::registry::{Opened, PreviewHost, PreviewSlot};
     use crate::preview::safety::RASTER_TOO_LARGE;
 
+    fn over_limit_alert(fragment: &str) -> Option<adw::AlertDialog> {
+        use adw::prelude::AlertDialogExt;
+        use gtk::prelude::{Cast, WidgetExt};
+
+        fn walk(widget: &gtk::Widget, fragment: &str) -> Option<adw::AlertDialog> {
+            if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+                if dialog
+                    .heading()
+                    .is_some_and(|heading| heading.contains(fragment))
+                {
+                    return Some(dialog);
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(found) = walk(&node, fragment) {
+                    return Some(found);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        for widget in gtk::Window::list_toplevels() {
+            if let Some(found) = walk(widget.upcast_ref(), fragment) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn over_limit_click_open(dialog: &adw::AlertDialog) {
+        use adw::prelude::{AlertDialogExt, AlertDialogExtManual};
+        use gtk::prelude::{ButtonExt, WidgetExt};
+
+        assert!(dialog.has_response("open"), "missing open");
+        let text = dialog.response_label("open").to_string();
+        fn walk(widget: &gtk::Widget, text: &str) -> bool {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                if button.label().as_deref() == Some(text) {
+                    button.emit_clicked();
+                    return true;
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if walk(&node, text) {
+                    return true;
+                }
+                child = node.next_sibling();
+            }
+            false
+        }
+        assert!(walk(dialog.upcast_ref(), &text), "clicked {text}");
+    }
+
     struct Flag {
         limits: Cell<u32>,
     }
@@ -430,8 +488,18 @@ mod tests {
         let sink = Rc::new(RefCell::new(Vec::new()));
         let _guard = crate::host::linux::common::preview::launch::install_launch_sink(sink.clone());
         view.limit.activate_open();
+        assert!(
+            sink.borrow().is_empty(),
+            "Open externally launched before confirm"
+        );
+        let dialog = over_limit_alert("Open photo.png");
+        assert!(
+            dialog.is_some(),
+            "Open externally did not ask before a system launch"
+        );
+        over_limit_click_open(&dialog.expect("dialog"));
         let recorded = sink.borrow().clone();
-        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded.len(), 1, "confirm did not ask the OS");
         assert!(recorded[0].contains("photo.png"), "opened {}", recorded[0]);
         assert!(!recorded[0].contains("http"));
 

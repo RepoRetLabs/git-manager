@@ -136,6 +136,15 @@ struct EditedFrame {
     list_on: bool,
 }
 
+/// Saved vertical places for both files in a side-by-side view.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CompareScrollPlace {
+    pub left_editor: u32,
+    pub left_viewer: u32,
+    pub right_editor: u32,
+    pub right_viewer: u32,
+}
+
 /// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -326,6 +335,8 @@ pub(crate) struct EditorPane {
     /// Window editor-slide inset. A narrow compare pins this at 0.
     host_slide: Rc<RefCell<Option<PreviewSlideLayout>>>,
     pending_scroll: Rc<Cell<Option<(u32, u32)>>>,
+    /// Scroll places for both files, applied when a saved pair opens again.
+    pending_compare_scroll: Rc<Cell<Option<CompareScrollPlace>>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
@@ -1915,6 +1926,7 @@ impl EditorPane {
             on_tools_column: Rc::new(RefCell::new(None)),
             host_slide: Rc::new(RefCell::new(None)),
             pending_scroll: Rc::new(Cell::new(None)),
+            pending_compare_scroll: Rc::new(Cell::new(None)),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
@@ -3315,6 +3327,59 @@ impl EditorPane {
 
     pub(crate) fn queue_scroll_place(&self, editor: u32, viewer: u32) {
         self.pending_scroll.set(Some((editor, viewer)));
+    }
+
+    pub(crate) fn queue_compare_scroll(
+        &self,
+        left_editor: u32,
+        left_viewer: u32,
+        right_editor: u32,
+        right_viewer: u32,
+    ) {
+        self.pending_compare_scroll.set(Some(CompareScrollPlace {
+            left_editor,
+            left_viewer,
+            right_editor,
+            right_viewer,
+        }));
+    }
+
+    fn apply_pending_compare_scroll(&self) {
+        let Some(place) = self.pending_compare_scroll.take() else {
+            return;
+        };
+        if place.left_editor == 0
+            && place.left_viewer == 0
+            && place.right_editor == 0
+            && place.right_viewer == 0
+        {
+            return;
+        }
+        schedule_scrolled_place(self.compare_left_scroll.clone(), place.left_editor);
+        schedule_scrolled_place(self.compare_left_md_scroll.clone(), place.left_viewer);
+        schedule_scrolled_place(self.compare_right_scroll.clone(), place.right_editor);
+        schedule_scrolled_place(self.compare_right_md_scroll.clone(), place.right_viewer);
+    }
+
+    pub(crate) fn focus_open_document(&self) -> bool {
+        if self.compare_showing() {
+            let right = self.compare_focus_right.get();
+            let view = if right {
+                &self.compare_right_view
+            } else {
+                &self.compare_left_view
+            };
+            let preview = if right {
+                &self.compare_right_md_scroll
+            } else {
+                &self.compare_left_md_scroll
+            };
+            return view.grab_focus() || preview.grab_focus();
+        }
+        if self.pages.visible_child_name().as_deref() == Some("work") {
+            return self.view.grab_focus() || self.md_nav.md_scroll.grab_focus();
+        }
+        false
     }
 
     pub(crate) fn clear_pending_scroll(&self) {
@@ -6397,13 +6462,11 @@ impl EditorPane {
         self.md_mode.is_visible() && !self.compare_showing()
     }
 
-    /// An open Files document, so a wide Tools column is one third.
-    /// The empty page is not a document. A compare is counted apart from this.
+    /// Files is showing, so a wide Tools column is one third.
+    /// No file selected still counts. A compare is counted apart from this.
     #[must_use]
     pub(crate) fn document_column_thirds(&self) -> bool {
-        let page = self.pages.visible_child_name();
-        let page = page.as_deref().unwrap_or("none");
-        !self.compare_showing() && page != "none"
+        !self.compare_showing()
     }
 
     /// Compare-split progress. 0 is side by side. 1 tucks the right file under the left.
@@ -6995,7 +7058,13 @@ impl EditorPane {
             .replace(Some(right_rel.to_path_buf()));
         let reset_left = compare_open_resets_side(same_pair, replaced_right, false, keep_left);
         let reset_right = compare_open_resets_side(same_pair, replaced_right, true, keep_left);
-        if reset_left {
+        let keep_compare_scroll = self.pending_compare_scroll.get().is_some_and(|place| {
+            place.left_editor > 0
+                || place.left_viewer > 0
+                || place.right_editor > 0
+                || place.right_viewer > 0
+        });
+        if reset_left && !keep_compare_scroll {
             self.compare_left_md_painted.replace(None);
             self.compare_left_md_nav
                 .fill_scroll
@@ -7003,7 +7072,7 @@ impl EditorPane {
             editor_scroll_to_top(&self.compare_left_scroll);
             editor_scroll_to_top(&self.compare_left_md_scroll);
         }
-        if reset_right {
+        if reset_right && !keep_compare_scroll {
             self.compare_right_md_painted.replace(None);
             self.compare_right_md_nav
                 .fill_scroll
@@ -7017,6 +7086,14 @@ impl EditorPane {
                 .set(PreviewFillScroll::Preserve);
         }
         if !reset_right {
+            self.compare_right_md_nav
+                .fill_scroll
+                .set(PreviewFillScroll::Preserve);
+        }
+        if keep_compare_scroll {
+            self.compare_left_md_nav
+                .fill_scroll
+                .set(PreviewFillScroll::Preserve);
             self.compare_right_md_nav
                 .fill_scroll
                 .set(PreviewFillScroll::Preserve);
@@ -7121,6 +7198,9 @@ impl EditorPane {
             if self.compare_open_pending.get() {
                 self.finish_deferred_compare_load();
             }
+        }
+        if !self.compare_open_pending.get() {
+            self.apply_pending_compare_scroll();
         }
         self.sync_markdown_print_chord();
     }
@@ -7378,6 +7458,7 @@ impl EditorPane {
         self.finish_compare_side_after_spring(true);
         self.apply_compare_side(false);
         self.apply_compare_side(true);
+        self.apply_pending_compare_scroll();
     }
 
     fn finish_compare_side_after_spring(&self, right: bool) {
@@ -7983,6 +8064,7 @@ impl EditorPane {
         }
         self.dismiss_tally_spinner();
         self.pin_description_line(false);
+        self.pending_compare_scroll.set(None);
         self.clear_compare_page();
         self.release_embedded_help();
         self.hide_find();
@@ -10177,6 +10259,29 @@ impl EditorPane {
     /// True while a disk reload is still putting the source scroll back.
     pub(crate) fn reload_scroll_pending(&self) -> bool {
         self.reload_scroll_gen.get() != 0
+    }
+
+    pub(crate) fn compare_open_pending_for_test(&self) -> bool {
+        self.compare_open_pending.get()
+    }
+
+    pub(crate) fn compare_editor_metrics(&self, right: bool) -> (f64, f64, f64) {
+        let scroll = if right {
+            &self.compare_right_scroll
+        } else {
+            &self.compare_left_scroll
+        };
+        let adj = scroll.vadjustment();
+        (adj.value(), adj.upper(), adj.page_size())
+    }
+
+    pub(crate) fn set_compare_editor_value(&self, right: bool, value: f64) {
+        let scroll = if right {
+            &self.compare_right_scroll
+        } else {
+            &self.compare_left_scroll
+        };
+        scroll.vadjustment().set_value(value);
     }
 }
 

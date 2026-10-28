@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.634.0"
+version: "1.635.0"
 status: current
 audience:
   - ai-agents
@@ -58,7 +58,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-28 **No active program.** `files-list-v1` is complete at `2b5335af`. The phase table is empty.
+- 2026-10-28 **No active program.** Release 0.6.0 is in CHANGELOG. The phase table is empty.
 
 ## Deferred
 
@@ -95,6 +95,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.635.0 | No active program. Release 0.6.0 is in CHANGELOG (2026-10-28) |
 | 1.634.0 | `files-list-v1` recorded at `2b5335af` (2026-10-28) |
 | 1.633.0 | No active program. `files-list-v1` archived. The phase table is empty (2026-10-28) |
 | 1.632.0 | `launch-jail` through `open-native` done. Commit — (2026-10-28) |

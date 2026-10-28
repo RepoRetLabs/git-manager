@@ -1,3 +1,10 @@
+git-manager (0.6.0) unstable; urgency=medium
+
+  * Version 0.6.0. Files list spacing and OS open, markdown helper and
+    print, and Tools column and keyboard fixes. Verbs in CLI-GUIDE.md.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Wed, 28 Oct 2026 00:00:00 +0000
+
 git-manager (0.5.0) unstable; urgency=medium
 
   * Version 0.5.0. Two-file view, folder summary, close-and-save, and

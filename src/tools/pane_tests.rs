@@ -162,6 +162,29 @@ fn tools_wide_pair_overlay_lock_stays_flat_through_the_open() {
 }
 
 #[test]
+fn repo_switch_leaves_the_keyboard_unless_tools_already_had_it() {
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    let at = HOST
+        .find("fn sync_tools_tabs_on_repo_change")
+        .expect("fn sync_tools_tabs_on_repo_change");
+    let end = HOST[at..].find("\nfn ").unwrap_or(HOST.len() - at);
+    let body = &HOST[at..at + end];
+    let checked = body.find("focus_is_tools_widget");
+    let grabs: Vec<usize> = body
+        .match_indices("grab_tools_terminal_focus")
+        .map(|(index, _)| index)
+        .collect();
+    assert!(
+        checked.is_some() && grabs.iter().all(|grab| checked.unwrap() < *grab),
+        "switching repositories grabs Tools before it checks whether the keyboard was already there (check={checked:?} grabs={grabs:?})"
+    );
+    assert!(
+        body.contains("add_tools_terminal_tab_in"),
+        "a new Tools tab on repository switch still takes the keyboard"
+    );
+}
+
+#[test]
 fn tools_opening_rest_defers() {
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     let apply_at = HOST
@@ -1127,8 +1150,28 @@ fn tools_capture_suspends_startup_accels_except_ctrl_bracketright() {
         .expect("toggle-tools");
     assert_eq!(close.normally, &["F4", "<Control>bracketright"]);
     assert_eq!(close.while_terminal, &["<Control>bracketright"]);
+    let maximize = table
+        .iter()
+        .find(|row| row.action == "win.toggle-tools-expanded")
+        .expect("toggle-tools-expanded");
+    assert_eq!(
+        maximize.while_terminal, maximize.normally,
+        "Ctrl+Shift+] did not stay bound while the terminal is focused"
+    );
+    let session = table
+        .iter()
+        .find(|row| row.action == "win.cycle-tools-session")
+        .expect("cycle-tools-session");
+    assert_eq!(
+        session.while_terminal,
+        &["<Control>equal"],
+        "Ctrl+= did not stay bound while the terminal is focused"
+    );
     for row in table {
-        if row.action == "win.toggle-tools" {
+        if row.action == "win.toggle-tools"
+            || row.action == "win.toggle-tools-expanded"
+            || row.action == "win.cycle-tools-session"
+        {
             continue;
         }
         assert!(

@@ -598,6 +598,10 @@ pub(crate) fn build_tools_pane() -> (
 }
 
 pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
+    add_tools_terminal_tab_in(reload, true);
+}
+
+fn add_tools_terminal_tab_in(reload: &HistoryReload, take_keys: bool) {
     let expected = pane::tools_tab_count_after_new(reload.tools_tabs.n_pages() as u32);
     let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
     reload.tools_tab_serial.set(serial);
@@ -622,11 +626,20 @@ pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
     bind_tools_tab_exit(reload, &page);
     bind_tools_tab_session(reload, &page, serial);
     bind_tools_tab_busy(reload, &page);
+    let ignored = reload.tools_ignore_tabs.get();
+    if !take_keys {
+        reload.tools_ignore_tabs.set(true);
+    }
     reload.tools_tabs.set_selected_page(&page);
+    if !take_keys {
+        reload.tools_ignore_tabs.set(ignored);
+    }
     ensure_tools_busy_poll(reload);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
     sync_close_tools_tab(reload);
-    grab_tools_terminal_focus(reload);
+    if take_keys {
+        grab_tools_terminal_focus(reload);
+    }
 }
 
 pub(crate) fn activate_new_tools_tab(reload: &HistoryReload) {
@@ -1423,6 +1436,35 @@ pub(crate) fn select_tools_tab_serial(reload: &HistoryReload, serial: u32) {
     }
 }
 
+fn widget_is_in(widget: &gtk::Widget, root: &impl gtk::glib::object::IsA<gtk::Widget>) -> bool {
+    let root = root.as_ref();
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        if node == *root {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+/// Tools took the keyboard during the repository change. Put it back on the open file.
+fn restore_keyboard_outside_tools(reload: &HistoryReload) {
+    let Some(window) = overlay_window(&reload.overlay) else {
+        return;
+    };
+    let focused = gtk::prelude::RootExt::focus(&window);
+    if focused
+        .as_ref()
+        .is_some_and(|widget| !focus_is_tools_widget(widget))
+    {
+        return;
+    }
+    if !reload.editor.focus_open_document() {
+        focus_files_tree(reload);
+    }
+}
+
 pub(crate) fn sync_tools_tabs_on_repo_change(
     reload: &HistoryReload,
     previous: Option<&Path>,
@@ -1431,6 +1473,12 @@ pub(crate) fn sync_tools_tabs_on_repo_change(
     if previous == Some(next) {
         return;
     }
+    let focused =
+        overlay_window(&reload.overlay).and_then(|window| gtk::prelude::RootExt::focus(&window));
+    let tools_had_keys = focused.as_ref().is_some_and(focus_is_tools_widget);
+    let files_had_keys = focused
+        .as_ref()
+        .is_some_and(|widget| widget_is_in(widget, &reload.changes.files));
     reload.tools_ignore_tabs.set(true);
     remember_tools_selected_tab(reload);
     park_visible_tools_tabs(reload);
@@ -1440,7 +1488,13 @@ pub(crate) fn sync_tools_tabs_on_repo_change(
     if let Some(id) = pane::tools_tab_to_restore(last, &live) {
         select_tools_tab_serial(reload, id);
         reload.tools_ignore_tabs.set(false);
-        grab_tools_terminal_focus(reload);
+        if tools_had_keys {
+            grab_tools_terminal_focus(reload);
+        } else if files_had_keys {
+            focus_files_tree(reload);
+        } else {
+            restore_keyboard_outside_tools(reload);
+        }
         return;
     }
     let previous_has_tabs =
@@ -1453,7 +1507,14 @@ pub(crate) fn sync_tools_tabs_on_repo_change(
     );
     reload.tools_ignore_tabs.set(false);
     if create {
-        add_tools_terminal_tab(reload);
+        add_tools_terminal_tab_in(reload, tools_had_keys);
+    }
+    if tools_had_keys {
+        grab_tools_terminal_focus(reload);
+    } else if files_had_keys {
+        focus_files_tree(reload);
+    } else {
+        restore_keyboard_outside_tools(reload);
     }
     sync_tools_session_switcher(reload);
 }
