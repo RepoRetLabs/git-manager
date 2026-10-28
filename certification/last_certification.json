@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-27T23:23:58Z",
+  "GeneratedAt": "2026-10-28T22:35:16Z",
   "RepoRoot": ".",
-  "GitCommit": "a893c6fad60751bb5026e390da009f9636891ba2",
+  "GitCommit": "5c401d0bc0d3e2ed115725f68da88fcf5aa9e15d",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2053
+      "DurationMs": 1833
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 187
+      "DurationMs": 9139
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 125
+      "DurationMs": 111
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2533
+      "DurationMs": 2248
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 145
+      "DurationMs": 127
     },
     {
       "Name": "elf-gnu-relro",
@@ -94,7 +94,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "GNU_RELRO present",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "elf-bind-now",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "elf-pie",
@@ -112,7 +112,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "ELF Type DYN (PIE)",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "strip-check",
@@ -120,8 +120,8 @@
       "Language": "Python",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "no test markers in build/git-mgr",
-      "DurationMs": 82
+      "Detail": "no test markers in packaging/staging/usr/bin/git-mgr",
+      "DurationMs": 61
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",
