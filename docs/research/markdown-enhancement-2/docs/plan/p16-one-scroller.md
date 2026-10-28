@@ -85,7 +85,7 @@ Do these in order. One step is done before the next starts. No new leaf. No scro
 
 ## Shipped
 
-File 1's preview scroller is the left column while the second file is open. Its children stay in that scroller. File 2 is a new column and starts at the top. Closing the pair puts the same scroller back. A header tick captured before the pair opened does not refill that preview from the empty scratch buffer. The editor stays on its own scroller. The empty scratch buffer is not installed while file 1 stays, because that shrinks the adjustment and drops the offset. Mouse Back and Forward on that preview still belong to the left file. Commit —.
+File 1's preview scroller is the left column while the second file is open. Its children stay in that scroller. File 2 is a new column and starts at the top. Closing the pair puts the same scroller back. A header tick captured before the pair opened does not refill that preview from the empty scratch buffer. The editor stays on its own scroller. The empty scratch buffer is not installed while file 1 stays, because that shrinks the adjustment and drops the offset. Mouse Back and Forward on that preview still belong to the left file. Commit `f621512a`.
 
 ## Exit
 

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.623.0"
+version: "1.624.0"
 status: current
 audience:
   - ai-agents
@@ -73,18 +73,18 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 | `p8` | Frontmatter words | `src/host/linux/common/markdown/yaml_view.rs` | [p8](./research/markdown-enhancement-2/docs/plan/p8-yaml-words.md) | `done` | `da232509` | `YAML - Frontmatter`, `Hide - Frontmatter`, and `frontmatter` copy |
 | `p9` | Slide the YAML body | `src/host/linux/common/markdown/yaml_view.rs` | [p9](./research/markdown-enhancement-2/docs/plan/p9-yaml-slide.md) | `done` | `da232509` | `SlideDown` revealer without locking height mid-slide |
 | `p10` | Print the light preview | `src/host/linux/common/markdown/printer.rs` | [p10](./research/markdown-enhancement-2/docs/plan/p10-print-preview.md) | `done` | `a893c6fa` | In-app Print Preview, pure-Rust pages, and vector PDF. Text layer follow-up is `9c059230`. The phase brief still describes a snapshot |
-| `p11` | Two-file slide, four directions | `src/host/linux/common/markdown/split.rs` | [p11](./research/markdown-enhancement-2/docs/plan/p11-duo-slide.md) | `done` | — | File 2 enters and leaves at the right edge. Narrow Tools tuck stays |
-| `p12` | Two-file Editor edits | `src/host/linux/common/worktree/editor.rs` | [p12](./research/markdown-enhancement-2/docs/plan/p12-duo-editor.md) | `done` | — | Non-Markdown and Markdown Editor sides accept typing |
-| `p13` | Ctrl+Click on a link opens the target in the other pane | `src/host/linux/common/markdown/preview.rs` | [p13](./research/markdown-enhancement-2/docs/plan/p13-duo-link-ctrl.md) | `done` | — | Ctrl is read on the capture press. The fallback is the seat keyboard. Parked-pair and Wayland checks remain manual |
-| `p14` | Reuse the open pane between one file and two | `src/host/linux/common/worktree/editor.rs`, `src/host/linux/common/ui/files_tree.rs` | [p14](./research/markdown-enhancement-2/docs/plan/p14-duo-pane-reuse.md) | `done` | — | The open preview moves into file 1 and back. The kept file is not read again. A third Files pick still summarizes |
-| `p15` | One preview writer for the kept markdown file | `src/host/linux/common/worktree/editor.rs` | [p15](./research/markdown-enhancement-2/docs/plan/p15-preview-owner.md) | `done` | — | The kept buffer stays loaded. An empty preview box paints. No new leaf |
-| `p16` | One scroller per slot | `src/host/linux/common/worktree/editor.rs` | [p16](./research/markdown-enhancement-2/docs/plan/p16-one-scroller.md) | `done` | — | File 1's preview scroller is the left column. File 2 starts at the top. The editor scroll stays on its scroller |
+| `p11` | Two-file slide, four directions | `src/host/linux/common/markdown/split.rs` | [p11](./research/markdown-enhancement-2/docs/plan/p11-duo-slide.md) | `done` | `f621512a` | File 2 enters and leaves at the right edge. Narrow Tools tuck stays |
+| `p12` | Two-file Editor edits | `src/host/linux/common/worktree/editor.rs` | [p12](./research/markdown-enhancement-2/docs/plan/p12-duo-editor.md) | `done` | `f621512a` | Non-Markdown and Markdown Editor sides accept typing |
+| `p13` | Ctrl+Click on a link opens the target in the other pane | `src/host/linux/common/markdown/preview.rs` | [p13](./research/markdown-enhancement-2/docs/plan/p13-duo-link-ctrl.md) | `done` | `f621512a` | Ctrl is read on the capture press. The fallback is the seat keyboard. Parked-pair and Wayland checks remain manual |
+| `p14` | Reuse the open pane between one file and two | `src/host/linux/common/worktree/editor.rs`, `src/host/linux/common/ui/files_tree.rs` | [p14](./research/markdown-enhancement-2/docs/plan/p14-duo-pane-reuse.md) | `done` | `f621512a` | The open preview moves into file 1 and back. The kept file is not read again. A third Files pick still summarizes |
+| `p15` | One preview writer for the kept markdown file | `src/host/linux/common/worktree/editor.rs` | [p15](./research/markdown-enhancement-2/docs/plan/p15-preview-owner.md) | `done` | `f621512a` | The kept buffer stays loaded. An empty preview box paints. No new leaf |
+| `p16` | One scroller per slot | `src/host/linux/common/worktree/editor.rs` | [p16](./research/markdown-enhancement-2/docs/plan/p16-one-scroller.md) | `done` | `f621512a` | File 1's preview scroller is the left column. File 2 starts at the top. The editor scroll stays on its scroller |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-28 **`p16` done.** File 1's preview scroller is the left column. File 2 starts at the top. Replacing one side scrolls only that side. In Split, the editor scroll stays on its scroller. Commit —.
+- 2026-10-28 **`p16` done.** File 1's preview scroller is the left column. File 2 starts at the top. Replacing one side scrolls only that side. In Split, the editor scroll stays on its scroller. Commit `f621512a`.
 - 2026-10-28 **`p16` registered.** One scroller per slot. File 1 keeps the scroller already on screen. Status `open`.
-- 2026-10-28 **`p15` done.** The kept file's text stays in the compare buffer. An empty preview box paints again. Commit —.
+- 2026-10-28 **`p15` done.** The kept file's text stays in the compare buffer. An empty preview box paints again. Commit `f621512a`.
 - 2026-10-28 **`p15` registered.** One preview writer. The painted record travels with the widgets. An empty box is not already painted. Status `open`.
 - 2026-10-27 **`p14` done.** One file to two keeps the open preview and does not read that file again. Two back to one puts the same preview back. A kept side does not start another stream.
 - 2026-10-27 **`p13` done.** Ctrl+Click is read on the capture press and falls back to the seat keyboard. One open file opens the second pane; each compare side opens the other. Parked-pair and Wayland checks remain manual. Next is `p14`.
@@ -130,6 +130,7 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.624.0 | `p11`–`p16` recorded at `f621512a` (2026-10-28) |
 | 1.623.0 | `p16` done. File 1 keeps its scroller when a second file opens (2026-10-28) |
 | 1.622.0 | `p16` open. One scroller per slot (2026-10-28) |
 | 1.621.0 | `p15` done. The kept buffer stays loaded. An empty preview box paints (2026-10-28) |
