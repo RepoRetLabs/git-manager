@@ -11,7 +11,7 @@ related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
   - ./README.md
-  - ../../../markdown-syntax-parametric-research.md
+  - ../../../../markdown-syntax-parametric-research.md
 last_updated: "2026-10-20"
 ---
 
@@ -28,7 +28,7 @@ Enable task lists and footnotes, paint the five alerts, and keep web-runtime fen
 - Recognize a blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` and paint it as an alert widget. The type line is the title, not body text.
 - A fence tagged `mermaid`, `geojson`, `topojson`, `stl`, or `math` paints as a source block with that tag visible.
 - A nested list indented two spaces under its parent is a child list, including when the parent marker is wider than two columns (`10.` then two spaces then `-`).
-- New blocks use the existing preview widgets and theme tokens. Sizes in [markdown-syntax-parametric-research.md](../../../markdown-syntax-parametric-research.md) are a reference, not a retune.
+- New blocks use the existing preview widgets and theme tokens. Sizes in [markdown-syntax-parametric-research.md](../../../../markdown-syntax-parametric-research.md) are a reference, not a retune.
 - Raw HTML stays dropped, as it is today.
 - Tests cover a task list, a footnote, each alert, one isolated fence, and a two-space nest under `10.`.
 

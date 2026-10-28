@@ -74,7 +74,7 @@ Existing GTK-free modules in `src/markdown/` (`front_matter.rs`, `insert.rs`, `l
 
 | ID | Phase | Allow list | Exit criterion |
 |----|-------|------------|----------------|
-| `m0-rules-contract` | Update `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and research plans to lift the "no GTK in `src/markdown/`" ban | `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `docs/research/markdown-enhancement-2/**` | L4 docs state that `src/markdown/` owns both pure Markdown logic and Markdown GTK views under `src/markdown/<noun>.rs` |
+| `m0-rules-contract` | Update `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and research plans to lift the "no GTK in `src/markdown/`" ban | `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `docs/research/archive/markdown-enhancement-2/**` | L4 docs state that `src/markdown/` owns both pure Markdown logic and Markdown GTK views under `src/markdown/<noun>.rs` |
 | `m1-split-index-review` | Move `md_split.rs`, `md_index.rs`, `md_link_review.rs`, and `md_link_tests.rs` into `src/markdown/` (`split.rs`, `index.rs`, `link_review.rs`, `link_review_tests.rs`) | `src/markdown/**`, `src/worktree/**`, `src/worktree/README.md`, `src/markdown/README.md`, `docs/project_build/src-map.md` | Files moved with `git mv`, wired in `src/markdown/mod.rs`, `cargo fmt --check`, kit clippy, and `cargo test` green |
 | `m2-preview-and-yaml` | Move `md_preview.rs` and `md_yaml_tests.rs` into `src/markdown/preview.rs`, `src/markdown/yaml_view.rs`, and `src/markdown/yaml_view_tests.rs` | `src/markdown/**`, `src/worktree/**`, `src/worktree/README.md`, `src/markdown/README.md`, `docs/project_build/src-map.md` | `preview.rs` and `yaml_view.rs` each have one job and sit within density budgets; all preview/YAML tests pass |
 | `m3-printer` | Move `md_print.rs` into `src/markdown/printer.rs` | `src/markdown/**`, `src/worktree/**`, `src/worktree/README.md`, `src/markdown/README.md`, `docs/project_build/src-map.md` | `src/worktree/md_print.rs` removed; `src/markdown/printer.rs` owns the GTK print dialog; print tests pass |
@@ -87,7 +87,7 @@ Existing GTK-free modules in `src/markdown/` (`front_matter.rs`, `insert.rs`, `l
 - **Current state:** `m0` through `m4` are done. The Link Helper lives in `src/markdown/link_panel.rs` (875 lines). It is still an autohide popover parented on the source view.
 - **Issue:** A real pointer grab on the handle still crashes. The moved tests emit drag signals. They do not create a window-system pointer grab.
 - **Fix:** Rebuild the panel so it does not toggle autohide during a press, and prove that with a test that presses the handle.
-- **Allow:** `src/markdown/link_panel.rs`, `src/markdown/link_panel_tests.rs`, `CHANGELOG.md`, `docs/WORKBOARD.md`, `docs/research/markdown-enhancement-2/**`.
+- **Allow:** `src/markdown/link_panel.rs`, `src/markdown/link_panel_tests.rs`, `CHANGELOG.md`, `docs/WORKBOARD.md`, `docs/research/archive/markdown-enhancement-2/**`.
 - **Deny:** Another patch stack of `LinkHold` idle popups. Do not grow `src/worktree/editor.rs`.
 - **Exit:** A real handle press, a file choice, and the heading list leave the panel open.
 
@@ -95,7 +95,7 @@ Existing GTK-free modules in `src/markdown/` (`front_matter.rs`, `insert.rs`, `l
 
 - **Current state:** `kit/RULES.md` line 56 says `src/markdown/ stays free of GTK.` Because of that line, six Markdown GTK modules (~6,200 lines) and their tests were placed in `src/worktree/` and `src/worktree/editor_tests.rs`.
 - **Issue:** Every Markdown UI change bloats `src/worktree/editor.rs`, `src/worktree/md_helper.rs`, and `src/worktree/editor_tests.rs` instead of living in modular noun files under `src/markdown/`.
-- **Fix:** Update `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and `docs/research/markdown-enhancement-2/PLAN.md` so `src/markdown/` is the single home for Markdown parsing, edits, and GTK widgets (`src/markdown/<noun>.rs`).
-- **Allow:** `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `docs/research/markdown-enhancement-2/**`, `docs/WORKBOARD.md`, `docs/plan/md-modular-v1/**`.
+- **Fix:** Update `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, and `docs/research/archive/markdown-enhancement-2/PLAN.md` so `src/markdown/` is the single home for Markdown parsing, edits, and GTK widgets (`src/markdown/<noun>.rs`).
+- **Allow:** `kit/RULES.md`, `src/README.md`, `src/markdown/README.md`, `docs/research/archive/markdown-enhancement-2/**`, `docs/WORKBOARD.md`, `docs/plan/md-modular-v1/**`.
 - **Deny:** Product `.rs` changes before `m0-rules-contract` is recorded.
 - **Exit:** Authority docs and the research plan agree on `src/markdown/<noun>.rs` placement.

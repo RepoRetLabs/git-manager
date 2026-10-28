@@ -10,9 +10,9 @@ doc_type: other
 related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
-  - ../../../../WORKBOARD.md
+  - ../../../../../WORKBOARD.md
   - ./p13-duo-link-ctrl.md
-  - ../../../../../kit/rules/code-density.md
+  - ../../../../../../kit/rules/code-density.md
 last_updated: "2026-10-27"
 ---
 
@@ -20,7 +20,7 @@ last_updated: "2026-10-27"
 
 A feature that does not need to redraw or refresh does not. The kept file reuses its existing preview widget and scroller, with no rebuild and no disk re-read or re-stream, in both directions (one file to two, and two back to one). Mainly in `src/host/linux/common/worktree/editor.rs` and `src/host/linux/common/ui/files_tree.rs`. Do not add a new leaf until a structure ruling.
 
-**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../WORKBOARD.md) · [p13](./p13-duo-link-ctrl.md) · [code-density](../../../../../kit/rules/code-density.md)
+**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../../WORKBOARD.md) · [p13](./p13-duo-link-ctrl.md) · [code-density](../../../../../../kit/rules/code-density.md)
 
 ## From the log
 
@@ -42,7 +42,7 @@ A feature that does not need to redraw or refresh does not. The kept file reuses
 
 | File | Total lines | Note |
 |------|-------------|------|
-| `src/host/linux/common/worktree/editor.rs` | 11,902 | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
+| `src/host/linux/common/worktree/editor.rs` | 11,902 | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
 | `src/host/linux/common/ui/files_tree.rs` | 9,114 | Same budget. Structure ruling required before any new leaf |
 
 ## Open items (blocked)

@@ -886,6 +886,9 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |_, _| {
+            if super::files_tree::undo_files_delete(&reload) {
+                return;
+            }
             reload.editor.edit_undo();
         }
     ));
@@ -1004,12 +1007,20 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     {
         let undo = reload.undo.clone();
         let redo = reload.redo.clone();
-        reload
-            .editor
-            .connect_undo_changed(move |can_undo, can_redo| {
-                undo.set_enabled(can_undo);
+        reload.editor.connect_undo_changed(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            undo,
+            #[strong]
+            redo,
+            move |can_undo, can_redo| {
+                let files = !reload.changes.files_delete_undo.borrow().is_empty();
+                let open = reload.opened_repo.borrow().is_some();
+                undo.set_enabled(open && (can_undo || files));
                 redo.set_enabled(can_redo);
-            });
+            }
+        ));
     }
     super::files_tree::bind_file_stream(reload);
     reload.editor.connect_open_path(clone!(

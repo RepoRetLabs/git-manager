@@ -10,9 +10,9 @@ doc_type: other
 related:
   - WORKBOARD.md
   - docs/plan/README.md
-  - ../markdown-syntax-parametric-research.md
-  - ../README.md
-  - ../../../SECURITY.md
+  - ../../markdown-syntax-parametric-research.md
+  - ../../README.md
+  - ../../../../SECURITY.md
 last_updated: "2026-10-20"
 ---
 
@@ -23,8 +23,8 @@ Order of operations for a Rust-only markdown renderer in `src/markdown/`, editor
 **Summary.** Keep the Files preview on `pulldown-cmark` 0.10 and GTK widgets. Pure markdown code lives in `src/markdown/`. Add editor commands that rewrite the source buffer, then teach the same intermediate form the syntax those commands write. Print walks that form into the operating-system print dialog. Website drawing engines stay labeled source fences.
 
 **Version:** 0.1.4  
-**Location:** `docs/research/markdown-enhancement/PLAN.md`  
-**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../markdown-syntax-parametric-research.md) · [docs/research/](../README.md) · [SECURITY.md](../../../SECURITY.md)
+**Location:** `docs/research/archive/markdown-enhancement/PLAN.md`  
+**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../../markdown-syntax-parametric-research.md) · [docs/research/](../../README.md) · [SECURITY.md](../../../../SECURITY.md)
 
 ---
 
@@ -64,7 +64,7 @@ Give the Files markdown surface a faster editing loop and a wider Rust render se
 | Worklist | **Ctrl+E**. Tooltip **Edited-files List (Ctrl+E)**. While Versions is open, **Ctrl+E** opens the commit list |
 | Marks | **Ctrl+I** italic and **Ctrl+B** bold in the Files editor. Shipped in `589b41fc` |
 | Link click | `SECURITY.md` 0.1.149: a file in this repository opens in the app. A link outside it shows the address and waits for Open. A script or file link is copy-only |
-| Parametric catalog | [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md), measured 2026-10-20. Reference only |
+| Parametric catalog | [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md), measured 2026-10-20. Reference only |
 
 ## Decisions
 
@@ -107,7 +107,7 @@ Give the Files markdown surface a faster editing loop and a wider Rust render se
 
 ## Placement
 
-Portable markdown code lives in `src/markdown/`. Every phase follows this cut. The shape is `src/<segment>/<module>` from [files.md](../../../kit/rules/files.md). Line budgets are the diagnostic in [code-density.md](../../../kit/rules/code-density.md).
+Portable markdown code lives in `src/markdown/`. Every phase follows this cut. The shape is `src/<segment>/<module>` from [files.md](../../../../kit/rules/files.md). Line budgets are the diagnostic in [code-density.md](../../../../kit/rules/code-density.md).
 
 ### Segment
 
@@ -163,4 +163,4 @@ Stages run in this order. Stage 1 lands before stage 2 so a two-space nest and a
 
 - [WORKBOARD.md](WORKBOARD.md) tracks phase status.
 - [docs/plan/](docs/plan/README.md) holds the phase briefs.
-- [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md) holds the light-theme sizes and colors.
+- [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md) holds the light-theme sizes and colors.

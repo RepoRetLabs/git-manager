@@ -10,13 +10,13 @@ doc_type: other
 related:
   - PLAN.md
   - docs/plan/README.md
-  - ../README.md
+  - ../../README.md
 last_updated: "2026-10-20"
 ---
 
 # Workboard
 
-Decisions for the shipped Rust markdown enhancement. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md) program `markdown-enhance-v2`. This file is the v1 decision record, not a second execution board.
+Decisions for the shipped Rust markdown enhancement. Live status is [docs/WORKBOARD.md](../../../WORKBOARD.md) program `markdown-enhance-v2`. This file is the v1 decision record, not a second execution board.
 
 **Updated:** 2026-10-20  
 **Primary program:** markdown-enhancement  
@@ -78,7 +78,7 @@ Each phase has a brief under `docs/plan/`.
 
 | ID | Note |
 |----|------|
-| cross-file-anchor | `[label](../Guide.md#install)` after in-file and repository links work |
+| cross-file-anchor | `[label](../../Guide.md#install)` after in-file and repository links work |
 | rust-math | A Rust math crate may replace the labeled math fence later |
 | diagram-draw | Mermaid, GeoJSON, TopoJSON, and STL stay source until a Rust drawer exists |
 | scheme-review | `javascript:`, `data:`, `file:`, and network shares stay copy-only until Open is explicitly allowed |
@@ -89,6 +89,6 @@ Each phase has a brief under `docs/plan/`.
 
 | Concern | Where |
 |---------|--------|
-| Light-theme sizes and colors | [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md) |
-| Live product phases | [docs/WORKBOARD.md](../../WORKBOARD.md) |
-| Click trust already shipped | [SECURITY.md](../../../SECURITY.md) 0.1.149 |
+| Light-theme sizes and colors | [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md) |
+| Live product phases | [docs/WORKBOARD.md](../../../WORKBOARD.md) |
+| Click trust already shipped | [SECURITY.md](../../../../SECURITY.md) 0.1.149 |

@@ -10,10 +10,10 @@ doc_type: other
 related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
-  - ../../../../WORKBOARD.md
+  - ../../../../../WORKBOARD.md
   - ./p14-duo-pane-reuse.md
-  - ../../../../../kit/rules/testing.md
-  - ../../../../../kit/rules/code-density.md
+  - ../../../../../../kit/rules/testing.md
+  - ../../../../../../kit/rules/code-density.md
 last_updated: "2026-10-28"
 ---
 
@@ -21,7 +21,7 @@ last_updated: "2026-10-28"
 
 The kept markdown preview has one widget tree and one painted record. Moving that tree between the single-file pane and a compare column does not parse it again. An empty box is not "already painted." Edits stay in `src/host/linux/common/worktree/editor.rs`. Touch `src/host/linux/common/ui/files_tree.rs` only if the kept compare buffer is empty and the next open would read the file again. Touch `src/host/linux/common/markdown/preview.rs` only to copy the block cache with the widgets. No new leaf until a structure ruling.
 
-**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [testing](../../../../../kit/rules/testing.md) · [code-density](../../../../../kit/rules/code-density.md)
+**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [testing](../../../../../../kit/rules/testing.md) · [code-density](../../../../../../kit/rules/code-density.md)
 
 ## Current state
 
@@ -54,7 +54,7 @@ Ctrl+Click inside an open pair does not use this handoff. `replace_compare_side`
 
 ## Fix
 
-Do these in order. Each behavior step has a fail-first before the production edit. [testing.md](../../../../../kit/rules/testing.md): the failure is that test's own assertion, run alone, and the assert is named before the fix. A setup timeout is not the proof. Do not raise a timeout.
+Do these in order. Each behavior step has a fail-first before the production edit. [testing.md](../../../../../../kit/rules/testing.md): the failure is that test's own assertion, run alone, and the assert is named before the fix. A setup timeout is not the proof. Do not raise a timeout.
 
 1. **Prove the blank return.** Add `return_to_kept_file_paints_the_preview` in `editor_tests.rs`. Present the editor. `show_file` a long markdown file, `paint_markdown_preview`, scroll the preview, `show_compare_files` with a second markdown file, wait until the open spring is idle (`compare_anim` is empty and `compare_open_pending` is false), `show_file` a third markdown file, then `show_file` the original again. Assert the original preview label is inside `md_box`. Message: `the first return to the open file paints its preview`. Run that test alone. This assert is the fail-first if the box is empty. If it passes on the unfixed tree, the blank is only on the close-slide callback: repeat the same assert after `show_file` of the third file has taken the slide path (`compare_exit_can_slide`), and use that failing assert. Do not keep a test that already passes as the proof.
 
@@ -102,7 +102,7 @@ Do these in order. Each behavior step has a fail-first before the production edi
 
 | File | Note |
 |------|------|
-| `src/host/linux/common/worktree/editor.rs` | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
+| `src/host/linux/common/worktree/editor.rs` | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
 
 ## Waits on
 

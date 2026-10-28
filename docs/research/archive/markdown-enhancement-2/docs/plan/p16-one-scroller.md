@@ -10,10 +10,10 @@ doc_type: other
 related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
-  - ../../../../WORKBOARD.md
+  - ../../../../../WORKBOARD.md
   - ./p14-duo-pane-reuse.md
   - ./p15-preview-owner.md
-  - ../../../../../kit/rules/code-density.md
+  - ../../../../../../kit/rules/code-density.md
 last_updated: "2026-10-28"
 ---
 
@@ -23,7 +23,7 @@ One document slot owns one preview and one scroller. One file means that slot is
 
 Ctrl+Click in Files and Ctrl+Click on a link both end in `show_compare_files`. This phase does not add a scroll table. It stops moving file 1 onto a different scroller.
 
-**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [p15](./p15-preview-owner.md) · [code-density](../../../../../kit/rules/code-density.md)
+**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [p15](./p15-preview-owner.md) · [code-density](../../../../../../kit/rules/code-density.md)
 
 ## Current map
 

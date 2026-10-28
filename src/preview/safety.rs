@@ -5,9 +5,109 @@
 //! GitHub sign-in, GitHub home, Repository Center, Local Folder, and Show
 //! in Files still open on their own.
 
+use std::fs;
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::workdir::{self, WorkdirError};
+
+/// Why a system open is held. The file is not run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenHold {
+    /// Mode bit `0o111` on a regular file.
+    Executable,
+    /// Name ends in `.desktop`.
+    Desktop,
+    /// Prefix is `#!`.
+    Shebang,
+    /// Prefix is the ELF marker.
+    Elf,
+    /// A desktop file names an application and an `Exec` line.
+    DesktopExec,
+}
+
+/// Result of [`classify_open_file`]. A clean file is still confirmed later.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenClass {
+    Open,
+    Hold(OpenHold),
+}
+
+const OPEN_PREFIX_MAX: usize = 4096;
+
+/// Classify a name and a prefix. `executable` is the caller's mode bit.
+/// This does not read the disk and does not spawn a process.
+#[must_use]
+pub fn classify_open_bytes(name: &str, bytes: &[u8], executable: bool) -> OpenClass {
+    let prefix = if bytes.len() > OPEN_PREFIX_MAX {
+        &bytes[..OPEN_PREFIX_MAX]
+    } else {
+        bytes
+    };
+    if desktop_name(name) {
+        if desktop_exec(prefix) {
+            return OpenClass::Hold(OpenHold::DesktopExec);
+        }
+        return OpenClass::Hold(OpenHold::Desktop);
+    }
+    if prefix.starts_with(b"\x7fELF") {
+        return OpenClass::Hold(OpenHold::Elf);
+    }
+    if prefix.starts_with(b"#!") {
+        return OpenClass::Hold(OpenHold::Shebang);
+    }
+    if executable {
+        return OpenClass::Hold(OpenHold::Executable);
+    }
+    OpenClass::Open
+}
+
+/// Classify `path` for a system open. Reads metadata and at most 4 KiB.
+/// Does not spawn a process and does not follow a symlink.
+#[must_use]
+pub fn classify_open_file(path: &Path) -> OpenClass {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return OpenClass::Open;
+    };
+    if !meta.file_type().is_file() {
+        if desktop_name(name) {
+            return OpenClass::Hold(OpenHold::Desktop);
+        }
+        return OpenClass::Open;
+    }
+    let executable = meta.permissions().mode() & 0o111 != 0;
+    let mut buf = vec![0_u8; OPEN_PREFIX_MAX];
+    let read = fs::File::open(path).and_then(|mut file| file.read(&mut buf));
+    let n = read.unwrap_or(0);
+    classify_open_bytes(name, &buf[..n], executable)
+}
+
+fn desktop_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".desktop")
+}
+
+fn desktop_exec(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    let mut application = false;
+    let mut exec = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line == "Type=Application" {
+            application = true;
+        }
+        if let Some(value) = line.strip_prefix("Exec=") {
+            if !value.trim().is_empty() {
+                exec = true;
+            }
+        }
+    }
+    application && exec
+}
 
 /// Why a media src is not a jailed load.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

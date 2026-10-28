@@ -10,7 +10,7 @@ doc_type: plan
 related:
   - ./README.md
   - ../../../WORKBOARD.md
-  - ../../../research/markdown-enhancement/PLAN.md
+  - ../../../research/archive/markdown-enhancement/PLAN.md
   - ../../../../kit/rules/workboard.md
   - ../../../../kit/rules/files.md
   - ../../../../kit/rules/code-density.md
@@ -21,7 +21,7 @@ last_updated: "2026-10-20"
 
 **Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Decisions:** [research PLAN.md](../../../research/markdown-enhancement/PLAN.md)  
+**Decisions:** [research PLAN.md](../../../research/archive/markdown-enhancement/PLAN.md)  
 **Placement:** [files.md](../../../../kit/rules/files.md) · [code-density.md](../../../../kit/rules/code-density.md)
 
 ---

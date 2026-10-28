@@ -11,13 +11,13 @@ related:
   - PLAN.md
   - docs/plan/README.md
   - ../markdown-enhancement/LOG.md
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
 last_updated: "2026-10-28"
 ---
 
 # Workboard
 
-Order for the log. Live product status stays [docs/WORKBOARD.md](../../WORKBOARD.md). This file is not a second execution board until that board registers a program.
+Order for the log. Live product status stays [docs/WORKBOARD.md](../../../WORKBOARD.md). This file is not a second execution board until that board registers a program.
 
 **Updated:** 2026-10-28  
 **Primary program:** markdown-enhancement-2  
@@ -64,7 +64,7 @@ Order for the log. Live product status stays [docs/WORKBOARD.md](../../WORKBOARD
 | p15 | One preview writer for the kept markdown file | done | [p15](docs/plan/p15-preview-owner.md) |
 | p16 | One scroller per slot | done | [p16](docs/plan/p16-one-scroller.md) |
 
-p0 through p16 are done. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md).
+p0 through p16 are done. Live status is [docs/WORKBOARD.md](../../../WORKBOARD.md).
 
 ## Document history
 

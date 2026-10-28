@@ -9,9 +9,9 @@ audience:
 doc_type: other
 related:
   - README.md
-  - ../../../kit/rules/files.md
-  - ../../../kit/rules/code-density.md
-  - ../../../src/markdown/README.md
+  - ../../../../kit/rules/files.md
+  - ../../../../kit/rules/code-density.md
+  - ../../../../src/markdown/README.md
 last_updated: "2026-10-22"
 ---
 
@@ -20,14 +20,14 @@ last_updated: "2026-10-22"
 Observations after the shipped markdown work. This file is not a workboard and not a product contract. The implementation order is [markdown-enhancement-2](../markdown-enhancement-2/PLAN.md).
 
 **Version:** 0.15.0  
-**Location:** `docs/research/markdown-enhancement/LOG.md`  
-**Related:** [folder index](README.md) · [files.md](../../../kit/rules/files.md) · [code-density.md](../../../kit/rules/code-density.md) · [src/markdown](../../../src/markdown/README.md)
+**Location:** `docs/research/archive/markdown-enhancement/LOG.md`  
+**Related:** [folder index](README.md) · [files.md](../../../../kit/rules/files.md) · [code-density.md](../../../../kit/rules/code-density.md) · [src/markdown](../../../../src/markdown/README.md)
 
 ## 2026-10-21 — `src/markdown/syntax.rs` is one file doing several jobs
 
 **Subject.** `src/markdown/syntax.rs` is 1,364 lines. The test module is four lines at the end and points at `src/preview/markdown_tests.rs`, so almost all of those lines are product code. The folder README says this file is the intermediate form: tables, strikethrough, task lists, footnotes, five alerts, and a two-space nest.
 
-**What the rule actually says.** [files.md](../../../kit/rules/files.md) gives source three layers. The segment is a noun (`src/markdown/`). The module file is a noun (`syntax.rs`). The verb is a function inside that file. A function does not get its own script file. [code-density.md](../../../kit/rules/code-density.md) asks for one job per module. The product soft budget is 800 non-test lines. The hard budget is 1,500. A file over the soft budget is listed. `density.py` still exits 0. Size alone is not a reason to split, and it is not a Domain A/B failure.
+**What the rule actually says.** [files.md](../../../../kit/rules/files.md) gives source three layers. The segment is a noun (`src/markdown/`). The module file is a noun (`syntax.rs`). The verb is a function inside that file. A function does not get its own script file. [code-density.md](../../../../kit/rules/code-density.md) asks for one job per module. The product soft budget is 800 non-test lines. The hard budget is 1,500. A file over the soft budget is listed. `density.py` still exits 0. Size alone is not a reason to split, and it is not a Domain A/B failure.
 
 **Core issue.** The file is over the soft budget and under the hard budget, and it is no longer one job. The parse of the intermediate form is the job the README names. These other jobs landed in the same file because later features needed a helper next to the types:
 
@@ -70,11 +70,11 @@ Rows are in fix order. The first three share one layout pass in `src/worktree/md
 | 3 | Right-hand buttons do not collapse | `helper_inline_count` moves a button only when the free width is under eight slots of 34 px. That free width is the same budget as the center pass. The size request keeps the window wide, so the count stays at 8, `refill` never runs, and the ellipsis stays hidden. `refill` already takes buttons from the right | After the width request is gone, let that count move the right-hand buttons into a vertical ellipsis. A gray button still counts as a slot |
 | 4 | Table, Picture, and Link menus do not match the app | They are raw popovers. Table cells use a frame and an 18 px size. Picture and Link rows use 6 px by 12 px padding. Header buttons are flat, 34 px, and round. `popover.file-pdf-settings` is the chrome these menus do not use | Style the three popovers with that existing popover content. Do not give the cells a button frame |
 
-## 2026-10-21 — `![Screenshot](../../Screenshot.png)` does not show in the preview
+## 2026-10-21 — `![Screenshot](../../../Screenshot.png)` does not show in the preview
 
 | Issue | Explanation | Recommendation |
 |-------|-------------|----------------|
-| A picture written as `![Screenshot](../../Screenshot.png)` does not appear in the Markdown preview | `picture-menu` did not change the preview. `md_image_picture` in `src/worktree/md_preview.rs` still asks `resolve_md_image`. That function joins the target onto the open file's directory, then `normalize_md_rel` returns nothing as soon as a `..` would climb above the repository. From `docs/note.md`, `../root.png` is allowed and `../../escape.png` is refused. The test that passed only checked that a deep file's climb still resolves. It never built a preview. The writer can still emit `../../Screenshot.png` through `repo_link` | Make the preview open an in-repository picture even when the written target climbs with `..`, and add a preview test for `../../Screenshot.png` from the file that actually contains that line. Do not treat `resolve_md_image(...).is_some()` on a deeper file as proof the preview paints |
+| A picture written as `![Screenshot](../../../Screenshot.png)` does not appear in the Markdown preview | `picture-menu` did not change the preview. `md_image_picture` in `src/worktree/md_preview.rs` still asks `resolve_md_image`. That function joins the target onto the open file's directory, then `normalize_md_rel` returns nothing as soon as a `..` would climb above the repository. From `docs/note.md`, `../root.png` is allowed and `../../escape.png` is refused. The test that passed only checked that a deep file's climb still resolves. It never built a preview. The writer can still emit `../../Screenshot.png` through `repo_link` | Make the preview open an in-repository picture even when the written target climbs with `..`, and add a preview test for `../../Screenshot.png` from the file that actually contains that line. Do not treat `resolve_md_image(...).is_some()` on a deeper file as proof the preview paints |
 
 ## 2026-10-21 — Link Helper closes itself
 

@@ -1521,6 +1521,17 @@ pub(crate) fn apply_sidebar_mode(
     sync_changes_file_actions(reload);
 }
 
+/// Ctrl+Z is on when the editor can undo or a Files delete is waiting in the trash.
+#[must_use]
+pub(crate) fn win_undo_enabled(reload: &HistoryReload) -> bool {
+    reload.editor.can_undo() || !reload.changes.files_delete_undo.borrow().is_empty()
+}
+
+pub(crate) fn sync_win_undo(reload: &HistoryReload) {
+    let open = reload.opened_repo.borrow().is_some();
+    reload.undo.set_enabled(open && win_undo_enabled(reload));
+}
+
 /// Repo-only HeaderBar chrome. Hidden until a worktree is open.
 pub(crate) fn repo_chrome_visible(repo_open: bool) -> bool {
     repo_open
@@ -1579,7 +1590,7 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload
         .save_file
         .set_enabled(visible && reload.editor.is_dirty());
-    reload.undo.set_enabled(visible && reload.editor.can_undo());
+    sync_win_undo(reload);
     reload.redo.set_enabled(visible && reload.editor.can_redo());
     sync_changes_file_actions(reload);
 }

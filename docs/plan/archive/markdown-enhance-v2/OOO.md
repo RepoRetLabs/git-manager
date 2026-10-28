@@ -10,7 +10,7 @@ doc_type: plan
 related:
   - ./README.md
   - ../../../WORKBOARD.md
-  - ../../../research/markdown-enhancement/ENHANCEMENTS.md
+  - ../../../research/archive/markdown-enhancement/ENHANCEMENTS.md
   - ../../../../kit/rules/workboard.md
 last_updated: "2026-10-20"
 ---
@@ -19,7 +19,7 @@ last_updated: "2026-10-20"
 
 **Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Decisions:** [ENHANCEMENTS.md](../../../research/markdown-enhancement/ENHANCEMENTS.md)
+**Decisions:** [ENHANCEMENTS.md](../../../research/archive/markdown-enhancement/ENHANCEMENTS.md)
 
 ---
 

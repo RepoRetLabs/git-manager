@@ -181,6 +181,8 @@ pub(crate) struct EditorPane {
     edited_arrow: gtk::Image,
     edited_candidates: Rc<RefCell<Vec<EditedCandidate>>>,
     edited_root: Rc<RefCell<Option<PathBuf>>>,
+    /// Worktree for the preview Open button. Set when a file is painted.
+    native_root: Rc<RefCell<Option<PathBuf>>>,
     edited_pins: Rc<RefCell<Vec<String>>>,
     edited_hover: Rc<Cell<Option<usize>>>,
     edited_bar: gtk::Box,
@@ -1400,6 +1402,10 @@ impl EditorPane {
             .description("This path is binary and is not shown as text.")
             .icon_name("folder-documents-symbolic")
             .build();
+        let binary_open = gtk::Button::with_label("Open");
+        binary_open.set_halign(gtk::Align::Center);
+        binary_open.set_hexpand(false);
+        binary.set_child(Some(&binary_open));
         let media = MediaView::new();
         let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         md_box.add_css_class("repo-md");
@@ -1792,6 +1798,7 @@ impl EditorPane {
             edited_arrow,
             edited_candidates: Rc::new(RefCell::new(Vec::new())),
             edited_root: Rc::new(RefCell::new(None)),
+            native_root: Rc::new(RefCell::new(None)),
             edited_pins: Rc::new(RefCell::new(Vec::new())),
             edited_hover: Rc::new(Cell::new(None)),
             edited_bar,
@@ -1987,6 +1994,25 @@ impl EditorPane {
             watch_copies: Rc::new(Cell::new(0)),
             scroll_apply_pending: Rc::new(Cell::new(false)),
         };
+        let open_rel = pane.current_rel.clone();
+        let open_root = pane.native_root.clone();
+        let open_fallback = pane.edited_root.clone();
+        let open_parent = binary_open.clone();
+        binary_open.connect_clicked(move |_| {
+            let rel = open_rel.borrow().clone();
+            let root = open_root
+                .borrow()
+                .clone()
+                .or_else(|| open_fallback.borrow().clone());
+            if let (Some(rel), Some(root)) = (rel, root) {
+                crate::host::linux::common::preview::launch::present_native_open(
+                    open_parent.upcast_ref(),
+                    &root,
+                    &rel,
+                    None,
+                );
+            }
+        });
         let watch = pane.clone();
         pane.empty
             .connect_notify_local(Some("height"), move |_, _| {
@@ -8070,6 +8096,10 @@ impl EditorPane {
             let message = binary_message(&display_path);
             pane.show_binary(&rel, &display_path, tooltip.as_deref(), &message);
         });
+    }
+
+    pub(crate) fn note_native_root(&self, root: &Path) {
+        *self.native_root.borrow_mut() = Some(root.to_path_buf());
     }
 
     pub(crate) fn show_binary(

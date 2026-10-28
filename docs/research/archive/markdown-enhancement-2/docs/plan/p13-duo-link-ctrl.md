@@ -10,9 +10,9 @@ doc_type: other
 related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
-  - ../../../../WORKBOARD.md
+  - ../../../../../WORKBOARD.md
   - ./p14-duo-pane-reuse.md
-  - ../../../../../kit/rules/code-density.md
+  - ../../../../../../kit/rules/code-density.md
 last_updated: "2026-10-27"
 ---
 
@@ -20,7 +20,7 @@ last_updated: "2026-10-27"
 
 A link in the left pane opens in the right; a link in the right pane opens in the left. In Preview | Editor, Ctrl+Click replaces the Editor pane with the target in the two-file view (existing intended behavior). All of it is in `src/host/linux/common/markdown/preview.rs`. Do not add a new leaf until a structure ruling.
 
-**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [code-density](../../../../../kit/rules/code-density.md)
+**Related:** [PLAN](../../PLAN.md) · [research board](../../WORKBOARD.md) · [live board](../../../../../WORKBOARD.md) · [p14](./p14-duo-pane-reuse.md) · [code-density](../../../../../../kit/rules/code-density.md)
 
 ## From the log
 
@@ -43,7 +43,7 @@ A link in the left pane opens in the right; a link in the right pane opens in th
 
 | File | Total lines | Note |
 |------|-------------|------|
-| `src/host/linux/common/markdown/preview.rs` | 1,749 (about 1,740 product) | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
+| `src/host/linux/common/markdown/preview.rs` | 1,749 (about 1,740 product) | Soft 800 / hard 1,500 non-test ([code-density.md](../../../../../../kit/rules/code-density.md)). Report only; not a gate. It is not split on size alone |
 
 ## Open items (blocked)
 

@@ -516,10 +516,14 @@ pub fn files_uncommitted_class() -> &'static str {
 /// Directories are never tinted, even when a child path is listed.
 #[must_use]
 pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> bool {
-    if is_dir {
+    if rel.is_empty() {
         return false;
     }
-    status_paths.contains(&rel)
+    if !is_dir {
+        return status_paths.contains(&rel);
+    }
+    let prefix = format!("{rel}/");
+    status_paths.iter().any(|path| path.starts_with(&prefix))
 }
 
 /// Files-tree class for a path Git ignores. Opacity, not a color, so a

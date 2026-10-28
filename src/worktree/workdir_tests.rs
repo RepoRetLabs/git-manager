@@ -250,6 +250,46 @@ fn t4_jail_refuses_dotdot_absolute_and_git() {
 }
 
 #[test]
+fn dangling_symlink_is_not_an_open_path() {
+    let tmp = tree();
+    symlink(tmp.path().join("no-such-file"), tmp.path().join("dangling")).expect("dangling");
+    assert!(
+        matches!(
+            jail_open_abs(tmp.path(), Path::new("dangling")),
+            Err(WorkdirError::Outside)
+        ),
+        "a dangling symlink was handed out as a path"
+    );
+    let outside = tempfile::tempdir().expect("outside");
+    fs::write(outside.path().join("secret"), "no\n").expect("secret");
+    symlink(outside.path().join("secret"), tmp.path().join("leak")).expect("leak");
+    assert!(
+        matches!(
+            jail_open_abs(tmp.path(), Path::new("leak")),
+            Err(WorkdirError::Outside)
+        ),
+        "a symlink to a file outside the worktree was jailed"
+    );
+    symlink("README.md", tmp.path().join("inside")).expect("inside");
+    let abs = jail_open_abs(tmp.path(), Path::new("inside")).expect("inside link");
+    assert!(
+        abs.ends_with("README.md"),
+        "an inside symlink did not resolve inside the worktree"
+    );
+    assert!(
+        matches!(
+            jail_open_abs(tmp.path(), Path::new("missing.txt")),
+            Err(WorkdirError::NotFound)
+        ),
+        "a missing file was handed out as an open path"
+    );
+    assert!(
+        jail_abs(tmp.path(), Path::new("dangling")).is_ok(),
+        "delete still names a dangling symlink"
+    );
+}
+
+#[test]
 fn t5_list_children_skips_git_and_sorts_dirs_first() {
     let tmp = tree();
     let kids = list_children(tmp.path(), Path::new("")).expect("list");
@@ -3275,6 +3315,72 @@ fn stream_cut_holds_cr_at_the_end_of_a_long_line() {
 fn stream_cut_rejects_invalid_utf8() {
     let err = cut_all(&[b"ok", &[0xFF, b'a']]).expect_err("invalid");
     assert_eq!(err, StreamFail::NotUtf8);
+}
+
+#[test]
+fn files_drag_scrolls_faster_at_the_viewport_edge() {
+    let inner = files_drag_scroll_delta(40.0, 400.0);
+    let edge = files_drag_scroll_delta(0.0, 400.0);
+    assert!(inner < 0.0 && edge < inner, "top edge {edge} inner {inner}");
+    let bottom_inner = files_drag_scroll_delta(360.0, 400.0);
+    let bottom_edge = files_drag_scroll_delta(400.0, 400.0);
+    assert!(
+        bottom_inner > 0.0 && bottom_edge > bottom_inner,
+        "bottom edge {bottom_edge} inner {bottom_inner}"
+    );
+    assert_eq!(files_drag_scroll_delta(200.0, 400.0), 0.0);
+    assert_eq!(files_drag_scroll_delta(8.0, 20.0), 0.0);
+}
+
+#[test]
+fn tree_copy_uses_every_selected_row() {
+    let picks = vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")];
+    let copied = tree_action_rels(None, &picks, Some(Path::new("a.txt")));
+    assert_eq!(copied, picks);
+    let clicked = tree_action_rels(Some(Path::new("c.txt")), &picks, None);
+    assert_eq!(clicked, vec![PathBuf::from("c.txt")]);
+    let inside = tree_action_rels(Some(Path::new("b.txt")), &picks, None);
+    assert_eq!(inside, picks);
+}
+
+#[test]
+fn gnome_files_copy_lists_every_uri_and_a_cut() {
+    let body = "cut\r\nfile:///tmp/a.txt\r\nfile:///tmp/b%20c.txt\r\n";
+    let copied = parse_gnome_copied_files(body);
+    assert!(copied.cut);
+    assert_eq!(
+        copied.paths,
+        vec![PathBuf::from("/tmp/a.txt"), PathBuf::from("/tmp/b c.txt")]
+    );
+    assert!(parse_gnome_copied_files("nope\nfile:///tmp/a.txt")
+        .paths
+        .is_empty());
+}
+
+#[test]
+fn trashinfo_path_restores_into_the_original_place() {
+    let body = "[Trash Info]\nPath=/tmp/repo/a%20b.txt\nDeletionDate=2026-10-28T00:00:00\n";
+    assert_eq!(
+        trashinfo_original(body).as_deref(),
+        Some(Path::new("/tmp/repo/a b.txt"))
+    );
+    let tmp = tempfile::tempdir().expect("temp");
+    let trash = tmp.path();
+    std::fs::create_dir(trash.join("files")).expect("files");
+    std::fs::create_dir(trash.join("info")).expect("info");
+    let original = trash.join("back.txt");
+    std::fs::write(trash.join("files").join("gone"), "hello\n").expect("trashed");
+    std::fs::write(trash.join("info").join("gone.trashinfo"), "Path=/x\n").expect("info");
+    restore_trashed_item(
+        trash,
+        &TrashedItem {
+            original: original.clone(),
+            name: "gone".to_string(),
+        },
+    )
+    .expect("restore");
+    assert_eq!(std::fs::read_to_string(&original).expect("back"), "hello\n");
+    assert!(!trash.join("info").join("gone.trashinfo").exists());
 }
 
 #[test]

@@ -11,7 +11,7 @@ related:
   - ../../../WORKBOARD.md
   - ./OOO.md
   - ../../../../kit/rules/workboard.md
-  - ../../../research/markdown-enhancement/ENHANCEMENTS.md
+  - ../../../research/archive/markdown-enhancement/ENHANCEMENTS.md
 last_updated: "2026-10-20"
 ---
 
@@ -19,7 +19,7 @@ last_updated: "2026-10-20"
 
 **Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — this pack is archived. The program is complete.  
 **Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
-**Decisions:** [ENHANCEMENTS.md](../../../research/markdown-enhancement/ENHANCEMENTS.md). This annex is the execution map, not a second mission.
+**Decisions:** [ENHANCEMENTS.md](../../../research/archive/markdown-enhancement/ENHANCEMENTS.md). This annex is the execution map, not a second mission.
 
 | Field | Value |
 |-------|--------|

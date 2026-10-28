@@ -2373,7 +2373,7 @@ fn files_uncommitted_class_is_not_success_or_accent() {
 }
 
 #[test]
-fn row_is_uncommitted_for_status_paths_not_dirs_or_clean() {
+fn row_is_uncommitted_marks_files_and_their_parent_folders() {
     // Unstaged, staged, and untracked (and conflicted) are status paths.
     let paths = [
         "src/unstaged.rs",
@@ -2387,8 +2387,10 @@ fn row_is_uncommitted_for_status_paths_not_dirs_or_clean() {
     assert!(row_is_uncommitted(false, &paths, "src/conflict.rs"));
     assert!(!row_is_uncommitted(false, &paths, "src/clean.rs"));
     assert!(!row_is_uncommitted(false, &[], "src/unstaged.rs"));
-    // A directory is false even when a child path is listed.
-    assert!(!row_is_uncommitted(true, &paths, "src"));
+    assert!(row_is_uncommitted(true, &paths, "src"));
+    assert!(!row_is_uncommitted(true, &paths, "src/host"));
+    assert!(!row_is_uncommitted(true, &paths, "docs"));
+    assert!(!row_is_uncommitted(true, &paths, "src2"));
     assert!(!row_is_uncommitted(
         true,
         &["src/unstaged.rs"],
@@ -6167,6 +6169,122 @@ fn reload_scroll_stops_when_compare_opens() {
         !pane.reload_scroll_pending(),
         "reload scroll kept running after compare opened"
     );
+}
+
+fn button_labeled(root: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    use gtk::prelude::{ButtonExt, WidgetExt};
+    if let Some(button) = root.downcast_ref::<gtk::Button>() {
+        if button.label().as_deref() == Some(label) {
+            return Some(button.clone());
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if let Some(found) = button_labeled(&node, label) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+#[gtk::test]
+fn binary_page_open_asks_before_a_system_launch() {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{ButtonExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    std::fs::write(tmp.path().join("notes.bin"), b"\0bin").expect("bin");
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    pane.set_edited_candidates(Some(tmp.path()), Vec::new());
+    pane.show_binary(Path::new("notes.bin"), "notes.bin", None, "binary");
+    let button = button_labeled(pane.binary.upcast_ref(), "Open");
+    assert!(button.is_some(), "binary preview has no Open button");
+    let button = button.expect("Open");
+    assert!(
+        !button.has_css_class("pill"),
+        "Open uses the standard button shape"
+    );
+    assert_eq!(button.halign(), gtk::Align::Center);
+    let sink = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let _guard = crate::host::linux::common::preview::launch::install_launch_sink(sink.clone());
+    button.emit_clicked();
+    assert!(sink.borrow().is_empty(), "Open launched before confirm");
+    let dialog = binary_alert("Open notes.bin");
+    assert!(dialog.is_some(), "Open did not ask before a system launch");
+    let dialog = dialog.expect("dialog");
+    assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+    binary_click_response(&dialog, "open");
+    let recorded = sink.borrow().clone();
+    assert_eq!(recorded.len(), 1, "confirm did not ask the OS");
+    assert!(recorded[0].contains("notes.bin"), "opened {}", recorded[0]);
+    std::fs::write(tmp.path().join("elf.bin"), b"\x7fELF").expect("elf");
+    pane.show_binary(Path::new("elf.bin"), "elf.bin", None, "binary");
+    button.emit_clicked();
+    let held = binary_alert("elf.bin was held").expect("an ELF file did not hold");
+    assert!(
+        !held.has_response("open"),
+        "an ELF file still offered a system open"
+    );
+    assert_eq!(sink.borrow().len(), 1, "an ELF file launched");
+}
+
+fn binary_alert(fragment: &str) -> Option<adw::AlertDialog> {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{Cast, WidgetExt};
+
+    fn walk(widget: &gtk::Widget, fragment: &str) -> Option<adw::AlertDialog> {
+        if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+            if dialog
+                .heading()
+                .is_some_and(|heading| heading.contains(fragment))
+            {
+                return Some(dialog);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node, fragment) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    for widget in gtk::Window::list_toplevels() {
+        if let Some(found) = walk(widget.upcast_ref(), fragment) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn binary_click_response(dialog: &adw::AlertDialog, id: &str) {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{ButtonExt, WidgetExt};
+
+    assert!(dialog.has_response(id), "missing {id}");
+    let text = dialog.response_label(id).to_string();
+    fn walk(widget: &gtk::Widget, text: &str) -> bool {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+            if button.label().as_deref() == Some(text) {
+                button.emit_clicked();
+                return true;
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if walk(&node, text) {
+                return true;
+            }
+            child = node.next_sibling();
+        }
+        false
+    }
+    assert!(walk(dialog.upcast_ref(), &text), "clicked {text}");
 }
 
 /// The binary page replaces the file view and stops a running reload scroll.

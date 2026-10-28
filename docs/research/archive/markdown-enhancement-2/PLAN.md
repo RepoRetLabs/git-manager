@@ -11,7 +11,7 @@ related:
   - WORKBOARD.md
   - docs/plan/README.md
   - ../markdown-enhancement/LOG.md
-  - ../README.md
+  - ../../README.md
 last_updated: "2026-10-28"
 ---
 
@@ -20,14 +20,14 @@ last_updated: "2026-10-28"
 Implementation order for the findings in [LOG.md](../markdown-enhancement/LOG.md). Nothing in that log is dropped. A phase brief repeats the rows it owns.
 
 **Version:** 0.1.9  
-**Location:** `docs/research/markdown-enhancement-2/PLAN.md`  
-**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [log](../markdown-enhancement/LOG.md) · [docs/research/](../README.md)
+**Location:** `docs/research/archive/markdown-enhancement-2/PLAN.md`  
+**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [log](../markdown-enhancement/LOG.md) · [docs/research/](../../README.md)
 
 ## Mission
 
 Repair the shipped markdown surface in an order that does not pile new work onto the wrong file, and does not print or enable a bar that is still broken.
 
-`p4` through `p16` are done on the [live board](../../WORKBOARD.md). The note is [LOG.md](../markdown-enhancement/LOG.md).
+`p4` through `p16` are done on the [live board](../../../WORKBOARD.md). The note is [LOG.md](../markdown-enhancement/LOG.md).
 
 ## Relations
 
@@ -56,7 +56,7 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 | `p3` | Helper geometry row 3, right-hand collapse |
 | `p4` | Link Helper rows 3 and 4, file choice and Markdown Map |
 | `p5` | Helper geometry row 4, and Link Helper rows 1 and 2 |
-| `p6` | `![Screenshot](../../Screenshot.png)` in the preview |
+| `p6` | `![Screenshot](../../../Screenshot.png)` in the preview |
 | `p7` | YAML rows 1 and 2, hidden gap and shown gap |
 | `p8` | YAML row 3, the words |
 | `p9` | YAML row 4, the slide |
@@ -70,7 +70,7 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 
 ## File shape
 
-[files.md](../../../kit/rules/files.md) allows three layers: `src/<segment>/<module>`. The segment and the module are nouns. A verb is a function inside the module. [code-density.md](../../../kit/rules/code-density.md) asks for one job per module and does not split a file only because it is over 800 lines. It is not a placement rule.
+[files.md](../../../../kit/rules/files.md) allows three layers: `src/<segment>/<module>`. The segment and the module are nouns. A verb is a function inside the module. [code-density.md](../../../../kit/rules/code-density.md) asks for one job per module and does not split a file only because it is over 800 lines. It is not a placement rule.
 
 | Phase | New path | Why it is allowed | Must not |
 |-------|----------|-------------------|----------|
@@ -88,7 +88,7 @@ Repair the shipped markdown surface in an order that does not pile new work onto
 
 `p0` updates `src/markdown/mod.rs` and `src/markdown/README.md` in the same change. Tests are `paths_tests.rs` and `front_matter_tests.rs`, the same noun-plus-tests shape as `links_tests.rs`. `syntax.rs` keeps the form, the slugs, the outline, the shape compare, and the copy span. Those walk `MdBlock` or are written while it is built. They are one remaining job, not a size split.
 
-No new leaf is added in `p13`, `p14`, `p15`, or `p16` until a structure ruling (one job per module) for `preview.rs`, `editor.rs`, and `files_tree.rs`. Size alone is not a split reason ([code-density.md](../../../kit/rules/code-density.md): "It is not split on size alone").
+No new leaf is added in `p13`, `p14`, `p15`, or `p16` until a structure ruling (one job per module) for `preview.rs`, `editor.rs`, and `files_tree.rs`. Size alone is not a split reason ([code-density.md](../../../../kit/rules/code-density.md): "It is not split on size alone").
 
 ## Non-goals
 

@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Added
+
+- Double-clicking a file asks, then opens it in the OS default application. A binary preview has Open in the same button shape. An executable, desktop entry, shebang, or ELF program stays in the app.
+
 #### Changed
 
 - Architecture law: native UI per OS. GTK 4 is the shipped Linux host. Core, host, and payload are named in `kit/rules/architecture.md`. The live board uses the repo-kit column shape and stays at `docs/WORKBOARD.md`.
@@ -22,6 +26,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files rows have a 2px gap above the selection, and one empty row under the last file.
+- Dragging a file near the top or bottom of the Files list keeps scrolling, and moves faster at the edge.
+- Copy and Ctrl+C copy every selected file. A right-click on a file that is not selected copies that file.
+- Paste accepts a copy from GNOME Files, including several files and folders. A later outside copy replaces an earlier copy made in the app. A cut from outside stays put.
+- Delete moves Files to the trash when that works. Ctrl+Z puts that delete back even while a document is open. The next Ctrl+Z undoes the document.
+- Hovering a Files row shows a light gray background.
+- A folder shows the change color and dot when a file inside it has uncommitted changes, including a collapsed folder.
 - Two files: the second file slides in from the right and leaves through that edge. Changing one slot stays in place. Non-Markdown and Markdown Editor sides can be typed in.
 - Ctrl+click on a preview link is read on press. One open file opens the second pane. A left-pane link opens on the right, and a right-pane link opens on the left.
 - Opening a second file keeps that file's scroller, preview, and caret, and does not read it again. The first return paints the preview. Closing the pair puts it back.

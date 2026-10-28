@@ -2,23 +2,25 @@
 title: "Icon transformation update"
 description: "Map of markdown research glyphs already copied into data/icons/Adwaita, and the source that still loads them by GTK theme name."
 version: "0.2.0"
-status: current
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - ../README.md
-  - ../../../data/icons/Adwaita/README.md
+  - ../../README.md
+  - ../../../../data/icons/Adwaita/README.md
   - ../markdown-enhancement/docs/plan/p5-print.md
 last_updated: "2026-10-24"
 ---
 
 # Icon transformation update
 
+Archived. The icons ship from `data/icons/Adwaita/`.
+
 Decisions applied. Edit SVGs only under `data/icons/Adwaita/`. The app bundles that tree. Meson installs the same files into `share/icons/hicolor/` for the desktop. The Link Helper grip is `list-drag-handle-symbolic`.
 
-**Related:** [research index](../README.md) · [p5 print](../markdown-enhancement/docs/plan/p5-print.md) · [Adwaita catalog](../../../data/icons/Adwaita/README.md)
+**Related:** [research index](../../README.md) · [p5 print](../markdown-enhancement/docs/plan/p5-print.md) · [Adwaita catalog](../../../../data/icons/Adwaita/README.md)
 
 The research asset tree and the in-repo hicolor tree were byte-for-byte copies of `data/icons/Adwaita/` and have been removed.
 

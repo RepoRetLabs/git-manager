@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.33"
+version: "1.0.34"
 status: current
 audience:
   - ai-agents
@@ -47,15 +47,13 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
 | [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
 | [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
-| [markdown-enhancement/](./markdown-enhancement/README.md) | Mission, icon map, and the observation log for the shipped markdown work |
-| [markdown-enhancement-2/](./markdown-enhancement-2/README.md) | Implementation order for that log, through `p16`. Not the live workboard |
+| [archive/](./archive/README.md) | Finished research. Icon map, markdown mission, and the `p0`–`p16` order |
 | [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
 | [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
 | [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
 | [2026-10-17-bug-mapping.md](./2026-10-17-bug-mapping.md) | Superseded handoff for the excludes seal and Safe Saving. Both are in the working tree |
 | [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
 | [kit-testing-rules-prompt.md](./kit-testing-rules-prompt.md) | Handoff for testing gates; promoted to `kit/rules/testing.md` and `docs/project_build/testing.md` |
-| [icon-transformation-update/](./icon-transformation-update/README.md) | Map of markdown research glyphs copied into `data/icons/Adwaita/` and loaded by GTK theme name |
 | [identify-dirty-svg-research.md](./identify-dirty-svg-research.md) | `xmlns:serif` picks the seven Serif exports in the Adwaita icon tree |
 
 ## When to add a sibling
@@ -68,6 +66,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.34 | `icon-transformation-update/`, `markdown-enhancement/`, and `markdown-enhancement-2/` are archived (2026-10-28) |
 | 1.0.33 | `markdown-enhancement-2/` runs through `p16`. The live board owns status (2026-10-28) |
 | 1.0.32 | `markdown-enhancement-2/` runs through `p15`. The live board owns status (2026-10-28) |
 | 1.0.31 | `markdown-enhancement-2/` runs through `p14`. The live board owns status (2026-10-27) |

@@ -13,8 +13,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::{IsA, StaticType, ToValue};
 use gtk::prelude::{
-    ButtonExt, Cast, EditableExt, EntryExt, EventControllerExt, GestureExt, GtkWindowExt,
-    PopoverExt, WidgetExt, WidgetExtManual,
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EntryExt, EventControllerExt, GestureExt,
+    GtkWindowExt, ListBoxRowExt, PopoverExt, WidgetExt, WidgetExtManual,
 };
 
 use crate::editor;
@@ -334,6 +334,8 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
             schedule_tree_filter(&reload);
         }
     ));
+    let drag_scroll_y = Rc::new(Cell::new(0.0f64));
+    let drag_scroll_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
     let drop = gtk::DropTarget::new(
         glib::Type::INVALID,
         gtk::gdk::DragAction::MOVE | gtk::gdk::DragAction::COPY,
@@ -369,6 +371,10 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         #[strong]
         drop_track,
+        #[strong]
+        drag_scroll_y,
+        #[strong]
+        drag_scroll_timer,
         move |target, _x, y| {
             if reload.changes.tree_drag_cancelled.get() {
                 clear_tree_drop_hover(&reload, &drop_track);
@@ -376,6 +382,8 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
             }
             set_files_drop_highlight(&reload, true);
             update_tree_drop_hover(&reload, &drop_track, y);
+            drag_scroll_y.set(y);
+            kick_files_drag_scroll(&reload, &drag_scroll_y, &drag_scroll_timer);
             tree_drop_hover_action(&reload, y, tree_drop_action_for_target(target))
         }
     ));
@@ -384,14 +392,22 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         #[strong]
         drop_track,
-        move |_| clear_tree_drop_hover(&reload, &drop_track)
+        #[strong]
+        drag_scroll_timer,
+        move |_| {
+            stop_files_drag_scroll(&drag_scroll_timer);
+            clear_tree_drop_hover(&reload, &drop_track);
+        }
     ));
     drop.connect_drop(clone!(
         #[strong]
         reload,
         #[strong]
         drop_track,
+        #[strong]
+        drag_scroll_timer,
         move |target, value, _x, y| {
+            stop_files_drag_scroll(&drag_scroll_timer);
             if reload.changes.tree_drag_cancelled.get()
                 || tree_drop_hits_source(&reload, y)
                 || tree_drop_hover_refused(&reload, y)
@@ -460,7 +476,12 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     reload.changes.files.clipboard().connect_changed(clone!(
         #[strong]
         reload,
-        move |_| sync_tree_paste_enabled(&reload)
+        move |_| {
+            if !reload.changes.clip_from_app.replace(false) {
+                reload.changes.clipboard.borrow_mut().clear();
+            }
+            sync_tree_paste_enabled(&reload);
+        }
     ));
     sync_tree_paste_enabled(reload);
     add("delete", workdir::TreeMenuItem::Delete);
@@ -1815,8 +1836,9 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
     let same = reload.changes.tree_rows.borrow().as_slice() == rows.as_slice();
     // reset_repo_view clears tree_rows without removing ListBox rows. An empty
     // repository then matches and would leave the previous files on screen.
-    let widgets = listbox_widget_count(&reload.changes.files);
+    let widgets = listbox_file_count(&reload.changes.files);
     if same && widgets == count {
+        ensure_files_tail(&reload.changes.files);
         highlight_tree_place(reload);
         return;
     }
@@ -1890,6 +1912,10 @@ const TREE_CHROME_GAP: i32 = 2;
 /// Inset after the change-dot. The pair sits at the row's right edge.
 const TREE_CHROME_END_PAD: i32 = 2;
 const TREE_ROW_Y_PAD: i32 = 3;
+/// Space above each Files row. Outside the selection, so the highlight stays put.
+const TREE_ROW_GAP: i32 = 2;
+/// Empty row under the last file. One file tall, not a selectable row.
+const FILES_LIST_TAIL: &str = "files-list-tail";
 
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
 fn tree_folder_icon_name(expanded: bool) -> &'static str {
@@ -2088,6 +2114,7 @@ pub(crate) fn append_tree_row(
         .tooltip_text(&rel)
         .css_classes(["commit-file"])
         .build();
+    widget.set_margin_top(TREE_ROW_GAP);
     let a11y = if row.node.is_dir {
         format!("{display}, folder")
     } else {
@@ -2212,6 +2239,34 @@ pub(crate) fn append_tree_row(
                 }
                 return;
             }
+            if !is_dir && workdir::tree_click_exclusive(ctrl, shift) {
+                let clicked = PathBuf::from(&path);
+                let repeat = file_click_repeats(&reload, &clicked);
+                if n_press >= 2 || repeat {
+                    reload.changes.tree_open_click.borrow_mut().take();
+                    let repo = reload.opened_repo.borrow().clone();
+                    if let Some(repo) = repo {
+                        let open_reload = reload.clone();
+                        let open_path = path.clone();
+                        crate::host::linux::common::preview::launch::present_native_open(
+                            reload.overlay.upcast_ref(),
+                            &repo,
+                            Path::new(&path),
+                            Some(std::rc::Rc::new(move || {
+                                on_tree_row_click(
+                                    &open_reload,
+                                    Path::new(&open_path),
+                                    false,
+                                    gtk::gdk::ModifierType::empty(),
+                                );
+                            })),
+                        );
+                    }
+                    return;
+                }
+                *reload.changes.tree_open_click.borrow_mut() =
+                    Some((clicked, std::time::Instant::now()));
+            }
             if n_press != 1 {
                 return;
             }
@@ -2220,6 +2275,21 @@ pub(crate) fn append_tree_row(
     ));
     widget.add_controller(click);
     reload.changes.files.append(&widget);
+}
+
+fn file_click_repeats(reload: &HistoryReload, path: &Path) -> bool {
+    let last = reload.changes.tree_open_click.borrow().clone();
+    let Some((last, at)) = last else {
+        return false;
+    };
+    if last.as_path() != path {
+        return false;
+    }
+    let limit = gtk::Settings::default()
+        .map(|settings| settings.gtk_double_click_time())
+        .unwrap_or(400);
+    let limit = u64::try_from(limit).unwrap_or(400);
+    at.elapsed() <= Duration::from_millis(limit)
 }
 
 fn clear_menu_target_ring(reload: &HistoryReload) {
@@ -2558,16 +2628,62 @@ fn listbox_widget_count(list: &gtk::ListBox) -> usize {
     usize::try_from(n).unwrap_or(0)
 }
 
+fn row_is_files_tail(row: &gtk::ListBoxRow) -> bool {
+    row.has_css_class(FILES_LIST_TAIL)
+}
+
+fn listbox_file_count(list: &gtk::ListBox) -> usize {
+    let mut n = 0usize;
+    let mut index = 0i32;
+    while let Some(row) = list.row_at_index(index) {
+        if !row_is_files_tail(&row) {
+            n += 1;
+        }
+        index += 1;
+    }
+    n
+}
+
+fn remove_files_tail(list: &gtk::ListBox) {
+    let mut index = 0i32;
+    while let Some(row) = list.row_at_index(index) {
+        if row_is_files_tail(&row) {
+            list.remove(&row);
+        } else {
+            index += 1;
+        }
+    }
+}
+
+/// One file of empty space after the last row. Gone when the list is empty.
+fn ensure_files_tail(list: &gtk::ListBox) {
+    remove_files_tail(list);
+    if listbox_file_count(list) == 0 {
+        return;
+    }
+    let height = TREE_ICON_PX + TREE_ROW_Y_PAD * 2;
+    let row = gtk::ListBoxRow::new();
+    row.add_css_class(FILES_LIST_TAIL);
+    row.set_selectable(false);
+    row.set_activatable(false);
+    row.set_can_focus(false);
+    row.set_can_target(false);
+    row.set_size_request(-1, height);
+    list.append(&row);
+}
+
 /// Keep rows whose identity did not change so the viewport is not rebuilt from the top.
 fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
     let set = reload.ignore_set.borrow().clone();
     let list = &reload.changes.files;
+    remove_files_tail(list);
     let old = reload.changes.tree_rows.borrow().clone();
     if listbox_widget_count(list) != old.len() {
         clear_listbox(list);
         for row in rows {
             append_tree_row(reload, row, set.as_deref());
         }
+        ensure_files_tail(list);
         return;
     }
     let mut prefix = 0;
@@ -2587,6 +2703,7 @@ fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
     for row in &rows[prefix..] {
         append_tree_row(reload, row, set.as_deref());
     }
+    ensure_files_tail(list);
 }
 
 fn bind_files_tree_scroll(reload: &HistoryReload) {
@@ -3762,6 +3879,7 @@ fn paint_worktree_file(
     file: &workdir::WorktreeFile,
     streaming: bool,
 ) -> bool {
+    reload.editor.note_native_root(repo);
     reload.content_host.set_visible_child_name("editor");
     let display = workdir::file_display_path(repo, &file.rel)
         .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
@@ -4374,7 +4492,8 @@ pub(crate) fn sync_tree_paste_enabled(reload: &HistoryReload) {
     let internal = !reload.changes.clipboard.borrow().is_empty();
     let formats = reload.changes.files.clipboard().formats();
     let os_file_list = formats.contains_type(gtk::gdk::FileList::static_type());
-    let os_uri_list = formats.contain_mime_type(workdir::URI_LIST_MIME);
+    let os_uri_list = formats.contain_mime_type(workdir::URI_LIST_MIME)
+        || formats.contain_mime_type(workdir::GNOME_COPIED_FILES_MIME);
     let os_image = workdir::clipboard_image_mime(
         formats.contain_mime_type(workdir::IMAGE_PNG_MIME),
         formats.contain_mime_type(workdir::IMAGE_JPEG_MIME),
@@ -4412,16 +4531,28 @@ pub(crate) fn tree_drop_dest(reload: &HistoryReload, y: f64) -> PathBuf {
 }
 
 pub(crate) fn tree_copy(reload: &HistoryReload) {
-    let Some(rel) = current_tree_rel(reload) else {
+    let menu = reload.changes.tree_menu_rel.borrow().clone();
+    let picks = reload.changes.tree_picks.borrow().clone();
+    let current = reload
+        .changes
+        .tree_current
+        .borrow()
+        .clone()
+        .or_else(|| reload.changes.tree_cursor.borrow().clone());
+    let rels = workdir::tree_action_rels(menu.as_deref(), &picks, current.as_deref());
+    if rels.is_empty() {
         return;
-    };
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let abs = repo.join(&rel);
-    reload.changes.clipboard.replace(vec![rel.clone()]);
-    let file = gio::File::for_path(&abs);
-    let list = gtk::gdk::FileList::from_array(&[file]);
+    let files: Vec<gio::File> = rels
+        .iter()
+        .map(|rel| gio::File::for_path(repo.join(rel)))
+        .collect();
+    reload.changes.clipboard.replace(rels);
+    reload.changes.clip_from_app.set(true);
+    let list = gtk::gdk::FileList::from_array(&files);
     reload.changes.files.clipboard().set(&list);
 }
 
@@ -4461,11 +4592,63 @@ fn paste_os_clipboard(reload: &HistoryReload, dest: PathBuf) {
             move |result| {
                 if let Ok(value) = result {
                     if let Ok(list) = value.get::<gtk::gdk::FileList>() {
-                        paste_gio_files(&reload, &list.files(), &dest);
-                        return;
+                        let files = list.files();
+                        if !files.is_empty() {
+                            paste_gio_files(&reload, &files, &dest);
+                            return;
+                        }
                     }
                 }
-                paste_os_uri_list(&reload, dest);
+                paste_os_gnome(&reload, dest);
+            }
+        ),
+    );
+}
+
+fn paste_os_gnome(reload: &HistoryReload, dest: PathBuf) {
+    let clipboard = reload.changes.files.clipboard();
+    clipboard.read_async(
+        &[workdir::GNOME_COPIED_FILES_MIME],
+        glib::Priority::DEFAULT,
+        None::<&gio::Cancellable>,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                let Ok((stream, _)) = result else {
+                    paste_os_uri_list(&reload, dest);
+                    return;
+                };
+                stream.read_bytes_async(
+                    256 * 1024,
+                    glib::Priority::DEFAULT,
+                    None::<&gio::Cancellable>,
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |result| {
+                            let Ok(bytes) = result else {
+                                paste_os_uri_list(&reload, dest);
+                                return;
+                            };
+                            let Ok(text) = std::str::from_utf8(bytes.as_ref()) else {
+                                paste_os_uri_list(&reload, dest);
+                                return;
+                            };
+                            let copied = workdir::parse_gnome_copied_files(text);
+                            if copied.paths.is_empty() {
+                                paste_os_uri_list(&reload, dest);
+                                return;
+                            }
+                            let op = if copied.cut {
+                                workdir::TreeDropOp::Move
+                            } else {
+                                workdir::TreeDropOp::Copy
+                            };
+                            apply_drop_paths(&reload, &copied.paths, &dest, op);
+                        }
+                    ),
+                );
             }
         ),
     );
@@ -4739,6 +4922,66 @@ pub(crate) fn finish_tree_drag(reload: &HistoryReload) {
 struct TreeDropTrack {
     folder: Option<PathBuf>,
     timer: Option<glib::SourceId>,
+}
+
+fn stop_files_drag_scroll(timer: &RefCell<Option<glib::SourceId>>) {
+    if let Some(id) = timer.borrow_mut().take() {
+        id.remove();
+    }
+}
+
+/// Scroll while the pointer stays in the edge. One timer, not one per motion.
+fn kick_files_drag_scroll(
+    reload: &HistoryReload,
+    drag_y: &Rc<Cell<f64>>,
+    timer: &Rc<RefCell<Option<glib::SourceId>>>,
+) {
+    // `drag_y` arrives in list content coordinates. Keep the viewport place so a
+    // held pointer stays in the edge after the content moves.
+    let Some(scroll) = files_tree_scrolled(&reload.changes.files) else {
+        stop_files_drag_scroll(timer);
+        return;
+    };
+    let view_y = drag_y.get() - scroll.vadjustment().value();
+    drag_y.set(view_y);
+    if !step_files_drag_scroll(reload, view_y) {
+        stop_files_drag_scroll(timer);
+        return;
+    }
+    if timer.borrow().is_some() {
+        return;
+    }
+    let reload = reload.clone();
+    let drag_y = drag_y.clone();
+    let timer_slot = timer.clone();
+    let id = glib::timeout_add_local(Duration::from_millis(50), move || {
+        if step_files_drag_scroll(&reload, drag_y.get()) {
+            glib::ControlFlow::Continue
+        } else {
+            timer_slot.borrow_mut().take();
+            glib::ControlFlow::Break
+        }
+    });
+    timer.borrow_mut().replace(id);
+}
+
+fn step_files_drag_scroll(reload: &HistoryReload, view_y: f64) -> bool {
+    let Some(scroll) = files_tree_scrolled(&reload.changes.files) else {
+        return false;
+    };
+    let adj = scroll.vadjustment();
+    let page = adj.page_size();
+    let delta = workdir::files_drag_scroll_delta(view_y, page);
+    if delta == 0.0 {
+        return false;
+    }
+    let max = (adj.upper() - page).max(adj.lower());
+    let next = (adj.value() + delta).clamp(adj.lower(), max);
+    if (next - adj.value()).abs() < 0.5 {
+        return false;
+    }
+    adj.set_value(next);
+    true
 }
 
 fn tree_row_rel_at_y(reload: &HistoryReload, y: f64) -> Option<PathBuf> {
@@ -5343,20 +5586,58 @@ fn refresh_tree_after_delete(reload: &HistoryReload, targets: &[PathBuf]) {
     }
 }
 
-fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
-    let menu_rel = reload.changes.tree_menu_rel.borrow().clone();
-    let picks = reload.changes.tree_picks.borrow().clone();
-    if let Some(rel) = menu_rel {
-        if picks.iter().any(|pick| pick == &rel) {
-            workdir::tree_delete_roots(&picks)
-        } else {
-            vec![rel]
-        }
-    } else if picks.is_empty() {
-        current_tree_rel(reload).into_iter().collect()
-    } else {
-        workdir::tree_delete_roots(&picks)
+fn trash_or_delete(
+    repo: &Path,
+    rel: &Path,
+) -> Result<Option<workdir::TrashedItem>, workdir::WorkdirError> {
+    let abs = workdir::jailed_abs(repo, rel)?;
+    let canonical = std::fs::canonicalize(&abs).unwrap_or_else(|_| abs.clone());
+    let file = gio::File::for_path(&abs);
+    if file.trash(None::<&gio::Cancellable>).is_ok() {
+        let name =
+            workdir::latest_trash_name(&canonical).or_else(|| workdir::latest_trash_name(&abs));
+        let original = if name.is_some() { canonical } else { abs };
+        return Ok(name.map(|name| workdir::TrashedItem { original, name }));
     }
+    workdir::delete_path(repo, rel)?;
+    Ok(None)
+}
+
+/// Ctrl+Z restores the last trashed Files delete before it touches the open document.
+pub(crate) fn undo_files_delete(reload: &HistoryReload) -> bool {
+    let Some(batch) = reload.changes.files_delete_undo.borrow_mut().pop() else {
+        return false;
+    };
+    let trash = workdir::user_trash_dir();
+    let mut failed = false;
+    for item in &batch {
+        if workdir::restore_trashed_item(&trash, item).is_err() {
+            failed = true;
+        }
+    }
+    refresh_tree(reload);
+    refresh_changes(reload);
+    if failed {
+        reload.post_toast(adw::Toast::new("Could not restore every deleted file."));
+    }
+    crate::window::sidebar::sync_win_undo(reload);
+    true
+}
+
+pub(crate) fn note_files_delete_undo(reload: &HistoryReload) {
+    crate::window::sidebar::sync_win_undo(reload);
+}
+
+fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
+    let menu = reload.changes.tree_menu_rel.borrow().clone();
+    let picks = reload.changes.tree_picks.borrow().clone();
+    let current = reload
+        .changes
+        .tree_current
+        .borrow()
+        .clone()
+        .or_else(|| reload.changes.tree_cursor.borrow().clone());
+    workdir::tree_action_rels(menu.as_deref(), &picks, current.as_deref())
 }
 
 pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
@@ -5398,19 +5679,28 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 };
                 let mut err = None;
                 let mut removed_icon = false;
+                let mut trashed = Vec::new();
                 for rel in &targets {
                     if crate::worktree::mgr::files_dir_locked(rel) {
                         continue;
                     }
-                    if let Err(e) = workdir::delete_path(&repo, rel) {
-                        err = Some(e);
-                        break;
+                    match trash_or_delete(&repo, rel) {
+                        Ok(Some(item)) => trashed.push(item),
+                        Ok(None) => {}
+                        Err(e) => {
+                            err = Some(e);
+                            break;
+                        }
                     }
                     if rel == Path::new(".git-mgr/data/icon.svg") {
                         removed_icon = true;
                     }
                     reload.editor.drop_undo_path(rel);
                     reload.changes.expanded.borrow_mut().remove(rel);
+                }
+                if !trashed.is_empty() {
+                    reload.changes.files_delete_undo.borrow_mut().push(trashed);
+                    note_files_delete_undo(&reload);
                 }
                 if removed_icon {
                     refresh_cloned_repo_icon(&reload, &repo);
@@ -5439,6 +5729,131 @@ mod open_in_files_tests {
     use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, GtkWindowExt, WidgetExt};
 
     use super::*;
+
+    fn alert_with_heading(fragment: &str) -> Option<adw::AlertDialog> {
+        fn walk(widget: &gtk::Widget, fragment: &str) -> Option<adw::AlertDialog> {
+            if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+                if dialog
+                    .heading()
+                    .is_some_and(|heading| heading.contains(fragment))
+                {
+                    return Some(dialog);
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(found) = walk(&node, fragment) {
+                    return Some(found);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        for widget in gtk::Window::list_toplevels() {
+            if let Some(found) = walk(widget.upcast_ref(), fragment) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn click_response(dialog: &adw::AlertDialog, id: &str) {
+        assert!(
+            dialog.has_response(id),
+            "missing {id} heading {:?} body {:?}",
+            dialog.heading(),
+            dialog.body()
+        );
+        let label = dialog.response_label(id);
+        assert!(!label.is_empty(), "missing {id}");
+        let text = label.to_string();
+        fn walk(widget: &gtk::Widget, text: &str) -> bool {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                if button.label().as_deref() == Some(text) {
+                    button.emit_clicked();
+                    return true;
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if walk(&node, text) {
+                    return true;
+                }
+                child = node.next_sibling();
+            }
+            false
+        }
+        assert!(walk(dialog.upcast_ref(), &text), "clicked {text}");
+    }
+
+    #[gtk::test]
+    fn file_double_click_asks_before_a_system_open() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("notes.txt"), "notes\n").expect("notes");
+        std::fs::create_dir(work.join("box")).expect("box");
+        let script = work.join("run.sh");
+        std::fs::write(&script, "echo\n").expect("script");
+        let mut perms = std::fs::metadata(&script).expect("meta").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).expect("mode");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let sink = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let _guard = crate::host::linux::common::preview::launch::install_launch_sink(sink.clone());
+
+        press_tree_row(&tree_row_for(&reload, "notes.txt"), 1);
+        assert!(
+            alert_with_heading("Open notes.txt").is_none(),
+            "a single click asked the OS"
+        );
+        press_tree_row(&tree_row_for(&reload, "notes.txt"), 1);
+        let dialog = alert_with_heading("Open notes.txt");
+        assert!(
+            dialog.is_some(),
+            "a file double-click did not ask before opening"
+        );
+        assert!(
+            sink.borrow().is_empty(),
+            "a file double-click launched before confirm"
+        );
+        let dialog = dialog.expect("dialog");
+        assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+        click_response(&dialog, "open");
+        let recorded = sink.borrow().clone();
+        assert_eq!(recorded.len(), 1, "confirm did not ask the OS");
+        assert!(recorded[0].contains("notes.txt"), "opened {}", recorded[0]);
+
+        press_tree_row(&tree_row_for(&reload, "run.sh"), 1);
+        press_tree_row(&tree_row_for(&reload, "run.sh"), 1);
+        let held = alert_with_heading("run.sh was held");
+        assert!(held.is_some(), "an executable double-click did not hold");
+        let held = held.expect("held");
+        assert!(
+            !held.has_response("open"),
+            "a held file still offered a system open"
+        );
+        assert!(held.has_response("editor"), "a text hold hid the editor");
+        click_response(&held, "editor");
+        assert_eq!(sink.borrow().len(), 1, "a held file launched");
+
+        press_tree_row(&tree_row_for(&reload, "box"), 2);
+        assert!(
+            folder_is_open(&reload, "box"),
+            "a folder double-click did not expand"
+        );
+        assert_eq!(
+            sink.borrow().len(),
+            1,
+            "a folder double-click launched an app"
+        );
+    }
 
     #[test]
     fn open_in_files_needs_leave_dirty_other_path() {
@@ -7618,6 +8033,73 @@ mod open_in_files_tests {
             "copy targets the right-clicked row, not the selection"
         );
         window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn files_list_gap_sits_above_the_row_and_the_tail_is_one_file() {
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        let row = reload.changes.files.row_at_index(0).expect("a file row");
+        assert_eq!(
+            row.margin_top(),
+            TREE_ROW_GAP,
+            "the gap is above the selection"
+        );
+        let mut index = 0;
+        let mut tail = None;
+        while let Some(candidate) = reload.changes.files.row_at_index(index) {
+            if candidate.has_css_class(FILES_LIST_TAIL) {
+                tail = Some(candidate);
+            }
+            index += 1;
+        }
+        let tail = tail.expect("one file of space under the list");
+        assert!(!tail.is_selectable());
+        assert_eq!(tail.height_request(), TREE_ICON_PX + TREE_ROW_Y_PAD * 2);
+    }
+
+    #[gtk::test]
+    fn copy_keeps_every_selected_file() {
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = init_repo(&main);
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("a.txt"), "a\n").expect("a");
+        std::fs::write(work.join("b.txt"), "b\n").expect("b");
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        show_repo_tab(&reload, workdir::RepoTab::Repository, false);
+        reload
+            .changes
+            .tree_picks
+            .replace(vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
+        reload
+            .changes
+            .tree_current
+            .replace(Some(PathBuf::from("a.txt")));
+        reload.changes.tree_menu_rel.replace(None);
+        tree_copy(&reload);
+        let copied = reload.changes.clipboard.borrow().clone();
+        assert!(
+            copied.len() == 2
+                && copied.iter().any(|path| path.ends_with("a.txt"))
+                && copied.iter().any(|path| path.ends_with("b.txt")),
+            "copy kept {copied:?}"
+        );
     }
 
     fn row_description_is(reload: &HistoryReload, rel: &str, expected: &str) -> bool {

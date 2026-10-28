@@ -11,7 +11,7 @@ related:
   - ./README.md
   - ../../data/icons/Adwaita/README.md
   - ../../data/icons/README.md
-  - ./icon-transformation-update/README.md
+  - ./archive/icon-transformation-update/README.md
 last_updated: "2026-10-25"
 ---
 
@@ -21,7 +21,7 @@ How to pick the seven Serif exports in `data/icons/Adwaita/` without treating th
 
 **Version:** 1.0.0
 **Location:** `docs/research/identify-dirty-svg-research.md`
-**Related:** [docs/research/](./README.md) · [Adwaita catalog](../../data/icons/Adwaita/README.md) · [data/icons](../../data/icons/README.md) · [icon transformation update](./icon-transformation-update/README.md)
+**Related:** [docs/research/](./README.md) · [Adwaita catalog](../../data/icons/Adwaita/README.md) · [data/icons](../../data/icons/README.md) · [icon transformation update](./archive/icon-transformation-update/README.md)
 
 This note is working memory. It is not a product contract. The icon source remains [data/icons/Adwaita/](../../data/icons/Adwaita/README.md).
 

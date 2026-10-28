@@ -11,7 +11,7 @@ related:
   - ../../PLAN.md
   - ../../WORKBOARD.md
   - ./README.md
-  - ../../../../SECURITY.md
+  - ../../../../../SECURITY.md
 last_updated: "2026-10-20"
 ---
 

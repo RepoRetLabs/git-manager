@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.134"
+version: "1.0.139"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-24"
+last_updated: "2026-10-28"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [core-host-v1](./core-host-v1/README.md) (placement map; no code moves). [duo-motion-v1](./duo-motion-v1/) and [md-modular-v1](./md-modular-v1/) wait. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** none. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,11 +37,12 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [core-host-v1](./core-host-v1/README.md) | open | Placement, fidelity audit, and the split list for `p3`–`p11`. No phase is active |
+| [archive/files-list-v1](./archive/files-list-v1/README.md) | archived | Files list spacing, trash undo, and OS open. Archaeology |
+| [core-host-v1](./core-host-v1/README.md) | done | Placement map. Not on the live board |
 | [archive/md-fix-v1](./archive/md-fix-v1/) | done | Drop position, YAML gap, spell menu, helper center, link helper, pictures, and light print |
 | [archive/markdown-enhance-v2](./archive/markdown-enhance-v2/) | done | Print page, header helper, lists, tasks, headings, YAML, spell check, Files release, and Ctrl+click links |
 | [archive/markdown-enhance-v1](./archive/markdown-enhance-v1/) | done | Marks, preview syntax, lists, inserts, links, and Ctrl+P. Print is `b1cf0a04`. |
-| [duo-motion-v1](./duo-motion-v1/) | review | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not the live primary |
+| [duo-motion-v1](./duo-motion-v1/) | parked | Load, Tools motion, and the island split are in the tree. `compare-home` is cancelled. Not on the live board |
 | [archive/workboard-log-2026-10-18](./archive/workboard-log-2026-10-18/) | done | 2026-10-18 workboard diary. Archaeology. |
 | [archive/debug-queue-2026-10-15](./archive/debug-queue-2026-10-15/) | done | 2026-10-15 defect queue. The session rules are closed. |
 | [archive/grok-review-3a7e5555.md](./archive/grok-review-3a7e5555.md) | done | Review of the earlier files-pair tree. Issues marked fixed. |
@@ -104,6 +105,11 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.139 | No open annex. `files-list-v1` is archived (2026-10-28) |
+| 1.0.138 | `files-list-v1` phases are done. Commit is — (2026-10-28) |
+| 1.0.137 | `files-list-v1` next phase is `launch-jail` (2026-10-28) |
+| 1.0.136 | Open annex `files-list-v1`. Live phase `open-native` (2026-10-28) |
+| 1.0.135 | No open annex. The live board has no active program (2026-10-28) |
 | 1.0.134 | `core-host-v1` adds the fidelity audit and the split list (2026-10-24) |
 | 1.0.133 | `core-host-v1` records rewire phases `p3`–`p11` as open (2026-10-24) |
 | 1.0.132 | Open annex `core-host-v1` (placement map, no source moves) (2026-10-24) |

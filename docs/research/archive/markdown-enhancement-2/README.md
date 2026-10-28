@@ -1,6 +1,8 @@
 # Markdown enhancement 2
 
-Implementation order built from [the observation log](../markdown-enhancement/LOG.md). Each log row is kept in a phase brief. This folder is not L4 and it is not [docs/WORKBOARD.md](../../WORKBOARD.md).
+Archived. `p0` through `p16` are done. The shipped behavior is in `CLI-GUIDE.md` and `CHANGELOG.md`.
+
+Implementation order built from [the observation log](../markdown-enhancement/LOG.md). Each log row is kept in a phase brief. This folder is not L4 and it is not [docs/WORKBOARD.md](../../../WORKBOARD.md).
 
 ## Contents
 
@@ -13,5 +15,5 @@ Implementation order built from [the observation log](../markdown-enhancement/LO
 ## How to use
 
 1. Read `PLAN.md` for why a phase waits on another.
-2. Use `WORKBOARD.md` for which phase is next. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md). `p4` through `p16` are done.
+2. This order is complete through `p16`. Live status is [docs/WORKBOARD.md](../../../WORKBOARD.md), which has no active program.
 3. Open the matching brief under `docs/plan/` before changing code. The brief holds the issue, the explanation, and the recommendation from the log.

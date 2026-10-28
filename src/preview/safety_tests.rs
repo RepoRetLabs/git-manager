@@ -1,7 +1,8 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use super::{jail_preview_src, MediaDeny};
+use super::{classify_open_file, jail_preview_src, MediaDeny, OpenClass, OpenHold};
 
 fn joined(parts: &[&str]) -> String {
     let mut out = String::new();
@@ -9,6 +10,56 @@ fn joined(parts: &[&str]) -> String {
         out.push_str(part);
     }
     out
+}
+
+#[test]
+fn open_class_holds_an_executable_and_opens_a_plain_file() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let script = tmp.path().join("run.sh");
+    fs::write(&script, b"echo hi\n").expect("script");
+    let mut perms = fs::metadata(&script).expect("meta").permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&script, perms).expect("mode");
+    assert_eq!(
+        classify_open_file(&script),
+        OpenClass::Hold(OpenHold::Executable),
+        "an executable bit was opened"
+    );
+    let plain = tmp.path().join("notes.txt");
+    fs::write(&plain, b"hello\n").expect("plain");
+    assert_eq!(
+        classify_open_file(&plain),
+        OpenClass::Open,
+        "a plain file was held"
+    );
+    let shebang = tmp.path().join("tool");
+    fs::write(&shebang, b"#!/bin/sh\necho\n").expect("shebang");
+    assert_eq!(
+        classify_open_file(&shebang),
+        OpenClass::Hold(OpenHold::Shebang),
+        "a shebang was opened"
+    );
+    let elf = tmp.path().join("bin.dat");
+    fs::write(&elf, b"\x7fELF\x02\x01").expect("elf");
+    assert_eq!(
+        classify_open_file(&elf),
+        OpenClass::Hold(OpenHold::Elf),
+        "an ELF prefix was opened"
+    );
+    let desktop = tmp.path().join("app.desktop");
+    fs::write(&desktop, b"[Desktop Entry]\nType=Link\n").expect("desktop");
+    assert_eq!(
+        classify_open_file(&desktop),
+        OpenClass::Hold(OpenHold::Desktop),
+        "a desktop file was opened"
+    );
+    let exec = tmp.path().join("run.desktop");
+    fs::write(&exec, b"[Desktop Entry]\nType=Application\nExec=true\n").expect("exec");
+    assert_eq!(
+        classify_open_file(&exec),
+        OpenClass::Hold(OpenHold::DesktopExec),
+        "a desktop Exec line was opened"
+    );
 }
 
 #[test]

@@ -1040,6 +1040,10 @@ list.repo-tree > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
+/* Quiet gray, the same idea as a GNOME Files row under the pointer. */
+list.repo-tree:not(.changes-files) > row.commit-file:hover:not(.selected):not(.files-list-tail) {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
 /* Right file hidden while Tools is open on a narrow file area.
    The row stays selected. Fade that accent, not the name or the number.
    This follows the general selected rule so the dimmer accent wins. */

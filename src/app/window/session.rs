@@ -922,6 +922,9 @@ pub(crate) struct ChangesPane {
     pub(crate) expanded: Rc<RefCell<HashSet<PathBuf>>>,
     pub(crate) tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
+    /// Last plain file click. A second click soon after asks the OS app.
+    /// The first click replaces the row, so the gesture's press count does not.
+    pub(crate) tree_open_click: Rc<RefCell<Option<(PathBuf, Instant)>>>,
     pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
     /// Right file whose Files row is dimmed because it is tucked. `None` when both are showing.
     pub(crate) tucked_dim: Rc<RefCell<Option<PathBuf>>>,
@@ -938,6 +941,10 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_index_gen: Rc<Cell<u64>>,
     pub(crate) tree_filter_queued: Rc<Cell<bool>>,
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
+    /// The next clipboard `changed` signal was caused by Copy inside this app.
+    pub(crate) clip_from_app: Rc<Cell<bool>>,
+    /// Files deletes that went to the trash, newest last. Ctrl+Z restores one batch.
+    pub(crate) files_delete_undo: Rc<RefCell<Vec<Vec<workdir::TrashedItem>>>>,
     /// Worktree-relative path of an active in-tree drag (`None` when idle).
     pub(crate) tree_drag_source: Rc<RefCell<Option<PathBuf>>>,
     /// True after Escape cancels the active drag. Hovering a row does not.

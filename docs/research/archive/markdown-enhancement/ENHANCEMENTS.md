@@ -10,20 +10,20 @@ doc_type: other
 related:
   - README.md
   - PLAN.md
-  - ../../../data/icons/Adwaita/README.md
-  - ../../WORKBOARD.md
+  - ../../../../data/icons/Adwaita/README.md
+  - ../../../WORKBOARD.md
 last_updated: "2026-10-20"
 ---
 
 # Markdown enhancement follow-ons
 
-Decision record for `markdown-enhance-v2`. Live status and the pending map are [docs/WORKBOARD.md](../../WORKBOARD.md) and [the annex](../../plan/markdown-enhance-v2/OOO.md). This file is not a second board and not a product contract.
+Decision record for `markdown-enhance-v2`. The execution map is [the archived annex](../../../plan/archive/markdown-enhance-v2/OOO.md). This file is not a second board and not a product contract.
 
 **Version:** 0.5.0  
-**Location:** `docs/research/markdown-enhancement/ENHANCEMENTS.md`  
-**Related:** [folder index](README.md) · [PLAN.md](PLAN.md) · [icons](../../../data/icons/Adwaita/README.md) · [live workboard](../../WORKBOARD.md)
+**Location:** `docs/research/archive/markdown-enhancement/ENHANCEMENTS.md`  
+**Related:** [folder index](README.md) · [PLAN.md](PLAN.md) · [icons](../../../../data/icons/Adwaita/README.md) · [live workboard](../../../WORKBOARD.md)
 
-The shipped program is archived at [markdown-enhance-v1](../../plan/archive/markdown-enhance-v1/). Icons are in [data/icons/Adwaita/](../../../data/icons/Adwaita/README.md).
+The shipped program is archived at [markdown-enhance-v1](../../../plan/archive/markdown-enhance-v1/). Icons are in [data/icons/Adwaita/](../../../../data/icons/Adwaita/README.md).
 
 ## What the editor does today
 
@@ -46,7 +46,7 @@ These command icons have no row on that menu. Link insert is the Markdown Map an
 
 Right-click in the Files markdown editor opens a short bar at the caret, in the same spirit as the Microsoft Office mini toolbar. The bar prefers the space just above the caret. When that space is too small, it sits just below. It tracks that click.
 
-The bar is how a person reaches the insert and format actions without hunting the text menu. Buttons use the icons in [data/icons/Adwaita/](../../../data/icons/Adwaita/README.md). Each button calls one command. There is no second implementation. One undo step stays the rule. Compare views stay untouched.
+The bar is how a person reaches the insert and format actions without hunting the text menu. Buttons use the icons in [data/icons/Adwaita/](../../../../data/icons/Adwaita/README.md). Each button calls one command. There is no second implementation. One undo step stays the rule. Compare views stay untouched.
 
 | Button | Icon | Command |
 |--------|------|---------|
@@ -147,7 +147,7 @@ The edit has its own module under `src/markdown`. That module owns finding the t
 
 **Phase:** `md-heads` (`open`).
 
-Preview heading sizes move to the scale in [markdown-syntax-parametric-research.md](../markdown-syntax-parametric-research.md). Dark mode keeps these sizes. The stylesheet today is flatter, and heading 6 is much smaller than the catalog.
+Preview heading sizes move to the scale in [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md). Dark mode keeps these sizes. The stylesheet today is flatter, and heading 6 is much smaller than the catalog.
 
 | Heading | Catalog | Preview today |
 |---------|---------|---------------|
@@ -203,4 +203,4 @@ Ctrl+click a link in one of two open files and open it in the other file. With o
 
 ## Next
 
-A new item is registered on [docs/WORKBOARD.md](../../WORKBOARD.md) in the group it changes. This file then records the decision.
+A new item is registered on [docs/WORKBOARD.md](../../../WORKBOARD.md) in the group it changes. This file then records the decision.

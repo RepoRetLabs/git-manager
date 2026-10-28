@@ -431,6 +431,30 @@ pub fn tree_toggle_picks(mut picks: Vec<PathBuf>, key: PathBuf) -> Vec<PathBuf> 
     picks
 }
 
+/// Paths a Files Copy or Delete acts on.
+///
+/// A menu click on a selected row uses every selected row. A menu click on
+/// any other row uses that row alone. With no menu, the selection wins.
+/// A lone current row is the fallback.
+#[must_use]
+pub fn tree_action_rels(
+    menu: Option<&Path>,
+    picks: &[PathBuf],
+    current: Option<&Path>,
+) -> Vec<PathBuf> {
+    if let Some(rel) = menu {
+        if picks.iter().any(|pick| pick.as_path() == rel) {
+            tree_delete_roots(picks)
+        } else {
+            vec![rel.to_path_buf()]
+        }
+    } else if picks.is_empty() {
+        current.into_iter().map(Path::to_path_buf).collect()
+    } else {
+        tree_delete_roots(picks)
+    }
+}
+
 /// Drop nested picks when an ancestor is also selected (delete the parent).
 #[must_use]
 pub fn tree_delete_roots(paths: &[PathBuf]) -> Vec<PathBuf> {
@@ -791,6 +815,71 @@ pub fn paste_selection_rel<'a>(
 /// Clipboard / drop MIME Nautilus uses when `GdkFileList` is absent.
 pub const URI_LIST_MIME: &str = "text/uri-list";
 
+/// GNOME Files copy. The first line is `copy` or `cut`, then `file:` URIs.
+pub const GNOME_COPIED_FILES_MIME: &str = "x-special/gnome-copied-files";
+
+/// How far inside the Files viewport a drag starts scrolling.
+pub const FILES_DRAG_SCROLL_EDGE: f64 = 48.0;
+
+/// Signed scroll step while a drag is `pointer_in_view` pixels into the viewport.
+/// The step grows as the pointer nears the screen edge, and is zero in the middle.
+/// A short page has no edge zone.
+#[must_use]
+pub fn files_drag_scroll_delta(pointer_in_view: f64, page: f64) -> f64 {
+    if !pointer_in_view.is_finite() || !page.is_finite() || page <= 32.0 {
+        return 0.0;
+    }
+    let edge = FILES_DRAG_SCROLL_EDGE.min(page / 3.0);
+    let depth = if pointer_in_view < edge {
+        edge - pointer_in_view
+    } else if pointer_in_view > page - edge {
+        pointer_in_view - (page - edge)
+    } else {
+        return 0.0;
+    };
+    let t = (depth / edge).clamp(0.0, 1.0);
+    let step = 6.0 + t * t * 50.0;
+    if pointer_in_view < edge {
+        -step
+    } else {
+        step
+    }
+}
+
+/// One GNOME Files clipboard body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GnomeCopied {
+    pub cut: bool,
+    pub paths: Vec<PathBuf>,
+}
+
+/// `copy` or `cut`, then `file:` URIs. Anything else is empty.
+#[must_use]
+pub fn parse_gnome_copied_files(text: &str) -> GnomeCopied {
+    let mut lines = text.lines();
+    let Some(op) = lines.next() else {
+        return GnomeCopied {
+            cut: false,
+            paths: Vec::new(),
+        };
+    };
+    let op = op.trim().trim_end_matches('\r');
+    let cut = match op {
+        "cut" => true,
+        "copy" => false,
+        _ => {
+            return GnomeCopied {
+                cut: false,
+                paths: Vec::new(),
+            };
+        }
+    };
+    GnomeCopied {
+        cut,
+        paths: lines.filter_map(file_uri_list_line).collect(),
+    }
+}
+
 pub const IMAGE_PNG_MIME: &str = "image/png";
 
 pub const IMAGE_JPEG_MIME: &str = "image/jpeg";
@@ -1113,6 +1202,30 @@ fn ensure_under(root: &Path, path: &Path) -> Result<(), WorkdirError> {
         return Err(WorkdirError::AppDir);
     }
     Ok(())
+}
+
+/// Absolute path for a system open.
+///
+/// A symlink is accepted only when [`fs::canonicalize`] stays on a file
+/// inside the worktree. A dangling link is [`WorkdirError::Outside`].
+/// Delete and create keep using [`jail_abs`], which can still name the link.
+pub fn jail_open_abs(workdir: &Path, rel: &Path) -> Result<PathBuf, WorkdirError> {
+    rel_is_safe(rel)?;
+    let root = canon_dir(workdir)?;
+    if rel.as_os_str().is_empty() {
+        return Err(WorkdirError::Outside);
+    }
+    let joined = root.join(rel);
+    let meta = fs::symlink_metadata(&joined).map_err(|_| WorkdirError::NotFound)?;
+    if meta.is_dir() {
+        return Err(WorkdirError::Outside);
+    }
+    let canon = canon_dir(&joined).map_err(|_| WorkdirError::Outside)?;
+    ensure_under(&root, &canon)?;
+    if !canon.is_file() {
+        return Err(WorkdirError::Outside);
+    }
+    Ok(canon)
 }
 
 /// Absolute path for a worktree-relative `rel` (`""` is the worktree).
@@ -1615,12 +1728,124 @@ pub fn delete_path(workdir: &Path, rel: &Path) -> Result<(), WorkdirError> {
     }
     refuse_mgr_dir_mutation(rel)?;
     let abs = jail_abs(workdir, rel)?;
-    let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
-    if meta.is_dir() {
-        fs::remove_dir_all(&abs).map_err(io_err)?;
-    } else {
-        fs::remove_file(&abs).map_err(io_err)?;
+    unlink_abs(&abs)
+}
+
+/// One Files delete that landed in the desktop trash and can be put back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashedItem {
+    pub original: PathBuf,
+    pub name: String,
+}
+
+/// Absolute jailed path for a Files delete. The caller tries the trash first.
+pub fn jailed_abs(workdir: &Path, rel: &Path) -> Result<PathBuf, WorkdirError> {
+    if rel.as_os_str().is_empty() {
+        return Err(WorkdirError::InvalidName);
     }
+    refuse_mgr_dir_mutation(rel)?;
+    jail_abs(workdir, rel)
+}
+
+fn unlink_abs(abs: &Path) -> Result<(), WorkdirError> {
+    let meta = fs::symlink_metadata(abs).map_err(|_| WorkdirError::NotFound)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(abs).map_err(io_err)?;
+    } else {
+        fs::remove_file(abs).map_err(io_err)?;
+    }
+    Ok(())
+}
+
+/// `$XDG_DATA_HOME/Trash`, the trash GIO uses for a file on this machine.
+#[must_use]
+pub fn user_trash_dir() -> PathBuf {
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
+        if !data.is_empty() {
+            return PathBuf::from(data).join("Trash");
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".local/share/Trash");
+    }
+    PathBuf::from("/tmp/Trash")
+}
+
+/// `Path=` from a freedesktop `.trashinfo` body. Percent-encoding is decoded.
+#[must_use]
+pub fn trashinfo_original(body: &str) -> Option<PathBuf> {
+    for line in body.lines() {
+        let line = line.trim().trim_end_matches('\r');
+        let Some(rest) = line.strip_prefix("Path=") else {
+            continue;
+        };
+        let decoded = percent_decode_path(rest).unwrap_or_else(|| rest.to_string());
+        if decoded.starts_with('/') {
+            return Some(PathBuf::from(decoded));
+        }
+    }
+    None
+}
+
+/// Newest trash entry whose `Path=` is `original`.
+#[must_use]
+pub fn latest_trash_name(original: &Path) -> Option<String> {
+    let info = user_trash_dir().join("info");
+    let entries = fs::read_dir(&info).ok()?;
+    let mut best: Option<(std::time::SystemTime, String)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        let Some(stem) = name.strip_suffix(".trashinfo") else {
+            continue;
+        };
+        let Ok(body) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(recorded) = trashinfo_original(&body) else {
+            continue;
+        };
+        if recorded != original {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let replace = match &best {
+            None => true,
+            Some((when, _)) => modified >= *when,
+        };
+        if replace {
+            best = Some((modified, stem.to_string()));
+        }
+    }
+    best.map(|(_, name)| name)
+}
+
+/// Put a trashed item back at its original path. The info file is removed.
+pub fn restore_trashed_item(trash_root: &Path, item: &TrashedItem) -> Result<(), WorkdirError> {
+    if item.name.is_empty() || item.name.contains('/') || item.name.contains('\0') {
+        return Err(WorkdirError::InvalidName);
+    }
+    let src = trash_root.join("files").join(&item.name);
+    if item.original.exists() {
+        return Err(WorkdirError::Exists);
+    }
+    let Some(parent) = item.original.parent() else {
+        return Err(WorkdirError::NotFound);
+    };
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    fs::rename(&src, &item.original).map_err(io_err)?;
+    let _ = fs::remove_file(
+        trash_root
+            .join("info")
+            .join(format!("{}.trashinfo", item.name)),
+    );
     Ok(())
 }
 

@@ -17,13 +17,20 @@ pub struct OpenMeasure {
     pub sizes: Vec<Option<(f64, f64)>>,
 }
 
+fn preview_bytes_held(bytes: &[u8]) -> bool {
+    matches!(
+        crate::preview::safety::classify_open_bytes("page.pdf", bytes, false),
+        crate::preview::safety::OpenClass::Hold(_)
+    )
+}
+
 /// One parse of `bytes`: the page count, every page size, and page 1's pixels.
 ///
 /// The pixel buffer is optional. A render miss still returns the sizes.
 #[must_use]
 pub fn measure_pages(bytes: &[u8]) -> Option<(OpenMeasure, Option<PageRaster>)> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
+    if byte_len > media::PDF_BYTES_MAX || preview_bytes_held(bytes) {
         return None;
     }
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
@@ -53,7 +60,7 @@ pub fn measure_pages(bytes: &[u8]) -> Option<(OpenMeasure, Option<PageRaster>)> 
 #[must_use]
 pub fn page_point_size(bytes: &[u8], index: u32) -> Option<(f64, f64)> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
+    if byte_len > media::PDF_BYTES_MAX || preview_bytes_held(bytes) {
         return None;
     }
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
@@ -78,7 +85,7 @@ fn finite_page_points(dim: (f32, f32)) -> Option<(f64, f64)> {
 #[must_use]
 pub fn page_count(bytes: &[u8]) -> Option<u32> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
+    if byte_len > media::PDF_BYTES_MAX || preview_bytes_held(bytes) {
         return None;
     }
     let pdf = Pdf::new(bytes.to_vec()).ok()?;
@@ -154,7 +161,7 @@ pub fn pdf_needs_tile(width_pt: f64, height_pt: f64, px_per_pt: f64) -> bool {
 #[must_use]
 pub fn page_texture_at(bytes: &[u8], index: u32, px_per_pt: f64) -> Option<PageRaster> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
+    if byte_len > media::PDF_BYTES_MAX || preview_bytes_held(bytes) {
         return None;
     }
     if PDF_PREVIEW_PAGES < 1 {
@@ -207,7 +214,7 @@ pub fn page_region_at(
     size: (u16, u16),
 ) -> Option<PageRaster> {
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if byte_len > media::PDF_BYTES_MAX {
+    if byte_len > media::PDF_BYTES_MAX || preview_bytes_held(bytes) {
         return None;
     }
     if PDF_PREVIEW_PAGES < 1 {
@@ -335,6 +342,39 @@ mod tests {
         assert!(raster.width > 0 && raster.height > 0);
         let (expect_w, expect_h) = pdf_raster_pixels(72.0, 72.0, px).expect("pixels");
         assert_eq!((raster.width, raster.height), (expect_w, expect_h));
+    }
+
+    #[test]
+    fn hayro_does_not_parse_an_execution_prefix() {
+        let src = include_str!("pdf.rs");
+        let prod = src.split("mod tests").next().expect("production");
+        let mut from = 0;
+        let mut saw = false;
+        while let Some(rel) = prod[from..].find("Pdf::new") {
+            let at = from + rel;
+            let fn_at = prod[..at].rfind("\nfn ");
+            let pub_at = prod[..at].rfind("\npub fn ");
+            let start = fn_at.into_iter().chain(pub_at).max().unwrap_or(0);
+            assert!(
+                prod[start..at].contains("preview_bytes_held"),
+                "an ELF or shebang prefix can reach hayro"
+            );
+            saw = true;
+            from = at + "Pdf::new".len();
+        }
+        assert!(saw, "pdf.rs has no hayro parse");
+        assert!(
+            measure_pages(b"\x7fELF").is_none(),
+            "an ELF prefix returned pages"
+        );
+        assert!(
+            measure_pages(b"#!/bin/sh\n").is_none(),
+            "a shebang returned pages"
+        );
+        assert!(
+            measure_pages(&super::tiny_red_pdf()).is_some(),
+            "a real PDF did not return a page"
+        );
     }
 
     #[test]
