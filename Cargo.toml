@@ -54,6 +54,7 @@ license.workspace = true
 rust-version.workspace = true
 description = "Git Manager — native GNOME Git history viewer (GTK 4 + Libadwaita)"
 publish = false
+build = "src/build/schema_build.rs"
 
 [[bin]]
 name = "git-mgr"

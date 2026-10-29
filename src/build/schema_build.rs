@@ -2,7 +2,7 @@
 //! Production still uses the default schema source. This script does not use a shell.
 //! A missing or failed schema tool warns and leaves that variable unset.
 
-#[path = "src/build/schema_tool.rs"]
+#[path = "schema_tool.rs"]
 mod schema_tool;
 
 fn main() {

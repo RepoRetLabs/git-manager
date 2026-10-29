@@ -1349,10 +1349,6 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let mut out = Vec::new();
         collect_rust(&root.join("src"), &mut out);
-        let build_rs = root.join("build.rs");
-        if build_rs.is_file() {
-            out.push(build_rs);
-        }
         out
     }
 
