@@ -15,6 +15,8 @@ last_updated: "2026-10-19"
 
 # Workboard
 
+This is the Git Manager 0.17.0 annex. Not the live board. Live status stays on [docs/WORKBOARD.md](../../../WORKBOARD.md). Phases and bug sessions for `.sqlbook` stay in this file.
+
 Open multi-phase work for the SQL Notebook (.sqlbook) feature inside the Git Manager.
 
 **Updated:** 2026-10-19  

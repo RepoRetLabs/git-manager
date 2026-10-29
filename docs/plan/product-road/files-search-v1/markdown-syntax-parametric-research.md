@@ -9,10 +9,10 @@ audience:
   - ai-agents
 doc_type: other
 related:
-  - ./README.md
-  - ../README.md
-  - ../../kit/MARKDOWN-STANDARD.md
-  - ../../kit/rules/ai-docs-workspace.md
+  - ../../../research/README.md
+  - ../../README.md
+  - ../../../../kit/MARKDOWN-STANDARD.md
+  - ../../../../kit/rules/ai-docs-workspace.md
 last_updated: "2026-10-20"
 ---
 
@@ -21,14 +21,14 @@ last_updated: "2026-10-20"
 Light-theme size, weight, and color for each construct in GitHub's Writing on GitHub catalog, measured from the published markdown-body stylesheet.
 
 **Version:** 1.0.0  
-**Location:** `docs/research/markdown-syntax-parametric-research.md`  
-**Related:** [docs/research/](./README.md) · [docs/](../README.md) · [MARKDOWN-STANDARD](../../kit/MARKDOWN-STANDARD.md) · [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md)
+**Location:** `docs/plan/product-road/files-search-v1/markdown-syntax-parametric-research.md`  
+**Related:** [docs/research/](../../../research/README.md) · [docs/](../../README.md) · [MARKDOWN-STANDARD](../../../../kit/MARKDOWN-STANDARD.md) · [ai-docs-workspace](../../../../kit/rules/ai-docs-workspace.md)
 
 ---
 
 ## Summary
 
-Working memory for a GitHub render pass. Rows freeze light-theme `.markdown-body` values measured on 2026-10-20. Dark mode keeps the sizes and swaps the colors. A product promise belongs on the L4 owner named in [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md).
+Working memory for a GitHub render pass. Rows freeze light-theme `.markdown-body` values measured on 2026-10-20. Dark mode keeps the sizes and swaps the colors. A product promise belongs on the L4 owner named in [ai-docs-workspace](../../../../kit/rules/ai-docs-workspace.md).
 
 ---
 
@@ -210,4 +210,4 @@ Language names come from [Linguist](https://github.com/github-linguist/linguist/
 | Dark-theme color swap | Same stylesheet family, dark file. Sizes in this note stay |
 | Tracked issue tasklists, file attachments, line permalinks, and closing keywords such as `Fixes #1` | [Working with advanced formatting](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting). Those pages are product behavior around Markdown |
 | Git Manager editor rendering | Product code under `src/`. This note does not claim the app matches these parameters |
-| Writing form for this repository | [MARKDOWN-STANDARD](../../kit/MARKDOWN-STANDARD.md) |
+| Writing form for this repository | [MARKDOWN-STANDARD](../../../../kit/MARKDOWN-STANDARD.md) |

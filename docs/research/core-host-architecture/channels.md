@@ -33,7 +33,7 @@ A **channel** is a ship target: OS family + release (or rolling) + install forma
 |---------|-----------|--------------------|-------|
 | `deb13` | `host/linux/common` (+ `debian` if needed) | `packaging/linux/debian/deb13/` | Shipped Debian 13 `.deb` recipe |
 | `arch` (example) | `host/linux/common` (+ `arch` if needed) | `packaging/linux/arch/<channel>/` | Open when that payload exists |
-| `win11` | `host/windows/common` | `packaging/windows/win11/` | Research; see windows-port |
+| `win11` | `host/windows/common` | `packaging/windows/win11/` | Research; see [windows-port](../archive/windows-port.md) |
 | `mac27` (example) | `host/macos/common` | `packaging/macos/<channel>/` | Example ID; real tag matches the macOS release you ship |
 
 Add rows when a payload is real. Do not invent channels for unused distros.

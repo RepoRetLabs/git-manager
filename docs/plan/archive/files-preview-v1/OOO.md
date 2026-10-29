@@ -66,7 +66,7 @@ Untrusted bytes stay **data**. Preview is GTK widgets / cairo rasters — **not 
 | Remote markdown images or tracking pixels | md-v1 T19; no `gdk_pixbuf` from HTTP |
 | Execute repo files, PDF JS, or SVG script/network | Untrusted content is data |
 | Force-reset / rewrite of published GitHub history | SECURITY; push-v1 never force |
-| Tools ConPTY / Windows preview | Research only (`docs/research/windows-port.md`) |
+| Tools ConPTY / Windows preview | Research only (`docs/research/archive/windows-port.md`) |
 | Nautilus extension paste | Optional package; Files tab is in-app |
 | Full-file rewrite of `editor.rs` / `files_tree.rs` / `preview_host.rs` | Continuity |
 

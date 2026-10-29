@@ -12,7 +12,7 @@ related:
   - ./map.md
   - ./layers.md
   - ./channels.md
-  - ../windows-port.md
+  - ../archive/windows-port.md
   - ../../resources/debian-os-policy.md
 last_updated: "2026-10-24"
 ---
@@ -21,7 +21,7 @@ last_updated: "2026-10-24"
 
 Linux common vs distro deltas, and future Windows and macOS native hosts.
 
-**Related:** [index](./README.md) · [map](./map.md) · [layers](./layers.md) · [channels](./channels.md) · [windows-port](../windows-port.md) · [debian-os-policy](../../resources/debian-os-policy.md)
+**Related:** [index](./README.md) · [map](./map.md) · [layers](./layers.md) · [channels](./channels.md) · [windows-port](../archive/windows-port.md) · [debian-os-policy](../../resources/debian-os-policy.md)
 
 ## Linux
 
@@ -39,7 +39,7 @@ Shell integration (Nautilus) may remain a **separate package** joined at “Open
 
 ## Windows (future)
 
-Native chrome (WinUI or chosen native stack). Credential Manager for tokens. Tools as ConPTY later; first cut may omit Tools. Details and friction: [windows-port.md](../windows-port.md). End state is **native host**, not GTK-on-Windows as the product UI.
+Native chrome (WinUI or chosen native stack). Credential Manager for tokens. Tools as ConPTY later; first cut may omit Tools. Details and friction: [windows-port.md](../archive/windows-port.md). End state is **native host**, not GTK-on-Windows as the product UI.
 
 ## macOS (future)
 

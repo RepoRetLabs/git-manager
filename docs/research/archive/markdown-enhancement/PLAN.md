@@ -10,7 +10,7 @@ doc_type: other
 related:
   - WORKBOARD.md
   - docs/plan/README.md
-  - ../../markdown-syntax-parametric-research.md
+  - ../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md
   - ../../README.md
   - ../../../../SECURITY.md
 last_updated: "2026-10-20"
@@ -24,7 +24,7 @@ Order of operations for a Rust-only markdown renderer in `src/markdown/`, editor
 
 **Version:** 0.1.4  
 **Location:** `docs/research/archive/markdown-enhancement/PLAN.md`  
-**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../../markdown-syntax-parametric-research.md) · [docs/research/](../../README.md) · [SECURITY.md](../../../../SECURITY.md)
+**Related:** [WORKBOARD](WORKBOARD.md) · [phase briefs](docs/plan/README.md) · [parametric catalog](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md) · [docs/research/](../../README.md) · [SECURITY.md](../../../../SECURITY.md)
 
 ---
 
@@ -64,7 +64,7 @@ Give the Files markdown surface a faster editing loop and a wider Rust render se
 | Worklist | **Ctrl+E**. Tooltip **Edited-files List (Ctrl+E)**. While Versions is open, **Ctrl+E** opens the commit list |
 | Marks | **Ctrl+I** italic and **Ctrl+B** bold in the Files editor. Shipped in `589b41fc` |
 | Link click | `SECURITY.md` 0.1.149: a file in this repository opens in the app. A link outside it shows the address and waits for Open. A script or file link is copy-only |
-| Parametric catalog | [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md), measured 2026-10-20. Reference only |
+| Parametric catalog | [markdown-syntax-parametric-research.md](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md), measured 2026-10-20. Reference only |
 
 ## Decisions
 
@@ -163,4 +163,4 @@ Stages run in this order. Stage 1 lands before stage 2 so a two-space nest and a
 
 - [WORKBOARD.md](WORKBOARD.md) tracks phase status.
 - [docs/plan/](docs/plan/README.md) holds the phase briefs.
-- [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md) holds the light-theme sizes and colors.
+- [markdown-syntax-parametric-research.md](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md) holds the light-theme sizes and colors.

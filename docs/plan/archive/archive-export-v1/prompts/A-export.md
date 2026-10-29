@@ -15,7 +15,7 @@ related:
   - ../a2.md
   - ../a3.md
   - ../../../../WORKBOARD.md
-  - ../../../../research/git-manager-feature-enhancement-list.md
+  - ../../../../research/archive/git-manager-feature-enhancement-list.md
 last_updated: "2026-10-05"
 ---
 
@@ -25,7 +25,7 @@ Summary: Ship **Export** for Git Manager: declare the `zip` crate, build `src/pa
 
 Repo: `/home/stubb/code/git-manager` (Rust / GTK 4 + Libadwaita).
 Program annex: `docs/plan/archive/archive-export-v1/` (OOO + a0–a3 trackers).
-Phase backlog: `docs/research/git-manager-feature-enhancement-list.md` § Phase 6.
+Phase backlog: `docs/research/archive/git-manager-feature-enhancement-list.md` § Phase 6.
 
 ## First step (required)
 

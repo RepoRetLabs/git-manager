@@ -9,15 +9,14 @@ audience:
 doc_type: other
 related:
   - ./README.md
-  - ../FAILURE-HISTORY.md
-  - ../WORKBOARD.md
-  - ../../kit/rules/code-density.md
+  - ../../WORKBOARD.md
+  - ../../../kit/rules/code-density.md
 last_updated: "2026-10-19"
 ---
 
 # Bug mapping, 2026-10-17
 
-Superseded 2026-10-19. The excludes seal lives in `src/worktree/excludes.rs`. Safe Saving is the replace-on-save path, with `*.git-mgr-tmp-*` on the app ignore list. DBG16 stays open in [FAILURE-HISTORY.md](../FAILURE-HISTORY.md) because the write proof is still a text scanner. The sections below are the original handoff. Do not follow the order as open work.
+Superseded 2026-10-19. The excludes seal lives in `src/worktree/excludes.rs`. Safe Saving is the replace-on-save path, with `*.git-mgr-tmp-*` on the app ignore list. The write proof in `app_ignore_tests.rs` still scans source text. The sections below are the original handoff. Do not follow the order as open work.
 
 ## 1. Summary
 

@@ -8,9 +8,9 @@ audience:
   - ai-agents
 doc_type: other
 related:
-  - ../WORKBOARD.md
-  - ./README.md
-  - ../../kit/rules/ai-docs-workspace.md
+  - ../../../WORKBOARD.md
+  - ../../../research/README.md
+  - ../../../../kit/rules/ai-docs-workspace.md
 last_updated: "2026-10-12"
 ---
 

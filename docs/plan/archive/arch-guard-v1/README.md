@@ -40,4 +40,4 @@ last_updated: "2026-10-19"
 
 ## Still open elsewhere
 
-DBG16 stays open in [FAILURE-HISTORY.md](../../../FAILURE-HISTORY.md). The excludes path is private to `excludes.rs`. The write proof is still a text scanner, and `repo_watch.rs` is allowlisted.
+The excludes path is private to `excludes.rs`. The write proof in `app_ignore_tests.rs` still scans source text, and `repo_watch.rs` is allowlisted.

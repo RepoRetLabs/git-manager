@@ -147,7 +147,7 @@ The edit has its own module under `src/markdown`. That module owns finding the t
 
 **Phase:** `md-heads` (`open`).
 
-Preview heading sizes move to the scale in [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md). Dark mode keeps these sizes. The stylesheet today is flatter, and heading 6 is much smaller than the catalog.
+Preview heading sizes move to the scale in [markdown-syntax-parametric-research.md](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md). Dark mode keeps these sizes. The stylesheet today is flatter, and heading 6 is much smaller than the catalog.
 
 | Heading | Catalog | Preview today |
 |---------|---------|---------------|

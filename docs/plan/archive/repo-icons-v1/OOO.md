@@ -62,7 +62,7 @@ last_updated: "2026-10-04"
 | Help essay under `data/` or `.git-mgr/data/` | `data/` is installables; `.git-mgr/data/` is app state |
 | librsvg / `gdk_pixbuf_new_from_file` / `Picture::for_filename` | Preview already uses resvg |
 | Replacing conflict pane side marks | Those name Local vs Pull, not the repo |
-| Editing `docs/research/git-manager-feature-enhancement-list.md` | Out of scope for this program |
+| Editing `docs/research/archive/git-manager-feature-enhancement-list.md` | Out of scope for this program |
 | Silent GitHub HTTP for icons | SECURITY |
 | L4 CLI-GUIDE / CHANGELOG edits in S0 | Plan-only scaffolding; ship with product phases |
 

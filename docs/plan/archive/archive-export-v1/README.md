@@ -12,7 +12,7 @@ related:
   - ./OOO.md
   - ./prompts/A-export.md
   - ./prompts/B7.md
-  - ../../../research/git-manager-feature-enhancement-list.md
+  - ../../../research/archive/git-manager-feature-enhancement-list.md
   - ../../../concept/PLAN-CONCEPT.md
   - ../../../../kit/rules/workboard.md
   - ../../../project_build/git-mgr-dir.md
@@ -25,7 +25,7 @@ last_updated: "2026-10-06"
 **Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
 **Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
 **Layout:** [git-mgr-dir.md](../../../project_build/git-mgr-dir.md)  
-**Backlog:** [Phase 6 — Archive / export](../../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)
+**Backlog:** [Phase 6 — Archive / export](../../../research/archive/git-manager-feature-enhancement-list.md#phase-6--archive--export)
 
 | Field | Value |
 |-------|--------|

@@ -36,7 +36,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 | [grok-review-3a7e5555.md](./grok-review-3a7e5555.md) | 2026-10-19 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) |
 | [duo-polish-v1](./duo-polish-v1/) | 2026-10-18 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 | [duo-display-v1](./duo-display-v1/) | 2026-10-18 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [worktree README](../../../src/worktree/README.md) |
-| [arch-guard-v1](./arch-guard-v1/) | 2026-10-18 | [WORKBOARD.md](../../WORKBOARD.md) · [code-density.md](../../../kit/rules/code-density.md) · [FAILURE-HISTORY.md](../../FAILURE-HISTORY.md) |
+| [arch-guard-v1](./arch-guard-v1/) | 2026-10-18 | [WORKBOARD.md](../../WORKBOARD.md) · [code-density.md](../../../kit/rules/code-density.md) |
 | [clone-v1](./clone-v1/) | 2026-10-14 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 | [preview-registry-v1](./preview-registry-v1/) | 2026-10-14 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [workboard-log-2026-10](./workboard-log-2026-10/) | 2026-10-14 | [WORKBOARD.md](../../WORKBOARD.md) |

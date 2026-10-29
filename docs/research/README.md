@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.35"
+version: "1.0.36"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-28"
+last_updated: "2026-10-29"
 ---
 
 # docs/research/
@@ -34,28 +34,8 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 
 | File | Function |
 |------|----------|
-| [core-host-architecture/](./core-host-architecture/README.md) | Core / host / payload map plus kebab nouns, density cites, and README-driven src/ audit habits |
-| [windows-port.md](./windows-port.md) | Windows payload-OS friction, GTK vs native, and Tools ConPTY/PowerShell vs VTE (not a program) |
-| [commit-message-draft.md](./commit-message-draft.md) | Rust-only subject and comment draft shown as the gray composer placeholders, plus the implementation order. An untouched field is the commit text. A staged rename uses `rename` (not a program) |
-| [bugs.md](./bugs.md) | Living defect backlog; revisit after Phases 6–7 (Phase 8) |
-| [git-manager-feature-enhancement-list.md](./git-manager-feature-enhancement-list.md) | Phased feature backlog; Phase 6 complete → [archive-export-v1](../plan/archive/archive-export-v1/) |
-| [archive-browsing.md](./archive-browsing.md) | Explore-only zip and 7z preview note moved off the live board |
-| [data-utility.md](./data-utility.md) | Explore-only delimited-file grid note moved off the live board |
-| [jupyter-notebooks.md](./jupyter-notebooks.md) | Explore-only external Jupyter server note moved off the live board |
-| [multi-user.md](./multi-user.md) | Explore-only shared-workspace note moved off the live board |
-| [office-preview.md](./office-preview.md) | Explore-only Office and RTF preview note moved off the live board |
-| [pdf-text-selection-search.md](./pdf-text-selection-search.md) | Explore-only PDF text selection and search note moved off the live board |
-| [sql-syntax.md](./sql-syntax.md) | Explore-only SQL highlighting note moved off the live board |
-| [markdown-syntax-parametric-research.md](./markdown-syntax-parametric-research.md) | Dated light-theme px, weight, and hex values for the GitHub writing catalog |
-| [archive/](./archive/README.md) | Finished research. Icon map, markdown mission, and the `p0`–`p16` order |
-| [sqlbook-plan/](./sqlbook-plan/README.md) | Phased pure-Rust `.sqlbook` notebook for delimited files in the tools pane |
-| [rust-library-peers.md](./rust-library-peers.md) | Explore-only map of Rust crates that could stand in for the distro C libraries, including why syntect leaves GtkSourceView in place |
-| [wide-tools-column.md](./wide-tools-column.md) | Three-column width budget so Tools keeps every document split on screen, plus a default-off auto-open preference. Shipped. The step list is closed |
-| [2026-10-17-bug-mapping.md](./2026-10-17-bug-mapping.md) | Superseded handoff for the excludes seal and Safe Saving. Both are in the working tree |
-| [repo-kit-rules-enhancement.md](./repo-kit-rules-enhancement.md) | Proposed repo-kit rules enhancements (`files.md`, `testing.md`, `code-quality.md`, `contracts.md`) from the `clone` audit |
-| [kit-testing-rules-prompt.md](./kit-testing-rules-prompt.md) | Handoff for testing gates; promoted to `kit/rules/testing.md` and `docs/project_build/testing.md` |
-| [identify-dirty-svg-research.md](./identify-dirty-svg-research.md) | `xmlns:serif` picks the seven Serif exports in the Adwaita icon tree |
-| [security-audit-2026-10-28.md](./security-audit-2026-10-28.md) | Read of the jail, OS open, archive restore, and preview. Three fixes. Not a penetration test |
+| [core-host-architecture/](./core-host-architecture/README.md) | Core, host, and payload map already used as repo structure |
+| [archive/](./archive/README.md) | Notes and packs that are not on the product road |
 
 ## When to add a sibling
 
@@ -67,6 +47,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.36 | Road sources moved to docs/plan/product-road. Other notes are under archive/ (2026-10-29) |
 | 1.0.35 | Index the 2026-10-28 security read (2026-10-28) |
 | 1.0.34 | `icon-transformation-update/`, `markdown-enhancement/`, and `markdown-enhancement-2/` are archived (2026-10-28) |
 | 1.0.33 | `markdown-enhancement-2/` runs through `p16`. The live board owns status (2026-10-28) |

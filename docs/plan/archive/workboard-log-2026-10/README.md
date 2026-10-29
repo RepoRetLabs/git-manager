@@ -65,7 +65,7 @@ Moved from the workboard on 2026-10-14. Lines are verbatim, newest first.
 
 FP-C is done. FP-D is done (B2, D2, D2b). BUG-20b, BUG-22, and BUG-23 are done. PV is closed. Build order v2.1 is approved 2026-10-13. The order below is kept as it stood on the board.
 
-Shaine approved this order. The living list stays [bugs.md](../../../research/bugs.md).
+Shaine approved this order. The living list stays [bugs.md](../../../research/archive/bugs.md).
 
 | Order | Work |
 |-------|------|

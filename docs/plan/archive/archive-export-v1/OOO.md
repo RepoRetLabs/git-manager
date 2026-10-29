@@ -12,7 +12,7 @@ related:
   - ./prompts/A-export.md
   - ./prompts/B7.md
   - ../../../WORKBOARD.md
-  - ../../../research/git-manager-feature-enhancement-list.md
+  - ../../../research/archive/git-manager-feature-enhancement-list.md
   - ../../../../SECURITY.md
   - ../../../../kit/rules/workboard.md
   - ../../../project_build/git-mgr-dir.md
@@ -24,7 +24,7 @@ last_updated: "2026-10-06"
 
 **Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Backlog:** [Phase 6](../../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)  
+**Backlog:** [Phase 6](../../../research/archive/git-manager-feature-enhancement-list.md#phase-6--archive--export)  
 **Trust:** [SECURITY.md](../../../../SECURITY.md) — no tokens in packages; zip paths jailed; no silent network.
 
 Locked operator decisions (Shaine, 2026-10-05).
@@ -165,7 +165,7 @@ Declared zip crate only; no shell tar/zip/git; no git bundle in v1.
 | **Auto-update** | 10 s after a push (debounced); on Close if stale; after 2 min idle if out of date. Not on every commit; quit never writes. |
 | **B8** | Replaces the dirty warning (see [b6.md](./b6.md) out of scope). |
 | **Cross-platform** | Every slice: no symlinks; no shell tar/zip/git/gio; declared crates only; no embedded website URLs / new SVG xmlns; custom popover Image+Label rows (not `gio::MenuItem`). |
-| **Bug IDs** | `BUG-#` in `docs/research/bugs.md`; never bare `B#` for bugs. |
+| **Bug IDs** | `BUG-#` in `docs/research/archive/bugs.md`; never bare `B#` for bugs. |
 
 ### Out of scope / risks (pin)
 

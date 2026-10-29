@@ -12,7 +12,7 @@ related:
   - ../../kit/RULES.md
   - ./README.md
   - ../../src/test_support.rs
-  - ../research/kit-testing-rules-prompt.md
+  - ../research/archive/kit-testing-rules-prompt.md
 last_updated: "2026-10-18"
 ---
 
@@ -20,7 +20,7 @@ last_updated: "2026-10-18"
 
 As-built practice for GUI tests. The gates (fail-first, assertion-level failure, no timeout bumps) live in [testing.md](../../kit/rules/testing.md). This note names the helpers and the command. It does not restate those gates.
 
-**Related:** [testing.md](../../kit/rules/testing.md) · [RULES.md](../../kit/RULES.md) · [project build](./README.md) · [test_support.rs](../../src/test_support.rs) · [handoff](../research/kit-testing-rules-prompt.md)
+**Related:** [testing.md](../../kit/rules/testing.md) · [RULES.md](../../kit/RULES.md) · [project build](./README.md) · [test_support.rs](../../src/test_support.rs) · [handoff](../research/archive/kit-testing-rules-prompt.md)
 
 ---
 

@@ -14,7 +14,7 @@ related:
   - ../../kit/RULES.md
   - ../WORKBOARD.md
   - ./branch-sessions.md
-  - ../research/windows-port.md
+  - ../research/archive/windows-port.md
 last_updated: "2026-10-24"
 ---
 
@@ -71,4 +71,4 @@ Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/linux/debian/
 
 ## 4. Next
 
-[docs/WORKBOARD.md](../WORKBOARD.md). Do not paste live phase tables here. Archaeology: [docs/plan/archive/](../plan/archive/). Deferred (not shipped): [branch-sessions.md](./branch-sessions.md). Windows as a second payload OS (research only): [windows-port.md](../research/windows-port.md).
+[docs/WORKBOARD.md](../WORKBOARD.md). Do not paste live phase tables here. Archaeology: [docs/plan/archive/](../plan/archive/). Deferred (not shipped): [branch-sessions.md](./branch-sessions.md). Windows as a second payload OS (research only): [windows-port.md](../research/archive/windows-port.md).

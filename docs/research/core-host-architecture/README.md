@@ -9,7 +9,7 @@ audience:
 doc_type: other
 related:
   - ../README.md
-  - ../windows-port.md
+  - ../archive/windows-port.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../kit/rules/architecture.md
   - ../../../kit/rules/files.md
@@ -21,7 +21,7 @@ last_updated: "2026-10-24"
 
 Research map for OS-native chrome plus structure habits: shared core, per-OS hosts, ship channels, kebab noun leaves, and README-driven `src/` audits. Not kit law.
 
-**Related:** [research index](../README.md) · [windows-port](../windows-port.md) · [PLAN-CONCEPT](../../concept/PLAN-CONCEPT.md) · [architecture](../../../kit/rules/architecture.md) · [files](../../../kit/rules/files.md) · [code-density](../../../kit/rules/code-density.md)
+**Related:** [research index](../README.md) · [windows-port](../archive/windows-port.md) · [PLAN-CONCEPT](../../concept/PLAN-CONCEPT.md) · [architecture](../../../kit/rules/architecture.md) · [files](../../../kit/rules/files.md) · [code-density](../../../kit/rules/code-density.md)
 
 ## Intent
 

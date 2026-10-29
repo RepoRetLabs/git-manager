@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: "Live multi-phase board. Column shape follows repo-kit (Decisions, File, Draft) and keeps Commit. Path stays docs/WORKBOARD.md."
-version: "1.635.0"
+version: "1.637.0"
 status: current
 audience:
   - ai-agents
@@ -12,14 +12,14 @@ related:
   - ../kit/RULES.md
   - ../CHANGELOG.md
   - ./concept/PLAN-CONCEPT.md
-last_updated: "2026-10-28"
+last_updated: "2026-10-29"
 ---
 
 # Workboard
 
 Open multi-phase work. One program is active at a time.
 
-**Updated:** 2026-10-28  
+**Updated:** 2026-10-29  
 **Primary program:** `none`  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md)
 
@@ -58,6 +58,8 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-29 **No active program.** Failure history, future optimizations, and the timing-test list were removed. They were not a program.
+- 2026-10-29 **No active program.** The long road is parked at [product-road](./plan/product-road/WORKBOARD.md). Phases and bug sessions stay on those version boards.
 - 2026-10-28 **No active program.** Release 0.6.0 is in CHANGELOG. The phase table is empty.
 
 ## Deferred
@@ -83,8 +85,8 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 | Mission / shipped stack | [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (no root `PLAN.md`) |
 | Finished markdown order | [markdown-enhancement-2](./research/archive/markdown-enhancement-2/README.md) |
 | Parked plan packs | [duo-motion-v1](./plan/duo-motion-v1/), [md-modular-v1](./plan/md-modular-v1/), [core-host-v1](./plan/core-host-v1/README.md) |
-| Zip and 7z browsing | [archive-browsing](./research/archive-browsing.md). Explore only |
-| Display soak | [FAILURE-HISTORY.md](./FAILURE-HISTORY.md) (DBG16) |
+| Product road | [product-road](./plan/product-road/WORKBOARD.md). Parked. Not the active program. Bug sessions stay on the version boards |
+| Zip and 7z browsing | [archive-browse-v1](./plan/product-road/archive-browse-v1/WORKBOARD.md). Version 0.16.0 on that road |
 | Core / host map | [core-host-architecture](./research/core-host-architecture/README.md) |
 | Kit law | [kit/RULES.md](../kit/RULES.md) |
 | Release notes | [CHANGELOG.md](../CHANGELOG.md) |
@@ -95,6 +97,8 @@ The board path stays `docs/WORKBOARD.md`. Columns follow upstream [repo-kit WORK
 
 | Version | Notes |
 |---------|--------|
+| 1.637.0 | Drop the failure-history, optimizations, and timing-test notes (2026-10-29) |
+| 1.636.0 | Point at the parked product road. No active program (2026-10-29) |
 | 1.635.0 | No active program. Release 0.6.0 is in CHANGELOG (2026-10-28) |
 | 1.634.0 | `files-list-v1` recorded at `2b5335af` (2026-10-28) |
 | 1.633.0 | No active program. `files-list-v1` archived. The phase table is empty (2026-10-28) |

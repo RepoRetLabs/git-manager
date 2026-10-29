@@ -89,6 +89,6 @@ Each phase has a brief under `docs/plan/`.
 
 | Concern | Where |
 |---------|--------|
-| Light-theme sizes and colors | [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md) |
+| Light-theme sizes and colors | [markdown-syntax-parametric-research.md](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md) |
 | Live product phases | [docs/WORKBOARD.md](../../../WORKBOARD.md) |
 | Click trust already shipped | [SECURITY.md](../../../../SECURITY.md) 0.1.149 |

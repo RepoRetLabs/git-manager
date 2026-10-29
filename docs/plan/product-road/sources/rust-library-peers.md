@@ -8,11 +8,11 @@ audience:
   - ai-agents
 doc_type: other
 related:
-  - ./README.md
-  - ./windows-port.md
-  - ../concept/PLAN-CONCEPT.md
-  - ../../SECURITY.md
-  - ../../kit/rules/architecture.md
+  - ../../../research/README.md
+  - ../../../research/archive/windows-port.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/architecture.md
 last_updated: "2026-10-19"
 ---
 
@@ -20,9 +20,9 @@ last_updated: "2026-10-19"
 
 Status: explore only. Not a workboard phase and not a license to add crates.
 
-Shipped product stays Debian 13 GTK 4 ([PLAN-CONCEPT](../concept/PLAN-CONCEPT.md)). Trust stays in [SECURITY.md](../../SECURITY.md): distro libgit2, no vendored libgit2, no private TLS. A second payload OS rewrites that trust row for that artifact only ([windows-port](./windows-port.md)).
+Shipped product stays Debian 13 GTK 4 ([PLAN-CONCEPT](../../../concept/PLAN-CONCEPT.md)). Trust stays in [SECURITY.md](../../../../SECURITY.md): distro libgit2, no vendored libgit2, no private TLS. A second payload OS rewrites that trust row for that artifact only ([windows-port](../../../research/archive/windows-port.md)).
 
-**Related:** [research index](./README.md) · [windows-port](./windows-port.md) · [PLAN-CONCEPT](../concept/PLAN-CONCEPT.md) · [SECURITY](../../SECURITY.md) · [architecture overlay](../../kit/rules/architecture.md#this-repository)
+**Related:** [research index](../../../research/README.md) · [windows-port](../../../research/archive/windows-port.md) · [PLAN-CONCEPT](../../../concept/PLAN-CONCEPT.md) · [SECURITY](../../../../SECURITY.md) · [architecture overlay](../../../../kit/rules/architecture.md#this-repository)
 
 ## Already Rust
 
@@ -45,7 +45,7 @@ Coloring is GtkSourceView 5 (`sourceview5` 0.11, `v5_16`). `LanguageManager::gue
 | `vte4` 0.10 | Terminal widget and PTY | `portable-pty` plus `alacritty_terminal` | Drawing, scrollback, and selection. |
 | GTK 4 0.11 + libadwaita 0.9 | Every window, list, dialog, and theme | `iced` or `slint` | A new interface. |
 
-`gix`, then `reqwest` and `keyring`, are the swaps that remove a distro library while the UI stays. Syntax highlighting and the terminal pay off after the editor widget is gone. GTK 4 and libadwaita are one dependency. Replacing them rewrites the application. Windows shape B in [windows-port](./windows-port.md) is that rewrite. This note names `gix` as the git library to evaluate for it.
+`gix`, then `reqwest` and `keyring`, are the swaps that remove a distro library while the UI stays. Syntax highlighting and the terminal pay off after the editor widget is gone. GTK 4 and libadwaita are one dependency. Replacing them rewrites the application. Windows shape B in [windows-port](../../../research/archive/windows-port.md) is that rewrite. This note names `gix` as the git library to evaluate for it.
 
 ## Document history
 

@@ -23,4 +23,4 @@ It follows the spirit of the [repo-kit](https://github.com/shainemeister/repo-ki
 2. Use [docs/WORKBOARD.md](../../../WORKBOARD.md) for what is pending.
 3. Open [ENHANCEMENTS.md](ENHANCEMENTS.md) for the decision behind a phase.
 
-Render sizes and colors stay with the existing color engine. The dated light-theme catalog is [markdown-syntax-parametric-research.md](../../markdown-syntax-parametric-research.md). The parser pin and the link-click trust rule stay where they are: `Cargo.toml` and [SECURITY.md](../../../../SECURITY.md).
+Render sizes and colors stay with the existing color engine. The dated light-theme catalog is [markdown-syntax-parametric-research.md](../../../../plan/product-road/files-search-v1/markdown-syntax-parametric-research.md). The parser pin and the link-click trust rule stay where they are: `Cargo.toml` and [SECURITY.md](../../../../SECURITY.md).

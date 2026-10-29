@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.139"
+version: "1.0.140"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-10-28"
+last_updated: "2026-10-29"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** none. Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [product-road](./product-road/README.md) | parked | Version annexes 0.7.0–0.17.0. Not the active program |
 | [archive/files-list-v1](./archive/files-list-v1/README.md) | archived | Files list spacing, trash undo, and OS open. Archaeology |
 | [core-host-v1](./core-host-v1/README.md) | done | Placement map. Not on the live board |
 | [archive/md-fix-v1](./archive/md-fix-v1/) | done | Drop position, YAML gap, spell menu, helper center, link helper, pictures, and light print |
@@ -105,6 +106,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.140 | Parked road `product-road`. No open annex (2026-10-29) |
 | 1.0.139 | No open annex. `files-list-v1` is archived (2026-10-28) |
 | 1.0.138 | `files-list-v1` phases are done. Commit is — (2026-10-28) |
 | 1.0.137 | `files-list-v1` next phase is `launch-jail` (2026-10-28) |
