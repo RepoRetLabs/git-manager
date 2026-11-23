@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-28T22:35:16Z",
+  "GeneratedAt": "2026-11-22T18:37:52Z",
   "RepoRoot": ".",
-  "GitCommit": "5c401d0bc0d3e2ed115725f68da88fcf5aa9e15d",
+  "GitCommit": "a0cce2bed748914092bb19d1e0eb86454bdec336",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -13,10 +13,10 @@
     "Python"
   ],
   "ToolVersions": {
-    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
-    "cargo": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
-    "rustfmt": "rustfmt 1.9.0-stable (88d9e12ae1 2026-08-18)",
-    "clippy": "clippy 0.1.98 (88d9e12ae1 2026-08-18)",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "rustfmt": "rustfmt 1.10.0-stable (58cf8f9c35 2026-10-13)",
+    "clippy": "clippy 0.1.99 (58cf8f9c35 2026-10-13)",
     "cargo-audit": "cargo-audit-audit 0.22.2",
     "pylint": "pylint 3.3.4",
     "bandit": "__main__.py 1.9.4",
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1833
+      "DurationMs": 1912
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 9139
+      "DurationMs": 6989
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 111
+      "DurationMs": 122
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2248
+      "DurationMs": 2472
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 127
+      "DurationMs": 141
     },
     {
       "Name": "elf-gnu-relro",
@@ -94,7 +94,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "GNU_RELRO present",
-      "DurationMs": 0
+      "DurationMs": 1
     },
     {
       "Name": "elf-bind-now",
@@ -120,8 +120,8 @@
       "Language": "Python",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "no test markers in packaging/staging/usr/bin/git-mgr",
-      "DurationMs": 61
+      "Detail": "no test markers in build/git-mgr",
+      "DurationMs": 83
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

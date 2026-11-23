@@ -1,9 +1,9 @@
 Git Manager — Security and code-validation certification
 Phase: post
 OverallPass: true
-GitCommit: 5c401d0bc0d3e2ed115725f68da88fcf5aa9e15d
+GitCommit: a0cce2bed748914092bb19d1e0eb86454bdec336
 GitBranch: main
-GeneratedAt: 2026-10-28T22:35:16Z
+GeneratedAt: 2026-11-22T18:37:52Z
 
 == Security ==
 OverallPass: true
@@ -26,7 +26,7 @@ CriticalFailed: false
 - [PASS] elf-gnu-relro (Hardening) GNU_RELRO present
 - [PASS] elf-bind-now (Hardening) BIND_NOW present
 - [PASS] elf-pie (Hardening) ELF Type DYN (PIE)
-- [PASS] strip-check (Hardening) no test markers in packaging/staging/usr/bin/git-mgr
+- [PASS] strip-check (Hardening) no test markers in build/git-mgr
 
 == Disclaimer ==
 Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.
