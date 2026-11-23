@@ -142,7 +142,7 @@ fn link_helper_blank_heading_and_file_fill() {
         }),
         "Insert Blank is not [link](path) as one undo step"
     );
-    let open = function_body(helper, "fn open_link_dropdown");
+    let open = function_body(helper, "fn link_dropdown");
     assert!(
         open.is_some_and(|body| {
             !body.contains("slug_for_heading") && !body.contains("insert_user_text")

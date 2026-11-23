@@ -1717,6 +1717,7 @@ impl EditorPane {
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
             scroll_hold: Rc::new(Cell::new(false)),
+            carried_scroll: Rc::new(Cell::new(None)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
@@ -1740,6 +1741,7 @@ impl EditorPane {
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
             scroll_hold: Rc::new(Cell::new(false)),
+            carried_scroll: Rc::new(Cell::new(None)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
@@ -1763,6 +1765,7 @@ impl EditorPane {
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
             scroll_hold: Rc::new(Cell::new(false)),
+            carried_scroll: Rc::new(Cell::new(None)),
             fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
             link_popover: Rc::new(RefCell::new(None)),
             source: Rc::new(RefCell::new(String::new())),
@@ -2455,6 +2458,9 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _| {
                 pane.note_user_scroll();
+                if pane.md_nav.carried_scroll.take().is_some() {
+                    pane.md_nav.scroll_hold.set(false);
+                }
                 glib::Propagation::Proceed
             }
         });
@@ -2465,6 +2471,9 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _, _| {
                 pane.note_user_scroll();
+                if pane.md_nav.carried_scroll.take().is_some() {
+                    pane.md_nav.scroll_hold.set(false);
+                }
             }
         });
         self.md_nav
@@ -2477,6 +2486,9 @@ impl EditorPane {
     fn hold_open_top(&self) -> bool {
         if self.open_top_gen.get() == 0 {
             return false;
+        }
+        if !self.file_scroll.is_mapped() {
+            return true;
         }
         let adj = self.file_scroll.vadjustment();
         if adj.value() > 0.5 {
@@ -6404,6 +6416,7 @@ impl EditorPane {
             .fill_gen
             .set(self.md_nav.fill_gen.get().wrapping_add(1));
         self.md_nav.scroll_hold.set(false);
+        self.md_nav.carried_scroll.set(None);
         self.md_nav.painted_blocks.borrow_mut().clear();
         self.md_painted.replace(None);
         clear_box(&self.md_box);
@@ -6996,6 +7009,11 @@ impl EditorPane {
         self.release_embedded_help();
         self.hide_find();
         if keep_left {
+            if self.md_nav.scroll_hold.get() {
+                if let Some(open) = carried.as_ref().filter(|open| open.preview_y > 0.5) {
+                    self.md_nav.carried_scroll.set(Some(open.preview_y));
+                }
+            }
             self.preserve_main_preview.set(true);
             self.borrow_file1_preview_scroller();
         }
@@ -10241,7 +10259,7 @@ fn restore_editor_scroll(scroll: glib::WeakRef<gtk::ScrolledWindow>, job: Reload
             0
         });
         let covers = max + 0.5 >= job.value;
-        let settled = relaid.get() && stable.get() >= RELOAD_SCROLL_STABLE;
+        let settled = covers && relaid.get() && stable.get() >= RELOAD_SCROLL_STABLE;
         if settled || Instant::now() >= deadline {
             // A shorter file keeps the nearest place it has.
             if !covers {
@@ -10836,7 +10854,7 @@ fn park_preview_window(scroll: &gtk::ScrolledWindow, host: &gtk::Box) {
     let mut measured = false;
     while let Some(widget) = child {
         child = widget.next_sibling();
-        if widget.has_css_class(PREVIEW_SPACER) {
+        if widget.has_css_class(PREVIEW_SPACER) || !widget.is_visible() {
             continue;
         }
         let Some(bounds) = widget.compute_bounds(host) else {
@@ -10906,6 +10924,9 @@ fn release_preview_chunk(host: &gtk::Box) -> bool {
             seen_visible = true;
             continue;
         }
+        if unsafe { widget.data::<i32>(PREVIEW_PARK_KEY) }.is_none() {
+            continue;
+        }
         if seen_visible {
             after.push(widget);
         } else {
@@ -10925,6 +10946,7 @@ fn release_preview_chunk(host: &gtk::Box) -> bool {
     let mut tail = 0;
     for widget in &reveal {
         let height = parked_height(widget);
+        unsafe { widget.steal_data::<i32>(PREVIEW_PARK_KEY) };
         widget.set_visible(true);
         if before.iter().any(|item| item == widget) {
             head += height;

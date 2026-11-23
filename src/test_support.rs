@@ -24,6 +24,32 @@ thread_local! {
 
 static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
 
+#[must_use = "hold the provider for the duration of the test"]
+pub struct ScopedCssProvider {
+    display: gtk::gdk::Display,
+    provider: gtk::CssProvider,
+}
+
+impl ScopedCssProvider {
+    pub fn new(css: &str) -> Self {
+        let display = gtk::gdk::Display::default().expect("display");
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(css);
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        Self { display, provider }
+    }
+}
+
+impl Drop for ScopedCssProvider {
+    fn drop(&mut self) {
+        gtk::style_context_remove_provider_for_display(&self.display, &self.provider);
+    }
+}
+
 struct GateState {
     /// Threads holding a permit, and how many times that thread re-entered.
     owners: HashMap<ThreadId, usize>,
@@ -63,6 +89,12 @@ pub struct WindowPermit {
 }
 
 pub fn window_permit() -> WindowPermit {
+    static PROGRAM_NAME: OnceLock<()> = OnceLock::new();
+    PROGRAM_NAME.get_or_init(|| {
+        if gtk::glib::prgname().is_none() {
+            gtk::glib::set_prgname(Some("git-mgr-test"));
+        }
+    });
     let id = std::thread::current().id();
     let mut state = gate_lock();
     loop {

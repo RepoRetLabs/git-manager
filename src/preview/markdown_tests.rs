@@ -872,7 +872,10 @@ fn t13_preview_rebuilds_from_buffer_not_load_file() {
     let fill = EDITOR
         .find("fn fill_markdown_preview")
         .expect("fill_markdown_preview");
-    let fill_body = &EDITOR[fill..fill + 400];
+    let fill_end = EDITOR[fill..]
+        .find("\nfn patch_markdown_preview")
+        .expect("after preview fill");
+    let fill_body = &EDITOR[fill..fill + fill_end];
     assert!(fill_body.contains("parse_markdown"));
     assert!(!fill_body.contains("load_file"));
     assert!(!fill_body.contains("write_file"));
@@ -1032,8 +1035,18 @@ fn t14_preview_toggle_does_not_write_file() {
         .expect("set_md_view");
     let end = EDITOR.find("fn sync_md_view_buttons").expect("sync");
     let body = &EDITOR[start..end];
-    assert!(body.contains("fill_markdown_preview"));
-    assert!(body.contains("buffer_text"));
+    assert!(body.contains("schedule_preview_after_column()"));
+    let schedule = EDITOR
+        .find("fn schedule_preview_after_column")
+        .expect("schedule preview");
+    let schedule_end = EDITOR[schedule..]
+        .find("fn show_source_page")
+        .expect("after preview paint");
+    let schedule_body = &EDITOR[schedule..schedule + schedule_end];
+    assert!(schedule_body.contains("paint_markdown_preview()"));
+    assert!(schedule_body.contains("fill_markdown_preview"));
+    assert!(schedule_body.contains("buffer_text"));
+    assert!(!schedule_body.contains("write_file"));
     assert!(!body.contains("write_file"));
     assert!(!EDITOR.contains("workdir::write_file"));
 }

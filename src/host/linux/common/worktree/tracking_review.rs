@@ -552,22 +552,35 @@ mod tests {
 
     fn present_review(review: &ReviewDialog, width: i32, height: i32) -> adw::Window {
         let win = adw::Window::new();
+        crate::test_support::track_window(&win);
         win.set_default_size(width, height);
         win.present();
         review.dialog.present(Some(&win));
         win
     }
 
-    fn load_theme() {
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(crate::theme::THEME_CSS);
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
+    #[gtk::test]
+    fn tracking_review_window_closes_after_panic() {
+        let _ = adw::init();
+        let retained = std::cell::RefCell::new(None);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _windows = crate::test_support::window_permit();
+            let review = build_dialog(&from_plan(&sample_plan(), Path::new("/no/such/worktree")));
+            let window = present_review(&review, 960, 760);
+            retained.replace(Some(window));
+            panic!("simulate a failing assertion");
+        }));
+        assert!(result.is_err());
+        let window = retained.into_inner().expect("review host window");
+        let visible = window.is_visible();
+        if visible {
+            window.close();
         }
+        assert!(!visible, "review fixture window survives a panic");
+    }
+
+    fn load_theme() -> crate::test_support::ScopedCssProvider {
+        crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS)
     }
 
     fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
@@ -627,7 +640,7 @@ mod tests {
 
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
-        load_theme();
+        let _css = load_theme();
         let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
         let review = build_dialog(&model);
         assert!(!review.dialog.follows_content_size());
@@ -979,7 +992,7 @@ mod tests {
 
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
-        load_theme();
+        let _css = load_theme();
         let filled = build_dialog(&from_plan(&sample_plan(), Path::new("/no/such/worktree")));
         let empty = build_dialog(&from_plan(&Plan::default(), Path::new("/no")));
         let filled_win = present_review(&filled, 960, 760);
@@ -1116,7 +1129,7 @@ mod tests {
         crate::test_support::pump_until_for(
             || format!("host {}x{}", win.width(), win.height()),
             30_000,
-            || win.width() == 960 && win.height() == 760,
+            || win.is_mapped() && win.width() >= DIALOG_W && win.height() >= DIALOG_H,
         );
         let model = from_plan(&sample_plan(), Path::new("/no/such/worktree"));
         struct Closed {

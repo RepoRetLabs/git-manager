@@ -49,6 +49,7 @@ fn empty_nav() -> MdPreviewNav {
         fill_gen: Rc::new(Cell::new(0)),
         painted_blocks: Rc::new(RefCell::new(Vec::new())),
         scroll_hold: Rc::new(Cell::new(false)),
+        carried_scroll: Rc::new(Cell::new(None)),
         fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
         link_popover: Rc::new(RefCell::new(None)),
         source: Rc::new(RefCell::new(String::new())),

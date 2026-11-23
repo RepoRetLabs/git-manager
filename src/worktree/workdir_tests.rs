@@ -1994,7 +1994,7 @@ fn files_empty_notice_is_only_an_open_unfiltered_list() {
         .find("pub(crate) fn fill_tree_rows")
         .expect("fill_tree_rows");
     let body = &WINDOW[fill..WINDOW.find("fn tree_folder_icon_name").expect("icon")];
-    assert!(body.contains("listbox_widget_count"));
+    assert!(body.contains("listbox_file_count"));
     assert!(body.contains("widgets == count"));
     assert!(body.contains("sync_files_empty"));
 }

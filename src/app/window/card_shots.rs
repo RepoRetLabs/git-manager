@@ -107,16 +107,8 @@ fn wait_laid_out(root: &gtk::Widget, state: &str) {
     clock.disconnect(handler);
 }
 
-fn load_app_css() {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("../../../data/theme-selector.css"));
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+fn load_app_css() -> crate::test_support::ScopedCssProvider {
+    crate::test_support::ScopedCssProvider::new(include_str!("../../../data/theme-selector.css"))
 }
 
 fn set_scheme(dark: bool) {
@@ -1149,7 +1141,7 @@ fn card_shots() {
     }
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     crate::theme::install_icons();
     let dir = visual_dir();
     prepare_visual_dir(&dir);

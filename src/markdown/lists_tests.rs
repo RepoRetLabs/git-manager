@@ -244,7 +244,13 @@ fn files_source_hooks_list_edit_as_one_undo_step() {
     let lists = editor.find("bind_list_keys(&view);").expect("list hook");
     assert!(lists > marks);
     assert!(lists - marks < 64);
-    assert_eq!(editor.matches("bind_list_keys(&view);").count(), 1);
+    assert_eq!(editor.matches("bind_list_keys(&view);").count(), 2);
+    assert_eq!(
+        editor
+            .matches("bind_mark_keys(&view);\n        bind_list_keys(&view);")
+            .count(),
+        2
+    );
     let body_at = editor.find("fn bind_list_keys").expect("fn");
     let body_end = editor[body_at..]
         .find("fn bind_mark_keys")

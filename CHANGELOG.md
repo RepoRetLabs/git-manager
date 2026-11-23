@@ -10,6 +10,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening a second file preserves the first Markdown preview's scroll while the preview is still being built.
+- Reloading a source file no longer mistakes a partially measured document for a shorter file and loses its scroll position.
+- Closing an editor while a newly opened source file is settling no longer re-enters GTK's scroll cleanup.
+- Preview layout cleanup no longer repeatedly tries to reveal independently hidden widgets.
+- Closing an editor no longer lets its Link Helper scroll callback reposition a detached popup.
+- Closing Repository Center cancels its pending keyboard action instead of running it afterward.
 - The Debian package installs when GtkSourceView already ships the same icon.
 - Icons in the app come from the set shipped with Git Manager. Names that set omits still use the system theme.
 

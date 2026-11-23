@@ -1199,6 +1199,37 @@ mod tests {
         walk(button.upcast_ref()).unwrap_or_default()
     }
 
+    fn present_archive_card_fixture(page: &gtk::Widget) -> crate::test_support::TestWindow {
+        let window = gtk::Window::new();
+        window.set_default_size(299, 700);
+        window.set_child(Some(page));
+        let window = crate::test_support::TestWindow::adopt(window);
+        window.present();
+        window
+    }
+
+    #[gtk::test]
+    fn archive_card_window_closes_after_panic() {
+        let _windows = crate::test_support::window_permit();
+        let _ = adw::init();
+        let center = build_archive_center();
+        let page = archive_card_page(&center);
+        page.unparent();
+        let retained = std::cell::RefCell::new(None);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let window = present_archive_card_fixture(page.upcast_ref());
+            retained.replace(Some(window.clone()));
+            panic!("simulate a failing assertion");
+        }));
+        assert!(result.is_err());
+        let window = retained.into_inner().expect("fixture window");
+        let visible = window.is_visible();
+        if visible {
+            window.destroy();
+        }
+        assert!(!visible, "archive fixture window survives a panic");
+    }
+
     #[gtk::test]
     fn archive_menu_order_colour_logo_and_popover_closes() {
         let _windows = crate::test_support::window_permit();
@@ -1255,10 +1286,7 @@ mod tests {
         let page = archive_card_page(&center);
         // The card is already in the catalog preview. Lift it out so the window can show it.
         page.unparent();
-        let window = gtk::Window::new();
-        window.set_default_size(299, 700);
-        window.set_child(Some(&page));
-        window.present();
+        let window = present_archive_card_fixture(page.upcast_ref());
         crate::test_support::pump_until("archive card is mapped", || page.is_mapped());
         for button in &buttons {
             menu.popup();
@@ -1270,7 +1298,7 @@ mod tests {
                 !closed.is_visible()
             });
         }
-        window.set_visible(false);
+        drop(window);
     }
 
     fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {

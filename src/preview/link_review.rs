@@ -723,6 +723,7 @@ mod tests {
         );
         assert!(!url.is_focus(), "the address has no focus");
         view.close_link_popup();
-        unmap_dialog(&dialog);
+        crate::test_support::pump_until("the dialog is unmapped", || !dialog.is_mapped());
+        crate::test_support::drain_pending();
     }
 }

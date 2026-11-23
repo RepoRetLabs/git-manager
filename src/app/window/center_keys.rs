@@ -407,6 +407,11 @@ mod tests {
             .root()
             .and_then(|root| root.downcast::<gtk::Window>().ok())
             .expect("window");
+        let sign_in = gtk::gio::SimpleAction::new("github-sign-in", None);
+        window
+            .downcast_ref::<gtk::ApplicationWindow>()
+            .expect("application window")
+            .add_action(&sign_in);
         let _finish = FinishCenter {
             reload: &reload,
             window: &window,

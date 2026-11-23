@@ -49,6 +49,7 @@ pub(crate) struct MdPreviewNav {
     pub(crate) painted_blocks: Rc<RefCell<Vec<markdown::MdBlock>>>,
     /// Ignore preview scroll events while a full rebuild collapses the adjustment.
     pub(crate) scroll_hold: Rc<Cell<bool>>,
+    pub(crate) carried_scroll: Rc<Cell<Option<f64>>>,
     /// Set by the file open before the fill. Live edits stay on Preserve.
     pub(crate) fill_scroll: Rc<Cell<crate::editor::PreviewFillScroll>>,
     /// The open link review, if a Markdown link is waiting for Copy or Open.
@@ -85,6 +86,7 @@ pub(crate) fn drop_resize_spacers(host: &gtk::Box) {
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
+    nav.carried_scroll.set(None);
     if let Some(viewport) = nav
         .md_scroll
         .child()
@@ -310,6 +312,35 @@ fn finish_preview_scroll_now(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64)
     if nav.fill_gen.get() != gen || !nav.scroll_hold.get() {
         return;
     }
+    if nav.carried_scroll.get().is_some() && nav.md_scroll.is_mapped() {
+        let scroll = nav.md_scroll.downgrade();
+        let fill_gen = nav.fill_gen.clone();
+        let scroll_hold = nav.scroll_hold.clone();
+        let carried_scroll = nav.carried_scroll.clone();
+        nav.md_scroll.add_tick_callback(move |_, _| {
+            let scroll = scroll.clone();
+            let fill_gen = fill_gen.clone();
+            let scroll_hold = scroll_hold.clone();
+            let carried_scroll = carried_scroll.clone();
+            glib::idle_add_local_once(move || {
+                if fill_gen.get() != gen || !scroll_hold.get() {
+                    return;
+                }
+                let Some(held) = carried_scroll.take() else {
+                    return;
+                };
+                let Some(scroll) = scroll.upgrade() else {
+                    return;
+                };
+                let adj = scroll.vadjustment();
+                let max = (adj.upper() - adj.page_size()).max(0.0);
+                adj.set_value(held.min(max));
+                scroll_hold.set(false);
+            });
+            glib::ControlFlow::Break
+        });
+        return;
+    }
     let adj = nav.md_scroll.vadjustment();
     let laid_out = adj.upper() > adj.page_size() + 1.0;
     if !laid_out && tries > 0 {
@@ -317,6 +348,7 @@ fn finish_preview_scroll_now(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64)
         return;
     }
     let max = (adj.upper() - adj.page_size()).max(0.0);
+    let held = nav.carried_scroll.take().unwrap_or(held);
     adj.set_value(held.min(max));
     nav.scroll_hold.set(false);
 }

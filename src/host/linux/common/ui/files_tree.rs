@@ -8541,6 +8541,7 @@ mod open_in_files_tests {
         let c = reload.tools_split.width();
         // Under three columns: clamp/content is about 0.6.
         reload.tools_clamp_px.set(c * 3 / 5);
+        workdir::reset_load_file_head_count();
         apply_tools_pane_mode(&reload, ToolsPaneMode::Temporary);
         let wait = reload.clone();
         pump_until("tools slide rests open", move || {
@@ -8551,6 +8552,11 @@ mod open_in_files_tests {
         assert!(
             reload.editor.compare_showing(),
             "a narrow Tools open keeps both files"
+        );
+        assert_eq!(
+            workdir::load_file_head_count(),
+            0,
+            "opening Tools must not reload the open pair"
         );
         let tucked = reload.editor.compare_slide_progress();
         assert!(
@@ -8566,8 +8572,8 @@ mod open_in_files_tests {
             vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
         );
         assert!(
-            !tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
-            "a tucked right file is not parked"
+            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "the tucked right file is dimmed"
         );
         assert!(
             !tree_row_has_class(&reload, Path::new("a.txt"), "compare-parked"),
@@ -8628,8 +8634,8 @@ mod open_in_files_tests {
             "the right file tucks under the left (progress {tucked})"
         );
         assert!(
-            !tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
-            "a tucked right file is not parked"
+            tree_row_has_class(&reload, Path::new("b.txt"), "compare-parked"),
+            "the tucked right file is dimmed"
         );
         let left_text = reload.editor.compare_side_text_for_test(false);
         apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
@@ -8649,7 +8655,7 @@ mod open_in_files_tests {
     }
 
     #[gtk::test]
-    fn park_compare_loads_the_left_file_once() {
+    fn park_compare_reuses_the_left_buffer() {
         let (reload, _permit, _tmp, _work) = present_pair(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
         let window = app_window(&reload);
         let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
@@ -8660,13 +8666,14 @@ mod open_in_files_tests {
         park_open_compare(&reload);
         assert_eq!(
             workdir::load_file_head_count(),
-            1,
-            "park loads the left file once"
+            0,
+            "park reuses the already open left buffer"
         );
         assert!(
             !reload.editor.compare_showing(),
-            "the right file closes after that one load"
+            "the right file closes while the left stays open"
         );
+        assert_eq!(reload.editor.buffer_text(), "a\n");
         window.set_visible(false);
     }
 
@@ -8974,7 +8981,7 @@ mod open_in_files_tests {
             reload.editor.current_rel().as_deref(),
             Some(Path::new("a.txt"))
         );
-        let path = work.join("a.txt");
+        let path = work.join("b.txt");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
         let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
         on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);

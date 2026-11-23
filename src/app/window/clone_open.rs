@@ -302,15 +302,9 @@ mod tests {
     fn clone_and_open_fits_the_slot() {
         let _windows = crate::test_support::window_permit();
         let _ = adw::init();
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(include_str!("../../../data/theme-selector.css"));
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
+        let _css = crate::test_support::ScopedCssProvider::new(include_str!(
+            "../../../data/theme-selector.css"
+        ));
         let about = super::super::github_home::build_github_about_editor();
         let card = super::super::repo_card::build_repo_card(&about.root);
         let panel = super::super::repo_panel::build_repo_panel_chrome();

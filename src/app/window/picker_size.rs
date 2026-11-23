@@ -3076,16 +3076,8 @@ fn find_css(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
     None
 }
 
-fn load_app_css() {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("../../../data/theme-selector.css"));
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+fn load_app_css() -> crate::test_support::ScopedCssProvider {
+    crate::test_support::ScopedCssProvider::new(include_str!("../../../data/theme-selector.css"))
 }
 
 fn present_child(
@@ -3479,7 +3471,7 @@ fn split_primary_fits_and_keeps_open_width() {
 
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     assert_eq!(
         super::repo_card::repo_management_content_width(800),
         super::repo_card::REPO_CARD_NARROW_CONTENT_PX
@@ -3700,7 +3692,7 @@ fn assert_repo_card_slots_keep_their_place() {
     use gtk::prelude::AdjustmentExt;
 
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     let kinds = [
         "remote-open",
         "cloud",
@@ -3852,7 +3844,7 @@ fn card_height_is_shell_height() {
 fn archive_card_slots_match_the_center_card() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     let about = build_github_about_editor();
     let card = super::repo_card::build_repo_card(&about.root);
     let panel = super::repo_panel::build_repo_panel_chrome();
@@ -3942,7 +3934,7 @@ fn card_fits_rm_at_1120x640() {
     use gtk::prelude::AdjustmentExt;
 
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     let rm = build_github_home_pane();
     show_idle_actions(&rm.publish_push, &rm.panel.links.root);
     if let Some(about_root) = find_css(rm.account_page.upcast_ref(), "change-github-about-box") {
@@ -3973,7 +3965,7 @@ fn card_fits_rm_at_1120x640() {
 fn about_has_no_visible_scrollbar() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     let about = build_github_about_editor();
     assert_eq!(about.frame.hscrollbar_policy(), gtk::PolicyType::Never);
     about
@@ -3999,7 +3991,7 @@ fn about_has_no_visible_scrollbar() {
 fn long_about_stays_in_bounds() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
     let about = build_github_about_editor();
     about.view.buffer().set_text(&"word ".repeat(2000));
     let card = super::repo_card::build_repo_card(&about.root);
@@ -4023,7 +4015,7 @@ fn long_about_stays_in_bounds() {
 fn open_to_commit_fits_the_slot() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
 
     let place = |kind: &str| {
         let about = build_github_about_editor();
@@ -4067,7 +4059,7 @@ fn repo_panels_share_content_size_at_the_default_window() {
     use gtk::prelude::{AdjustmentExt, WidgetExt};
 
     let _ = adw::init();
-    load_app_css();
+    let _css = load_app_css();
 
     let rm = build_github_home_pane();
     show_idle_actions(&rm.publish_push, &rm.panel.links.root);

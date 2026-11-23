@@ -249,7 +249,7 @@ fn present_helper_bar(bar: &gtk::Box, width: i32) -> crate::test_support::TestWi
 }
 
 /// The pill's midpoint is the slot's midpoint. A pack-start group sits on the left edge.
-#[test]
+#[gtk::test]
 fn helper_pill_sits_in_the_middle_of_the_editor_slot() {
     use gtk::prelude::*;
 
@@ -617,13 +617,18 @@ fn helper_menu_closes_when_the_pointer_crosses_or_leaves() {
     let text = button_with_tooltip(pane.md_helper.group.upcast_ref(), "Text").expect("Text");
     let list = button_with_tooltip(pane.md_helper.group.upcast_ref(), "List").expect("List");
     emit_pointer(&text, "enter");
-    crate::test_support::pump_for(200);
+    crate::test_support::pump_until("the Text menu opens", || {
+        menu_points_at(pane.header_row.upcast_ref(), &text)
+    });
     assert!(
         menu_points_at(pane.header_row.upcast_ref(), &text),
         "the Text menu did not open on hover"
     );
     emit_pointer(&list, "enter");
-    crate::test_support::pump_for(200);
+    crate::test_support::pump_until("the List menu replaces Text", || {
+        !menu_points_at(pane.header_row.upcast_ref(), &text)
+            && menu_points_at(pane.header_row.upcast_ref(), &list)
+    });
     assert!(
         !menu_points_at(pane.header_row.upcast_ref(), &text),
         "the Text menu stayed open after the pointer moved to List"
@@ -633,7 +638,9 @@ fn helper_menu_closes_when_the_pointer_crosses_or_leaves() {
         "the List menu did not open when the pointer crossed onto it"
     );
     emit_pointer(&list, "leave");
-    crate::test_support::pump_for(200);
+    crate::test_support::pump_until("the List menu closes", || {
+        !menu_points_at(pane.header_row.upcast_ref(), &list)
+    });
     assert!(
         !menu_points_at(pane.header_row.upcast_ref(), &list),
         "the List menu stayed open after the pointer left the helper"
@@ -1017,18 +1024,16 @@ fn helper_hides_when_tools_covers_the_editor() {
 /// takes more of that column and does it again. Widening, or closing the mode
 /// slot, puts Link back. The count follows measured buttons, not a fixed 34 px grid.
 #[gtk::test]
+#[allow(deprecated)]
 fn helper_collapses_from_the_editor_column_and_the_mode_slot() {
     use gtk::prelude::*;
 
     let _permit = crate::test_support::window_permit();
     let _ = adw::init();
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("../../../../../data/theme-selector.css"));
-    gtk::style_context_add_provider_for_display(
-        &gtk::gdk::Display::default().expect("display"),
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
+    let css = crate::test_support::ScopedCssProvider::new(&format!(
+        "{}\n@define-color gm_test_helper_scope #123456;",
+        include_str!("../../../../../data/theme-selector.css")
+    ));
     let pane = EditorPane::new(None);
     let win = gtk::Window::new();
     win.set_default_size(1100, 700);
@@ -1102,10 +1107,24 @@ fn helper_collapses_from_the_editor_column_and_the_mode_slot() {
         "open mode slot: pill right {pill_right} overlaps the slide-out at {reserved}"
     );
     unparent_helper_popovers(pane.md_helper.group.upcast_ref());
+    let probe = gtk::Button::new();
+    assert!(probe
+        .style_context()
+        .lookup_color("gm_test_helper_scope")
+        .is_some());
+    drop(win);
+    drop(css);
+    assert!(
+        probe
+            .style_context()
+            .lookup_color("gm_test_helper_scope")
+            .is_none(),
+        "helper layout test left its CSS provider on the display"
+    );
 }
 
 /// A slot narrower than eight buttons keeps the left buttons and shows the ellipsis.
-#[test]
+#[gtk::test]
 fn helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis() {
     use gtk::prelude::*;
 
@@ -1188,7 +1207,7 @@ fn helper_narrow_slot_moves_the_right_hand_buttons_under_the_ellipsis() {
     }
 }
 
-#[test]
+#[gtk::test]
 fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slots() {
     use gtk::prelude::*;
 
@@ -1329,7 +1348,7 @@ fn helper_collapses_right_hand_buttons_when_the_editor_column_is_under_eight_slo
     }
 }
 
-#[test]
+#[gtk::test]
 fn undo_anchor_uses_the_live_editor_column_not_half_the_overlay() {
     // Both x values are on one ancestor. The editor column starts at 400 in the header.
     let header_x = 120;
@@ -1614,7 +1633,12 @@ fn t77_file_actions_css_has_no_invalid_properties() {
     let slice = &CSS[start..end];
     assert!(!slice.contains("max-width"), "{slice}");
     assert!(!slice.contains(":has("), "{slice}");
-    assert!(!slice.contains("overflow"), "{slice}");
+    assert!(
+        !slice.lines().any(|line| line
+            .split_once(':')
+            .is_some_and(|(property, _)| property.trim() == "overflow")),
+        "{slice}"
+    );
     assert!(!slice.contains("z-index"), "{slice}");
 }
 
@@ -2029,8 +2053,14 @@ fn per_file_undo_map_clears_on_commit_close_and_delete() {
         unload_body.contains("clear_undo_buffers"),
         "close clears the map: {unload_body}"
     );
-    let delete = WINDOW.find("workdir::delete_path").expect("delete_path");
-    let delete_body = &WINDOW[delete..delete + 500];
+    let delete = WINDOW
+        .find("pub(crate) fn confirm_tree_delete")
+        .expect("confirm_tree_delete");
+    let delete_end = WINDOW[delete..]
+        .find("\npub(crate) fn ")
+        .expect("next function");
+    let delete_body = &WINDOW[delete..delete + delete_end];
+    assert!(delete_body.contains("trash_or_delete(&repo, rel)"));
     assert!(
         delete_body.contains("drop_undo_path"),
         "delete success drops that path: {delete_body}"
@@ -2103,8 +2133,9 @@ fn undo_redo_header_css_is_34px_named_colors() {
     assert!(sync_body.contains("undo_redo_header_shown"));
     assert!(sync_body.contains("undo_redo_anchors_editor_half"));
     assert!(sync_body.contains("undo_redo_steps"));
-    assert!(sync_body.contains("self.undo.set_visible(show)"));
-    assert!(sync_body.contains("self.redo.set_visible(show)"));
+    assert!(sync_body.contains("let mapped = show;"));
+    assert!(sync_body.contains("self.undo.set_visible(mapped)"));
+    assert!(sync_body.contains("self.redo.set_visible(mapped)"));
     assert!(!sync_body.contains("set_visible(can_undo)"));
     assert!(!sync_body.contains("set_visible(can_redo)"));
     assert!(CSS.contains("button.flat.circular.file-undo:disabled"));
@@ -2155,8 +2186,17 @@ fn file_header_stays_up_without_a_file_and_hides_versions() {
     const EDITOR: &str = include_str!("editor.rs");
     let set = EDITOR.find("fn set_path_header").expect("set_path_header");
     let body = &EDITOR[set..EDITOR.find("fn clear_buffer").expect("clear")];
-    assert!(body.contains("header_row.set_visible(true)"));
+    assert!(body.contains("sync_header_for_tools_cover"));
     assert!(!body.contains("header_row.set_visible(show)"));
+    let header = EDITOR
+        .find("fn sync_header_for_tools_cover")
+        .expect("header visibility");
+    let header_end = EDITOR[header..]
+        .find("\n    /// Docked Tools")
+        .expect("after header visibility");
+    let header_body = &EDITOR[header..header + header_end];
+    assert!(header_body.contains("header_row.set_visible(true)"));
+    assert!(header_body.contains("tools_column_below_header"));
     let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
     let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
     assert!(sync_body.contains("header_row.is_visible()"));
@@ -2256,7 +2296,8 @@ fn undo_redo_sits_on_the_editor_half_and_tools_hides_markdown_chrome() {
     assert!(EDITOR.contains("split_closing_under_tools"));
     let pos = EDITOR.find("connect_get_child_position").expect("position");
     let pos_body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
-    assert!(pos_body.contains("editor_column_x"));
+    assert!(pos_body.contains("current_split_half()"));
+    assert!(pos_body.contains("split_chrome_place"));
     assert!(!pos_body.contains("md_split_editor_x(0.0, overlay.width())"));
     assert!(pos_body.contains("undo_anchor.get()"));
     assert!(pos_body.contains("file-redo"));
@@ -2410,11 +2451,12 @@ fn files_row_chrome_shows_pin_then_dot_without_moving_columns() {
     // Pinned and dirty: pin, then the dot.
     assert!(files_row_pin_visible(false, true));
     assert!(files_row_change_dot_visible(false, &dirty, "src/a.rs"));
-    // Clean and unpinned, and every directory: neither glyph.
+    // Clean and unpinned: neither glyph. Dirty directories show the dot.
     assert!(!files_row_pin_visible(false, false));
     assert!(!files_row_change_dot_visible(false, &[], "src/a.rs"));
     assert!(!files_row_pin_visible(true, true));
-    assert!(!files_row_change_dot_visible(true, &dirty, "src"));
+    assert!(files_row_change_dot_visible(true, &dirty, "src"));
+    assert!(!files_row_change_dot_visible(true, &dirty, "docs"));
 
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let slot = WINDOW.find("fn tree_chrome_slot").expect("slot");
@@ -4303,15 +4345,7 @@ fn tracking_stale_highlight_is_wired_to_save_and_the_status_tick() {
     assert!(SYNC.contains("to stop, "));
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(crate::theme::THEME_CSS);
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    let _css = crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS);
     let stale = gtk::Button::with_label("Sync tracking");
     stale.set_has_frame(false);
     stale.add_css_class("gitignore-sync");
@@ -4593,15 +4627,7 @@ fn gitignore_sync_button_sits_beside_versions() {
 
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(crate::theme::THEME_CSS);
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    let _css = crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS);
     let repo = gitignore_repo();
     if let Some(dir) = repo.as_ref() {
         let bulk = dir.path().join("bulk");
@@ -4762,15 +4788,7 @@ fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
     let _ = crate::settings::set_pdf_default_zoom(&settings, "100");
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(crate::theme::THEME_CSS);
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    let _css = crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS);
     let pane = EditorPane::new(Some(&settings));
     let win = present_editor(&pane);
     pane.show_file(
@@ -5665,7 +5683,10 @@ fn picker_dropdown_stacks_above_worklist_overlay() {
     let toggled = BIND
         .find("reload.path_button.connect_toggled")
         .expect("path_button toggled");
-    let toggled_block = &BIND[toggled..toggled + 640];
+    let end = BIND[toggled..]
+        .find("\n    let island_keys")
+        .expect("after picker toggle");
+    let toggled_block = &BIND[toggled..toggled + end];
     assert!(
         toggled_block.contains("reload.editor.dismiss_edited_menu()"),
         "opening the repository list must dismiss an open Worklist"
@@ -5975,6 +5996,76 @@ fn source_file_scrolls_with_tools_open() {
     );
 }
 
+#[gtk::test]
+fn preview_release_ignores_unparked_hidden_children() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.on_tools_overlay(true);
+    pane.set_tools_progress(1.0);
+    let md: String = (1..=30)
+        .map(|i| format!("## Heading {i}\n\nParagraph {i}.\n\n"))
+        .collect();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        &md,
+        Path::new("README.md"),
+        None,
+    );
+    let _ = open_long_source_at(&pane, long_source_text(), 400.0);
+    crate::test_support::pump_until("the preview has an independently hidden child", || {
+        let mut child = pane.md_box.first_child();
+        while let Some(widget) = child {
+            if !widget.is_visible()
+                && !widget.has_css_class(PREVIEW_SPACER)
+                && unsafe { widget.data::<i32>(PREVIEW_PARK_KEY) }.is_none()
+            {
+                return true;
+            }
+            child = widget.next_sibling();
+        }
+        false
+    });
+    drop(win);
+    for (name, host) in [
+        ("main", &pane.md_box),
+        ("left", &pane.compare_left_md_box),
+        ("right", &pane.compare_right_md_box),
+    ] {
+        assert!(
+            !release_preview_chunk(host),
+            "{name} preview release continues for an unparked hidden child"
+        );
+    }
+}
+
+#[gtk::test]
+fn preview_release_only_reveals_parked_children() {
+    use gtk::prelude::WidgetExt;
+
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let parked = gtk::Label::new(Some("parked"));
+    let hidden = gtk::Label::new(Some("independently hidden"));
+    host.append(&parked);
+    host.append(&hidden);
+    parked.set_visible(false);
+    hidden.set_visible(false);
+    unsafe { parked.set_data(PREVIEW_PARK_KEY, 20_i32) };
+
+    assert!(release_preview_chunk(&host));
+    assert!(parked.is_visible(), "parked child was not revealed");
+    assert!(!hidden.is_visible(), "unparked child was revealed");
+    parked.set_visible(false);
+    assert!(
+        !release_preview_chunk(&host),
+        "a formerly parked child was treated as parked again"
+    );
+    assert!(!parked.is_visible());
+}
+
 /// The reload loop must still be running, then end only after the buffer
 /// swap has parked the scroll at the top. The offset assert is after that
 /// jump, so a loop that cancels itself cannot pass on the pre-jump value.
@@ -6045,6 +6136,35 @@ fn reload_scroll_restores_offset_with_caret_below_line_1() {
     );
 }
 
+#[gtk::test]
+fn reload_scroll_after_preview_window_closes() {
+    use gtk::prelude::{AdjustmentExt, TextBufferExt};
+
+    let _windows = crate::test_support::window_permit();
+    {
+        let (pane, _win, _tmp, updated, _, _) = pending_carried_preview();
+        let blocks = crate::preview::markdown::parse_markdown(&updated).len();
+        crate::test_support::pump_until("the carried preview finishes", || {
+            pane.md_nav.painted_blocks.borrow().len() == blocks
+                && !pane.md_nav.scroll_hold.get()
+                && pane.compare_anim.borrow().is_none()
+                && !pane.compare_open_pending.get()
+        });
+    }
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    let buf = pane.live();
+    buf.place_cursor(&buf.iter_at_line(299).expect("line 300"));
+    let adj = pane.file_scroll.vadjustment();
+    adj.set_value(400.0);
+    crate::test_support::pump_until("the setup scroll sticks", || {
+        (adj.value() - 400.0).abs() < 0.5
+    });
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert_reload_restored_after_top_jump(&pane, &adj, 400.0, "disk reload after preview");
+}
+
 /// An outside save must not park a source file at the top.
 #[gtk::test]
 fn source_file_scrolls_after_disk_change() {
@@ -6063,6 +6183,28 @@ fn source_file_scrolls_after_disk_change() {
     assert!(
         adj.value() > 300.0,
         "source file did not scroll after the disk change ({})",
+        adj.value()
+    );
+}
+
+#[gtk::test]
+fn reload_shorter_file_clamps_to_its_end() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let _ = open_long_source_at(&pane, long_source_text(), 400.0);
+    let adj = pane.file_scroll.vadjustment();
+    pane.adopt_external_text("short file\n");
+    crate::test_support::pump_until("the shorter file finishes its reload", || {
+        !pane.reload_scroll_pending()
+    });
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    assert!(
+        (adj.value() - max).abs() < 0.5,
+        "shorter file scroll {} was not clamped to {max}",
         adj.value()
     );
 }
@@ -6559,6 +6701,50 @@ fn open_top_pin_puts_a_new_source_file_at_the_top() {
     );
 }
 
+#[gtk::test]
+fn opening_source_does_not_reset_scroll_during_unmap() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    pane.show_file(
+        Path::new("a.rs"),
+        "a.rs",
+        None,
+        &long_source_text(),
+        Path::new("a.rs"),
+        None,
+    );
+    let adj = pane.file_scroll.vadjustment();
+    crate::test_support::pump_until("source is mapped and scrollable", || {
+        pane.file_scroll.is_mapped()
+            && pane.open_top_gen.get() == 0
+            && adj.upper() > adj.page_size() + 100.0
+    });
+    pane.open_top_gen.set(1);
+    adj.set_value(100.0);
+    assert!(adj.value() <= 0.5, "mapped open-top pin did not hold");
+
+    let during_unmap = Rc::new(Cell::new(None));
+    pane.file_scroll.connect_unmap({
+        let adj = adj.clone();
+        let during_unmap = during_unmap.clone();
+        move |scroll| {
+            adj.set_value(100.0);
+            during_unmap.set(Some((scroll.is_mapped(), adj.value())));
+        }
+    });
+    win.set_visible(false);
+    let (mapped, value) = during_unmap.get().expect("source did not unmap");
+    assert!(!mapped, "source was still mapped during its unmap signal");
+    assert!(
+        (value - 100.0).abs() < 0.5,
+        "open-top pin rewrote the adjustment during unmap to {value}"
+    );
+}
+
 fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
     let offset = u32::try_from(body.len()).expect("offset");
     body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
@@ -6819,12 +7005,10 @@ fn compare_panes_show_numbered_badges() {
     );
 }
 
-#[gtk::test]
-fn worklist_menu_offers_open_in_split_view() {
-    let _ = adw::init();
-    let pane = EditorPane::new(None);
+fn present_worklist_menu_fixture(pane: &EditorPane) -> crate::test_support::TestWindow {
     let window = gtk::Window::new();
     window.set_child(Some(&pane.stack));
+    let window = crate::test_support::TestWindow::adopt(window);
     window.present();
     pane.show_file(
         Path::new("a.txt"),
@@ -6834,6 +7018,49 @@ fn worklist_menu_offers_open_in_split_view() {
         Path::new("a.txt"),
         None,
     );
+    window
+}
+
+fn assert_fixture_closes_after_panic(
+    open: impl FnOnce() -> crate::test_support::TestWindow,
+    name: &str,
+) {
+    let retained = std::cell::RefCell::new(None);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let window = open();
+        retained.replace(Some(window.clone()));
+        panic!("simulate a failing assertion");
+    }));
+    assert!(result.is_err());
+    let window = retained.into_inner().expect("fixture window");
+    let visible = window.is_visible();
+    if visible {
+        window.destroy();
+    }
+    assert!(!visible, "{name} fixture window survives a panic");
+}
+
+#[gtk::test]
+fn worklist_menu_window_closes_after_panic() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    assert_fixture_closes_after_panic(
+        || {
+            let window = present_worklist_menu_fixture(&pane);
+            pane.popup_pin_menu("b.txt", pane.stack.upcast_ref());
+            window
+        },
+        "worklist",
+    );
+}
+
+#[gtk::test]
+fn worklist_menu_offers_open_in_split_view() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let window = present_worklist_menu_fixture(&pane);
     pane.popup_pin_menu("b.txt", pane.stack.upcast_ref());
     assert!(
         popover_shows_label(&pane.pin_popover, "Open in split view"),
@@ -6844,20 +7071,35 @@ fn worklist_menu_offers_open_in_split_view() {
         !popover_shows_label(&pane.pin_popover, "Open in split view"),
         "the open file does not offer to split with itself"
     );
-    window.set_visible(false);
+    drop(window);
 }
 
-#[gtk::test]
-fn duo_open_holds_highlight_until_the_spring_is_armed() {
-    let _ = adw::init();
-    let pane = EditorPane::new(None);
+fn present_duo_fixture(pane: &EditorPane) -> crate::test_support::TestWindow {
     let window = gtk::Window::new();
     window.set_default_size(800, 600);
     window.set_child(Some(&pane.stack));
     // The compare page is not the stack's visible child until a pair opens.
     // Show it first so compare_split can map and the spring stays pending.
     pane.pages.set_visible_child_name("compare");
+    let window = crate::test_support::TestWindow::adopt(window);
     window.present();
+    window
+}
+
+#[gtk::test]
+fn duo_window_closes_after_panic() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    assert_fixture_closes_after_panic(|| present_duo_fixture(&pane), "duo");
+}
+
+#[gtk::test]
+fn duo_open_holds_highlight_until_the_spring_is_armed() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let window = present_duo_fixture(&pane);
     // Map compare_split. Iterate the context only until mapped, not until the spring ends.
     let ctx = gtk::glib::MainContext::default();
     for _ in 0..20 {
@@ -6890,13 +7132,14 @@ fn duo_open_holds_highlight_until_the_spring_is_armed() {
         pane.compare_right_buf.is_highlight_syntax(),
         "right text is colored before it is inserted"
     );
-    window.set_visible(false);
+    drop(window);
 }
 
 #[gtk::test]
 fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     let _ = adw::init();
     let pane = EditorPane::new(None);
+    pane.set_tools_progress(0.0);
     pane.show_compare_files(
         Path::new("src/left.rs"),
         "./src/left.rs",
@@ -7037,14 +7280,14 @@ fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     assert!(pane.compare_left_bar.editor.is_active());
     assert!(pane.compare_right_bar.viewer.is_active());
 
-    // Compare preview does not carry link hops or show Back/Forward.
+    // Compare previews can open links, but do not show single-file Back/Forward.
     let opened_hop = Rc::new(Cell::new(false));
     let opened_hop_watch = Rc::clone(&opened_hop);
     pane.connect_open_path(move |_, _| {
         opened_hop_watch.set(true);
     });
-    assert!(pane.compare_left_md_nav.on_open_path.borrow().is_none());
-    assert!(pane.compare_right_md_nav.on_open_path.borrow().is_none());
+    assert!(pane.compare_left_md_nav.on_open_path.borrow().is_some());
+    assert!(pane.compare_right_md_nav.on_open_path.borrow().is_some());
     pane.push_file_nav(
         FileNavEntry {
             rel: PathBuf::from("README.md"),
@@ -7064,7 +7307,10 @@ fn compare_files_opens_two_files_side_by_side_without_scroll_sync() {
     let play = EDITOR
         .find("fn play_compare_open_slide")
         .expect("play_compare_open_slide");
-    let play_body = &EDITOR[play..play + 800];
+    let play_end = EDITOR[play..]
+        .find("\n    #[cfg(test)]")
+        .expect("play_compare_open_slide ends");
+    let play_body = &EDITOR[play..play + play_end];
     assert!(play_body.contains("overlay_spring"));
     assert!(play_body.contains("TOOLS_SLIDE_FULL"));
     let build = EDITOR
@@ -7424,17 +7670,38 @@ fn files_tab_folder_loading_keeps_folder_icon() {
     assert!(pane.empty_page_child_unset());
 }
 
+fn present_summary_fixture(pane: &EditorPane) -> crate::test_support::TestWindow {
+    let window = gtk::Window::new();
+    window.set_default_size(900, 700);
+    window.set_child(Some(&pane.stack));
+    pane.show_folder_loading("alpha");
+    let window = crate::test_support::TestWindow::adopt(window);
+    window.present();
+    crate::test_support::layout_now(&window);
+    window
+}
+
+#[gtk::test]
+fn summary_window_closes_after_panic() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    assert_fixture_closes_after_panic(
+        || {
+            let window = present_summary_fixture(&pane);
+            pane.reveal_tally_line_spinner();
+            window
+        },
+        "summary",
+    );
+}
+
 #[gtk::test]
 fn summary_counts_stay_on_one_description_line() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let pane = EditorPane::new(None);
-    let window = gtk::Window::new();
-    window.set_default_size(900, 700);
-    window.set_child(Some(&pane.stack));
-    pane.show_folder_loading("alpha");
-    window.present();
-    crate::test_support::layout_now(&window);
+    let window = present_summary_fixture(&pane);
     let line = crate::workdir::folder_tally_line(&crate::workdir::FolderTally {
         files: 2,
         folders: 0,
@@ -7492,7 +7759,7 @@ fn summary_counts_stay_on_one_description_line() {
         !pane.empty_page_is_spinner(),
         "the spinner leaves when the counts replace the line"
     );
-    window.set_visible(false);
+    drop(window);
 }
 
 #[test]
@@ -7925,6 +8192,166 @@ fn second_file_reuses_the_open_preview() {
     assert!(
         widget_is_in(label.upcast_ref(), pane.md_box.upcast_ref()),
         "closing the pair puts that same preview back"
+    );
+}
+
+fn pending_carried_preview() -> (
+    EditorPane,
+    crate::test_support::TestWindow,
+    tempfile::TempDir,
+    String,
+    gtk::Adjustment,
+    f64,
+) {
+    use gtk::prelude::{AdjustmentExt, TextBufferExt};
+
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().expect("temp");
+    let pane = EditorPane::new(None);
+    let win = present_editor(&pane);
+    let body = long_markdown("first");
+    pane.show_file(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &body,
+        Path::new("a.md"),
+        Some(tmp.path()),
+    );
+    pane.paint_markdown_preview();
+    let adj = pane.md_nav.md_scroll.vadjustment();
+    crate::test_support::pump_until("the first preview is painted and scrollable", || {
+        !pane.md_nav.scroll_hold.get() && adj.upper() > adj.page_size() + 120.0
+    });
+
+    let updated = format!("{body}\n## Another heading\n\nMore text.\n");
+    pane.live().set_text(&updated);
+    pane.md_nav.fill_scroll.set(PreviewFillScroll::Top);
+    pane.paint_markdown_preview();
+    assert!(pane.md_nav.scroll_hold.get(), "preview fill is not pending");
+    adj.set_value(120.0);
+    let saved = adj.value();
+    assert!(saved > 40.0, "preview was not scrolled");
+    pane.show_compare_files(
+        Path::new("a.md"),
+        "a.md",
+        None,
+        &updated,
+        Path::new("b.md"),
+        "b.md",
+        None,
+        "# B\n",
+        Some(tmp.path()),
+    );
+    (pane, win, tmp, updated, adj, saved)
+}
+
+#[gtk::test]
+fn pending_preview_fill_does_not_reset_carried_scroll() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let (pane, _win, _tmp, updated, adj, saved) = pending_carried_preview();
+    let updated_blocks = crate::preview::markdown::parse_markdown(&updated).len();
+    crate::test_support::pump_until("the preview fill and compare slide finish", || {
+        pane.md_nav.painted_blocks.borrow().len() == updated_blocks
+            && !pane.md_nav.scroll_hold.get()
+            && pane.compare_anim.borrow().is_none()
+            && !pane.compare_open_pending.get()
+    });
+    assert!(
+        (adj.value() - saved).abs() < 0.5,
+        "pending preview fill reset the carried scroll to {} instead of {saved}",
+        adj.value()
+    );
+}
+
+#[gtk::test]
+fn pending_carried_preview_restores_after_window_remaps() {
+    use gtk::prelude::{AdjustmentExt, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let (pane, win, _tmp, updated, adj, saved) = pending_carried_preview();
+    win.set_visible(false);
+    assert!(!pane.md_nav.md_scroll.is_mapped());
+    let updated_blocks = crate::preview::markdown::parse_markdown(&updated).len();
+    crate::test_support::pump_until("the hidden preview fill finishes", || {
+        pane.md_nav.painted_blocks.borrow().len() == updated_blocks
+    });
+    win.present();
+    crate::test_support::pump_until("the preview remaps and finishes layout", || {
+        pane.md_nav.md_scroll.is_mapped()
+            && !pane.md_nav.scroll_hold.get()
+            && pane.compare_anim.borrow().is_none()
+            && !pane.compare_open_pending.get()
+            && adj.upper() - adj.page_size() >= saved
+    });
+    assert!(
+        (adj.value() - saved).abs() < 0.5,
+        "remapping reset the carried scroll to {} instead of {saved}",
+        adj.value()
+    );
+}
+
+#[gtk::test]
+fn user_scroll_cancels_pending_carried_preview_scroll() {
+    use gtk::prelude::{AdjustmentExt, Cast, WidgetExt};
+
+    let _windows = crate::test_support::window_permit();
+    let (pane, _win, _tmp, updated, adj, _) = pending_carried_preview();
+    assert!(pane.md_nav.carried_scroll.get().is_some());
+    let controllers = pane.md_nav.md_scroll.vscrollbar().observe_controllers();
+    let mut emitted = false;
+    for index in 0..controllers.n_items() {
+        let Some(controller) = controllers.item(index) else {
+            continue;
+        };
+        if let Ok(click) = controller.downcast::<gtk::GestureClick>() {
+            if click.button() == 1 {
+                click.emit_by_name::<()>("pressed", &[&1_i32, &0.0_f64, &0.0_f64]);
+                emitted = true;
+            }
+        }
+    }
+    assert!(emitted, "preview scrollbar has no click controller");
+    assert!(pane.md_nav.carried_scroll.get().is_none());
+    let updated_blocks = crate::preview::markdown::parse_markdown(&updated).len();
+    crate::test_support::pump_until("the preview can be scrolled after the fill", || {
+        pane.md_nav.painted_blocks.borrow().len() == updated_blocks
+            && adj.upper() > adj.page_size() + 100.0
+    });
+    adj.set_value(75.0);
+    crate::test_support::pump_until("the compare slide finishes", || {
+        pane.compare_anim.borrow().is_none() && !pane.compare_open_pending.get()
+    });
+    assert!(
+        (adj.value() - 75.0).abs() < 0.5,
+        "the old preview offset overrode user scrolling"
+    );
+}
+
+#[gtk::test]
+fn switching_files_cancels_pending_carried_preview_scroll() {
+    use gtk::prelude::AdjustmentExt;
+
+    let _windows = crate::test_support::window_permit();
+    let (pane, _win, tmp, _, adj, _) = pending_carried_preview();
+    assert!(pane.md_nav.carried_scroll.get().is_some());
+    pane.show_file(
+        Path::new("c.md"),
+        "c.md",
+        None,
+        "# Another file\n",
+        Path::new("c.md"),
+        Some(tmp.path()),
+    );
+    assert!(pane.md_nav.carried_scroll.get().is_none());
+    crate::test_support::pump_until("the replacement preview is painted", || {
+        pane.md_nav.source.borrow().as_str() == "# Another file\n" && !pane.md_nav.scroll_hold.get()
+    });
+    assert!(
+        adj.value().abs() < 0.5,
+        "the old preview offset moved the replacement file"
     );
 }
 

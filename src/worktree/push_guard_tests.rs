@@ -30,8 +30,9 @@ fn bare(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);
     git2::Repository::init_bare(&path).expect("bare");
     let status = std::process::Command::new("git")
+        .arg("--git-dir")
+        .arg(&path)
         .args(["symbolic-ref", "HEAD", "refs/heads/main"])
-        .current_dir(&path)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .status()

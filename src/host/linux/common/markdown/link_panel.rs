@@ -301,7 +301,7 @@ pub(crate) fn present_link_helper(pane: &EditorPane) {
     let view_fix = view.clone();
     let panel_fix = panel.clone();
     gtk::glib::idle_add_local_once(move || {
-        if !link_helper_live(&view_fix) || panel_fix.parent().is_none() {
+        if !link_helper_live(&view_fix) || !view_fix.is_mapped() || panel_fix.parent().is_none() {
             return;
         }
         place_link_panel(&view_fix, &panel_fix);
@@ -2078,7 +2078,7 @@ fn watch_link_panel(pane: &EditorPane, view: &sourceview5::View) {
                     }
                     let pop = slot.borrow().clone();
                     if let Some(pop) = pop {
-                        if pop.is_visible() {
+                        if view.is_mapped() && pop.is_mapped() {
                             place_link_panel(&view, &pop);
                         }
                     }

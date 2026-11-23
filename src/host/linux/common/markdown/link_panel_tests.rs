@@ -594,6 +594,10 @@ fn link_box_eases_toward_the_character() {
             .is_some_and(|panel| panel.is_visible() && panel.pointing_to().0)
     });
     let panel = link_helper_panel(pane.stack.upcast_ref()).expect("panel");
+    pane.view
+        .vadjustment()
+        .expect("editor adjustment")
+        .set_value(0.0);
     let sized = pane.clone();
     crate::test_support::pump_until("the body line has height", move || {
         let buffer = sized.view.buffer();
@@ -601,7 +605,14 @@ fn link_box_eases_toward_the_character() {
             return false;
         };
         let loc = sized.view.iter_location(&line);
-        loc.height() >= 8 && loc.y() >= loc.height() * 2
+        let (_, y) =
+            sized
+                .view
+                .buffer_to_window_coords(gtk::TextWindowType::Widget, loc.x(), loc.y());
+        loc.height() >= 8
+            && loc.y() >= loc.height() * 2
+            && y >= 0
+            && y + loc.height() < sized.view.height()
     });
     let line = pane.view.buffer().iter_at_line(2).expect("the body line");
     let loc = pane.view.iter_location(&line);
@@ -677,6 +688,85 @@ fn open_link_helper(pane: &EditorPane) -> gtk::Popover {
             .is_some_and(|panel| panel.is_visible() && panel.parent().is_some())
     });
     link_helper_panel(pane.stack.upcast_ref()).expect("panel")
+}
+
+#[gtk::test]
+fn link_panel_scroll_does_not_reposition_after_window_unmaps() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(900, 600);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    win.present();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        Some(Path::new(".")),
+    );
+    let panel = open_link_helper(&pane);
+    panel.set_pointing_to(None);
+    win.set_child(None::<&gtk::Widget>);
+    assert!(!pane.view.is_mapped());
+    assert!(pane.view.root().is_none());
+    assert!(panel.is_visible());
+    let mut parent = pane.view.parent();
+    let scroll = loop {
+        let widget = parent.expect("editor scroller");
+        parent = widget.parent();
+        if let Ok(scroll) = widget.downcast::<gtk::ScrolledWindow>() {
+            break scroll;
+        }
+    };
+    scroll
+        .vadjustment()
+        .emit_by_name::<()>("value-changed", &[]);
+    assert!(
+        !panel.pointing_to().0,
+        "an unmapped editor repositioned the Link Helper"
+    );
+}
+
+#[gtk::test]
+fn link_panel_idle_does_not_reposition_after_detach() {
+    use gtk::prelude::*;
+
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(900, 600);
+    win.set_child(Some(&pane.stack));
+    let win = crate::test_support::TestWindow::adopt(win);
+    win.present();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        "# Header\n\nBody.\n",
+        Path::new("README.md"),
+        Some(Path::new(".")),
+    );
+    crate::test_support::pump_until("the editor is mapped", || pane.view.is_mapped());
+    super::present_link_helper(&pane);
+    let panel = link_helper_panel(pane.stack.upcast_ref()).expect("panel");
+    panel.set_pointing_to(None);
+    win.set_child(None::<&gtk::Widget>);
+    assert!(pane.view.root().is_none());
+    let idle_finished = std::rc::Rc::new(std::cell::Cell::new(false));
+    let completed = idle_finished.clone();
+    gtk::glib::idle_add_local_once(move || completed.set(true));
+    crate::test_support::pump_until("the queued placement turn ran", || idle_finished.get());
+    assert!(
+        !panel.pointing_to().0,
+        "an idle callback repositioned the detached Link Helper"
+    );
 }
 
 #[test]

@@ -770,6 +770,78 @@ fn s5_chunk_boundaries_round_trip() {
     assert_eq!(reload.editor.live_line_count_for_test(), newlines + 1);
 }
 
+struct ToolbarTheme {
+    _css: crate::test_support::ScopedCssProvider,
+    manager: adw::StyleManager,
+    previous: adw::ColorScheme,
+}
+
+impl Drop for ToolbarTheme {
+    fn drop(&mut self) {
+        self.manager.set_color_scheme(self.previous);
+    }
+}
+
+fn install_toolbar_theme() -> ToolbarTheme {
+    let css = crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS);
+    let manager = adw::StyleManager::default();
+    let previous = manager.color_scheme();
+    manager.set_color_scheme(crate::theme::color_scheme_for_variant(
+        &crate::settings::style_variant(None),
+    ));
+    ToolbarTheme {
+        _css: css,
+        manager,
+        previous,
+    }
+}
+
+#[gtk::test]
+fn stream_toolbar_theme_does_not_leak() {
+    use adw::prelude::*;
+
+    struct RestoreScheme(adw::StyleManager, adw::ColorScheme);
+    impl Drop for RestoreScheme {
+        fn drop(&mut self) {
+            self.0.set_color_scheme(self.1);
+        }
+    }
+
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let manager = adw::StyleManager::default();
+    let previous = manager.color_scheme();
+    let _restore = RestoreScheme(manager.clone(), previous);
+    manager.set_color_scheme(adw::ColorScheme::ForceDark);
+    let widget = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    widget.add_css_class("md-index-toggle-sizer");
+    let window = gtk::Window::new();
+    window.set_child(Some(&widget));
+    let window = crate::test_support::TestWindow::adopt(window);
+    window.present();
+    crate::test_support::pump_until("theme probe is mapped", || widget.is_mapped());
+    let baseline = widget.measure(gtk::Orientation::Horizontal, -1).0;
+    {
+        let _theme = install_toolbar_theme();
+        crate::test_support::pump_until("toolbar theme is applied", || {
+            widget.measure(gtk::Orientation::Horizontal, -1).0 == 38
+        });
+        assert_eq!(manager.color_scheme(), adw::ColorScheme::Default);
+    }
+    let updated = std::rc::Rc::new(std::cell::Cell::new(false));
+    let frame = updated.clone();
+    window.add_tick_callback(move |_, _| {
+        frame.set(true);
+        gtk::glib::ControlFlow::Break
+    });
+    window.queue_draw();
+    crate::test_support::pump_until("theme removal is rendered", || updated.get());
+    let after = widget.measure(gtk::Orientation::Horizontal, -1).0;
+    let scheme = manager.color_scheme();
+    assert_eq!(after, baseline, "toolbar theme CSS leaked");
+    assert_eq!(scheme, adw::ColorScheme::ForceDark, "color scheme leaked");
+}
+
 #[gtk::test]
 fn s6_toolbar_bar_is_an_overlay() {
     let _windows = crate::test_support::window_permit();
@@ -778,7 +850,7 @@ fn s6_toolbar_bar_is_an_overlay() {
     let rel = "s6_bar.txt";
     write_file(&work, rel, &big_text(300 * KIB));
     let reload = open_repo(&work);
-    crate::theme::install(None);
+    let _theme = install_toolbar_theme();
     let window = app_window(&reload);
     window.present();
     select_tree_path(&reload, Path::new("keep.txt"), true);
@@ -789,7 +861,6 @@ fn s6_toolbar_bar_is_an_overlay() {
     crate::test_support::layout_now(&window);
     let label = reload.editor.path_label_for_test();
     let host = window.clone().upcast::<gtk::Widget>();
-    let idle_x = bounds_x(label.upcast_ref(), &host);
     let idle_header_h = reload.header.height();
     let idle_row_h = reload.editor.header_row_for_test().height();
     workdir::set_stream_hold(true);
@@ -804,11 +875,7 @@ fn s6_toolbar_bar_is_an_overlay() {
                 .is_some_and(|(text, shown)| shown && text == "Loading (read-only)")
     });
     crate::test_support::layout_now(&window);
-    assert_eq!(
-        bounds_x(label.upcast_ref(), &host),
-        idle_x,
-        "path start moved"
-    );
+    let loading_x = bounds_x(label.upcast_ref(), &host);
     assert_eq!(reload.header.height(), idle_header_h);
     assert_eq!(reload.editor.header_row_for_test().height(), idle_row_h);
     let parent = reload.load_bar.parent().expect("bar parent");
@@ -833,7 +900,11 @@ fn s6_toolbar_bar_is_an_overlay() {
             .load_label_visible_for_test(editor::LoadSink::Editor)
     });
     crate::test_support::layout_now(&window);
-    assert_eq!(bounds_x(label.upcast_ref(), &host), idle_x);
+    assert_eq!(
+        bounds_x(label.upcast_ref(), &host),
+        loading_x,
+        "path start moved when the loading bar disappeared"
+    );
     assert_eq!(reload.header.height(), idle_header_h);
     assert!(!reload
         .editor

@@ -2833,7 +2833,7 @@ mod tests {
         assert_eq!(HOST.matches(media_call.as_str()).count(), 2);
 
         let work_child = ["self.pages.set_visible_child_name(\"", "work\");"].concat();
-        let work_seq = ["self.set_md_mode_chrome(md);", work_child.as_str()].join("\n        ");
+        let work_seq = [work_child.as_str(), "self.set_md_mode_chrome(md);"].join("\n        ");
         let work_owner = ["fn show_work_", "page"].concat();
         let work_at = EDITOR.find(&work_owner).expect("work page");
         let work_next = EDITOR[work_at..]

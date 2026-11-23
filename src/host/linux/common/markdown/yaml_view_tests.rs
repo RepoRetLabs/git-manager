@@ -33,6 +33,7 @@ fn empty_nav() -> MdPreviewNav {
         fill_gen: Rc::new(Cell::new(0)),
         painted_blocks: Rc::new(RefCell::new(Vec::new())),
         scroll_hold: Rc::new(Cell::new(false)),
+        carried_scroll: Rc::new(Cell::new(None)),
         fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
         link_popover: Rc::new(RefCell::new(None)),
         source: Rc::new(RefCell::new(String::new())),
@@ -332,16 +333,43 @@ fn present_preview(nav: &MdPreviewNav) -> crate::test_support::TestWindow {
     win
 }
 
-fn install_theme() {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(crate::theme::THEME_CSS);
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+fn install_theme() -> crate::test_support::ScopedCssProvider {
+    crate::test_support::ScopedCssProvider::new(crate::theme::THEME_CSS)
+}
+
+struct YamlAnimations {
+    settings: gtk::Settings,
+    previous: bool,
+}
+
+impl Drop for YamlAnimations {
+    fn drop(&mut self) {
+        self.settings.set_gtk_enable_animations(self.previous);
     }
+}
+
+fn enable_yaml_animations() -> YamlAnimations {
+    let settings = gtk::Settings::default().expect("GTK settings");
+    let previous = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(true);
+    YamlAnimations { settings, previous }
+}
+
+#[gtk::test]
+fn yaml_animation_setting_is_restored_after_panic() {
+    let _permit = crate::test_support::window_permit();
+    let _ = adw::init();
+    let settings = gtk::Settings::default().expect("GTK settings");
+    let original = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    let result = std::panic::catch_unwind(|| {
+        let _animations = enable_yaml_animations();
+        panic!("simulate a failing assertion");
+    });
+    let restored = !settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(original);
+    assert!(result.is_err());
+    assert!(restored, "YAML fixture leaves GTK animations enabled");
 }
 
 /// Pixel height of the YAML source at `width`, without the view's size request.
@@ -360,10 +388,8 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     let _permit = crate::test_support::window_permit();
     let _pref = YamlPrefReset::arm();
     adw::init().expect("adw");
-    install_theme();
-    if let Some(settings) = gtk::Settings::default() {
-        settings.set_gtk_enable_animations(true);
-    }
+    let _css = install_theme();
+    let _animations = enable_yaml_animations();
     let doc = "---\ntitle: Keep\nsummary: Short line that wraps in a narrow pane\n---\n\n# After\n";
     let nav = show(doc, "note.md");
     let win = present_preview(&nav);
@@ -376,12 +402,11 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     // A narrow pass wraps the second line (3 visual lines vs 2 at 640px, which sits
     // under 1.5x text height + 16px). Hiding at that width and showing at 640px
     // must not keep the narrower pass's wrapped height.
-    for _ in 0..2 {
-        win.measure(gtk::Orientation::Horizontal, -1);
-        win.measure(gtk::Orientation::Vertical, 200);
-        win.allocate(200, 480, -1, None);
-        while gtk::glib::MainContext::default().iteration(false) {}
-    }
+    win.set_default_size(200, 480);
+    crate::test_support::pump_until("narrow YAML view is allocated", || {
+        let view = yaml_view(root);
+        win.width() <= 200 && view.height_request() > 0 && view.height() >= view.height_request()
+    });
     let (narrow_between, narrow_view_h, narrow_req, _) = yaml_pack(root);
     assert!(click_yaml_toggle(root), "hide control missing");
     assert!(
@@ -392,9 +417,8 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     crate::test_support::pump_until("YAML revealer finishes sliding closed", move || {
         !rev_close.is_child_revealed()
     });
-    win.measure(gtk::Orientation::Horizontal, -1);
-    win.measure(gtk::Orientation::Vertical, 640);
-    win.allocate(640, 480, -1, None);
+    win.set_default_size(640, 480);
+    crate::test_support::pump_until("wide YAML view is allocated", || win.width() >= 640);
     let hidden = fm_body(root);
     let hidden_h = revealer.height();
     assert!(

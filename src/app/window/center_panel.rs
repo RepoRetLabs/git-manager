@@ -326,6 +326,10 @@ pub(crate) fn paint_center_selection(reload: &HistoryReload) {
 /// The run is deferred so a closed **Create & Push** does not close the Center
 /// inside the key handler.
 pub(crate) fn dispatch_center_enter(reload: &HistoryReload) -> bool {
+    let dialog = reload.github_catalog_dialog.borrow().clone();
+    let Some(dialog) = dialog else {
+        return false;
+    };
     let pane = reload.github_catalog_pane.borrow().clone();
     let Some(pane) = pane else {
         return false;
@@ -336,6 +340,10 @@ pub(crate) fn dispatch_center_enter(reload: &HistoryReload) -> bool {
     };
     let reload = reload.clone();
     glib::idle_add_local_once(move || {
+        let still_open = reload.github_catalog_dialog.borrow().as_ref() == Some(&dialog);
+        if !still_open || !reload.overlay.is_mapped() {
+            return;
+        }
         repo_panel::dispatch_repo_panel(&reload, action, Some(target));
     });
     true
@@ -734,6 +742,73 @@ mod tests {
             sync: None,
             work: None,
         }
+    }
+
+    #[gtk::test]
+    fn center_action_is_cancelled_when_center_closes() {
+        use gtk::prelude::*;
+
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let window = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::ApplicationWindow>().ok())
+            .expect("application window");
+        let calls = Rc::new(std::cell::Cell::new(0));
+        let recorded = calls.clone();
+        let action = gtk::gio::SimpleAction::new("github-sign-in", None);
+        action.connect_activate(move |_, _| recorded.set(recorded.get() + 1));
+        window.add_action(&action);
+        window.present();
+        super::super::library_picker::present_github_catalog(&reload);
+        let pane = reload
+            .github_catalog_pane
+            .borrow()
+            .clone()
+            .expect("center pane");
+        let mut cache = cache_base();
+        cache.kind = CenterRowKind::LocalNotOpen {
+            path: PathBuf::from("/example/repo"),
+        };
+        cache.signed_in = false;
+        cache.sync = Some(CatalogPanelSnapshot {
+            offer: RepositoryRemoteOffer::CreateAndPush,
+            linked: false,
+            head_born: true,
+            ahead: 0,
+            behind: 0,
+            publish: PublishNeed::CreateAndPush,
+            catalog_need: None,
+            head: None,
+        });
+        let view = github::repo_panel_view(&center_repo_facts(&cache));
+        repo_panel::paint_repo_panel(
+            &pane.panel,
+            &view,
+            center_target(&cache).as_ref(),
+            &pane.about_edit,
+            &pane.about_spin,
+            false,
+        );
+        assert_eq!(
+            repo_panel::enter_action(&pane.panel).map(|(action, _)| action),
+            Some(RepoPanelAction::SignIn)
+        );
+        crate::test_support::pump_until("the window is mapped", || reload.overlay.is_mapped());
+        assert!(dispatch_center_enter(&reload));
+        crate::test_support::pump_until("the open Center action runs", || calls.get() == 1);
+        assert!(dispatch_center_enter(&reload));
+        super::super::library_picker::close_github_catalog(&reload);
+        let done = Rc::new(std::cell::Cell::new(false));
+        let idle = done.clone();
+        glib::idle_add_local_once(move || idle.set(true));
+        crate::test_support::pump_until("the queued action turn ran", || done.get());
+        assert_eq!(
+            calls.get(),
+            1,
+            "a closed Center dispatched its stale action"
+        );
     }
 
     fn snap_push() -> CatalogPanelSnapshot {

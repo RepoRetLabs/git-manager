@@ -1165,15 +1165,9 @@ mod tests {
     fn shared_card_minimum_fits_repository_management() {
         use gtk::prelude::WidgetExt;
 
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(include_str!("../../../data/theme-selector.css"));
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
+        let _css = crate::test_support::ScopedCssProvider::new(include_str!(
+            "../../../data/theme-selector.css"
+        ));
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.title.set_text("demo");
@@ -1344,16 +1338,10 @@ mod tests {
         crate::test_support::pump_until(why, ready);
     }
 
-    fn install_card_css() {
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(include_str!("../../../data/theme-selector.css"));
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
+    fn install_card_css() -> crate::test_support::ScopedCssProvider {
+        crate::test_support::ScopedCssProvider::new(include_str!(
+            "../../../data/theme-selector.css"
+        ))
     }
 
     fn present_card(window: &gtk::Window) {
@@ -1393,7 +1381,7 @@ mod tests {
             place_repo_card_page, RepoCardSlot, REPO_CARD_CONTENT_WIDTH,
         };
 
-        install_card_css();
+        let _css = install_card_css();
         for slot in [RepoCardSlot::Management, RepoCardSlot::Center] {
             let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
             let card = super::super::repo_card::build_repo_card(&about);
@@ -1421,7 +1409,7 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
-        install_card_css();
+        let _css = install_card_css();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.kind.set_text("Private · On device");
@@ -1456,7 +1444,7 @@ mod tests {
         use crate::pack::manifest::ArchiveFreshness;
 
         crate::theme::install_icons();
-        install_card_css();
+        let _css = install_card_css();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.kind.set_text("Private · On device");
@@ -1507,7 +1495,7 @@ mod tests {
         let _windows = crate::test_support::window_permit();
         use gtk::prelude::WidgetExt;
 
-        install_card_css();
+        let _css = install_card_css();
         let about = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let card = super::super::repo_card::build_repo_card(&about);
         card.kind
