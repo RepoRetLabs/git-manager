@@ -6,12 +6,55 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [Unreleased]
+### [0.6.5] - 2026-12-06
+
+#### Changed
+
+- A linked clone's **Archive & Close** packs the same non-ignored files as **Archive locally**, then closes. An ordinary repository still asks for a commit first.
+- Registered clone source updates run on one click. Known-current clones show disabled **Up to date**. An already-current fetch leaves local edits untouched.
+- Linked clones are editable source-managed copies: commits and Push refuse until Detach; detached clones stop source updates. Restore Link confirms and refuses independent history or tracked edits.
+- **Update from source** restores source-owned paths without merging, committing, or pushing. Files absent from the source stay Local only, including after an upstream deletion.
+- Source replacement keeps old history and recovery data before it changes files. An incomplete update blocks conflicting operations.
+- Files marks absent-source files green with a Local only icon and no change dot. A folder stays unmarked when its only changes are local-only.
+- Same-fetch and anonymous GitHub branch OIDs must agree and revalidate before replacement. Missing/mismatched evidence refuses linked updates; ordinary Pull is unchanged.
+- The Git fetch adapter rejects off-site redirects but permits same-host redirects; TLS stays Git-configured. The separate API OID check verifies the target commit, not the endpoint.
+- A nonblocking app lock guards sync and worktree writes. Automatic repair remains unavailable.
+- Files editor buffers hold a cooperative worktree lock. Source replacement closes saved buffers and refuses unsaved buffers; arbitrary automatic repair remains unavailable.
+- Conflict Result previews also hold that lock even when hidden, preserving the possibility of unsaved text; source replacement refuses until retained comparisons are closed.
+- Files edits, trash, restore, and repository app-data writes share one operation lock. Refused undo keeps its batch. Repair stays unavailable.
+- Terminal activity no longer triggers completion alerts or sounds. An opt-in sound is available for successful app-initiated clones and archives.
 
 #### Fixed
 
+- A linked clone's repository list and **Repository Center** stay on the clean status icon when the only changes are Local only files. A source-file edit still shows uncommitted changes.
+- Restoring an archived linked clone keeps **Update from source** available. The private clone directory is sealed so the source check is not refused.
+- A linked clone keeps **Repository Management** open on the GitHub tab, including when local-only files are present. Conflicts still show the conflict list.
+- A finished **Update from source** shows disabled **Up to date** immediately, including when the file list was already clean.
+- A linked clone's GitHub tab no longer lists added or edited files as commit items. The composer, Commit, and the uncommitted mark stay off.
+- The repository list no longer spins a repository icon because a terminal session is open or a command is running in it.
+- Linked source updates report GitHub rate limits and connection failures in a readable dialog. An unverified replacement stays refused.
+- Development builds no longer compile obsolete clone-divergence/Push-tooltip and single-item trash wrappers; already-fetched Pull regression helpers are test-only.
+- Linked source updates no longer require or write Git author Name/Email; ordinary Pull retains its identity check.
+- Linked clones can check for source commits while signed out from Repository Management or Repository Center.
+- Divergence review no longer treats a legacy icon README with added content as generated based on its banner alone.
+- Divergence review warns when index flags can hide tracked edits.
+- Divergence review warns about line-ending conversion, changed filters and attributes, symlinks, submodules, and unsupported indexes. Repair stays unavailable.
+- Divergence review refuses an index whose SHA-1 checksum is invalid or absent.
+- Divergence review checks tracked file bytes against the index even when Git's cached status misses an edit.
+- Divergence review rejects missing or corrupt target file objects within its bounded checkout preview.
+- Unfinished-journal guidance can compare tracked files to the index without authorizing recovery or deletion.
+- A safely inspectable v2 recovery marker also reports its saved original state and backup ref without authorizing recovery.
+- Opening a repository or changing its icon no longer overwrites an existing icon README or recreates a tracked deletion.
+- The documented Debian package build script is executable again.
+- Opening or starting a public clone no longer deletes an existing clone-staging folder.
+- A failed clone no longer deletes a destination created by another process during startup.
+- Linked-divergence review no longer identifies legacy clone metadata with duplicate JSON fields as app-generated.
+- Linked-divergence review now identifies Git linked worktrees where its backup ref is unavailable.
+- Pull reports late checkout and clone-state failures and retains a private copy of the original staged index if restoration or the Pull operation fails.
+- An untracked, app-generated icon README no longer appears in Git Manager's staging list.
 - Opening a second file preserves the first Markdown preview's scroll while the preview is still being built.
 - Reloading a source file no longer mistakes a partially measured document for a shorter file and loses its scroll position.
+- Source reloads preserve scroll through intermediate GTK layout changes without overriding subsequent editor navigation.
 - Closing an editor while a newly opened source file is settling no longer re-enters GTK's scroll cleanup.
 - Preview layout cleanup no longer repeatedly tries to reveal independently hidden widgets.
 - Closing an editor no longer lets its Link Helper scroll callback reposition a detached popup.

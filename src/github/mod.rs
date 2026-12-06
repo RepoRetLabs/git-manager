@@ -36,6 +36,10 @@
 //! not the whole list, not picker open); catalog Pull fetches then merges.
 //! Refresh and the first catalog open may `GET /repos/{owner}/{name}` for a
 //! local github.com remote missing from that list. A 404 is not found.
+//! An eligible explicit linked Pull may also make one anonymous,
+//! redirect-disabled `GET /repos/{owner}/{name}/git/ref/heads/{branch}` to
+//! corroborate its same-fetch advertised OID. Unavailable evidence does not
+//! block Pull; plain and ineligible Pull routes do not make this request.
 //! Tab enter does not. Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
 //! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local

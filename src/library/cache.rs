@@ -197,6 +197,12 @@ pub fn load_library_row_cache(workdir: &Path) -> Option<LibraryRowSnapshot> {
 
 /// Write `{workdir}/.git-mgr/library.json` (create dirs; atomic rename).
 pub fn store_library_row_cache(workdir: &Path, snap: &LibraryRowSnapshot) -> io::Result<()> {
+    crate::git::with_worktree_operation_io(workdir, "store library row cache", || {
+        store_library_row_cache_locked(workdir, snap)
+    })
+}
+
+fn store_library_row_cache_locked(workdir: &Path, snap: &LibraryRowSnapshot) -> io::Result<()> {
     let dest = library_row_cache_path(workdir);
     let Some(parent) = dest.parent() else {
         return Err(io::Error::new(
@@ -319,5 +325,30 @@ mod tests {
         let loaded = load_library_row_cache(work).expect("load");
         assert_eq!(loaded.status, Some(NeedsWorkHint::Clean));
         assert_eq!(loaded.head_unix, Some(1));
+    }
+
+    #[test]
+    fn repair_lock_blocks_store_library_row_cache() {
+        let tmp = tempfile::TempDir::new().expect("tmp");
+        let work = tmp.path().join("repo");
+        fs::create_dir(&work).expect("repo dir");
+        git2::Repository::init(&work).expect("repo");
+        let snap = LibraryRowSnapshot {
+            status: Some(NeedsWorkHint::Clean),
+            github_owner: None,
+            github_name: None,
+            head_unix: Some(1),
+            unpublished_ahead: Some(0),
+            upstream_behind: Some(0),
+            github_pushed_unix: None,
+        };
+        let path = library_row_cache_path(&work);
+
+        let result =
+            crate::git::with_repair_lock_for_test(&work, || store_library_row_cache(&work, &snap));
+        assert!(result.is_err(), "library cache changed under repair");
+        assert!(!path.exists(), "blocked cache writer created its file");
+        store_library_row_cache(&work, &snap).expect("store after release");
+        assert!(load_library_row_cache(&work).is_some());
     }
 }

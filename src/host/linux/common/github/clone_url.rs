@@ -32,11 +32,33 @@ impl AnonymousLookup for AnonymousSoup3Lookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
         get_anonymous_within(url, ANON_LOOKUP_TIMEOUT_SECS)
     }
+
+    fn get_anonymous_no_redirect(&self, url: &str) -> Result<AnonResponse, GitHubError> {
+        get_anonymous_no_redirect_within(url, ANON_LOOKUP_TIMEOUT_SECS)
+    }
 }
 
 /// The anonymous `GET` with an I/O timeout of `secs` seconds.
 pub(super) fn get_anonymous_within(url: &str, secs: u32) -> Result<AnonResponse, GitHubError> {
+    get_anonymous_within_policy(url, secs, false)
+}
+
+pub(super) fn get_anonymous_no_redirect_within(
+    url: &str,
+    secs: u32,
+) -> Result<AnonResponse, GitHubError> {
+    get_anonymous_within_policy(url, secs, true)
+}
+
+fn get_anonymous_within_policy(
+    url: &str,
+    secs: u32,
+    no_redirect: bool,
+) -> Result<AnonResponse, GitHubError> {
     let msg = anonymous_request(url)?;
+    if no_redirect {
+        msg.set_flags(soup::MessageFlags::NO_REDIRECT);
+    }
     let session = soup::Session::new();
     session.set_user_agent(&github_user_agent());
     session.set_timeout(secs);

@@ -162,8 +162,15 @@ pub(crate) fn request_pass(reload: &HistoryReload) {
     std::thread::spawn(move || {
         let mut out = Vec::new();
         for path in paths {
-            let snap = library::cache::load_library_row_cache(&path)
-                .or_else(|| library::cache::snapshot_library_row(&path, &remotes));
+            let cached = library::cache::load_library_row_cache(&path);
+            let snap = if cached
+                .as_ref()
+                .is_some_and(|snap| snap.status == Some(library::NeedsWorkHint::Dirty))
+            {
+                library::cache::snapshot_library_row(&path, &remotes).or(cached)
+            } else {
+                cached.or_else(|| library::cache::snapshot_library_row(&path, &remotes))
+            };
             out.push((path, snap));
         }
         let _ = tx.send(out);

@@ -223,23 +223,49 @@ pub(crate) fn to_json(manifest: &ArchiveManifest) -> Result<String, PackError> {
 /// Fingerprint of the files [`membership::collect`] would pack.
 pub fn live_fingerprint(workdir: &Path) -> Result<String, PackError> {
     let repo = git::open_repository(workdir)?;
-    let (planned, _) = membership::collect(workdir, &repo, Path::new(""))?;
-    fingerprint_of(&planned)
+    let (mut planned, _) = membership::collect(workdir, &repo, Path::new(""))?;
+    super::gitdir::collect_clone_state(&repo, &mut planned)?;
+    fingerprint_of(&planned, &repair_backup_refs(&repo)?)
 }
 
-pub(crate) fn fingerprint_of(planned: &BTreeMap<String, Planned>) -> Result<String, PackError> {
+pub(crate) fn repair_backup_refs(
+    repo: &git2::Repository,
+) -> Result<Vec<(String, String)>, PackError> {
+    let mut refs = Vec::new();
+    for reference in repo.references_glob("refs/git-manager/repair-backups/*")? {
+        let reference = reference?;
+        let name = reference.name().ok_or(PackError::UnsafePath)?;
+        let oid = reference.target().ok_or(PackError::UnsafePath)?;
+        repo.find_commit(oid)?;
+        refs.push((format!(".git/{name}"), oid.to_string()));
+    }
+    if !refs.is_empty() {
+        crate::git::validate_backup_objects(repo)?;
+    }
+    refs.sort();
+    Ok(refs)
+}
+
+pub(crate) fn fingerprint_of(
+    planned: &BTreeMap<String, Planned>,
+    backup_refs: &[(String, String)],
+) -> Result<String, PackError> {
     let mut rows = Vec::new();
     for (path, planned) in planned {
         let norm = normalize_rel(path);
         if skip_member(&norm) {
             continue;
         }
-        let Body::File(disk) = &planned.body else {
-            continue;
+        let oid = match &planned.body {
+            Body::File(disk) => git2::Oid::hash_file(git2::ObjectType::Blob, disk)?,
+            Body::Text(text) if norm == ".git/git-manager/clone.json" => {
+                git2::Oid::hash_object(git2::ObjectType::Blob, text.as_bytes())?
+            }
+            Body::Text(_) => continue,
         };
-        let oid = git2::Oid::hash_file(git2::ObjectType::Blob, disk)?;
         rows.push((norm, oid.to_string()));
     }
+    rows.extend_from_slice(backup_refs);
     fingerprint_rows(&rows).map_err(PackError::from)
 }
 
@@ -261,7 +287,11 @@ pub fn fingerprint_rows(rows: &[(String, String)]) -> Result<String, git2::Error
 }
 
 fn skip_member(path: &str) -> bool {
-    path == MANIFEST_ZIP_PATH || path == ".git" || path.starts_with(".git/")
+    path == MANIFEST_ZIP_PATH
+        || path == ".git"
+        || (path.starts_with(".git/")
+            && path != ".git/git-manager/clone.json"
+            && !path.starts_with(".git/git-manager/source-backup-"))
 }
 
 fn normalize_rel(path: &str) -> String {
@@ -612,6 +642,37 @@ mod tests {
         assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
         let _ = std::fs::remove_file(&zip);
         assert_eq!(classify(&repo, &projects), ArchiveFreshness::NotArchived);
+    }
+
+    #[test]
+    fn backup_ref_changes_archive_freshness() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let workdir = tmp.path().join("demo");
+        let repo = git2::Repository::init(&workdir).expect("init");
+        let mut index = repo.index().expect("index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("tree");
+        let sig = git2::Signature::now("Tester", "test@example.test").expect("identity");
+        let head = repo
+            .commit(Some("HEAD"), &sig, &sig, "initial", &tree, &[])
+            .expect("commit");
+        let projects = tmp.path().join("projects");
+        crate::library::archive_write::write_verified_archive(&workdir, &projects)
+            .expect("archive");
+        assert_eq!(classify(&workdir, &projects), ArchiveFreshness::Current);
+        repo.reference(
+            "refs/git-manager/repair-backups/test",
+            head,
+            false,
+            "backup",
+        )
+        .expect("backup");
+        assert_eq!(repo.head().expect("head").target(), Some(head));
+        assert_eq!(
+            classify(&workdir, &projects),
+            ArchiveFreshness::OutOfDate,
+            "backup ref was not included in archive freshness"
+        );
     }
 
     #[test]

@@ -82,6 +82,7 @@ fi
 docdir="$staging/usr/share/doc/$pkg_name"
 mkdir -p "$docdir"
 cp "$debian/copyright" "$docdir/copyright"
+cp "$root/CLI-GUIDE.md" "$root/SECURITY.md" "$docdir/"
 # Native package: lintian wants changelog.gz, not changelog.Debian.gz.
 gzip -9n -c "$debian/changelog" >"$docdir/changelog.gz"
 chmod -R u=rwX,go=rX "$docdir"

@@ -45,8 +45,8 @@ pub(crate) fn last_ignore_toast() -> Option<adw::Toast> {
 }
 use crate::recents;
 use crate::settings::{
-    self, KEY_AUTO_HIDE_YAML_FRONT_MATTER, KEY_GITHUB_ACCOUNT, KEY_OPEN_TOOLS_WHEN_WIDE,
-    KEY_OS_NOTIFICATIONS, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
+    self, KEY_APP_SUCCESS_SOUND, KEY_AUTO_HIDE_YAML_FRONT_MATTER, KEY_GITHUB_ACCOUNT,
+    KEY_OPEN_TOOLS_WHEN_WIDE, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
     KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
 };
 
@@ -115,12 +115,12 @@ pub(crate) fn assemble(
         .build();
     bind_switch_row(settings, KEY_OPEN_TOOLS_WHEN_WIDE, &open_tools_wide, false);
     display.add(&open_tools_wide);
-    let os_notify = adw::SwitchRow::builder()
-        .title("Operating-system notifications")
-        .subtitle("Show a desktop notification when a Tools task finishes. The in-app message still shows.")
+    let success_sound = adw::SwitchRow::builder()
+        .title("Sound for successful app tasks")
+        .subtitle("Play a sound after a successful clone or archive.")
         .build();
-    bind_switch_row(settings, KEY_OS_NOTIFICATIONS, &os_notify, false);
-    display.add(&os_notify);
+    bind_switch_row(settings, KEY_APP_SUCCESS_SOUND, &success_sound, false);
+    display.add(&success_sound);
     page.add(&display);
 
     let repository = adw::PreferencesGroup::builder().title("Repository").build();

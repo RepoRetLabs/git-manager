@@ -29,19 +29,21 @@ pub enum ArchiveCloseStart {
     Pack,
 }
 
-/// Close needs a committed tree. There is no path that closes while dirty.
+/// Close needs a committed tree when the repository can commit.
+/// A linked clone cannot commit, so close packs the same files as Archive locally.
 #[must_use]
 pub fn archive_close_after_editor_save(
     save_ok: bool,
     close_after: bool,
     git_dirty: bool,
     editor_differed: bool,
+    commits_allowed: bool,
 ) -> ArchiveCloseStart {
     if !save_ok {
         return ArchiveCloseStart::Stop;
     }
     let uncommitted = git_dirty || editor_differed;
-    if close_after && uncommitted {
+    if close_after && uncommitted && commits_allowed {
         ArchiveCloseStart::CommitFirst
     } else {
         ArchiveCloseStart::Pack
@@ -395,6 +397,29 @@ pub fn write_verified_archive_named_unless(
     file_name: &str,
     stop: &dyn Fn() -> bool,
 ) -> Result<Option<PathBuf>, PackError> {
+    let guard = crate::git::WorktreeOperationGuard::acquire(workdir, "write archive")?;
+    let result = write_verified_archive_named_unless_locked(workdir, projects, file_name, stop);
+    if let Some(guard) = guard {
+        if let Err(error) =
+            guard.verify("archive may have changed the repository; inspect it before retrying")
+        {
+            return Err(PackError::Git(match result {
+                Ok(_) => error,
+                Err(operation_error) => {
+                    git2::Error::from_str(&format!("{operation_error}; {error}"))
+                }
+            }));
+        }
+    }
+    result
+}
+
+fn write_verified_archive_named_unless_locked(
+    workdir: &Path,
+    projects: &Path,
+    file_name: &str,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<PathBuf>, PackError> {
     if !archive_zip_name_ok(file_name) {
         return Err(PackError::UnsafePath);
     }
@@ -440,9 +465,10 @@ pub fn verify_archive(path: &Path) -> Result<(), PackError> {
     for index in 0..archive.len() {
         let entry = archive.by_index(index)?;
         let name = entry.name()?.replace('\\', "/");
-        if name.contains(".git-mgr/github/")
-            || name.contains(".git-mgr/worklist/undo.json")
-            || name.contains(".git-mgr/library.json")
+        if !name.starts_with(".git/git-manager/source-backup-")
+            && (name.contains(".git-mgr/github/")
+                || name.contains(".git-mgr/worklist/undo.json")
+                || name.contains(".git-mgr/library.json"))
         {
             return Err(PackError::UnsafePath);
         }
@@ -463,11 +489,11 @@ mod tests {
     #[test]
     fn dirty_tree_blocks_the_close_with_no_proceed_path() {
         assert_eq!(
-            archive_close_after_editor_save(true, true, true, false),
+            archive_close_after_editor_save(true, true, true, false, true),
             ArchiveCloseStart::CommitFirst
         );
         assert_eq!(
-            archive_close_after_editor_save(true, true, false, true),
+            archive_close_after_editor_save(true, true, false, true, true),
             ArchiveCloseStart::CommitFirst
         );
         assert!(!commit_first_continues_close("cancel"));
@@ -478,7 +504,7 @@ mod tests {
     #[test]
     fn clean_unpushed_close_continues_and_sets_the_notice() {
         assert_eq!(
-            archive_close_after_editor_save(true, true, false, false),
+            archive_close_after_editor_save(true, true, false, false, true),
             ArchiveCloseStart::Pack
         );
         let notice = unpushed_archive_notice(3).expect("notice");
@@ -488,13 +514,32 @@ mod tests {
         );
         assert!(unpushed_archive_notice(0).is_none());
         assert_eq!(
-            archive_close_after_editor_save(true, false, true, false),
+            archive_close_after_editor_save(true, false, true, false, true),
             ArchiveCloseStart::Pack,
             "Update Archive is not the close gate"
         );
         assert_eq!(
-            archive_close_after_editor_save(false, true, false, false),
+            archive_close_after_editor_save(false, true, false, false, true),
             ArchiveCloseStart::Stop
+        );
+    }
+
+    #[test]
+    fn linked_clone_close_packs_uncommitted_files() {
+        assert_eq!(
+            archive_close_after_editor_save(true, true, true, false, false),
+            ArchiveCloseStart::Pack,
+            "a linked clone closes onto the archive without a commit"
+        );
+        assert_eq!(
+            archive_close_after_editor_save(true, true, false, true, false),
+            ArchiveCloseStart::Pack,
+            "a linked clone closes onto the archive without a commit"
+        );
+        assert_eq!(
+            archive_close_after_editor_save(false, true, true, false, false),
+            ArchiveCloseStart::Stop,
+            "a failed save still stops the close"
         );
     }
 

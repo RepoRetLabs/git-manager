@@ -2,9 +2,9 @@
 //! operation and put back byte for byte (clone doc L54, build order R4.1).
 //!
 //! Pull uses it so a merge commit never takes staged `.git-mgr/data`. The
-//! step 4 creation commit and the step 9 refresh fold use the same helper.
 
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// `GIT_INDEX_ENTRY_INTENT_TO_ADD` (`git add -N`).
 const INTENT_TO_ADD: u16 = 1 << 13;
@@ -106,11 +106,36 @@ impl StagedSet {
         if self.is_empty() {
             return op();
         }
-        self.set_aside(repo)?;
+        let backup = backup_index(repo)?;
+        if let Err(err) = self.set_aside(repo) {
+            return Err(git2::Error::from_str(&format!(
+                "could not set aside staged index: {err}; original index saved at {}",
+                backup.display()
+            )));
+        }
         let result = op();
-        let restored = self.restore(repo);
-        let value = result?;
-        restored?;
+        if let Err(err) = self.restore(repo) {
+            let operation = result
+                .err()
+                .map(|error| format!("operation failed: {error}; "))
+                .unwrap_or_default();
+            return Err(git2::Error::from_str(&format!(
+                "{operation}could not restore staged index: {err}; original index saved at {}",
+                backup.display()
+            )));
+        }
+        let value = result.map_err(|err| {
+            git2::Error::from_str(&format!(
+                "operation failed: {err}; original index saved at {}",
+                backup.display()
+            ))
+        })?;
+        if let Err(err) = std::fs::remove_file(&backup) {
+            return Err(git2::Error::from_str(&format!(
+                "staged index was restored but its recovery copy could not be removed at {}: {err}",
+                backup.display()
+            )));
+        }
         Ok(value)
     }
 
@@ -142,6 +167,45 @@ impl StagedSet {
         }
         index.write()
     }
+}
+
+fn backup_index(repo: &git2::Repository) -> Result<PathBuf, git2::Error> {
+    let git_dir = repo.path();
+    crate::worktree::clone_record::validate_private_dir(git_dir)
+        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let parent = git_dir.join("git-manager");
+    std::fs::create_dir_all(&parent).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    crate::worktree::clone_record::validate_private_dir(git_dir)
+        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let index = std::fs::read(git_dir.join("index"))
+        .map_err(|err| git2::Error::from_str(&format!("cannot read staged index: {err}")))?;
+    let path = parent.join("pull-index-backup");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&path).map_err(|err| {
+        git2::Error::from_str(&format!(
+            "cannot create staged index backup at {}: {err}",
+            path.display()
+        ))
+    })?;
+    if let Err(err) = file.write_all(&index).and_then(|()| file.sync_all()) {
+        drop(file);
+        if let Err(cleanup) = std::fs::remove_file(&path) {
+            return Err(git2::Error::from_str(&format!(
+                "cannot write staged index backup: {err}; cannot remove incomplete backup at {}: {cleanup}",
+                path.display()
+            )));
+        }
+        return Err(git2::Error::from_str(&format!(
+            "cannot write staged index backup: {err}"
+        )));
+    }
+    Ok(path)
 }
 
 fn head_tree(repo: &git2::Repository) -> Result<Option<git2::Tree<'_>>, git2::Error> {

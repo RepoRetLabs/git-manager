@@ -1,7 +1,7 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
 use super::*;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -114,6 +114,7 @@ impl WorktreeStatus {
 
 /// Open `path` and list staged / unstaged / untracked paths. Ignored paths
 /// are not changes and are not collected here, except `.git-mgr/data`.
+/// An untracked, app-generated data README is excluded from the result.
 /// Files dimming uses [`crate::worktree::ignore::IgnoreSet`]. `.git-mgr/`
 /// outside `data/` (app cache; lockstep with `src/worktree/mgr.rs`) is
 /// omitted. Does not fetch.
@@ -156,6 +157,9 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         let Some(path) = entry.path() else {
             continue;
         };
+        if entry.status() == git2::Status::WT_NEW && generated_readme(repo, path) {
+            continue;
+        }
         if hidden_app_path(path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
@@ -243,9 +247,28 @@ fn hidden_app_path(path: &str) -> bool {
 
 const MGR_DATA_PREFIX: &str = ".git-mgr/data/";
 
-/// L41: `.git-mgr/data` is never ignored. An untracked data file that a
+fn generated_readme(repo: &git2::Repository, path: &str) -> bool {
+    if path != ".git-mgr/data/README.md" {
+        return false;
+    }
+    let Some(workdir) = repo.workdir() else {
+        return false;
+    };
+    let readme = workdir.join(path);
+    if !std::fs::symlink_metadata(&readme).is_ok_and(|meta| meta.file_type().is_file()) {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(readme) else {
+        return false;
+    };
+    let mut bytes = Vec::new();
+    file.take(4096).read_to_end(&mut bytes).is_ok()
+        && crate::worktree::data::repo_icon_readme_app_managed(&String::from_utf8_lossy(&bytes))
+}
+
+/// An untracked data file that a
 /// user `.gitignore` or `info/exclude` rule covers is still listed as
-/// untracked, so it can be staged. Only `.git-mgr/data` is scanned.
+/// untracked, so it can be staged, except the generated README.
 fn push_ignored_mgr_data(
     repo: &git2::Repository,
     entries: &mut Vec<StatusEntry>,
@@ -271,6 +294,7 @@ fn push_ignored_mgr_data(
         if !entry.status().contains(git2::Status::IGNORED)
             || !path.starts_with(MGR_DATA_PREFIX)
             || path.ends_with('/')
+            || generated_readme(repo, path)
             || entries.iter().any(|row| row.path == path)
         {
             continue;
@@ -437,6 +461,10 @@ pub fn load_worktree_sides(
 
 /// Stage one worktree path (whole file). Worktree bytes are data; no filters.
 pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "stage", || stage_path_locked(repo_path, file))
+}
+
+fn stage_path_locked(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
     let mut index = repo.index()?;
@@ -448,6 +476,10 @@ pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
 /// Stage every unstaged path (whole files). Conflicted paths are skipped.
 /// Worktree bytes are data; no filters. One index write.
 pub fn stage_unstaged(repo_path: &Path) -> Result<usize, git2::Error> {
+    super::with_worktree_operation(repo_path, "stage", || stage_unstaged_locked(repo_path))
+}
+
+fn stage_unstaged_locked(repo_path: &Path) -> Result<usize, git2::Error> {
     let status = load_status(repo_path)?;
     let repo = open_repository(repo_path)?;
     let mut index = repo.index()?;
@@ -497,6 +529,12 @@ fn stage_rel(
 
 /// Unstage one path (mixed reset to HEAD, or drop a newly staged path).
 pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "unstage", || {
+        unstage_path_locked(repo_path, file)
+    })
+}
+
+fn unstage_path_locked(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
     let partner = staged_rename_partner(&repo, &rel)?;
@@ -521,6 +559,10 @@ pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
 
 /// Unstage every staged path. Conflicted paths are skipped. One index write.
 pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
+    super::with_worktree_operation(repo_path, "unstage", || unstage_staged_locked(repo_path))
+}
+
+fn unstage_staged_locked(repo_path: &Path) -> Result<usize, git2::Error> {
     let status = load_status(repo_path)?;
     let mut rels = Vec::new();
     for entry in &status.entries {
@@ -607,6 +649,30 @@ impl std::fmt::Display for TrackingSyncError {
 }
 
 impl std::error::Error for TrackingSyncError {}
+
+fn with_tracking_operation<T>(
+    repo: &git2::Repository,
+    action: &str,
+    operation: impl FnOnce() -> Result<T, TrackingSyncError>,
+) -> Result<T, TrackingSyncError> {
+    let path = repo.workdir().unwrap_or_else(|| repo.path());
+    let guard = crate::git::WorktreeOperationGuard::acquire(path, action)
+        .map_err(TrackingSyncError::Git)?;
+    let result = operation();
+    if let Some(guard) = guard {
+        if let Err(error) = guard.verify(&format!(
+            "{action} may have changed the repository; inspect it before retrying"
+        )) {
+            return Err(TrackingSyncError::Git(match result {
+                Ok(_) => error,
+                Err(operation_error) => {
+                    git2::Error::from_str(&format!("{operation_error}; {error}"))
+                }
+            }));
+        }
+    }
+    result
+}
 
 /// Trailing index checksum, or a hash of the whole file when that checksum is zero.
 ///
@@ -758,10 +824,12 @@ pub fn apply_tracking_sync_checked(
     untrack: &[PathBuf],
     add: &[PathBuf],
 ) -> Result<SyncOutcome, TrackingSyncError> {
-    if index_stamp(repo) != stamp {
-        return Err(TrackingSyncError::Stale);
-    }
-    apply_tracking_sync_locked(repo, Some(stamp), untrack, add)
+    with_tracking_operation(repo, "apply tracking sync", || {
+        if index_stamp(repo) != stamp {
+            return Err(TrackingSyncError::Stale);
+        }
+        apply_tracking_sync_locked(repo, Some(stamp), untrack, add)
+    })
 }
 
 fn apply_tracking_sync_locked(
@@ -842,6 +910,15 @@ fn apply_tracking_sync_locked(
 /// [`TrackingSyncError::SinceApply`]. Another repository returns
 /// [`TrackingSyncError::DifferentRepo`].
 pub fn undo_tracking_sync(
+    repo: &git2::Repository,
+    undo: &TrackingUndo,
+) -> Result<(), TrackingSyncError> {
+    with_tracking_operation(repo, "undo tracking sync", || {
+        undo_tracking_sync_locked(repo, undo)
+    })
+}
+
+fn undo_tracking_sync_locked(
     repo: &git2::Repository,
     undo: &TrackingUndo,
 ) -> Result<(), TrackingSyncError> {
@@ -1148,7 +1225,7 @@ fn extension_signatures(bytes: &[u8]) -> Vec<[u8; 4]> {
     out
 }
 
-fn entry_section_end(bytes: &[u8], hash_len: usize) -> Option<usize> {
+pub(super) fn entry_section_end(bytes: &[u8], hash_len: usize) -> Option<usize> {
     if bytes.len() < 12 + hash_len || &bytes[0..4] != b"DIRC" {
         return None;
     }
@@ -1230,7 +1307,7 @@ fn decode_varint(bytes: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-fn sha1(data: &[u8]) -> [u8; 20] {
+pub(super) fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h0: u32 = 0x6745_2301;
     let mut h1: u32 = 0xEFCD_AB89;
     let mut h2: u32 = 0x98BA_DCFE;

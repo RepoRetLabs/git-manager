@@ -14,7 +14,6 @@ use super::*;
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
-use crate::task_notice;
 
 use super::session::HistoryReload;
 
@@ -569,18 +568,6 @@ pub(crate) fn path_label_max_width_chars(label: &gtk::Label, max_px: i32) -> i32
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
-pub(crate) fn sync_path_done_dot(reload: &HistoryReload) {
-    let unseen = reload.tools_unseen_complete.borrow().len();
-    reload
-        .path_done_dot
-        .set_visible(task_notice::path_done_dot_visible(unseen));
-    let max_px = task_notice::path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen);
-    reload.path_label.set_width_request(-1);
-    reload
-        .path_label
-        .set_max_width_chars(path_label_max_width_chars(&reload.path_label, max_px));
-}
-
 /// Header label when no repository is open.
 pub(crate) const OPEN_REPOSITORY_LABEL: &str = "Open Repository";
 
@@ -595,7 +582,13 @@ pub(crate) fn open_repository_button_label(worktree: Option<&std::path::Path>) -
 
 pub(crate) fn update_path_button(reload: &HistoryReload) {
     sync_path_button_hint(reload);
-    sync_path_done_dot(reload);
+    reload.path_label.set_width_request(-1);
+    reload
+        .path_label
+        .set_max_width_chars(path_label_max_width_chars(
+            &reload.path_label,
+            PATH_BUTTON_WIDTH_PX,
+        ));
     if island_notice_visible(reload) {
         return;
     }
@@ -666,7 +659,7 @@ pub(crate) fn island_notice_visible(reload: &HistoryReload) -> bool {
     reload.island_stack.visible_child_name().as_deref() == Some("notice")
 }
 
-/// Round ends only while the finished-task notice is the visible page.
+/// Round ends only while a toast notice is the visible page.
 pub(crate) fn sync_header_island(reload: &HistoryReload) {
     if island_notice_visible(reload) {
         reload.path_button.add_css_class("header-island");

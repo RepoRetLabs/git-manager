@@ -26,6 +26,7 @@ pub(crate) fn after_pull(need: GithubSyncNeed) -> AfterPull {
 /// Success copy that names the repository. Failures stay on their own text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SyncToast<'a> {
+    Current,
     Pulled,
     Pushed { remote: &'a str, dst: &'a str },
 }
@@ -33,6 +34,7 @@ pub(crate) enum SyncToast<'a> {
 #[must_use]
 pub(crate) fn sync_toast(name: &str, outcome: SyncToast<'_>) -> String {
     match outcome {
+        SyncToast::Current => format!("{name} is up to date."),
         SyncToast::Pulled => format!("Pulled {name} from GitHub."),
         SyncToast::Pushed { remote, dst } => format!("Pushed {name} to {remote} ({dst})."),
     }

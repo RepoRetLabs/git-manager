@@ -1730,10 +1730,9 @@ fn start_github_sync_pull(
     }
     let remotes = remotes.to_vec();
     let path_buf = path.to_path_buf();
-    with_worktree_git_identity(
+    with_pull_git_identity(
         reload,
         path,
-        "Could not pull",
         clone!(
             #[strong]
             reload,
@@ -1805,7 +1804,10 @@ fn run_github_sync_pull_ready(
                         &path, &choices, &lookup,
                     )
                     .map(git::ContinuePull::Pulled)
-                } else if after_merge {
+                } else if after_merge
+                    || crate::worktree::clone_record::read_clone_state(&path)
+                        .is_some_and(|state| state.linked)
+                {
                     crate::worktree::clone_refresh::fetch_and_continue_pull_and_refresh(
                         &path, &name, auth, &lookup,
                     )
@@ -1846,6 +1848,28 @@ fn run_github_sync_pull_ready(
                                     );
                                 },
                             );
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::SourceUpdate(plan)) => {
+                            finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::start_source_update(&reload, &path, *plan);
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::SourceVerification(message)) => {
+                            finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_source_verification(&reload, &message);
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::Diverged(review)) => {
+                            finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_divergence_review(
+                                &reload, &path, review,
+                            );
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::RepairPending(message)) => {
+                            finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_repair_pending(&reload, &message);
                             return glib::ControlFlow::Break;
                         }
                         Ok(super::staged_chooser::PullStep::Done(done)) => Ok(done),
@@ -1889,7 +1913,13 @@ fn apply_github_sync_continue(
             ))
         );
     let settled = match result {
-        Ok(git::ContinuePull::Current) => true,
+        Ok(git::ContinuePull::Current) => {
+            reload.post_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                repo_name,
+                super::sync_chain::SyncToast::Current,
+            )));
+            true
+        }
         Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged))
             if staged_conflicts =>
         {
@@ -2534,10 +2564,7 @@ pub(crate) fn load_history_then(
         return None;
     }
     let path = match git::resolve_git_worktree(path) {
-        Ok(path) => {
-            super::island::mark_tools_task_viewed(reload, &path);
-            path
-        }
+        Ok(path) => path,
         Err(err) => {
             reload.post_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"

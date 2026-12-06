@@ -49,6 +49,27 @@ fn fast_job(label: &str, fail_first: bool) -> CloneJob {
 }
 
 #[gtk::test]
+fn clone_success_callback_ignores_failure_and_cancellation() {
+    let _windows = crate::test_support::window_permit();
+    let (reload, window) = harness();
+    let owner = ensure_clone_owner(&reload);
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let counted = calls.clone();
+    owner.set_on_success(Rc::new(move || counted.set(counted.get() + 1)));
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    owner.finish(&cancel, Err("failure".into()));
+    assert_eq!(calls.get(), 0, "failure played success sound");
+    cancel.store(true, Ordering::SeqCst);
+    owner.finish(&cancel, Ok(PathBuf::from("/tmp/cancelled")));
+    assert_eq!(calls.get(), 0, "cancelled clone played success sound");
+    cancel.store(false, Ordering::SeqCst);
+    owner.finish(&cancel, Ok(PathBuf::from("/tmp/success")));
+    assert_eq!(calls.get(), 1, "successful clone did not play exactly once");
+    window.set_visible(false);
+    owner.panel.window.set_visible(false);
+}
+
+#[gtk::test]
 fn catalog_clone_enqueues_while_busy() {
     let _windows = crate::test_support::window_permit();
     let (reload, window) = harness();
@@ -97,7 +118,7 @@ fn clone_and_archive_enqueues() {
         &reload,
         "acme/app",
         "app",
-        "file:///tmp/acme-app",
+        "https://github.com/acme/app",
         root.path(),
     );
     assert!(

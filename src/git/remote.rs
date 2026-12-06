@@ -2,10 +2,28 @@
 
 use super::*;
 use std::fmt;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use auth_git2::GitAuthenticator;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static BEFORE_PULL_REF_COMMIT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        std::cell::RefCell::new(None);
+    pub(super) static AFTER_FETCH_BEFORE_PULL: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        std::cell::RefCell::new(None);
+}
+
+#[cfg(test)]
+fn after_fetch_before_pull() {
+    AFTER_FETCH_BEFORE_PULL.with(|hook| {
+        if let Some(hook) = hook.borrow_mut().take() {
+            hook();
+        }
+    });
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteInfo {
@@ -40,6 +58,12 @@ fn remotes_of(repo: &git2::Repository) -> Result<Vec<RemoteInfo>, git2::Error> {
 /// Delete named remotes and clear `branch.<name>.remote` / `.merge` when
 /// that upstream named one of them. Does not connect. Local commits stay.
 pub fn remove_named_remotes(path: &Path, names: &[&str]) -> Result<Vec<String>, git2::Error> {
+    with_worktree_operation(path, "remove repository remotes", || {
+        remove_named_remotes_inner(path, names)
+    })
+}
+
+fn remove_named_remotes_inner(path: &Path, names: &[&str]) -> Result<Vec<String>, git2::Error> {
     let repo = open_repository(path)?;
     let mut want = Vec::new();
     for name in names {
@@ -94,6 +118,12 @@ pub fn remove_named_remotes(path: &Path, names: &[&str]) -> Result<Vec<String>, 
 /// An existing origin is updated. A missing origin is added. Refuses an empty
 /// URL and any URL that contains userinfo. Does not fetch, push, or connect.
 pub fn set_origin_and_upstream(path: &Path, url: &str) -> Result<(), git2::Error> {
+    with_worktree_operation(path, "set origin and upstream", || {
+        set_origin_and_upstream_inner(path, url)
+    })
+}
+
+fn set_origin_and_upstream_inner(path: &Path, url: &str) -> Result<(), git2::Error> {
     let url = url.trim();
     if url.is_empty() {
         return Err(git2::Error::from_str("origin URL is empty"));
@@ -208,8 +238,173 @@ pub fn fetch_remote(
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
+    let lock = super::repair_journal::lock_sync_operation(&repo, "fetch")?;
+    super::require_no_repair_journal(&repo)?;
     let mut remote = repo.find_remote(remote)?;
-    git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)
+    git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)?;
+    super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        &repo,
+        "fetch may have updated local references",
+    )
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FetchContext {
+    branch: String,
+    head: git2::Oid,
+    remote: String,
+    source_ref: String,
+    upstream_ref: String,
+    fetch_configuration_digest: Vec<u8>,
+    git_dir_identity: (u64, u64),
+    workdir_identity: (u64, u64),
+}
+
+impl FetchContext {
+    fn read(repo: &git2::Repository, selected_remote: &str) -> Option<Self> {
+        let head = repo.head().ok()?;
+        if !head.is_branch() || repo.head_detached().ok()? {
+            return None;
+        }
+        let branch = head.shorthand()?.to_owned();
+        let config = repo.config().ok()?;
+        let remote = config.get_string(&format!("branch.{branch}.remote")).ok()?;
+        let source_ref = config.get_string(&format!("branch.{branch}.merge")).ok()?;
+        if remote != selected_remote || !source_ref.starts_with("refs/heads/") {
+            return None;
+        }
+        let configured_remote = repo.find_remote(&remote).ok()?;
+        let fetch_refspec_bytes = configured_remote.fetch_refspecs().ok()?;
+        let refspecs: Vec<_> = configured_remote
+            .refspecs()
+            .filter(|refspec| refspec.direction() == git2::Direction::Fetch)
+            .collect();
+        if refspecs.len() != fetch_refspec_bytes.iter_bytes().count() {
+            return None;
+        }
+        let upstream_ref = repo
+            .branch_upstream_name(&format!("refs/heads/{branch}"))
+            .ok()?
+            .as_str()?
+            .to_owned();
+        if !fetch_refspec_maps_to(&refspecs, &source_ref, &upstream_ref) {
+            return None;
+        }
+        let mut digest = glib::Checksum::new(glib::ChecksumType::Sha256)?;
+        for value in
+            std::iter::once(configured_remote.url_bytes()).chain(fetch_refspec_bytes.iter_bytes())
+        {
+            digest.update(&(value.len() as u64).to_be_bytes());
+            digest.update(value);
+        }
+        let git_dir = std::fs::metadata(repo.path()).ok()?;
+        let workdir = std::fs::metadata(repo.workdir()?).ok()?;
+        Some(Self {
+            branch,
+            head: head.target()?,
+            remote,
+            source_ref,
+            upstream_ref,
+            fetch_configuration_digest: digest.digest(),
+            git_dir_identity: (git_dir.dev(), git_dir.ino()),
+            workdir_identity: (workdir.dev(), workdir.ino()),
+        })
+    }
+}
+
+fn fetch_refspec_maps_to(
+    refspecs: &[git2::Refspec<'_>],
+    source_ref: &str,
+    upstream_ref: &str,
+) -> bool {
+    let mut matched = false;
+    for refspec in refspecs {
+        if refspec.src().is_none() || refspec.dst().is_none() {
+            return false;
+        }
+        if !refspec.src_matches(source_ref) {
+            continue;
+        }
+        let Ok(destination) = refspec.transform(source_ref) else {
+            return false;
+        };
+        if destination.as_str() != Some(upstream_ref) || matched {
+            return false;
+        }
+        matched = true;
+    }
+    matched
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct FetchObservation {
+    context: FetchContext,
+    advertised_tip: git2::Oid,
+    github_source_tip_confirmed: bool,
+}
+
+impl FetchObservation {
+    #[cfg(test)]
+    pub(crate) fn for_test(repo: &git2::Repository, remote: &str, tip: git2::Oid) -> Self {
+        Self {
+            context: FetchContext::read(repo, remote).expect("fetch context"),
+            advertised_tip: tip,
+            github_source_tip_confirmed: true,
+        }
+    }
+
+    pub(crate) fn source_ref(&self) -> &str {
+        &self.context.source_ref
+    }
+
+    /// A successful fetch already at HEAD needs no replacement or API lookup.
+    pub(crate) fn is_current(&self, repo: &git2::Repository) -> bool {
+        self.context.head == self.advertised_tip
+            && FetchContext::read(repo, &self.context.remote).as_ref() == Some(&self.context)
+            && repo.refname_to_id(&self.context.upstream_ref).ok() == Some(self.advertised_tip)
+    }
+
+    pub(crate) fn confirm_github_source_tip(&mut self, source_tip: git2::Oid) -> bool {
+        self.github_source_tip_confirmed = source_tip == self.advertised_tip;
+        self.github_source_tip_confirmed
+    }
+
+    pub(super) fn matches_tracking(
+        &self,
+        repo: &git2::Repository,
+        branch: &str,
+        upstream: git2::Oid,
+    ) -> Option<bool> {
+        if !self.github_source_tip_confirmed
+            || self.context.branch != branch
+            || FetchContext::read(repo, &self.context.remote).as_ref() != Some(&self.context)
+        {
+            return None;
+        }
+        Some(self.advertised_tip == upstream)
+    }
+}
+
+pub(crate) fn fetch_for_pull(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<Option<FetchObservation>, git2::Error> {
+    crate::worktree::clone_record::require_source_updates_allowed(path)?;
+    let repo = open_repository(path)?;
+    super::require_no_repair_journal(&repo)?;
+    let Some(context) = FetchContext::read(&repo, remote) else {
+        fetch_remote(path, remote, https_auth)?;
+        return Ok(None);
+    };
+    let advertised =
+        super::fetch_advertisement::fetch(path, remote, &context.source_ref, https_auth)?;
+    Ok(advertised.map(|advertised_tip| FetchObservation {
+        context,
+        advertised_tip,
+        github_source_tip_confirmed: false,
+    }))
 }
 
 /// Advertised remote tip for `branch` (`ls-remote`). Does not update refs.
@@ -344,6 +539,7 @@ pub fn catalog_sync_facts_for_path(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<CatalogSyncFacts, git2::Error> {
+    crate::worktree::clone_record::require_source_updates_allowed(path)?;
     let repo = open_repository(path)?;
     let head = match repo.head() {
         Ok(head) => head,
@@ -453,6 +649,8 @@ pub fn push_current_branch_with_progress(
     cancelled: Option<&AtomicBool>,
 ) -> Result<(String, String), git2::Error> {
     let repo = open_repository(path)?;
+    let lock = super::repair_journal::lock_sync_operation(&repo, "Push")?;
+    super::require_no_repair_journal(&repo)?;
     if repo.head_detached()? {
         return Err(git2::Error::from_str("detached HEAD"));
     }
@@ -501,6 +699,11 @@ pub fn push_current_branch_with_progress(
     let mut options = git2::PushOptions::new();
     options.remote_callbacks(callbacks);
     remote.push(&[&refspec], Some(&mut options))?;
+    super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        &repo,
+        "Push may have updated the remote",
+    )?;
     Ok((remote_name, dst))
 }
 
@@ -763,7 +966,7 @@ fn commit_tip(repo: &git2::Repository, oid: git2::Oid) -> Result<CommitTip, git2
     Ok(CommitTip::from_commit(&repo.find_commit(oid)?))
 }
 
-fn upstream_tracking_oid(
+pub(super) fn upstream_tracking_oid(
     repo: &git2::Repository,
     branch: &str,
 ) -> Result<Option<git2::Oid>, git2::Error> {
@@ -865,7 +1068,7 @@ fn count_commits_capped(repo: &git2::Repository, tip: git2::Oid) -> usize {
 /// A linked clone (clone.json committed on HEAD) is [`PushReadiness::Refused`]
 /// before ahead/behind. Commit and Pull do not call this to decide.
 pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
-    if let Some(source) = crate::worktree::push_guard::committed_clone_source(path) {
+    if let Some(source) = crate::worktree::push_guard::committed_clone_source(path)? {
         return Ok(PushReadiness::Refused(PushRefusal::LinkedClone { source }));
     }
     let repo = open_repository(path)?;
@@ -902,6 +1105,14 @@ pub enum PullError {
     /// A staged path also changes upstream (clone doc L54). Nothing was
     /// changed. Pull shows the guided choice for these paths (R9.4).
     StagedOverlap(StagedOverlap),
+    /// Linked histories diverged; this read-only review contains local commits.
+    LinkedDivergence(Box<crate::git::DivergenceReview>),
+    /// Verified replacement plan; the UI releases saved editor leases before apply.
+    SourceUpdate(Box<super::SourceUpdatePlan>),
+    /// Source verification refused before preview or replacement.
+    SourceVerification(String),
+    /// An unfinished repair requires preservation and manual inspection.
+    RepairPending(String),
 }
 
 /// The staged paths that upstream also changes, sorted and unique.
@@ -924,6 +1135,12 @@ impl PullError {
         match self {
             PullError::Git(err) => err.message(),
             PullError::StagedOverlap(_) => "staged change overlaps upstream",
+            PullError::LinkedDivergence(_) => {
+                "local and upstream history diverged; review local commits before pulling"
+            }
+            PullError::SourceUpdate(_) => "verified source update is ready to apply",
+            PullError::SourceVerification(message) => message,
+            PullError::RepairPending(message) => message,
         }
     }
 }
@@ -935,6 +1152,10 @@ impl std::fmt::Display for PullError {
             PullError::StagedOverlap(overlap) => {
                 write!(f, "{}: {}", self.message(), overlap.paths.join(", "))
             }
+            PullError::LinkedDivergence(_) => f.write_str(self.message()),
+            PullError::SourceUpdate(_) => f.write_str(self.message()),
+            PullError::SourceVerification(message) => f.write_str(message),
+            PullError::RepairPending(message) => f.write_str(message),
         }
     }
 }
@@ -947,9 +1168,60 @@ impl From<git2::Error> for PullError {
     }
 }
 
+pub(crate) fn check_repair_for_pull(path: &Path) -> Result<(), PullError> {
+    let repo = open_repository(path)?;
+    match super::repair_pending_message(&repo)? {
+        Some(message) => Err(PullError::RepairPending(message)),
+        None => Ok(()),
+    }
+}
+
 /// Merge the upstream tracking tip into HEAD. No rebase. Does not push (T11).
 pub fn pull_upstream(path: &Path) -> Result<PullResult, PullError> {
+    pull_upstream_with_fetch(path, None)
+}
+
+pub(crate) fn pull_upstream_with_fetch(
+    path: &Path,
+    observation: Option<&FetchObservation>,
+) -> Result<PullResult, PullError> {
+    with_pull_lock(path, || pull_upstream_locked(path, observation))
+}
+
+pub(crate) fn with_pull_lock<T>(
+    path: &Path,
+    operation: impl FnOnce() -> Result<T, PullError>,
+) -> Result<T, PullError> {
     let repo = open_repository(path)?;
+    let lock = super::repair_journal::lock_sync_operation(&repo, "Pull")?;
+    let result = operation();
+    if let Err(error) = super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        &repo,
+        "Pull may have changed the repository; inspect it before retrying",
+    ) {
+        return match result {
+            Ok(_) => Err(error.into()),
+            Err(original) => Err(git2::Error::from_str(&format!("{original}; {error}")).into()),
+        };
+    }
+    result
+}
+
+fn pull_upstream_locked(
+    path: &Path,
+    observation: Option<&FetchObservation>,
+) -> Result<PullResult, PullError> {
+    crate::worktree::clone_record::require_source_updates_allowed(path)?;
+    check_repair_for_pull(path)?;
+    let repo = open_repository(path)?;
+    super::require_no_repair_journal(&repo)?;
+    let clone_state = crate::worktree::clone_record::ensure_local_clone_state(path)?;
+    if clone_state.as_ref().is_some_and(|state| state.linked)
+        && repo.state() != git2::RepositoryState::Clean
+    {
+        return Err(git2::Error::from_str("An active Git operation blocks source replacement. Resolve it outside the linked update route first.").into());
+    }
     let head = match repo.head() {
         Ok(head) => head,
         Err(err) if is_unborn_or_missing_head(&err) => {
@@ -995,16 +1267,34 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, PullError> {
     if head_oid == upstream_oid {
         return Ok(PullResult::FastForward);
     }
+    if clone_state.as_ref().is_some_and(|state| state.linked) {
+        let (ahead, behind) = repo.graph_ahead_behind(head_oid, upstream_oid)?;
+        if ahead > 0 && behind > 0 {
+            return Err(PullError::LinkedDivergence(Box::new(
+                super::divergence::inspect(&repo, &branch, head_oid, upstream_oid, observation)?,
+            )));
+        }
+        return Err(git2::Error::from_str(
+            "Linked clones require Update from source with a verified preview; ordinary Pull cannot replace their files."
+        ).into());
+    }
     // L54: staged `.git-mgr/data` is set aside for the merge and put back
     // byte for byte, so the merge commit never takes it.
     let staged = StagedSet::read(&repo)?;
     let paths = staged.overlapping_paths(&repo, head_oid, upstream_oid)?;
     if !paths.is_empty() {
+        if clone_state.as_ref().is_some_and(|state| state.linked) {
+            return Err(git2::Error::from_str(
+                "staged changes overlap the linked source; commit or stash them before pulling",
+            )
+            .into());
+        }
         return Err(PullError::StagedOverlap(StagedOverlap { paths }));
     }
-    Ok(staged.with_set_aside(&repo, || {
+    let result = staged.with_set_aside(&repo, || {
         merge_upstream(&repo, head_oid, upstream_oid, &branch)
-    })?)
+    })?;
+    Ok(result)
 }
 
 /// The fetch-free half of [`pull_upstream`]: fast-forward or merge commit.
@@ -1023,24 +1313,11 @@ fn merge_upstream(
         // libgit2's checkout baseline is HEAD. Moving the branch first makes
         // that baseline the upstream tree, so the worktree is left unchanged
         // and the pulled paths show up as staged changes.
-        fast_forward_to(repo, upstream_oid, branch)?;
+        fast_forward_to(repo, head_oid, upstream_oid, branch)?;
         return Ok(PullResult::FastForward);
     }
     if !analysis.is_normal() {
         return Err(git2::Error::from_str("cannot merge"));
-    }
-    // A linked clone's automatic .git-mgr commit is not on the source, so a
-    // normal merge would put every source file into one local merge commit.
-    // Move the branch onto the source tip when those are the only local
-    // commits, or replay real project commits on top of that tip.
-    if head_is_linked_clone(repo) && !clone_json_dirty(repo) {
-        if metadata_only_divergence(repo, head_oid, upstream_oid)? {
-            fast_forward_to(repo, upstream_oid, branch)?;
-            return Ok(PullResult::FastForward);
-        }
-        if replay_local_commits(repo, head_oid, upstream_oid, branch)? {
-            return Ok(PullResult::FastForward);
-        }
     }
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout
@@ -1078,202 +1355,42 @@ fn merge_upstream(
     Ok(PullResult::Merged)
 }
 
-const CLONE_JSON_REL: &str = ".git-mgr/data/clone.json";
-const MGR_README_REL: &str = ".git-mgr/data/README.md";
-
 /// Check the source tree out, then point the branch at it.
 fn fast_forward_to(
-    repo: &git2::Repository,
-    upstream_oid: git2::Oid,
-    branch: &str,
-) -> Result<(), git2::Error> {
-    let upstream = repo.find_commit(upstream_oid)?;
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.disable_filters(true);
-    repo.checkout_tree(upstream.as_object(), Some(&mut checkout))?;
-    let local_ref = format!("refs/heads/{branch}");
-    let mut reference = repo.find_reference(&local_ref)?;
-    reference.set_target(upstream_oid, "pull: fast-forward")?;
-    repo.set_head(&local_ref)?;
-    Ok(())
-}
-
-fn head_is_linked_clone(repo: &git2::Repository) -> bool {
-    let Ok(head) = repo.head() else {
-        return false;
-    };
-    let Ok(tree) = head.peel_to_tree() else {
-        return false;
-    };
-    let Ok(entry) = tree.get_path(std::path::Path::new(CLONE_JSON_REL)) else {
-        return false;
-    };
-    let Ok(blob) = repo.find_blob(entry.id()) else {
-        return false;
-    };
-    let Ok(text) = std::str::from_utf8(blob.content()) else {
-        return false;
-    };
-    crate::worktree::clone_record::CloneRecord::parse_linked(text).is_some()
-}
-
-fn clone_json_dirty(repo: &git2::Repository) -> bool {
-    repo.status_file(std::path::Path::new(CLONE_JSON_REL))
-        .is_ok_and(|status| !status.is_empty())
-}
-
-/// Commits reachable from `head` and not from `upstream`, oldest first.
-fn commits_ahead_of_upstream(
-    repo: &git2::Repository,
-    head: git2::Oid,
-    upstream: git2::Oid,
-) -> Result<Vec<git2::Oid>, git2::Error> {
-    let mut walk = repo.revwalk()?;
-    walk.push(head)?;
-    walk.hide(upstream)?;
-    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
-    let mut ids = Vec::new();
-    for oid in walk {
-        ids.push(oid?);
-    }
-    ids.reverse();
-    Ok(ids)
-}
-
-/// True when every commit unique to the clone changes only clone metadata.
-fn metadata_only_divergence(
-    repo: &git2::Repository,
-    head: git2::Oid,
-    upstream: git2::Oid,
-) -> Result<bool, git2::Error> {
-    let ids = commits_ahead_of_upstream(repo, head, upstream)?;
-    if ids.is_empty() {
-        return Ok(false);
-    }
-    for id in ids {
-        if !commit_is_disposable_metadata(repo, &repo.find_commit(id)?)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// A commit whose diff against the source side is only app metadata.
-///
-/// An ordinary commit is compared with its parent. A merge is compared with
-/// its second parent, which is the source tip that merge joined.
-fn commit_is_disposable_metadata(
-    repo: &git2::Repository,
-    commit: &git2::Commit<'_>,
-) -> Result<bool, git2::Error> {
-    let parent = if commit.parent_count() == 1 {
-        commit.parent(0)?
-    } else if commit.parent_count() >= 2 {
-        commit.parent(1)?
-    } else {
-        return Ok(false);
-    };
-    let diff = repo.diff_tree_to_tree(Some(&parent.tree()?), Some(&commit.tree()?), None)?;
-    for delta in diff.deltas() {
-        let path = delta.new_file().path().or_else(|| delta.old_file().path());
-        let Some(path) = path else {
-            return Ok(false);
-        };
-        if path == std::path::Path::new(CLONE_JSON_REL) {
-            continue;
-        }
-        if path == std::path::Path::new(MGR_README_REL)
-            && delta.status() != git2::Delta::Deleted
-            && readme_blob_is_app_managed(repo, delta.new_file().id())?
-        {
-            continue;
-        }
-        return Ok(false);
-    }
-    Ok(true)
-}
-
-fn readme_blob_is_app_managed(repo: &git2::Repository, id: git2::Oid) -> Result<bool, git2::Error> {
-    let blob = repo.find_blob(id)?;
-    let text = std::str::from_utf8(blob.content()).unwrap_or("");
-    Ok(crate::worktree::data::repo_icon_readme_app_managed(text))
-}
-
-/// Replay project commits onto `upstream`. `Ok(false)` leaves HEAD untouched
-/// so the caller can merge. A conflict restores HEAD and returns `Ok(false)`.
-fn replay_local_commits(
     repo: &git2::Repository,
     head_oid: git2::Oid,
     upstream_oid: git2::Oid,
     branch: &str,
-) -> Result<bool, git2::Error> {
-    let ids = commits_ahead_of_upstream(repo, head_oid, upstream_oid)?;
-    let mut replay = Vec::new();
-    for id in ids {
-        let commit = repo.find_commit(id)?;
-        if commit_is_disposable_metadata(repo, &commit)? {
-            continue;
-        }
-        if commit.parent_count() != 1 {
-            return Ok(false);
-        }
-        replay.push(id);
-    }
-    if replay.is_empty() {
-        return Ok(false);
-    }
-    fast_forward_to(repo, upstream_oid, branch)?;
-    match replay_each(repo, &replay) {
-        Ok(true) => Ok(true),
-        Ok(false) => {
-            restore_branch(repo, branch, head_oid)?;
-            Ok(false)
-        }
-        Err(err) => {
-            restore_branch(repo, branch, head_oid)?;
-            Err(err)
-        }
-    }
-}
-
-/// Cherry-pick `replay` onto the current tip. `Ok(false)` means a conflict.
-fn replay_each(repo: &git2::Repository, replay: &[git2::Oid]) -> Result<bool, git2::Error> {
-    for id in replay {
-        let commit = repo.find_commit(*id)?;
-        repo.cherrypick(&commit, None)?;
-        let mut index = repo.index()?;
-        if index.has_conflicts() {
-            return Ok(false);
-        }
-        let tree_id = index.write_tree()?;
-        let tree = repo.find_tree(tree_id)?;
-        let parent = repo.head()?.peel_to_commit()?;
-        let sig = repo.signature()?;
-        let author = commit.author();
-        let message = commit.message().unwrap_or("replay");
-        repo.commit(Some("HEAD"), &author, &sig, message, &tree, &[&parent])?;
-        repo.cleanup_state()?;
-    }
-    Ok(true)
-}
-
-fn restore_branch(
-    repo: &git2::Repository,
-    branch: &str,
-    oid: git2::Oid,
 ) -> Result<(), git2::Error> {
-    repo.cleanup_state()?;
-    let commit = repo.find_commit(oid)?;
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.disable_filters(true).force();
-    repo.checkout_tree(commit.as_object(), Some(&mut checkout))?;
+    let upstream = repo.find_commit(upstream_oid)?;
     let local_ref = format!("refs/heads/{branch}");
-    let mut reference = repo.find_reference(&local_ref)?;
-    reference.set_target(oid, "pull: replay abort")?;
-    repo.set_head(&local_ref)?;
-    let mut index = repo.index()?;
-    index.read_tree(&commit.tree()?)?;
-    index.write()?;
+    let mut transaction = repo.transaction()?;
+    transaction.lock_ref(&local_ref)?;
+    let reference = repo.find_reference(&local_ref)?;
+    if reference.target() != Some(head_oid) {
+        return Err(git2::Error::from_str("branch changed during Pull"));
+    }
+    transaction.set_target(&local_ref, upstream_oid, None, "pull: fast-forward")?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.disable_filters(true);
+    repo.checkout_tree(upstream.as_object(), Some(&mut checkout))
+        .map_err(|err| {
+            git2::Error::from_str(&format!(
+                "Pull checkout failed; checkout may have changed the worktree or index: {err}. Inspect the repository before retrying"
+            ))
+        })?;
+    #[cfg(test)]
+    BEFORE_PULL_REF_COMMIT.with(|hook| {
+        let hook = hook.borrow_mut().take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    });
+    transaction.commit().map_err(|err| {
+        git2::Error::from_str(&format!(
+            "Pull could not update the branch; checkout may have changed the worktree or index: {err}. Inspect the repository before retrying"
+        ))
+    })?;
     Ok(())
 }
 
@@ -1282,18 +1399,27 @@ fn restore_branch(
 /// Does not fetch. An up-to-date tip does not check files out again. A merge
 /// that still conflicts leaves only those paths conflicted.
 pub fn continue_pull(path: &Path) -> Result<ContinuePull, PullError> {
-    let before = head_target(path)?;
-    match pull_upstream(path)? {
-        PullResult::Conflicts => Ok(ContinuePull::Conflicts),
-        result => {
-            let after = head_target(path)?;
-            if after == before {
-                Ok(ContinuePull::Current)
-            } else {
-                Ok(ContinuePull::Pulled(result))
+    continue_pull_with_fetch(path, None)
+}
+
+pub(crate) fn continue_pull_with_fetch(
+    path: &Path,
+    observation: Option<&FetchObservation>,
+) -> Result<ContinuePull, PullError> {
+    with_pull_lock(path, || {
+        let before = head_target(path)?;
+        match pull_upstream_with_fetch(path, observation)? {
+            PullResult::Conflicts => Ok(ContinuePull::Conflicts),
+            result => {
+                let after = head_target(path)?;
+                if after == before {
+                    Ok(ContinuePull::Current)
+                } else {
+                    Ok(ContinuePull::Pulled(result))
+                }
             }
         }
-    }
+    })
 }
 
 /// Fetch `remote`, then [`continue_pull`]. Does not push.
@@ -1302,8 +1428,13 @@ pub fn fetch_and_continue_pull(
     remote: &str,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<ContinuePull, PullError> {
-    fetch_remote(path, remote, https_auth)?;
-    continue_pull(path)
+    with_pull_lock(path, || {
+        check_repair_for_pull(path)?;
+        fetch_remote(path, remote, https_auth)?;
+        #[cfg(test)]
+        after_fetch_before_pull();
+        continue_pull(path)
+    })
 }
 
 fn head_target(path: &Path) -> Result<git2::Oid, git2::Error> {
@@ -1319,6 +1450,59 @@ pub fn fetch_and_pull_upstream(
     remote: &str,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<PullResult, PullError> {
-    fetch_remote(path, remote, https_auth)?;
-    pull_upstream(path)
+    with_pull_lock(path, || {
+        check_repair_for_pull(path)?;
+        fetch_remote(path, remote, https_auth)?;
+        #[cfg(test)]
+        after_fetch_before_pull();
+        pull_upstream(path)
+    })
+}
+
+#[cfg(test)]
+mod fetch_context_tests {
+    use super::*;
+
+    #[test]
+    fn fetch_context_rejects_unmapped_upstream_refspec() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mut options = git2::RepositoryInitOptions::new();
+        options.initial_head("main");
+        let repo = git2::Repository::init_opts(temp.path(), &options).expect("repo");
+        let signature = git2::Signature::now("test", "test@example.invalid").expect("signature");
+        let tree_id = repo
+            .treebuilder(None)
+            .expect("treebuilder")
+            .write()
+            .expect("tree");
+        let tree = repo.find_tree(tree_id).expect("tree");
+        repo.commit(Some("HEAD"), &signature, &signature, "initial", &tree, &[])
+            .expect("commit");
+        drop(tree);
+        repo.remote("origin", "https://example.test/repo.git")
+            .expect("remote");
+
+        let mut config = repo.config().expect("config");
+        config
+            .remove("remote.origin.fetch")
+            .expect("remove default fetch refspec");
+        config
+            .set_str(
+                "remote.origin.fetch",
+                "+refs/heads/other:refs/remotes/origin/other",
+            )
+            .expect("set fetch refspec");
+        config
+            .set_str("branch.main.remote", "origin")
+            .expect("branch remote");
+        config
+            .set_str("branch.main.merge", "refs/heads/main")
+            .expect("branch merge");
+        drop(config);
+
+        assert!(
+            FetchContext::read(&repo, "origin").is_none(),
+            "must reject an advertised source branch with no tracking-ref mapping"
+        );
+    }
 }

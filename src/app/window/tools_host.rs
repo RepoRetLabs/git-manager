@@ -16,7 +16,6 @@ use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
 use crate::process;
 use crate::recents;
-use crate::task_notice;
 use crate::terminal;
 
 use super::session::HistoryReload;
@@ -863,8 +862,6 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_busy.borrow_mut().clear();
     reload.tools_output_at.borrow_mut().clear();
     reload.tools_fg_sample.borrow_mut().clear();
-    reload.tools_busy_since.borrow_mut().clear();
-    reload.tools_busy_cmd.borrow_mut().clear();
     if let Some(id) = reload.tools_busy_tick.borrow_mut().take() {
         id.remove();
     }
@@ -943,8 +940,6 @@ pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
     reload.tools_busy.borrow_mut().remove(&serial);
     reload.tools_output_at.borrow_mut().remove(&serial);
     reload.tools_fg_sample.borrow_mut().remove(&serial);
-    reload.tools_busy_since.borrow_mut().remove(&serial);
-    reload.tools_busy_cmd.borrow_mut().remove(&serial);
 }
 
 pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -1044,31 +1039,6 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
     }
     drop(samples);
     let prev_busy = reload.tools_busy.borrow().clone();
-    let mut since = reload.tools_busy_since.borrow_mut();
-    for serial in &next {
-        if since.contains_key(serial) {
-            continue;
-        }
-        since.insert(*serial, now);
-        let label = pids
-            .get(serial)
-            .and_then(|pid| process::fg_command_label(*pid));
-        if let Some(label) = label {
-            reload.tools_busy_cmd.borrow_mut().insert(*serial, label);
-        }
-    }
-    let mut completed = Vec::new();
-    for serial in prev_busy.difference(&next) {
-        let live = pids.contains_key(serial);
-        let busy_ms = since
-            .remove(serial)
-            .map(|start| now.saturating_duration_since(start).as_millis())
-            .unwrap_or(0);
-        if task_notice::should_notify_task_complete(true, false, live, busy_ms) {
-            completed.push((*serial, busy_ms));
-        }
-    }
-    drop(since);
     let changed = prev_busy != next;
     *reload.tools_busy.borrow_mut() = next;
     if changed {
@@ -1076,9 +1046,6 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
         sync_tools_session_switcher(reload);
     } else {
         paint_tools_session_busy(reload);
-    }
-    if !completed.is_empty() {
-        super::island::notify_tools_tasks_complete(reload, &completed);
     }
 }
 
@@ -1132,15 +1099,6 @@ pub(crate) fn paint_tools_session_busy(reload: &HistoryReload) {
     }
 }
 
-fn tools_unseen_complete_paths(reload: &HistoryReload) -> Vec<PathBuf> {
-    reload
-        .tools_unseen_complete
-        .borrow()
-        .iter()
-        .cloned()
-        .collect()
-}
-
 pub(crate) fn sync_tools_session_switcher(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
     fill_tools_session_list(reload, &repos);
@@ -1150,9 +1108,7 @@ pub(crate) fn sync_tools_session_switcher(reload: &HistoryReload) {
     } else {
         reload.tools_sessions_stack.set_visible_child_name("cycle");
     }
-    let complete = tools_unseen_complete_paths(reload);
-    let next =
-        pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos, &complete);
+    let next = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos);
     let on = dropdown || next.is_some();
     reload.cycle_tools_session.set_enabled(on);
     reload.tools_sessions.set_sensitive(next.is_some());
@@ -1171,11 +1127,8 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
         let row = gtk::ListBoxRow::new();
         let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
         let halo = library_session_halo(&icon);
-        let complete_dot = session_complete_dot();
         let running = busy.iter().any(|path| path == repo);
-        let done = reload.tools_unseen_complete.borrow().contains(repo);
-        paint_library_session(&icon, true, running, done);
-        paint_session_complete_dot(&complete_dot, done, running);
+        paint_library_session(&icon, true, running);
         let label = gtk::Label::builder()
             .label(recents::basename_label(repo))
             .xalign(0.0)
@@ -1188,7 +1141,6 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
         box_.set_margin_top(6);
         box_.set_margin_bottom(6);
         box_.set_overflow(gtk::Overflow::Visible);
-        box_.append(&complete_dot);
         box_.append(&halo);
         box_.append(&label);
         row.set_child(Some(&box_));
@@ -1260,9 +1212,7 @@ pub(crate) fn advance_tools_session_hold(reload: &HistoryReload) {
 fn finish_tools_session_hold(reload: &HistoryReload) {
     reload.tools_session_hold.set(false);
     let repos = collect_tools_session_repos(reload);
-    let complete = tools_unseen_complete_paths(reload);
-    let next =
-        pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos, &complete);
+    let next = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos);
     let dropdown = pane::tools_session_shows_dropdown(repos.len() as u32);
     reload
         .cycle_tools_session
@@ -1354,21 +1304,18 @@ pub(crate) fn wire_tools_session_hold(reload: &HistoryReload, window: &adw::Appl
 
 pub(crate) fn activate_cycle_tools_session(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
-    let complete = tools_unseen_complete_paths(reload);
     if reload.tools_session_hold.get() {
         advance_tools_session_hold(reload);
         return;
     }
-    let kind =
-        pane::tools_session_activate(reload.opened_repo.borrow().as_deref(), &repos, &complete);
+    let kind = pane::tools_session_activate(reload.opened_repo.borrow().as_deref(), &repos);
     match kind {
         pane::ToolsSessionActivate::None => {}
         pane::ToolsSessionActivate::Dropdown => start_tools_session_hold(reload),
-        pane::ToolsSessionActivate::Switch | pane::ToolsSessionActivate::Cycle => {
+        pane::ToolsSessionActivate::Cycle => {
             let next = {
                 let current = reload.opened_repo.borrow();
-                pane::tools_next_session_repo(current.as_deref(), &repos, &complete)
-                    .map(Path::to_path_buf)
+                pane::tools_next_session_repo(current.as_deref(), &repos).map(Path::to_path_buf)
             };
             let Some(next) = next else {
                 return;

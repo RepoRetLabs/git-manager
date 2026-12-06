@@ -3,7 +3,8 @@
 //! Continuity layout: [docs/project_build/git-mgr-dir.md]. Git status omits
 //! this tree. Files may list `.git-mgr`, `.git-mgr/data`, and paths under
 //! `data/` only. `github/`, `worklist/`, and `library.json` stay hidden.
-//! App cache writes (`src/github/cache.rs`, `src/library/cache.rs`,
+//! App-managed writes (`src/github/cache.rs`, `src/library/cache.rs`,
+//! `src/library/archive_pref.rs`, `src/worktree/close_log.rs`,
 //! `src/worktree/pins.rs`, `src/worktree/undo.rs`, `src/worktree/data.rs`)
 //! do not use [`super::workdir::jail_abs`].
 

@@ -88,6 +88,12 @@ pub fn tip_unpublished_from_readiness(readiness: &PushReadiness) -> bool {
 /// they do not mix with the restored staged files. Returns the undone tip so
 /// the composer can restore the message.
 pub fn soft_undo_last_commit(repo_path: &Path) -> Result<SoftUndoPreview, git2::Error> {
+    super::with_worktree_operation(repo_path, "undo commit", || {
+        soft_undo_last_commit_locked(repo_path)
+    })
+}
+
+fn soft_undo_last_commit_locked(repo_path: &Path) -> Result<SoftUndoPreview, git2::Error> {
     let repo = open_repository(repo_path)?;
     if repo.is_bare() {
         return Err(git2::Error::from_str("bare repository"));

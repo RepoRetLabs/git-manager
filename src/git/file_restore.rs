@@ -11,6 +11,16 @@ pub fn restore_path_from_commit(
     file: &Path,
     commit_id: &str,
 ) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "restore file", || {
+        restore_path_from_commit_locked(repo_path, file, commit_id)
+    })
+}
+
+fn restore_path_from_commit_locked(
+    repo_path: &Path,
+    file: &Path,
+    commit_id: &str,
+) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
     if rel

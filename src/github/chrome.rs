@@ -579,6 +579,20 @@ pub fn github_clean_account_visible(clean: bool) -> bool {
     clean
 }
 
+/// Repository Management stays open when nothing on the GitHub tab can be
+/// committed. A linked clone keeps that page open while local files exist.
+/// Conflicts leave it closed so the conflict list stays reachable.
+#[must_use]
+pub fn github_management_stays_open(clean: bool, commits_allowed: bool, conflicts: bool) -> bool {
+    !conflicts && (github_clean_account_visible(clean) || !commits_allowed)
+}
+
+/// Files waiting to be committed. A linked clone has none, so the page does not close.
+#[must_use]
+pub fn github_commit_items_present(dirty: bool, commits_allowed: bool) -> bool {
+    dirty && commits_allowed
+}
+
 /// Row to select when filling the catalog: keep, else opened, else first.
 #[must_use]
 pub fn github_catalog_initial_slug(

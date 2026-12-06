@@ -3020,6 +3020,75 @@ fn clone_repository_from_file_url() {
 }
 
 #[test]
+fn clone_does_not_remove_a_destination_created_before_clone() {
+    let src = tempfile::tempdir().expect("src");
+    let dst_parent = tempfile::tempdir().expect("dst parent");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dest = dst_parent.path().join("app");
+    let keep = dest.join("keep");
+    let result = super::resolve::clone_public_before_start_for_test(
+        &file_url(src.path()),
+        &dest,
+        || {
+            fs::create_dir(&dest).expect("other process destination");
+            fs::write(&keep, b"other process data").expect("other process file");
+        },
+        || {},
+    );
+    assert!(
+        result.is_err(),
+        "clone should refuse the newly occupied destination"
+    );
+    assert!(
+        keep.exists(),
+        "failed clone removed a destination created by another process"
+    );
+    assert_eq!(
+        fs::read(&keep).expect("preserved file"),
+        b"other process data"
+    );
+}
+
+#[test]
+fn failed_clone_preserves_replaced_destination() {
+    let src = tempfile::tempdir().expect("src");
+    let dst_parent = tempfile::tempdir().expect("dst parent");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dest = dst_parent.path().join("app");
+    let keep = dest.join("keep");
+    let result = super::resolve::clone_public_before_start_for_test(
+        &file_url(src.path()),
+        &dest,
+        || {},
+        || {
+            fs::rename(&dest, dst_parent.path().join("reserved")).expect("move reserved directory");
+            fs::create_dir(&dest).expect("replacement destination");
+            fs::write(&keep, b"replacement data").expect("replacement file");
+        },
+    );
+    assert!(result.is_err(), "clone should reject the replacement");
+    assert!(
+        keep.exists(),
+        "failed clone removed a replacement destination"
+    );
+    assert_eq!(
+        fs::read(&keep).expect("preserved file"),
+        b"replacement data"
+    );
+    assert!(
+        result
+            .expect_err("replacement error")
+            .message()
+            .contains("changed and was preserved"),
+        "the error must explain that the replacement was preserved"
+    );
+}
+
+#[test]
 fn clone_progress_fraction_and_eta_copy() {
     assert_eq!(
         clone_progress_fraction(CloneProgress {
@@ -3074,6 +3143,29 @@ fn add_origin_refuses_existing_and_userinfo() {
     drop(init_repo(other.path()));
     assert!(add_origin(other.path(), "https://ghu_leak@github.com/acme/app.git").is_err());
     assert!(list_remotes(other.path()).expect("none").is_empty());
+}
+
+#[test]
+fn repair_lock_blocks_add_origin() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    drop(init_repo(tmp.path()));
+
+    let result = with_repair_lock_for_test(tmp.path(), || {
+        add_origin(tmp.path(), "https://github.com/acme/app.git")
+    });
+    assert!(
+        result.is_err(),
+        "origin was added while repair held the lock"
+    );
+    assert!(
+        list_remotes(tmp.path()).expect("remotes").is_empty(),
+        "blocked add-origin changed repository configuration"
+    );
+    add_origin(tmp.path(), "https://github.com/acme/app.git").expect("add after release");
+    assert_eq!(
+        list_remotes(tmp.path()).expect("remotes")[0].url,
+        "https://github.com/acme/app.git"
+    );
 }
 
 #[test]
@@ -3728,6 +3820,48 @@ fn catalog_fetch_and_pull_fast_forwards_origin() {
 }
 
 #[test]
+fn fetch_and_pull_upstream_holds_lock_between_fetch_and_pull() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_820);
+    let path = dest.clone();
+    super::remote::AFTER_FETCH_BEFORE_PULL.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(move || {
+            let repo = open_repository(&path).unwrap();
+            assert!(
+                super::repair_journal::lock_repair_operation(&repo).is_err(),
+                "repair acquired the lock between fetch and Pull"
+            );
+        }));
+    });
+    assert_eq!(
+        fetch_and_pull_upstream(&dest, "origin", None).expect("pull"),
+        PullResult::FastForward
+    );
+    assert!(dest.join("added.txt").exists());
+}
+
+#[test]
+fn fetch_and_continue_pull_holds_lock_between_fetch_and_continue() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_820);
+    let path = dest.clone();
+    super::remote::AFTER_FETCH_BEFORE_PULL.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(move || {
+            let repo = open_repository(&path).unwrap();
+            assert!(
+                super::repair_journal::lock_repair_operation(&repo).is_err(),
+                "repair acquired the lock between fetch and continue-Pull"
+            );
+        }));
+    });
+    assert_eq!(
+        fetch_and_continue_pull(&dest, "origin", None).expect("pull"),
+        ContinuePull::Pulled(PullResult::FastForward)
+    );
+    assert!(dest.join("added.txt").exists());
+}
+
+#[test]
 fn pull_fast_forward_adds_file_and_stays_clean() {
     let (origin, _parent, dest) = clone_fixture();
     let origin_repo = open_repository(origin.path()).expect("origin");
@@ -3757,6 +3891,188 @@ fn pull_fast_forward_adds_file_and_stays_clean() {
     );
     let status = load_status(&dest).expect("status");
     assert!(status.is_clean(), "{:?}", status.entries);
+}
+
+#[test]
+fn repair_lock_blocks_direct_pull_before_checkout() {
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_831);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let repo = open_repository(&dest).expect("repo");
+    let before_head = repo.head().expect("head").target();
+    let before_index = std::fs::read(repo.path().join("index")).expect("index");
+    let repair = super::repair_journal::lock_repair_operation(&repo).expect("repair lock");
+
+    assert!(
+        pull_upstream(&dest).is_err(),
+        "direct Pull must refuse while repair holds the lock"
+    );
+    assert_eq!(repo.head().expect("head").target(), before_head);
+    assert_eq!(
+        std::fs::read(repo.path().join("index")).expect("index"),
+        before_index
+    );
+    assert!(!dest.join("added.txt").exists());
+    drop(repair);
+    assert_eq!(pull_upstream(&dest).expect("pull"), PullResult::FastForward);
+    assert_eq!(
+        std::fs::read_to_string(dest.join("added.txt")).unwrap(),
+        "upstream\n"
+    );
+}
+
+#[test]
+fn direct_pull_reports_replaced_operation_lock() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_831);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let repo = open_repository(&dest).expect("repo");
+    let before_head = repo.head().expect("head").target();
+    let lock = repo.path().join("git-manager/operation.lock");
+    super::remote::BEFORE_PULL_REF_COMMIT.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(move || {
+            std::fs::rename(&lock, lock.with_file_name("previous.lock")).unwrap();
+            std::fs::write(&lock, b"").unwrap();
+            std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }));
+    });
+
+    let result = pull_upstream(&dest);
+    assert!(result.is_err(), "Pull must report the replaced lock");
+    assert!(result
+        .unwrap_err()
+        .message()
+        .contains("operation lock changed"));
+    assert_ne!(repo.head().expect("head").target(), before_head);
+}
+
+#[test]
+#[cfg(unix)]
+fn ordinary_pull_reports_checkout_after_ref_commit_failure() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (origin, _parent, dest) = clone_fixture();
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_831);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let repo = open_repository(&dest).expect("repo");
+    let before_head = repo.head().expect("head").target();
+    let ref_dir = repo.path().join("refs/heads");
+    let permissions = std::fs::metadata(&ref_dir).expect("ref dir").permissions();
+    let hook_dir = ref_dir.clone();
+    super::remote::BEFORE_PULL_REF_COMMIT.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(move || {
+            std::fs::set_permissions(&hook_dir, std::fs::Permissions::from_mode(0o555))
+                .expect("block ref update");
+        }));
+    });
+    let result = pull_upstream(&dest);
+    std::fs::set_permissions(&ref_dir, permissions).expect("restore ref permissions");
+    let err = result.expect_err("ref commit must fail");
+    assert!(
+        err.message().contains("checkout may have changed"),
+        "Pull did not report the checkout: {err}"
+    );
+    assert_eq!(
+        open_repository(&dest)
+            .expect("repo")
+            .head()
+            .expect("head")
+            .target(),
+        before_head,
+        "failed ref commit changed HEAD"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("added.txt")).expect("checked out file"),
+        "upstream\n"
+    );
+}
+
+#[test]
+fn linked_unconfirmed_pull_preserves_baseline_and_foreign_temp() {
+    let (origin, _parent, dest) = clone_fixture();
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: crate::github::GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        },
+        about: None,
+        stars: None,
+    };
+    crate::worktree::clone_record::record_clone(&dest, &record).expect("record");
+    let repo = open_repository(&dest).expect("repo");
+    let state_path = repo.path().join("git-manager/clone.json");
+    let tmp_path = repo.path().join("git-manager/.clone.json.tmp");
+    let before_state = std::fs::read(&state_path).expect("state");
+    let before_head = repo.head().expect("head").target();
+    drop(repo);
+    std::fs::write(&tmp_path, "another writer").expect("temp file");
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_832);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let err = pull_upstream(&dest).expect_err("verified preview required");
+    assert!(
+        err.message().contains("verified preview"),
+        "Pull did not report the source-update requirement: {err}"
+    );
+    assert_eq!(
+        open_repository(&dest)
+            .expect("repo")
+            .head()
+            .expect("head")
+            .target(),
+        before_head
+    );
+    assert_eq!(std::fs::read(state_path).expect("state"), before_state);
+    assert_eq!(
+        std::fs::read_to_string(tmp_path).expect("temp file"),
+        "another writer"
+    );
+}
+
+#[test]
+fn linked_fast_forward_locked_ref_preserves_worktree_and_index() {
+    let (origin, _parent, dest) = clone_fixture();
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: crate::github::GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        },
+        about: None,
+        stars: None,
+    };
+    crate::worktree::clone_record::record_clone(&dest, &record).expect("record");
+    commit_rel(origin.path(), "added.txt", "upstream\n", 1_800_000_831);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let repo = open_repository(&dest).expect("repo");
+    let head = repo.head().expect("head");
+    let before_head = head.target();
+    let lock = repo
+        .path()
+        .join(format!("{}.lock", head.name().expect("ref")));
+    let index_path = repo.path().join("index");
+    let before_index = std::fs::read(&index_path).expect("index");
+    std::fs::write(&lock, "another writer").expect("lock ref");
+    drop(head);
+    drop(repo);
+    assert!(pull_upstream(&dest).is_err(), "locked ref must refuse Pull");
+    assert!(
+        !dest.join("added.txt").exists(),
+        "failed Pull changed worktree"
+    );
+    assert_eq!(
+        std::fs::read(index_path).expect("index"),
+        before_index,
+        "failed Pull changed index"
+    );
+    assert_eq!(
+        open_repository(&dest)
+            .expect("repo")
+            .head()
+            .expect("head")
+            .target(),
+        before_head
+    );
 }
 
 #[test]
@@ -5122,7 +5438,9 @@ fn unstash_path_refuses_git_dir() {
 #[test]
 fn unstash_path_has_no_fetch_or_commit_index() {
     const STASH: &str = include_str!("stash.rs");
-    let start = STASH.find("pub fn unstash_path").expect("unstash_path");
+    let start = STASH
+        .find("fn unstash_path_locked")
+        .expect("unstash_path_locked");
     let body = &STASH[start..start + 2800];
     assert!(body.contains("write_stash_blob"));
     assert!(body.contains("tree_set_path"));
@@ -5690,6 +6008,149 @@ fn internal_mgr_files_stay_out_of_status() {
 }
 
 #[test]
+fn generated_readme_is_not_in_status_or_stage_all() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let readme = ".git-mgr/data/README.md";
+    write_rel(
+        dir,
+        readme,
+        &format!(
+            "{}\n\n# Repository icon\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        ),
+    );
+    write_rel(dir, "new-file.txt", "user data\n");
+    let status = load_status(dir).expect("status");
+    assert!(
+        status.entries.iter().all(|entry| entry.path != readme),
+        "generated README appeared in status"
+    );
+    stage_unstaged(dir).expect("stage all");
+    let repo = git2::Repository::open(dir).expect("repo");
+    let index = repo.index().expect("index");
+    assert!(
+        index.get_path(Path::new(readme), 0).is_none(),
+        "generated README was staged"
+    );
+    assert!(
+        index.get_path(Path::new("new-file.txt"), 0).is_some(),
+        "user file was not staged"
+    );
+}
+
+#[test]
+fn readme_status_keeps_user_owned_and_staged_files() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let readme = ".git-mgr/data/README.md";
+    write_rel(dir, readme, "user-owned README\n");
+    assert!(load_status(dir)
+        .expect("user-owned status")
+        .entries
+        .iter()
+        .any(|entry| entry.path == readme));
+
+    write_rel(
+        dir,
+        readme,
+        &format!("{}\n", crate::worktree::data::REPO_ICON_README_BANNER_LINE),
+    );
+    stage_path(dir, Path::new(readme)).expect("stage explicitly");
+    assert!(load_status(dir)
+        .expect("staged status")
+        .entries
+        .iter()
+        .any(|entry| entry.path == readme && entry.staged == Some(StatusKind::Added)));
+    commit_index(dir, "add readme").expect("commit");
+    write_rel(
+        dir,
+        readme,
+        &format!(
+            "{}\nchanged\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        ),
+    );
+    assert!(load_status(dir)
+        .expect("tracked status")
+        .entries
+        .iter()
+        .any(|entry| entry.path == readme && entry.unstaged == Some(StatusKind::Modified)));
+}
+
+#[test]
+fn ignored_generated_readme_stays_out_of_status() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let readme = ".git-mgr/data/README.md";
+    write_rel(dir, ".gitignore", ".git-mgr/\n");
+    write_rel(
+        dir,
+        readme,
+        &format!("{}\n", crate::worktree::data::REPO_ICON_README_BANNER_LINE),
+    );
+    assert!(load_status(dir)
+        .expect("status")
+        .entries
+        .iter()
+        .all(|entry| entry.path != readme));
+}
+
+#[cfg(unix)]
+#[test]
+fn generated_readme_symlink_remains_visible() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    write_rel(
+        dir,
+        "target.txt",
+        &format!("{}\n", crate::worktree::data::REPO_ICON_README_BANNER_LINE),
+    );
+    std::fs::create_dir_all(dir.join(".git-mgr/data")).expect("data directory");
+    std::os::unix::fs::symlink("../../target.txt", dir.join(".git-mgr/data/README.md"))
+        .expect("symlink");
+    assert!(
+        load_status(dir)
+            .expect("status")
+            .entries
+            .iter()
+            .any(|entry| entry.path == ".git-mgr/data/README.md"),
+        "user symlink was hidden"
+    );
+}
+
+#[test]
+fn conflicted_generated_readme_remains_visible() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    let readme = ".git-mgr/data/README.md";
+    write_rel(
+        dir,
+        readme,
+        &format!("{}\n", crate::worktree::data::REPO_ICON_README_BANNER_LINE),
+    );
+    let repo = git2::Repository::open(dir).expect("repo");
+    let mut index = repo.index().expect("index");
+    for (stage, body) in [(1, "base"), (2, "ours"), (3, "theirs")] {
+        let id = repo.blob(body.as_bytes()).expect("blob");
+        index
+            .add(&conflict_index_entry(readme.as_bytes(), id, stage))
+            .expect("conflict stage");
+    }
+    index.write().expect("write index");
+    assert!(
+        load_status(dir)
+            .expect("status")
+            .entries
+            .iter()
+            .any(|entry| entry.path == readme
+                && (entry.staged == Some(StatusKind::Conflicted)
+                    || entry.unstaged == Some(StatusKind::Conflicted))),
+        "conflicted README was hidden"
+    );
+}
+
+#[test]
 fn mgr_data_tracked_despite_user_ignore() {
     let (bare, work) = repo_with_bare_origin();
     let dir = work.path();
@@ -5825,6 +6286,92 @@ fn index_rows(dir: &Path) -> Vec<(String, git2::Oid, u32, bool)> {
 }
 
 #[test]
+fn staged_set_never_overwrites_existing_recovery_backup() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    commit_rel(dir, "a.txt", "original\n", 1_800_004_000);
+    write_rel(dir, "a.txt", "staged\n");
+    stage_path(dir, Path::new("a.txt")).expect("stage");
+    let repo = open_repository(dir).expect("repo");
+    let original = std::fs::read(repo.path().join("index")).expect("index");
+    let recovery = repo.path().join("git-manager/pull-index-backup");
+    std::fs::create_dir_all(recovery.parent().expect("parent")).expect("dir");
+    std::fs::write(&recovery, b"previous recovery").expect("previous recovery");
+    let called = std::cell::Cell::new(false);
+    let set = StagedSet::read(&repo).expect("staged set");
+    let result = set.with_set_aside(&repo, || {
+        called.set(true);
+        Ok(())
+    });
+    assert!(result.is_err(), "existing recovery was overwritten");
+    assert!(!called.get(), "operation ran despite existing recovery");
+    assert_eq!(
+        std::fs::read(&recovery).expect("recovery"),
+        b"previous recovery"
+    );
+    assert_eq!(
+        std::fs::read(repo.path().join("index")).expect("index"),
+        original
+    );
+}
+
+#[test]
+fn staged_set_retains_index_backup_when_operation_fails() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    commit_rel(dir, "a.txt", "original\n", 1_800_004_000);
+    write_rel(dir, "a.txt", "staged\n");
+    stage_path(dir, Path::new("a.txt")).expect("stage");
+    let repo = open_repository(dir).expect("repo");
+    let original = std::fs::read(repo.path().join("index")).expect("index");
+    let set = StagedSet::read(&repo).expect("staged set");
+    let result: Result<(), git2::Error> = set.with_set_aside(&repo, || {
+        Err(git2::Error::from_str("injected operation failure"))
+    });
+    let error = result.expect_err("operation must fail").to_string();
+    assert!(
+        error.contains("original index saved at"),
+        "operation failure did not report the recovery copy: {error}"
+    );
+    assert_eq!(
+        std::fs::read(repo.path().join("git-manager/pull-index-backup")).expect("recovery index"),
+        original
+    );
+}
+
+#[test]
+fn staged_set_retains_index_backup_when_restore_fails() {
+    let (_bare, work) = repo_with_bare_origin();
+    let dir = work.path();
+    commit_rel(dir, "a.txt", "original\n", 1_800_004_000);
+    write_rel(dir, "a.txt", "staged\n");
+    stage_path(dir, Path::new("a.txt")).expect("stage");
+    let repo = open_repository(dir).expect("repo");
+    let original = std::fs::read(repo.path().join("index")).expect("index");
+    let lock = repo.path().join("index.lock");
+    let set = StagedSet::read(&repo).expect("staged set");
+    let result: Result<(), git2::Error> = set.with_set_aside(&repo, || {
+        std::fs::write(&lock, "another writer").expect("lock");
+        Err(git2::Error::from_str("injected operation failure"))
+    });
+    let err = result.expect_err("operation must fail").to_string();
+    assert!(
+        err.contains("injected operation failure")
+            && err.contains("could not restore staged index"),
+        "both failures must be reported: {err}"
+    );
+    assert_eq!(
+        std::fs::read(repo.path().join("git-manager/pull-index-backup")).expect("recovery index"),
+        original,
+        "recovery index must preserve the original bytes"
+    );
+    assert_eq!(
+        std::fs::read_to_string(lock).expect("lock"),
+        "another writer"
+    );
+}
+
+#[test]
 fn staged_set_round_trips_partial_rename_and_intent_to_add() {
     let (_bare, work) = repo_with_bare_origin();
     let dir = work.path();
@@ -5872,6 +6419,10 @@ fn staged_set_round_trips_partial_rename_and_intent_to_add() {
         .expect("aside");
     assert_eq!(inside, head, "set aside leaves HEAD's tree in the index");
     assert_eq!(index_rows(dir), before, "staged set restored exactly");
+    assert!(
+        !repo.path().join("git-manager/pull-index-backup").exists(),
+        "successful operation left a recovery backup"
+    );
     assert_eq!(["a.txt", "c.txt", "d.txt"].map(bytes), files);
 }
 
@@ -5956,7 +6507,6 @@ fn conflicted_pull_restages_data_into_the_open_merge() {
     assert_eq!(staged_blob(&dest, rel), Some(staged), "staging preserved");
 }
 
-const MGR_README: &str = ".git-mgr/data/README.md";
 const MGR_CLONE: &str = ".git-mgr/data/clone.json";
 
 fn head_commit(dir: &Path) -> (git2::Oid, String, usize) {
@@ -5967,230 +6517,6 @@ fn head_commit(dir: &Path) -> (git2::Oid, String, usize) {
         commit.message().unwrap_or_default().to_string(),
         commit.parent_count(),
     )
-}
-
-#[test]
-fn mgr_commit_takes_only_the_given_paths_with_trailer() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    let (before, _, _) = head_commit(dir);
-    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
-    write_rel(dir, MGR_CLONE, "{}\n");
-    write_rel(dir, ".git-mgr/data/icon.svg", "<svg/>\n");
-    let outcome =
-        commit_mgr_data_paths(dir, &[MGR_README, MGR_CLONE], &MgrCommitMessage::creation())
-            .expect("commit");
-    assert!(
-        matches!(outcome, MgrCommitOutcome::Committed(_)),
-        "{outcome:?}"
-    );
-    let (after, message, parents) = head_commit(dir);
-    assert_ne!(after, before);
-    assert_eq!(parents, 1);
-    assert!(head_tree_has(dir, MGR_README) && head_tree_has(dir, MGR_CLONE));
-    assert!(
-        !head_tree_has(dir, ".git-mgr/data/icon.svg"),
-        "user data stays out"
-    );
-    assert!(message.starts_with("chore(git-mgr): "), "{message}");
-    assert!(
-        message.contains(&format!("- {MGR_README}\n- {MGR_CLONE}\n")),
-        "{message}"
-    );
-    assert!(message.contains(concat!("Git Manager ", env!("CARGO_PKG_VERSION"))));
-    assert!(
-        message.trim_end().ends_with(GENERATED_BY_TRAILER),
-        "{message}"
-    );
-    assert!(message.lines().all(|line| line.len() <= 72), "{message}");
-}
-
-#[test]
-fn creation_commit_restores_partial_staging() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    commit_rel(dir, "a.txt", "one\ntwo\n", 1_800_005_000);
-    commit_rel(dir, "b.txt", "bee\n", 1_800_005_060);
-    let repo = open_repository(dir).expect("repo");
-    let mut index = repo.index().expect("index");
-    index.read(true).expect("read");
-    write_rel(dir, "a.txt", "ONE\ntwo\nthree\n");
-    let mut a = index.get_path(Path::new("a.txt"), 0).expect("a");
-    a.id = repo.blob(b"ONE\ntwo\n").expect("blob");
-    index.add(&a).expect("partial");
-    let mut c = index.get_path(Path::new("b.txt"), 0).expect("b");
-    c.path = b"c.txt".to_vec();
-    index.add(&c).expect("c");
-    index.remove(Path::new("b.txt"), 0).expect("rm b");
-    std::fs::rename(dir.join("b.txt"), dir.join("c.txt")).expect("mv");
-    write_rel(dir, "d.txt", "dee\n");
-    let mut d = index.get_path(Path::new("c.txt"), 0).expect("c");
-    d.path = b"d.txt".to_vec();
-    d.id = repo.blob(b"").expect("empty");
-    d.flags_extended = 1 << 13;
-    index.add(&d).expect("ita");
-    index.write().expect("write");
-    let before_rows = index_rows(dir);
-    let old_tree = repo.head().expect("head").peel_to_tree().expect("tree");
-    let bytes = |rel: &str| std::fs::read(dir.join(rel)).expect("bytes");
-    let files = ["a.txt", "c.txt", "d.txt"].map(bytes);
-    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
-    let outcome =
-        commit_mgr_data_paths(dir, &[MGR_README], &MgrCommitMessage::creation()).expect("commit");
-    assert!(
-        matches!(outcome, MgrCommitOutcome::Committed(_)),
-        "{outcome:?}"
-    );
-    let new_tree = repo.head().expect("head").peel_to_tree().expect("tree");
-    let diff = repo
-        .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)
-        .expect("diff");
-    let changed: Vec<String> = diff
-        .deltas()
-        .filter_map(|delta| delta.new_file().path().map(|p| p.display().to_string()))
-        .collect();
-    assert_eq!(
-        changed,
-        [MGR_README],
-        "commit is HEAD plus the data path only"
-    );
-    let mut after_rows = index_rows(dir);
-    after_rows.retain(|row| row.0 != MGR_README);
-    assert_eq!(after_rows, before_rows, "staged set restored exactly");
-    assert_eq!(["a.txt", "c.txt", "d.txt"].map(bytes), files);
-}
-
-#[test]
-fn creation_commit_waits_in_merge_rebase_detached() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
-    let (tip, _, _) = head_commit(dir);
-    let git_dir = dir.join(".git");
-    let msg = MgrCommitMessage::creation();
-    std::fs::write(git_dir.join("MERGE_HEAD"), format!("{tip}\n")).expect("merge head");
-    let merge = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("merge");
-    std::fs::remove_file(git_dir.join("MERGE_HEAD")).expect("rm");
-    std::fs::create_dir_all(git_dir.join("rebase-merge")).expect("rebase");
-    let rebase = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("rebase");
-    std::fs::remove_dir_all(git_dir.join("rebase-merge")).expect("rm");
-    let repo = open_repository(dir).expect("repo");
-    repo.set_head_detached(tip).expect("detach");
-    let detached = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("detached");
-    repo.set_head("refs/heads/main").expect("attach");
-    assert_eq!(
-        [merge, rebase, detached],
-        [
-            MgrCommitOutcome::Wait(MgrCommitWait::Busy),
-            MgrCommitOutcome::Wait(MgrCommitWait::Busy),
-            MgrCommitOutcome::Wait(MgrCommitWait::DetachedHead),
-        ]
-    );
-    assert_eq!(head_commit(dir).0, tip, "no commit while waiting");
-    let later = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("later");
-    assert!(matches!(later, MgrCommitOutcome::Committed(_)), "{later:?}");
-}
-
-#[test]
-fn creation_commit_is_inaugural_on_an_empty_repo() {
-    let tmp = tempfile::tempdir().expect("tmp");
-    let repo = init_repo(tmp.path());
-    set_identity(&repo);
-    write_rel(
-        tmp.path(),
-        MGR_README,
-        "> This file is written by Git Manager.\n",
-    );
-    let outcome = commit_mgr_data_paths(tmp.path(), &[MGR_README], &MgrCommitMessage::creation())
-        .expect("commit");
-    assert!(
-        matches!(outcome, MgrCommitOutcome::Committed(_)),
-        "{outcome:?}"
-    );
-    let (_, _, parents) = head_commit(tmp.path());
-    assert_eq!(parents, 0, "inaugural commit");
-}
-
-#[test]
-fn creation_commit_waits_without_identity() {
-    let tmp = tempfile::tempdir().expect("tmp");
-    let repo = init_repo(tmp.path());
-    let mut config = repo.config().expect("config");
-    config.set_str("user.name", "").expect("name");
-    config.set_str("user.email", "").expect("email");
-    write_rel(
-        tmp.path(),
-        MGR_README,
-        "> This file is written by Git Manager.\n",
-    );
-    let outcome = commit_mgr_data_paths(tmp.path(), &[MGR_README], &MgrCommitMessage::creation())
-        .expect("wait");
-    assert_eq!(outcome, MgrCommitOutcome::Wait(MgrCommitWait::NoIdentity));
-    assert!(repo.head().is_err(), "no fallback identity, no commit");
-}
-
-#[test]
-fn creation_commit_runs_no_hooks() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    let hooks = dir.join(".git").join("hooks-live");
-    std::fs::create_dir_all(&hooks).expect("hooks");
-    let marker = dir.join("hook-ran");
-    let hook = hooks.join("pre-commit");
-    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).expect("hook");
-    let mut perms = std::fs::metadata(&hook).expect("meta").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&hook, perms).expect("chmod");
-    let repo = open_repository(dir).expect("repo");
-    repo.config()
-        .expect("config")
-        .set_str("core.hooksPath", hooks.to_str().expect("utf8"))
-        .expect("hooks path");
-    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
-    let outcome =
-        commit_mgr_data_paths(dir, &[MGR_README], &MgrCommitMessage::creation()).expect("commit");
-    assert!(
-        matches!(outcome, MgrCommitOutcome::Committed(_)),
-        "{outcome:?}"
-    );
-    assert!(!marker.exists(), "RULES: no repo hooks");
-}
-
-#[test]
-fn mgr_commit_refuses_paths_outside_data() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    let (tip, _, _) = head_commit(dir);
-    write_rel(dir, ".git-mgr/library.json", "{}\n");
-    for rel in [".git-mgr/library.json", "src/main.rs", ".git-mgr/data/../x"] {
-        let result = commit_mgr_data_paths(dir, &[rel], &MgrCommitMessage::creation());
-        assert!(
-            matches!(&result, Err(err) if err.message().contains("not a .git-mgr/data path")),
-            "{rel}: {result:?}"
-        );
-    }
-    assert_eq!(head_commit(dir).0, tip);
-}
-
-#[test]
-fn mgr_commit_waits_on_index_lock_and_skips_unchanged() {
-    let (_bare, work) = repo_with_bare_origin();
-    let dir = work.path();
-    write_rel(dir, MGR_README, "> This file is written by Git Manager.\n");
-    let lock = dir.join(".git").join("index.lock");
-    std::fs::write(&lock, "").expect("lock");
-    let msg = MgrCommitMessage::creation();
-    let locked = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("locked");
-    std::fs::remove_file(&lock).expect("unlock");
-    assert_eq!(locked, MgrCommitOutcome::Wait(MgrCommitWait::IndexLocked));
-    let first = commit_mgr_data_paths(dir, &[MGR_README], &msg).expect("first");
-    assert!(matches!(first, MgrCommitOutcome::Committed(_)), "{first:?}");
-    let again = commit_mgr_data_paths(dir, &[MGR_README, MGR_CLONE], &msg).expect("again");
-    assert_eq!(
-        again,
-        MgrCommitOutcome::Nothing,
-        "unchanged and missing paths"
-    );
 }
 
 const CHOOSER_REL: &str = ".git-mgr/data/about.json";
@@ -6222,6 +6548,33 @@ fn head_blob(dir: &Path, rel: &str) -> Option<git2::Oid> {
 
 fn choose(dir: &Path, choice: StagedChoice) -> Result<PullResult, PullError> {
     pull_with_choices(dir, &[(CHOOSER_REL.to_string(), choice)])
+}
+
+#[test]
+fn staged_choice_holds_lock_between_pulls_and_restoration() {
+    let (_origin, _parent, dest, mine) = chooser_fixture(false);
+    let outcomes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let observed = outcomes.clone();
+    let path = dest.clone();
+    super::staged_choice::CHOOSER_LOCK_PROBE.with(|probe| {
+        *probe.borrow_mut() = Some(Box::new(move || {
+            let repo = open_repository(&path).unwrap();
+            observed
+                .borrow_mut()
+                .push(super::repair_journal::lock_repair_operation(&repo).is_err());
+        }));
+    });
+    let result = choose(&dest, StagedChoice::KeepMine);
+    super::staged_choice::CHOOSER_LOCK_PROBE.with(|probe| *probe.borrow_mut() = None);
+    assert_eq!(
+        *outcomes.borrow(),
+        [true, true],
+        "repair must be excluded between chooser steps"
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(staged_blob(&dest, CHOOSER_REL), Some(mine));
+    let repo = open_repository(&dest).unwrap();
+    assert!(super::repair_journal::lock_repair_operation(&repo).is_ok());
 }
 
 #[test]

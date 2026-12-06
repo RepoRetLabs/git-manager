@@ -82,6 +82,7 @@ pub(crate) struct PreviewPane {
     pub(crate) stash_compare: Rc<Cell<bool>>,
     /// GitHub-tab merge compare is using the Before/After preview.
     pub(crate) conflict_compare: Rc<Cell<bool>>,
+    pub(crate) conflict_leases: Rc<RefCell<Vec<git::WorktreeBufferLease>>>,
     /// Merge base for the open conflict. Each pane diffs against this, not the other pane.
     pub(crate) conflict_base: Rc<RefCell<Option<String>>>,
     /// Optional. When on, Use local / Use pull keeps one changed section.
@@ -190,19 +191,9 @@ pub(crate) struct HistoryPageEvent {
     pub(crate) result: Result<CommitWalkPage, String>,
 }
 
-/// One finished Tools task shown on the path-button pill.
-#[derive(Clone, Debug)]
-pub(crate) struct IslandNotice {
-    pub(crate) repo: PathBuf,
-    pub(crate) serial: u32,
-    pub(crate) command: String,
-    pub(crate) duration_ms: u128,
-}
-
 /// One queued path-button notice. A message keeps its [`adw::Toast`] alive.
 #[derive(Clone)]
 pub(crate) enum IslandQueued {
-    Task(IslandNotice),
     Message(MessageNotice),
 }
 
@@ -345,22 +336,13 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_busy_content: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) tools_output_at: Rc<RefCell<HashMap<u32, Instant>>>,
     pub(crate) tools_fg_sample: Rc<RefCell<HashMap<u32, crate::process::FgSample>>>,
-    pub(crate) tools_busy_since: Rc<RefCell<HashMap<u32, Instant>>>,
-    /// Foreground `comm` captured when a Tools serial becomes busy.
-    pub(crate) tools_busy_cmd: Rc<RefCell<HashMap<u32, String>>>,
-    pub(crate) tools_complete_media: Rc<RefCell<Option<gtk::MediaFile>>>,
-    /// Worktrees with a completed Tools task not yet opened.
-    pub(crate) tools_unseen_complete: Rc<RefCell<HashSet<PathBuf>>>,
-    pub(crate) path_done_dot: gtk::Image,
-    /// Path page and the finished-task page. Only the button width animates.
+    /// Keep the optional app-success sound alive during playback.
+    #[cfg_attr(test, allow(dead_code))]
+    pub(crate) app_success_media: Rc<RefCell<Option<gtk::MediaFile>>>,
+    /// Path page and toast page. Only the button width animates.
     pub(crate) island_stack: gtk::Stack,
     pub(crate) island_row: gtk::Box,
-    pub(crate) island_repo: gtk::Label,
-    pub(crate) island_command: gtk::Label,
-    pub(crate) island_duration: gtk::Label,
     pub(crate) island_badge: gtk::Label,
-    pub(crate) island_sep_a: gtk::Label,
-    pub(crate) island_sep_b: gtk::Label,
     pub(crate) island_message: gtk::Label,
     pub(crate) island_card: gtk::Overlay,
     pub(crate) island_card_ring: gtk::Box,
@@ -929,6 +911,7 @@ pub(crate) struct ChangesPane {
     /// Right file whose Files row is dimmed because it is tucked. `None` when both are showing.
     pub(crate) tucked_dim: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    pub(crate) tree_source_paths: Rc<RefCell<Option<std::collections::BTreeSet<String>>>>,
     /// Typed name prefix for Files-list letter navigation. Cleared after one second.
     pub(crate) tree_typeahead: Rc<RefCell<String>>,
     pub(crate) tree_typeahead_at: Rc<Cell<Option<Instant>>>,

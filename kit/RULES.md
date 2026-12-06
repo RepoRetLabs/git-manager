@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.215"
+version: "2.7.217"
 status: current
 audience:
   - developers
@@ -181,7 +181,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop. On Archived Repositories, arrows move that list and Enter follows Restore or Open |
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
 | Clone from GitHub panel, URL parser, queue, and batch runner | `src/app/window/clone_panel.rs`, `src/library/clone_url.rs`, `src/library/clone_queue.rs`, `src/library/clone_batch.rs` — `Ctrl+D` and the Repository Center header/sidebar **Clone** button; public `https://github.com/owner/repo` validation, collision `-2`/`-3` suffixing, serial FIFO queue shared with catalog and archive clones, **Detach from GitHub Source** confirm, and **Restore Link** |
-| Linked-clone `.git-mgr/data/clone.json` record, Pull metadata refresh, push guard, and staged-overlap chooser | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/worktree/push_guard.rs`, `src/git/staged_set.rs`, `src/git/staged_choice.rs`, `src/app/window/staged_chooser.rs` — `0600` atomic write, `clone: save GitHub source metadata` initial commit, Pull metadata fold or fallback commit, push refusal while `linked: true` and to original `source` after Detach, and R9.4 chooser when Pull collides with staged `.git-mgr/data` files |
+| Clone identity, source-managed updates, commit/push guards, and ordinary staged-overlap chooser | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/worktree/push_guard.rs`, `src/git/source_update.rs`, `src/git/staged_set.rs`, `src/git/staged_choice.rs`, `src/app/window/staged_chooser.rs` — private `.git/git-manager/clone.json`, no automatic metadata commits, legacy-record fallback, linked commit/Push refusal, detached source-update refusal, confirmed source replacement with recovery preservation and retained Local only files; staged chooser remains for ordinary repositories. Behavior: [CLI-GUIDE](../CLI-GUIDE.md#source-managed-clones); trust: [SECURITY](../SECURITY.md#source-managed-replacement) |
 | clone-v1 annex | [docs/plan/archive/clone-v1/](../docs/plan/archive/clone-v1/) — done; public URL clone dialog & FIFO queue, `.git-mgr/data/clone.json`, linked-clone push guard, Detach/Restore Link, Pull refresh & staged-overlap chooser, and `Clone from GitHub` sidebar group |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`). Right-click Expand and Collapse show only on a folder that has children. Expand opens that folder and the folders directly inside it, and each of those is watched. A folder already opened further down stays open, including when a folder in between was closed with the arrow. Collapse closes that folder and everything under it, and those watches stop. A file, an empty folder, and empty space do not show those items |
@@ -407,6 +407,8 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.217 | Map source-managed replacement, preservation and linked/detached guards (2026-12-03) |
+| 2.7.216 | Map private clone state and the linked Pull safeguards without automatic metadata commits (2026-11-22) |
 | 2.7.215 | Debian 13 packaging is `packaging/linux/debian/deb13/` (2026-10-24) |
 | 2.7.214 | Tools terminal and overlay slide live under `src/host/linux/common/tools/` (2026-10-24) |
 | 2.7.213 | Files empty copy, tab hold, and version chrome clear live in `src/host/linux/common/ui/files_tree.rs` (2026-10-24) |

@@ -483,12 +483,15 @@ pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool)
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let login = settings::load_github_login(reload.settings.as_ref());
-    if login.trim().is_empty() {
+    if crate::worktree::clone_record::read_clone_state(&path).is_some_and(|s| !s.linked) {
         return;
     }
     let is_linked_clone =
         crate::worktree::clone_record::read_clone_state(&path).is_some_and(|state| state.linked);
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if login.trim().is_empty() && !is_linked_clone {
+        return;
+    }
     let (_publish, need, _ahead, _behind) =
         github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
     if need == github::GithubSyncNeed::CreateAndPush {
@@ -2566,6 +2569,15 @@ pub(crate) fn do_clone_archive(
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
+    let source = match github::parse_clone_url(url) {
+        Ok(source) => source,
+        Err(_) => {
+            reload.post_toast(adw::Toast::new(
+                "The clone source is not a public GitHub URL.",
+            ));
+            return;
+        }
+    };
     let Some(zip_name) = library::clone_archive::clone_archive_zip_name(repo_name) else {
         reload.post_toast(adw::Toast::new(
             "That repository name cannot be an archive.",
@@ -2604,12 +2616,14 @@ pub(crate) fn do_clone_archive(
                 library::clone_archive::wipe_clone_temp(&temp);
                 Err(err)
             }
-            Ok(_) => {
-                library::clone_archive::finish_clone_archive(&temp, &projects, &repo_name, &|| {
-                    cancel.load(Ordering::SeqCst)
-                })
-                .map_err(|err| err.to_string())
-            }
+            Ok(_) => library::clone_archive::finish_linked_clone_archive(
+                &temp,
+                &projects,
+                &repo_name,
+                &source,
+                &|| cancel.load(Ordering::SeqCst),
+            )
+            .map_err(|err| err.to_string()),
         }
     });
     let reload_ok = reload.clone();
@@ -2811,10 +2825,6 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
     }
     let projects = crate::settings::load_projects_folder(reload.settings.as_ref())
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    let idle = !reload.clone_queue.borrow().busy();
-    if idle {
-        crate::worktree::clone_record::wipe_clone_temps(&projects);
-    }
     let parent = app_window_parent(reload);
     let known = {
         let locals = Rc::clone(&reload.github_catalog_locals);
@@ -2853,6 +2863,10 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
             "Cloned {}",
             recents::basename_label(dest)
         )));
+    }));
+    let success_reload = reload.clone();
+    bound.set_on_success(Rc::new(move || {
+        super::island::play_app_success(&success_reload)
     }));
     let state_reload = reload.clone();
     bound.set_on_state_change(Rc::new(move || {

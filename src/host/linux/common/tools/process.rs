@@ -272,13 +272,6 @@ pub fn argv_is_grok_turn_inhibit(argv: &[String]) -> bool {
     who_ok && why_ok
 }
 
-/// Foreground program name (`comm` of the shell tty's `tpgid`). Never argv.
-#[must_use]
-pub fn fg_command_label(shell_pid: i32) -> Option<String> {
-    let stat = read_proc_stat(shell_pid)?;
-    read_comm(stat.tpgid)
-}
-
 fn read_comm(pid: i32) -> Option<String> {
     if !valid_proc_pid(pid) {
         return None;
@@ -735,12 +728,6 @@ mod tests {
         assert!(!argv_is_grok_turn_inhibit(&parse_argv(
             b"not-systemd-inhibit\0--who=grok\0--why=agent turn in progress\0"
         )));
-    }
-
-    #[test]
-    fn fg_command_label_rejects_a_kernel_pid() {
-        assert!(fg_command_label(0).is_none());
-        assert!(fg_command_label(1).is_none());
     }
 
     #[test]

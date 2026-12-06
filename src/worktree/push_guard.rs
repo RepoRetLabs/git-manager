@@ -1,15 +1,12 @@
 //! Push block for a linked clone (11d0).
 //!
-//! A repository whose HEAD commit contains `.git-mgr/data/clone.json` is
-//! linked to that source. Every push to every remote is refused until Detach
-//! removes that link. Commit and Pull stay allowed. The 2026-10-14 decision
-//! supersedes build-order v2.1 L433 and R10.3, and the R10.4 reading that
-//! own remotes may be pushed while the clone stays linked.
+//! A linked clone refuses every push until Detach removes the link.
+//! Private state takes precedence; legacy records remain readable.
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-use super::clone_record::{read_clone_state, CloneRecord, CLONE_JSON_REL};
+use super::clone_record::read_clone_state_checked;
 use crate::git::{HttpsPlaintextAuth, PushProgress};
 use crate::github::GithubRepoRef;
 
@@ -41,28 +38,21 @@ pub fn normalize_remote_url(url: &str) -> String {
     rest
 }
 
-/// `clone.json` committed on HEAD. While linked, every remote is blocked.
+/// While linked, every remote is blocked.
 /// After Detach (`"linked": false`), pushes to the user's own remote are
 /// allowed, and pushes to a remote pointing at the original source stay blocked.
-#[must_use]
-pub fn committed_clone_source(workdir: &Path) -> Option<GithubRepoRef> {
-    let repo = git2::Repository::open(workdir).ok()?;
-    let head = repo.head().ok()?;
-    if !head.is_branch() {
-        return None;
-    }
-    let tree = head.peel_to_tree().ok()?;
-    let entry = tree.get_path(Path::new(CLONE_JSON_REL)).ok()?;
-    let blob = repo.find_blob(entry.id()).ok()?;
-    let body = std::str::from_utf8(blob.content()).ok()?;
-    let state = CloneRecord::parse_state(body)?;
+pub fn committed_clone_source(workdir: &Path) -> Result<Option<GithubRepoRef>, git2::Error> {
+    let repo = git2::Repository::open(workdir)?;
+    let Some(state) = read_clone_state_checked(workdir)? else {
+        return Ok(None);
+    };
     if state.linked {
-        return Some(state.record.source);
+        return Ok(Some(state.record.source));
     }
     if push_target_matches_source(&repo, &state.record.source) {
-        return Some(state.record.source);
+        return Ok(Some(state.record.source));
     }
-    None
+    Ok(None)
 }
 
 fn push_target_matches_source(repo: &git2::Repository, source: &GithubRepoRef) -> bool {
@@ -103,7 +93,7 @@ fn remote_matches_source(
 /// Linked clones refuse every remote; detached clones refuse any remote
 /// whose URL points back at the original clone source.
 pub fn check_remote(workdir: &Path, remote_name: &str) -> Result<(), String> {
-    let Some(state) = read_clone_state(workdir) else {
+    let Some(state) = read_clone_state_checked(workdir).map_err(|err| err.to_string())? else {
         return Ok(());
     };
     if state.linked {
@@ -127,12 +117,6 @@ pub fn linked_push_status(source: &GithubRepoRef) -> String {
     )
 }
 
-/// Tooltip on the insensitive Push button.
-#[must_use]
-pub fn linked_push_tooltip(source: &GithubRepoRef) -> String {
-    format!("Linked to github.com/{}. Detach to push.", source.slug())
-}
-
 /// Push with the link block in front. A linked clone sends nothing.
 pub fn push_current_branch_guarded(
     workdir: &Path,
@@ -140,7 +124,9 @@ pub fn push_current_branch_guarded(
     progress: Option<&std::sync::mpsc::Sender<PushProgress>>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<(String, String), git2::Error> {
-    if let Some(source) = committed_clone_source(workdir) {
+    let repo = crate::git::open_repository(workdir)?;
+    crate::git::require_no_repair_journal(&repo)?;
+    if let Some(source) = committed_clone_source(workdir)? {
         return Err(git2::Error::from_str(&linked_push_status(&source)));
     }
     crate::git::push_current_branch_with_progress(workdir, https_auth, progress, cancelled)

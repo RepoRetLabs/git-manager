@@ -486,42 +486,44 @@ pub fn load_undo(workdir: &Path) -> BTreeMap<String, FileUndoRecord> {
 
 /// Write the document (create dirs; atomic rename). An empty map still writes.
 pub fn store_undo(workdir: &Path, files: &BTreeMap<String, FileUndoRecord>) -> io::Result<()> {
-    if files.len() > UNDO_MAX_FILES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "undo document has too many paths",
-        ));
-    }
-    for (rel, record) in files {
-        if !undo_rel_ok(rel) || !record_ok(record) {
+    crate::git::with_worktree_operation_io(workdir, "save worklist undo", || {
+        if files.len() > UNDO_MAX_FILES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "undo path or snapshot is not storable",
+                "undo document has too many paths",
             ));
         }
-    }
-    let body = undo_body(files);
-    if body.len() as u64 > UNDO_MAX_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "undo document is too large",
-        ));
-    }
-    let dest = undo_path(workdir);
-    let Some(parent) = dest.parent() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "invalid undo path",
-        ));
-    };
-    fs::create_dir_all(parent)?;
-    let tmp = dest.with_extension("json.tmp");
-    {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(body.as_bytes())?;
-        file.sync_all()?;
-    }
-    fs::rename(&tmp, &dest)
+        for (rel, record) in files {
+            if !undo_rel_ok(rel) || !record_ok(record) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "undo path or snapshot is not storable",
+                ));
+            }
+        }
+        let body = undo_body(files);
+        if body.len() as u64 > UNDO_MAX_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "undo document is too large",
+            ));
+        }
+        let dest = undo_path(workdir);
+        let Some(parent) = dest.parent() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid undo path",
+            ));
+        };
+        fs::create_dir_all(parent)?;
+        let tmp = dest.with_extension("json.tmp");
+        {
+            let mut file = fs::File::create(&tmp)?;
+            file.write_all(body.as_bytes())?;
+            file.sync_all()?;
+        }
+        fs::rename(&tmp, &dest)
+    })
 }
 
 fn record_ok(record: &FileUndoRecord) -> bool {

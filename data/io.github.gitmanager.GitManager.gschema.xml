@@ -54,8 +54,13 @@
     </key>
     <key name="os-notifications" type="b">
       <default>true</default>
-      <summary>Operating-system notifications</summary>
-      <description>When true, send a desktop notification when a Tools task finishes. The in-app message still shows when false. Default true.</description>
+      <summary>Deprecated terminal notifications</summary>
+      <description>Retained for compatibility; terminal completion notifications are no longer sent.</description>
+    </key>
+    <key name="app-success-sound" type="b">
+      <default>false</default>
+      <summary>Sound for successful app tasks</summary>
+      <description>Play a sound after a successful clone or archive initiated in Git Manager. Default false.</description>
     </key>
     <key name="recent-repositories" type="as">
       <default>[]</default>

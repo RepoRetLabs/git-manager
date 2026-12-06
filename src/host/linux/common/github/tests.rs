@@ -60,6 +60,37 @@ fn anonymous_request_sends_no_credentials() {
 }
 
 #[test]
+fn anonymous_branch_ref_lookup_refuses_redirect() {
+    use std::io::{Read, Write};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("address");
+    let redirect = format!("http://{address}/redirected");
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut request = Vec::new();
+        let mut byte = [0; 1];
+        while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).expect("read") == 1 {
+            request.push(byte[0]);
+            assert!(request.len() < 8192, "oversized request");
+        }
+        write!(
+            stream,
+            "HTTP/1.1 302 Found\r\nLocation: {redirect}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .expect("redirect");
+    });
+
+    let result =
+        AnonymousSoup3Lookup.get_anonymous_no_redirect(&format!("http://{address}/repos/acme/app"));
+    assert!(
+        matches!(&result, Ok(response) if response.status == 302),
+        "branch-ref lookup must return the redirect response without following it: {result:?}"
+    );
+    server.join().expect("server");
+}
+
+#[test]
 fn pull_route_lookup_times_out_on_a_stalled_server() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();

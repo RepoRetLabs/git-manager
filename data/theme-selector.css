@@ -935,23 +935,6 @@ image.library-session-busy {
   }
 }
 
-@keyframes tools-done-halo {
-  0% {
-    box-shadow: 0 0 0 1px alpha(@accent_color, 0.85);
-  }
-  50% {
-    box-shadow: 0 0 0 4px alpha(@accent_color, 0.2);
-  }
-  100% {
-    box-shadow: 0 0 0 1px alpha(@accent_color, 0.85);
-  }
-}
-
-image.library-session-done {
-  color: @accent_color;
-  animation: tools-done-glow 1.5s ease-in-out infinite;
-}
-
 image.library-github-mark.library-github-sync {
   color: @accent_color;
   animation: tools-done-glow 3s ease-in-out infinite;
@@ -960,16 +943,6 @@ image.library-github-mark.library-github-sync {
 button.library-github-catalog.library-github-sync image {
   color: @accent_color;
   animation: tools-done-glow 3s ease-in-out infinite;
-}
-
-.library-session-halo.library-session-done {
-  border-radius: 99px;
-  animation: tools-done-halo 1.5s ease-in-out infinite;
-}
-
-image.path-done-dot,
-image.session-complete-dot {
-  color: @accent_color;
 }
 
 .boxed-list > row.commit-file.selected,
@@ -1020,6 +993,12 @@ list.repo-tree .commit-file-name.files-uncommitted {
 }
 list.repo-tree .commit-file-name.files-ignored {
   opacity: 0.55;
+}
+list.repo-tree .commit-file-name.files-local-only {
+  color: @success_color;
+}
+list.repo-tree image.files-local-only-icon {
+  color: @success_color;
 }
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
 list.repo-tree > row.commit-file image.files-row-pin {

@@ -240,7 +240,10 @@ pub fn install_repo_icon(workdir: &Path, bytes: &[u8]) -> Result<(), RepoIconIns
     if crate::preview::decode::rgba_from_svg_icon(bytes, REPO_ICON_LIBRARY_PX).is_none() {
         return Err(RepoIconInstallError::Invalid);
     }
-    write_atomic_bytes(&dest, bytes).map_err(RepoIconInstallError::Io)
+    crate::git::with_worktree_operation_io(workdir, "save repository icon", || {
+        write_atomic_bytes(&dest, bytes)
+    })
+    .map_err(RepoIconInstallError::Io)
 }
 
 /// Read a local `.svg` and install it. A non-SVG name is refused before the bytes are kept.
@@ -361,7 +364,9 @@ pub fn load_local_about_record(workdir: &Path) -> Option<LocalAboutRecord> {
 /// Write the description (create dirs; atomic rename). `pending` is the upload flag.
 pub fn store_local_about(workdir: &Path, description: &str, pending: bool) -> io::Result<()> {
     let dest = local_about_path(workdir);
-    write_atomic(&dest, &local_about_body(description, pending))
+    crate::git::with_worktree_operation_io(workdir, "save repository About", || {
+        write_atomic(&dest, &local_about_body(description, pending))
+    })
 }
 
 /// `{workdir}/.git-mgr/data/about-pending.json`.
@@ -397,9 +402,11 @@ pub fn load_pending_about(workdir: &Path, slug: &str) -> Option<String> {
 pub fn store_pending_about(workdir: &Path, slug: &str, description: &str) -> io::Result<()> {
     let key = pending_about_key(slug)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid repository name"))?;
-    let mut repos = read_pending_map(workdir)?;
-    repos.insert(key, github_clamp_repo_description(description));
-    write_pending_map(workdir, &repos)
+    crate::git::with_worktree_operation_io(workdir, "save pending repository About", || {
+        let mut repos = read_pending_map(workdir)?;
+        repos.insert(key, github_clamp_repo_description(description));
+        write_pending_map(workdir, &repos)
+    })
 }
 
 /// Drop one waiting description. An empty map removes the file.
@@ -407,19 +414,21 @@ pub fn clear_pending_about(workdir: &Path, slug: &str) -> io::Result<()> {
     let Some(key) = pending_about_key(slug) else {
         return Ok(());
     };
-    let path = pending_about_path(workdir);
-    if !path.exists() {
-        return Ok(());
-    }
-    let mut repos = read_pending_map(workdir)?;
-    if repos.remove(&key).is_none() {
-        return Ok(());
-    }
-    if repos.is_empty() {
-        fs::remove_file(path)?;
-        return Ok(());
-    }
-    write_pending_map(workdir, &repos)
+    crate::git::with_worktree_operation_io(workdir, "clear pending repository About", || {
+        let path = pending_about_path(workdir);
+        if !path.exists() {
+            return Ok(());
+        }
+        let mut repos = read_pending_map(workdir)?;
+        if repos.remove(&key).is_none() {
+            return Ok(());
+        }
+        if repos.is_empty() {
+            fs::remove_file(path)?;
+            return Ok(());
+        }
+        write_pending_map(workdir, &repos)
+    })
 }
 
 fn pending_about_segment(part: &str) -> bool {
@@ -562,7 +571,7 @@ pub fn repo_icon_readme_app_managed(body: &str) -> bool {
 pub enum RepoIconReadmeEnsure {
     /// Missing, or an app-managed file, was written.
     Wrote,
-    /// A file without the app banner was left alone.
+    /// An existing or tracked file was left alone.
     KeptUser,
 }
 
@@ -707,19 +716,67 @@ pub fn render_repo_icon_readme(template: &str, fields: &RepoIconReadmeFields<'_>
 
 /// Write the README when it is missing or already app-managed. A user file is kept.
 pub fn ensure_repo_icon_readme(workdir: &Path, body: &str) -> io::Result<RepoIconReadmeEnsure> {
-    let dest = repo_icon_readme_path(workdir);
-    if dest.is_file() {
-        let meta = fs::metadata(&dest)?;
-        if meta.len() > LOCAL_ABOUT_MAX_BYTES {
-            return Ok(RepoIconReadmeEnsure::KeptUser);
+    crate::git::with_worktree_operation_io(workdir, "ensure repository icon README", || {
+        let dest = repo_icon_readme_path(workdir);
+        if dest.is_file() {
+            let meta = fs::metadata(&dest)?;
+            if meta.len() > LOCAL_ABOUT_MAX_BYTES {
+                return Ok(RepoIconReadmeEnsure::KeptUser);
+            }
+            let existing = fs::read_to_string(&dest)?;
+            if !repo_icon_readme_app_managed(&existing) {
+                return Ok(RepoIconReadmeEnsure::KeptUser);
+            }
         }
-        let existing = fs::read_to_string(&dest)?;
-        if !repo_icon_readme_app_managed(&existing) {
-            return Ok(RepoIconReadmeEnsure::KeptUser);
-        }
+        store_repo_icon_readme(workdir, body)?;
+        Ok(RepoIconReadmeEnsure::Wrote)
+    })
+}
+
+/// Create an automatic README without replacing an existing file.
+pub fn create_repo_icon_readme(workdir: &Path, body: &str) -> io::Result<RepoIconReadmeEnsure> {
+    if body.is_empty() || u64::try_from(body.len()).unwrap_or(u64::MAX) > LOCAL_ABOUT_MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "icon readme is empty or larger than 64 KiB",
+        ));
     }
-    store_repo_icon_readme(workdir, body)?;
-    Ok(RepoIconReadmeEnsure::Wrote)
+    crate::git::with_worktree_operation_io(workdir, "create repository icon README", || {
+        let mgr = mgr::mgr_root(workdir);
+        let data = mgr.join("data");
+        for dir in [&mgr, &data] {
+            match fs::create_dir(dir) {
+                Ok(()) => {}
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(err) => return Err(err),
+            }
+            if !fs::symlink_metadata(dir)?.file_type().is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "repository icon directory is not a directory",
+                ));
+            }
+        }
+        let path = repo_icon_readme_path(workdir);
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                return Ok(RepoIconReadmeEnsure::KeptUser);
+            }
+            Err(err) => return Err(err),
+        };
+        file.write_all(body.as_bytes()).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("icon README may be incomplete: {error}"),
+            )
+        })?;
+        Ok(RepoIconReadmeEnsure::Wrote)
+    })
 }
 
 /// Overwrite `{workdir}/.git-mgr/data/README.md` only.
@@ -738,7 +795,9 @@ pub fn store_repo_icon_readme(workdir: &Path, body: &str) -> io::Result<()> {
             "icon readme is empty or larger than 64 KiB",
         ));
     }
-    write_atomic(&dest, body)
+    crate::git::with_worktree_operation_io(workdir, "save repository icon README", || {
+        write_atomic(&dest, body)
+    })
 }
 
 fn repo_icon_readme_dest_is_fixed(dest: &Path) -> bool {

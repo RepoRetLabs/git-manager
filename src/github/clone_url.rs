@@ -66,6 +66,9 @@ pub struct AnonResponse {
 /// host soup lookup (Pull refresh). Tests use a fake.
 pub trait AnonymousLookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError>;
+
+    /// Fetches a public API response without following HTTP redirects.
+    fn get_anonymous_no_redirect(&self, url: &str) -> Result<AnonResponse, GitHubError>;
 }
 
 /// Outcome of the public check for one line.
@@ -126,6 +129,88 @@ pub fn anonymous_about(
         .get("description")
         .map(|text| text.as_str().unwrap_or_default().to_string());
     (about, value.get("stargazers_count").and_then(Value::as_u64))
+}
+
+/// Optional evidence for advisory history review. Linked source updates use
+/// the checked lookup below and must refuse unavailable evidence.
+pub fn github_branch_ref_tip(
+    lookup: &(impl AnonymousLookup + ?Sized),
+    repo: &GithubRepoRef,
+    source_ref: &str,
+) -> Option<git2::Oid> {
+    github_branch_ref_tip_checked(lookup, repo, source_ref).ok()
+}
+
+/// Safe diagnostics; never include an HTTP response body or transport details.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceTipError {
+    RateLimited,
+    Unreachable,
+    HttpStatus(u16),
+    InvalidSource,
+    InvalidResponse,
+}
+
+impl std::fmt::Display for SourceTipError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RateLimited => f.write_str(
+                "GitHub's anonymous API rate limit has been reached. Wait for the limit to reset, \
+                 then choose Update from source again. This quota is shared by your network; \
+                 signing in does not change this anonymous check.",
+            ),
+            Self::Unreachable => f.write_str(
+                "Could not reach GitHub to verify the source branch. Check your connection and try again.",
+            ),
+            Self::HttpStatus(status) => write!(
+                f,
+                "GitHub source verification returned HTTP {status}. Check GitHub's availability \
+                 and that the saved source branch is still public, then try again."
+            ),
+            Self::InvalidSource => f.write_str(
+                "The saved GitHub source or branch is invalid. Review the repository's source configuration.",
+            ),
+            Self::InvalidResponse => f.write_str(
+                "GitHub did not return a valid commit for the exact source branch. \
+                 Check the source branch and try again.",
+            ),
+        }
+    }
+}
+
+/// Read the exact branch commit anonymously, without redirects or fallback.
+pub fn github_branch_ref_tip_checked(
+    lookup: &(impl AnonymousLookup + ?Sized),
+    repo: &GithubRepoRef,
+    source_ref: &str,
+) -> Result<git2::Oid, SourceTipError> {
+    let url =
+        github_branch_ref_api_url(repo, source_ref).map_err(|_| SourceTipError::InvalidSource)?;
+    let response = lookup
+        .get_anonymous_no_redirect(&url)
+        .map_err(|_| SourceTipError::Unreachable)?;
+    if response.status == 429
+        || (response.status == 403 && response.rate_limit_remaining == Some(0))
+    {
+        return Err(SourceTipError::RateLimited);
+    }
+    if response.status != 200 {
+        return Err(SourceTipError::HttpStatus(response.status));
+    }
+    let value: Value =
+        serde_json::from_str(&response.body).map_err(|_| SourceTipError::InvalidResponse)?;
+    if value.get("ref").and_then(Value::as_str) != Some(source_ref) {
+        return Err(SourceTipError::InvalidResponse);
+    }
+    let object = value.get("object").ok_or(SourceTipError::InvalidResponse)?;
+    if object.get("type").and_then(Value::as_str) != Some("commit") {
+        return Err(SourceTipError::InvalidResponse);
+    }
+    let sha = object
+        .get("sha")
+        .and_then(Value::as_str)
+        .ok_or(SourceTipError::InvalidResponse)?;
+    git2::Oid::from_str(sha).map_err(|_| SourceTipError::InvalidResponse)
 }
 
 fn canonical_public_repo(body: &str) -> Option<GithubRepoRef> {

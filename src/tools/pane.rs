@@ -893,50 +893,12 @@ pub fn tools_session_mru_cmp(left: &Path, right: &Path, mru: &[PathBuf]) -> Orde
     }
 }
 
-/// Completed (unviewed) sessions sort before idle ones; ties use path order.
-#[cfg(test)]
-#[must_use]
-pub fn tools_session_repo_cmp(
-    left: &Path,
-    left_complete: bool,
-    right: &Path,
-    right_complete: bool,
-) -> Ordering {
-    match (left_complete, right_complete) {
-        (true, false) => Ordering::Less,
-        (false, true) => Ordering::Greater,
-        _ => left.cmp(right),
-    }
-}
-
-/// First unviewed-complete session that is not `current`, in `active` order.
-#[must_use]
-pub fn tools_preferred_complete_session<'a>(
-    current: Option<&Path>,
-    active: &'a [PathBuf],
-    complete: &[PathBuf],
-) -> Option<&'a Path> {
-    active.iter().find_map(|path| {
-        let is_complete = complete.iter().any(|done| done == path);
-        if is_complete && current != Some(path.as_path()) {
-            Some(path.as_path())
-        } else {
-            None
-        }
-    })
-}
-
-/// Next worktree with an active session. Unviewed-complete sessions win.
-/// Otherwise wraps. None when there is nowhere to go.
+/// Next worktree with an active session, wrapping at the end.
 #[must_use]
 pub fn tools_next_session_repo<'a>(
     current: Option<&Path>,
     active: &'a [PathBuf],
-    complete: &[PathBuf],
 ) -> Option<&'a Path> {
-    if let Some(done) = tools_preferred_complete_session(current, active, complete) {
-        return Some(done);
-    }
     match active {
         [] => None,
         [only] => {
@@ -958,9 +920,7 @@ pub fn tools_next_session_repo<'a>(
 /// How **Switch session** (Ctrl+=) should act.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ToolsSessionActivate {
-    /// Jump to an unviewed-complete session (even when a dropdown exists).
-    Switch,
-    /// Open the session list (more than two sessions, none unviewed-complete).
+    /// Open the session list (more than two sessions).
     Dropdown,
     /// Cycle to the next session (one or two sessions).
     Cycle,
@@ -968,19 +928,13 @@ pub enum ToolsSessionActivate {
     None,
 }
 
-/// Pick the Switch session action. Completed tasks outrank the dropdown.
+/// Pick the Switch session action.
 #[must_use]
-pub fn tools_session_activate(
-    current: Option<&Path>,
-    active: &[PathBuf],
-    complete: &[PathBuf],
-) -> ToolsSessionActivate {
-    if tools_next_session_repo(current, active, complete).is_none() {
+pub fn tools_session_activate(current: Option<&Path>, active: &[PathBuf]) -> ToolsSessionActivate {
+    if tools_next_session_repo(current, active).is_none() {
         return ToolsSessionActivate::None;
     }
-    if tools_preferred_complete_session(current, active, complete).is_some() {
-        ToolsSessionActivate::Switch
-    } else if tools_session_shows_dropdown(active.len() as u32) {
+    if tools_session_shows_dropdown(active.len() as u32) {
         ToolsSessionActivate::Dropdown
     } else {
         ToolsSessionActivate::Cycle

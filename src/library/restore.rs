@@ -359,10 +359,47 @@ pub fn extract_archive(zip_path: &Path, dest: &Path) -> Result<RestoreReport, Re
             skipped_links.push(rel);
         }
     }
+    seal_private_clone_dir(&dest_root)?;
     Ok(RestoreReport {
         restored,
         skipped_links,
     })
+}
+
+/// The operation lock refuses a group- or other-writable `.git/git-manager`.
+/// Unpack creates that directory with the process umask, so seal it owner-only
+/// before the restored clone is asked to reach its source.
+fn seal_private_clone_dir(dest: &Path) -> Result<(), RestoreError> {
+    let root = dest.join(".git").join("git-manager");
+    let meta = match fs::symlink_metadata(&root) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Ok(());
+    }
+    seal_owner_only(&root)
+}
+
+fn seal_owner_only(path: &Path) -> Result<(), RestoreError> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        for entry in fs::read_dir(path)? {
+            seal_owner_only(&entry?.path())?;
+        }
+        return Ok(());
+    }
+    if meta.is_file() {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 fn place_member(

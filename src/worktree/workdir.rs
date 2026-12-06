@@ -1166,6 +1166,28 @@ fn io_err(err: io::Error) -> WorkdirError {
     }
 }
 
+pub(crate) fn with_workdir_operation<T>(
+    workdir: &Path,
+    action: &str,
+    operation: impl FnOnce() -> Result<T, WorkdirError>,
+) -> Result<T, WorkdirError> {
+    let guard = crate::git::WorktreeOperationGuard::acquire(workdir, action)
+        .map_err(|error| io_err(io::Error::other(error.message().to_string())))?;
+    let result = operation();
+    if let Some(guard) = guard {
+        if let Err(error) = guard.verify(&format!(
+            "{action} may have changed the worktree; inspect it before retrying"
+        )) {
+            let message = match result {
+                Ok(_) => error.message().to_string(),
+                Err(operation_error) => format!("{operation_error}; {}", error.message()),
+            };
+            return Err(io_err(io::Error::other(message)));
+        }
+    }
+    result
+}
+
 fn canon_dir(path: &Path) -> Result<PathBuf, WorkdirError> {
     fs::canonicalize(path).map_err(io_err)
 }
@@ -1679,64 +1701,70 @@ fn split_filename(name: &str) -> (String, String) {
 }
 
 pub fn create_file(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathBuf, WorkdirError> {
-    validate_name(name)?;
-    let parent = jail_abs(workdir, parent_rel)?;
-    if !parent.is_dir() {
-        return Err(WorkdirError::NotFound);
-    }
-    let dest_rel = if parent_rel.as_os_str().is_empty() {
-        PathBuf::from(name)
-    } else {
-        parent_rel.join(name)
-    };
-    refuse_mgr_dir_mutation(&dest_rel)?;
-    rel_is_safe(&dest_rel)?;
-    let dest = parent.join(name);
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&dest)
-        .map_err(|err| {
+    with_workdir_operation(workdir, "create worktree file", || {
+        validate_name(name)?;
+        let parent = jail_abs(workdir, parent_rel)?;
+        if !parent.is_dir() {
+            return Err(WorkdirError::NotFound);
+        }
+        let dest_rel = if parent_rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            parent_rel.join(name)
+        };
+        refuse_mgr_dir_mutation(&dest_rel)?;
+        rel_is_safe(&dest_rel)?;
+        let dest = parent.join(name);
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+            .map_err(|err| {
+                if err.kind() == io::ErrorKind::AlreadyExists {
+                    WorkdirError::Exists
+                } else {
+                    io_err(err)
+                }
+            })?;
+        Ok(dest_rel)
+    })
+}
+
+pub fn create_dir(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathBuf, WorkdirError> {
+    with_workdir_operation(workdir, "create worktree directory", || {
+        validate_name(name)?;
+        let parent = jail_abs(workdir, parent_rel)?;
+        if !parent.is_dir() {
+            return Err(WorkdirError::NotFound);
+        }
+        let dest_rel = if parent_rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            parent_rel.join(name)
+        };
+        refuse_mgr_dir_mutation(&dest_rel)?;
+        rel_is_safe(&dest_rel)?;
+        let dest = parent.join(name);
+        fs::create_dir(&dest).map_err(|err| {
             if err.kind() == io::ErrorKind::AlreadyExists {
                 WorkdirError::Exists
             } else {
                 io_err(err)
             }
         })?;
-    Ok(dest_rel)
-}
-
-pub fn create_dir(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathBuf, WorkdirError> {
-    validate_name(name)?;
-    let parent = jail_abs(workdir, parent_rel)?;
-    if !parent.is_dir() {
-        return Err(WorkdirError::NotFound);
-    }
-    let dest_rel = if parent_rel.as_os_str().is_empty() {
-        PathBuf::from(name)
-    } else {
-        parent_rel.join(name)
-    };
-    refuse_mgr_dir_mutation(&dest_rel)?;
-    rel_is_safe(&dest_rel)?;
-    let dest = parent.join(name);
-    fs::create_dir(&dest).map_err(|err| {
-        if err.kind() == io::ErrorKind::AlreadyExists {
-            WorkdirError::Exists
-        } else {
-            io_err(err)
-        }
-    })?;
-    Ok(dest_rel)
+        Ok(dest_rel)
+    })
 }
 
 pub fn delete_path(workdir: &Path, rel: &Path) -> Result<(), WorkdirError> {
-    if rel.as_os_str().is_empty() {
-        return Err(WorkdirError::InvalidName);
-    }
-    refuse_mgr_dir_mutation(rel)?;
-    let abs = jail_abs(workdir, rel)?;
-    unlink_abs(&abs)
+    with_workdir_operation(workdir, "delete worktree path", || {
+        if rel.as_os_str().is_empty() {
+            return Err(WorkdirError::InvalidName);
+        }
+        refuse_mgr_dir_mutation(rel)?;
+        let abs = jail_abs(workdir, rel)?;
+        unlink_abs(&abs)
+    })
 }
 
 /// One Files delete that landed in the desktop trash and can be put back.
@@ -1833,8 +1861,23 @@ pub fn latest_trash_name(original: &Path) -> Option<String> {
     best.map(|(_, name)| name)
 }
 
-/// Put a trashed item back at its original path. The info file is removed.
-pub fn restore_trashed_item(trash_root: &Path, item: &TrashedItem) -> Result<(), WorkdirError> {
+pub(crate) fn restore_trashed_items(
+    workdir: &Path,
+    trash_root: &Path,
+    items: &[TrashedItem],
+) -> Result<(), WorkdirError> {
+    with_workdir_operation(workdir, "restore deleted worktree paths", || {
+        let mut first_error = None;
+        for item in items {
+            if let Err(error) = restore_trashed_item_inner(trash_root, item) {
+                first_error.get_or_insert(error);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    })
+}
+
+fn restore_trashed_item_inner(trash_root: &Path, item: &TrashedItem) -> Result<(), WorkdirError> {
     if item.name.is_empty() || item.name.contains('/') || item.name.contains('\0') {
         return Err(WorkdirError::InvalidName);
     }
@@ -1859,30 +1902,32 @@ pub fn restore_trashed_item(trash_root: &Path, item: &TrashedItem) -> Result<(),
 
 /// Same-parent basename change. Refuses `.git`, `..`, existing dest, and outside.
 pub fn rename_path(workdir: &Path, rel: &Path, new_name: &str) -> Result<PathBuf, WorkdirError> {
-    if rel.as_os_str().is_empty() {
-        return Err(WorkdirError::InvalidName);
-    }
-    refuse_mgr_dir_mutation(rel)?;
-    validate_name(new_name)?;
-    let src = jail_abs(workdir, rel)?;
-    if !src.exists() {
-        return Err(WorkdirError::NotFound);
-    }
-    let dest_rel = match parent_rel(rel) {
-        Some(parent) => parent.join(new_name),
-        None => PathBuf::from(new_name),
-    };
-    refuse_mgr_dir_mutation(&dest_rel)?;
-    rel_is_safe(&dest_rel)?;
-    if dest_rel == *rel {
-        return Ok(dest_rel);
-    }
-    let dest = jail_abs(workdir, &dest_rel)?;
-    if dest.exists() {
-        return Err(WorkdirError::Exists);
-    }
-    fs::rename(&src, &dest).map_err(io_err)?;
-    Ok(dest_rel)
+    with_workdir_operation(workdir, "rename worktree path", || {
+        if rel.as_os_str().is_empty() {
+            return Err(WorkdirError::InvalidName);
+        }
+        refuse_mgr_dir_mutation(rel)?;
+        validate_name(new_name)?;
+        let src = jail_abs(workdir, rel)?;
+        if !src.exists() {
+            return Err(WorkdirError::NotFound);
+        }
+        let dest_rel = match parent_rel(rel) {
+            Some(parent) => parent.join(new_name),
+            None => PathBuf::from(new_name),
+        };
+        refuse_mgr_dir_mutation(&dest_rel)?;
+        rel_is_safe(&dest_rel)?;
+        if dest_rel == *rel {
+            return Ok(dest_rel);
+        }
+        let dest = jail_abs(workdir, &dest_rel)?;
+        if dest.exists() {
+            return Err(WorkdirError::Exists);
+        }
+        fs::rename(&src, &dest).map_err(io_err)?;
+        Ok(dest_rel)
+    })
 }
 
 /// After a rename, map a stored relative path onto the new name.
@@ -1906,48 +1951,50 @@ pub fn move_path(
     src_rel: &Path,
     dest_parent: &Path,
 ) -> Result<PathBuf, WorkdirError> {
-    if src_rel.as_os_str().is_empty() {
-        return Err(WorkdirError::InvalidName);
-    }
-    refuse_mgr_dir_mutation(src_rel)?;
-    let name = src_rel
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or(WorkdirError::InvalidName)?;
-    validate_name(name)?;
-    let src = jail_abs(workdir, src_rel)?;
-    if !src.exists() {
-        return Err(WorkdirError::NotFound);
-    }
-    let parent = jail_abs(workdir, dest_parent)?;
-    if !parent.is_dir() {
-        return Err(WorkdirError::NotFound);
-    }
-    let dest_rel = if dest_parent.as_os_str().is_empty() {
-        PathBuf::from(name)
-    } else {
-        dest_parent.join(name)
-    };
-    refuse_mgr_dir_mutation(&dest_rel)?;
-    rel_is_safe(&dest_rel)?;
-    if dest_rel == *src_rel {
-        return Ok(dest_rel);
-    }
-    if src.is_dir() && (dest_parent == src_rel || dest_parent.starts_with(src_rel)) {
-        return Err(WorkdirError::InsideSource);
-    }
-    let dest = parent.join(name);
-    if src.is_dir() {
-        let src_canon = fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
-        if is_under(&src_canon, &dest) {
+    with_workdir_operation(workdir, "move worktree path", || {
+        if src_rel.as_os_str().is_empty() {
+            return Err(WorkdirError::InvalidName);
+        }
+        refuse_mgr_dir_mutation(src_rel)?;
+        let name = src_rel
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or(WorkdirError::InvalidName)?;
+        validate_name(name)?;
+        let src = jail_abs(workdir, src_rel)?;
+        if !src.exists() {
+            return Err(WorkdirError::NotFound);
+        }
+        let parent = jail_abs(workdir, dest_parent)?;
+        if !parent.is_dir() {
+            return Err(WorkdirError::NotFound);
+        }
+        let dest_rel = if dest_parent.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            dest_parent.join(name)
+        };
+        refuse_mgr_dir_mutation(&dest_rel)?;
+        rel_is_safe(&dest_rel)?;
+        if dest_rel == *src_rel {
+            return Ok(dest_rel);
+        }
+        if src.is_dir() && (dest_parent == src_rel || dest_parent.starts_with(src_rel)) {
             return Err(WorkdirError::InsideSource);
         }
-    }
-    if dest.exists() {
-        return Err(WorkdirError::Exists);
-    }
-    fs::rename(&src, &dest).map_err(io_err)?;
-    Ok(dest_rel)
+        let dest = parent.join(name);
+        if src.is_dir() {
+            let src_canon = fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+            if is_under(&src_canon, &dest) {
+                return Err(WorkdirError::InsideSource);
+            }
+        }
+        if dest.exists() {
+            return Err(WorkdirError::Exists);
+        }
+        fs::rename(&src, &dest).map_err(io_err)?;
+        Ok(dest_rel)
+    })
 }
 
 /// Map an absolute path back to its worktree-relative path when it lives inside `workdir`.
@@ -1973,9 +2020,11 @@ pub fn copy_path(
     dest_parent: &Path,
     dest_name: &str,
 ) -> Result<PathBuf, WorkdirError> {
-    refuse_mgr_dir_mutation(src_rel)?;
-    let src = jail_abs(workdir, src_rel)?;
-    copy_abs_into(workdir, &src, dest_parent, dest_name)
+    with_workdir_operation(workdir, "copy worktree path", || {
+        refuse_mgr_dir_mutation(src_rel)?;
+        let src = jail_abs(workdir, src_rel)?;
+        copy_abs_into(workdir, &src, dest_parent, dest_name)
+    })
 }
 
 /// Copy an absolute source (Files drop or clipboard) into a jailed dest folder.
@@ -1985,10 +2034,12 @@ pub fn paste_external(
     src_abs: &Path,
     dest_name: &str,
 ) -> Result<PathBuf, WorkdirError> {
-    if !src_abs.exists() {
-        return Err(WorkdirError::NotFound);
-    }
-    copy_abs_into(workdir, src_abs, dest_parent, dest_name)
+    with_workdir_operation(workdir, "paste into worktree", || {
+        if !src_abs.exists() {
+            return Err(WorkdirError::NotFound);
+        }
+        copy_abs_into(workdir, src_abs, dest_parent, dest_name)
+    })
 }
 
 fn copy_abs_into(
@@ -3280,6 +3331,8 @@ fn save_temp_path(dest: &Path) -> Result<PathBuf, WorkdirError> {
 /// The new bytes go to a temp file in the same directory, then that file
 /// replaces the destination. A crash before the rename leaves the old bytes.
 pub fn write_file(workdir: &Path, rel: &Path, contents: &str) -> Result<(), WorkdirError> {
+    let operation = crate::git::WorktreeOperationGuard::acquire(workdir, "editor save")
+        .map_err(|error| io_err(io::Error::other(error.message())))?;
     let abs = jail_abs(workdir, rel)?;
     let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
     if meta.is_dir() || meta.file_type().is_symlink() {
@@ -3303,6 +3356,11 @@ pub fn write_file(workdir: &Path, rel: &Path, contents: &str) -> Result<(), Work
     fs::rename(&tmp, &abs).map_err(io_err)?;
     if let Ok(dir) = fs::File::open(parent) {
         let _ = dir.sync_all();
+    }
+    if let Some(operation) = operation {
+        operation
+            .verify("editor save may have changed the worktree")
+            .map_err(|error| io_err(io::Error::other(error.message())))?;
     }
     Ok(())
 }

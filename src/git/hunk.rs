@@ -60,6 +60,17 @@ fn apply_hunk_verb(
     hunk_index: usize,
     verb: HunkVerb,
 ) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "edit hunk", || {
+        apply_hunk_verb_locked(repo_path, file, hunk_index, verb)
+    })
+}
+
+fn apply_hunk_verb_locked(
+    repo_path: &Path,
+    file: &Path,
+    hunk_index: usize,
+    verb: HunkVerb,
+) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = hunk_rel(&repo, file)?;
     refuse_conflicted(&repo, &rel)?;

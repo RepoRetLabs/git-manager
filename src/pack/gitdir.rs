@@ -19,6 +19,7 @@ pub(crate) fn collect(
     for name in ["HEAD", "packed-refs", "index"] {
         push_file(git_dir, name, planned)?;
     }
+    collect_clone_state(repo, planned)?;
     walk(&git_dir.join("refs"), ".git/refs", planned)?;
     walk(&git_dir.join("objects"), ".git/objects", planned)?;
     let text = minimal_config(repo)?;
@@ -30,6 +31,96 @@ pub(crate) fn collect(
             store: false,
         },
     );
+    Ok(())
+}
+
+pub(crate) fn collect_clone_state(
+    repo: &git2::Repository,
+    planned: &mut BTreeMap<String, Planned>,
+) -> Result<(), PackError> {
+    crate::worktree::clone_record::validate_private_dir(repo.path())?;
+    let private = repo.path().join("git-manager");
+    match fs::read_dir(&private) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry = entry?;
+                let name = entry.file_name();
+                let name = name.to_str().ok_or(PackError::UnsafePath)?;
+                if name.starts_with("source-backup-") {
+                    if !entry.file_type()?.is_dir() {
+                        return Err(PackError::UnsafePath);
+                    }
+                    collect_recovery(&entry.path(), &format!(".git/git-manager/{name}"), planned)?;
+                }
+            }
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    let path = repo
+        .path()
+        .join(crate::worktree::clone_record::PRIVATE_CLONE_REL);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if !meta.file_type().is_file() || meta.len() > 1024 * 1024 => {
+            return Err(PackError::Io(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "invalid private clone state",
+            )));
+        }
+        Ok(_) => {
+            let workdir = repo.workdir().ok_or(PackError::NotARepository)?;
+            let state = crate::worktree::clone_record::read_clone_state_checked(workdir)?
+                .ok_or_else(|| {
+                    std::io::Error::new(ErrorKind::InvalidData, "missing clone state")
+                })?;
+            let body = state.body();
+            let zip_path = format!(".git/{}", crate::worktree::clone_record::PRIVATE_CLONE_REL);
+            planned.insert(
+                zip_path.clone(),
+                Planned {
+                    zip_path,
+                    body: Body::Text(body),
+                    store: false,
+                },
+            );
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    Ok(())
+}
+
+fn collect_recovery(
+    dir: &Path,
+    prefix: &str,
+    planned: &mut BTreeMap<String, Planned>,
+) -> Result<(), PackError> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_str().ok_or(PackError::UnsafePath)?;
+        let child = format!("{prefix}/{name}");
+        zip_path(Path::new(&child))?;
+        let meta = fs::symlink_metadata(entry.path())?;
+        if meta.is_dir() {
+            collect_recovery(&entry.path(), &child, planned)?;
+        } else if meta.is_file() {
+            use std::os::unix::fs::MetadataExt;
+            if meta.nlink() != 1 {
+                return Err(PackError::UnsafePath);
+            }
+            planned.insert(
+                child.clone(),
+                Planned {
+                    zip_path: child,
+                    body: Body::File(entry.path()),
+                    store: false,
+                },
+            );
+        } else {
+            return Err(PackError::UnsafePath);
+        }
+    }
     Ok(())
 }
 

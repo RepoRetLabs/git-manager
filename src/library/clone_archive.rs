@@ -65,6 +65,7 @@ pub fn clone_archive_zip_name(repo_name: &str) -> Option<String> {
 pub enum CloneArchiveError {
     Cancelled,
     Pack(PackError),
+    CloneRecord(String),
 }
 
 impl std::fmt::Display for CloneArchiveError {
@@ -72,6 +73,7 @@ impl std::fmt::Display for CloneArchiveError {
         match self {
             Self::Cancelled => write!(f, "clone cancelled"),
             Self::Pack(err) => write!(f, "{err}"),
+            Self::CloneRecord(err) => write!(f, "Could not record clone source: {err}"),
         }
     }
 }
@@ -103,6 +105,29 @@ pub fn finish_clone_archive(
     };
     wipe_clone_temp(temp);
     result
+}
+
+pub fn finish_linked_clone_archive(
+    temp: &Path,
+    projects: &Path,
+    repo_name: &str,
+    source: &crate::github::GithubRepoRef,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, CloneArchiveError> {
+    if cancelled() {
+        wipe_clone_temp(temp);
+        return Err(CloneArchiveError::Cancelled);
+    }
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: source.clone(),
+        about: None,
+        stars: None,
+    };
+    if let Err(err) = crate::worktree::clone_record::record_clone(temp, &record) {
+        wipe_clone_temp(temp);
+        return Err(CloneArchiveError::CloneRecord(err.to_string()));
+    }
+    finish_clone_archive(temp, projects, repo_name, cancelled)
 }
 
 /// Remove a clone-archive temp folder. Other paths are left in place.
@@ -184,6 +209,7 @@ mod tests {
             let name = entry.name().expect("entry name");
             assert_ne!(mode & 0o170000, 0o120000, "{name}");
         }
+
         let again = projects.join(clone_archive_temp_name("acme/app", 12));
         crate::git::clone_repository(&url, &again).expect("second");
         fs::write(again.join("keep.txt"), b"two").expect("edit");
@@ -191,6 +217,39 @@ mod tests {
         assert_eq!(replaced, zip);
         assert!(!again.exists());
         archive_write::verify_archive(&replaced).expect("rewritten");
+    }
+
+    #[test]
+    fn clone_and_archive_preserves_source_guard() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let origin = tmp.path().join("origin");
+        fs::create_dir(&origin).expect("origin");
+        commit_repo(&origin);
+        let projects = tmp.path().join("projects");
+        fs::create_dir(&projects).expect("projects");
+        let temp = projects.join(clone_archive_temp_name("acme/app", 11));
+        let url = format!("file://{}", origin.canonicalize().expect("canon").display());
+        crate::git::clone_repository(&url, &temp).expect("clone");
+        let source = crate::github::GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        };
+        let zip = finish_linked_clone_archive(&temp, &projects, "app", &source, &|| false)
+            .expect("archive");
+        let (restored, _) =
+            crate::library::restore::restore_into_projects(&zip, &projects, "restored")
+                .expect("restore");
+        let state =
+            crate::worktree::clone_record::read_clone_state_checked(&restored).expect("read state");
+        assert!(state.is_some(), "clone source lost during archive");
+        let state = state.expect("asserted state");
+        assert_eq!(state.record.source, source);
+        assert!(state.linked);
+        assert!(
+            crate::worktree::push_guard::committed_clone_source(&restored)
+                .expect("guard")
+                .is_some()
+        );
     }
 
     #[test]
@@ -310,7 +369,7 @@ mod tests {
             + start;
         let body = &home[start..end];
         assert!(body.contains("clone_repository_with_progress"));
-        assert!(body.contains("finish_clone_archive"));
+        assert!(body.contains("finish_linked_clone_archive"));
         assert!(body.contains("Clone & Archive"));
         assert!(!body.contains("depth"));
         assert!(!body.contains("remote_delete"));

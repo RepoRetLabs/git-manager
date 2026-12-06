@@ -164,6 +164,106 @@ fn overlap_repo(root: &Path) -> PathBuf {
     dest
 }
 
+fn linked_stale_repo(root: &Path) -> PathBuf {
+    let dest = overlap_repo(root);
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: crate::github::GithubRepoRef {
+            owner: "acme".to_string(),
+            name: "notes".to_string(),
+        },
+        about: None,
+        stars: None,
+    };
+    crate::worktree::clone_record::record_clone(&dest, &record).expect("record clone");
+    dest
+}
+
+fn assert_refresh_fetched_without_checkout(dest: &Path, head: git2::Oid) {
+    let repo = git2::Repository::open(dest).expect("repository");
+    let tracking = repo
+        .refname_to_id("refs/remotes/origin/main")
+        .expect("tracking ref");
+    assert_ne!(tracking, head, "the newer source tip was fetched");
+    assert_eq!(repo.head().expect("HEAD").target(), Some(head));
+    assert_eq!(
+        std::fs::read_to_string(dest.join(".git-mgr/data/about.json")).expect("local file"),
+        "{\"mine\":true}\n"
+    );
+}
+
+#[gtk::test]
+fn signed_out_linked_management_refresh_fetches() {
+    let _windows = crate::test_support::window_permit();
+    let reload = crate::app::window::center_open::test_reload();
+    let root = tempfile::tempdir().expect("root");
+    let dest = linked_stale_repo(root.path());
+    let head = git2::Repository::open(&dest)
+        .expect("repository")
+        .head()
+        .expect("HEAD")
+        .target()
+        .expect("head oid");
+    assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
+    reload.changes.github_account_open.set(true);
+    *reload.opened_repo.borrow_mut() = Some(dest.clone());
+    crate::app::window::library_picker::activate_github_refresh(&reload);
+    assert!(
+        reload.github_home.sync_check_inflight.get(),
+        "signed-out linked Management Refresh starts a check"
+    );
+    crate::test_support::pump_until_for(
+        || "Management Refresh did not complete".to_string(),
+        8_000,
+        || !reload.github_home.sync_check_inflight.get(),
+    );
+    assert_refresh_fetched_without_checkout(&dest, head);
+}
+
+#[gtk::test]
+fn signed_out_linked_center_selection_fetches() {
+    let _windows = crate::test_support::window_permit();
+    let reload = crate::app::window::center_open::test_reload();
+    let root = tempfile::tempdir().expect("root");
+    let dest = linked_stale_repo(root.path());
+    let head = git2::Repository::open(&dest)
+        .expect("repository")
+        .head()
+        .expect("HEAD")
+        .target()
+        .expect("head oid");
+    assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
+    crate::app::settings::store_projects_folder(reload.settings.as_ref(), Some(root.path()))
+        .expect("store projects folder");
+    let window = present_center(&reload);
+    assert_eq!(
+        reload.github_catalog_sync_inflight.borrow().as_deref(),
+        Some(dest.as_path()),
+        "selecting a signed-out linked Center row starts a check"
+    );
+    crate::test_support::pump_until_for(
+        || "Center check did not complete".to_string(),
+        8_000,
+        || reload.github_catalog_sync_inflight.borrow().is_none(),
+    );
+    assert_refresh_fetched_without_checkout(&dest, head);
+    window.set_visible(false);
+}
+
+#[gtk::test]
+fn signed_out_non_linked_refresh_does_not_start_check() {
+    let _windows = crate::test_support::window_permit();
+    let reload = crate::app::window::center_open::test_reload();
+    let root = tempfile::tempdir().expect("root");
+    let dest = overlap_repo(root.path());
+    assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
+    reload.changes.github_account_open.set(true);
+    *reload.opened_repo.borrow_mut() = Some(dest.clone());
+    crate::app::window::library_picker::activate_github_refresh(&reload);
+    assert!(!reload.github_home.sync_check_inflight.get());
+    crate::app::window::library_picker::request_github_catalog_sync_check(&reload, &dest);
+    assert!(reload.github_catalog_sync_inflight.borrow().is_none());
+}
+
 fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
     let at = src.find(name).expect(name);
     let body = &src[at..];
@@ -222,6 +322,28 @@ fn clone_dest_is_projects_name() {
         (source.dest_for)("acme/widget").starts_with(&projects),
         "a clone lands inside the projects folder"
     );
+}
+
+#[gtk::test]
+fn opening_clone_queue_preserves_existing_staging() {
+    let _windows = crate::test_support::window_permit();
+    let projects = tempfile::tempdir().expect("projects");
+    let staging = projects.path().join(".gm-clone-a");
+    std::fs::create_dir(&staging).expect("existing staging directory");
+    let keep = staging.join("keep");
+    std::fs::write(&keep, b"user data").expect("existing file");
+    let reload = crate::app::window::center_open::test_reload();
+    let previous = crate::settings::load_projects_folder(reload.settings.as_ref());
+    crate::settings::store_projects_folder(reload.settings.as_ref(), Some(projects.path()))
+        .expect("projects folder");
+    let owner = crate::app::window::github_home::ensure_clone_owner(&reload);
+    crate::test_support::track_window(&owner.panel.window);
+    assert!(
+        keep.exists(),
+        "opening the clone queue deleted an existing staging directory"
+    );
+    crate::settings::store_projects_folder(reload.settings.as_ref(), previous.as_deref())
+        .expect("restore projects folder");
 }
 
 #[gtk::test]
@@ -338,6 +460,13 @@ impl crate::github::AnonymousLookup for PublicFake {
             rate_limit_remaining: Some(50),
             body: format!(r#"{{"full_name":"{full}","private":false}}"#),
         })
+    }
+
+    fn get_anonymous_no_redirect(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        self.get_anonymous(url)
     }
 }
 
@@ -514,16 +643,6 @@ fn clone_record_attrs_below_docs() {
         !src.contains("#[cfg(test)]\n///"),
         "no test gate sits above a doc comment"
     );
-    let at = src.find("fn clone_record_message").expect("message");
-    let before = &src[at.saturating_sub(280)..at];
-    assert!(
-        before.contains("The R8.3 commit message"),
-        "the commit-message docs stay on clone_record_message"
-    );
-    assert!(
-        !before.contains("#[cfg(test)]"),
-        "clone_record_message is live, with no gate above its docs"
-    );
     let record = fn_body(src, "fn record_clone");
     assert!(
         record.starts_with("fn record_clone"),
@@ -534,6 +653,9 @@ fn clone_record_attrs_below_docs() {
         "record_clone stays public"
     );
     assert!(!record.contains("#[cfg(test)]"));
+    assert!(record.contains("record_clone_locked"));
+    assert!(src.contains("write_private_state"));
+    assert!(!record.contains("commit_mgr_data_paths"));
 }
 
 #[gtk::test]
@@ -571,16 +693,15 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
     };
     crate::worktree::clone_record::record_clone(&dest, &record).expect("record clone");
     git(
-        &dest,
-        &[
-            "remote",
-            "add",
-            "origin",
-            "https://github.com/acme/widget.git",
-        ],
+        root.path(),
+        &["init", "--bare", "--initial-branch=main", "origin.git"],
     );
-    git(&dest, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&dest, &["branch", "--set-upstream-to=origin/main", "main"]);
+    let origin = root.path().join("origin.git");
+    git(
+        &dest,
+        &["remote", "add", "origin", &origin.display().to_string()],
+    );
+    git(&dest, &["push", "-u", "origin", "main"]);
 
     crate::app::settings::store_projects_folder(reload.settings.as_ref(), Some(root.path()))
         .expect("store projects folder");
@@ -675,8 +796,8 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
     );
     assert_eq!(
         pane.panel.primary.label().as_deref(),
-        Some("Pull"),
-        "Pull is the default primary action on a linked clone even when signed out"
+        Some("Update from source"),
+        "source comparison is the default linked action even when signed out"
     );
     assert!(pane.panel.primary.is_sensitive());
 

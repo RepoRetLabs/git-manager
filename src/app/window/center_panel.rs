@@ -349,7 +349,7 @@ pub(crate) fn dispatch_center_enter(reload: &HistoryReload) -> bool {
     true
 }
 
-/// A catalog check can run only when GitHub Account is on and a login is saved.
+/// A non-linked catalog check requires GitHub Account and a saved login.
 #[must_use]
 pub(crate) fn sync_check_possible(account_on: bool, has_login: bool) -> bool {
     account_on && has_login
@@ -685,7 +685,7 @@ fn open_row_facts(
         status.as_ref().map(RepoHeadFacts::from_status),
         status
             .as_ref()
-            .map(crate::library::NeedsWorkHint::from_status),
+            .map(|status| crate::library::library_work_hint(path, status)),
     )
 }
 

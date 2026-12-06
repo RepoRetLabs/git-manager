@@ -86,6 +86,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.tree_cursor.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     reload.changes.tree_rows.replace(Vec::new());
+    reload.changes.tree_source_paths.replace(None);
     reset_tree_index_state(reload);
     reload.changes.clipboard.replace(Vec::new());
     finish_tree_drag(reload);
@@ -1501,7 +1502,7 @@ fn apply_github_tab(reload: &HistoryReload) {
 fn apply_github_account(reload: &HistoryReload) {
     show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
     let open = github_account_view_open(reload);
-    let has_items = github_account_has_commit_items(reload.changes.last.borrow().as_ref());
+    let has_items = github_account_has_commit_items(reload);
     if github_account_retracts(open, has_items) {
         reload.changes.github_account_auto.set(false);
         set_github_account_open(reload, false);
@@ -1784,6 +1785,14 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
         sync_files_empty(reload, 0);
         return;
     };
+    let source_paths = match git::source_owned_paths(&repo) {
+        Ok(paths) => paths,
+        Err(err) => {
+            eprintln!("Cannot classify Local only files: {err}");
+            None
+        }
+    };
+    reload.changes.tree_source_paths.replace(source_paths);
     let query = reload.changes.tree_filter.text().to_string();
     if workdir::tree_filter_active(&query) {
         if !reload.changes.tree_index_ready.get() {
@@ -1995,7 +2004,27 @@ fn show_row_glyph(widget: &gtk::Widget, show: bool) {
 }
 
 /// Trailing `[pin][change-dot]`. Both slots stay allocated on every row.
-fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool) -> gtk::Box {
+fn local_only_status<'a>(
+    status_paths: &'a [&str],
+    source: Option<&std::collections::BTreeSet<String>>,
+) -> Vec<&'a str> {
+    let Some(source) = source else {
+        return Vec::new();
+    };
+    status_paths
+        .iter()
+        .copied()
+        .filter(|rel| !source.contains(*rel))
+        .collect()
+}
+
+fn tree_row_chrome(
+    is_dir: bool,
+    status_paths: &[&str],
+    rel: &str,
+    pinned: bool,
+    local_only: &[&str],
+) -> gtk::Box {
     let chrome = gtk::Box::new(gtk::Orientation::Horizontal, TREE_CHROME_GAP);
     chrome.add_css_class("files-row-chrome");
     chrome.set_halign(gtk::Align::End);
@@ -2026,7 +2055,7 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     dot.set_tooltip_text(Some("Uncommitted changes"));
     show_row_glyph(
         dot.upcast_ref(),
-        editor::files_row_change_dot_visible(is_dir, status_paths, rel),
+        editor::row_shows_uncommitted_change(is_dir, status_paths, rel, local_only),
     );
     dot_slot.append(&dot);
 
@@ -2053,7 +2082,11 @@ pub(crate) fn append_tree_row(
         .build();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
-    sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel);
+    let local_only = {
+        let source = reload.changes.tree_source_paths.borrow();
+        local_only_status(&status_refs, source.as_ref())
+    };
+    sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel, &local_only);
     let dimmed = set.is_some_and(|set| set.is_dimmed(&rel, row.node.is_dir));
     sync_name_ignored(&name, dimmed);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -2131,11 +2164,22 @@ pub(crate) fn append_tree_row(
         box_.append(&tree_sized_icon(file_mime_icon(&rel)));
     }
     box_.append(&name);
+    if !row.node.is_dir {
+        let mark = gtk::Image::from_icon_name("computer-symbolic");
+        mark.set_pixel_size(TREE_ICON_PX);
+        mark.set_valign(gtk::Align::Center);
+        mark.add_css_class("files-local-only-icon");
+        mark.set_tooltip_text(Some("Local only"));
+        mark.set_visible(false);
+        mark.update_property(&[gtk::accessible::Property::Label("Local only")]);
+        box_.append(&mark);
+    }
     box_.append(&tree_row_chrome(
         row.node.is_dir,
         &status_refs,
         &rel,
         reload.editor.worklist_has_pin(Path::new(&rel)),
+        &local_only,
     ));
     let widget = gtk::ListBoxRow::builder()
         .child(&box_)
@@ -2151,6 +2195,12 @@ pub(crate) fn append_tree_row(
         display.clone()
     };
     widget.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    sync_local_only(
+        &widget,
+        row.node.is_dir,
+        &rel,
+        reload.changes.tree_source_paths.borrow().as_ref(),
+    );
     if let Some(repo) = reload.opened_repo.borrow().clone() {
         let src_rel = row.node.rel.clone();
         let repo_root = repo.clone();
@@ -2361,6 +2411,10 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     *reload.changes.tucked_dim.borrow_mut() = parked_right.clone();
     let status_paths = loaded_status_paths(reload);
     let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
+    let local_only = {
+        let source = reload.changes.tree_source_paths.borrow();
+        local_only_status(&status_refs, source.as_ref())
+    };
     let set = reload.ignore_set.borrow().clone();
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
@@ -2404,7 +2458,21 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 paint_compare_badge(&row, &name, pick, &display);
             }
             let pinned = reload.editor.worklist_has_pin(Path::new(&path));
-            sync_tree_row_chrome(&row, is_dir, &status_refs, set.as_deref(), &path, pinned);
+            sync_tree_row_chrome(
+                &row,
+                is_dir,
+                &status_refs,
+                set.as_deref(),
+                &path,
+                pinned,
+                &local_only,
+            );
+            sync_local_only(
+                &row,
+                is_dir,
+                &path,
+                reload.changes.tree_source_paths.borrow().as_ref(),
+            );
         }
         i += 1;
     }
@@ -2444,15 +2512,50 @@ fn tree_name_label(row: &gtk::ListBoxRow) -> Option<gtk::Widget> {
     None
 }
 
+fn sync_local_only(
+    row: &gtk::ListBoxRow,
+    is_dir: bool,
+    rel: &str,
+    source: Option<&std::collections::BTreeSet<String>>,
+) {
+    let local = !is_dir && source.is_some_and(|paths| !paths.contains(rel));
+    if let Some(name) = tree_name_label(row) {
+        if local {
+            name.add_css_class("files-local-only");
+        } else {
+            name.remove_css_class("files-local-only");
+        }
+        name.set_tooltip_text(Some(&if local {
+            format!("{rel}\nLocal only: absent from the last verified source snapshot")
+        } else {
+            rel.to_owned()
+        }));
+        if let Ok(name) = name.downcast::<gtk::Label>() {
+            let label = if local {
+                format!("{}, Local only", name.text())
+            } else if is_dir {
+                format!("{}, folder", name.text())
+            } else {
+                name.text().to_string()
+            };
+            row.update_property(&[gtk::accessible::Property::Label(&label)]);
+        }
+    }
+    if let Some(mark) = tree_css_child(row, "files-local-only-icon") {
+        mark.set_visible(local);
+    }
+}
+
 /// Warning color on the file name only. Selection and drop stay on the row.
 fn sync_name_uncommitted(
     name: &impl IsA<gtk::Widget>,
     is_dir: bool,
     status_paths: &[&str],
     rel: &str,
+    local_only: &[&str],
 ) {
     let class = editor::files_uncommitted_class();
-    if editor::row_is_uncommitted(is_dir, status_paths, rel) {
+    if editor::row_shows_uncommitted_change(is_dir, status_paths, rel, local_only) {
         name.add_css_class(class);
     } else {
         name.remove_css_class(class);
@@ -2476,9 +2579,10 @@ fn sync_tree_row_chrome(
     set: Option<&IgnoreSet>,
     rel: &str,
     pinned: bool,
+    local_only: &[&str],
 ) {
     if let Some(name) = tree_name_label(row) {
-        sync_name_uncommitted(&name, is_dir, status_paths, rel);
+        sync_name_uncommitted(&name, is_dir, status_paths, rel, local_only);
         let dimmed = set.is_some_and(|set| set.is_dimmed(rel, is_dir));
         sync_name_ignored(&name, dimmed);
     }
@@ -2488,7 +2592,7 @@ fn sync_tree_row_chrome(
     if let Some(dot) = tree_css_child(row, "files-row-change-dot") {
         show_row_glyph(
             &dot,
-            editor::files_row_change_dot_visible(is_dir, status_paths, rel),
+            editor::row_shows_uncommitted_change(is_dir, status_paths, rel, local_only),
         );
     }
 }
@@ -3368,6 +3472,10 @@ fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximi
         reload.editor.clear_duo_side_replace();
         return;
     };
+    if !reload.editor.acquire_buffer_lease(Some(&repo)) {
+        reload.editor.clear_duo_side_replace();
+        return;
+    }
     let (Ok(left_head), Ok(right_head)) = (
         compare_side_head(reload, &repo, left, false),
         compare_side_head(reload, &repo, right, true),
@@ -3796,6 +3904,9 @@ fn open_worktree_file(reload: &HistoryReload, rel: &Path, unmaximize: bool) -> R
         .borrow()
         .clone()
         .ok_or_else(|| "no repository is open.".to_string())?;
+    if !reload.editor.acquire_buffer_lease(Some(&repo)) {
+        return Err("cannot safely coordinate the editor with repair.".to_string());
+    }
     if let Some((text, _)) = reload.editor.compare_memory(rel) {
         let file = workdir::WorktreeFile {
             rel: rel.to_path_buf(),
@@ -3816,7 +3927,13 @@ fn open_worktree_file(reload: &HistoryReload, rel: &Path, unmaximize: bool) -> R
     {
         return Ok(());
     }
-    let head = workdir::load_file_head(&repo, rel).map_err(|err| err.to_string())?;
+    let head = match workdir::load_file_head(&repo, rel) {
+        Ok(head) => head,
+        Err(err) => {
+            reload.editor.release_buffer_lease_if_empty();
+            return Err(err.to_string());
+        }
+    };
     let streaming = head.truncated && head.file.text.is_some();
     let ticket = if streaming {
         let bytes = head
@@ -5620,38 +5737,89 @@ fn trash_or_delete(
     repo: &Path,
     rel: &Path,
 ) -> Result<Option<workdir::TrashedItem>, workdir::WorkdirError> {
-    let abs = workdir::jailed_abs(repo, rel)?;
-    let canonical = std::fs::canonicalize(&abs).unwrap_or_else(|_| abs.clone());
-    let file = gio::File::for_path(&abs);
-    if file.trash(None::<&gio::Cancellable>).is_ok() {
-        let name =
-            workdir::latest_trash_name(&canonical).or_else(|| workdir::latest_trash_name(&abs));
-        let original = if name.is_some() { canonical } else { abs };
-        return Ok(name.map(|name| workdir::TrashedItem { original, name }));
-    }
-    workdir::delete_path(repo, rel)?;
-    Ok(None)
+    trash_or_delete_with(repo, rel, |path| {
+        gio::File::for_path(path)
+            .trash(None::<&gio::Cancellable>)
+            .is_ok()
+    })
+}
+
+pub(crate) fn trash_or_delete_with(
+    repo: &Path,
+    rel: &Path,
+    trash: impl FnOnce(&Path) -> bool,
+) -> Result<Option<workdir::TrashedItem>, workdir::WorkdirError> {
+    workdir::with_workdir_operation(repo, "delete worktree path", || {
+        let abs = workdir::jailed_abs(repo, rel)?;
+        let canonical = std::fs::canonicalize(&abs).unwrap_or_else(|_| abs.clone());
+        if trash(&abs) {
+            let name =
+                workdir::latest_trash_name(&canonical).or_else(|| workdir::latest_trash_name(&abs));
+            let original = if name.is_some() { canonical } else { abs };
+            return Ok(name.map(|name| workdir::TrashedItem { original, name }));
+        }
+        workdir::delete_path(repo, rel)?;
+        Ok(None)
+    })
 }
 
 /// Ctrl+Z restores the last trashed Files delete before it touches the open document.
 pub(crate) fn undo_files_delete(reload: &HistoryReload) -> bool {
-    let Some(batch) = reload.changes.files_delete_undo.borrow_mut().pop() else {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
         return false;
     };
+    let (operation, batch) =
+        match take_files_delete_undo_batch(&repo, &reload.changes.files_delete_undo) {
+            Ok(Some(undo)) => undo,
+            Ok(None) => return false,
+            Err(error) => {
+                reload.post_toast(adw::Toast::new(&format!(
+                    "Could not restore files: {error}"
+                )));
+                return false;
+            }
+        };
     let trash = workdir::user_trash_dir();
-    let mut failed = false;
-    for item in &batch {
-        if workdir::restore_trashed_item(&trash, item).is_err() {
-            failed = true;
-        }
-    }
+    let restore_error = workdir::restore_trashed_items(&repo, &trash, &batch).err();
+    let verify_error = operation.and_then(|operation| {
+        operation
+            .verify("trash restore may have changed the worktree; inspect it before retrying")
+            .err()
+    });
     refresh_tree(reload);
     refresh_changes(reload);
-    if failed {
-        reload.post_toast(adw::Toast::new("Could not restore every deleted file."));
+    if let Some(error) = verify_error {
+        reload.post_toast(adw::Toast::new(&format!(
+            "Restore may have changed files; inspect the worktree before retrying: {error}"
+        )));
+    } else if let Some(error) = restore_error {
+        reload.post_toast(adw::Toast::new(&format!(
+            "Could not restore every deleted file: {error}"
+        )));
     }
     crate::window::sidebar::sync_win_undo(reload);
     true
+}
+
+fn take_files_delete_undo_batch(
+    repo: &Path,
+    batches: &RefCell<Vec<Vec<workdir::TrashedItem>>>,
+) -> Result<
+    Option<(
+        Option<crate::git::WorktreeOperationGuard>,
+        Vec<workdir::TrashedItem>,
+    )>,
+    git2::Error,
+> {
+    if batches.borrow().is_empty() {
+        return Ok(None);
+    }
+    let operation = crate::git::WorktreeOperationGuard::acquire(repo, "restore deleted files")?;
+    let batch = batches.borrow_mut().pop();
+    let Some(batch) = batch else {
+        return Ok(None);
+    };
+    Ok(Some((operation, batch)))
 }
 
 pub(crate) fn note_files_delete_undo(reload: &HistoryReload) {
@@ -5707,27 +5875,28 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 let Some(repo) = reload.opened_repo.borrow().clone() else {
                     return;
                 };
-                let mut err = None;
                 let mut removed_icon = false;
                 let mut trashed = Vec::new();
-                for rel in &targets {
-                    if crate::worktree::mgr::files_dir_locked(rel) {
-                        continue;
-                    }
-                    match trash_or_delete(&repo, rel) {
-                        Ok(Some(item)) => trashed.push(item),
-                        Ok(None) => {}
-                        Err(e) => {
-                            err = Some(e);
-                            break;
+                let result = workdir::with_workdir_operation(
+                    &repo,
+                    "delete selected worktree paths",
+                    || {
+                        for rel in &targets {
+                            if crate::worktree::mgr::files_dir_locked(rel) {
+                                continue;
+                            }
+                            if let Some(item) = trash_or_delete(&repo, rel)? {
+                                trashed.push(item);
+                            }
+                            if rel == Path::new(".git-mgr/data/icon.svg") {
+                                removed_icon = true;
+                            }
+                            reload.editor.drop_undo_path(rel);
+                            reload.changes.expanded.borrow_mut().remove(rel);
                         }
-                    }
-                    if rel == Path::new(".git-mgr/data/icon.svg") {
-                        removed_icon = true;
-                    }
-                    reload.editor.drop_undo_path(rel);
-                    reload.changes.expanded.borrow_mut().remove(rel);
-                }
+                        Ok(())
+                    },
+                );
                 if !trashed.is_empty() {
                     reload.changes.files_delete_undo.borrow_mut().push(trashed);
                     note_files_delete_undo(&reload);
@@ -5738,7 +5907,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 refresh_tree_after_delete(&reload, &targets);
                 refresh_changes(&reload);
                 refresh_tree(&reload);
-                if let Some(err) = err {
+                if let Err(err) = result {
                     reload.post_toast(adw::Toast::new(&format!("Could not delete: {err}")));
                 }
             }
@@ -5759,6 +5928,49 @@ mod open_in_files_tests {
     use gtk::prelude::{ButtonExt, Cast, EditableExt, EntryExt, GtkWindowExt, WidgetExt};
 
     use super::*;
+
+    #[gtk::test]
+    fn open_worktree_file_refuses_before_read_during_repair() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        git2::Repository::init(root).expect("repo");
+        std::fs::write(root.join("note.txt"), "original\n").expect("file");
+        reload.opened_repo.replace(Some(root.to_path_buf()));
+        crate::git::with_repair_lock_for_test(root, || {
+            let result = open_worktree_file(&reload, Path::new("note.txt"), false);
+            assert!(
+                result.is_err(),
+                "open route must refuse before reading during repair"
+            );
+            assert!(reload.editor.current_rel().is_none());
+        });
+    }
+
+    #[gtk::test]
+    fn open_tree_compare_does_not_read_during_repair() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        git2::Repository::init(root).expect("repo");
+        reload.opened_repo.replace(Some(root.to_path_buf()));
+        reload.editor.show_none("Existing page", "");
+        crate::git::with_repair_lock_for_test(root, || {
+            open_tree_compare(
+                &reload,
+                Path::new("missing-one"),
+                Path::new("missing-two"),
+                false,
+            );
+            assert_eq!(
+                reload.editor.empty_page_title(),
+                "Existing page",
+                "compare must refuse before reading paths during repair"
+            );
+        });
+    }
 
     fn alert_with_heading(fragment: &str) -> Option<adw::AlertDialog> {
         fn walk(widget: &gtk::Widget, fragment: &str) -> Option<adw::AlertDialog> {
@@ -6335,6 +6547,55 @@ mod open_in_files_tests {
 
     fn pump_until(why: &str, ready: impl FnMut() -> bool) {
         crate::test_support::pump_until(why, ready);
+    }
+
+    #[gtk::test]
+    fn local_only_marks_follow_link_state_without_row_changes() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&tmp.path().join("work"));
+        commit_keep(&repo);
+        let work = repo.workdir().unwrap().to_path_buf();
+        std::fs::write(work.join("local.txt"), "local\n").unwrap();
+        crate::worktree::clone_record::record_clone(
+            &work,
+            &crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "app".into(),
+                },
+                about: None,
+                stars: None,
+            },
+        )
+        .unwrap();
+        reload.opened_repo.replace(Some(work.clone()));
+        apply_tree_rows(&reload);
+        let row = (0..listbox_file_count(&reload.changes.files))
+            .filter_map(|i| reload.changes.files.row_at_index(i as i32))
+            .find(|row| change_row_path(row).as_deref() == Some("local.txt"))
+            .unwrap();
+        let name = tree_name_label(&row).unwrap();
+        assert!(name.has_css_class("files-local-only"));
+        crate::worktree::clone_record::detach_clone_source(&work).unwrap();
+        apply_tree_rows(&reload);
+        assert!(
+            !name.has_css_class("files-local-only"),
+            "Detach must remove Local only on the existing row"
+        );
+        crate::worktree::clone_record::restore_clone_source(&work).unwrap();
+        apply_tree_rows(&reload);
+        assert!(
+            name.has_css_class("files-local-only"),
+            "Restore must update the existing row"
+        );
+        let mark = tree_css_child(&row, "files-local-only-icon").unwrap();
+        assert!(mark.property::<bool>("visible"));
+        assert_eq!(mark.tooltip_text().as_deref(), Some("Local only"));
+        assert!(!name.has_css_class("files-uncommitted"));
+        let dot = tree_css_child(&row, "files-row-change-dot").unwrap();
+        assert_eq!(dot.opacity(), 0.0);
     }
 
     fn listed_dim(reload: &HistoryReload, rel: &str) -> Option<bool> {
@@ -9803,5 +10064,37 @@ mod open_in_files_tests {
             ),
             "a folder plus a file shows the summary, not Select one file to open"
         );
+    }
+}
+
+#[cfg(test)]
+mod files_delete_undo_tests {
+    use super::*;
+
+    #[test]
+    fn files_delete_undo_batch_is_retained_if_operation_lock_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let repository = git2::Repository::init(temp.path()).unwrap();
+        let lock_dir = repository.path().join("git-manager");
+        std::fs::create_dir_all(&lock_dir).unwrap();
+        std::fs::write(lock_dir.join("operation.lock"), b"unsafe").unwrap();
+
+        let original = temp.path().join("removed.txt");
+        let batches = RefCell::new(vec![vec![workdir::TrashedItem {
+            original: original.clone(),
+            name: "trash-entry".to_string(),
+        }]]);
+        let result = take_files_delete_undo_batch(temp.path(), &batches);
+
+        assert!(result.is_err(), "unsafe operation lock must refuse restore");
+        let queued = batches.borrow();
+        assert_eq!(
+            queued.len(),
+            1,
+            "refused restore must retain its undo batch"
+        );
+        assert_eq!(queued[0].len(), 1);
+        assert_eq!(queued[0][0].original, original);
+        assert_eq!(queued[0][0].name, "trash-entry");
     }
 }

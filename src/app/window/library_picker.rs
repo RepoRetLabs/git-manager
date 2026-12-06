@@ -1,7 +1,7 @@
 //! library picker helpers for the window shell.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -33,7 +33,6 @@ pub(crate) use crate::library::picker_facts::{
 };
 use crate::recents;
 use crate::settings::{self};
-use crate::task_notice;
 
 use super::session::{GithubCatalogPane, HistoryReload};
 
@@ -83,35 +82,7 @@ pub(crate) fn catalog_list_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
-/// Accent record-dot left of a session icon (not in the ring hole).
-pub(crate) const SESSION_COMPLETE_DOT_PX: i32 = 8;
-
-pub(crate) fn session_complete_dot() -> gtk::Image {
-    let dot = gtk::Image::from_icon_name("media-record-symbolic");
-    dot.add_css_class("changes-pending-dot");
-    dot.add_css_class("session-complete-dot");
-    dot.set_pixel_size(SESSION_COMPLETE_DOT_PX);
-    dot.set_valign(gtk::Align::Center);
-    dot.set_can_target(false);
-    dot.set_visible(false);
-    dot
-}
-
-pub(crate) fn paint_session_complete_dot(dot: &gtk::Image, done: bool, busy: bool) {
-    let on = task_notice::session_complete_dot_visible(done, busy);
-    dot.set_visible(on);
-    if on {
-        dot.set_tooltip_text(Some("Task complete, not viewed"));
-        dot.update_property(&[gtk::accessible::Property::Label(
-            "Task complete, not viewed",
-        )]);
-    } else {
-        dot.set_tooltip_text(None);
-        dot.update_property(&[gtk::accessible::Property::Label("")]);
-    }
-}
-
-/// 16px host so done-glow can paint a CSS box. `GtkImage` has no box-shadow.
+/// 16px host for the session icon.
 pub(crate) fn library_session_halo(icon: &gtk::Image) -> gtk::Box {
     let halo = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     halo.add_css_class("library-session-halo");
@@ -120,20 +91,6 @@ pub(crate) fn library_session_halo(icon: &gtk::Image) -> gtk::Box {
     halo.set_halign(gtk::Align::Center);
     halo.append(icon);
     halo
-}
-
-fn paint_session_halo(icon: &gtk::Image, done: bool) {
-    let Some(parent) = icon.parent() else {
-        return;
-    };
-    if !parent.has_css_class("library-session-halo") {
-        return;
-    }
-    if done {
-        parent.add_css_class("library-session-done");
-    } else {
-        parent.remove_css_class("library-session-done");
-    }
 }
 
 const REPO_ICON_WORKDIR: &str = "gm-repo-icon-workdir";
@@ -399,7 +356,9 @@ pub(crate) fn build_restore_link_dialog(source: &github::GithubRepoRef) -> adw::
     let dialog = adw::AlertDialog::builder()
         .heading("Restore link to source?")
         .body(format!(
-            "This repo moves back to Clone from GitHub and pulls updates from {}.",
+            "This repo moves back to Clone from GitHub and can receive updates from {}. \
+             Commits and Push will be disabled. Restore refuses independent commits or \
+             staged/worktree edits against the saved source baseline.",
             source.slug()
         ))
         .build();
@@ -442,10 +401,6 @@ pub(crate) fn present_or_run_restore_link(reload: &HistoryReload, path: &Path) {
     if state.linked {
         return;
     }
-    if !crate::worktree::clone_record::clone_history_diverged(path) {
-        execute_restore_link(reload, path);
-        return;
-    }
     let dialog = build_restore_link_dialog(&state.record.source);
     let target = path.to_path_buf();
     dialog.connect_response(
@@ -466,7 +421,7 @@ pub(crate) fn present_or_run_restore_link(reload: &HistoryReload, path: &Path) {
 
 pub(crate) fn execute_detach_source(reload: &HistoryReload, path: &Path) {
     match crate::worktree::clone_record::detach_clone_source(path) {
-        Ok((record, _)) => {
+        Ok(record) => {
             let repos = reload.github_repos.borrow().clone();
             if let Some(snap) = library::cache::snapshot_library_row(path, &repos) {
                 let _ = library::cache::store_library_row_cache(path, &snap);
@@ -516,7 +471,7 @@ pub(crate) fn execute_detach_source(reload: &HistoryReload, path: &Path) {
 
 pub(crate) fn execute_restore_link(reload: &HistoryReload, path: &Path) {
     match crate::worktree::clone_record::restore_clone_source(path) {
-        Ok((record, _)) => {
+        Ok(record) => {
             let repos = reload.github_repos.borrow().clone();
             if let Some(snap) = library::cache::snapshot_library_row(path, &repos) {
                 let _ = library::cache::store_library_row_cache(path, &snap);
@@ -631,7 +586,7 @@ fn paint_bound_repo_icon(icon: &gtk::Image) -> bool {
     paint_repo_icon(icon, &workdir, crate::worktree::data::REPO_ICON_LIBRARY_PX)
 }
 
-pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool, done: bool) {
+pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool) {
     if session {
         icon.add_css_class("library-session-active");
     } else {
@@ -640,8 +595,6 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
     if busy {
         icon.set_icon_name(Some(APP_ICON_BUSY_SYMBOLIC));
         icon.add_css_class("library-session-busy");
-        icon.remove_css_class("library-session-done");
-        paint_session_halo(icon, false);
         icon.set_tooltip_text(Some("Command running"));
         icon.update_property(&[gtk::accessible::Property::Label("Command running")]);
     } else {
@@ -649,37 +602,21 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
             icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
         }
         icon.remove_css_class("library-session-busy");
-        if done {
-            icon.add_css_class("library-session-done");
-            paint_session_halo(icon, true);
-            icon.set_tooltip_text(Some("Task complete, not viewed"));
-            icon.update_property(&[gtk::accessible::Property::Label(
-                "Task complete, not viewed",
-            )]);
+        if session {
+            icon.set_tooltip_text(Some("Active terminal session"));
+            icon.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
         } else {
-            icon.remove_css_class("library-session-done");
-            paint_session_halo(icon, false);
-            if session {
-                icon.set_tooltip_text(Some("Active terminal session"));
-                icon.update_property(&[gtk::accessible::Property::Label(
-                    "Active terminal session",
-                )]);
-            } else {
-                icon.set_tooltip_text(None);
-                icon.update_property(&[gtk::accessible::Property::Label("")]);
-            }
+            icon.set_tooltip_text(None);
+            icon.update_property(&[gtk::accessible::Property::Label("")]);
         }
     }
 }
 
 pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
-    let busy = collect_tools_busy_repos(reload);
     for (path, icon) in reload.library_session_dots.borrow().iter() {
         let session = repos.iter().any(|repo| repo == path);
-        let running = busy.iter().any(|repo| repo == path);
-        let done = reload.tools_unseen_complete.borrow().contains(path);
-        paint_library_session(icon, session, running, done);
+        paint_library_session(icon, session, false);
     }
 }
 
@@ -4353,13 +4290,18 @@ pub(crate) fn paint_catalog_pull_push_if_open(reload: &HistoryReload, _path: &Pa
 }
 
 pub(crate) fn request_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
+    if crate::worktree::clone_record::read_clone_state(path).is_some_and(|s| !s.linked) {
+        return;
+    }
     if !github::github_catalog_update_check_is_allowed(github::GithubNetworkReason::FirstEnter) {
         return;
     }
     let account_on = settings::github_account_enabled(reload.settings.as_ref());
     let login = settings::load_github_login(reload.settings.as_ref());
     let has_login = !login.trim().is_empty();
-    if !super::center_panel::sync_check_possible(account_on, has_login) {
+    let is_linked_clone =
+        crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked);
+    if !is_linked_clone && !super::center_panel::sync_check_possible(account_on, has_login) {
         return;
     }
     if reload.github_catalog_sync_checked.borrow().contains(path) {
@@ -4583,10 +4525,9 @@ pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
         return;
     }
     let slug = slug.to_string();
-    with_worktree_git_identity(
+    with_pull_git_identity(
         reload,
         &path,
-        "Could not pull",
         clone!(
             #[strong]
             reload,
@@ -4669,7 +4610,14 @@ fn run_github_catalog_pull_with(
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
                 let lookup = crate::host::linux::common::github::AnonymousSoup3Lookup;
-                let pulled = if choices_for_worker.is_empty() {
+                let pulled = if choices_for_worker.is_empty()
+                    && crate::worktree::clone_record::read_clone_state(&path)
+                        .is_some_and(|state| state.linked)
+                {
+                    crate::worktree::clone_refresh::fetch_and_continue_pull_and_refresh(
+                        &path, &name, auth, &lookup,
+                    )
+                } else if choices_for_worker.is_empty() {
                     crate::worktree::clone_refresh::fetch_and_pull_and_refresh(
                         &path, &name, auth, &lookup,
                     )
@@ -4712,15 +4660,29 @@ fn run_github_catalog_pull_with(
                             );
                             return glib::ControlFlow::Break;
                         }
-                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Pulled(
-                            pull,
-                        ))) => Ok(pull),
-                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Conflicts)) => {
-                            Ok(git::PullResult::Conflicts)
+                        Ok(super::staged_chooser::PullStep::SourceUpdate(plan)) => {
+                            super::repo_watch::finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::start_source_update(&reload, &path, *plan);
+                            return glib::ControlFlow::Break;
                         }
-                        Ok(super::staged_chooser::PullStep::Done(git::ContinuePull::Current)) => {
-                            Err("Already up to date.".into())
+                        Ok(super::staged_chooser::PullStep::SourceVerification(message)) => {
+                            super::repo_watch::finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_source_verification(&reload, &message);
+                            return glib::ControlFlow::Break;
                         }
+                        Ok(super::staged_chooser::PullStep::Diverged(review)) => {
+                            super::repo_watch::finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_divergence_review(
+                                &reload, &path, review,
+                            );
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::RepairPending(message)) => {
+                            super::repo_watch::finish_push_progress(&reload, &path, false);
+                            super::staged_chooser::present_repair_pending(&reload, &message);
+                            return glib::ControlFlow::Break;
+                        }
+                        Ok(super::staged_chooser::PullStep::Done(done)) => Ok(done),
                         Err(err) => Err(err),
                     };
                     super::repo_watch::finish_push_progress(&reload, &path, false);
@@ -4758,7 +4720,7 @@ fn apply_github_catalog_pull(
     slug: &str,
     path: &Path,
     repo_name: &str,
-    result: Result<git::PullResult, String>,
+    result: Result<git::ContinuePull, String>,
 ) {
     if let Some(state) = crate::worktree::clone_record::read_clone_state(path) {
         let key = slug.to_ascii_lowercase();
@@ -4782,7 +4744,14 @@ fn apply_github_catalog_pull(
         return;
     }
     match result {
-        Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
+        Ok(git::ContinuePull::Current) => {
+            note_catalog_sync_pulled(reload, path);
+            reload.post_toast(adw::Toast::new(&super::sync_chain::sync_toast(
+                repo_name,
+                super::sync_chain::SyncToast::Current,
+            )));
+        }
+        Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
             if git::load_conflicts(path).is_ok_and(|files| !files.is_empty()) {
                 super::open_followup::open_then(
                     reload,
@@ -4797,7 +4766,9 @@ fn apply_github_catalog_pull(
                 super::sync_chain::SyncToast::Pulled,
             )));
         }
-        Ok(git::PullResult::Conflicts) => {
+        Ok(
+            git::ContinuePull::Conflicts | git::ContinuePull::Pulled(git::PullResult::Conflicts),
+        ) => {
             present_github_catalog_pull_conflicts(reload, path, slug);
         }
         Err(err) => {
@@ -4892,6 +4863,15 @@ pub(crate) fn present_github_catalog_pull_dirty(
     continue_label: &str,
     on_continue: impl Fn() + 'static,
 ) {
+    if crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked) {
+        match git::list_remotes(path) {
+            Ok(remotes) => super::repo_watch::run_github_sync_pull(reload, path, &remotes),
+            Err(err) => {
+                reload.post_toast(adw::Toast::new(&format!("Cannot compare source: {err}")))
+            }
+        }
+        return;
+    }
     let paths = git::load_status(path)
         .map(|status| {
             status
@@ -5574,11 +5554,15 @@ pub(crate) fn present_archive_for_path(
         .map(|status| !status.entries.is_empty())
         .unwrap_or(true);
     let editor_differed = reload.editor.is_dirty();
+    let commits_allowed = crate::worktree::clone_record::read_clone_state(&workdir)
+        .map(|state| !state.linked)
+        .unwrap_or(true);
     let start = crate::library::archive_write::archive_close_after_editor_save(
         save_ok,
         close_after,
         git_dirty,
         editor_differed,
+        commits_allowed,
     );
     if start == crate::library::archive_write::ArchiveCloseStart::Stop {
         return;
@@ -5694,10 +5678,11 @@ fn spawn_archive(
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
                     let closing_open =
                         reload.opened_repo.borrow().as_deref() == Some(workdir.as_path());
-                    match crate::library::archive_write::verified_close(
+                    let decision = crate::library::archive_write::verified_close(
                         closing_open,
                         reload.editor.is_dirty(),
-                    ) {
+                    );
+                    match decision {
                         crate::library::archive_write::VerifiedClose::KeepOpen => {
                             reload.post_toast(adw::Toast::new(
                                 "Archived, and left the repository open because of unsaved edits.",
@@ -5709,13 +5694,18 @@ fn spawn_archive(
                             release_archive_hold(&reload, end);
                             return glib::ControlFlow::Break;
                         }
-                        crate::library::archive_write::VerifiedClose::UnloadThenTrash => {
-                            unload_repository(&reload);
-                        }
+                        crate::library::archive_write::VerifiedClose::UnloadThenTrash => {}
                         crate::library::archive_write::VerifiedClose::TrashOnly => {}
                     }
-                    match crate::host::linux::common::library::trash_path(&workdir) {
+                    match super::repo_delete::trash_worktree_with(&workdir, |path| {
+                        if decision == crate::library::archive_write::VerifiedClose::UnloadThenTrash
+                        {
+                            unload_repository(&reload);
+                        }
+                        crate::host::linux::common::library::trash_path(path)
+                    }) {
                         Ok(()) => {
+                            super::island::play_app_success(&reload);
                             reload.post_toast(adw::Toast::new("Archived and closed."));
                         }
                         Err(err) => {
@@ -5727,6 +5717,7 @@ fn spawn_archive(
                     fill_library(&reload);
                     refresh_catalog_after_archive(&reload);
                 } else {
+                    super::island::play_app_success(&reload);
                     let name = zip
                         .file_name()
                         .and_then(|name| name.to_str())
@@ -6152,10 +6143,7 @@ fn readme_slug_from_remotes(workdir: &Path) -> Option<String> {
     .map(|repo| repo.slug())
 }
 
-fn write_repo_icon_readme_now(
-    workdir: &Path,
-    slug: Option<&str>,
-) -> std::io::Result<crate::worktree::data::RepoIconReadmeEnsure> {
+fn render_repo_icon_readme_now(workdir: &Path, slug: Option<&str>) -> String {
     let name = recents::basename_label(workdir);
     let purpose = crate::worktree::data::repo_icon_readme_purpose(workdir);
     let workdir_text = workdir.display().to_string();
@@ -6166,7 +6154,7 @@ fn write_repo_icon_readme_now(
         crate::worktree::data::REPO_ICON_REL
     );
     let slug_owned = slug.map(str::to_string);
-    let body = crate::worktree::data::render_repo_icon_readme(
+    crate::worktree::data::render_repo_icon_readme(
         crate::app::help::repository_icon_help_body(),
         &crate::worktree::data::RepoIconReadmeFields {
             name: &name,
@@ -6175,8 +6163,47 @@ fn write_repo_icon_readme_now(
             slug: slug_owned.as_deref(),
             purpose: &purpose,
         },
-    );
+    )
+}
+
+fn write_repo_icon_readme_now(
+    workdir: &Path,
+    slug: Option<&str>,
+) -> std::io::Result<crate::worktree::data::RepoIconReadmeEnsure> {
+    let body = render_repo_icon_readme_now(workdir, slug);
     crate::worktree::data::ensure_repo_icon_readme(workdir, &body)
+}
+
+fn prepare_repo_icon_readme(
+    workdir: &Path,
+) -> std::io::Result<crate::worktree::data::RepoIconReadmeEnsure> {
+    let repo = git::open_repository(workdir).map_err(std::io::Error::other)?;
+    let path = Path::new(".git-mgr/data/README.md");
+    let index = repo.index().map_err(std::io::Error::other)?;
+    if (0..=3).any(|stage| index.get_path(path, stage).is_some()) {
+        return Ok(crate::worktree::data::RepoIconReadmeEnsure::KeptUser);
+    }
+    let head = match repo.head() {
+        Ok(head) => Some(head),
+        Err(error) if error.code() == git2::ErrorCode::UnbornBranch => None,
+        Err(error) => return Err(std::io::Error::other(error)),
+    };
+    if let Some(head) = head {
+        let tree = head.peel_to_tree().map_err(std::io::Error::other)?;
+        match tree.get_path(path) {
+            Ok(_) => return Ok(crate::worktree::data::RepoIconReadmeEnsure::KeptUser),
+            Err(error) if error.code() == git2::ErrorCode::NotFound => {}
+            Err(error) => return Err(std::io::Error::other(error)),
+        }
+    }
+    let slug = readme_slug_from_remotes(workdir);
+    let body = render_repo_icon_readme_now(workdir, slug.as_deref());
+    crate::worktree::data::create_repo_icon_readme(workdir, &body)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_README_FINISHED: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
 }
 
 /// Render and write the icon README off the UI thread. A user-owned file is kept.
@@ -6184,10 +6211,8 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
     let workdir = workdir.to_path_buf();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let slug = readme_slug_from_remotes(&workdir);
-        let outcome = write_repo_icon_readme_now(&workdir, slug.as_deref());
-        let creation = crate::worktree::creation::run_creation_commit(&workdir);
-        let _ = tx.send((workdir, outcome, creation));
+        let outcome = prepare_repo_icon_readme(&workdir);
+        let _ = tx.send((workdir, outcome));
     });
     let rx = Rc::new(RefCell::new(rx));
     glib::timeout_add_local(
@@ -6196,12 +6221,11 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
             #[strong]
             reload,
             move || match rx.borrow_mut().try_recv() {
-                Ok((workdir, outcome, creation)) => {
+                Ok((workdir, outcome)) => {
                     glib::idle_add_local_once(clone!(
                         #[strong]
                         reload,
                         move || {
-                            follow_creation_commit(&reload, &workdir, creation);
                             follow_repo_icon_readme(&reload, &workdir, outcome);
                         }
                     ));
@@ -6214,62 +6238,27 @@ pub(crate) fn schedule_repo_icon_readme(reload: &HistoryReload, workdir: &Path) 
     );
 }
 
-thread_local! {
-    /// Repositories already asked for Name and Email by the creation commit
-    /// this session. Cancel waits until the next session or Git action.
-    static CREATION_IDENTITY_ASKED: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
-}
-
-/// L54: commit landed, wait and log, or ask once for Name and Email (L53).
-fn follow_creation_commit(
-    reload: &HistoryReload,
-    workdir: &Path,
-    creation: Result<Option<git::MgrCommitOutcome>, git2::Error>,
-) {
-    use crate::worktree::creation;
-    match creation {
-        Ok(Some(git::MgrCommitOutcome::Committed(_))) => creation::clear_waits(workdir),
-        Ok(Some(git::MgrCommitOutcome::Wait(wait))) => {
-            if let Some(line) = creation::note_wait(workdir, wait) {
-                eprintln!("{line}");
-            }
-            if wait != git::MgrCommitWait::NoIdentity
-                || reload.opened_repo.borrow().as_deref() != Some(workdir)
-            {
-                return;
-            }
-            let first =
-                CREATION_IDENTITY_ASKED.with(|asked| asked.borrow_mut().insert(workdir.into()));
-            if !first {
-                return;
-            }
-            let path = workdir.to_path_buf();
-            with_worktree_git_identity(
-                reload,
-                workdir,
-                "Could not save Name and Email",
-                clone!(
-                    #[strong]
-                    reload,
-                    move || schedule_repo_icon_readme(&reload, &path)
-                ),
-            );
-        }
-        Ok(None | Some(git::MgrCommitOutcome::Nothing)) => {}
-        Err(err) => eprintln!("git-mgr creation commit: {err}"),
-    }
-}
-
 fn follow_repo_icon_readme(
     reload: &HistoryReload,
     workdir: &Path,
     outcome: std::io::Result<crate::worktree::data::RepoIconReadmeEnsure>,
 ) {
-    if !matches!(
-        outcome,
-        Ok(crate::worktree::data::RepoIconReadmeEnsure::Wrote)
-    ) {
-        return;
+    #[cfg(test)]
+    TEST_README_FINISHED.with(|callback| {
+        let callback = callback.borrow().clone();
+        if let Some(callback) = callback {
+            callback();
+        }
+    });
+    match outcome {
+        Ok(crate::worktree::data::RepoIconReadmeEnsure::Wrote) => {}
+        Ok(crate::worktree::data::RepoIconReadmeEnsure::KeptUser) => return,
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!(
+                "Could not prepare repository icon info: {err}"
+            )));
+            return;
+        }
     }
     if reload.opened_repo.borrow().as_deref() != Some(workdir) {
         return;
@@ -6421,11 +6410,7 @@ pub(crate) fn library_worktree_row(
     let has_session = collect_tools_session_repos(reload)
         .iter()
         .any(|repo| repo == path);
-    let busy = collect_tools_busy_repos(reload)
-        .iter()
-        .any(|repo| repo == path);
-    let done = reload.tools_unseen_complete.borrow().contains(path);
-    paint_library_session(&repo_icon, has_session, busy, done);
+    paint_library_session(&repo_icon, has_session, false);
     row.add_prefix(&halo);
     let mark = gtk::Image::from_icon_name("github-symbolic");
     mark.add_css_class("library-github-mark");
@@ -6704,6 +6689,228 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    #[gtk::test]
+    fn scheduled_open_preserves_tracked_icon_readme() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::app::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = git2::Repository::init(tmp.path()).expect("repo");
+        let path = tmp.path().join(".git-mgr/data/README.md");
+        std::fs::create_dir_all(path.parent().expect("data")).expect("data");
+        let before = format!(
+            "{}\n\n# Repository icon\n\n**Repository:** original-name\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        );
+        std::fs::write(&path, &before).expect("readme");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new(".git-mgr/data/README.md"))
+            .expect("add");
+        index.write().expect("index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "test@example.invalid").expect("signature");
+        repo.commit(Some("HEAD"), &sig, &sig, "initial", &tree, &[])
+            .expect("commit");
+        let index_before = std::fs::read(repo.path().join("index")).expect("index");
+        let finished = Rc::new(Cell::new(false));
+        let signal = finished.clone();
+        TEST_README_FINISHED.with(|callback| {
+            *callback.borrow_mut() = Some(Rc::new(move || signal.set(true)));
+        });
+        schedule_repo_icon_readme(&reload, tmp.path());
+        crate::test_support::pump_until("README worker finished", || finished.get());
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("readme"),
+            before,
+            "opening must not rewrite a tracked icon README"
+        );
+        assert_eq!(
+            std::fs::read(repo.path().join("index")).expect("index"),
+            index_before
+        );
+        TEST_README_FINISHED.with(|callback| *callback.borrow_mut() = None);
+    }
+
+    #[gtk::test]
+    fn scheduled_open_readme_does_not_commit() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::app::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = git2::Repository::init(tmp.path()).expect("repo");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "test@example.invalid")
+            .expect("email");
+        std::fs::write(tmp.path().join("tracked.txt"), "initial\n").expect("file");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("tracked.txt")).expect("add");
+        index.write().expect("write index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = repo.signature().expect("signature");
+        let head = repo
+            .commit(Some("HEAD"), &sig, &sig, "initial", &tree, &[])
+            .expect("commit");
+        std::fs::write(tmp.path().join("user.txt"), "staged\n").expect("file");
+        index.add_path(Path::new("user.txt")).expect("stage");
+        index.write().expect("write index");
+        let before = std::fs::read(repo.path().join("index")).expect("index");
+        let finished = Rc::new(Cell::new(false));
+        let signal = finished.clone();
+        TEST_README_FINISHED.with(|callback| {
+            *callback.borrow_mut() = Some(Rc::new(move || signal.set(true)));
+        });
+        schedule_repo_icon_readme(&reload, tmp.path());
+        crate::test_support::pump_until("README worker finished", || finished.get());
+        assert_eq!(
+            repo.head().expect("head").target(),
+            Some(head),
+            "opening created a commit"
+        );
+        assert_eq!(
+            std::fs::read(repo.path().join("index")).expect("index"),
+            before,
+            "opening changed the index"
+        );
+        TEST_README_FINISHED.with(|callback| *callback.borrow_mut() = None);
+    }
+
+    #[gtk::test]
+    fn archive_sound_only_on_enabled_success() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::app::window::center_open::test_reload();
+        let settings = reload.settings.as_ref().expect("settings");
+        settings::set_test_app_success_sound(settings, true).expect("enable sound");
+        let calls = Rc::new(Cell::new(0));
+        let counted = calls.clone();
+        super::super::island::TEST_SUCCESS_SOUND.with(|callback| {
+            *callback.borrow_mut() = Some(Rc::new(move || counted.set(counted.get() + 1)));
+        });
+        let projects = tempfile::tempdir().expect("projects");
+        let workdir = projects.path().join("repo");
+        std::fs::create_dir(&workdir).expect("workdir");
+        let repo = git2::Repository::init(&workdir).expect("repo");
+        std::fs::write(workdir.join("file.txt"), "file\n").expect("file");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("file.txt")).expect("add");
+        index.write().expect("index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "test@example.invalid").expect("signature");
+        repo.commit(Some("HEAD"), &sig, &sig, "initial", &tree, &[])
+            .expect("commit");
+        drop(tree);
+        drop(index);
+        drop(repo);
+        let run = |path: PathBuf| {
+            spawn_archive(&reload, path, projects.path().to_path_buf(), false);
+            crate::test_support::pump_until("archive finished", || !reload.export_busy.get());
+        };
+        run(workdir.clone());
+        assert_eq!(
+            calls.get(),
+            1,
+            "successful archive did not play exactly once"
+        );
+        run(projects.path().join("missing"));
+        assert_eq!(calls.get(), 1, "failed archive played success sound");
+        settings::set_test_app_success_sound(settings, false).expect("disable sound");
+        run(workdir);
+        assert_eq!(calls.get(), 1, "disabled archive sound played");
+        super::super::island::TEST_SUCCESS_SOUND.with(|callback| *callback.borrow_mut() = None);
+    }
+
+    #[test]
+    fn opening_readme_does_not_commit() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = git2::Repository::init(tmp.path()).expect("repo");
+        std::fs::write(tmp.path().join("user.txt"), "staged\n").expect("file");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("user.txt")).expect("stage");
+        index.write().expect("index");
+        let before = std::fs::read(repo.path().join("index")).expect("index");
+        prepare_repo_icon_readme(tmp.path()).expect("open bookkeeping");
+        assert!(repo.head().is_err(), "opening created a commit");
+        assert_eq!(
+            std::fs::read(repo.path().join("index")).expect("index"),
+            before
+        );
+    }
+
+    #[test]
+    fn opening_preserves_untracked_icon_readme() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        git2::Repository::init(tmp.path()).expect("repo");
+        let path = tmp.path().join(".git-mgr/data/README.md");
+        std::fs::create_dir_all(path.parent().expect("data")).expect("data");
+        let before = format!(
+            "{}\nuser notes\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        );
+        std::fs::write(&path, &before).expect("readme");
+        prepare_repo_icon_readme(tmp.path()).expect("prepare");
+        assert_eq!(
+            std::fs::read_to_string(path).expect("readme"),
+            before,
+            "opening must not rewrite untracked user notes"
+        );
+    }
+
+    #[test]
+    fn opening_preserves_staged_icon_readme() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = git2::Repository::init(tmp.path()).expect("repo");
+        let path = tmp.path().join(".git-mgr/data/README.md");
+        std::fs::create_dir_all(path.parent().expect("data")).expect("data");
+        let before = format!(
+            "{}\nuser changes\n",
+            crate::worktree::data::REPO_ICON_README_BANNER_LINE
+        );
+        std::fs::write(&path, &before).expect("readme");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new(".git-mgr/data/README.md"))
+            .expect("stage");
+        index.write().expect("index");
+        prepare_repo_icon_readme(tmp.path()).expect("prepare");
+        assert_eq!(std::fs::read_to_string(path).expect("readme"), before);
+    }
+
+    #[test]
+    fn opening_preserves_staged_icon_readme_deletion() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let repo = git2::Repository::init(tmp.path()).expect("repo");
+        let path = tmp.path().join(".git-mgr/data/README.md");
+        std::fs::create_dir_all(path.parent().expect("data")).expect("data");
+        std::fs::write(&path, "tracked\n").expect("readme");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new(".git-mgr/data/README.md"))
+            .expect("add");
+        index.write().expect("index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "test@example.invalid").expect("signature");
+        repo.commit(Some("HEAD"), &sig, &sig, "initial", &tree, &[])
+            .expect("commit");
+        std::fs::remove_file(&path).expect("delete");
+        index
+            .remove_path(Path::new(".git-mgr/data/README.md"))
+            .expect("remove");
+        index.write().expect("index");
+        prepare_repo_icon_readme(tmp.path()).expect("prepare");
+        assert!(
+            !path.exists(),
+            "opening must not recreate a staged deletion"
+        );
+    }
 
     #[test]
     fn icon_readme_names_no_local_folder() {
@@ -7828,6 +8035,19 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp");
         let work = dir.path().join("cargo");
         init_worktree(&work);
+        {
+            let repo = git2::Repository::open(&work).expect("repo");
+            std::fs::write(work.join("README.md"), "source\n").expect("readme");
+            let mut index = repo.index().expect("index");
+            index.add_path(Path::new("README.md")).expect("add");
+            index.write().expect("write");
+            let tree = repo
+                .find_tree(index.write_tree().expect("tree"))
+                .expect("tree");
+            let sig = git2::Signature::now("Source", "test@example.invalid").expect("signature");
+            repo.commit(Some("HEAD"), &sig, &sig, "source", &tree, &[])
+                .expect("commit");
+        }
         let source = github::GithubRepoRef {
             owner: "rust-lang".to_string(),
             name: "cargo".to_string(),
@@ -7838,7 +8058,6 @@ mod tests {
             stars: Some(12800),
         };
         crate::worktree::clone_record::record_clone(&work, &record).expect("record clone");
-        crate::worktree::creation::run_creation_commit(&work).expect("creation commit");
         let repo = git2::Repository::open(&work).expect("repo");
         repo.remote("origin", "https://github.com/rust-lang/cargo.git")
             .expect("origin");

@@ -77,6 +77,28 @@ impl From<zip::result::ZipError> for PackError {
     }
 }
 
+fn with_pack_operation<T>(
+    workdir: &Path,
+    action: &str,
+    operation: impl FnOnce() -> Result<T, PackError>,
+) -> Result<T, PackError> {
+    let guard = git::WorktreeOperationGuard::acquire(workdir, action)?;
+    let result = operation();
+    if let Some(guard) = guard {
+        if let Err(error) = guard.verify(&format!(
+            "{action} may have changed the repository; inspect it before retrying"
+        )) {
+            return Err(PackError::Git(match result {
+                Ok(_) => error,
+                Err(operation_error) => {
+                    git2::Error::from_str(&format!("{operation_error}; {error}"))
+                }
+            }));
+        }
+    }
+    result
+}
+
 /// One file the zip will contain.
 pub(crate) struct Planned {
     pub(crate) zip_path: String,
@@ -200,12 +222,28 @@ pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackErr
 
 /// Archive pack. Same membership as [`stage_worktree`], plus a stored manifest.
 pub fn stage_archive(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
+    with_pack_operation(workdir, "stage archive", || {
+        stage_archive_locked(workdir, dest)
+    })
+}
+
+fn stage_archive_locked(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
     let repo = git::open_repository(workdir)?;
+    git::require_no_repair_journal(&repo)?;
     if repo.is_bare() || repo.workdir().is_none() {
         return Err(PackError::NotARepository);
     }
     let (mut planned, skipped) = membership::collect(workdir, &repo, dest)?;
-    let fingerprint = manifest::fingerprint_of(&planned)?;
+    gitdir::collect_clone_state(&repo, &mut planned)?;
+    let backup_refs = manifest::repair_backup_refs(&repo)?;
+    let mut checked = std::collections::HashSet::new();
+    for (_, oid) in &backup_refs {
+        let oid = git2::Oid::from_str(oid)?;
+        if checked.insert(oid) {
+            git::verify_backup_history(&repo, oid)?;
+        }
+    }
+    let fingerprint = manifest::fingerprint_of(&planned, &backup_refs)?;
     let json = manifest::to_json(&manifest::compose(workdir, &repo, &fingerprint))?;
     planned.insert(
         manifest::MANIFEST_ZIP_PATH.to_string(),
@@ -217,6 +255,12 @@ pub fn stage_archive(workdir: &Path, dest: &Path) -> Result<StagedPack, PackErro
     );
     gitdir::collect(&repo, &mut planned)?;
     let mut staged = write::stage_planned(&planned, dest, StagePlan::publish())?;
+    git::require_no_repair_journal(&repo)?;
+    if manifest::repair_backup_refs(&repo)? != backup_refs {
+        return Err(PackError::Io(std::io::Error::other(
+            "repair backup refs changed while archiving; retry the archive",
+        )));
+    }
     staged.skipped_links = skipped;
     Ok(staged)
 }
@@ -240,6 +284,17 @@ pub(crate) fn stage_worktree_plan(
 }
 
 pub(crate) fn stage_worktree_scope_plan(
+    workdir: &Path,
+    dest: &Path,
+    scope: PackScope,
+    plan: StagePlan,
+) -> Result<StagedPack, PackError> {
+    with_pack_operation(workdir, "stage export", || {
+        stage_worktree_scope_locked(workdir, dest, scope, plan)
+    })
+}
+
+fn stage_worktree_scope_locked(
     workdir: &Path,
     dest: &Path,
     scope: PackScope,

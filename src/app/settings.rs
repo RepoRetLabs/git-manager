@@ -40,8 +40,9 @@ pub const KEY_SHOW_INDEX: &str = "show-index";
 pub const KEY_AUTO_HIDE_YAML_FRONT_MATTER: &str = "auto-hide-yaml-front-matter";
 /// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
 pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";
-/// Send operating-system desktop notifications when a Tools task finishes. Default on.
+/// Legacy setting retained for compatibility; no longer used.
 pub const KEY_OS_NOTIFICATIONS: &str = "os-notifications";
+pub const KEY_APP_SUCCESS_SOUND: &str = "app-success-sound";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
 pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
 /// Ignore rules applied in memory for every repository. Never written to a git file.
@@ -97,6 +98,7 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_AUTO_HIDE_YAML_FRONT_MATTER,
     KEY_OPEN_TOOLS_WHEN_WIDE,
     KEY_OS_NOTIFICATIONS,
+    KEY_APP_SUCCESS_SOUND,
     crate::recents::KEY_RECENT_REPOSITORIES,
     KEY_GLOBAL_IGNORE_RULES,
     KEY_PROJECTS_FOLDER,
@@ -644,8 +646,16 @@ pub fn open_tools_when_wide(settings: Option<&gio::Settings>) -> bool {
 }
 
 #[must_use]
-pub fn os_notifications(settings: Option<&gio::Settings>) -> bool {
-    read_bool(settings, KEY_OS_NOTIFICATIONS, true)
+pub fn app_success_sound(settings: Option<&gio::Settings>) -> bool {
+    read_bool(settings, KEY_APP_SUCCESS_SOUND, false)
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_app_success_sound(
+    settings: &gio::Settings,
+    enabled: bool,
+) -> Result<(), SettingsWriteError> {
+    write_bool(settings, KEY_APP_SUCCESS_SOUND, enabled)
 }
 
 /// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.

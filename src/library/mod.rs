@@ -537,11 +537,30 @@ pub fn library_status_should_update(row_mapped: bool, _icon_mapped: bool) -> boo
 }
 
 /// `load_status` only. Returns `None` if the path is not a readable repo.
+///
+/// A linked clone cannot commit. Files absent from its saved source tree do
+/// not count, so the repository list and Repository Center keep the clean icon.
 #[must_use]
 pub fn needs_work_hint(path: &Path) -> Option<NeedsWorkHint> {
     git::load_status(path)
         .ok()
-        .map(|status| NeedsWorkHint::from_status(&status))
+        .map(|status| library_work_hint(path, &status))
+}
+
+/// Work-state icon for one already loaded status.
+///
+/// Local-only paths on a linked clone are omitted. An ordinary repository,
+/// a detached clone, and a source-owned edit keep [`NeedsWorkHint::from_status`].
+#[must_use]
+pub fn library_work_hint(path: &Path, status: &git::WorktreeStatus) -> NeedsWorkHint {
+    let Some(owned) = git::source_owned_paths(path).ok().flatten() else {
+        return NeedsWorkHint::from_status(status);
+    };
+    let mut visible = status.clone();
+    visible
+        .entries
+        .retain(|entry| owned.contains(entry.path.as_str()));
+    NeedsWorkHint::from_status(&visible)
 }
 
 #[cfg(test)]
@@ -716,6 +735,56 @@ mod tests {
         );
         std::fs::write(dir.join("note.txt"), "one\n").expect("restore");
         assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Detached));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn linked_clone_local_files_keep_the_clean_status_icon() {
+        let dir = unique_dir();
+        std::fs::create_dir_all(&dir).expect("dir");
+        let repo = {
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.external_template(false);
+            opts.initial_head("main");
+            git2::Repository::init_opts(&dir, &opts).expect("init")
+        };
+        commit_file(&repo, "note.txt", "one\n", "first");
+        std::fs::write(dir.join("local.txt"), "keep\n").expect("local");
+        assert_eq!(
+            needs_work_hint(&dir),
+            Some(NeedsWorkHint::Dirty),
+            "an ordinary repository still counts an added file"
+        );
+        crate::worktree::clone_record::record_clone(
+            &dir,
+            &crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "notes".into(),
+                },
+                about: None,
+                stars: None,
+            },
+        )
+        .expect("record");
+        let hint = needs_work_hint(&dir).expect("hint");
+        assert_eq!(hint, NeedsWorkHint::Clean);
+        assert_eq!(hint.icon_name(), "selection-mode-symbolic");
+        assert_eq!(hint.caption(), "Clean");
+        assert_eq!(hint.color_class(), "success");
+        std::fs::write(dir.join("note.txt"), "edited\n").expect("source edit");
+        assert_eq!(
+            needs_work_hint(&dir),
+            Some(NeedsWorkHint::Dirty),
+            "a source-file edit still counts"
+        );
+        std::fs::write(dir.join("note.txt"), "one\n").expect("restore");
+        crate::worktree::clone_record::detach_clone_source(&dir).expect("detach");
+        assert_eq!(
+            needs_work_hint(&dir),
+            Some(NeedsWorkHint::Dirty),
+            "detach counts the added file again"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

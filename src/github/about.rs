@@ -14,6 +14,32 @@ pub fn github_repo_about_api_url(repo: &GithubRepoRef) -> Result<String, GitHubE
     ))
 }
 
+/// Public GitHub API URL for one exact branch ref.
+pub fn github_branch_ref_api_url(
+    repo: &GithubRepoRef,
+    source_ref: &str,
+) -> Result<String, GitHubError> {
+    let repo_url = github_repo_about_api_url(repo)?;
+    let Some(branch) = source_ref.strip_prefix("refs/heads/") else {
+        return Err(GitHubError::InvalidBrowserUri(source_ref.to_string()));
+    };
+    if !git2::Reference::is_valid_name(source_ref) {
+        return Err(GitHubError::InvalidBrowserUri(source_ref.to_string()));
+    }
+    let mut encoded = String::with_capacity(branch.len());
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for byte in branch.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push('%');
+            encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+            encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+        }
+    }
+    Ok(format!("{repo_url}/git/ref/heads/{encoded}"))
+}
+
 /// Trim and truncate to GitHub's repository description limit (350 characters).
 #[must_use]
 pub fn github_clamp_repo_description(text: &str) -> String {

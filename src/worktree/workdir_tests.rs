@@ -3371,12 +3371,13 @@ fn trashinfo_path_restores_into_the_original_place() {
     let original = trash.join("back.txt");
     std::fs::write(trash.join("files").join("gone"), "hello\n").expect("trashed");
     std::fs::write(trash.join("info").join("gone.trashinfo"), "Path=/x\n").expect("info");
-    restore_trashed_item(
+    restore_trashed_items(
         trash,
-        &TrashedItem {
+        trash,
+        &[TrashedItem {
             original: original.clone(),
             name: "gone".to_string(),
-        },
+        }],
     )
     .expect("restore");
     assert_eq!(std::fs::read_to_string(&original).expect("back"), "hello\n");

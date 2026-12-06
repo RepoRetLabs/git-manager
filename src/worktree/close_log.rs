@@ -45,7 +45,11 @@ pub fn write_save_failure(
     let name = sanitize_repo_name(&crate::recents::basename_label(workdir));
     let line = format_entry(entry);
     let primary = mgr::mgr_root(workdir).join(GIT_MGR_LOG);
-    if let Ok(path) = append_in_dir(&primary, &name, &line) {
+    if let Ok(path) =
+        crate::git::with_worktree_operation_io(workdir, "write save failure log", || {
+            append_in_dir(&primary, &name, &line)
+        })
+    {
         return Ok(path);
     }
     let Some(fallback) = fallback_dir(state_home, home) else {
@@ -57,6 +61,20 @@ pub fn write_save_failure(
 /// Append `outcome=<value>` to a log that was already written.
 pub fn append_outcome(path: &Path, at: &str, outcome: &str) -> io::Result<()> {
     let line = format!("{at} outcome={outcome}\n");
+    let manager = path.ancestors().find(|ancestor| {
+        ancestor
+            .file_name()
+            .is_some_and(|name| name == mgr::GIT_MGR_DIR)
+    });
+    if let Some(manager) = manager {
+        if let Some(workdir) = manager.parent() {
+            return crate::git::with_worktree_operation_io(
+                workdir,
+                "append save failure outcome",
+                || append_file(path, line.as_bytes()),
+            );
+        }
+    }
     append_file(path, line.as_bytes())
 }
 
@@ -360,5 +378,59 @@ mod tests {
         .expect("fallback");
         assert!(path.starts_with(&state), "{}", path.display());
         assert_eq!(std::fs::read(&marker).expect("marker"), b"before\n");
+    }
+
+    #[test]
+    fn repair_lock_routes_save_failure_log_to_state_home() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let home = tmp.path().join("home");
+        let state = tmp.path().join("state");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo dir");
+        git2::Repository::init(&work).expect("repo");
+        let primary = mgr::mgr_root(&work).join(GIT_MGR_LOG);
+
+        let path = crate::git::with_repair_lock_for_test(&work, || {
+            write_save_failure(
+                &work,
+                Some(state.as_os_str()),
+                Some(home.as_os_str()),
+                &entry("locked"),
+            )
+        })
+        .expect("fallback log");
+        assert!(path.starts_with(&state), "log did not use state fallback");
+        assert!(
+            !primary.exists(),
+            "repair lock allowed a repository log write"
+        );
+        assert!(std::fs::read_to_string(path)
+            .expect("fallback contents")
+            .contains("outcome=pending"));
+    }
+
+    #[test]
+    fn repair_lock_blocks_append_save_outcome() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let home = tmp.path().join("home");
+        let state = tmp.path().join("state");
+        let work = tmp.path().join("repo");
+        std::fs::create_dir(&work).expect("repo dir");
+        git2::Repository::init(&work).expect("repo");
+        let path = write_save_failure(
+            &work,
+            Some(state.as_os_str()),
+            Some(home.as_os_str()),
+            &entry("before"),
+        )
+        .expect("initial log");
+        assert!(path.starts_with(mgr::mgr_root(&work)));
+        let before = std::fs::read(&path).expect("before");
+
+        let result = crate::git::with_repair_lock_for_test(&work, || {
+            append_outcome(&path, "locked", "cancel")
+        });
+        assert!(result.is_err(), "log outcome changed under repair");
+        assert_eq!(std::fs::read(path).expect("after"), before);
     }
 }

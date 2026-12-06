@@ -1,3 +1,10 @@
+git-manager (0.6.5) unstable; urgency=medium
+
+  * Version 0.6.5. Linked clones keep local-only files, archive them on
+    close, and leave the status icon clean. Verbs in CLI-GUIDE.md.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Sun, 06 Dec 2026 00:00:00 +0000
+
 git-manager (0.6.0) unstable; urgency=medium
 
   * Version 0.6.0. Files list spacing and OS open, markdown helper and

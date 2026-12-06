@@ -141,7 +141,6 @@ mod push_block {
 
     const STATUS: &str = "This repository mirrors github.com/acme/app, so it can't push. \
          Detach it to push your own changes.";
-    const TOOLTIP: &str = "Linked to github.com/acme/app. Detach to push.";
 
     #[test]
     fn linked_clone_refuses_push_to_any_remote() {
@@ -220,16 +219,23 @@ mod push_block {
         let err = push_current_branch_guarded(&work, None, None, None).expect_err("refused");
         assert_eq!(err.to_string(), linked_push_status(&acme()));
         assert_eq!(err.to_string(), STATUS);
-        assert_eq!(linked_push_tooltip(&acme()), TOOLTIP);
     }
 
     #[test]
-    fn linked_clone_still_allows_commit_and_pull() {
+    fn linked_clone_refuses_commit_and_unconfirmed_pull() {
         let tmp = tempfile::tempdir().expect("tmp");
         let (work, source) = linked_clone(tmp.path());
         fs::write(work.join("local.txt"), "local\n").expect("local");
         run_git(&work, &["add", "local.txt"]);
-        commit_index(&work, "local edit").expect("commit stays allowed");
+        let repo = git2::Repository::open(&work).expect("repo");
+        let head = repo.head().expect("head").target();
+        let index = fs::read(repo.path().join("index")).expect("index");
+        let error = commit_index(&work, "local edit").expect_err("linked commit refused");
+        assert!(error.message().contains("Linked clones cannot commit"));
+        assert_eq!(repo.head().expect("head").target(), head);
+        assert_eq!(fs::read(repo.path().join("index")).expect("index"), index);
+        run_git(&work, &["commit", "-q", "-m", "external local edit"]);
+        let head = repo.head().expect("head").target();
         run_git(&work, &["remote", "set-url", "origin", &url_of(&source)]);
         run_git(&work, &["push", "-q", "-u", "origin", "main"]);
         let other = tmp.path().join("other");
@@ -241,7 +247,10 @@ mod push_block {
         run_git(&other, &["commit", "-q", "-m", "upstream"]);
         run_git(&other, &["push", "-q", "origin", "main"]);
         run_git(&work, &["fetch", "-q", "origin"]);
-        pull_upstream(&work).expect("pull stays allowed");
+        let error = pull_upstream(&work).expect_err("verified source preview required");
+        assert!(error.to_string().contains("Update from source"));
+        assert_eq!(repo.head().expect("head").target(), head);
+        assert!(!work.join("up.txt").exists());
         assert_refused(&work);
     }
 

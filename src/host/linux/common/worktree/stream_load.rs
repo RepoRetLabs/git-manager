@@ -841,8 +841,7 @@ impl super::EditorPane {
                 entry.load = LoadPhase::Complete;
             }
             self.original.replace(Some(plan.original));
-            let gen = self.reload_scroll_gen.get().wrapping_add(1).max(1);
-            self.reload_scroll_gen.set(gen);
+            let gen = self.begin_reload_scroll();
             super::restore_editor_scroll(
                 self.file_scroll.downgrade(),
                 super::ReloadScroll {
@@ -864,7 +863,7 @@ impl super::EditorPane {
         }
         if let Some((editor, viewer)) = pending {
             self.viewer_ignore.set(2);
-            super::schedule_scrolled_place(self.file_scroll.clone(), editor);
+            self.schedule_editor_scroll_place(editor);
             if crate::markdown::paths::is_markdown_path(rel) {
                 super::schedule_scrolled_place(self.md_nav.md_scroll.clone(), viewer);
             }

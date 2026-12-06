@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.51"
+version: "1.0.52"
 status: current
 audience:
   - ai-agents
@@ -12,12 +12,13 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-10-28"
+last_updated: "2026-12-03"
 ---
 
 # docs/plan/archive/
 
-Shipped program annexes live here after `git mv` from `docs/plan/<program-id>/`.
+Shipped program annexes and explicitly superseded planning evidence live here.
+Archived instructions are not active work.
 
 **Policy:** [workboard — archive annex](../../../kit/rules/workboard.md#archive-annex-checklist)
 
@@ -29,6 +30,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [Superseded clone repair](./clone-repair-superseded-2026-12-03.md) | 2026-12-03 (cancelled, not shipped) | [Replacement execution plan](../../WORKBOARD.md); shipped behavior remains in [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [SECURITY.md](../../../SECURITY.md) |
 | [files-list-v1](./files-list-v1/) | 2026-10-28 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [markdown-enhance-v1](./markdown-enhance-v1/) | 2026-10-20 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [workboard-log-2026-10-18](./workboard-log-2026-10-18/) | 2026-10-19 | [WORKBOARD.md](../../WORKBOARD.md) |

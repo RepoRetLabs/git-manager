@@ -284,6 +284,16 @@ pub fn default_git_identity() -> (String, String) {
 ///
 /// Does not overwrite an existing identity. Does not write global Git config.
 pub fn ensure_local_git_identity(path: &Path, name: &str, email: &str) -> Result<(), git2::Error> {
+    super::with_worktree_operation(path, "write local Git identity", || {
+        ensure_local_git_identity_inner(path, name, email)
+    })
+}
+
+fn ensure_local_git_identity_inner(
+    path: &Path,
+    name: &str,
+    email: &str,
+) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     if repo.signature().is_ok() {
         return Ok(());
@@ -426,6 +436,36 @@ fn clone_with(
     progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
+    clone_with_before_start(url, dest, access, progress, cancelled, || {}, || {})
+}
+
+#[cfg(test)]
+pub(super) fn clone_public_before_start_for_test(
+    url: &str,
+    dest: &Path,
+    before_start: impl FnOnce(),
+    after_reserve: impl FnOnce(),
+) -> Result<PathBuf, git2::Error> {
+    clone_with_before_start(
+        url,
+        dest,
+        CloneAccess::Anonymous,
+        None,
+        None,
+        before_start,
+        after_reserve,
+    )
+}
+
+fn clone_with_before_start(
+    url: &str,
+    dest: &Path,
+    access: CloneAccess<'_>,
+    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    cancelled: Option<&AtomicBool>,
+    before_start: impl FnOnce(),
+    after_reserve: impl FnOnce(),
+) -> Result<PathBuf, git2::Error> {
     if url.is_empty() {
         return Err(git2::Error::from_str("clone URL is empty"));
     }
@@ -485,25 +525,64 @@ fn clone_with(
         });
     }
     repo_builder.with_checkout(checkout);
+    before_start();
+    fs::create_dir(dest).map_err(|err| {
+        git2::Error::from_str(&format!("cannot reserve clone destination: {err}"))
+    })?;
+    let reserved = fs::symlink_metadata(dest).map_err(|err| {
+        git2::Error::from_str(&format!("cannot inspect clone destination: {err}"))
+    })?;
+    after_reserve();
     match repo_builder.clone(url, dest) {
         Ok(_) => {
             if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-                let _ = fs::remove_dir_all(dest);
-                return Err(git2::Error::from_str("clone cancelled"));
+                return Err(cleanup_failed_clone(
+                    dest,
+                    &reserved,
+                    git2::Error::from_str("clone cancelled"),
+                ));
             }
             Ok(dest.to_path_buf())
         }
         Err(err) => {
-            if dest.exists() {
-                let _ = fs::remove_dir_all(dest);
-            }
             // A stop from the transfer callback surfaces as an indexer
             // error; report it as the cancel it was.
-            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-                return Err(git2::Error::from_str("clone cancelled"));
-            }
-            Err(err)
+            let reason = if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                git2::Error::from_str("clone cancelled")
+            } else {
+                err
+            };
+            Err(cleanup_failed_clone(dest, &reserved, reason))
         }
+    }
+}
+
+fn cleanup_failed_clone(dest: &Path, reserved: &fs::Metadata, reason: git2::Error) -> git2::Error {
+    use std::os::unix::fs::MetadataExt;
+
+    match fs::symlink_metadata(dest) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => reason,
+        Err(err) => git2::Error::from_str(&format!(
+            "{reason}; cannot inspect clone destination {}: {err}",
+            dest.display()
+        )),
+        Ok(current)
+            if current.file_type().is_dir()
+                && current.dev() == reserved.dev()
+                && current.ino() == reserved.ino() =>
+        {
+            match fs::remove_dir_all(dest) {
+                Ok(()) => reason,
+                Err(err) => git2::Error::from_str(&format!(
+                    "{reason}; cannot remove incomplete clone {}: {err}",
+                    dest.display()
+                )),
+            }
+        }
+        Ok(_) => git2::Error::from_str(&format!(
+            "{reason}; clone destination {} changed and was preserved",
+            dest.display()
+        )),
     }
 }
 
@@ -519,6 +598,10 @@ pub fn add_origin(path: &Path, url: &str) -> Result<(), git2::Error> {
             "origin URL must not contain userinfo",
         ));
     }
+    super::with_worktree_operation(path, "add origin", || add_origin_locked(path, url))
+}
+
+fn add_origin_locked(path: &Path, url: &str) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     if repo.find_remote("origin").is_ok() {
         return Err(git2::Error::from_str("origin already exists"));

@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
 description: Template for .git-mgr/data/README.md. Icon info fills the repository name, the repo-relative icon path, and GitHub slug.
-version: "1.0.7"
+version: "1.0.8"
 status: current
 audience:
   - users
@@ -42,7 +42,7 @@ That path is under the open worktree root. The name is fixed. When the file is p
 
 Click the logo (**Change icon**), or choose **Change icon** in the **⋯** menu beside it. That copies an SVG you pick into the icon file above. It does not change any other file.
 
-**Icon info** in that menu writes this page to `.git-mgr/data/README.md` and opens it on the Files tab in Markdown Preview. Opening the repository may refresh this file when it carries the Git Manager banner. A copy you wrote yourself is left alone. **Icon AI Prompt** copies the prompt below.
+**Icon info** in that menu writes this page to `.git-mgr/data/README.md` and opens it on the Files tab in Markdown Preview. Opening the repository or changing the icon creates this file only when it is missing and not tracked or staged; existing files are left alone. A copy you wrote yourself is left alone. **Icon AI Prompt** copies the prompt below.
 
 You can also open `.git-mgr` in Files, then `data`, and edit `icon.svg` there. Files does not create, rename, or delete the `.git-mgr` or `data` folders, and it does not list `github`, `worklist`, or `library.json`.
 

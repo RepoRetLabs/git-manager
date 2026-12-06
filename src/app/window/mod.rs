@@ -152,7 +152,6 @@ use crate::identity::{APP_ICON_SYMBOLIC, APP_NAME};
 use crate::pane::{self, ToolsPaneMode};
 use crate::settings::{self};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
-use crate::task_notice;
 use crate::theme;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
@@ -476,74 +475,16 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let path_label = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
-        .hexpand(!task_notice::path_done_dot_hugs_path_text())
+        .hexpand(false)
         .halign(gtk::Align::Start)
         .xalign(0.0)
         .css_classes(["heading", "header-repo-path"])
         .build();
-    let path_done_dot = gtk::Image::from_icon_name("media-record-symbolic");
-    path_done_dot.add_css_class("changes-pending-dot");
-    path_done_dot.add_css_class("path-done-dot");
-    path_done_dot.set_pixel_size(task_notice::PATH_DONE_DOT_PX);
-    path_done_dot.set_halign(if task_notice::path_done_dot_align_end() {
-        gtk::Align::End
-    } else {
-        gtk::Align::Center
-    });
-    path_done_dot.set_valign(if task_notice::path_done_dot_valign_center() {
-        gtk::Align::Center
-    } else {
-        gtk::Align::Fill
-    });
-    path_done_dot.set_can_target(false);
-    path_done_dot.set_visible(false);
-    path_done_dot.set_tooltip_text(Some("Unviewed completed task"));
-    path_done_dot.update_property(&[gtk::accessible::Property::Label("Unviewed completed task")]);
-    let path_cluster = gtk::Box::new(
-        gtk::Orientation::Horizontal,
-        task_notice::PATH_DONE_DOT_GAP_PX,
-    );
-    path_cluster.set_hexpand(!task_notice::path_done_dot_hugs_path_text());
+    let path_cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    path_cluster.set_hexpand(false);
     path_cluster.set_halign(gtk::Align::Center);
     path_cluster.set_valign(gtk::Align::Center);
     path_cluster.append(&path_label);
-    path_cluster.append(&path_done_dot);
-    let island_repo = gtk::Label::builder()
-        .css_classes(["heading"])
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(24)
-        .single_line_mode(true)
-        .wrap(false)
-        .halign(gtk::Align::Start)
-        .build();
-    let island_sep_a = gtk::Label::builder()
-        .label("·")
-        .css_classes(["dim-label"])
-        .single_line_mode(true)
-        .wrap(false)
-        .build();
-    let island_command = gtk::Label::builder()
-        .css_classes(["monospace"])
-        .ellipsize(gtk::pango::EllipsizeMode::Middle)
-        .hexpand(false)
-        .single_line_mode(true)
-        .wrap(false)
-        .halign(gtk::Align::Start)
-        .xalign(0.0)
-        .build();
-    let island_sep_b = gtk::Label::builder()
-        .label("·")
-        .css_classes(["dim-label"])
-        .single_line_mode(true)
-        .wrap(false)
-        .build();
-    let island_duration = gtk::Label::builder()
-        .css_classes(["numeric"])
-        .ellipsize(gtk::pango::EllipsizeMode::None)
-        .single_line_mode(true)
-        .wrap(false)
-        .halign(gtk::Align::Start)
-        .build();
     let island_badge = gtk::Label::builder()
         .css_classes(["stash-files-count", "numeric"])
         .single_line_mode(true)
@@ -563,11 +504,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     island_row.set_hexpand(false);
     island_row.set_halign(gtk::Align::Center);
     island_row.set_valign(gtk::Align::Center);
-    island_row.append(&island_repo);
-    island_row.append(&island_sep_a);
-    island_row.append(&island_command);
-    island_row.append(&island_sep_b);
-    island_row.append(&island_duration);
     island_row.append(&island_message);
     island_row.append(&island_badge);
     let island_card_label = gtk::Label::builder()
@@ -901,7 +837,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         path_button: path_button.clone(),
         path_hint: path_hint.clone(),
         path_hint_anim: path_hint_anim.clone(),
-        path_done_dot: path_done_dot.clone(),
         picker_host: picker_host.clone(),
         picker_panel: picker_panel.clone(),
         picker_scroll: picker_scroll.clone(),
@@ -986,18 +921,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_busy_content: Rc::new(RefCell::new(None)),
         tools_output_at: Rc::new(RefCell::new(HashMap::new())),
         tools_fg_sample: Rc::new(RefCell::new(HashMap::new())),
-        tools_busy_since: Rc::new(RefCell::new(HashMap::new())),
-        tools_busy_cmd: Rc::new(RefCell::new(HashMap::new())),
-        tools_complete_media: Rc::new(RefCell::new(None)),
-        tools_unseen_complete: Rc::new(RefCell::new(HashSet::new())),
+        app_success_media: Rc::new(RefCell::new(None)),
         island_stack: island_stack.clone(),
         island_row: island_row.clone(),
-        island_repo: island_repo.clone(),
-        island_command: island_command.clone(),
-        island_duration: island_duration.clone(),
         island_badge: island_badge.clone(),
-        island_sep_a: island_sep_a.clone(),
-        island_sep_b: island_sep_b.clone(),
         island_message: island_message.clone(),
         island_card: island_card.clone(),
         island_card_ring: island_card_ring.clone(),

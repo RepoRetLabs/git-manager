@@ -394,6 +394,6 @@ fn t10_l4_crates_not_poppler_no_webkit() {
     assert!(libraries.contains("resvg"));
     assert!(GUIDE.to_ascii_lowercase().contains("hayro"));
     assert!(!GUIDE.to_ascii_lowercase().contains("webkit"));
-    assert!(notes.contains("Image and PDF"));
+    assert!(CHANGELOG.contains("Image and PDF"));
     assert!(!notes.to_ascii_lowercase().contains("webkit"));
 }

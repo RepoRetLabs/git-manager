@@ -190,6 +190,7 @@ pub(crate) struct EditorPane {
     edited_arrow: gtk::Image,
     edited_candidates: Rc<RefCell<Vec<EditedCandidate>>>,
     edited_root: Rc<RefCell<Option<PathBuf>>>,
+    buffer_lease: Rc<RefCell<Option<crate::git::WorktreeBufferLease>>>,
     /// Worktree for the preview Open button. Set when a file is painted.
     native_root: Rc<RefCell<Option<PathBuf>>>,
     edited_pins: Rc<RefCell<Vec<String>>>,
@@ -330,6 +331,7 @@ pub(crate) struct EditorPane {
     open_top_gen: Rc<Cell<u32>>,
     /// Non-zero while a disk reload is putting the source scroll back.
     reload_scroll_gen: Rc<Cell<u32>>,
+    reload_scroll_seq: Rc<Cell<u32>>,
     /// Re-apply the Tools column inset after a Split hold releases it.
     on_tools_column: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     /// Window editor-slide inset. A narrow compare pins this at 0.
@@ -1187,6 +1189,7 @@ impl EditorPane {
             &buf,
             Some(&search_settings),
         )));
+        let reload_scroll_gen = Rc::new(Cell::new(0));
         search_ctx.borrow().set_highlight(false);
         let find_entry = gtk::SearchEntry::builder()
             .placeholder_text("Find")
@@ -1253,6 +1256,8 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
+            #[strong]
+            reload_scroll_gen,
             move |entry| {
                 let text = entry.text();
                 if text.is_empty() {
@@ -1260,7 +1265,13 @@ impl EditorPane {
                     return;
                 }
                 search_settings.set_search_text(Some(text.as_str()));
-                find_in_live(&search_ctx, &live_buf, &view, FindDir::FromSelectionStart);
+                find_in_live(
+                    &search_ctx,
+                    &live_buf,
+                    &view,
+                    &reload_scroll_gen,
+                    FindDir::FromSelectionStart,
+                );
             }
         ));
         find_entry.connect_activate(clone!(
@@ -1270,7 +1281,15 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
-            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
+            #[strong]
+            reload_scroll_gen,
+            move |_| find_in_live(
+                &search_ctx,
+                &live_buf,
+                &view,
+                &reload_scroll_gen,
+                FindDir::Next
+            )
         ));
         find_entry.connect_next_match(clone!(
             #[strong]
@@ -1279,7 +1298,15 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
-            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
+            #[strong]
+            reload_scroll_gen,
+            move |_| find_in_live(
+                &search_ctx,
+                &live_buf,
+                &view,
+                &reload_scroll_gen,
+                FindDir::Next
+            )
         ));
         find_entry.connect_previous_match(clone!(
             #[strong]
@@ -1288,7 +1315,15 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
-            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Prev)
+            #[strong]
+            reload_scroll_gen,
+            move |_| find_in_live(
+                &search_ctx,
+                &live_buf,
+                &view,
+                &reload_scroll_gen,
+                FindDir::Prev
+            )
         ));
         prev.connect_clicked(clone!(
             #[strong]
@@ -1297,7 +1332,15 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
-            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Prev)
+            #[strong]
+            reload_scroll_gen,
+            move |_| find_in_live(
+                &search_ctx,
+                &live_buf,
+                &view,
+                &reload_scroll_gen,
+                FindDir::Prev
+            )
         ));
         next.connect_clicked(clone!(
             #[strong]
@@ -1306,7 +1349,15 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
-            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
+            #[strong]
+            reload_scroll_gen,
+            move |_| find_in_live(
+                &search_ctx,
+                &live_buf,
+                &view,
+                &reload_scroll_gen,
+                FindDir::Next
+            )
         ));
         case_btn.connect_toggled(clone!(
             #[strong]
@@ -1317,9 +1368,17 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
+            #[strong]
+            reload_scroll_gen,
             move |btn| {
                 search_settings.set_case_sensitive(btn.is_active());
-                find_in_live(&search_ctx, &live_buf, &view, FindDir::FromSelectionStart);
+                find_in_live(
+                    &search_ctx,
+                    &live_buf,
+                    &view,
+                    &reload_scroll_gen,
+                    FindDir::FromSelectionStart,
+                );
             }
         ));
         replace_one.connect_clicked(clone!(
@@ -1331,11 +1390,19 @@ impl EditorPane {
             live_buf,
             #[strong]
             replace_entry,
+            #[strong]
+            reload_scroll_gen,
             move |_| {
                 if !view.is_editable() {
                     return;
                 }
-                replace_in_live(&search_ctx, &live_buf, &view, replace_entry.text().as_str());
+                replace_in_live(
+                    &search_ctx,
+                    &live_buf,
+                    &view,
+                    &reload_scroll_gen,
+                    replace_entry.text().as_str(),
+                );
             }
         ));
         replace_all.connect_clicked(clone!(
@@ -1345,11 +1412,17 @@ impl EditorPane {
             replace_entry,
             #[strong]
             view,
+            #[strong]
+            reload_scroll_gen,
             move |_| {
                 if !view.is_editable() {
                     return;
                 }
-                replace_all_live(&search_ctx, replace_entry.text().as_str());
+                replace_all_live(
+                    &search_ctx,
+                    &reload_scroll_gen,
+                    replace_entry.text().as_str(),
+                );
             }
         ));
         replace_entry.connect_activate(clone!(
@@ -1359,11 +1432,19 @@ impl EditorPane {
             view,
             #[strong]
             live_buf,
+            #[strong]
+            reload_scroll_gen,
             move |entry| {
                 if !view.is_editable() {
                     return;
                 }
-                replace_in_live(&search_ctx, &live_buf, &view, entry.text().as_str());
+                replace_in_live(
+                    &search_ctx,
+                    &live_buf,
+                    &view,
+                    &reload_scroll_gen,
+                    entry.text().as_str(),
+                );
             }
         ));
         search_bar.connect_search_mode_enabled_notify(clone!(
@@ -1812,6 +1893,7 @@ impl EditorPane {
             edited_arrow,
             edited_candidates: Rc::new(RefCell::new(Vec::new())),
             edited_root: Rc::new(RefCell::new(None)),
+            buffer_lease: Rc::new(RefCell::new(None)),
             native_root: Rc::new(RefCell::new(None)),
             edited_pins: Rc::new(RefCell::new(Vec::new())),
             edited_hover: Rc::new(Cell::new(None)),
@@ -1925,7 +2007,8 @@ impl EditorPane {
             last_driver: Rc::new(Cell::new(ScrollDriver::Viewer)),
             restore_gen: Rc::new(Cell::new(0)),
             open_top_gen: Rc::new(Cell::new(0)),
-            reload_scroll_gen: Rc::new(Cell::new(0)),
+            reload_scroll_gen,
+            reload_scroll_seq: Rc::new(Cell::new(0)),
             on_tools_column: Rc::new(RefCell::new(None)),
             host_slide: Rc::new(RefCell::new(None)),
             pending_scroll: Rc::new(Cell::new(None)),
@@ -2425,7 +2508,7 @@ impl EditorPane {
         });
     }
 
-    /// Wheel and scrollbar input end the open-at-top pin. A coasting fling does not.
+    /// Direct navigation ends pending scroll placement. A coasting fling does not.
     fn wire_open_top_cancel(&self) {
         let scroll_events =
             gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
@@ -2442,6 +2525,7 @@ impl EditorPane {
         self.view.add_controller(scroll_events);
         let click = gtk::GestureClick::new();
         click.set_button(1);
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
         click.connect_pressed({
             let pane = self.clone();
             move |_, _, _, _| {
@@ -2451,6 +2535,32 @@ impl EditorPane {
             }
         });
         self.file_scroll.vscrollbar().add_controller(click);
+        let editor_click = gtk::GestureClick::new();
+        editor_click.set_button(1);
+        editor_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        editor_click.connect_pressed({
+            let pane = self.clone();
+            move |_, _, _, _| pane.end_reload_scroll()
+        });
+        self.view.add_controller(editor_click);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed({
+            let pane = self.clone();
+            move |_, _, _, _| {
+                pane.end_reload_scroll();
+                glib::Propagation::Proceed
+            }
+        });
+        self.view.add_controller(keys);
+        self.view.connect_move_cursor({
+            let pane = self.clone();
+            move |_, _, _, _| pane.end_reload_scroll()
+        });
+        self.view.connect_move_viewport({
+            let pane = self.clone();
+            move |_, _, _| pane.end_reload_scroll()
+        });
         let preview_wheel =
             gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
         preview_wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -2458,6 +2568,9 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _| {
                 pane.note_user_scroll();
+                if pane.scroll_sync_live() {
+                    pane.end_reload_scroll();
+                }
                 if pane.md_nav.carried_scroll.take().is_some() {
                     pane.md_nav.scroll_hold.set(false);
                 }
@@ -2471,6 +2584,9 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _, _| {
                 pane.note_user_scroll();
+                if pane.scroll_sync_live() {
+                    pane.end_reload_scroll();
+                }
                 if pane.md_nav.carried_scroll.take().is_some() {
                     pane.md_nav.scroll_hold.set(false);
                 }
@@ -3135,6 +3251,7 @@ impl EditorPane {
 
     fn reveal_heading(&self, line: u32) {
         let anchor = ScrollAnchor::heading(line, line, 0.0);
+        self.end_reload_scroll();
         self.scroll_lock.set(true);
         self.viewer_ignore.set(2);
         if self.preview_visible() {
@@ -4016,6 +4133,72 @@ impl EditorPane {
         }
         self.detach_to_scratch();
         self.sync_undo_redo();
+        self.release_buffer_lease_if_empty();
+    }
+
+    pub(crate) fn release_buffer_lease_if_empty(&self) {
+        if self.current_rel.borrow().is_none()
+            && self.undo_files.borrow().is_empty()
+            && !self.compare_showing()
+        {
+            self.buffer_lease.borrow_mut().take();
+        }
+    }
+
+    pub(crate) fn close_saved_buffers_for_source_update(&self) -> Result<(), String> {
+        if self.compare_showing() {
+            return Err("Close the Files comparison before replacing from source.".into());
+        }
+        if self.is_dirty()
+            || self.undo_files.borrow().values().any(|entry| {
+                entry.user_edit_during_load
+                    || entry
+                        .buf
+                        .text(&entry.buf.start_iter(), &entry.buf.end_iter(), true)
+                        .as_str()
+                        != entry.original
+            })
+        {
+            return Err("Save all edited Files buffers before replacing from source.".into());
+        }
+        self.abort_all_streams();
+        self.cancel_autosave();
+        self.cancel_undo_flush();
+        self.undo_files.borrow_mut().clear();
+        self.undo_dropped.borrow_mut().clear();
+        self.detach_to_scratch();
+        self.current_rel.borrow_mut().take();
+        self.show_none("Source update", "Open a file again after the update.");
+        self.release_buffer_lease_if_empty();
+        Ok(())
+    }
+
+    pub(crate) fn acquire_buffer_lease(&self, workdir: Option<&Path>) -> bool {
+        let Some(workdir) = workdir else {
+            return true;
+        };
+        let result = {
+            let existing = self.buffer_lease.borrow();
+            if let Some(lease) = existing.as_ref() {
+                lease.verify(workdir)
+            } else {
+                drop(existing);
+                crate::git::WorktreeBufferLease::shared(workdir).map(|lease| {
+                    self.buffer_lease.borrow_mut().replace(lease);
+                })
+            }
+        };
+        if let Err(error) = result {
+            let message = format!("Cannot safely coordinate the editor with repair: {error}");
+            let hook = self.on_stream_toast.borrow().clone();
+            if let Some(hook) = hook {
+                hook(message, true);
+            } else {
+                eprintln!("{message}");
+            }
+            return false;
+        }
+        true
     }
 
     /// Forget one deleted worktree path and any buffer stored under it.
@@ -4458,8 +4641,7 @@ impl EditorPane {
             let iter = buf.iter_at_offset(at);
             buf.place_cursor(&iter);
         }
-        let gen = self.reload_scroll_gen.get().wrapping_add(1).max(1);
-        self.reload_scroll_gen.set(gen);
+        let gen = self.begin_reload_scroll();
         restore_editor_scroll(
             self.file_scroll.downgrade(),
             ReloadScroll {
@@ -4497,6 +4679,23 @@ impl EditorPane {
     /// and does not cancel the loop it just armed.
     fn end_reload_scroll(&self) {
         self.reload_scroll_gen.set(0);
+    }
+
+    fn begin_reload_scroll(&self) -> u32 {
+        let gen = self.reload_scroll_seq.get().wrapping_add(1).max(1);
+        self.reload_scroll_seq.set(gen);
+        self.reload_scroll_gen.set(gen);
+        gen
+    }
+
+    fn scroll_editor_to(&self, value: f64) {
+        self.end_reload_scroll();
+        self.file_scroll.vadjustment().set_value(value);
+    }
+
+    fn schedule_editor_scroll_place(&self, place: u32) {
+        self.end_reload_scroll();
+        schedule_scrolled_place(self.file_scroll.clone(), place);
     }
 
     /// True the first time this mtime is seen while the buffer stays dirty.
@@ -6950,6 +7149,10 @@ impl EditorPane {
         right_text: &str,
         workdir: Option<&Path>,
     ) {
+        if !self.acquire_buffer_lease(workdir) {
+            self.abort_compare_streams();
+            return;
+        }
         if self.file1_preview_scroller_in_pair.get()
             && self
                 .compare_paths()
@@ -8110,6 +8313,7 @@ impl EditorPane {
         self.sync_file_nav();
         self.sync_undo_redo();
         self.sync_markdown_print_chord();
+        self.release_buffer_lease_if_empty();
     }
 
     #[cfg(test)]
@@ -8339,6 +8543,10 @@ impl EditorPane {
         language_path: &Path,
         workdir: Option<&Path>,
     ) {
+        if !self.acquire_buffer_lease(workdir) {
+            self.cancel_editor_stream();
+            return;
+        }
         if self.compare_exit_can_slide() {
             self.paint_compare_exit_left(display_path, text);
             let pane = self.clone();
@@ -8481,13 +8689,13 @@ impl EditorPane {
                         .md_scroll
                         .vadjustment()
                         .set_value(back.preview_y);
-                    self.file_scroll.vadjustment().set_value(back.editor_y);
+                    self.scroll_editor_to(back.editor_y);
                 } else if let Some((editor, viewer)) = restore.filter(|_| keep_scroll) {
                     self.viewer_ignore.set(2);
                     self.last_anchor.set(ScrollAnchor::ratio(
                         f64::from(editor) / f64::from(crate::workdir::SCROLL_PLACE_MAX),
                     ));
-                    schedule_scrolled_place(self.file_scroll.clone(), editor);
+                    self.schedule_editor_scroll_place(editor);
                     schedule_scrolled_place(self.md_nav.md_scroll.clone(), viewer);
                 } else {
                     self.viewer_ignore.set(2);
@@ -8509,7 +8717,7 @@ impl EditorPane {
             self.sync_index_visible();
             if !loading {
                 if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
-                    schedule_scrolled_place(self.file_scroll.clone(), editor);
+                    self.schedule_editor_scroll_place(editor);
                 }
             }
             let shown = self.buffer_text();
@@ -9255,7 +9463,13 @@ impl EditorPane {
             return;
         }
         self.search_ctx.borrow().set_highlight(true);
-        find_in_live(&self.search_ctx, &self.buf, &self.view, FindDir::Next);
+        find_in_live(
+            &self.search_ctx,
+            &self.buf,
+            &self.view,
+            &self.reload_scroll_gen,
+            FindDir::Next,
+        );
     }
 
     pub(crate) fn find_prev(&self) {
@@ -9272,7 +9486,13 @@ impl EditorPane {
             return;
         }
         self.search_ctx.borrow().set_highlight(true);
-        find_in_live(&self.search_ctx, &self.buf, &self.view, FindDir::Prev);
+        find_in_live(
+            &self.search_ctx,
+            &self.buf,
+            &self.view,
+            &self.reload_scroll_gen,
+            FindDir::Prev,
+        );
     }
 
     /// Install a buffer this path already has. The stored text and undo stack stay as they are.
@@ -10150,14 +10370,6 @@ fn force_editor_top(scroll: &gtk::ScrolledWindow) {
 const RELOAD_SCROLL_DEADLINE: Duration = Duration::from_millis(1500);
 /// Checks in a row with the same height before a reload scroll counts as placed.
 const RELOAD_SCROLL_STABLE: u8 = 2;
-/// The buffer swap parks the scroll at the top after `set_text` returns.
-/// A probe with the caret on line 300 still read 400 immediately after
-/// `set_text`, then 1 on a later pass while the caret y was 5083. Values at
-/// or under this bound, before the first write, are that jump. 1.5px is the
-/// measured landing (1) plus the 0.5px tolerance used for the other compares.
-/// A user Ctrl+Home before the first write is the same signal.
-const RELOAD_TOP_JUMP_PX: f64 = 1.5;
-
 /// What one reload-scroll check does with the adjustment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ReloadStep {
@@ -10171,21 +10383,15 @@ enum ReloadStep {
 
 /// Decide one tick of the disk-reload scroll loop.
 /// A value on the clamp maximum below the saved offset is a half-measured
-/// height, so the loop keeps going. Before the first write, a value at the
-/// top is the buffer swap, so the loop keeps going and arms on that value.
-/// Any other move ends the loop.
+/// height, so the loop keeps going. Before the first write, layout may move
+/// the value anywhere; explicit navigation cancels the job separately.
 fn reload_tick(value: f64, expected: f64, max: f64, saved: f64, wrote: bool) -> ReloadStep {
     let moved = (value - expected).abs() > 0.5;
     let at_clamp = (value - max).abs() <= 0.5 && value + 0.5 < saved;
-    let top_jump = !wrote && value <= RELOAD_TOP_JUMP_PX;
-    if moved && !at_clamp && !top_jump {
+    if wrote && moved && !at_clamp {
         return ReloadStep::End;
     }
-    let expected = if at_clamp || top_jump {
-        value
-    } else {
-        expected
-    };
+    let expected = if at_clamp || !wrote { value } else { expected };
     let covers = max + 0.5 >= saved;
     if covers && (value - saved).abs() > 0.5 {
         return ReloadStep::Write;
@@ -10207,10 +10413,9 @@ struct ReloadScroll {
 /// height clamps to it and sticks, so this writes only once the height covers
 /// the old offset again. It ends when the height has been re-measured and holds
 /// for a few checks, or at the deadline. A new open, another scroll write, or a
-/// newer reload ends it. A value on the clamp maximum below the saved offset is
-/// the partial height, so that does not end it. Before the first write, a value
-/// at the top is the buffer swap, so that does not end it either. The widget
-/// is weak so a closed editor does not stay alive.
+/// newer reload ends it. Before the first write, changes can come from partial
+/// layout, while explicit navigation cancels the job. The widget is weak so a
+/// closed editor does not stay alive.
 fn restore_editor_scroll(scroll: glib::WeakRef<gtk::ScrolledWindow>, job: ReloadScroll) {
     let armed = scroll
         .upgrade()
@@ -10436,33 +10641,40 @@ fn find_in_live(
     ctx: &Rc<RefCell<sourceview5::SearchContext>>,
     buf: &LiveBuffer,
     view: &sourceview5::View,
+    reload_scroll_gen: &Cell<u32>,
     dir: FindDir,
 ) {
     let ctx = ctx.borrow().clone();
     let buf = buf.current();
-    find_match(&ctx, view, &buf, dir);
+    find_match(&ctx, view, &buf, reload_scroll_gen, dir);
 }
 
 fn replace_in_live(
     ctx: &Rc<RefCell<sourceview5::SearchContext>>,
     buf: &LiveBuffer,
     view: &sourceview5::View,
+    reload_scroll_gen: &Cell<u32>,
     replacement: &str,
 ) {
     let ctx = ctx.borrow().clone();
     let buf = buf.current();
-    replace_current_or_next(&ctx, view, &buf, replacement);
+    replace_current_or_next(&ctx, view, &buf, reload_scroll_gen, replacement);
 }
 
-fn replace_all_live(ctx: &Rc<RefCell<sourceview5::SearchContext>>, replacement: &str) {
+fn replace_all_live(
+    ctx: &Rc<RefCell<sourceview5::SearchContext>>,
+    reload_scroll_gen: &Cell<u32>,
+    replacement: &str,
+) {
     let ctx = ctx.borrow().clone();
-    replace_all_in_buffer(&ctx, replacement);
+    replace_all_in_buffer(&ctx, reload_scroll_gen, replacement);
 }
 
 fn find_match(
     ctx: &sourceview5::SearchContext,
     view: &sourceview5::View,
     buf: &sourceview5::Buffer,
+    reload_scroll_gen: &Cell<u32>,
     dir: FindDir,
 ) {
     if ctx
@@ -10485,6 +10697,7 @@ fn find_match(
         FindDir::Next | FindDir::FromSelectionStart => ctx.forward(&start),
     };
     if let Some((mut m0, m1, _)) = found {
+        reload_scroll_gen.set(0);
         buf.select_range(&m0, &m1);
         let _ = view.scroll_to_iter(&mut m0, 0.2, false, 0.0, 0.5);
     }
@@ -10506,6 +10719,7 @@ fn replace_current_or_next(
     ctx: &sourceview5::SearchContext,
     view: &sourceview5::View,
     buf: &sourceview5::Buffer,
+    reload_scroll_gen: &Cell<u32>,
     replacement: &str,
 ) {
     if ctx
@@ -10516,21 +10730,26 @@ fn replace_current_or_next(
         return;
     }
     if let Some((mut start, mut end)) = selection_is_match(ctx, buf) {
+        reload_scroll_gen.set(0);
         if ctx.replace(&mut start, &mut end, replacement).is_err() {
             return;
         }
-        find_match(ctx, view, buf, FindDir::Next);
+        find_match(ctx, view, buf, reload_scroll_gen, FindDir::Next);
         return;
     }
-    find_match(ctx, view, buf, FindDir::Next);
+    find_match(ctx, view, buf, reload_scroll_gen, FindDir::Next);
     if let Some((mut start, mut end)) = selection_is_match(ctx, buf) {
         if ctx.replace(&mut start, &mut end, replacement).is_ok() {
-            find_match(ctx, view, buf, FindDir::Next);
+            find_match(ctx, view, buf, reload_scroll_gen, FindDir::Next);
         }
     }
 }
 
-fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
+fn replace_all_in_buffer(
+    ctx: &sourceview5::SearchContext,
+    reload_scroll_gen: &Cell<u32>,
+    replacement: &str,
+) {
     if ctx
         .settings()
         .search_text()
@@ -10538,6 +10757,7 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
     {
         return;
     }
+    reload_scroll_gen.set(0);
     let _ = ctx.replace_all(replacement);
 }
 

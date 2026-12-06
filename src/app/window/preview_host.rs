@@ -560,6 +560,22 @@ impl PreviewPane {
         self.unstash_only.set_can_target(on);
     }
 
+    pub(crate) fn acquire_conflict_lease(
+        &self,
+        workdir: &Path,
+    ) -> std::io::Result<Option<git::WorktreeBufferLease>> {
+        for lease in self.conflict_leases.borrow().iter() {
+            if lease.same_path(workdir) {
+                lease.verify(workdir)?;
+                return Ok(None);
+            }
+            if lease.verify(workdir).is_ok() {
+                return Ok(None);
+            }
+        }
+        git::WorktreeBufferLease::shared(workdir).map(Some)
+    }
+
     /// GitHub-tab merge compare. Titles stay on the file preview.
     pub(crate) fn set_conflict_compare_chrome(&self) {
         self.conflict_compare.set(true);
@@ -1636,6 +1652,7 @@ pub(crate) fn build_preview_pane(
         unstash_only,
         stash_compare: Rc::new(Cell::new(false)),
         conflict_compare: Rc::new(Cell::new(false)),
+        conflict_leases: Rc::new(RefCell::new(Vec::new())),
         conflict_base: Rc::new(RefCell::new(None)),
         conflict_hunk,
         conflict_hunk_syncing: Rc::new(Cell::new(false)),

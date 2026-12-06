@@ -3,6 +3,110 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::preview::markdown::MdInline;
 
+#[gtk::test]
+fn source_update_closes_saved_buffers_but_keeps_dirty_ones() {
+    adw::init().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    git2::Repository::init(root).unwrap();
+    let rel = Path::new("note.txt");
+    std::fs::write(root.join(rel), "original\n").unwrap();
+    let pane = EditorPane::new(None);
+    pane.show_file(rel, "note.txt", None, "original\n", rel, Some(root));
+    pane.set_buffer_text_for_test("unsaved\n");
+    assert!(pane.close_saved_buffers_for_source_update().is_err());
+    assert_eq!(pane.buffer_text(), "unsaved\n");
+    assert!(!crate::git::test_repair_lock_can_be_acquired(root));
+    pane.set_buffer_text_for_test("original\n");
+    assert!(pane.close_saved_buffers_for_source_update().is_ok());
+    assert!(pane.current_rel().is_none());
+    assert!(crate::git::test_repair_lock_can_be_acquired(root));
+    assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"original\n");
+}
+
+#[gtk::test]
+fn open_worktree_editor_excludes_repair_until_buffers_are_cleared() {
+    adw::init().expect("adw");
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path();
+    git2::Repository::init(root).expect("repo");
+    let rel = Path::new("note.txt");
+    std::fs::write(root.join(rel), "original\n").expect("file");
+    let pane = EditorPane::new(None);
+    pane.show_file(rel, "note.txt", None, "original\n", rel, Some(root));
+    pane.set_buffer_text_for_test("unsaved\n");
+    assert!(pane.is_dirty());
+    assert!(
+        !crate::git::test_repair_lock_can_be_acquired(root),
+        "repair must not acquire its lock while an editor retains a buffer"
+    );
+    assert!(
+        !std::process::Command::new("flock")
+            .args(["-n", "-x"])
+            .arg(root)
+            .arg("true")
+            .status()
+            .expect("flock")
+            .success(),
+        "another process must not acquire the exclusive worktree lease"
+    );
+    pane.show_none("Closed", "");
+    pane.clear_undo_buffers();
+    assert!(
+        crate::git::test_repair_lock_can_be_acquired(root),
+        "repair lock must be available after editor buffers are cleared"
+    );
+}
+
+#[gtk::test]
+fn repair_lease_blocks_editor_open_and_compare_buffers_hold_lease() {
+    adw::init().expect("adw");
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path();
+    git2::Repository::init(root).expect("repo");
+    let pane = EditorPane::new(None);
+    let left = Path::new("left.txt");
+    let right = Path::new("right.txt");
+    crate::git::with_repair_lock_for_test(root, || {
+        pane.show_file(left, "left.txt", None, "left", left, Some(root));
+        assert!(
+            pane.current_rel().is_none(),
+            "editor must not open during repair"
+        );
+        pane.show_compare_files(
+            left,
+            "left.txt",
+            None,
+            "left",
+            right,
+            "right.txt",
+            None,
+            "right",
+            Some(root),
+        );
+        assert!(
+            !pane.compare_showing(),
+            "compare must not open during repair"
+        );
+    });
+    pane.show_compare_files(
+        left,
+        "left.txt",
+        None,
+        "left",
+        right,
+        "right.txt",
+        None,
+        "right",
+        Some(root),
+    );
+    assert!(pane.compare_showing());
+    assert!(!crate::git::test_repair_lock_can_be_acquired(root));
+    pane.show_none("Closed", "");
+    pane.clear_undo_buffers();
+    assert!(crate::git::test_repair_lock_can_be_acquired(root));
+}
+
 #[test]
 fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
     use super::md_helper::{helper_inline_count, helper_width_px, HELPER_BUTTONS, HELPER_SLOT_PX};
@@ -2440,23 +2544,77 @@ fn row_is_uncommitted_marks_files_and_their_parent_folders() {
 }
 
 #[test]
+fn local_only_rows_skip_uncommitted_marks() {
+    let status = ["notes/new.txt", "src/edited.rs"];
+    let local = ["notes/new.txt"];
+    assert!(
+        !row_shows_uncommitted_change(false, &status, "notes/new.txt", &local),
+        "a local-only file keeps its green name and drops the change dot"
+    );
+    assert!(
+        !row_shows_uncommitted_change(true, &status, "notes", &local),
+        "a folder of only local-only files is not an uncommitted change"
+    );
+    assert!(row_shows_uncommitted_change(
+        false,
+        &status,
+        "src/edited.rs",
+        &local
+    ));
+    assert!(row_shows_uncommitted_change(true, &status, "src", &local));
+    assert!(row_shows_uncommitted_change(true, &status, "notes", &[]));
+}
+
+#[test]
+fn local_only_mark_is_an_icon() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let append = WINDOW.find("fn append_tree_row").expect("append");
+    let append_end = WINDOW[append..]
+        .find("fn file_click_repeats")
+        .expect("next")
+        + append;
+    let body = &WINDOW[append..append_end];
+    assert!(
+        body.contains("files-local-only-icon"),
+        "Local only is an icon"
+    );
+    assert!(
+        body.contains("set_tooltip_text(Some(\"Local only\"))"),
+        "the icon tooltip says Local only"
+    );
+    assert!(
+        !body.contains(".label(\"Local only\")"),
+        "the caption is not a text label"
+    );
+    assert!(
+        WINDOW.contains("row_shows_uncommitted_change"),
+        "the file list uses the local-only mark rule"
+    );
+}
+
+#[test]
 fn files_row_chrome_shows_pin_then_dot_without_moving_columns() {
     let dirty = ["src/a.rs"];
     // Dirty and unpinned: change dot only.
     assert!(!files_row_pin_visible(false, false));
-    assert!(files_row_change_dot_visible(false, &dirty, "src/a.rs"));
+    assert!(row_shows_uncommitted_change(false, &dirty, "src/a.rs", &[]));
     // Pinned and clean: pin only.
     assert!(files_row_pin_visible(false, true));
-    assert!(!files_row_change_dot_visible(false, &dirty, "src/clean.rs"));
+    assert!(!row_shows_uncommitted_change(
+        false,
+        &dirty,
+        "src/clean.rs",
+        &[]
+    ));
     // Pinned and dirty: pin, then the dot.
     assert!(files_row_pin_visible(false, true));
-    assert!(files_row_change_dot_visible(false, &dirty, "src/a.rs"));
+    assert!(row_shows_uncommitted_change(false, &dirty, "src/a.rs", &[]));
     // Clean and unpinned: neither glyph. Dirty directories show the dot.
     assert!(!files_row_pin_visible(false, false));
-    assert!(!files_row_change_dot_visible(false, &[], "src/a.rs"));
+    assert!(!row_shows_uncommitted_change(false, &[], "src/a.rs", &[]));
     assert!(!files_row_pin_visible(true, true));
-    assert!(files_row_change_dot_visible(true, &dirty, "src"));
-    assert!(!files_row_change_dot_visible(true, &dirty, "docs"));
+    assert!(row_shows_uncommitted_change(true, &dirty, "src", &[]));
+    assert!(!row_shows_uncommitted_change(true, &dirty, "docs", &[]));
 
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let slot = WINDOW.find("fn tree_chrome_slot").expect("slot");
@@ -3073,7 +3231,7 @@ fn watch_file_buffer_does_not_load_status() {
         .expect("reveal")
         + highlight;
     let highlight_body = &WINDOW[highlight..reveal];
-    assert!(highlight_body.contains("row_is_uncommitted"));
+    assert!(highlight_body.contains("row_shows_uncommitted_change"));
     assert!(highlight_body.contains("files_uncommitted_class"));
     assert!(!highlight_body.contains("load_status"));
     assert!(!highlight_body.contains("worktree_status"));
@@ -6066,11 +6224,10 @@ fn preview_release_only_reveals_parked_children() {
     assert!(!parked.is_visible());
 }
 
-/// The reload loop must still be running, then end only after the buffer
-/// swap has parked the scroll at the top. The offset assert is after that
-/// jump, so a loop that cancels itself cannot pass on the pre-jump value.
+/// The reload loop must observe the buffer swap moving the scroll and then
+/// restore it, so cancellation cannot pass on the pre-layout value.
 /// A loop that never ends fails the `ended` assert, not a pump timeout.
-fn assert_reload_restored_after_top_jump(
+fn assert_reload_restored_after_layout(
     pane: &EditorPane,
     adj: &gtk::Adjustment,
     saved: f64,
@@ -6082,19 +6239,21 @@ fn assert_reload_restored_after_top_jump(
         pane.reload_scroll_pending(),
         "reload scroll was not running after the disk change"
     );
-    let saw_top = std::cell::Cell::new(false);
-    let ended = crate::test_support::try_pump_until_for(5_000, || {
-        if adj.value() <= RELOAD_TOP_JUMP_PX {
-            saw_top.set(true);
+    let displaced = Rc::new(Cell::new((adj.value() - saved).abs() > 0.5));
+    let seen = displaced.clone();
+    let signal = adj.connect_value_changed(move |adjustment| {
+        if (adjustment.value() - saved).abs() > 0.5 {
+            seen.set(true);
         }
-        saw_top.get() && !pane.reload_scroll_pending()
     });
+    let ended = crate::test_support::try_pump_until_for(5_000, || !pane.reload_scroll_pending());
+    adj.disconnect(signal);
     assert!(
-        ended,
-        "reload scroll loop never ended after the top jump (pending {}, value {}, saw_top {})",
+        ended && displaced.get(),
+        "reload did not finish after layout moved the scroll (pending {}, value {}, displaced {})",
         pane.reload_scroll_pending(),
         adj.value(),
-        saw_top.get()
+        displaced.get()
     );
     assert!(
         (adj.value() - saved).abs() < 0.5,
@@ -6128,7 +6287,7 @@ fn reload_scroll_restores_offset_with_caret_below_line_1() {
         "the caret is not below line 1"
     );
     pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
-    assert_reload_restored_after_top_jump(
+    assert_reload_restored_after_layout(
         &pane,
         &adj,
         400.0,
@@ -6162,7 +6321,7 @@ fn reload_scroll_after_preview_window_closes() {
         (adj.value() - 400.0).abs() < 0.5
     });
     pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
-    assert_reload_restored_after_top_jump(&pane, &adj, 400.0, "disk reload after preview");
+    assert_reload_restored_after_layout(&pane, &adj, 400.0, "disk reload after preview");
 }
 
 /// An outside save must not park a source file at the top.
@@ -6177,7 +6336,7 @@ fn source_file_scrolls_after_disk_change() {
     let source = open_long_source_at(&pane, long_source_text(), 400.0);
     let adj = pane.file_scroll.vadjustment();
     pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
-    assert_reload_restored_after_top_jump(&pane, &adj, 400.0, "disk reload");
+    assert_reload_restored_after_layout(&pane, &adj, 400.0, "disk reload");
     adj.set_value(520.0);
     crate::test_support::pump_for(150);
     assert!(
@@ -6502,6 +6661,110 @@ fn reload_tick_keeps_the_top_jump_before_the_first_write() {
     );
 }
 
+#[gtk::test]
+fn reload_scroll_restores_partial_layout_jump() {
+    let scroll = gtk::ScrolledWindow::new();
+    let adj = scroll.vadjustment();
+    adj.configure(400.0, 0.0, 2073.0, 1.0, 100.0, 640.0);
+    let reload_gen = Rc::new(Cell::new(1));
+    restore_editor_scroll(
+        scroll.downgrade(),
+        ReloadScroll {
+            value: 400.0,
+            upper_before: 2073.0,
+            gen: 1,
+            reload_gen: reload_gen.clone(),
+            open_top_gen: Rc::new(Cell::new(0)),
+        },
+    );
+    adj.configure(9.0, 0.0, 679.0, 1.0, 100.0, 640.0);
+    glib::timeout_add_local_once(Duration::from_millis(16), {
+        let adj = adj.clone();
+        move || adj.configure(9.0, 0.0, 6850.0, 1.0, 100.0, 640.0)
+    });
+    crate::test_support::pump_until("reload resolves partial layout", || {
+        reload_gen.get() == 0 || (adj.value() - 400.0).abs() < 0.5
+    });
+    assert!(
+        (adj.value() - 400.0).abs() < 0.5,
+        "partial layout cancelled restoration at {} instead of 400",
+        adj.value()
+    );
+}
+
+#[gtk::test]
+fn reload_scroll_find_cancels_before_first_tick() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    pane.search_settings.set_search_text(Some("line 60 "));
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(pane.reload_scroll_pending(), "reload was not armed");
+    pane.find_next();
+    assert!(
+        !pane.reload_scroll_pending(),
+        "Find did not cancel the pending reload before scrolling"
+    );
+    let buf = pane.live();
+    let selected = buf
+        .selection_bounds()
+        .map(|(start, end)| buf.text(&start, &end, false).to_string())
+        .unwrap_or_default();
+    assert_eq!(selected, "line 60 ");
+}
+
+#[gtk::test]
+fn reload_scroll_cursor_navigation_cancels_before_first_tick() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(pane.reload_scroll_pending(), "reload was not armed");
+    pane.view
+        .emit_move_cursor(gtk::MovementStep::DisplayLines, 1, false);
+    assert!(
+        !pane.reload_scroll_pending(),
+        "cursor navigation did not cancel the pending reload"
+    );
+}
+
+#[gtk::test]
+fn reload_scroll_cancelled_job_cannot_return_after_new_reload() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    let _win = present_editor(&pane);
+    let source = open_long_source_at(&pane, long_source_text(), 400.0);
+    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+    assert!(pane.reload_scroll_pending(), "first reload was not armed");
+    pane.scroll_editor_to(100.0);
+    pane.adopt_external_text(&source.replace("line 11 ", "line 11 changed "));
+    assert!(pane.reload_scroll_pending(), "second reload was not armed");
+    let adj = pane.file_scroll.vadjustment();
+    let old_position = Rc::new(Cell::new(false));
+    let observed = old_position.clone();
+    let signal = adj.connect_value_changed(move |adjustment| {
+        if (adjustment.value() - 400.0).abs() < 0.5 {
+            observed.set(true);
+        }
+    });
+    crate::test_support::pump_until("second reload ends", || !pane.reload_scroll_pending());
+    adj.disconnect(signal);
+    assert!(
+        !old_position.get(),
+        "cancelled reload restored its old 400px position during the new reload"
+    );
+    assert!(
+        (adj.value() - 100.0).abs() < 0.5,
+        "new reload ended at {} instead of 100",
+        adj.value()
+    );
+}
+
 /// A later programmatic scroll wins over a running reload restore.
 #[gtk::test]
 fn reload_scroll_keeps_a_programmatic_set_value() {
@@ -6513,20 +6776,23 @@ fn reload_scroll_keeps_a_programmatic_set_value() {
     let _win = present_editor(&pane);
     let source = open_long_source_at(&pane, long_source_text(), 400.0);
     let adj = pane.file_scroll.vadjustment();
-    pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
-    assert!(
-        pane.reload_scroll_pending(),
-        "reload scroll was not running"
-    );
-    adj.set_value(100.0);
-    crate::test_support::pump_until("the reload scroll loop finished", || {
-        !pane.reload_scroll_pending()
-    });
-    assert!(
-        (adj.value() - 100.0).abs() < 0.5,
-        "a later scroll landed at {} instead of 100",
-        adj.value()
-    );
+    for target in [100.0, 0.0] {
+        pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
+        assert!(
+            pane.reload_scroll_pending(),
+            "reload scroll was not running"
+        );
+        pane.scroll_editor_to(target);
+        assert!(
+            !pane.reload_scroll_pending(),
+            "programmatic editor navigation did not cancel the pending reload"
+        );
+        assert!(
+            (adj.value() - target).abs() < 0.5,
+            "a later scroll landed at {} instead of {target}",
+            adj.value()
+        );
+    }
 }
 
 /// Find's match scroll wins over a running reload restore.
@@ -6534,76 +6800,72 @@ fn reload_scroll_keeps_a_programmatic_set_value() {
 fn reload_scroll_keeps_a_find_match() {
     use gtk::prelude::{AdjustmentExt, TextBufferExt, TextViewExt};
     use sourceview5::prelude::SearchSettingsExt;
+    use std::{cell::Cell, rc::Rc};
+
+    struct AnimationGuard(gtk::Settings, bool);
+    impl Drop for AnimationGuard {
+        fn drop(&mut self) {
+            self.0.set_gtk_enable_animations(self.1);
+        }
+    }
 
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
-    let pane = EditorPane::new(None);
+    let settings = gtk::Settings::default().expect("GTK settings");
+    let _animations = AnimationGuard(settings.clone(), settings.is_gtk_enable_animations());
+    settings.set_gtk_enable_animations(false);
+    let pane = Rc::new(EditorPane::new(None));
     let _win = present_editor(&pane);
-    // Mid-file, so the match y holds while lines below it are still measured.
-    // A match on the last line moves with that height and the scroll lands short.
+    // The match is far enough from the saved offset to require scrolling.
     let mut source = String::new();
     for i in 1..=400 {
-        if i == 250 {
+        if i == 60 {
             source.push_str("NEEDLE_LINE for find during reload\n");
         }
         source.push_str(&format!("line {i} of a source file that should scroll\n"));
     }
     let source = open_long_source_at(&pane, source, 400.0);
     let adj = pane.file_scroll.vadjustment();
+    let saw_layout = Rc::new(Cell::new(false));
+    let restored_while_pending = Rc::new(Cell::new(false));
+    let weak_pane = Rc::downgrade(&pane);
+    let signal_layout = saw_layout.clone();
+    let signal_restored = restored_while_pending.clone();
+    let signal = adj.connect_value_changed(move |adjustment| {
+        let Some(pane) = weak_pane.upgrade() else {
+            return;
+        };
+        if !pane.reload_scroll_pending() {
+            return;
+        }
+        if (adjustment.value() - 400.0).abs() > 0.5 {
+            signal_layout.set(true);
+        } else if signal_layout.get()
+            && !signal_restored.get()
+            && (adjustment.value() - 400.0).abs() < 0.5
+        {
+            signal_restored.set(true);
+        }
+    });
     pane.adopt_external_text(&source.replace("line 10 ", "line 10 changed "));
     assert!(
         pane.reload_scroll_pending(),
         "reload scroll was not running"
     );
-    // 400 is true before the jump and again after the loop writes. Record the
-    // top jump while the loop is still running, then wait for that write.
-    let saw_top = std::cell::Cell::new(false);
-    let last_y = std::cell::Cell::new(f64::NAN);
-    let held_y = std::cell::Cell::new(0u8);
-    let held = crate::test_support::try_pump_until_for(5_000, || {
-        let pending = pane.reload_scroll_pending();
-        if pending && adj.value() <= RELOAD_TOP_JUMP_PX {
-            saw_top.set(true);
-        }
-        if !pending || !saw_top.get() || (adj.value() - 400.0).abs() >= 0.5 {
-            held_y.set(0);
-            return false;
-        }
-        let buf = pane.live();
-        let Some((start, _)) =
-            buf.start_iter()
-                .forward_search("NEEDLE_LINE", gtk::TextSearchFlags::TEXT_ONLY, None)
-        else {
-            return false;
-        };
-        let y = f64::from(pane.view.iter_location(&start).y());
-        if y < 1500.0 {
-            held_y.set(0);
-            last_y.set(y);
-            return false;
-        }
-        let same = (y - last_y.get()).abs() <= 0.5;
-        last_y.set(y);
-        held_y.set(if same {
-            held_y.get().saturating_add(1)
-        } else {
-            0
-        });
-        let max = (adj.upper() - adj.page_size()).max(0.0);
-        held_y.get() >= 2 && max + 0.5 >= y
+    let triggered = crate::test_support::try_pump_until_for(5_000, || {
+        restored_while_pending.get() || !pane.reload_scroll_pending()
     });
+    adj.disconnect(signal);
     assert!(
-        saw_top.get(),
-        "reload scroll never parked at the top while it was running (value {})",
+        saw_layout.get(),
+        "reload scroll never moved during layout while it was running (value {})",
         adj.value()
     );
     assert!(
-        pane.reload_scroll_pending() && (adj.value() - 400.0).abs() < 0.5,
-        "reload scroll did not hold 400 after the top jump (pending {}, value {})",
-        pane.reload_scroll_pending(),
-        adj.value()
+        triggered && restored_while_pending.get(),
+        "reload did not restore its saved offset while pending"
     );
-    assert!(held, "find started before the match line held still");
+    assert!(pane.reload_scroll_pending(), "reload ended before Find");
     pane.search_settings.set_search_text(Some("NEEDLE_LINE"));
     pane.find_next();
     let selected = {
@@ -6616,8 +6878,11 @@ fn reload_scroll_keeps_a_find_match() {
         selected.contains("NEEDLE_LINE"),
         "find did not select the match ({selected})"
     );
-    // The reload loop settles on its own. The ease then moves toward the
-    // match. The bool is ignored so a miss fails the assert below.
+    assert!(
+        (adj.value() - 400.0).abs() > 80.0,
+        "Find did not move the scroll during reload (value {})",
+        adj.value()
+    );
     let visible_text = || {
         let rect = pane.view.visible_rect();
         let buf = pane.live();
@@ -6625,11 +6890,7 @@ fn reload_scroll_keeps_a_find_match() {
         let (end, _) = pane.view.line_at_y(rect.y() + rect.height());
         buf.text(&start, &end, false)
     };
-    let _ = crate::test_support::try_pump_until_for(5_000, || {
-        !pane.reload_scroll_pending()
-            && visible_text().contains("NEEDLE_LINE")
-            && (adj.value() - 400.0).abs() > 80.0
-    });
+    crate::test_support::pump_until("reload scroll ended", || !pane.reload_scroll_pending());
     let visible = visible_text();
     assert!(
         visible.contains("NEEDLE_LINE") && (adj.value() - 400.0).abs() > 80.0,

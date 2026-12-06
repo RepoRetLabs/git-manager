@@ -4,6 +4,12 @@ use super::*;
 use std::path::Path;
 
 pub fn restore_branch_to_commit(path: &Path, branch: &str, id: &str) -> Result<(), git2::Error> {
+    super::with_worktree_operation(path, "restore branch", || {
+        restore_branch_to_commit_locked(path, branch, id)
+    })
+}
+
+fn restore_branch_to_commit_locked(path: &Path, branch: &str, id: &str) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     let oid = parse_object_id(id)?;
     let git_branch = repo.find_branch(branch, git2::BranchType::Local)?;

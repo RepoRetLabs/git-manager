@@ -12,9 +12,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::AtomicBool;
 #[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::sync::Mutex;
 use std::sync::{mpsc, Arc};
@@ -616,7 +616,7 @@ pub(crate) fn production_clone_source(projects: &std::path::Path) -> CloneSource
     }
 }
 
-/// Clone beside the final folder, then rename. Startup deletes leftovers.
+/// Reserve a staging folder beside the final folder without replacing an existing path.
 fn clone_staging_dest(dest: &std::path::Path) -> PathBuf {
     let name = dest
         .file_name()
@@ -648,6 +648,7 @@ pub(crate) struct PanelQueue {
     record: RefCell<Option<Arc<dyn Fn(&str, &PathBuf) -> Result<(), String> + Send + Sync>>>,
     /// Runs on the UI thread after a clone is recorded: library refresh and toast.
     on_landed: RefCell<Rc<dyn Fn(&str, &PathBuf)>>,
+    on_success: RefCell<Rc<dyn Fn()>>,
     /// Runs on the UI thread whenever queue or row state changes.
     on_state_change: RefCell<Rc<dyn Fn()>>,
     /// Catalog and Clone & Archive jobs, keyed by slug. A failure stays for Retry.
@@ -723,6 +724,7 @@ pub(crate) fn present_queue_panel(
         worker: RefCell::new(None),
         record: RefCell::new(None),
         on_landed: RefCell::new(Rc::new(|_, _| {})),
+        on_success: RefCell::new(Rc::new(|| {})),
         on_state_change: RefCell::new(Rc::new(|| {})),
         jobs: RefCell::new(HashMap::new()),
         tick_tx,
@@ -768,6 +770,10 @@ impl PanelQueue {
 
     pub(crate) fn set_on_landed(&self, on_landed: Rc<dyn Fn(&str, &PathBuf)>) {
         *self.on_landed.borrow_mut() = on_landed;
+    }
+
+    pub(crate) fn set_on_success(&self, on_success: Rc<dyn Fn()>) {
+        *self.on_success.borrow_mut() = on_success;
     }
 
     pub(crate) fn set_on_state_change(&self, on_state_change: Rc<dyn Fn()>) {
@@ -914,19 +920,48 @@ impl PanelQueue {
                 run(&flag)
             } else {
                 let staging = clone_staging_dest(&dest);
-                let _ = std::fs::remove_dir_all(&staging);
-                let cloned =
-                    crate::git::clone_public_anonymous(&url, &staging, Some(&tick_tx), Some(&flag))
+                let mut builder = std::fs::DirBuilder::new();
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::DirBuilderExt;
+                    builder.mode(0o700);
+                }
+                let cloned = builder
+                    .create(&staging)
+                    .map_err(|err| {
+                        format!(
+                            "Could not reserve clone staging directory {}: {err}",
+                            staging.display()
+                        )
+                    })
+                    .and_then(|()| {
+                        let checkout = staging.join("checkout");
+                        let result =
+                            crate::git::clone_public_anonymous(&url, &checkout, Some(&tick_tx), Some(&flag))
                         .and_then(|_| {
                             if dest.exists() {
-                                let _ = std::fs::remove_dir_all(&staging);
                                 return Err(git2::Error::from_str("destination already exists"));
                             }
-                            std::fs::rename(&staging, &dest)
+                            std::fs::rename(&checkout, &dest)
                                 .map_err(|err| git2::Error::from_str(&err.to_string()))
                         })
                         .map(|_| dest.clone())
                         .map_err(|err| row_failure_copy(err.message()));
+                        match std::fs::remove_dir(&staging) {
+                            Ok(()) => result,
+                            Err(err) => match result {
+                                Ok(path) => Err(format!(
+                                    "Clone completed at {}, but staging directory {} could not be removed: {err}",
+                                    path.display(),
+                                    staging.display()
+                                )),
+                                Err(reason) => Err(format!(
+                                    "{reason}; staging directory {} could not be removed: {err}",
+                                    staging.display()
+                                )),
+                            },
+                        }
+                    });
                 match cloned {
                     Ok(path) => match record {
                         Some(record) => record(&slug_for_record, &path).map(|()| path),
@@ -988,6 +1023,10 @@ impl PanelQueue {
             }
         }
         let ok = result.is_ok();
+        if ok && !cancel.load(Ordering::SeqCst) {
+            let on_success = self.on_success.borrow().clone();
+            on_success();
+        }
         if let Ok(path) = result {
             if let Some(slug) = slug {
                 let job = self.jobs.borrow_mut().remove(&slug);

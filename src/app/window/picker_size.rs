@@ -1625,6 +1625,38 @@ fn library_status_paints_colored_icons_not_captions() {
 }
 
 #[test]
+fn repository_list_does_not_spin_for_terminal_activity() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("pub(crate) fn sync_library_session_dots")
+        .expect("sync_library_session_dots");
+    let rest = &WINDOW[start..];
+    let end = rest.find("pub(crate) fn point_in_rect").unwrap_or(800);
+    let body = &rest[..end];
+    assert!(
+        body.contains("paint_library_session(icon, session, false)"),
+        "repository list must not spin a terminal busy dial: {body}"
+    );
+    assert!(
+        !body.contains("collect_tools_busy_repos"),
+        "repository list must not read terminal busy state"
+    );
+    let row = WINDOW
+        .find("pub(crate) fn library_worktree_row")
+        .expect("library_worktree_row");
+    let row_rest = &WINDOW[row..];
+    let row_end = row_rest
+        .find("pub(crate) fn schedule_library_hints")
+        .unwrap_or(row_rest.len());
+    let row_body = &row_rest[..row_end];
+    assert!(
+        row_body.contains("paint_library_session(&repo_icon, has_session, false)"),
+        "a new repository row must not spin for a terminal session"
+    );
+    assert!(!row_body.contains("collect_tools_busy_repos"));
+}
+
+#[test]
 fn library_worktree_row_uses_application_icon() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW
@@ -1645,20 +1677,18 @@ fn library_worktree_row_uses_application_icon() {
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
     assert!(
-        body.contains("paint_library_session(&repo_icon, has_session, busy, done)"),
-        "Tools session tints the ring; a running command spins the notched dial"
+        body.contains("paint_library_session(&repo_icon, has_session, false)"),
+        "repository rows keep the session tint and do not spin for a terminal command"
     );
     assert!(
         body.contains("library_session_halo(&repo_icon)"),
-        "done-glow needs a CSS box; GtkImage does not paint box-shadow"
+        "session icon uses its halo container"
     );
     assert!(WINDOW.contains("fn library_session_halo"));
     assert!(WINDOW.contains("Overflow::Visible"));
-    assert!(WINDOW.contains("paint_session_halo"));
     assert!(WINDOW.contains("APP_ICON_BUSY_SYMBOLIC"));
     assert!(WINDOW.contains("library-session-busy"));
     assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
-    assert!(WINDOW.contains("const SESSION_COMPLETE_DOT_PX"));
     assert!(
         !body.contains("add_overlay"),
         "session state must not overlay a dot in the ring hole"
@@ -1786,25 +1816,8 @@ fn library_worktree_row_uses_application_icon() {
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));
-    assert!(CSS.contains("image.library-session-done"));
     assert!(CSS.contains("@keyframes tools-done-glow"));
-    assert!(CSS.contains("@keyframes tools-done-halo"));
-    assert!(CSS.contains(".library-session-halo.library-session-done"));
     assert!(CSS.contains("-gtk-icon-shadow"));
-    let done_at = CSS
-        .find("image.library-session-done {")
-        .expect("library-session-done rule");
-    let done_block = &CSS[done_at..done_at + 160];
-    assert!(
-        done_block.contains("tools-done-glow"),
-        "unviewed ring must pulse icon-shadow, not GtkImage box-shadow"
-    );
-    assert!(
-        !done_block.contains("box-shadow"),
-        "GtkImage box-shadow does not paint: {done_block}"
-    );
-    assert!(CSS.contains("image.path-done-dot"));
-    assert!(CSS.contains("image.session-complete-dot"));
     assert!(CSS.contains("@keyframes tools-busy-dial"));
     assert!(CSS.contains("-gtk-icon-transform"));
     let busy_at = CSS
@@ -1897,83 +1910,12 @@ fn library_worktree_row_uses_application_icon() {
 }
 
 #[test]
-fn path_done_dot_hugs_path_text() {
+fn path_label_uses_full_button_width_without_completion_dot() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    const PROCESS: &str = include_str!("../../tools/task_notice.rs");
-    assert!(
-        WINDOW.contains("let path_cluster = gtk::Box::new(\n        gtk::Orientation::Horizontal,\n        task_notice::PATH_DONE_DOT_GAP_PX,"),
-        "path button child must be a hugging cluster"
-    );
-    assert!(
-        WINDOW.contains("path_done_dot_hugs_path_text()"),
-        "spawn must use the hug helper so the cluster does not hexpand"
-    );
-    assert!(
-        WINDOW.contains("path_cluster.append(&path_label)"),
-        "path glyphs come first in the cluster"
-    );
-    assert!(
-        WINDOW.contains("path_cluster.append(&path_done_dot)"),
-        "done-dot sits after the path glyphs"
-    );
-    assert!(
-        WINDOW.contains(".child(&island_stack)"),
-        "path_button child is the path and notice stack"
-    );
-    assert!(
-        !WINDOW.contains("path_host.add_overlay(&path_done_dot)"),
-        "done-dot must not overlay path_host"
-    );
-    assert!(
-        WINDOW.contains("path_host.add_overlay(&path_hint)"),
-        "path hint overlay stays on path_host"
-    );
-    let start = WINDOW.find("let path_done_dot =").expect("path_done_dot");
-    let rest = &WINDOW[start..];
-    let end = rest.find("let path_cluster =").unwrap_or(rest.len());
-    let body = &rest[..end];
-    assert!(
-        body.contains("path_done_dot_align_end()"),
-        "path-done-dot halign must use the End helper: {body}"
-    );
-    assert!(
-        body.contains("gtk::Align::End"),
-        "path-done-dot sits after the path text: {body}"
-    );
-    assert!(
-        !body.contains("set_halign(gtk::Align::Center)"),
-        "path-done-dot must not stay centered on the path: {body}"
-    );
-    assert!(
-        body.contains("path_done_dot_valign_center()"),
-        "path-done-dot valign must use the Center helper: {body}"
-    );
-    assert!(
-        body.contains("set_valign") && body.contains("gtk::Align::Center"),
-        "path-done-dot sits on the same line as the path text: {body}"
-    );
-    assert!(
-        !body.contains("gtk::Align::Start"),
-        "path-done-dot must not park on the header cap: {body}"
-    );
-    assert!(
-        !body.contains("set_margin_top(2)"),
-        "path-done-dot must not use a top margin to fake the baseline: {body}"
-    );
-    assert!(PROCESS.contains("pub const fn path_done_dot_align_end"));
-    assert!(PROCESS.contains("pub const fn path_done_dot_valign_center"));
-    assert!(PROCESS.contains("pub const fn path_done_dot_hugs_path_text"));
-    assert!(PROCESS.contains("fn path_label_max_width_px"));
-    assert!(crate::task_notice::path_done_dot_align_end());
-    assert!(crate::task_notice::path_done_dot_valign_center());
-    assert!(crate::task_notice::path_done_dot_hugs_path_text());
-    assert_eq!(crate::task_notice::path_label_max_width_px(240, 0), 240);
-    assert_eq!(crate::task_notice::path_label_max_width_px(240, 1), 226);
-    assert!(WINDOW.contains("path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen)"));
-    assert!(WINDOW.contains("set_width_request(-1)"));
+    assert!(WINDOW.contains("path_cluster.append(&path_label)"));
+    assert!(!WINDOW.contains("path_cluster.append(&path_done_dot)"));
+    assert!(WINDOW.contains("path_host.add_overlay(&path_hint)"));
     assert!(WINDOW.contains("set_max_width_chars"));
-    const CSS: &str = include_str!("../../../data/theme-selector.css");
-    assert!(CSS.contains("image.path-done-dot"));
 }
 
 #[test]
@@ -2005,10 +1947,7 @@ fn theme_css_is_gtk_legal() {
     assert!(pulse_block.contains("50% {"));
     assert!(pulse_block.contains("100% {"));
     let glow_block = &CSS[glow..];
-    let glow_end = glow_block
-        .find("@keyframes tools-done-halo")
-        .or_else(|| glow_block.find("image.library-session-done"))
-        .unwrap_or(280);
+    let glow_end = glow_block.find("image.library-github-mark").unwrap_or(280);
     let glow_block = &glow_block[..glow_end];
     assert!(glow_block.contains("0% {"));
     assert!(glow_block.contains("50% {"));
@@ -2664,7 +2603,6 @@ fn ctrl_shift_n_create_new_only_while_repository_list_is_open() {
 #[test]
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     const PROCESS: &str = include_str!("../../host/linux/common/tools/process.rs");
-    const NOTICE: &str = include_str!("../../tools/task_notice.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));
     assert!(PROCESS.contains("parse_proc_stat"));
     assert!(PROCESS.contains("tpgid"));
@@ -2678,15 +2616,10 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("tab_command_is_busy"));
     assert!(HOST.contains("tools-session-busy"));
     assert!(HOST.contains("fn collect_tools_busy_repos"));
-    assert!(HOST.contains("fn notify_tools_tasks_complete"));
-    assert!(HOST.contains("fn mark_tools_task_viewed"));
-    assert!(HOST.contains("path-done-dot"));
+    assert!(!HOST.contains("fn notify_tools_tasks_complete"));
     assert!(HOST.contains("library_session_halo(&icon)"));
-    assert!(HOST.contains("session_complete_dot()"));
+    assert!(!HOST.contains("session_complete_dot()"));
     assert!(HOST.contains("tools_session_activate"));
-    assert!(HOST.contains("TASK_COMPLETE_SOUND"));
-    assert!(NOTICE.contains("should_notify_task_complete"));
-    assert!(NOTICE.contains("session_complete_dot_visible"));
 }
 
 #[test]

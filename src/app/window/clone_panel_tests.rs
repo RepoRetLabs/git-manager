@@ -55,6 +55,13 @@ impl crate::github::AnonymousLookup for Fake {
             ),
         }
     }
+
+    fn get_anonymous_no_redirect(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        self.get_anonymous(url)
+    }
 }
 
 fn gated() -> (Arc<Fake>, mpsc::Sender<()>) {
@@ -350,6 +357,31 @@ fn run_until(done: impl Fn() -> bool) {
 }
 
 #[gtk::test]
+fn clone_refuses_existing_staging_without_deleting_it() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let main = parent();
+    let src = tempfile::tempdir().expect("src");
+    let dst = tempfile::tempdir().expect("dst");
+    let staging = dst.path().join(".gm-clone-a");
+    std::fs::create_dir(&staging).expect("existing staging directory");
+    let keep = staging.join("keep");
+    std::fs::write(&keep, b"user data").expect("existing file");
+    let bound = queue_panel(&main, src.path(), dst.path());
+    set_text(&bound.panel, "https://github.com/o/a");
+    submit(&bound.panel);
+    run_until(|| !bound.queue.borrow().busy());
+    assert!(
+        keep.exists(),
+        "cloning deleted an existing staging directory"
+    );
+    assert!(!dst.path().join("a").exists(), "clone was not refused");
+    let rows = row_texts(&bound.panel);
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0][1].contains("staging"), "{rows:?}");
+}
+
+#[gtk::test]
 fn queue_clones_in_order_and_keeps_the_failed_row() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
@@ -374,6 +406,12 @@ fn queue_clones_in_order_and_keeps_the_failed_row() {
         "the failure did not stop the rest"
     );
     assert!(!dst.path().join("bad").exists());
+    for name in ["a", "bad", "c"] {
+        assert!(
+            !dst.path().join(format!(".gm-clone-{name}")).exists(),
+            "clone left its empty staging directory for {name}"
+        );
+    }
     let rows = row_texts(&bound.panel);
     assert_eq!(
         rows.len(),

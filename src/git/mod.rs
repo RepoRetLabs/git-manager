@@ -29,12 +29,11 @@
 //! and Push may use optional [`HttpsPlaintextAuth`]; the token is not written
 //! to git config. SSH remotes still use the SSH agent.
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
-//! fetch, push, or merge. A linked clone (clone.json on HEAD) is `Refused`
+//! fetch, push, or merge. A linked clone's private state blocks Push
 //! before that comparison, and every remote stays blocked until Detach. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
 //! are that graph (no fetch; capped without upstream). [`pull_upstream`] fast-forwards
-//! onto the tracking tip, and on a linked clone also does that when the only local
-//! commits are `.git-mgr` metadata. Other local commits on a linked clone are replayed
-//! onto that tip when the replay is clean; a conflict merges instead. No push. A
+//! onto the tracking tip when safe. A linked clone refuses divergent histories
+//! rather than replaying or merging them. No push. A
 //! fast-forward checks that tree out before the branch moves, so the worktree matches
 //! HEAD. [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`set_origin_and_upstream`] writes local origin and the current
@@ -89,30 +88,186 @@ mod align;
 mod commit;
 mod conflict;
 mod discard;
+mod divergence;
+mod fetch_advertisement;
 mod file_restore;
 mod hunk;
-mod mgr_commit;
 mod remote;
+#[allow(dead_code)]
+mod repair_journal;
 mod reset;
 mod resolve;
 mod restore;
+mod source_update;
 mod staged_choice;
 mod staged_set;
 mod stash;
 mod status;
 mod walk;
 
+pub(crate) struct WorktreeBufferLease {
+    directory: std::fs::File,
+    path: std::path::PathBuf,
+}
+
+impl WorktreeBufferLease {
+    fn acquire(path: &std::path::Path, operation: i32) -> std::io::Result<Self> {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::OpenOptionsExt;
+        let directory = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC)
+            .open(path)?;
+        // SAFETY: the open directory descriptor is retained for the lease lifetime.
+        if unsafe { libc::flock(directory.as_raw_fd(), operation | libc::LOCK_NB) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let lease = Self {
+            directory,
+            path: path.to_path_buf(),
+        };
+        lease.verify(path)?;
+        Ok(lease)
+    }
+
+    pub(crate) fn shared(path: &std::path::Path) -> std::io::Result<Self> {
+        Self::acquire(path, libc::LOCK_SH)
+    }
+
+    pub(crate) fn same_path(&self, path: &std::path::Path) -> bool {
+        self.path == path
+    }
+
+    fn exclusive(path: &std::path::Path) -> std::io::Result<Self> {
+        Self::acquire(path, libc::LOCK_EX)
+    }
+
+    pub(crate) fn verify(&self, path: &std::path::Path) -> std::io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        let held = self.directory.metadata()?;
+        let current = std::fs::metadata(path)?;
+        let original = std::fs::metadata(&self.path)?;
+        if !current.is_dir()
+            || held.dev() != current.dev()
+            || held.ino() != current.ino()
+            || held.dev() != original.dev()
+            || held.ino() != original.ino()
+        {
+            return Err(std::io::Error::other("worktree directory changed"));
+        }
+        Ok(())
+    }
+}
+
+pub(crate) struct WorktreeOperationGuard {
+    repo: git2::Repository,
+    lock: Option<repair_journal::RepairOperationLock>,
+}
+
+impl WorktreeOperationGuard {
+    pub(crate) fn acquire(
+        path: &std::path::Path,
+        action: &str,
+    ) -> Result<Option<Self>, git2::Error> {
+        let repo = match open_repository(path) {
+            Ok(repo) => repo,
+            Err(error) if error.code() == git2::ErrorCode::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let lock = repair_journal::lock_sync_operation(&repo, action)?;
+        require_no_repair_journal(&repo)?;
+        Ok(Some(Self { repo, lock }))
+    }
+
+    pub(crate) fn verify(&self, uncertainty: &str) -> Result<(), git2::Error> {
+        repair_journal::verify_sync_lock(self.lock.as_ref(), &self.repo, uncertainty)
+    }
+}
+
+pub(crate) fn with_worktree_operation<T>(
+    path: &std::path::Path,
+    action: &str,
+    operation: impl FnOnce() -> Result<T, git2::Error>,
+) -> Result<T, git2::Error> {
+    let guard = WorktreeOperationGuard::acquire(path, action)?;
+    let result = operation();
+    if let Some(guard) = guard {
+        if let Err(error) = guard.verify(&format!(
+            "{action} may have changed the repository; inspect it before retrying"
+        )) {
+            return Err(match result {
+                Ok(_) => error,
+                Err(operation_error) => {
+                    git2::Error::from_str(&format!("{operation_error}; {error}"))
+                }
+            });
+        }
+    }
+    result
+}
+
+pub(crate) fn with_worktree_operation_io<T>(
+    path: &std::path::Path,
+    action: &str,
+    operation: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let guard = WorktreeOperationGuard::acquire(path, action)
+        .map_err(|error| std::io::Error::other(error.message().to_string()))?;
+    let result = operation();
+    if let Some(guard) = guard {
+        if let Err(error) = guard.verify(&format!(
+            "{action} may have changed the repository; inspect it before retrying"
+        )) {
+            return Err(match result {
+                Ok(_) => std::io::Error::other(error.message().to_string()),
+                Err(operation_error) => {
+                    std::io::Error::other(format!("{operation_error}; {}", error.message()))
+                }
+            });
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+pub(crate) fn test_repair_lock_can_be_acquired(path: &std::path::Path) -> bool {
+    open_repository(path)
+        .ok()
+        .and_then(|repo| repair_journal::lock_repair_operation(&repo).ok())
+        .is_some()
+}
+
+#[cfg(test)]
+pub(crate) fn with_repair_lock_for_test<T>(
+    path: &std::path::Path,
+    operation: impl FnOnce() -> T,
+) -> T {
+    let repo = open_repository(path).expect("repo");
+    let _lock = repair_journal::lock_repair_operation(&repo).expect("repair lock");
+    operation()
+}
+
 pub use align::*;
 pub use commit::*;
 pub use conflict::*;
 pub use discard::*;
+pub use divergence::{create_divergence_backup, DivergenceReview};
+pub(crate) use divergence::{
+    repair_pending_message, require_no_repair_journal, validate_backup_objects,
+    verify_backup_history,
+};
 pub use file_restore::*;
 pub use hunk::*;
-pub use mgr_commit::*;
+pub(crate) use remote::check_repair_for_pull;
 pub use remote::*;
 pub use reset::*;
 pub use resolve::*;
 pub use restore::*;
+pub use source_update::SourceUpdatePlan;
+pub(crate) use source_update::{
+    apply_source_update, preview_source_update, require_unchanged_clone_baseline,
+    source_owned_paths, source_update_is_current,
+};
 pub use staged_choice::*;
 pub use stash::*;
 pub use status::*;

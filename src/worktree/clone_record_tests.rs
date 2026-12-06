@@ -1,9 +1,7 @@
 use std::path::Path;
 
 use super::*;
-use crate::worktree::creation::{run_creation_commit, CREATION_RELS};
-
-const README_REL: &str = CREATION_RELS[0];
+const README_REL: &str = ".git-mgr/data/README.md";
 
 fn acme() -> GithubRepoRef {
     GithubRepoRef {
@@ -79,42 +77,447 @@ fn workdir(parent: &tempfile::TempDir) -> PathBuf {
     parent.path().join("app")
 }
 
+#[test]
+fn linked_clone_refuses_both_commit_routes() {
+    let (src, head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).unwrap();
+    write(&dir, "keep.txt", "local edit\n");
+    crate::git::stage_path(&dir, Path::new("keep.txt")).unwrap();
+    let index = fs::read(dir.join(".git/index")).unwrap();
+    assert!(
+        crate::git::commit_index(&dir, "local edit").is_err(),
+        "linked clone must refuse index commits"
+    );
+    assert!(
+        crate::git::commit_workdir_file(&dir, Path::new("keep.txt"), "local edit").is_err(),
+        "linked clone must refuse file commits"
+    );
+    assert_eq!(
+        git2::Repository::open(&dir)
+            .unwrap()
+            .head()
+            .unwrap()
+            .target(),
+        Some(head)
+    );
+    assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
+    detach_clone_source(&dir).unwrap();
+    crate::git::commit_index(&dir, "independent edit").unwrap();
+}
+
+#[test]
+fn detached_clone_refuses_source_pull() {
+    let (src, head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).unwrap();
+    let mut state = read_clone_state_checked(&dir).unwrap().unwrap();
+    state.linked = false;
+    write_private_state(&dir, &state).unwrap();
+    assert!(
+        crate::git::pull_upstream(&dir).is_err(),
+        "detached clone must refuse source Pull even if a remote remains"
+    );
+    assert_eq!(
+        git2::Repository::open(&dir)
+            .unwrap()
+            .head()
+            .unwrap()
+            .target(),
+        Some(head)
+    );
+}
+
+#[test]
+fn new_clone_state_directory_is_not_group_writable() {
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::process::CommandExt;
+
+    const CHILD: &str = "GIT_MANAGER_PRIVATE_DIR_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let (src, _) = source(&[]);
+        let parent = clone_of(src.path(), true);
+        let dir = workdir(&parent);
+        record_clone(&dir, &record(None, None)).expect("record");
+        let repo = git2::Repository::open(&dir).unwrap();
+        let mode = fs::metadata(repo.path().join("git-manager"))
+            .unwrap()
+            .mode();
+        assert_eq!(mode & 0o022, 0, "private directory is group/other writable");
+        return;
+    }
+
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .arg("--exact")
+        .arg("worktree::clone_record::tests::new_clone_state_directory_is_not_group_writable")
+        .arg("--nocapture")
+        .env(CHILD, "1");
+    // SAFETY: umask is async-signal-safe and the child immediately executes the test binary.
+    unsafe {
+        command.pre_exec(|| {
+            libc::umask(0o002);
+            Ok(())
+        });
+    }
+    let output = command.output().expect("run child");
+    assert!(
+        output.status.success(),
+        "child failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn recording_clone_does_not_change_head_or_index() {
+    let (src, _) = source(&[(".git-mgr/data/about.json", "{}\n")]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    write(&dir, "user.txt", "staged user content\n");
+    crate::git::stage_path(&dir, Path::new("user.txt")).expect("stage user file");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    let head = repo.head().expect("head").target().expect("target");
+    let index = fs::read(repo.path().join("index")).expect("index");
+    record_clone(&dir, &record(None, None)).expect("record");
+    assert_eq!(
+        repo.head().expect("head").target(),
+        Some(head),
+        "recording a clone created a commit"
+    );
+    assert_eq!(
+        fs::read(repo.path().join("index")).expect("index"),
+        index,
+        "recording a clone changed the staged index"
+    );
+    assert!(
+        crate::worktree::push_guard::committed_clone_source(&dir)
+            .expect("guard")
+            .is_some(),
+        "new clone lost its push guard"
+    );
+}
+
+#[test]
+fn clone_of_clone_keeps_source_record() {
+    let theirs = CloneRecord {
+        source: GithubRepoRef {
+            owner: "upstream".into(),
+            name: "original".into(),
+        },
+        about: None,
+        stars: None,
+    };
+    let (src, _) = source(&[(CLONE_JSON_REL, &theirs.body())]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let original = fs::read(dir.join(CLONE_JSON_REL)).expect("source record");
+    record_clone(&dir, &record(None, None)).expect("record");
+    assert_eq!(
+        fs::read(dir.join(CLONE_JSON_REL)).expect("source record"),
+        original,
+        "recording a clone overwrote the source's tracked record"
+    );
+    assert_eq!(
+        read_clone_state(&dir).expect("state").record,
+        record(None, None)
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn symlinked_private_state_directory_blocks_push() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let outside = tempfile::tempdir().expect("outside");
+    fs::write(outside.path().join("clone.json"), record(None, None).body()).expect("state");
+    std::os::unix::fs::symlink(outside.path(), dir.join(".git/git-manager")).expect("symlink");
+    assert!(
+        crate::git::classify_push_readiness(&dir).is_err(),
+        "symlinked private-state directory was trusted"
+    );
+}
+
+#[test]
+fn inconsistent_detached_clone_source_blocks_push() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let mut body: serde_json::Value =
+        serde_json::from_str(&record(None, None).detached_body()).expect("record");
+    body["source"]["url"] = serde_json::Value::String("https://github.com/other/repo".into());
+    write(&dir, ".git/git-manager/clone.json", &body.to_string());
+    assert!(
+        crate::git::classify_push_readiness(&dir).is_err(),
+        "inconsistent detached source was accepted"
+    );
+}
+
+#[test]
+fn restore_link_reports_remote_setup_failure() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    repo.remote_set_url("origin", "https://github.com/acme/app.git")
+        .expect("source remote");
+    detach_clone_source(&dir).expect("detach");
+    let lock = repo.path().join("config.lock");
+    fs::write(&lock, "another writer").expect("lock");
+    let err = restore_clone_source(&dir).expect_err("remote setup should fail");
+    assert!(
+        err.message()
+            .contains("link was restored but source remote setup did not finish"),
+        "partial Restore Link was not reported: {err}"
+    );
+    assert!(
+        read_clone_state_checked(&dir)
+            .expect("read")
+            .expect("state")
+            .linked
+    );
+    assert!(crate::worktree::push_guard::check_remote(&dir, "origin").is_err());
+    assert_eq!(fs::read_to_string(lock).expect("lock"), "another writer");
+}
+
+#[test]
+fn detach_reports_when_remote_removal_fails_after_state_write() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    repo.remote_set_url("origin", "https://github.com/acme/app.git")
+        .expect("source remote");
+    let lock = repo.path().join("config.lock");
+    fs::write(&lock, "another writer").expect("lock");
+    let err = detach_clone_source(&dir).expect_err("detach should report failure");
+    assert!(
+        err.message()
+            .contains("clone was detached but source remote removal did not finish"),
+        "partial detach was not reported: {err}"
+    );
+    assert!(
+        !read_clone_state_checked(&dir)
+            .expect("read")
+            .expect("state")
+            .linked
+    );
+    assert!(crate::worktree::push_guard::check_remote(&dir, "origin").is_err());
+    assert_eq!(fs::read_to_string(lock).expect("lock"), "another writer");
+}
+
+#[test]
+fn detach_state_write_failure_preserves_source_remote() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record");
+    let repo = git2::Repository::open(&dir).expect("repo");
+    repo.remote_set_url("origin", "https://github.com/acme/app.git")
+        .expect("source remote");
+    let original_config = fs::read(repo.path().join("config")).expect("config");
+    let original_state = fs::read(repo.path().join(PRIVATE_CLONE_REL)).expect("state");
+    fs::write(
+        repo.path().join("git-manager/.clone.json.tmp"),
+        "another writer",
+    )
+    .expect("temp");
+    assert!(detach_clone_source(&dir).is_err(), "detach should fail");
+    assert_eq!(
+        fs::read(repo.path().join("config")).expect("config"),
+        original_config,
+        "failed detach changed the source remote"
+    );
+    assert_eq!(
+        fs::read(repo.path().join(PRIVATE_CLONE_REL)).expect("state"),
+        original_state,
+        "failed detach changed link state"
+    );
+}
+
+#[test]
+fn wrong_detached_clone_host_blocks_push() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let mut body: serde_json::Value =
+        serde_json::from_str(&record(None, None).detached_body()).expect("record");
+    body["source"]["host"] = serde_json::Value::String("example.com".into());
+    write(&dir, ".git/git-manager/clone.json", &body.to_string());
+    assert!(
+        crate::git::classify_push_readiness(&dir).is_err(),
+        "non-GitHub detached source host was accepted"
+    );
+}
+
+#[test]
+fn legacy_clone_source_without_host_or_url_remains_readable() {
+    let mut body: serde_json::Value =
+        serde_json::from_str(&record(None, None).body()).expect("record");
+    let source = body["source"].as_object_mut().expect("source");
+    source.remove("host");
+    source.remove("url");
+    assert_eq!(
+        CloneRecord::parse(&body.to_string()),
+        Some(record(None, None))
+    );
+}
+
+#[test]
+fn malformed_detached_clone_source_blocks_push() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let mut body: serde_json::Value =
+        serde_json::from_str(&record(None, None).detached_body()).expect("record");
+    body["source"]["owner"] = serde_json::Value::String(String::new());
+    write(&dir, ".git/git-manager/clone.json", &body.to_string());
+    assert!(
+        crate::git::classify_push_readiness(&dir).is_err(),
+        "malformed detached source was accepted"
+    );
+}
+
+#[test]
+fn corrupt_private_clone_blocks_push() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    write(&dir, ".git/git-manager/clone.json", "{broken");
+    assert!(
+        crate::git::classify_push_readiness(&dir).is_err(),
+        "corrupt private clone state was treated as safe to push"
+    );
+    assert!(
+        crate::worktree::push_guard::push_current_branch_guarded(&dir, None, None, None).is_err()
+    );
+}
+
+#[test]
+fn private_clone_survives_archive_restore() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record clone");
+    let projects = tempfile::tempdir().expect("projects");
+    let zip = crate::library::archive_write::write_verified_archive(&dir, projects.path())
+        .expect("archive");
+    let (restored, _) =
+        crate::library::restore::restore_into_projects(&zip, projects.path(), "restored")
+            .expect("restore");
+    assert_eq!(
+        read_clone_state(&restored).map(|state| state.record),
+        Some(record(None, None)),
+        "archive lost the private clone record"
+    );
+    assert!(
+        crate::worktree::push_guard::committed_clone_source(&restored)
+            .expect("guard")
+            .is_some()
+    );
+    assert_eq!(
+        crate::pack::manifest::classify(&dir, projects.path()),
+        crate::pack::manifest::ArchiveFreshness::Current
+    );
+    write(
+        &dir,
+        ".git/git-manager/clone.json",
+        &record(None, None).detached_body(),
+    );
+    assert_eq!(
+        crate::pack::manifest::classify(&dir, projects.path()),
+        crate::pack::manifest::ArchiveFreshness::OutOfDate,
+        "archive freshness ignored a link-state change"
+    );
+}
+
+#[test]
+fn restored_linked_clone_reaches_source() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record");
+    write(src.path(), "keep.txt", "newer\n");
+    let repo = git2::Repository::open(src.path()).expect("source");
+    let mut index = repo.index().expect("index");
+    index.add_path(Path::new("keep.txt")).expect("add");
+    index.write().expect("write");
+    let tree = repo
+        .find_tree(index.write_tree().expect("tree"))
+        .expect("tree");
+    let parent_commit = repo.head().expect("head").peel_to_commit().expect("commit");
+    let sig = git2::Signature::now("Source", "source@example.test").expect("sig");
+    repo.commit(Some("HEAD"), &sig, &sig, "newer", &tree, &[&parent_commit])
+        .expect("commit");
+    drop(tree);
+    drop(parent_commit);
+    drop(repo);
+    let projects = tempfile::tempdir().expect("projects");
+    let zip = crate::library::archive_write::write_verified_archive(&dir, projects.path())
+        .expect("archive");
+    let (restored, _) =
+        crate::library::restore::restore_into_projects(&zip, projects.path(), "restored")
+            .expect("restore");
+    let facts = crate::git::catalog_sync_facts_counted(&restored, None);
+    assert!(
+        facts.is_ok(),
+        "a restored linked clone must reach its source: {facts:?}"
+    );
+}
+
+#[test]
+fn restore_link_refuses_independent_work() {
+    for kind in ["disk", "staged", "commit"] {
+        let (src, _) = source(&[]);
+        let parent = clone_of(src.path(), true);
+        let dir = workdir(&parent);
+        record_clone(&dir, &record(None, None)).expect("record");
+        detach_clone_source(&dir).expect("detach");
+        write(&dir, "keep.txt", "independent work\n");
+        if kind != "disk" {
+            crate::git::stage_path(&dir, Path::new("keep.txt")).expect("stage");
+        }
+        if kind == "commit" {
+            crate::git::commit_index(&dir, "independent commit").expect("commit");
+        }
+        assert!(
+            restore_clone_source(&dir).is_err(),
+            "{kind}: Restore Link must refuse independent work"
+        );
+        assert!(!read_clone_state_checked(&dir).unwrap().unwrap().linked);
+        assert_eq!(
+            fs::read(dir.join("keep.txt")).unwrap(),
+            b"independent work\n"
+        );
+    }
+}
+
+#[test]
+fn private_clone_write_preserves_existing_temp() {
+    let (src, _) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    let temp = dir.join(".git/git-manager/.clone.json.tmp");
+    fs::create_dir_all(temp.parent().expect("parent")).expect("dir");
+    fs::write(&temp, "other writer").expect("temp");
+    assert!(
+        record_clone(&dir, &record(None, None)).is_err(),
+        "occupied temp was overwritten"
+    );
+    assert_eq!(fs::read_to_string(temp).expect("temp"), "other writer");
+}
+
 /// Commits from HEAD back to the root.
 fn commit_count(dir: &Path) -> usize {
     let repo = git2::Repository::open(dir).expect("repo");
     let mut walk = repo.revwalk().expect("walk");
     walk.push_head().expect("push");
     walk.count()
-}
-
-/// Paths the HEAD commit changed against its first parent.
-fn head_paths(dir: &Path) -> Vec<String> {
-    let repo = git2::Repository::open(dir).expect("repo");
-    let commit = repo.head().expect("head").peel_to_commit().expect("commit");
-    let parent = commit.parent(0).expect("parent").tree().expect("tree");
-    let diff = repo
-        .diff_tree_to_tree(Some(&parent), Some(&commit.tree().expect("tree")), None)
-        .expect("diff");
-    let mut paths: Vec<String> = diff
-        .deltas()
-        .filter_map(|delta| delta.new_file().path().map(|p| p.display().to_string()))
-        .collect();
-    paths.sort();
-    paths
-}
-
-fn head_message(dir: &Path) -> String {
-    let repo = git2::Repository::open(dir).expect("repo");
-    let commit = repo.head().expect("head").peel_to_commit().expect("commit");
-    commit.message().unwrap_or_default().to_string()
-}
-
-fn committed_record(dir: &Path) -> Option<CloneRecord> {
-    let repo = git2::Repository::open(dir).expect("repo");
-    let tree = repo.head().ok()?.peel_to_tree().ok()?;
-    let entry = tree.get_path(Path::new(CLONE_JSON_REL)).ok()?;
-    let blob = repo.find_blob(entry.id()).ok()?;
-    CloneRecord::parse(std::str::from_utf8(blob.content()).ok()?)
 }
 
 fn tree_is_clean(dir: &Path) -> bool {
@@ -174,116 +577,7 @@ fn clone_json_written_atomically() {
 }
 
 #[test]
-fn clone_creation_commit_includes_clone_json_once() {
-    let (src, source_head) = source(&[]);
-    let parent = clone_of(src.path(), true);
-    let dir = workdir(&parent);
-    write(&dir, README_REL, &app_readme());
-    let outcome = record_clone(&dir, &record(Some("A demo app"), Some(7))).expect("record");
-    assert!(
-        matches!(outcome, Some(MgrCommitOutcome::Committed(_))),
-        "{outcome:?}"
-    );
-    assert_eq!(commit_count(&dir), 2, "exactly one automated commit");
-    let repo = git2::Repository::open(&dir).expect("repo");
-    let commit = repo.head().expect("head").peel_to_commit().expect("commit");
-    assert_eq!(commit.parent_id(0).expect("parent"), source_head);
-    assert_eq!(
-        head_paths(&dir),
-        [README_REL, CLONE_JSON_REL],
-        "one creation commit takes clone.json with the README"
-    );
-    assert!(head_message(&dir).contains(crate::git::GENERATED_BY_TRAILER));
-    assert_eq!(
-        committed_record(&dir),
-        Some(record(Some("A demo app"), Some(7))),
-        "the committed record holds source, About and stars"
-    );
-    assert!(tree_is_clean(&dir), "nothing left dirty");
-    assert_eq!(
-        run_creation_commit(&dir).expect("again"),
-        None,
-        "no second creation commit"
-    );
-}
-
-#[test]
-fn clone_json_waits_for_the_creation_commit() {
-    let (src, _) = source(&[]);
-    let parent = clone_of(src.path(), true);
-    let dir = workdir(&parent);
-    let outcome = record_clone(&dir, &record(None, None)).expect("record");
-    assert_eq!(outcome, None, "no README yet, so nothing commits");
-    assert!(
-        clone_json_path(&dir).exists(),
-        "clone.json is written first"
-    );
-    assert_eq!(commit_count(&dir), 1);
-    write(&dir, README_REL, &app_readme());
-    let later = run_creation_commit(&dir).expect("creation");
-    assert!(
-        matches!(later, Some(MgrCommitOutcome::Committed(_))),
-        "{later:?}"
-    );
-    assert_eq!(
-        head_paths(&dir),
-        [README_REL, CLONE_JSON_REL],
-        "the creation commit picks clone.json up"
-    );
-    assert_eq!(commit_count(&dir), 2);
-}
-
-#[test]
-fn clone_of_repo_with_mgr_commits_clone_json_on_top() {
-    let (src, source_head) = source(&[(".git-mgr/data/about.json", "{\"about\":\"x\"}\n")]);
-    let parent = clone_of(src.path(), true);
-    let dir = workdir(&parent);
-    let outcome = record_clone(&dir, &record(Some("x"), Some(3))).expect("record");
-    assert!(
-        matches!(outcome, Some(MgrCommitOutcome::Committed(_))),
-        "R8.3 commits clone.json on top: {outcome:?}"
-    );
-    assert_eq!(commit_count(&dir), 2, "exactly one new commit");
-    let repo = git2::Repository::open(&dir).expect("repo");
-    let commit = repo.head().expect("head").peel_to_commit().expect("commit");
-    assert_eq!(commit.parent_id(0).expect("parent"), source_head);
-    assert_eq!(
-        head_paths(&dir),
-        [CLONE_JSON_REL],
-        "its diff is clone.json only"
-    );
-    let message = head_message(&dir);
-    assert!(message.starts_with("chore(git-mgr): record the clone source\n"));
-    assert!(message.contains("github.com/acme/app"));
-    assert!(message.contains(crate::git::GENERATED_BY_TRAILER));
-    assert!(tree_is_clean(&dir), "clone.json is never left dirty");
-}
-
-#[test]
-fn clone_of_clone_rewrites_clone_json() {
-    let theirs = CloneRecord {
-        source: GithubRepoRef {
-            owner: "upstream".into(),
-            name: "orig".into(),
-        },
-        about: Some("old".into()),
-        stars: Some(1),
-    };
-    let (src, _) = source(&[(CLONE_JSON_REL, &theirs.body())]);
-    let parent = clone_of(src.path(), true);
-    let dir = workdir(&parent);
-    record_clone(&dir, &record(Some("new"), Some(9))).expect("record");
-    assert_eq!(
-        committed_record(&dir),
-        Some(record(Some("new"), Some(9))),
-        "this clone's record replaces the source's own"
-    );
-    assert_eq!(head_paths(&dir), [CLONE_JSON_REL]);
-    assert!(tree_is_clean(&dir));
-}
-
-#[test]
-fn clone_commits_when_about_fetch_rate_limited() {
+fn clone_records_when_about_fetch_rate_limited() {
     struct Limited;
     impl crate::github::AnonymousLookup for Limited {
         fn get_anonymous(
@@ -295,6 +589,13 @@ fn clone_commits_when_about_fetch_rate_limited() {
                 rate_limit_remaining: Some(0),
                 body: "{\"message\":\"API rate limit exceeded\"}".into(),
             })
+        }
+
+        fn get_anonymous_no_redirect(
+            &self,
+            url: &str,
+        ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+            self.get_anonymous(url)
         }
     }
     let (about, stars) = crate::github::anonymous_about(&Limited, &acme());
@@ -312,44 +613,33 @@ fn clone_commits_when_about_fetch_rate_limited() {
         about,
         stars,
     };
-    let outcome = record_clone(&dir, &limited).expect("record");
-    assert!(
-        matches!(outcome, Some(MgrCommitOutcome::Committed(_))),
-        "the clone still commits: {outcome:?}"
-    );
-    assert_eq!(committed_record(&dir), Some(limited));
-}
-
-#[test]
-fn record_clone_waits_without_identity() {
-    let (src, _) = source(&[(".git-mgr/data/about.json", "{}\n")]);
-    let parent = clone_of(src.path(), false);
-    let dir = workdir(&parent);
-    let repo = git2::Repository::open(&dir).expect("repo");
-    if repo.signature().is_ok() {
-        return; // A global identity on this machine; the wait cannot be shown.
-    }
-    let outcome = record_clone(&dir, &record(None, None)).expect("record");
-    assert_eq!(
-        outcome,
-        Some(MgrCommitOutcome::Wait(
-            crate::git::MgrCommitWait::NoIdentity
-        )),
-        "no fallback identity (L53)"
-    );
-    assert!(clone_json_path(&dir).exists(), "kept for the next try");
+    record_clone(&dir, &limited).expect("record");
+    assert_eq!(read_clone_state(&dir).expect("state").record, limited);
     assert_eq!(commit_count(&dir), 1);
 }
 
 #[test]
-fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
+fn record_clone_does_not_need_identity() {
+    let (src, _) = source(&[(".git-mgr/data/about.json", "{}\n")]);
+    let parent = clone_of(src.path(), false);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).expect("record");
+    assert_eq!(
+        read_clone_state(&dir).expect("state").record,
+        record(None, None)
+    );
+    assert_eq!(commit_count(&dir), 1);
+}
+
+#[test]
+fn detach_and_restore_clone_source_preserve_head_and_index() {
     let (src, _) = source(&[]);
     let parent = clone_of(src.path(), true);
     let dir = workdir(&parent);
-    write(&dir, README_REL, &app_readme());
     record_clone(&dir, &record(Some("Frozen about"), Some(42))).expect("record");
-    run_creation_commit(&dir).expect("creation");
     let repo = git2::Repository::open(&dir).expect("repo");
+    let head = repo.head().expect("head").target();
+    let index = fs::read(repo.path().join("index")).expect("index");
     repo.remote_set_url("origin", "https://github.com/acme/app.git")
         .expect("set origin");
     assert!(tree_is_clean(&dir));
@@ -358,13 +648,14 @@ fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
         Some(CloneState {
             record: record(Some("Frozen about"), Some(42)),
             linked: true,
+            base: head,
         })
     );
-    assert!(!clone_history_diverged(&dir));
 
-    let (detached_rec, outcome) = detach_clone_source(&dir).expect("detach");
+    let detached_rec = detach_clone_source(&dir).expect("detach");
     assert_eq!(detached_rec, record(Some("Frozen about"), Some(42)));
-    assert!(matches!(outcome, MgrCommitOutcome::Committed(_)));
+    assert_eq!(repo.head().expect("head").target(), head);
+    assert_eq!(fs::read(repo.path().join("index")).expect("index"), index);
     assert!(
         tree_is_clean(&dir),
         "clone.json is never left dirty after Detach"
@@ -374,6 +665,7 @@ fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
         Some(CloneState {
             record: record(Some("Frozen about"), Some(42)),
             linked: false,
+            base: head,
         })
     );
     assert!(
@@ -383,14 +675,10 @@ fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
             .all(|r| r.name != "origin"),
         "origin pointing at source is removed on Detach"
     );
-    assert!(
-        !clone_history_diverged(&dir),
-        "automated detach commit does not count as user divergence"
-    );
-
-    let (restored_rec, restore_outcome) = restore_clone_source(&dir).expect("restore");
+    let restored_rec = restore_clone_source(&dir).expect("restore");
     assert_eq!(restored_rec, record(Some("Frozen about"), Some(42)));
-    assert!(matches!(restore_outcome, MgrCommitOutcome::Committed(_)));
+    assert_eq!(repo.head().expect("head").target(), head);
+    assert_eq!(fs::read(repo.path().join("index")).expect("index"), index);
     assert!(
         tree_is_clean(&dir),
         "clone.json is never left dirty after Restore Link"
@@ -400,6 +688,7 @@ fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
         Some(CloneState {
             record: record(Some("Frozen about"), Some(42)),
             linked: true,
+            base: head,
         })
     );
     let remotes = crate::git::list_remotes(&dir).expect("remotes");
@@ -430,8 +719,5 @@ fn detach_and_restore_clone_source_commit_cleanly_and_track_divergence() {
         &[&parent_commit],
     )
     .expect("user commit");
-    assert!(
-        clone_history_diverged(&dir),
-        "non-automated local commit after clone marks history diverged"
-    );
+    assert_ne!(repo.head().expect("head").target(), head);
 }

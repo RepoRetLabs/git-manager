@@ -38,7 +38,15 @@ pub(crate) fn change_section_shows(
     unstaged: usize,
     staged: usize,
     pending: usize,
+    commits_allowed: bool,
 ) -> ChangeSectionShows {
+    if !commits_allowed {
+        return ChangeSectionShows {
+            unstaged: false,
+            staged: false,
+            pending: false,
+        };
+    }
     if conflicted {
         ChangeSectionShows {
             unstaged: false,
@@ -56,8 +64,31 @@ pub(crate) fn change_section_shows(
 
 /// The commit box stays on the GitHub tab whenever there is something to commit.
 #[must_use]
-pub(crate) fn composer_shows(on_github: bool, stash_open: bool, clean: bool) -> bool {
-    on_github && !stash_open && !clean
+pub(crate) fn composer_shows(
+    on_github: bool,
+    stash_open: bool,
+    clean: bool,
+    commits_allowed: bool,
+) -> bool {
+    on_github && !stash_open && !clean && commits_allowed
+}
+
+/// The GitHub work page is for commits and stashes. A linked clone keeps
+/// added files out of that page.
+#[must_use]
+pub(crate) fn github_changes_show_work(
+    clean: bool,
+    conflicts: bool,
+    stash_n: usize,
+    commits_allowed: bool,
+) -> bool {
+    stash_n > 0 || conflicts || (!clean && commits_allowed)
+}
+
+/// Uncommitted mark on the GitHub tab. Linked clones cannot commit.
+#[must_use]
+pub(crate) fn github_uncommitted_mark(clean: bool, commits_allowed: bool) -> bool {
+    !clean && commits_allowed
 }
 
 /// Subject, comment, and Commit accept input only after conflicts are gone.
@@ -201,10 +232,11 @@ mod tests {
     use super::{
         change_section_margins, change_section_shows, composer_inputs_enabled, composer_shows,
         discard_all_body, discard_all_heading, discard_unstaged_body, discard_unstaged_heading,
-        discard_unstaged_tooltip, format_stash_file_size, github_sync_graph,
-        stash_batch_conflict_question, stash_drop_body, stash_drop_heading, stash_drop_path_body,
-        stash_file_conflict_question, stash_pop_body, stash_pop_heading, unstash_all_body,
-        unstash_all_heading, ChangeSectionShows, CHANGE_SECTION_GAP,
+        discard_unstaged_tooltip, format_stash_file_size, github_changes_show_work,
+        github_sync_graph, github_uncommitted_mark, stash_batch_conflict_question, stash_drop_body,
+        stash_drop_heading, stash_drop_path_body, stash_file_conflict_question, stash_pop_body,
+        stash_pop_heading, unstash_all_body, unstash_all_heading, ChangeSectionShows,
+        CHANGE_SECTION_GAP,
     };
     use crate::git::{self};
 
@@ -228,10 +260,10 @@ mod tests {
 
     #[test]
     fn composer_and_sections_follow_conflicts() {
-        assert!(composer_shows(true, false, false));
-        assert!(!composer_shows(true, false, true));
-        assert!(!composer_shows(true, true, false));
-        assert!(!composer_shows(false, false, false));
+        assert!(composer_shows(true, false, false, true));
+        assert!(!composer_shows(true, false, true, true));
+        assert!(!composer_shows(true, true, false, true));
+        assert!(!composer_shows(false, false, false, true));
         assert!(!composer_inputs_enabled(true));
         assert!(composer_inputs_enabled(false));
         assert_eq!(
@@ -239,7 +271,7 @@ mod tests {
             vec![0, 0, CHANGE_SECTION_GAP, CHANGE_SECTION_GAP]
         );
         assert_eq!(
-            change_section_shows(true, 2, 2, 3),
+            change_section_shows(true, 2, 2, 3, true),
             ChangeSectionShows {
                 unstaged: false,
                 staged: false,
@@ -247,13 +279,39 @@ mod tests {
             }
         );
         assert_eq!(
-            change_section_shows(false, 1, 0, 1),
+            change_section_shows(false, 1, 0, 1, true),
             ChangeSectionShows {
                 unstaged: true,
                 staged: false,
                 pending: false,
             }
         );
+    }
+
+    #[test]
+    fn linked_clone_hides_commit_items() {
+        assert_eq!(
+            change_section_shows(false, 1, 1, 1, false),
+            ChangeSectionShows {
+                unstaged: false,
+                staged: false,
+                pending: false,
+            }
+        );
+        assert_eq!(
+            change_section_shows(true, 2, 0, 2, false),
+            ChangeSectionShows {
+                unstaged: false,
+                staged: false,
+                pending: false,
+            }
+        );
+        assert!(!composer_shows(true, false, false, false));
+        assert!(!github_changes_show_work(false, false, 0, false));
+        assert!(github_changes_show_work(false, true, 0, false));
+        assert!(github_changes_show_work(true, false, 1, false));
+        assert!(!github_uncommitted_mark(false, false));
+        assert!(github_uncommitted_mark(false, true));
     }
 
     #[test]

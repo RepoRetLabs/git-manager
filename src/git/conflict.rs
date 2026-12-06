@@ -785,6 +785,16 @@ pub fn write_conflict_pick(
     file: &Path,
     pick: ConflictPick,
 ) -> Result<(), git2::Error> {
+    super::with_worktree_operation(path, "resolve conflict", || {
+        write_conflict_pick_locked(path, file, pick)
+    })
+}
+
+fn write_conflict_pick_locked(
+    path: &Path,
+    file: &Path,
+    pick: ConflictPick,
+) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     let rel = worktree_rel(&repo, file)?;
     let mut index = repo.index()?;
@@ -805,6 +815,12 @@ pub fn write_conflict_pick(
 /// Write a confirmed resolution: worktree bytes as data, then stage and
 /// drop the index conflict. No filters, mergetool, or checkout.
 pub fn write_resolution(path: &Path, file: &Path, bytes: &[u8]) -> Result<(), git2::Error> {
+    super::with_worktree_operation(path, "write conflict resolution", || {
+        write_resolution_locked(path, file, bytes)
+    })
+}
+
+fn write_resolution_locked(path: &Path, file: &Path, bytes: &[u8]) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     let rel = worktree_rel(&repo, file)?;
     let mut index = repo.index()?;

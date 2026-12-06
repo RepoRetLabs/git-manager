@@ -6,6 +6,12 @@ use std::path::Path;
 /// Restore one worktree path from the index. Untracked files are unlinked.
 /// The index is not written.
 pub fn discard_unstaged(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "discard worktree changes", || {
+        discard_unstaged_locked(repo_path, file)
+    })
+}
+
+fn discard_unstaged_locked(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
     if rel
@@ -45,6 +51,12 @@ pub fn discard_unstaged(repo_path: &Path, file: &Path) -> Result<(), git2::Error
 /// unlinked. Conflicted paths and staged-only paths are skipped. The index is
 /// not written.
 pub fn discard_unstaged_all(repo_path: &Path) -> Result<usize, git2::Error> {
+    super::with_worktree_operation(repo_path, "discard worktree changes", || {
+        discard_unstaged_all_locked(repo_path)
+    })
+}
+
+fn discard_unstaged_all_locked(repo_path: &Path) -> Result<usize, git2::Error> {
     let status = load_status(repo_path)?;
     let mut n = 0;
     for entry in &status.entries {
@@ -56,7 +68,7 @@ pub fn discard_unstaged_all(repo_path: &Path) -> Result<usize, git2::Error> {
         if entry.unstaged.is_none() {
             continue;
         }
-        discard_unstaged(repo_path, Path::new(&entry.path))?;
+        discard_unstaged_locked(repo_path, Path::new(&entry.path))?;
         n += 1;
     }
     Ok(n)

@@ -153,6 +153,16 @@ pub fn stash_save_paths(
     files: &[&Path],
     message: &str,
 ) -> Result<String, git2::Error> {
+    super::with_worktree_operation(repo_path, "save stash", || {
+        stash_save_paths_locked(repo_path, files, message)
+    })
+}
+
+fn stash_save_paths_locked(
+    repo_path: &Path,
+    files: &[&Path],
+    message: &str,
+) -> Result<String, git2::Error> {
     if files.is_empty() {
         return Err(git2::Error::from_str("nothing to stash"));
     }
@@ -216,6 +226,12 @@ pub fn stash_save_paths(
 /// Save **staged** paths only. Unstaged tracked files are parked, then
 /// restored. Untracked files stay. Requires at least one staged path.
 pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error> {
+    super::with_worktree_operation(repo_path, "save stash", || {
+        stash_save_locked(repo_path, message)
+    })
+}
+
+fn stash_save_locked(repo_path: &Path, message: &str) -> Result<String, git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     if repo.index()?.has_conflicts() {
         return Err(git2::Error::from_str("index has conflicts"));
@@ -396,6 +412,16 @@ pub fn stash_pop_resolved(
     index: usize,
     resolutions: &HashMap<String, KeepSide>,
 ) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "apply stash", || {
+        stash_pop_resolved_locked(repo_path, index, resolutions)
+    })
+}
+
+fn stash_pop_resolved_locked(
+    repo_path: &Path,
+    index: usize,
+    resolutions: &HashMap<String, KeepSide>,
+) -> Result<(), git2::Error> {
     let preview = inspect_stash_pop(repo_path, index)?;
     let mut repo = open_worktree(repo_path)?;
     let oid = stash_oid(&mut repo, index)?;
@@ -443,6 +469,17 @@ pub fn unstash_path(
     file: &str,
     keep: KeepSide,
 ) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "apply stash path", || {
+        unstash_path_locked(repo_path, index, file, keep)
+    })
+}
+
+fn unstash_path_locked(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+    keep: KeepSide,
+) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     let rel = worktree_rel(&repo, Path::new(file))?;
     if rel
@@ -476,6 +513,12 @@ pub fn unstash_path(
 /// Remove one path from a stash without writing the worktree. Drops the
 /// stash when it was the last remaining path. Dest never under `.git`.
 pub fn stash_drop_path(repo_path: &Path, index: usize, file: &str) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "drop stash path", || {
+        stash_drop_path_locked(repo_path, index, file)
+    })
+}
+
+fn stash_drop_path_locked(repo_path: &Path, index: usize, file: &str) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     let rel = worktree_rel(&repo, Path::new(file))?;
     if rel
@@ -683,6 +726,12 @@ pub fn resolutions_from_keep_all(
 
 /// Pop every stash from newest to oldest. Diverging paths follow `rule`.
 pub fn unstash_all(repo_path: &Path, rule: StashKeepAll) -> Result<usize, git2::Error> {
+    super::with_worktree_operation(repo_path, "apply all stashes", || {
+        unstash_all_locked(repo_path, rule)
+    })
+}
+
+fn unstash_all_locked(repo_path: &Path, rule: StashKeepAll) -> Result<usize, git2::Error> {
     let start = list_stashes(repo_path)?.len();
     let mut applied = 0usize;
     for _ in 0..start {
@@ -756,6 +805,13 @@ fn write_stash_blob(
 /// Apply one stash onto the worktree and drop it. Checkout filters stay off.
 #[cfg(test)]
 pub fn stash_pop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "apply stash", || {
+        stash_pop_locked(repo_path, index)
+    })
+}
+
+#[cfg(test)]
+fn stash_pop_locked(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     refuse_missing_stash(&mut repo, index)?;
     let mut checkout = git2::build::CheckoutBuilder::new();
@@ -768,6 +824,13 @@ pub fn stash_pop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
 /// Remove one stash without applying it.
 #[cfg(test)]
 pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
+    super::with_worktree_operation(repo_path, "drop stash", || {
+        stash_drop_locked(repo_path, index)
+    })
+}
+
+#[cfg(test)]
+fn stash_drop_locked(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     refuse_missing_stash(&mut repo, index)?;
     repo.stash_drop(index)

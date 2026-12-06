@@ -7,6 +7,21 @@ use std::path::Path;
 
 use super::{open_repository, pull_upstream, PullError, PullResult};
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static CHOOSER_LOCK_PROBE: std::cell::RefCell<Option<Box<dyn FnMut()>>> =
+        std::cell::RefCell::new(None);
+}
+
+#[cfg(test)]
+fn chooser_lock_probe() {
+    CHOOSER_LOCK_PROBE.with(|probe| {
+        if let Some(probe) = probe.borrow_mut().as_mut() {
+            probe();
+        }
+    });
+}
+
 /// Dialog copy. Plain words for the chooser only; the resolver keeps its
 /// Local / Pull labels (open item g).
 pub const CHOOSER_MINE_LABEL: &str = "Your version";
@@ -102,6 +117,13 @@ pub fn pull_with_choices(
     path: &Path,
     choices: &[(String, StagedChoice)],
 ) -> Result<PullResult, PullError> {
+    super::remote::with_pull_lock(path, || pull_with_choices_locked(path, choices))
+}
+
+fn pull_with_choices_locked(
+    path: &Path,
+    choices: &[(String, StagedChoice)],
+) -> Result<PullResult, PullError> {
     let overlap = match pull_upstream(path) {
         Err(PullError::StagedOverlap(overlap)) => overlap.paths().to_vec(),
         other => return other,
@@ -129,10 +151,14 @@ pub fn pull_with_choices(
             base: head.get_path(Path::new(rel)).ok().map(|item| item.id()),
         });
     }
+    #[cfg(test)]
+    chooser_lock_probe();
     for item in &saved {
         reset_to_head(&repo, &workdir, &item.rel)?;
     }
     let pulled = pull_upstream(path);
+    #[cfg(test)]
+    chooser_lock_probe();
     let repo = open_repository(path)?;
     let undo = pulled.is_err();
     for item in &saved {

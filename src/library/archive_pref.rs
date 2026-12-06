@@ -40,6 +40,12 @@ pub fn load_auto_update(workdir: &Path) -> Option<bool> {
 ///
 /// A missing file is already absent. Creates `.git-mgr/` for a write.
 pub fn store_auto_update(workdir: &Path, value: Option<bool>) -> io::Result<()> {
+    crate::git::with_worktree_operation_io(workdir, "store archive preference", || {
+        store_auto_update_locked(workdir, value)
+    })
+}
+
+fn store_auto_update_locked(workdir: &Path, value: Option<bool>) -> io::Result<()> {
     let dest = archive_pref_path(workdir);
     let Some(value) = value else {
         return remove_pref(&dest);
@@ -131,6 +137,22 @@ mod tests {
         assert_eq!(override_after_toggle(true, true), None);
         assert_eq!(override_after_toggle(false, true), Some(false));
         assert_eq!(override_after_toggle(true, false), Some(true));
+    }
+
+    #[test]
+    fn repair_lock_blocks_store_archive_preference() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let work = tmp.path().join("repo");
+        fs::create_dir(&work).expect("repo dir");
+        git2::Repository::init(&work).expect("repo");
+        let path = archive_pref_path(&work);
+
+        let result =
+            crate::git::with_repair_lock_for_test(&work, || store_auto_update(&work, Some(true)));
+        assert!(result.is_err(), "archive preference changed under repair");
+        assert!(!path.exists(), "blocked preference writer created its file");
+        store_auto_update(&work, Some(true)).expect("store after release");
+        assert_eq!(load_auto_update(&work), Some(true));
     }
 
     #[test]

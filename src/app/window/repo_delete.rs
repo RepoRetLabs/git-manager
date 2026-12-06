@@ -66,7 +66,22 @@ pub(crate) fn trash_worktree_with(
     if !library::is_worktree_dir(path) {
         return Err("Not a repository folder.".to_string());
     }
-    trash(path)
+    let guard = crate::git::WorktreeOperationGuard::acquire(path, "trash worktree")
+        .map_err(|err| err.to_string())?;
+    if let Some(guard) = &guard {
+        guard
+            .verify("worktree changed before trash; inspect it before retrying")
+            .map_err(|err| err.to_string())?;
+    }
+    let result = trash(path);
+    if let (Err(trash_error), Some(guard)) = (&result, &guard) {
+        if let Err(verify_error) =
+            guard.verify("worktree may have changed during a failed trash operation")
+        {
+            return Err(format!("{trash_error}; {verify_error}"));
+        }
+    }
+    result
 }
 
 /// Confirm, then trash the targeted worktree. Nothing is removed from GitHub.
@@ -315,15 +330,18 @@ fn trash_chosen_repository(reload: &HistoryReload, path: &Path, name: &str) {
             ));
             return;
         }
-        library::archive_write::VerifiedClose::UnloadThenTrash => {
-            super::files_tree::unload_repository(reload);
-        }
+        library::archive_write::VerifiedClose::UnloadThenTrash => {}
         library::archive_write::VerifiedClose::TrashOnly => {}
     }
     if !delete_copy::deletion_trashes() || delete_copy::deletion_calls_github() {
         return;
     }
-    match trash_worktree_with(path, crate::host::linux::common::library::trash_path) {
+    match trash_worktree_with(path, |path| {
+        if decision == library::archive_write::VerifiedClose::UnloadThenTrash {
+            super::files_tree::unload_repository(reload);
+        }
+        crate::host::linux::common::library::trash_path(path)
+    }) {
         Ok(()) => {
             super::library_picker::fill_library(reload);
             super::library_picker::refresh_catalog_after_archive(reload);

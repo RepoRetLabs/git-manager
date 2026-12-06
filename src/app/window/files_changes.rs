@@ -30,9 +30,9 @@ use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, Tre
 pub(crate) use crate::github::sync_graph::{
     change_section_margins, change_section_shows, composer_inputs_enabled, composer_shows,
     discard_all_body, discard_all_heading, discard_unstaged_body, discard_unstaged_heading,
-    discard_unstaged_tooltip, format_stash_file_size, github_sync_graph,
-    stash_batch_conflict_question, stash_drop_heading, stash_drop_path_body,
-    stash_file_conflict_question,
+    discard_unstaged_tooltip, format_stash_file_size, github_changes_show_work, github_sync_graph,
+    github_uncommitted_mark, stash_batch_conflict_question, stash_drop_heading,
+    stash_drop_path_body, stash_file_conflict_question,
 };
 #[cfg(test)]
 pub(crate) use crate::github::sync_graph::{
@@ -122,10 +122,16 @@ pub(crate) fn github_account_retracts(open: bool, has_commit_items: bool) -> boo
     open && has_commit_items
 }
 
-/// Uncommitted paths (staged, unstaged, or conflicted) are items to commit.
+/// Uncommitted paths are items to commit. A linked clone has none.
 #[must_use]
-pub(crate) fn github_account_has_commit_items(status: Option<&git::WorktreeStatus>) -> bool {
-    status.is_some_and(|status| !status.is_clean())
+pub(crate) fn github_account_has_commit_items(reload: &HistoryReload) -> bool {
+    let dirty = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .is_some_and(|status| !status.is_clean());
+    github::github_commit_items_present(dirty, commits_allowed(reload))
 }
 
 fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
@@ -880,6 +886,7 @@ pub(crate) fn build_changes_pane(
         tree_picks: Rc::new(RefCell::new(Vec::new())),
         tucked_dim: Rc::new(RefCell::new(None)),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
+        tree_source_paths: Rc::new(RefCell::new(None)),
         tree_typeahead: Rc::new(RefCell::new(String::new())),
         tree_typeahead_at: Rc::new(Cell::new(None)),
         tree_scroll: Rc::new(TreeScrollHold::new()),
@@ -1220,7 +1227,10 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     let first = reload.changes.last.borrow().is_none();
     if reload.changes.last.borrow().as_ref() == Some(status) {
         update_commit_sensitive(reload, status);
-        sync_changes_pending_dot(reload, !status.is_clean());
+        sync_changes_pending_dot(
+            reload,
+            github_uncommitted_mark(status.is_clean(), commits_allowed(reload)),
+        );
         show_changes_stack(reload, status, stash_n);
         if in_changes {
             sync_changes_layout(reload, status);
@@ -1265,7 +1275,10 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     sync_change_sections(reload, status);
     show_changes_stack(reload, status, stash_n);
     update_commit_sensitive(reload, status);
-    sync_changes_pending_dot(reload, !status.is_clean());
+    sync_changes_pending_dot(
+        reload,
+        github_uncommitted_mark(status.is_clean(), commits_allowed(reload)),
+    );
     if !in_changes {
         sync_composer_visible(reload, Some(status));
         reload.changes.last.replace(Some(status.clone()));
@@ -1284,29 +1297,41 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     prune_change_picks(reload);
 }
 
+fn commits_allowed(reload: &HistoryReload) -> bool {
+    let path = reload.opened_repo.borrow().clone();
+    path.as_deref()
+        .is_none_or(|path| crate::worktree::clone_record::require_independent_commits(path).is_ok())
+}
+
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
     sync_undo_commit_visible(reload, Some(status));
     sync_github_publish_bar(reload, Some(status));
-    if status.is_clean() && stash_n == 0 {
-        reload.changes.stack.set_visible_child_name("clean");
-    } else {
+    let work = github_changes_show_work(
+        status.is_clean(),
+        status.has_conflicts(),
+        stash_n,
+        commits_allowed(reload),
+    );
+    if work {
         reload.changes.stack.set_visible_child_name("work");
+    } else {
+        reload.changes.stack.set_visible_child_name("clean");
     }
     sync_github_clean_chrome(reload, status.is_clean());
 }
 
 pub(crate) fn github_clean_account_holds(reload: &HistoryReload) -> bool {
-    let clean = reload
-        .changes
-        .last
-        .borrow()
-        .as_ref()
-        .is_some_and(git::WorktreeStatus::is_clean);
-    github::github_clean_account_visible(clean)
+    let last = reload.changes.last.borrow();
+    let Some(status) = last.as_ref() else {
+        return false;
+    };
+    let clean = github::github_clean_account_visible(status.is_clean());
+    let conflicts = status.has_conflicts();
+    github::github_management_stays_open(clean, commits_allowed(reload), conflicts)
 }
 
 pub(crate) fn sync_github_clean_chrome(reload: &HistoryReload, clean: bool) {
-    let show = github::github_clean_account_visible(clean);
+    let show = clean || github_clean_account_holds(reload);
     if show && !stash_files_view_open(reload) {
         reload.changes.github_account_auto.set(true);
         if !github_account_view_open(reload) {
@@ -2030,7 +2055,7 @@ pub(crate) fn sync_github_publish_bar(
         .get(&path)
         .copied();
     let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
-    let work = status.map(crate::library::NeedsWorkHint::from_status);
+    let work = status.map(|status| crate::library::library_work_hint(&path, status));
     let class = super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog).ok();
     let target = super::library_picker::repo_action_target(reload);
     let stored = reload.github_home.stored_freshness.borrow();
@@ -2124,7 +2149,13 @@ fn sync_change_sections(reload: &HistoryReload, status: &git::WorktreeStatus) {
         }
     }
     let pending = files_pending_commit(&status.entries);
-    let show = change_section_shows(conflicts > 0, unstaged, staged, pending);
+    let show = change_section_shows(
+        conflicts > 0,
+        unstaged,
+        staged,
+        pending,
+        commits_allowed(reload),
+    );
     reload.changes.conflicts_wrap.set_visible(conflicts > 0);
     reload.changes.unstaged_wrap.set_visible(show.unstaged);
     reload.changes.staged_wrap.set_visible(show.staged);
@@ -2182,7 +2213,12 @@ pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git:
         && reload.changes.tab.get() == workdir::RepoTab::Commits;
     let clean = status.is_some_and(git::WorktreeStatus::is_clean);
     let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
-    let show = composer_shows(on_github, stash_files_view_open(reload), clean);
+    let show = composer_shows(
+        on_github,
+        stash_files_view_open(reload),
+        clean,
+        commits_allowed(reload),
+    );
     reload.changes.composer.set_visible(show);
     apply_composer_conflict_lock(reload, show && conflicted);
 }
@@ -3292,6 +3328,21 @@ pub(crate) fn try_ensure_worktree_git_identity(
         return Ok(true);
     }
     Ok(false)
+}
+
+pub(crate) fn with_pull_git_identity(
+    reload: &HistoryReload,
+    path: &Path,
+    on_ready: impl Fn() + 'static,
+) {
+    match crate::worktree::clone_record::read_clone_state_checked(path) {
+        Ok(Some(state)) if state.linked => on_ready(),
+        Ok(Some(_)) => reload.post_toast(adw::Toast::new(
+            "This clone is detached. Source updates are disabled.",
+        )),
+        Ok(None) => with_worktree_git_identity(reload, path, "Could not pull", on_ready),
+        Err(err) => reload.post_toast(adw::Toast::new(&format!("Could not pull: {err}"))),
+    }
 }
 
 /// Ready now, or the Initiate Git Name/Email form then `on_ready`.
@@ -4698,17 +4749,23 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
         .as_deref()
         .and_then(|repo| git::merge_in_progress(repo).ok())
         .unwrap_or(false);
-    let ready = commit_action_ready(
-        status.has_conflicts(),
-        status.detached,
-        status.staged_count(),
-        merging,
-        &typed,
-        &draft.subject,
-    );
+    let independent = path.as_deref().is_none_or(|path| {
+        crate::worktree::clone_record::require_independent_commits(path).is_ok()
+    });
+    let ready = independent
+        && commit_action_ready(
+            status.has_conflicts(),
+            status.detached,
+            status.staged_count(),
+            merging,
+            &typed,
+            &draft.subject,
+        );
     reload.changes.commit.set_sensitive(ready);
     reload.commit_action.set_enabled(ready);
-    let tip = if status.detached {
+    let tip = if !independent {
+        "Linked clones cannot commit. Detach from the source to develop independently.".to_string()
+    } else if status.detached {
         "Commit is not available on a detached HEAD.".to_string()
     } else if status.has_conflicts() {
         CONFLICT_COMMIT_NOTICE.to_string()
@@ -5261,11 +5318,26 @@ pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
 }
 
 pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let lease = match reload.preview.acquire_conflict_lease(&repo) {
+        Ok(lease) => lease,
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!(
+                "Cannot safely coordinate conflict editing with repair: {err}"
+            )));
+            return;
+        }
+    };
     if conflict_already_open(
         reload.preview.conflict_compare.get(),
         reload.conflicts.current.borrow().as_deref(),
         rel,
     ) {
+        if let Some(lease) = lease {
+            reload.preview.conflict_leases.borrow_mut().push(lease);
+        }
         reload.content_host.set_visible_child_name("preview");
         reload.changes.current.replace(None);
         clear_change_picks(reload);
@@ -5273,12 +5345,12 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
         highlight_change_row(&reload.changes.conflicts, rel);
         return;
     }
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
     reload.content_host.set_visible_child_name("preview");
     match git::load_conflict_sides(&repo, Path::new(rel)) {
         Ok(sides) => {
+            if let Some(lease) = lease {
+                reload.preview.conflict_leases.borrow_mut().push(lease);
+            }
             reload.conflicts.current.replace(Some(rel.to_string()));
             reload.conflicts.region.set(0);
             reload.conflicts.binary.set(sides.binary);
@@ -5490,6 +5562,73 @@ pub(crate) fn github_https_auth_for_fetch_push(
 #[cfg(test)]
 mod discard_copy_tests {
     use super::*;
+
+    #[gtk::test]
+    fn open_conflict_result_excludes_repair_while_retained() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        let repo = git2::Repository::init(root).expect("repo");
+        let ids = [
+            repo.blob(b"base\n").unwrap(),
+            repo.blob(b"local\n").unwrap(),
+            repo.blob(b"pull\n").unwrap(),
+        ];
+        let mut index = repo.index().unwrap();
+        for (i, id) in ids.into_iter().enumerate() {
+            let entry = git2::IndexEntry {
+                ctime: git2::IndexTime::new(0, 0),
+                mtime: git2::IndexTime::new(0, 0),
+                dev: 0,
+                ino: 0,
+                mode: 0o100644,
+                uid: 0,
+                gid: 0,
+                file_size: 0,
+                id,
+                flags: ((i as u16) + 1) << 12,
+                flags_extended: 0,
+                path: b"conflict.txt".to_vec(),
+            };
+            index.add(&entry).unwrap();
+        }
+        index.write().unwrap();
+        std::fs::write(
+            root.join("conflict.txt"),
+            "<<<<<<< local\nlocal\n=======\npull\n>>>>>>> pull\n",
+        )
+        .unwrap();
+        reload.opened_repo.replace(Some(root.to_path_buf()));
+        show_conflict_file(&reload, "missing.txt");
+        assert!(
+            git::test_repair_lock_can_be_acquired(root),
+            "a failed conflict load must not retain a lease"
+        );
+        git::with_repair_lock_for_test(root, || {
+            show_conflict_file(&reload, "conflict.txt");
+            assert!(
+                !reload.preview.conflict_compare.get(),
+                "conflict Result must not open while repair is active"
+            );
+        });
+        show_conflict_file(&reload, "conflict.txt");
+        assert!(
+            reload.preview.conflict_compare.get(),
+            "conflict fixture must open"
+        );
+        reload.preview.set_conflict_result_text("unsaved result\n");
+        assert!(
+            !git::test_repair_lock_can_be_acquired(root),
+            "repair must not overlap an open conflict result"
+        );
+        reload.preview.clear_conflict_compare_chrome();
+        assert_eq!(reload.preview.conflict_result_text(), "unsaved result\n");
+        assert!(
+            !git::test_repair_lock_can_be_acquired(root),
+            "hiding retained unsaved result must not release its lease"
+        );
+    }
 
     #[test]
     fn discard_unstaged_copy_tracked_vs_untracked() {
@@ -5843,10 +5982,10 @@ mod commit_suggestion_tests {
 
     #[test]
     fn conflict_keeps_the_commit_box_disabled() {
-        assert!(composer_shows(true, false, false));
-        assert!(!composer_shows(true, false, true));
-        assert!(!composer_shows(true, true, false));
-        assert!(!composer_shows(false, false, false));
+        assert!(composer_shows(true, false, false, true));
+        assert!(!composer_shows(true, false, true, true));
+        assert!(!composer_shows(true, true, false, true));
+        assert!(!composer_shows(false, false, false, true));
         assert!(!composer_inputs_enabled(true));
         assert!(composer_inputs_enabled(false));
         assert!(!commit_action_ready(
@@ -5884,7 +6023,7 @@ mod commit_suggestion_tests {
         );
         assert_eq!(change_section_margins(&[true]), vec![0]);
         assert_eq!(
-            change_section_shows(true, 2, 2, 3),
+            change_section_shows(true, 2, 2, 3, true),
             ChangeSectionShows {
                 unstaged: false,
                 staged: false,
@@ -5892,7 +6031,7 @@ mod commit_suggestion_tests {
             }
         );
         assert_eq!(
-            change_section_shows(true, 0, 0, 0),
+            change_section_shows(true, 0, 0, 0, true),
             ChangeSectionShows {
                 unstaged: false,
                 staged: false,
@@ -5900,7 +6039,7 @@ mod commit_suggestion_tests {
             }
         );
         assert_eq!(
-            change_section_shows(false, 1, 0, 1),
+            change_section_shows(false, 1, 0, 1, true),
             ChangeSectionShows {
                 unstaged: true,
                 staged: false,

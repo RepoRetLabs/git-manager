@@ -29,7 +29,7 @@ pub(crate) use host::linux::common::tools::{process, slide, terminal};
 pub(crate) use host::linux::common::worktree::editor;
 pub(crate) use library::recents;
 pub(crate) use preview::{line_gutter, preview_view};
-pub(crate) use tools::{pane, task_notice};
+pub(crate) use tools::pane;
 pub(crate) use worktree::workdir;
 
 use adw::prelude::*;

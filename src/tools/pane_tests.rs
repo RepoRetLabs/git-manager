@@ -1387,37 +1387,21 @@ fn tools_next_session_repo_cycles_and_skips_when_alone() {
     let a = PathBuf::from("/a");
     let b = PathBuf::from("/b");
     let c = PathBuf::from("/c");
-    let none: [PathBuf; 0] = [];
-    assert_eq!(tools_next_session_repo(Some(&a), &[], &none), None);
+    assert_eq!(tools_next_session_repo(Some(&a), &[]), None);
     let only_a = [a.clone()];
-    assert_eq!(tools_next_session_repo(Some(&a), &only_a, &none), None);
+    assert_eq!(tools_next_session_repo(Some(&a), &only_a), None);
     let only_b = [b.clone()];
     assert_eq!(
-        tools_next_session_repo(Some(&a), &only_b, &none),
+        tools_next_session_repo(Some(&a), &only_b),
         Some(b.as_path())
     );
-    assert_eq!(
-        tools_next_session_repo(None, &only_a, &none),
-        Some(a.as_path())
-    );
+    assert_eq!(tools_next_session_repo(None, &only_a), Some(a.as_path()));
     let two = [a.clone(), b.clone()];
-    assert_eq!(
-        tools_next_session_repo(Some(&a), &two, &none),
-        Some(b.as_path())
-    );
-    assert_eq!(
-        tools_next_session_repo(Some(&b), &two, &none),
-        Some(a.as_path())
-    );
+    assert_eq!(tools_next_session_repo(Some(&a), &two), Some(b.as_path()));
+    assert_eq!(tools_next_session_repo(Some(&b), &two), Some(a.as_path()));
     let three = [a.clone(), b.clone(), c.clone()];
-    assert_eq!(
-        tools_next_session_repo(Some(&b), &three, &none),
-        Some(c.as_path())
-    );
-    assert_eq!(
-        tools_next_session_repo(Some(&c), &three, &none),
-        Some(a.as_path())
-    );
+    assert_eq!(tools_next_session_repo(Some(&b), &three), Some(c.as_path()));
+    assert_eq!(tools_next_session_repo(Some(&c), &three), Some(a.as_path()));
 }
 
 #[test]
@@ -1448,77 +1432,22 @@ fn tools_session_touch_is_mru_front() {
 }
 
 #[test]
-fn tools_session_repo_cmp_puts_complete_first() {
-    let a = PathBuf::from("/a");
-    let z = PathBuf::from("/z");
-    assert_eq!(
-        tools_session_repo_cmp(&z, true, &a, false),
-        std::cmp::Ordering::Less
-    );
-    assert_eq!(
-        tools_session_repo_cmp(&a, false, &z, true),
-        std::cmp::Ordering::Greater
-    );
-    assert_eq!(
-        tools_session_repo_cmp(&a, true, &z, true),
-        std::cmp::Ordering::Less
-    );
-}
-
-#[test]
-fn tools_next_session_repo_prefers_unviewed_complete() {
+fn tools_session_activate_uses_dropdown_or_cycle() {
     let a = PathBuf::from("/a");
     let b = PathBuf::from("/b");
     let c = PathBuf::from("/c");
     let three = [a.clone(), b.clone(), c.clone()];
-    let complete = [c.clone()];
     assert_eq!(
-        tools_next_session_repo(Some(&a), &three, &complete),
-        Some(c.as_path()),
-        "complete outranks wrap-to-next"
-    );
-    assert_eq!(
-        tools_preferred_complete_session(Some(&c), &three, &complete),
-        None
-    );
-    assert_eq!(
-        tools_next_session_repo(Some(&c), &three, &complete),
-        Some(a.as_path()),
-        "already on the only complete: wrap"
-    );
-    let two_done = [c.clone(), a.clone()];
-    assert_eq!(
-        tools_next_session_repo(Some(&c), &three, &two_done),
-        Some(a.as_path())
-    );
-}
-
-#[test]
-fn tools_session_activate_jumps_complete_instead_of_dropdown() {
-    let a = PathBuf::from("/a");
-    let b = PathBuf::from("/b");
-    let c = PathBuf::from("/c");
-    let three = [a.clone(), b.clone(), c.clone()];
-    let none: [PathBuf; 0] = [];
-    assert_eq!(
-        tools_session_activate(Some(&a), &three, &none),
+        tools_session_activate(Some(&a), &three),
         ToolsSessionActivate::Dropdown
-    );
-    assert_eq!(
-        tools_session_activate(Some(&a), &three, std::slice::from_ref(&c)),
-        ToolsSessionActivate::Switch
     );
     let two = [a.clone(), b.clone()];
     assert_eq!(
-        tools_session_activate(Some(&a), &two, &none),
+        tools_session_activate(Some(&a), &two),
         ToolsSessionActivate::Cycle
     );
     assert_eq!(
-        tools_session_activate(Some(&a), &two, std::slice::from_ref(&b)),
-        ToolsSessionActivate::Switch
-    );
-    assert_eq!(
-        tools_session_activate(Some(&a), std::slice::from_ref(&a), &none),
+        tools_session_activate(Some(&a), std::slice::from_ref(&a)),
         ToolsSessionActivate::None
     );
 }
@@ -2705,28 +2634,19 @@ fn add_tools_terminal_tab_selects_new_page_before_focus() {
 }
 
 #[test]
-fn menu_notify_v1_close_repo_toast_island_and_os_notifications() {
-    assert!(crate::settings::os_notifications(None));
+fn menu_close_repo_toast_and_success_sound_preference() {
+    assert!(!crate::settings::app_success_sound(None));
     const SCHEMA: &str = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
     assert!(SCHEMA.contains("<key name=\"os-notifications\" type=\"b\">"));
     const PREFS: &str = include_str!("../app/preferences.rs");
-    assert!(PREFS.contains("Operating-system notifications"));
-    assert!(PREFS.contains("KEY_OS_NOTIFICATIONS"));
+    assert!(SCHEMA.contains("<key name=\"app-success-sound\" type=\"b\">"));
+    assert!(PREFS.contains("Sound for successful app tasks"));
+    assert!(PREFS.contains("KEY_APP_SUCCESS_SOUND"));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("\"_Close Repository\""));
     assert!(WINDOW.contains("\"win.close-repository\""));
     assert!(WINDOW.contains("toast_overlay.set_child(Some(&stack))"));
     assert!(WINDOW.contains("toolbar.set_content(Some(&toast_overlay))"));
     assert!(WINDOW.contains("path_host.set_child(Some(&path_button))"));
-    let notify = WINDOW
-        .find("pub(crate) fn notify_tools_tasks_complete")
-        .expect("notify_tools_tasks_complete");
-    let notify_body = &WINDOW[notify..notify + 1200];
-    assert!(notify_body.contains("let send_os = settings::os_notifications"));
-    let island_at = notify_body.find("announce_task_complete").expect("island");
-    let if_send_os = notify_body.find("if send_os {").expect("if send_os");
-    let send_at = notify_body
-        .find("app.send_notification")
-        .expect("send_notification");
-    assert!(island_at < if_send_os && if_send_os < send_at);
+    assert!(!WINDOW.contains("fn notify_tools_tasks_complete"));
 }

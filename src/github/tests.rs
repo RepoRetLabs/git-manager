@@ -1473,6 +1473,31 @@ fn t10c_catalog_opens_on_listed_worktree() {
 }
 
 #[test]
+fn linked_clone_keeps_repository_management_open() {
+    assert!(
+        github_management_stays_open(false, false, false),
+        "a linked clone with local files keeps Repository Management open"
+    );
+    assert!(
+        !github_commit_items_present(true, false),
+        "a linked clone has no commit items to close that page"
+    );
+    assert!(!github_management_stays_open(false, true, false));
+    assert!(github_commit_items_present(true, true));
+    assert!(!github_management_stays_open(false, false, true));
+    assert!(github_management_stays_open(true, true, false));
+    let changes = include_str!("../app/window/files_changes.rs");
+    assert!(
+        changes.contains("github_management_stays_open"),
+        "the GitHub tab uses the linked-clone page rule"
+    );
+    assert!(
+        changes.contains("github_commit_items_present"),
+        "the page stays open when a linked clone has no commit items"
+    );
+}
+
+#[test]
 fn t10_catalog_row_copy_open_vs_clone() {
     assert_eq!(
         github_catalog_row_subtitle(false, true),
@@ -2514,6 +2539,120 @@ fn t20_repo_about_url_allowlists_segments() {
 }
 
 #[test]
+fn github_branch_ref_tip_requires_exact_ref_and_commit() {
+    let repo = acme_app();
+    let source_ref = "refs/heads/topic/release+candidate";
+    assert_eq!(
+        github_branch_ref_api_url(&repo, source_ref).expect("ref URL"),
+        "https://api.github.com/repos/acme/app/git/ref/heads/topic/release%2Bcandidate"
+    );
+    assert!(
+        github_branch_ref_api_url(&repo, "refs/tags/v1").is_err(),
+        "only branch refs are eligible"
+    );
+
+    let tip = git2::Oid::from_bytes(&[7; 20]).expect("tip");
+    let lookup = FakeLookup::answer(
+        200,
+        Some(10),
+        &serde_json::json!({
+            "ref": source_ref,
+            "object": { "type": "commit", "sha": tip.to_string() }
+        })
+        .to_string(),
+    );
+    assert_eq!(github_branch_ref_tip(&lookup, &repo, source_ref), Some(tip));
+    assert_eq!(
+        lookup.urls.borrow().as_slice(),
+        ["https://api.github.com/repos/acme/app/git/ref/heads/topic/release%2Bcandidate"]
+    );
+
+    let wrong_ref = FakeLookup::answer(
+        200,
+        Some(10),
+        &serde_json::json!({
+            "ref": "refs/heads/other",
+            "object": { "type": "commit", "sha": tip.to_string() }
+        })
+        .to_string(),
+    );
+    assert_eq!(github_branch_ref_tip(&wrong_ref, &repo, source_ref), None);
+
+    for (status, body) in [
+        (
+            200,
+            serde_json::json!({
+                "ref": source_ref,
+                "object": { "type": "tag", "sha": tip.to_string() }
+            })
+            .to_string(),
+        ),
+        (
+            200,
+            serde_json::json!({
+                "ref": source_ref,
+                "object": { "type": "commit", "sha": "not-an-object-id" }
+            })
+            .to_string(),
+        ),
+        (200, "{malformed".to_string()),
+        (404, String::new()),
+    ] {
+        let invalid = FakeLookup::answer(status, Some(10), &body);
+        assert_eq!(
+            github_branch_ref_tip(&invalid, &repo, source_ref),
+            None,
+            "status {status} and body {body:?} must not confirm a branch tip"
+        );
+    }
+}
+
+#[test]
+fn checked_source_tip_reports_safe_failure_causes() {
+    let repo = acme_app();
+    let source_ref = "refs/heads/main";
+    for (status, remaining, body, expected) in [
+        (
+            403,
+            Some(0),
+            "private response text",
+            SourceTipError::RateLimited,
+        ),
+        (
+            429,
+            None,
+            "private response text",
+            SourceTipError::RateLimited,
+        ),
+        (403, Some(10), "", SourceTipError::HttpStatus(403)),
+        (302, None, "", SourceTipError::HttpStatus(302)),
+        (404, None, "", SourceTipError::HttpStatus(404)),
+        (
+            200,
+            Some(10),
+            "private response text",
+            SourceTipError::InvalidResponse,
+        ),
+    ] {
+        let lookup = FakeLookup::answer(status, remaining, body);
+        let error = github_branch_ref_tip_checked(&lookup, &repo, source_ref).unwrap_err();
+        assert_eq!(error, expected);
+        assert!(!error.to_string().contains("private response text"));
+    }
+    let lookup = FakeLookup {
+        response: Err(GitHubError::Transport("private transport details".into())),
+        urls: RefCell::new(Vec::new()),
+    };
+    let error = github_branch_ref_tip_checked(&lookup, &repo, source_ref).unwrap_err();
+    assert_eq!(error, SourceTipError::Unreachable);
+    assert!(!error.to_string().contains("private transport details"));
+    assert_eq!(
+        github_branch_ref_tip_checked(&lookup, &repo, "refs/tags/v1"),
+        Err(SourceTipError::InvalidSource)
+    );
+}
+
+#[test]
 fn t21_repo_about_parse_uses_subscribers_not_watchers() {
     let parsed = parse_repo_about(&about_json("A library", 12, 3, 1)).expect("about");
     assert_eq!(parsed.description, "A library");
@@ -3537,6 +3676,10 @@ impl AnonymousLookup for FakeLookup {
     fn get_anonymous(&self, url: &str) -> Result<AnonResponse, GitHubError> {
         self.urls.borrow_mut().push(url.to_string());
         self.response.clone()
+    }
+
+    fn get_anonymous_no_redirect(&self, url: &str) -> Result<AnonResponse, GitHubError> {
+        self.get_anonymous(url)
     }
 }
 

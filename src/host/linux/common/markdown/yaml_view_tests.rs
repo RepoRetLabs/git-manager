@@ -321,7 +321,7 @@ fn yaml_pack(root: &gtk::Widget) -> (i32, i32, i32, i32) {
 
 fn present_preview(nav: &MdPreviewNav) -> crate::test_support::TestWindow {
     let win = gtk::Window::new();
-    win.set_default_size(640, 480);
+    win.set_default_size(200, 480);
     win.set_child(Some(&nav.md_box));
     let win = crate::test_support::TestWindow::adopt(win);
     win.present();
@@ -393,6 +393,7 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     let doc = "---\ntitle: Keep\nsummary: Short line that wraps in a narrow pane\n---\n\n# After\n";
     let nav = show(doc, "note.md");
     let win = present_preview(&nav);
+    assert_eq!(win.default_size().0, 200, "YAML fixture must start narrow");
     let root = nav.md_box.upcast_ref::<gtk::Widget>();
     let revealer = fm_revealer(root).expect("YAML body must sit in a gtk::Revealer");
     assert_eq!(
@@ -402,11 +403,25 @@ fn show_yaml_again_packs_the_text_between_the_rules() {
     // A narrow pass wraps the second line (3 visual lines vs 2 at 640px, which sits
     // under 1.5x text height + 16px). Hiding at that width and showing at 640px
     // must not keep the narrower pass's wrapped height.
-    win.set_default_size(200, 480);
-    crate::test_support::pump_until("narrow YAML view is allocated", || {
-        let view = yaml_view(root);
-        win.width() <= 200 && view.height_request() > 0 && view.height() >= view.height_request()
-    });
+    crate::test_support::pump_until_for(
+        || {
+            let view = yaml_view(root);
+            format!(
+                "narrow YAML view is allocated: window={} view={} requested={} mapped={}",
+                win.width(),
+                view.height(),
+                view.height_request(),
+                view.is_mapped()
+            )
+        },
+        5_000,
+        || {
+            let view = yaml_view(root);
+            win.width() <= 200
+                && view.height_request() > 0
+                && view.height() >= view.height_request()
+        },
+    );
     let (narrow_between, narrow_view_h, narrow_req, _) = yaml_pack(root);
     assert!(click_yaml_toggle(root), "hide control missing");
     assert!(

@@ -512,8 +512,8 @@ pub fn files_uncommitted_class() -> &'static str {
     "files-uncommitted"
 }
 
-/// True when a file row's relative path is in the loaded status set.
-/// Directories are never tinted, even when a child path is listed.
+/// True when a file is in the loaded status set, or a directory contains one.
+/// The repository root is unmarked.
 #[must_use]
 pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> bool {
     if rel.is_empty() {
@@ -539,10 +539,29 @@ pub fn files_row_pin_visible(is_dir: bool, pinned: bool) -> bool {
     !is_dir && pinned
 }
 
-/// Files-tree change dot. Same paths as the warning name class.
+/// Uncommitted tint and change dot. Local-only paths stay green without that mark,
+/// and a folder is unmarked when every changed child is local-only.
 #[must_use]
-pub fn files_row_change_dot_visible(is_dir: bool, status_paths: &[&str], rel: &str) -> bool {
-    row_is_uncommitted(is_dir, status_paths, rel)
+pub fn row_shows_uncommitted_change(
+    is_dir: bool,
+    status_paths: &[&str],
+    rel: &str,
+    local_only: &[&str],
+) -> bool {
+    if local_only.is_empty() {
+        return row_is_uncommitted(is_dir, status_paths, rel);
+    }
+    if rel.is_empty() {
+        return false;
+    }
+    let skipped = |path: &str| local_only.iter().any(|item| *item == path);
+    if !is_dir {
+        return !skipped(rel) && status_paths.contains(&rel);
+    }
+    let prefix = format!("{rel}/");
+    status_paths
+        .iter()
+        .any(|path| path.starts_with(&prefix) && !skipped(path))
 }
 
 /// One side of an uncommitted path. Git status maps onto this; policy stays git-free.

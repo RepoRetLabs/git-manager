@@ -480,6 +480,16 @@ pub fn commit_workdir_file(
     rel: &Path,
     message: &str,
 ) -> Result<Option<String>, git2::Error> {
+    super::with_worktree_operation(repo_path, "commit", || {
+        commit_workdir_file_locked(repo_path, rel, message)
+    })
+}
+
+fn commit_workdir_file_locked(
+    repo_path: &Path,
+    rel: &Path,
+    message: &str,
+) -> Result<Option<String>, git2::Error> {
     let message = message.trim();
     if message.is_empty() {
         return Err(git2::Error::from_str("commit message is empty"));
@@ -493,6 +503,7 @@ pub fn commit_workdir_file(
         return Err(git2::Error::from_str("path is not a single file"));
     }
     let repo = open_repository(repo_path)?;
+    crate::worktree::clone_record::require_independent_commits(repo_path)?;
     match repo.head() {
         Ok(head) if head.is_branch() => {}
         Ok(_) => return Err(git2::Error::from_str("detached HEAD")),
@@ -536,11 +547,16 @@ pub fn commit_workdir_file(
 /// When `MERGE_HEAD` exists, this is a merge commit (HEAD + merge head) and
 /// merge state is cleared afterward.
 pub fn commit_index(path: &Path, message: &str) -> Result<String, git2::Error> {
+    super::with_worktree_operation(path, "commit", || commit_index_locked(path, message))
+}
+
+fn commit_index_locked(path: &Path, message: &str) -> Result<String, git2::Error> {
     let message = message.trim();
     if message.is_empty() {
         return Err(git2::Error::from_str("commit message is empty"));
     }
     let repo = open_repository(path)?;
+    crate::worktree::clone_record::require_independent_commits(path)?;
     let unborn = match repo.head() {
         Ok(_) => false,
         Err(err) if is_unborn_or_missing_head(&err) => true,

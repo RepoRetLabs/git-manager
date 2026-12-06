@@ -345,9 +345,7 @@ pub(crate) fn apply_unreachable_clone_source(
     show_slot_face(panel, github::SlotFace::Primary);
 }
 
-/// A linked clone keeps Push visible and insensitive. The tooltip is the
-/// short copy. The status line is the same sentence the worker returns.
-/// Pull is left alone. A repository that is not linked clears the status.
+/// Linked clones compare with their source instead of publishing local commits.
 pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path::Path) {
     let source = match crate::git::classify_push_readiness(path) {
         Ok(crate::git::PushReadiness::Refused(crate::git::PushRefusal::LinkedClone { source })) => {
@@ -360,33 +358,52 @@ pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path:
         }
     };
     let status = crate::worktree::push_guard::linked_push_status(&source);
-    let tooltip = crate::worktree::push_guard::linked_push_tooltip(&source);
     panel.push_status.set_text(&status);
     panel.push_status.set_visible(true);
     match panel.primary_action.get() {
-        RepoPanelAction::Push | RepoPanelAction::CreateAndPush => {
-            panel.primary.set_visible(true);
-            panel.primary.set_sensitive(false);
-            panel.primary.remove_css_class("suggested-action");
-            panel.primary.set_tooltip_text(Some(&tooltip));
-        }
-        RepoPanelAction::PullPush
+        RepoPanelAction::Push
+        | RepoPanelAction::CreateAndPush
+        | RepoPanelAction::Pull
+        | RepoPanelAction::PullPush
+        | RepoPanelAction::StageDirty
         | RepoPanelAction::OpenToCommit
         | RepoPanelAction::Archive
         | RepoPanelAction::UpdateArchive
         | RepoPanelAction::None
             if panel.row.is_visible() && !panel.check_spin.is_visible() =>
         {
-            panel.primary.set_label("Pull");
+            let current = panel.menu_facts.borrow().as_ref().is_some_and(|facts| {
+                facts.sync == Some(github::GithubSyncNeed::Idle)
+                    && facts.ahead == 0
+                    && facts.behind == 0
+            });
+            let label = if current {
+                "Up to date"
+            } else {
+                "Update from source"
+            };
+            panel.primary.set_label(label);
             panel
                 .primary
-                .update_property(&[gtk::accessible::Property::Label("Pull")]);
+                .update_property(&[gtk::accessible::Property::Label(label)]);
             super::library_picker::preview_button_may_ellipsize(&panel.primary);
-            panel.primary.set_tooltip_text(Some("Pull from GitHub"));
+            panel
+                .primary
+                .set_tooltip_text(Some(if current {
+                    "No incoming commits in the last successful source check. Use Refresh to check again."
+                } else {
+                    "Update source-owned files from GitHub; keeps recovery copies and local-only files. Close other editors first."
+                }));
             panel.primary.set_visible(true);
-            panel.primary.set_sensitive(true);
-            panel.primary.add_css_class("suggested-action");
-            panel.primary_action.set(RepoPanelAction::Pull);
+            panel.primary.set_sensitive(!current);
+            panel.primary.remove_css_class("destructive-action");
+            if current {
+                panel.primary.remove_css_class("suggested-action");
+                panel.primary_action.set(RepoPanelAction::None);
+            } else {
+                panel.primary.add_css_class("suggested-action");
+                panel.primary_action.set(RepoPanelAction::Pull);
+            }
         }
         _ => {}
     }
@@ -1962,7 +1979,30 @@ mod tests {
         }
 
         #[gtk::test]
-        fn linked_push_button_insensitive_with_tooltip_and_status() {
+        fn linked_current_disables_update() {
+            let (_tmp, work) = linked_work();
+            for dirty in [false, true] {
+                let panel = build_repo_panel_chrome();
+                let mut facts = linked();
+                facts.sync = Some(GithubSyncNeed::Idle);
+                facts.ahead = 0;
+                facts.behind = 0;
+                if dirty {
+                    facts.work = Some(crate::library::NeedsWorkHint::Dirty);
+                }
+                paint_facts(&panel, &facts);
+                apply_linked_clone_push(&panel, &work);
+                assert!(
+                    !panel.primary.is_sensitive(),
+                    "a known-current clone must not offer an enabled update"
+                );
+                assert_eq!(panel.primary.label().as_deref(), Some("Up to date"));
+                assert_eq!(panel.primary_action.get(), RepoPanelAction::None);
+            }
+        }
+
+        #[gtk::test]
+        fn linked_ahead_offers_source_update() {
             let (_tmp, work) = linked_work();
             let panel = build_repo_panel_chrome();
             let mut facts = linked();
@@ -1973,12 +2013,12 @@ mod tests {
             apply_linked_clone_push(&panel, &work);
             assert!(panel.primary.is_visible());
             assert!(
-                !panel.primary.is_sensitive(),
-                "Push stays visible and insensitive"
+                panel.primary.is_sensitive() && panel.primary_action.get() == RepoPanelAction::Pull,
+                "ahead-only linked clone must offer source update"
             );
             assert_eq!(
                 panel.primary.tooltip_text().as_deref(),
-                Some("Linked to github.com/acme/app. Detach to push.")
+                Some("Update source-owned files from GitHub; keeps recovery copies and local-only files. Close other editors first.")
             );
             assert_eq!(
                 panel.push_status.text().as_str(),
@@ -1988,7 +2028,7 @@ mod tests {
         }
 
         #[gtk::test]
-        fn linked_push_opens_no_confirm_and_no_network() {
+        fn linked_update_never_enables_push() {
             let (_tmp, work) = linked_work();
             let panel = build_repo_panel_chrome();
             let mut facts = linked();
@@ -2001,12 +2041,12 @@ mod tests {
             paint_repo_panel(&panel, &view, Some(&target), &pencil, &spin, false);
             apply_linked_clone_push(&panel, &work);
             assert!(
-                enter_action(&panel).is_none(),
-                "Enter does not run an insensitive Push"
+                matches!(enter_action(&panel), Some((RepoPanelAction::Pull, _))),
+                "Enter offers Pull, never Push"
             );
             assert!(
-                !panel.primary.is_sensitive(),
-                "Push stays visible and insensitive"
+                panel.primary.is_sensitive(),
+                "source comparison remains available"
             );
             let err =
                 crate::worktree::push_guard::push_current_branch_guarded(&work, None, None, None)

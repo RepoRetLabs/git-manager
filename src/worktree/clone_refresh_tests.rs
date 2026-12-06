@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::github::{AnonResponse, GitHubError};
-use crate::worktree::clone_record::clone_record_message;
+use crate::worktree::clone_record::CLONE_JSON_REL;
 
 /// Answers every anonymous GET with one fixed response. No network.
 struct FakeAbout(u16, String);
@@ -24,6 +24,10 @@ impl AnonymousLookup for FakeAbout {
             rate_limit_remaining: Some(0),
             body: self.1.clone(),
         })
+    }
+
+    fn get_anonymous_no_redirect(&self, url: &str) -> Result<AnonResponse, GitHubError> {
+        self.get_anonymous(url)
     }
 }
 
@@ -123,79 +127,61 @@ fn head(dir: &Path) -> (String, usize, Option<CloneRecord>) {
     )
 }
 
-fn clone_json_clean(dir: &Path) -> bool {
-    let repo = git2::Repository::open(dir).expect("repo");
-    repo.status_file(Path::new(CLONE_JSON_REL))
-        .expect("status")
-        .is_empty()
-}
-
 #[test]
-fn ff_pull_with_new_about_makes_one_commit() {
+fn unconfirmed_refresh_does_not_touch_source_record() {
     let (src, _parent, dest) = linked(&record("old", 1).body());
     upstream_moves(src.path(), &dest);
-    let before = commit_count(&dest);
-    let (pulled, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert_eq!(pulled, PullResult::FastForward);
-    assert!(
-        matches!(refresh, RefreshOutcome::Committed(_)),
-        "{refresh:?}"
-    );
-    assert_eq!(
-        commit_count(&dest),
-        before + 2,
-        "upstream commit plus one refresh"
-    );
-    let (message, _, now) = head(&dest);
-    assert_eq!(now, Some(record("new", 1)), "the refresh is committed");
-    assert!(message.contains(GENERATED_BY_TRAILER) && message.contains(CLONE_JSON_REL));
-    assert!(clone_json_clean(&dest), "no dirty clone.json after the FF");
-}
-
-#[test]
-fn pull_replays_the_local_commit_above_the_source_commit() {
-    let (src, _parent, dest) = linked(&record("old", 1).body());
-    write(&dest, "mine.txt", "mine\n");
-    commit_all(&dest, "local change");
-    upstream_moves(src.path(), &dest);
-    let before = commit_count(&dest);
-    let (pulled, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert_eq!(pulled, PullResult::FastForward);
-    assert!(
-        matches!(refresh, RefreshOutcome::Committed(_)),
-        "{refresh:?}"
-    );
-    assert_eq!(
-        commit_count(&dest),
-        before + 2,
-        "upstream commit plus the refresh, no merge"
-    );
-    let (message, parents, now) = head(&dest);
-    assert_eq!(parents, 1, "the refresh sits on the replayed commit");
-    assert_eq!(now, Some(record("new", 1)), "the refresh is its own commit");
-    let repo = git2::Repository::open(&dest).expect("repo");
-    let replayed = repo
+    let original_head = git2::Repository::open(&dest)
+        .expect("source")
         .head()
         .expect("head")
-        .peel_to_commit()
-        .expect("commit")
-        .parent(0)
-        .expect("replayed");
-    assert_eq!(replayed.summary(), Some("local change"));
-    assert_eq!(replayed.parent_count(), 1);
+        .target();
+    let original = fs::read(dest.join(CLONE_JSON_REL)).expect("source record");
+    pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect_err("verified preview required");
     assert_eq!(
-        replayed.parent(0).expect("source").summary(),
-        Some("upstream change")
+        git2::Repository::open(&dest)
+            .expect("repo")
+            .head()
+            .expect("head")
+            .target(),
+        original_head,
+        "unconfirmed refresh moved HEAD"
     );
-    assert!(message.contains(GENERATED_BY_TRAILER), "{message}");
-    assert!(
-        clone_json_clean(&dest),
-        "no dirty clone.json after the merge"
+    assert_eq!(
+        fs::read(dest.join(CLONE_JSON_REL)).expect("record"),
+        original
+    );
+    assert_eq!(
+        crate::worktree::clone_record::read_clone_state(&dest)
+            .expect("state")
+            .record,
+        record("old", 1)
     );
 }
 
 #[test]
-fn replay_pull_leaves_the_staged_icon_out_of_head() {
+fn diverged_linked_pull_preserves_commits_and_index() {
+    let (src, _parent, dest) = linked(&record("old", 1).body());
+    write(&dest, "mine.txt", "mine\n");
+    let local = commit_all(&dest, "local");
+    upstream_moves(src.path(), &dest);
+    let repo = git2::Repository::open(&dest).expect("repo");
+    let index = fs::read(repo.path().join("index")).expect("index");
+    let result = pull_and_refresh(&dest, &FakeAbout::about("new", 1));
+    assert!(
+        result.is_err(),
+        "diverged Pull rewrote or merged local history"
+    );
+    assert_eq!(repo.head().expect("head").target(), Some(local));
+    assert_eq!(fs::read(repo.path().join("index")).expect("index"), index);
+    assert_eq!(
+        fs::read_to_string(dest.join("mine.txt")).expect("mine"),
+        "mine\n"
+    );
+}
+
+#[test]
+fn diverged_pull_leaves_the_staged_icon_out_of_head() {
     let (src, _parent, dest) = linked(&record("old", 1).body());
     write(&dest, "mine.txt", "mine\n");
     commit_all(&dest, "local change");
@@ -203,16 +189,12 @@ fn replay_pull_leaves_the_staged_icon_out_of_head() {
     let icon = ".git-mgr/data/icon.svg";
     write(&dest, icon, "<svg/>\n");
     crate::git::stage_path(&dest, Path::new(icon)).expect("stage");
-    let (_, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert!(
-        matches!(refresh, RefreshOutcome::Committed(_)),
-        "{refresh:?}"
-    );
+    assert!(pull_and_refresh(&dest, &FakeAbout::about("new", 1)).is_err());
     let repo = git2::Repository::open(&dest).expect("repo");
     let tree = repo.head().expect("head").peel_to_tree().expect("tree");
     assert!(
         tree.get_path(Path::new(icon)).is_err(),
-        "the refresh commit lacks the staged icon"
+        "the original commit lacks the staged icon"
     );
     let staged = repo.index().expect("index").get_path(Path::new(icon), 0);
     assert!(staged.is_some(), "the icon is still staged");
@@ -225,13 +207,8 @@ fn unchanged_about_makes_no_commit() {
     let (src, _parent, dest) = linked(reordered);
     upstream_moves(src.path(), &dest);
     let before = commit_count(&dest);
-    let (_, refresh) = pull_and_refresh(&dest, &FakeAbout::about("same", 7)).expect("pull");
-    assert_eq!(
-        refresh,
-        RefreshOutcome::Unchanged,
-        "key order and spacing are no change"
-    );
-    assert_eq!(commit_count(&dest), before + 1, "only the upstream commit");
+    pull_and_refresh(&dest, &FakeAbout::about("same", 7)).expect_err("verified preview required");
+    assert_eq!(commit_count(&dest), before, "no unconfirmed source update");
     assert_eq!(
         fs::read_to_string(dest.join(CLONE_JSON_REL)).expect("read"),
         reordered,
@@ -240,29 +217,79 @@ fn unchanged_about_makes_no_commit() {
 }
 
 #[test]
-fn pull_message_has_no_stars() {
+fn unconfirmed_refresh_does_not_update_stars() {
     let (src, _parent, dest) = linked(&record("same", 1).body());
     upstream_moves(src.path(), &dest);
-    let (_, refresh) = pull_and_refresh(&dest, &FakeAbout::about("same", 4242)).expect("pull");
-    assert!(
-        matches!(refresh, RefreshOutcome::Committed(_)),
-        "a star change is a change"
-    );
-    let (message, _, now) = head(&dest);
+    pull_and_refresh(&dest, &FakeAbout::about("same", 4242))
+        .expect_err("verified preview required");
+    let state = super::super::clone_record::read_clone_state(&dest).expect("state");
+    assert_eq!(state.record.stars, Some(1));
+    assert_ne!(head(&dest).0, "upstream change");
+}
+
+#[test]
+fn fetch_and_pull_and_refresh_holds_lock_through_refresh() {
+    let (src, _parent, dest) = linked(&record("old", 1).body());
+    write(src.path(), "theirs.txt", "theirs\n");
+    commit_all(src.path(), "upstream change");
+    let probes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let observed = probes.clone();
+    let path = dest.clone();
+    super::PULL_SEQUENCE_LOCK_PROBE.with(|probe| {
+        *probe.borrow_mut() = Some(Box::new(move |stage| {
+            observed.borrow_mut().push((
+                stage.to_string(),
+                crate::git::test_repair_lock_can_be_acquired(&path),
+            ));
+        }));
+    });
+    let result = fetch_and_pull_and_refresh(&dest, "origin", None, &FakeAbout::about("new", 2));
+    super::PULL_SEQUENCE_LOCK_PROBE.with(|probe| *probe.borrow_mut() = None);
     assert_eq!(
-        now.and_then(|record| record.stars),
-        Some(4242),
-        "stars stored"
+        *probes.borrow(),
+        [("after-fetch".to_string(), false)],
+        "exclusive repair lock remains unavailable during fetch before refusal"
     );
-    assert!(
-        !message.contains("4242"),
-        "stars are left out of the message: {message}"
+    result.expect_err("unverified local transport cannot replace a linked clone");
+    assert_eq!(
+        super::super::clone_record::read_clone_state(&dest)
+            .expect("state")
+            .record,
+        record("old", 1)
     );
-    assert!(
-        !message.to_lowercase().contains("star"),
-        "no star wording: {message}"
+}
+
+#[test]
+fn fetch_and_continue_pull_and_refresh_holds_lock_through_refresh() {
+    let (src, _parent, dest) = linked(&record("old", 1).body());
+    write(src.path(), "theirs.txt", "theirs\n");
+    commit_all(src.path(), "upstream change");
+    let probes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let observed = probes.clone();
+    let path = dest.clone();
+    super::PULL_SEQUENCE_LOCK_PROBE.with(|probe| {
+        *probe.borrow_mut() = Some(Box::new(move |stage| {
+            observed.borrow_mut().push((
+                stage.to_string(),
+                crate::git::test_repair_lock_can_be_acquired(&path),
+            ));
+        }));
+    });
+    let result =
+        fetch_and_continue_pull_and_refresh(&dest, "origin", None, &FakeAbout::about("new", 2));
+    super::PULL_SEQUENCE_LOCK_PROBE.with(|probe| *probe.borrow_mut() = None);
+    assert_eq!(
+        *probes.borrow(),
+        [("after-fetch".to_string(), false)],
+        "exclusive repair lock remains unavailable during fetch before refusal"
     );
-    assert!(message.contains(GENERATED_BY_TRAILER) && message.contains(CLONE_JSON_REL));
+    result.expect_err("unverified local transport cannot replace a linked clone");
+    assert_eq!(
+        super::super::clone_record::read_clone_state(&dest)
+            .expect("state")
+            .record,
+        record("old", 1)
+    );
 }
 
 #[test]
@@ -271,10 +298,8 @@ fn rate_limited_about_skips_the_refresh() {
     upstream_moves(src.path(), &dest);
     let before = commit_count(&dest);
     let limited = FakeAbout(403, "{}".to_string());
-    let (pulled, refresh) = pull_and_refresh(&dest, &limited).expect("pull");
-    assert_eq!(pulled, PullResult::FastForward, "Pull still runs");
-    assert_eq!(refresh, RefreshOutcome::Skipped);
-    assert_eq!(commit_count(&dest), before + 1, "no refresh commit");
+    pull_and_refresh(&dest, &limited).expect_err("verified preview required");
+    assert_eq!(commit_count(&dest), before, "no unconfirmed update");
     assert_eq!(head(&dest).2, Some(record("old", 1)), "clone.json kept");
 }
 
@@ -285,9 +310,8 @@ fn dirty_clone_json_is_left_alone() {
     let mine = "{\"mine\": true}\n";
     write(&dest, CLONE_JSON_REL, mine);
     let before = commit_count(&dest);
-    let (_, refresh) = pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect("pull");
-    assert_eq!(refresh, RefreshOutcome::Skipped, "the user's change wins");
-    assert_eq!(commit_count(&dest), before + 1, "no refresh commit");
+    pull_and_refresh(&dest, &FakeAbout::about("new", 1)).expect_err("verified preview required");
+    assert_eq!(commit_count(&dest), before, "no unconfirmed update");
     assert_eq!(
         fs::read_to_string(dest.join(CLONE_JSON_REL)).expect("read"),
         mine,
@@ -296,7 +320,7 @@ fn dirty_clone_json_is_left_alone() {
 }
 
 #[test]
-fn continue_pull_refreshes_after_the_resolution() {
+fn continue_pull_refuses_external_linked_merge_without_preview() {
     let (src, _parent, dest) = linked(&record("old", 1).body());
     write(&dest, "shared.txt", "mine\n");
     commit_all(&dest, "local change");
@@ -304,11 +328,26 @@ fn continue_pull_refreshes_after_the_resolution() {
     commit_all(src.path(), "upstream change");
     crate::git::fetch_remote(&dest, "origin", None).expect("fetch");
     let about = FakeAbout::about("new", 1);
-    let (pulled, refresh) = pull_and_refresh(&dest, &about).expect("pull");
-    assert_eq!(pulled, PullResult::Conflicts);
-    assert_eq!(refresh, RefreshOutcome::Skipped, "the resolver comes first");
-    // The user resolves and commits the merge.
     let repo = git2::Repository::open(&dest).expect("repo");
+    let branch = repo
+        .head()
+        .expect("head")
+        .shorthand()
+        .expect("branch")
+        .to_string();
+    let upstream = repo
+        .find_branch(&branch, git2::BranchType::Local)
+        .expect("branch")
+        .upstream()
+        .expect("upstream")
+        .get()
+        .target()
+        .expect("target");
+    let annotated = repo.find_annotated_commit(upstream).expect("annotated");
+    repo.merge(&[&annotated], None, None)
+        .expect("start external merge");
+    assert!(repo.index().expect("index").has_conflicts());
+    // The user resolves and commits the external merge.
     let theirs = repo
         .find_commit(
             crate::git::merge_head_oid(&repo)
@@ -336,31 +375,12 @@ fn continue_pull_refreshes_after_the_resolution() {
     .expect("commit");
     repo.cleanup_state().expect("cleanup");
     let before = commit_count(&dest);
-    let (pulled, refresh) = continue_pull_and_refresh(&dest, &about).expect("continue");
-    assert_eq!(pulled, ContinuePull::Current);
-    assert!(
-        matches!(refresh, RefreshOutcome::Committed(_)),
-        "silent auto-commit: {refresh:?}"
-    );
-    assert_eq!(commit_count(&dest), before + 1, "one commit on top");
-    assert_eq!(head(&dest).2, Some(record("new", 1)));
-}
-
-#[test]
-fn refresh_copy_names_the_file_and_purpose() {
-    let message = pull_refresh_message(&acme());
+    continue_pull_and_refresh(&dest, &about).expect_err("verified preview required");
+    assert_eq!(commit_count(&dest), before, "no commit on top");
     assert_eq!(
-        message.subject,
-        "chore(git-mgr): refresh the clone data after pull"
+        super::super::clone_record::read_clone_state(&dest)
+            .expect("state")
+            .record,
+        record("old", 1)
     );
-    assert!(message
-        .purpose
-        .contains("byproduct of pulling from github.com/acme/app"));
-    assert!(message.purpose.contains(CLONE_JSON_REL));
-    assert_ne!(
-        message,
-        clone_record_message(&acme()),
-        "not the clone-time message"
-    );
-    assert!(fold_note(&acme()).ends_with(&format!("{GENERATED_BY_TRAILER}\n")));
 }

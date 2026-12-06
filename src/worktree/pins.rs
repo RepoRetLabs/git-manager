@@ -121,28 +121,30 @@ pub fn toggle_pin(pins: &mut Vec<String>, rel: &str) -> bool {
 
 /// Write pin order (create dirs; atomic rename). Empty `paths` still writes.
 pub fn store_pins(workdir: &Path, pins: &[String]) -> io::Result<()> {
-    if pins.iter().any(|rel| !pin_rel_ok(rel)) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "pin path is outside the worktree",
-        ));
-    }
-    let dest = pins_path(workdir);
-    let Some(parent) = dest.parent() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "invalid pins path",
-        ));
-    };
-    fs::create_dir_all(parent)?;
-    let body = pins_body(pins);
-    let tmp = dest.with_extension("json.tmp");
-    {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(body.as_bytes())?;
-        file.sync_all()?;
-    }
-    fs::rename(&tmp, &dest)
+    crate::git::with_worktree_operation_io(workdir, "save worklist pins", || {
+        if pins.iter().any(|rel| !pin_rel_ok(rel)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "pin path is outside the worktree",
+            ));
+        }
+        let dest = pins_path(workdir);
+        let Some(parent) = dest.parent() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid pins path",
+            ));
+        };
+        fs::create_dir_all(parent)?;
+        let body = pins_body(pins);
+        let tmp = dest.with_extension("json.tmp");
+        {
+            let mut file = fs::File::create(&tmp)?;
+            file.write_all(body.as_bytes())?;
+            file.sync_all()?;
+        }
+        fs::rename(&tmp, &dest)
+    })
 }
 
 fn pin_file_present(workdir: &Path, rel: &str) -> bool {

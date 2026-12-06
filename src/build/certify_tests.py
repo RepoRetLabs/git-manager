@@ -29,6 +29,14 @@ Caused by:
 """
 
 
+class PackagingRecipeTests(unittest.TestCase):
+    def test_documented_debian_builder_is_executable(self) -> None:
+        import os
+
+        recipe = CERTIFY.repo_root() / "packaging/linux/debian/deb13/build-deb.sh"
+        self.assertTrue(os.access(recipe, os.X_OK), f"{recipe} is not executable")
+
+
 class CertifyOfflineTests(unittest.TestCase):
     """cargo audit in certify must not fetch."""
 

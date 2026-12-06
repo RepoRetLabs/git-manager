@@ -28,7 +28,6 @@ User-opened Tools pane model. The app does not start a PTY until the user opens 
 | `mod.rs` | Segment mods. The pane model and task notice stay here |
 | `pane.rs` | Tools overlay model: tabs, maximize, slide, and terminal key capture. No GTK |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
-| `task_notice.rs` | Task-complete notice text and the path-done dot. No `/proc` and no `ioctl` |
 | [process.rs](../host/linux/common/tools/process.rs) | Linux host busy probe: `/proc` and `TIOCGPGRP` |
 | [terminal.rs](../host/linux/common/tools/terminal.rs) | VTE `$SHELL` in the worktree; records the shell pid; GNOME Terminal context menu |
 | [slide.rs](../host/linux/common/tools/slide.rs) | Shared clip/translate layout + clamped overlay spring (Preview fill-span, chrome, Index overlay) |
