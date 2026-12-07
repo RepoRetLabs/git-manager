@@ -3,7 +3,7 @@
 use super::*;
 use serde_json::{Map, Value};
 
-/// Public GitHub App client id. Empty is valid; requests then error.
+/// Public OAuth App client id. Empty is valid; requests then error.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GitHubClient {
     client_id: String,
@@ -226,7 +226,11 @@ pub fn verification_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
     }
 }
 
-/// `POST` `client_id` only (no secret, no scopes).
+/// OAuth App device-flow scope. Repository access for the signed-in user,
+/// including write on repositories that user can push, whoever owns them.
+pub const DEVICE_FLOW_SCOPE: &str = "repo";
+
+/// `POST` `client_id` and [`DEVICE_FLOW_SCOPE`]. No secret.
 pub fn request_device_code(
     transport: &impl GitHubTransport,
     client_id: &str,
@@ -234,7 +238,10 @@ pub fn request_device_code(
     if client_id.is_empty() {
         return Err(GitHubError::EmptyClientId);
     }
-    let response = transport.post_form(DEVICE_CODE_URL, &[("client_id", client_id)])?;
+    let response = transport.post_form(
+        DEVICE_CODE_URL,
+        &[("client_id", client_id), ("scope", DEVICE_FLOW_SCOPE)],
+    )?;
     let map = json_object_or_status(response.status, &response.body)?;
     if let Some(code) = oauth_error_name(&map) {
         return Err(GitHubError::OAuthError(code.to_string()));

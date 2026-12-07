@@ -92,6 +92,7 @@ mod divergence;
 mod fetch_advertisement;
 mod file_restore;
 mod hunk;
+mod line_stats;
 mod remote;
 #[allow(dead_code)]
 mod repair_journal;
@@ -258,6 +259,7 @@ pub(crate) use divergence::{
 };
 pub use file_restore::*;
 pub use hunk::*;
+pub use line_stats::*;
 pub(crate) use remote::check_repair_for_pull;
 pub use remote::*;
 pub use reset::*;

@@ -601,36 +601,19 @@ pub(crate) fn tree_files_active(reload: &HistoryReload) -> bool {
     changes_files_active(reload) && reload.changes.tab.get() == workdir::RepoTab::Repository
 }
 
-fn listed_row_paths(list: &gtk::ListBox) -> Vec<String> {
-    let shown = list.is_visible() && list.parent().is_none_or(|parent| parent.is_visible());
-    if !shown {
-        return Vec::new();
-    }
-    let mut paths = Vec::new();
-    let mut index = 0;
-    while let Some(row) = list.row_at_index(index) {
-        if let Some(path) = change_row_path(&row) {
-            paths.push(path);
-        }
-        index += 1;
-    }
-    paths
-}
-
-fn focus_listed_row(list: &gtk::ListBox, path: &str) {
-    let mut index = 0;
-    while let Some(row) = list.row_at_index(index) {
-        if change_row_path(&row).as_deref() == Some(path) {
-            row.grab_focus();
-            return;
-        }
-        index += 1;
-    }
-}
-
 /// Move to another conflict file. `false` when that list is hidden or empty.
 pub(crate) fn navigate_conflict_file(reload: &HistoryReload, delta: i32) -> bool {
-    let paths = listed_row_paths(&reload.changes.conflicts);
+    if !reload.changes.conflicts_wrap.get_visible() {
+        return false;
+    }
+    let paths: Vec<String> = reload
+        .changes
+        .change_rows
+        .borrow()
+        .conflicts
+        .iter()
+        .map(|row| row.path.clone())
+        .collect();
     if paths.is_empty() {
         return false;
     }
@@ -645,7 +628,9 @@ pub(crate) fn navigate_conflict_file(reload: &HistoryReload, delta: i32) -> bool
     };
     let path = paths[next].clone();
     show_conflict_file(reload, &path);
-    focus_listed_row(&reload.changes.conflicts, &path);
+    if let Some(row) = reveal_conflict_row(reload, &path) {
+        row.grab_focus();
+    }
     true
 }
 
@@ -675,13 +660,20 @@ fn apply_conflict_assign(reload: &HistoryReload, assign: ConflictAssign) {
 }
 
 pub(crate) fn changes_nav_items(reload: &HistoryReload) -> Vec<(String, git::StatusSide)> {
+    let show_unstaged = reload.changes.unstaged_wrap.get_visible();
+    let show_staged = reload.changes.staged_wrap.get_visible();
+    let models = reload.changes.change_rows.borrow();
     let mut items = Vec::new();
-    collect_change_rows(
-        &reload.changes.unstaged,
-        git::StatusSide::Unstaged,
-        &mut items,
-    );
-    collect_change_rows(&reload.changes.staged, git::StatusSide::Staged, &mut items);
+    if show_unstaged {
+        for row in &models.unstaged {
+            items.push((row.path.clone(), git::StatusSide::Unstaged));
+        }
+    }
+    if show_staged {
+        for row in &models.staged {
+            items.push((row.path.clone(), git::StatusSide::Staged));
+        }
+    }
     items
 }
 
@@ -1116,12 +1108,7 @@ pub(crate) fn navigate_changes_edge(reload: &HistoryReload, home: bool) {
 }
 
 pub(crate) fn changes_page_delta(reload: &HistoryReload) -> i32 {
-    let row = reload
-        .changes
-        .unstaged
-        .row_at_index(0)
-        .or_else(|| reload.changes.staged.row_at_index(0));
-    let row_h = sidebar_row_height(row.map(|r| r.height()).unwrap_or(0));
+    let row_h = sidebar_row_height(reload.changes.change_row_px.get());
     sidebar_page_step(
         widget_viewport_height(reload.changes.unstaged.upcast_ref()),
         row_h,
@@ -1129,20 +1116,12 @@ pub(crate) fn changes_page_delta(reload: &HistoryReload) -> i32 {
 }
 
 pub(crate) fn activate_changes_file(reload: &HistoryReload, path: &str, side: git::StatusSide) {
-    let list = match side {
-        git::StatusSide::Unstaged => &reload.changes.unstaged,
-        git::StatusSide::Staged => &reload.changes.staged,
+    let Some(row) = reveal_change_row(reload, path, side) else {
+        return;
     };
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if change_row_path(&row).as_deref() == Some(path) {
-            exclusive_change_file(reload, path, side);
-            show_change_sides(reload, path, side, &row);
-            row.grab_focus();
-            return;
-        }
-        i += 1;
-    }
+    exclusive_change_file(reload, path, side);
+    show_change_sides(reload, path, side, &row);
+    row.grab_focus();
 }
 
 pub(crate) fn park_changes_cursor(reload: &HistoryReload) {
@@ -1854,7 +1833,10 @@ fn paint_account_empty(reload: &HistoryReload, status: &git::WorktreeStatus) {
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
 pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
+    if stash_review_holds_preview(reload)
+        || stash_files_view_open(reload)
+        || super::branch_review::worktree_review_open(reload)
+    {
         return;
     }
     let account_open = github_account_view_open(reload);

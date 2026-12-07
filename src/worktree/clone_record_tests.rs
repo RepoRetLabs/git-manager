@@ -77,6 +77,53 @@ fn workdir(parent: &tempfile::TempDir) -> PathBuf {
     parent.path().join("app")
 }
 
+fn pushable(owner: &str, name: &str, can_push: bool) -> crate::github::GithubRemoteRepo {
+    let mut repo = crate::github::GithubRemoteRepo::new(
+        owner,
+        name,
+        format!("https://github.com/{owner}/{name}.git"),
+        false,
+    );
+    repo.can_push = can_push;
+    repo
+}
+
+#[test]
+fn pushable_list_row_drops_the_link_and_keeps_the_remote() {
+    let (src, _head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(None, None)).unwrap();
+    git2::Repository::open(&dir)
+        .unwrap()
+        .remote_set_url("origin", "https://github.com/acme/app.git")
+        .unwrap();
+    write(&dir, "keep.txt", "local edit\n");
+    crate::git::stage_path(&dir, Path::new("keep.txt")).unwrap();
+    assert!(
+        !adopt_pushable_clone(&dir, &[pushable("acme", "app", false)]).unwrap(),
+        "a read-only list row must leave the link"
+    );
+    assert!(read_clone_state(&dir).unwrap().linked);
+    assert!(
+        adopt_pushable_clone(&dir, &[pushable("acme", "app", true)]).unwrap(),
+        "push access must drop the clone record"
+    );
+    assert!(read_clone_state(&dir).is_none());
+    let remotes = crate::git::list_remotes(&dir).unwrap();
+    assert!(
+        remotes
+            .iter()
+            .any(|remote| remote.url == "https://github.com/acme/app.git"),
+        "the source remote stays: {remotes:?}"
+    );
+    assert!(
+        crate::worktree::push_guard::check_remote(&dir, "origin").is_ok(),
+        "push to the source remote is allowed"
+    );
+    crate::git::commit_index(&dir, "local edit").expect("commit");
+}
+
 #[test]
 fn linked_clone_refuses_both_commit_routes() {
     let (src, head) = source(&[]);

@@ -69,6 +69,47 @@ fn change_entry_is_conflict(entry: &git::StatusEntry) -> bool {
         || entry.unstaged == Some(git::StatusKind::Conflicted)
 }
 
+/// Rows kept above and below the viewport. Matches History's overscan.
+pub(crate) const CHANGE_OVERSCAN: usize = 24;
+/// Painted rows when the list has not been allocated yet.
+pub(crate) const CHANGE_VISIBLE_FALLBACK: usize = 16;
+/// Stand-in row height until a real file row is measured.
+pub(crate) const CHANGE_ROW_FALLBACK: i32 = 32;
+/// Section header until the widget has a height.
+const CHANGE_HEADER_FALLBACK: i32 = 36;
+/// Discard-all / Stash-all bar until the widget has a height.
+const CHANGE_BAR_FALLBACK: i32 = 34;
+
+/// Half-open indexes to instantiate. `visible_count == 0` paints nothing.
+#[must_use]
+pub(crate) fn change_file_window(
+    first_visible: usize,
+    visible_count: usize,
+    overscan: usize,
+    stored_len: usize,
+) -> std::ops::Range<usize> {
+    if stored_len == 0 || visible_count == 0 {
+        return 0..0;
+    }
+    super::history_list::history_window_range(first_visible, visible_count, overscan, stored_len)
+}
+
+/// File-row indexes that intersect the viewport, plus overscan.
+/// A list that sits more than `overscan` rows outside the viewport paints nothing.
+#[must_use]
+pub(crate) fn change_list_span(
+    origin: f64,
+    scroll_y: f64,
+    page: f64,
+    row_px: f64,
+    len: usize,
+) -> std::ops::Range<usize> {
+    match list_anchor(origin, scroll_y, page, row_px, len) {
+        None => 0..0,
+        Some((first, visible)) => change_file_window(first, visible, CHANGE_OVERSCAN, len),
+    }
+}
+
 fn github_account_button() -> (gtk::Button, gtk::Image) {
     let label = gtk::Label::builder()
         .label(github::AccountChrome::REPOSITORY_MANAGEMENT)
@@ -156,24 +197,6 @@ fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Stashed files")]);
     (button, count)
-}
-
-pub(crate) fn collect_change_rows(
-    list: &gtk::ListBox,
-    side: git::StatusSide,
-    out: &mut Vec<(String, git::StatusSide)>,
-) {
-    let shown = list.is_visible() && list.parent().is_none_or(|parent| parent.is_visible());
-    if !shown {
-        return;
-    }
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if let Some(path) = change_row_path(&row) {
-            out.push((path, side));
-        }
-        i += 1;
-    }
 }
 
 pub(crate) fn build_changes_pane(
@@ -906,6 +929,14 @@ pub(crate) fn build_changes_pane(
         folder_tally_repo: Rc::new(RefCell::new(None)),
         folder_tally_child: Rc::new(RefCell::new(None)),
         file_size_rels: Rc::new(RefCell::new(Vec::new())),
+        change_rows: Rc::new(RefCell::new(session::ChangeRowModels::default())),
+        change_window_lock: Rc::new(Cell::new(false)),
+        change_scroll_bound: Rc::new(Cell::new(false)),
+        change_row_px: Rc::new(Cell::new(CHANGE_ROW_FALLBACK)),
+        change_scroll_gen: Rc::new(Cell::new(0)),
+        line_stats: Rc::new(RefCell::new(HashMap::new())),
+        line_stat_gen: Rc::new(Cell::new(0)),
+        line_stat_poll: Rc::new(RefCell::new(None)),
     }
 }
 
@@ -1212,6 +1243,516 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
     }
 }
 
+fn rows_px(len: usize, row_px: i32) -> i32 {
+    i32::try_from(len)
+        .unwrap_or(i32::MAX)
+        .saturating_mul(row_px.max(0))
+}
+
+fn widget_px(widget: &impl IsA<gtk::Widget>, fallback: i32) -> i32 {
+    let height = widget.as_ref().height();
+    if height > 1 {
+        height
+    } else {
+        fallback
+    }
+}
+
+fn header_px(wrap: &gtk::Box) -> i32 {
+    wrap.first_child()
+        .map(|child| widget_px(&child, CHANGE_HEADER_FALLBACK))
+        .unwrap_or(CHANGE_HEADER_FALLBACK)
+}
+
+fn trailing_bar_px(wrap: &gtk::Box) -> i32 {
+    let Some(last) = wrap.last_child() else {
+        return 0;
+    };
+    if last.downcast_ref::<gtk::ListBox>().is_some() {
+        0
+    } else {
+        widget_px(&last, CHANGE_BAR_FALLBACK)
+    }
+}
+
+/// Y of each file list inside the Changes scroller, in pixels.
+fn change_origins(reload: &HistoryReload, row_px: i32) -> (f64, f64, f64) {
+    let (conflicts_len, unstaged_len) = {
+        let models = reload.changes.change_rows.borrow();
+        (models.conflicts.len(), models.unstaged.len())
+    };
+    let mut y = 0i32;
+    let mut conflicts = 0i32;
+    let mut unstaged = 0i32;
+    let mut staged = 0i32;
+    if reload.changes.conflicts_wrap.is_visible() {
+        y = y.saturating_add(reload.changes.conflicts_wrap.margin_top());
+        y = y.saturating_add(header_px(&reload.changes.conflicts_wrap));
+        conflicts = y;
+        y = y.saturating_add(rows_px(conflicts_len, row_px));
+    }
+    if reload.changes.pending_wrap.is_visible() {
+        y = y.saturating_add(reload.changes.pending_wrap.margin_top());
+        y = y.saturating_add(widget_px(
+            &reload.changes.pending_wrap,
+            CHANGE_HEADER_FALLBACK,
+        ));
+    }
+    if reload.changes.unstaged_wrap.is_visible() {
+        y = y.saturating_add(reload.changes.unstaged_wrap.margin_top());
+        y = y.saturating_add(header_px(&reload.changes.unstaged_wrap));
+        unstaged = y;
+        y = y.saturating_add(rows_px(unstaged_len, row_px));
+        y = y.saturating_add(trailing_bar_px(&reload.changes.unstaged_wrap));
+    }
+    if reload.changes.staged_wrap.is_visible() {
+        y = y.saturating_add(reload.changes.staged_wrap.margin_top());
+        y = y.saturating_add(header_px(&reload.changes.staged_wrap));
+        staged = y;
+    }
+    (f64::from(conflicts), f64::from(unstaged), f64::from(staged))
+}
+
+fn changes_scrolled(reload: &HistoryReload) -> Option<gtk::ScrolledWindow> {
+    reload
+        .changes
+        .unstaged
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_then(|widget| widget.downcast().ok())
+}
+
+/// `ScrolledWindow::child()` is the viewport on GTK 4. Its parent is the
+/// scrolled window, so a parent walk never finds the viewport.
+fn changes_viewport(scroll: &gtk::ScrolledWindow) -> Option<gtk::Viewport> {
+    let mut child = scroll.first_child();
+    while let Some(widget) = child {
+        if let Ok(viewport) = widget.clone().downcast::<gtk::Viewport>() {
+            return Some(viewport);
+        }
+        child = widget.first_child();
+    }
+    None
+}
+
+fn change_scroll_place(reload: &HistoryReload) -> (f64, f64) {
+    changes_scrolled(reload)
+        .map(|scroll| {
+            let adj = scroll.vadjustment();
+            (adj.value(), adj.page_size())
+        })
+        .unwrap_or((0.0, 0.0))
+}
+
+fn change_spacer_row(px: i32) -> gtk::ListBoxRow {
+    let px = px.max(0);
+    let filler = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    filler.set_height_request(px);
+    filler.set_can_target(false);
+    let row = gtk::ListBoxRow::builder()
+        .activatable(false)
+        .selectable(false)
+        .can_target(false)
+        .css_classes(["history-spacer"])
+        .child(&filler)
+        .build();
+    row.set_focusable(false);
+    row.set_height_request(px);
+    row
+}
+
+fn paint_windowed_files(
+    list: &gtk::ListBox,
+    rows: &[session::ChangeFileRow],
+    range: std::ops::Range<usize>,
+    stage: Option<bool>,
+    reload: &HistoryReload,
+    row_px: i32,
+) {
+    clear_listbox(list);
+    let len = rows.len();
+    if range.start > 0 {
+        list.append(&change_spacer_row(rows_px(range.start, row_px)));
+    }
+    let end = range.end.min(len);
+    let start = range.start.min(end);
+    for row in &rows[start..end] {
+        if stage.is_none() {
+            append_conflict_row(list, &row.path, reload);
+        } else {
+            append_change_row(list, &row.path, row.kind, stage, reload);
+        }
+    }
+    let below = len.saturating_sub(end);
+    if below > 0 {
+        list.append(&change_spacer_row(rows_px(below, row_px)));
+    }
+}
+
+fn store_change_models(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let mut unstaged = Vec::new();
+    let mut staged = Vec::new();
+    let mut conflicts = Vec::new();
+    for entry in &status.entries {
+        if change_entry_is_conflict(entry) {
+            conflicts.push(session::ChangeFileRow {
+                path: entry.path.clone(),
+                kind: git::StatusKind::Conflicted,
+            });
+            continue;
+        }
+        if let Some(kind) = entry.unstaged {
+            unstaged.push(session::ChangeFileRow {
+                path: entry.path.clone(),
+                kind,
+            });
+        }
+        if let Some(kind) = entry.staged {
+            staged.push(session::ChangeFileRow {
+                path: entry.path.clone(),
+                kind,
+            });
+        }
+    }
+    let mut models = reload.changes.change_rows.borrow_mut();
+    models.unstaged = unstaged;
+    models.staged = staged;
+    models.conflicts = conflicts;
+    models.unstaged_range = (usize::MAX, 0);
+    models.staged_range = (usize::MAX, 0);
+    models.conflict_range = (usize::MAX, 0);
+}
+
+/// Viewport anchor `(first visible row, visible row count)`.
+/// `None` when the list is empty or sits beyond the overscan.
+fn list_anchor(
+    origin: f64,
+    scroll_y: f64,
+    page: f64,
+    row_px: f64,
+    len: usize,
+) -> Option<(usize, usize)> {
+    if len == 0 || row_px <= 0.0 {
+        return None;
+    }
+    if page <= 0.0 {
+        return Some((0, CHANGE_VISIBLE_FALLBACK));
+    }
+    let list_top = origin;
+    let list_bot = origin + len as f64 * row_px;
+    let margin = CHANGE_OVERSCAN as f64 * row_px;
+    if scroll_y + page + margin < list_top || scroll_y > list_bot + margin {
+        return None;
+    }
+    let local_top = (scroll_y - list_top).max(0.0);
+    let local_bot = (scroll_y + page - list_top).min(list_bot);
+    if local_bot <= local_top {
+        let first = if scroll_y + page < list_top {
+            0
+        } else {
+            len.saturating_sub(1)
+        };
+        return Some((first, 1));
+    }
+    let first = (local_top / row_px).floor().max(0.0) as usize;
+    let visible = ((local_bot - local_top) / row_px).ceil().max(1.0) as usize;
+    Some((first.min(len.saturating_sub(1)), visible))
+}
+
+fn window_covers(anchor: Option<(usize, usize)>, stored: (usize, usize)) -> bool {
+    let Some((first, visible)) = anchor else {
+        return stored.0 == 0 && stored.1 == 0;
+    };
+    super::history_list::history_viewport_covers(first, visible, stored)
+}
+
+fn apply_change_windows(reload: &HistoryReload) {
+    if reload.changes.change_window_lock.get() {
+        return;
+    }
+    let row_px = reload.changes.change_row_px.get().max(1);
+    let (scroll_y, page) = change_scroll_place(reload);
+    let (conflict_y, unstaged_y, staged_y) = change_origins(reload, row_px);
+    let row_f = f64::from(row_px);
+    let jobs = {
+        let models = reload.changes.change_rows.borrow();
+        let conflict_anchor =
+            list_anchor(conflict_y, scroll_y, page, row_f, models.conflicts.len());
+        let unstaged_anchor = list_anchor(unstaged_y, scroll_y, page, row_f, models.unstaged.len());
+        let staged_anchor = list_anchor(staged_y, scroll_y, page, row_f, models.staged.len());
+        if window_covers(conflict_anchor, models.conflict_range)
+            && window_covers(unstaged_anchor, models.unstaged_range)
+            && window_covers(staged_anchor, models.staged_range)
+        {
+            return;
+        }
+        let conflict_range =
+            change_list_span(conflict_y, scroll_y, page, row_f, models.conflicts.len());
+        let unstaged_range =
+            change_list_span(unstaged_y, scroll_y, page, row_f, models.unstaged.len());
+        let staged_range = change_list_span(staged_y, scroll_y, page, row_f, models.staged.len());
+        (
+            models.conflicts.clone(),
+            models.unstaged.clone(),
+            models.staged.clone(),
+            conflict_range,
+            unstaged_range,
+            staged_range,
+        )
+    };
+    let (conflicts, unstaged, staged, conflict_range, unstaged_range, staged_range) = jobs;
+    reload.changes.change_window_lock.set(true);
+    paint_windowed_files(
+        &reload.changes.conflicts,
+        &conflicts,
+        conflict_range.clone(),
+        None,
+        reload,
+        row_px,
+    );
+    paint_windowed_files(
+        &reload.changes.unstaged,
+        &unstaged,
+        unstaged_range.clone(),
+        Some(true),
+        reload,
+        row_px,
+    );
+    paint_windowed_files(
+        &reload.changes.staged,
+        &staged,
+        staged_range.clone(),
+        Some(false),
+        reload,
+        row_px,
+    );
+    {
+        let mut models = reload.changes.change_rows.borrow_mut();
+        models.conflict_range = (conflict_range.start, conflict_range.end);
+        models.unstaged_range = (unstaged_range.start, unstaged_range.end);
+        models.staged_range = (staged_range.start, staged_range.end);
+    }
+    if let Some(scroll) = changes_scrolled(reload) {
+        let adj = scroll.vadjustment();
+        let max = (adj.upper() - adj.page_size()).max(0.0);
+        adj.set_value(scroll_y.clamp(0.0, max));
+    }
+    reload.changes.change_window_lock.set(false);
+    paint_change_picks(reload);
+    let gen = reload.changes.change_scroll_gen.get().wrapping_add(1);
+    reload.changes.change_scroll_gen.set(gen);
+    let reload_idle = reload.clone();
+    let restore = scroll_y;
+    glib::idle_add_local_once(move || {
+        if reload_idle.changes.change_scroll_gen.get() != gen {
+            return;
+        }
+        if reload_idle.changes.change_window_lock.get() {
+            return;
+        }
+        reload_idle.changes.change_window_lock.set(true);
+        if let Some(scroll) = changes_scrolled(&reload_idle) {
+            let adj = scroll.vadjustment();
+            let max = (adj.upper() - adj.page_size()).max(0.0);
+            adj.set_value(restore.clamp(0.0, max));
+        }
+        reload_idle.changes.change_window_lock.set(false);
+        note_measured_row(&reload_idle);
+    });
+}
+
+fn note_measured_row(reload: &HistoryReload) {
+    let Some(px) = sample_change_row_px(reload) else {
+        return;
+    };
+    if (px - reload.changes.change_row_px.get()).abs() <= 1 {
+        return;
+    }
+    reload.changes.change_row_px.set(px);
+    {
+        let mut models = reload.changes.change_rows.borrow_mut();
+        models.unstaged_range = (usize::MAX, 0);
+        models.staged_range = (usize::MAX, 0);
+        models.conflict_range = (usize::MAX, 0);
+    }
+    apply_change_windows(reload);
+}
+
+fn sample_change_row_px(reload: &HistoryReload) -> Option<i32> {
+    for list in [
+        &reload.changes.unstaged,
+        &reload.changes.staged,
+        &reload.changes.conflicts,
+    ] {
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if row.has_css_class("commit-file") && row.height() > 8 {
+                return Some(row.height());
+            }
+            index += 1;
+        }
+    }
+    None
+}
+
+fn bind_change_scroll(reload: &HistoryReload) {
+    if reload.changes.change_scroll_bound.replace(true) {
+        return;
+    }
+    let Some(scroll) = changes_scrolled(reload) else {
+        reload.changes.change_scroll_bound.set(false);
+        return;
+    };
+    if let Some(viewport) = changes_viewport(&scroll) {
+        // A focused row would otherwise align to the viewport top, which
+        // sits under Repository Management.
+        viewport.set_scroll_to_focus(false);
+    }
+    let reload_value = reload.clone();
+    scroll.vadjustment().connect_value_changed(move |_| {
+        if reload_value.changes.change_window_lock.get() {
+            return;
+        }
+        apply_change_windows(&reload_value);
+    });
+    let reload_page = reload.clone();
+    scroll.vadjustment().connect_page_size_notify(move |_| {
+        if reload_page.changes.change_window_lock.get() {
+            return;
+        }
+        apply_change_windows(&reload_page);
+    });
+}
+
+fn find_change_row(list: &gtk::ListBox, path: &str) -> Option<gtk::ListBoxRow> {
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if change_row_path(&row).as_deref() == Some(path) {
+            return Some(row);
+        }
+        index += 1;
+    }
+    None
+}
+
+fn scroll_change_top(reload: &HistoryReload, top: f64, row_px: i32) {
+    let Some(scroll) = changes_scrolled(reload) else {
+        return;
+    };
+    let adj = scroll.vadjustment();
+    let page = adj.page_size();
+    // No viewport yet. Setting the value here aligns the row to the top and
+    // hides the section header under Repository Management once the tab shows.
+    if page <= 0.0 {
+        return;
+    }
+    let row = f64::from(row_px.max(1));
+    let value = adj.value();
+    let next = if top < value {
+        top
+    } else if top + row > value + page {
+        (top + row - page).max(0.0)
+    } else {
+        return;
+    };
+    reload.changes.change_window_lock.set(true);
+    let max = (adj.upper() - page).max(0.0);
+    adj.set_value(next.clamp(0.0, max));
+    reload.changes.change_window_lock.set(false);
+}
+
+fn force_change_span(
+    reload: &HistoryReload,
+    list: &gtk::ListBox,
+    rows: &[session::ChangeFileRow],
+    index: usize,
+    stage: Option<bool>,
+    origin: f64,
+) {
+    let row_px = reload.changes.change_row_px.get().max(1);
+    let (_, page) = change_scroll_place(reload);
+    let visible = if page <= 0.0 {
+        CHANGE_VISIBLE_FALLBACK
+    } else {
+        (page / f64::from(row_px)).ceil().max(1.0) as usize
+    };
+    let range = change_file_window(index, visible, CHANGE_OVERSCAN, rows.len());
+    reload.changes.change_window_lock.set(true);
+    paint_windowed_files(list, rows, range.clone(), stage, reload, row_px);
+    reload.changes.change_window_lock.set(false);
+    let top = origin + index as f64 * f64::from(row_px);
+    scroll_change_top(reload, top, row_px);
+    let stored = (range.start, range.end);
+    let mut models = reload.changes.change_rows.borrow_mut();
+    match stage {
+        None => models.conflict_range = stored,
+        Some(true) => models.unstaged_range = stored,
+        Some(false) => models.staged_range = stored,
+    }
+}
+
+/// Paint `path` if it is outside the current window, and scroll it into view.
+pub(crate) fn reveal_change_row(
+    reload: &HistoryReload,
+    path: &str,
+    side: git::StatusSide,
+) -> Option<gtk::ListBoxRow> {
+    let (list, stage) = match side {
+        git::StatusSide::Unstaged => (&reload.changes.unstaged, Some(true)),
+        git::StatusSide::Staged => (&reload.changes.staged, Some(false)),
+    };
+    let rows = {
+        let models = reload.changes.change_rows.borrow();
+        match side {
+            git::StatusSide::Unstaged => models.unstaged.clone(),
+            git::StatusSide::Staged => models.staged.clone(),
+        }
+    };
+    let index = rows.iter().position(|row| row.path == path)?;
+    let row_px = reload.changes.change_row_px.get().max(1);
+    let (_, unstaged_y, staged_y) = change_origins(reload, row_px);
+    let origin = match side {
+        git::StatusSide::Unstaged => unstaged_y,
+        git::StatusSide::Staged => staged_y,
+    };
+    let range = {
+        let models = reload.changes.change_rows.borrow();
+        match side {
+            git::StatusSide::Unstaged => models.unstaged_range,
+            git::StatusSide::Staged => models.staged_range,
+        }
+    };
+    if index < range.0 || index >= range.1 || find_change_row(list, path).is_none() {
+        force_change_span(reload, list, &rows, index, stage, origin);
+    } else {
+        let row_px = reload.changes.change_row_px.get().max(1);
+        scroll_change_top(reload, origin + index as f64 * f64::from(row_px), row_px);
+        apply_change_windows(reload);
+    }
+    find_change_row(list, path)
+}
+
+pub(crate) fn reveal_conflict_row(reload: &HistoryReload, path: &str) -> Option<gtk::ListBoxRow> {
+    let rows = reload.changes.change_rows.borrow().conflicts.clone();
+    let index = rows.iter().position(|row| row.path == path)?;
+    let row_px = reload.changes.change_row_px.get().max(1);
+    let (origin, _, _) = change_origins(reload, row_px);
+    let range = reload.changes.change_rows.borrow().conflict_range;
+    if index < range.0
+        || index >= range.1
+        || find_change_row(&reload.changes.conflicts, path).is_none()
+    {
+        force_change_span(
+            reload,
+            &reload.changes.conflicts,
+            &rows,
+            index,
+            None,
+            origin,
+        );
+    }
+    find_change_row(&reload.changes.conflicts, path)
+}
+
 pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     remember_changes_fingerprint(reload, status);
     let opened = reload.opened_repo.borrow().clone();
@@ -1225,6 +1766,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     wire_changes_menu(reload);
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     let first = reload.changes.last.borrow().is_none();
+    request_change_line_stats(reload, status);
     if reload.changes.last.borrow().as_ref() == Some(status) {
         update_commit_sensitive(reload, status);
         sync_changes_pending_dot(
@@ -1245,34 +1787,10 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     }
     #[cfg(test)]
     note_changes_repaint(reload);
-    clear_listbox(&reload.changes.unstaged);
-    clear_listbox(&reload.changes.staged);
-    clear_listbox(&reload.changes.conflicts);
-    for entry in &status.entries {
-        if change_entry_is_conflict(entry) {
-            append_conflict_row(&reload.changes.conflicts, &entry.path, reload);
-            continue;
-        }
-        if let Some(kind) = entry.unstaged {
-            append_change_row(
-                &reload.changes.unstaged,
-                &entry.path,
-                kind,
-                Some(true),
-                reload,
-            );
-        }
-        if let Some(kind) = entry.staged {
-            append_change_row(
-                &reload.changes.staged,
-                &entry.path,
-                kind,
-                Some(false),
-                reload,
-            );
-        }
-    }
+    store_change_models(reload, status);
     sync_change_sections(reload, status);
+    bind_change_scroll(reload);
+    apply_change_windows(reload);
     show_changes_stack(reload, status, stash_n);
     update_commit_sensitive(reload, status);
     sync_changes_pending_dot(
@@ -4178,6 +4696,358 @@ fn compact_change_button(button: gtk::Button) -> gtk::Button {
     button
 }
 
+pub(crate) fn branch_line_total_box() -> gtk::Box {
+    let box_ = change_line_stats_box(None, 2, 2);
+    box_.add_css_class("branch-line-total");
+    box_.set_valign(gtk::Align::Center);
+    box_.set_hexpand(false);
+    box_.set_can_target(true);
+    box_.set_visible(false);
+    box_.set_tooltip_text(Some("Changes since the last commit"));
+    box_.update_property(&[gtk::accessible::Property::Label(
+        "Changes since the last commit",
+    )]);
+    box_
+}
+
+pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32, u32)>) {
+    let counts = counts.filter(|(added, deleted)| *added > 0 || *deleted > 0);
+    let (add_width, del_width) = match counts {
+        Some(pair) => line_count_column_widths(std::iter::once(pair)),
+        None => (2, 2),
+    };
+    let box_ = &reload.branch_diff;
+    let Some(add) = widget_by_class(box_, "change-line-add")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    let Some(del) = widget_by_class(box_, "change-line-del")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    let Some(slash) = widget_by_class(box_, "change-line-slash")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
+    box_.set_visible(counts.is_some());
+    let a11y = match counts {
+        Some((added, deleted)) => format!("Changes since the last commit, +{added} / -{deleted}"),
+        None => "Changes since the last commit".to_string(),
+    };
+    box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+}
+
+fn drop_line_counts(reload: &HistoryReload) {
+    let gen = reload.changes.line_stat_gen.get().wrapping_add(1);
+    reload.changes.line_stat_gen.set(gen);
+    let poll = reload.changes.line_stat_poll.borrow_mut().take();
+    if let Some(id) = poll {
+        id.remove();
+    }
+    reload.changes.line_stats.borrow_mut().clear();
+    refresh_painted_line_counts(reload);
+    show_branch_line_total(reload, None);
+    super::branch_review::clear_branch_review(reload);
+}
+
+pub(crate) fn install_change_line_stats(reload: &HistoryReload, stats: &[git::ChangeLineStat]) {
+    let mut map = HashMap::new();
+    for stat in stats {
+        if stat.binary {
+            continue;
+        }
+        map.insert((stat.path.clone(), stat.side), (stat.added, stat.deleted));
+    }
+    *reload.changes.line_stats.borrow_mut() = map;
+    refresh_painted_line_counts(reload);
+}
+
+pub(crate) fn set_change_row_actions(row: &gtk::ListBoxRow, shown: bool) {
+    let Some(stack) = widget_by_class(row, "change-row-tail")
+        .and_then(|widget| widget.downcast::<gtk::Stack>().ok())
+    else {
+        return;
+    };
+    stack.set_visible_child_name(if shown { "actions" } else { "stats" });
+}
+
+fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        drop_line_counts(reload);
+        return;
+    };
+    let countable = status
+        .entries
+        .iter()
+        .any(|entry| line_count_kind(entry.unstaged) || line_count_kind(entry.staged));
+    if !countable {
+        drop_line_counts(reload);
+        return;
+    }
+    let gen = reload.changes.line_stat_gen.get().wrapping_add(1);
+    reload.changes.line_stat_gen.set(gen);
+    let entries = status.entries.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let stats = git::change_line_stats(&path, &entries).unwrap_or_default();
+        let review = git::worktree_review(&path, &entries).ok();
+        let _ = tx.send((stats, review));
+    });
+    if let Some(id) = reload.changes.line_stat_poll.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+        match rx.try_recv() {
+            Ok((stats, review)) => {
+                let _slot = queued.changes.line_stat_poll.borrow_mut().take();
+                if queued.changes.line_stat_gen.get() == gen {
+                    install_change_line_stats(&queued, &stats);
+                    if let Some(review) = review {
+                        super::branch_review::install_branch_review(&queued, review);
+                    } else {
+                        show_branch_line_total(&queued, None);
+                        super::branch_review::clear_branch_review(&queued);
+                    }
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let _slot = queued.changes.line_stat_poll.borrow_mut().take();
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    *reload.changes.line_stat_poll.borrow_mut() = Some(id);
+}
+
+fn line_count_kind(kind: Option<git::StatusKind>) -> bool {
+    matches!(
+        kind,
+        Some(
+            git::StatusKind::Untracked
+                | git::StatusKind::Added
+                | git::StatusKind::Modified
+                | git::StatusKind::Renamed
+                | git::StatusKind::Deleted
+        )
+    )
+}
+
+fn refresh_painted_line_counts(reload: &HistoryReload) {
+    let map = reload.changes.line_stats.borrow().clone();
+    paint_line_counts(&reload.changes.unstaged, git::StatusSide::Unstaged, &map);
+    paint_line_counts(&reload.changes.staged, git::StatusSide::Staged, &map);
+}
+
+fn paint_line_counts(
+    list: &gtk::ListBox,
+    side: git::StatusSide,
+    map: &HashMap<(String, git::StatusSide), (u32, u32)>,
+) {
+    let (add_width, del_width) = line_count_column_widths(map.values().copied());
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if let Some(path) = change_row_path(&row) {
+            set_row_line_counts(&row, map.get(&(path, side)).copied(), add_width, del_width);
+        }
+        index += 1;
+    }
+}
+
+fn set_row_line_counts(
+    row: &gtk::ListBoxRow,
+    counts: Option<(u32, u32)>,
+    add_width: i32,
+    del_width: i32,
+) {
+    let Some(add) = widget_by_class(row, "change-line-add")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    let Some(del) = widget_by_class(row, "change-line-del")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    let Some(slash) = widget_by_class(row, "change-line-slash")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
+    let kind = widget_by_class(row, "change-line-stats")
+        .and_then(|widget| widget.tooltip_text())
+        .map(|text| text.to_string())
+        .unwrap_or_default();
+    let name = widget_by_class(row, "commit-file-name")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.text().to_string())
+        .unwrap_or_default();
+    let a11y = match counts {
+        Some((added, deleted)) => format!("{name}, {kind}, +{added} / -{deleted}"),
+        None => format!("{name}, {kind}"),
+    };
+    row.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+}
+
+/// Character columns for the `+` and `-` figures, including the sign.
+/// Every row uses the same widths so the `/` lines up and the block sits on the right.
+pub(crate) fn line_count_column_widths(counts: impl IntoIterator<Item = (u32, u32)>) -> (i32, i32) {
+    let mut added_digits = 1i32;
+    let mut deleted_digits = 1i32;
+    for (added, deleted) in counts {
+        added_digits = added_digits.max(count_digits(added));
+        deleted_digits = deleted_digits.max(count_digits(deleted));
+    }
+    (added_digits + 1, deleted_digits + 1)
+}
+
+fn count_digits(value: u32) -> i32 {
+    if value < 10 {
+        1
+    } else {
+        i32::try_from(value.ilog10()).unwrap_or(1) + 1
+    }
+}
+
+fn change_line_stats_box(counts: Option<(u32, u32)>, add_width: i32, del_width: i32) -> gtk::Box {
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    box_.add_css_class("change-line-stats");
+    box_.set_can_target(false);
+    box_.set_halign(gtk::Align::End);
+    let add = gtk::Label::builder()
+        .css_classes(["change-line-add"])
+        .build();
+    let slash = gtk::Label::builder()
+        .label("/")
+        .css_classes(["change-line-slash"])
+        .build();
+    let del = gtk::Label::builder()
+        .css_classes(["change-line-del"])
+        .build();
+    for label in [&add, &slash, &del] {
+        label.set_can_target(false);
+    }
+    apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
+    box_.append(&add);
+    box_.append(&slash);
+    box_.append(&del);
+    box_
+}
+
+fn apply_line_count_labels(
+    add: &gtk::Label,
+    slash: &gtk::Label,
+    del: &gtk::Label,
+    counts: Option<(u32, u32)>,
+    add_width: i32,
+    del_width: i32,
+) {
+    add.set_width_chars(add_width);
+    add.set_xalign(1.0);
+    del.set_width_chars(del_width);
+    del.set_xalign(1.0);
+    slash.set_label("/");
+    match counts {
+        Some((added, deleted)) => {
+            add.set_label(&format!("+{added}"));
+            del.set_label(&format!("-{deleted}"));
+            add.set_visible(true);
+            slash.set_visible(true);
+            del.set_visible(true);
+        }
+        None => {
+            add.set_label("");
+            del.set_label("");
+            add.set_visible(false);
+            slash.set_visible(false);
+            del.set_visible(false);
+        }
+    }
+}
+
+fn widget_by_class(root: &impl IsA<gtk::Widget>, class: &str) -> Option<gtk::Widget> {
+    let mut next = vec![root.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = next.pop() {
+        if widget.has_css_class(class) {
+            return Some(widget);
+        }
+        let mut child = widget.first_child();
+        while let Some(found) = child {
+            next.push(found.clone());
+            child = found.next_sibling();
+        }
+    }
+    None
+}
+
+fn bind_change_row_tail(row: &gtk::ListBoxRow) {
+    if widget_by_class(row, "change-row-tail").is_none() {
+        return;
+    }
+    let inside = Rc::new(Cell::new(false));
+    let focused = Rc::new(Cell::new(false));
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_enter(clone!(
+        #[weak]
+        row,
+        #[strong]
+        inside,
+        #[strong]
+        focused,
+        move |_, _, _| {
+            inside.set(true);
+            set_change_row_actions(&row, inside.get() || focused.get());
+        }
+    ));
+    motion.connect_leave(clone!(
+        #[weak]
+        row,
+        #[strong]
+        inside,
+        #[strong]
+        focused,
+        move |_| {
+            inside.set(false);
+            set_change_row_actions(&row, inside.get() || focused.get());
+        }
+    ));
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_enter(clone!(
+        #[weak]
+        row,
+        #[strong]
+        inside,
+        #[strong]
+        focused,
+        move |_| {
+            focused.set(true);
+            set_change_row_actions(&row, inside.get() || focused.get());
+        }
+    ));
+    focus.connect_leave(clone!(
+        #[weak]
+        row,
+        #[strong]
+        inside,
+        #[strong]
+        focused,
+        move |_| {
+            focused.set(false);
+            set_change_row_actions(&row, inside.get() || focused.get());
+        }
+    ));
+    row.add_controller(motion);
+    row.add_controller(focus);
+}
+
 pub(crate) fn append_change_row(
     list: &gtk::ListBox,
     path: &str,
@@ -4200,6 +5070,24 @@ pub(crate) fn append_change_row(
     let box_ = change_row_box();
     box_.append(&change_file_icon(path));
     box_.append(&name);
+    let side = stage.map(|unstaged| {
+        if unstaged {
+            git::StatusSide::Unstaged
+        } else {
+            git::StatusSide::Staged
+        }
+    });
+    let (counts, add_width, del_width) = {
+        let map = reload.changes.line_stats.borrow();
+        let (add_width, del_width) = line_count_column_widths(map.values().copied());
+        let counts = side.and_then(|side| map.get(&(path.to_string(), side)).copied());
+        (counts, add_width, del_width)
+    };
+    let stats = change_line_stats_box(counts, add_width, del_width);
+    stats.set_tooltip_text(Some(status_kind_label(kind)));
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    actions.add_css_class("change-row-actions");
+    actions.set_halign(gtk::Align::End);
     if let Some(stage) = stage {
         let edit = compact_change_button(
             gtk::Button::builder()
@@ -4219,7 +5107,7 @@ pub(crate) fn append_change_row(
                 open_change_path_in_files(&reload, Path::new(&file));
             }
         ));
-        box_.append(&edit);
+        actions.append(&edit);
         let button = compact_change_button(if stage {
             let button = gtk::Button::builder()
                 .icon_name("list-add-symbolic")
@@ -4261,7 +5149,7 @@ pub(crate) fn append_change_row(
                 }
             }
         ));
-        box_.append(&button);
+        actions.append(&button);
         if stage {
             let discard = compact_change_button(
                 gtk::Button::builder()
@@ -4283,7 +5171,7 @@ pub(crate) fn append_change_row(
                     confirm_discard_unstaged(&reload, &file, kind, button);
                 }
             ));
-            box_.append(&discard);
+            actions.append(&discard);
         } else {
             let stash = compact_change_button(
                 gtk::Button::builder()
@@ -4303,9 +5191,19 @@ pub(crate) fn append_change_row(
                     stash_save_one_path(&reload, &file);
                 }
             ));
-            box_.append(&stash);
+            actions.append(&stash);
         }
     }
+    let stack = gtk::Stack::new();
+    stack.add_css_class("change-row-tail");
+    stack.set_hhomogeneous(true);
+    stack.set_vhomogeneous(true);
+    stack.set_valign(gtk::Align::Center);
+    stack.set_halign(gtk::Align::End);
+    stack.add_named(&stats, Some("stats"));
+    stack.add_named(&actions, Some("actions"));
+    stack.set_visible_child_name("stats");
+    box_.append(&stack);
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
         .activatable(stage.is_some())
@@ -4313,7 +5211,15 @@ pub(crate) fn append_change_row(
         .tooltip_text(path)
         .css_classes(["commit-file"])
         .build();
-    let a11y = format!("{display}, {}", status_kind_label(kind));
+    let a11y = match counts {
+        Some((added, deleted)) => {
+            format!(
+                "{display}, {}, +{added} / -{deleted}",
+                status_kind_label(kind)
+            )
+        }
+        None => format!("{display}, {}", status_kind_label(kind)),
+    };
     row.update_property(&[gtk::accessible::Property::Label(&a11y)]);
     if let Some(unstaged) = stage {
         let side = if unstaged {
@@ -4334,6 +5240,7 @@ pub(crate) fn append_change_row(
         ));
         row.add_controller(click);
     }
+    bind_change_row_tail(&row);
     list.append(&row);
 }
 
@@ -4482,14 +5389,12 @@ pub(crate) fn reselect_change_preview(reload: &HistoryReload) {
         git::StatusSide::Unstaged => &reload.changes.unstaged,
         git::StatusSide::Staged => &reload.changes.staged,
     };
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if change_row_path(&row).as_deref() == Some(path.as_str()) {
-            show_change_sides(reload, &path, side, &row);
-            return;
-        }
-        i += 1;
+    if let Some(row) = find_change_row(list, &path) {
+        show_change_sides(reload, &path, side, &row);
+        return;
     }
+    let row = gtk::ListBoxRow::new();
+    show_change_sides(reload, &path, side, &row);
 }
 
 pub(crate) fn clamp_changes_cursor(reload: &HistoryReload) {
@@ -6385,5 +7290,338 @@ mod closed_repo_sync_tests {
         assert!(busy
             .begin(&beta, crate::window::repo_busy::BusyKind::Pulling)
             .is_ok());
+    }
+}
+
+#[cfg(test)]
+mod change_window_tests {
+    use gtk::glib::prelude::StaticType;
+    use gtk::prelude::*;
+
+    use super::{
+        change_file_window, change_list_span, change_row_path, fill_changes, CHANGE_OVERSCAN,
+        CHANGE_ROW_FALLBACK, CHANGE_VISIBLE_FALLBACK,
+    };
+    use crate::git::{StatusEntry, StatusKind, WorktreeStatus};
+
+    fn untracked(path: &str) -> StatusEntry {
+        StatusEntry {
+            path: path.to_string(),
+            staged: None,
+            unstaged: Some(StatusKind::Untracked),
+            renamed_from: None,
+        }
+    }
+
+    fn many_untracked(count: usize) -> WorktreeStatus {
+        let entries = (0..count)
+            .map(|index| untracked(&format!("file-{index}.txt")))
+            .collect();
+        WorktreeStatus {
+            entries,
+            branch: Some("main".to_string()),
+            detached: false,
+            unborn: false,
+            disk_stamps: Vec::new(),
+        }
+    }
+
+    fn painted_files(list: &gtk::ListBox) -> usize {
+        let mut count = 0;
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if change_row_path(&row).is_some() {
+                count += 1;
+            }
+            index += 1;
+        }
+        count
+    }
+
+    #[test]
+    fn a_long_list_keeps_a_short_window() {
+        let window = change_list_span(0.0, 0.0, 0.0, f64::from(CHANGE_ROW_FALLBACK), 300);
+        assert_eq!(
+            window,
+            change_file_window(0, CHANGE_VISIBLE_FALLBACK, CHANGE_OVERSCAN, 300)
+        );
+        assert!(window.end < 300);
+        let below = change_list_span(0.0, 50_000.0, 400.0, 32.0, 300);
+        assert!(
+            below.is_empty(),
+            "a list far above the viewport is not painted"
+        );
+    }
+
+    #[gtk::test]
+    fn changes_list_paints_only_the_visible_window() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let status = many_untracked(300);
+        fill_changes(&status, &reload);
+        let page = reload
+            .changes
+            .unstaged
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
+            .map(|scroll| scroll.vadjustment().page_size())
+            .unwrap_or(0.0);
+        let visible = if page <= 0.0 {
+            CHANGE_VISIBLE_FALLBACK
+        } else {
+            (page / f64::from(CHANGE_ROW_FALLBACK)).ceil().max(1.0) as usize
+        };
+        let limit = change_file_window(0, visible, CHANGE_OVERSCAN, 300).len();
+        let painted = painted_files(&reload.changes.unstaged);
+        assert!(
+            painted <= limit,
+            "painted {painted} file rows, window holds at most {limit}"
+        );
+        assert!(painted > 0, "the top of the list is still drawn");
+        assert_eq!(
+            super::super::sidebar::changes_nav_items(&reload).len(),
+            300,
+            "arrow keys still walk every stored file"
+        );
+        super::super::sidebar::navigate_changes_edge(&reload, false);
+        let mut saw_last = false;
+        let mut index = 0;
+        while let Some(row) = reload.changes.unstaged.row_at_index(index) {
+            if change_row_path(&row).as_deref() == Some("file-299.txt") {
+                saw_last = true;
+            }
+            index += 1;
+        }
+        assert!(saw_last, "End paints the last stored file");
+        assert!(
+            painted_files(&reload.changes.unstaged) < 300,
+            "End does not build a row for every file"
+        );
+    }
+
+    fn row_named(list: &gtk::ListBox, path: &str) -> gtk::ListBoxRow {
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if change_row_path(&row).as_deref() == Some(path) {
+                return row;
+            }
+            index += 1;
+        }
+        panic!("missing row {path}");
+    }
+
+    fn label_text(row: &gtk::ListBoxRow, class: &str) -> String {
+        fn walk(widget: &gtk::Widget, class: &str) -> Option<String> {
+            if widget.has_css_class(class) {
+                return widget
+                    .downcast_ref::<gtk::Label>()
+                    .map(|label| label.text().to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(found) = child {
+                if let Some(text) = walk(&found, class) {
+                    return Some(text);
+                }
+                child = found.next_sibling();
+            }
+            None
+        }
+        walk(row.upcast_ref(), class).unwrap_or_default()
+    }
+
+    fn tail_page(row: &gtk::ListBoxRow) -> String {
+        fn walk(widget: &gtk::Widget) -> Option<String> {
+            if widget.has_css_class("change-row-tail") {
+                return widget
+                    .downcast_ref::<gtk::Stack>()
+                    .and_then(|stack| stack.visible_child_name())
+                    .map(|name| name.to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(found) = child {
+                if let Some(name) = walk(&found) {
+                    return Some(name);
+                }
+                child = found.next_sibling();
+            }
+            None
+        }
+        walk(row.upcast_ref()).unwrap_or_default()
+    }
+
+    #[test]
+    fn line_count_columns_share_the_widest_figure() {
+        assert_eq!(
+            super::line_count_column_widths([(2, 1), (1036, 57)]),
+            (5, 3)
+        );
+    }
+
+    #[gtk::test]
+    fn changes_row_shows_line_counts_until_hover() {
+        let _windows = crate::test_support::window_permit();
+        let tmp = tempfile::tempdir().expect("temp");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        let repo = git2::Repository::init_opts(tmp.path(), &opts).expect("init");
+        repo.config()
+            .expect("config")
+            .set_bool("core.autocrlf", false)
+            .expect("autocrlf");
+        let workdir = repo.workdir().expect("workdir");
+        std::fs::write(workdir.join("note.txt"), "a\nb\nc\n").expect("write");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("note.txt"))
+            .expect("stage");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("Test", "test@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "fixture", &tree, &[])
+            .expect("commit");
+        std::fs::write(workdir.join("note.txt"), "a\nB\nc\nD\n").expect("edit");
+
+        let status = crate::git::load_status(tmp.path()).expect("status");
+        let stats = crate::git::change_line_stats(tmp.path(), &status.entries).expect("stats");
+        let reload = crate::window::center_open::test_reload();
+        *reload.opened_repo.borrow_mut() = Some(tmp.path().to_path_buf());
+        super::install_change_line_stats(&reload, &stats);
+        fill_changes(&status, &reload);
+        let row = row_named(&reload.changes.unstaged, "note.txt");
+        assert_eq!(label_text(&row, "change-line-add"), "+2");
+        assert_eq!(label_text(&row, "change-line-slash"), "/");
+        assert_eq!(label_text(&row, "change-line-del"), "-1");
+        let add = super::widget_by_class(&row, "change-line-add")
+            .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+            .expect("add label");
+        assert_eq!(add.xalign(), 1.0, "added lines align to the right");
+        let actions = super::widget_by_class(&row, "change-row-actions")
+            .and_then(|widget| widget.downcast::<gtk::Box>().ok())
+            .expect("actions");
+        assert_eq!(actions.spacing(), 6, "hover icons keep a gap");
+        assert_eq!(tail_page(&row), "stats");
+        super::set_change_row_actions(&row, true);
+        assert_eq!(tail_page(&row), "actions");
+        super::set_change_row_actions(&row, false);
+        assert_eq!(tail_page(&row), "stats");
+        if let Some(id) = reload.changes.line_stat_poll.borrow_mut().take() {
+            id.remove();
+        }
+        reload
+            .changes
+            .line_stat_gen
+            .set(reload.changes.line_stat_gen.get().wrapping_add(1));
+    }
+
+    fn widget_label(widget: &gtk::Widget, class: &str) -> String {
+        fn walk(widget: &gtk::Widget, class: &str) -> Option<String> {
+            if widget.has_css_class(class) {
+                return widget
+                    .downcast_ref::<gtk::Label>()
+                    .map(|label| label.text().to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(found) = child {
+                if let Some(text) = walk(&found, class) {
+                    return Some(text);
+                }
+                child = found.next_sibling();
+            }
+            None
+        }
+        walk(widget, class).unwrap_or_default()
+    }
+
+    #[gtk::test]
+    fn branch_total_sits_right_of_local_branches() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let beside = reload.branches.next_sibling();
+        let total = beside
+            .clone()
+            .filter(|widget| widget.has_css_class("branch-line-total"))
+            .expect("Local branches has no worktree total beside it");
+        assert!(
+            !total.get_visible(),
+            "the total stays hidden until there are lines to count"
+        );
+        super::show_branch_line_total(&reload, Some((4, 1)));
+        assert!(total.get_visible());
+        assert_eq!(widget_label(&total, "change-line-add"), "+4");
+        assert_eq!(widget_label(&total, "change-line-slash"), "/");
+        assert_eq!(widget_label(&total, "change-line-del"), "-1");
+        let add = total
+            .first_child()
+            .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+            .expect("added lines");
+        assert_eq!(add.xalign(), 1.0);
+        super::show_branch_line_total(&reload, Some((0, 0)));
+        assert!(!total.get_visible(), "a clean worktree hides the total");
+        super::show_branch_line_total(&reload, None);
+        assert!(!total.get_visible());
+    }
+
+    fn changes_viewport(scroll: &gtk::ScrolledWindow) -> gtk::Viewport {
+        scroll
+            .child()
+            .and_then(|child| child.downcast().ok())
+            .expect("changes viewport")
+    }
+
+    /// Opening GitHub must not slide Unstaged under Repository Management.
+    /// The viewport is the scrolled window's child. Following focus aligns a
+    /// row to that top edge, which sits under the bar.
+    #[gtk::test]
+    fn github_tab_does_not_scroll_the_list_under_repository_management() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let window = reload
+            .overlay
+            .root()
+            .expect("root")
+            .downcast::<gtk::Window>()
+            .expect("window");
+        window.set_default_size(1120, 720);
+        window.present();
+        let laid_out = window.clone();
+        let _shown = crate::test_support::TestWindow::adopt(window);
+        reload.stack.set_visible_child_name("open");
+        reload.changes.publish_bar.set_visible(true);
+        fill_changes(&many_untracked(40), &reload);
+        crate::window::show_repo_tab(&reload, crate::workdir::RepoTab::Commits, true);
+        crate::test_support::layout_now(&laid_out);
+        let scroll = reload
+            .changes
+            .unstaged
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
+            .expect("changes scroll");
+        let viewport = changes_viewport(&scroll);
+        assert!(
+            !viewport.is_scroll_to_focus(),
+            "the changes viewport still follows focus"
+        );
+        let row = reload.changes.unstaged.row_at_index(0).expect("first row");
+        let _ = row.grab_focus();
+        scroll.vadjustment().set_value(0.0);
+        crate::window::show_repo_tab(&reload, crate::workdir::RepoTab::Repository, true);
+        crate::window::show_repo_tab(&reload, crate::workdir::RepoTab::Commits, true);
+        crate::test_support::layout_now(&laid_out);
+        while gtk::glib::MainContext::default().iteration(false) {}
+        let value = scroll.vadjustment().value();
+        let header_y = reload
+            .changes
+            .unstaged_wrap
+            .first_child()
+            .and_then(|header| header.compute_bounds(&scroll))
+            .map(|bounds| bounds.y())
+            .unwrap_or(-999.0);
+        assert!(
+            value < 1.0 && header_y >= -1.0,
+            "GitHub tab left the list at {value} (Unstaged header {header_y})"
+        );
     }
 }

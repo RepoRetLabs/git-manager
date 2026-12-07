@@ -316,6 +316,8 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
                     if finished {
                         *reload.github_repos.borrow_mut() = Vec::new();
                         hydrate_github_repos_from_disk(&reload);
+                        let repos = reload.github_repos.borrow().clone();
+                        adopt_listed_push_clones(&reload, &repos);
                         fill_library(&reload);
                         let reveal = reload.github_reveal_catalog_after_warmup.get();
                         reload.github_reveal_catalog_after_warmup.set(false);

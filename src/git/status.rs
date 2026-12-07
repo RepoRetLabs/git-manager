@@ -18,7 +18,7 @@ pub enum StatusKind {
 }
 
 /// Unstaged (index vs worktree) or staged (HEAD vs index) A/B.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StatusSide {
     Unstaged,
     Staged,

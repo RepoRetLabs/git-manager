@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.185"
+version: "0.1.189"
 status: current
 audience:
   - security
@@ -14,14 +14,14 @@ related:
   - kit/RULES.md
   - certification/README.md
   - docs/project_build/git-mgr-dir.md
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # Git Manager — Security & Execution Notes
 
 Privacy-first **local** Git history viewer on Debian 13. Optional GitHub Sign in is an explicit primary-menu action; OAuth tokens live in **libsecret** only (no app-side password store). Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** / **Push** / **Pull** / **Clone** / **Create repository** / **Create and push** are explicit. Writes (Restore, commit, Files-tab tree) are confirmed and jailed off `.git`, except private Git Manager clone metadata. **Stage resolution** writes the Result and stages it without a dialog. The Files editor writes continuously into the jailed worktree (no second confirm, no git add, no hooks). Untrusted text renders in GtkSourceView or GTK widgets — **not WebKit**. In-app verbs: [CLI-GUIDE.md](./CLI-GUIDE.md).
 
-**Package version:** 0.6.5  
+**Package version:** 0.6.6  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process  
 **Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md) · [`.git-mgr` layout](./docs/project_build/git-mgr-dir.md)
 
@@ -39,13 +39,13 @@ Local history viewer. Nothing phones home.
 |---------|--------|
 | **Telemetry / analytics** | None |
 | **Phone-home** | None. No update pings, usage beacons, or vendor endpoints |
-| **Accounts / identity** | Optional GitHub OAuth device flow (primary menu only; not on startup). Tokens in libsecret. GSettings holds public login / client ID / Git name-email strings only — never tokens. Sign out wipes the libsecret item locally (no revoke API). App install + Metadata (read) for private list; Contents read/write for HTTPS Fetch/Push |
+| **Accounts / identity** | Optional GitHub OAuth device flow (primary menu only; not on startup). The device-code request sends the public client ID and `scope=repo`. That token can read and write repositories the signed-in account can access, including repositories owned by someone else. Tokens in libsecret. GSettings holds public login / client ID / Git name-email strings only — never tokens. Sign out wipes the libsecret item locally (no revoke API). No `client_secret` |
 | **Crash relays** | None |
 | **Remote config** | None. Behavior is local (GSettings / XDG when those exist) |
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, open-tools-when-wide, app-success-sound, the unused legacy os-notifications key, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, open-tools-when-wide, app-success-sound, the unused legacy os-notifications key, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public OAuth App **client ID**, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
 
 A failed-save log records the file path and the error text, never the file contents. `global-ignore-rules` stores paths the app ignores in every repository. Those paths are not written to git.
 
@@ -77,8 +77,21 @@ Pull is not fully transactional: an I/O failure after checkout or during index r
 
 Registered linked clones refuse both Git-layer commit entry points and every
 Push, independent of UI sensitivity. Detach allows commits but refuses source
-update/Refresh routes. Restore Link requires confirmation and refuses independent
+update/Refresh routes and still blocks a push whose remote is the saved source.
+Restore Link requires confirmation and refuses independent
 HEAD/index/tracked disk state or a missing saved source baseline.
+
+When an explicit repository list (Repository Center refresh or Sign in) reports
+push permission for that saved source, Git Manager deletes the private clone
+record and leaves remotes in place. The same deletion runs when Repository
+Management is already open while signed in and the live `GET /repos/{owner}/{repo}`
+body reports `permissions.push` or a write-level viewer permission. That is the
+existing About request for that page, including a linked clone. The About cache
+stores description and counts only, and a cached file cannot grant push. The
+folder is then an ordinary repository: later commits and Push use the existing
+confirmed paths. A response without push permission stays linked. Opening a
+repository, selecting the GitHub tab while Repository Management stays closed,
+timers, and FileMonitor do not fetch it.
 
 For a linked clone, the explicit **Update from source** click authorizes verified
 source replacement, including overlapping local edits and local-only commits;
@@ -191,6 +204,10 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.189 | Package version 0.6.6 (2026-12-07) |
+| 0.1.188 | Sign-in requests the OAuth App `repo` scope. The token can write repositories that account can push, including another owner's repository (2026-12-06) |
+| 0.1.187 | A signed-in Repository Management About response with push permission drops the private clone record; the About cache cannot grant push (2026-12-06) |
+| 0.1.186 | A listed repository with push permission drops its private clone record and keeps its remote (2026-12-06) |
 | 0.1.185 | Package version 0.6.5 (2026-12-06) |
 | 0.1.184 | A linked clone's Archive & Close packs uncommitted files, then trashes the folder (2026-12-06) |
 | 0.1.183 | Archive Restore seals `.git/git-manager` owner-only so source fetches are not refused (2026-12-06) |

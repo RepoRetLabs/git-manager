@@ -58,10 +58,10 @@ pub fn github_device_code_copy_icon() -> &'static str {
     "edit-copy-symbolic"
 }
 
-/// Public GitHub App client ID shipped with Git Manager.
+/// Public OAuth App client ID shipped with Git Manager.
 /// A packager may pass a different non-empty `GIT_MANAGER_GITHUB_CLIENT_ID`.
 /// An empty build option does not remove this ID.
-pub const BAKED_GITHUB_CLIENT_ID: &str = "Iv23lighLZSXV5IVcem5";
+pub const BAKED_GITHUB_CLIENT_ID: &str = "Ov23liRGb8Rk9DSLDwQY";
 
 /// Build-time client ID. Empty or missing env keeps [`BAKED_GITHUB_CLIENT_ID`].
 #[must_use]
@@ -290,6 +290,66 @@ pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
 #[must_use]
 pub fn github_list_orgs_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
+}
+
+/// One Repository Center heading and the repository indexes under it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubOwnerSection {
+    /// Owner login as first seen in the repository list.
+    pub owner: String,
+    /// Indexes into the list passed to [`github_owner_sections`].
+    pub indexes: Vec<usize>,
+}
+
+/// Group repository owners for Repository Center.
+///
+/// The signed-in login is the first heading when that account has a row.
+/// Other owners follow in case-insensitive name order. Rows keep their
+/// incoming order inside an owner. A blank owner is skipped.
+#[must_use]
+pub fn github_owner_sections(owners: &[impl AsRef<str>], login: &str) -> Vec<GithubOwnerSection> {
+    let mut sections: Vec<GithubOwnerSection> = Vec::new();
+    for (index, owner) in owners.iter().enumerate() {
+        let owner = owner.as_ref().trim();
+        if owner.is_empty() {
+            continue;
+        }
+        if let Some(section) = sections
+            .iter_mut()
+            .find(|section| section.owner.eq_ignore_ascii_case(owner))
+        {
+            section.indexes.push(index);
+        } else {
+            sections.push(GithubOwnerSection {
+                owner: owner.to_string(),
+                indexes: vec![index],
+            });
+        }
+    }
+    let login = login.trim();
+    if !login.is_empty() {
+        if let Some(pos) = sections
+            .iter()
+            .position(|section| section.owner.eq_ignore_ascii_case(login))
+        {
+            let signed_in = sections.remove(pos);
+            sections.insert(0, signed_in);
+        }
+    }
+    let rest = if sections
+        .first()
+        .is_some_and(|section| section.owner.eq_ignore_ascii_case(login))
+    {
+        1
+    } else {
+        0
+    };
+    sections[rest..].sort_by(|left, right| {
+        left.owner
+            .to_ascii_lowercase()
+            .cmp(&right.owner.to_ascii_lowercase())
+    });
+    sections
 }
 
 /// Owner menu: the signed-in login first, then organizations they belong to.
@@ -530,8 +590,10 @@ pub fn catalog_github_row_visible(slug: &str, active_slug: Option<&str>) -> bool
     })
 }
 
-/// Section labels top to bottom. **On GitHub** drops out while signed out.
-/// The last label is the archives folder footer, not a second list of zips.
+/// Fixed section names top to bottom. **On GitHub** is the signed-in block and
+/// drops out while signed out. Visible headings inside that block are owner
+/// logins from [`github_owner_sections`]. The last label is the archives folder
+/// footer, not a second list of zips.
 #[must_use]
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn catalog_section_labels(signed_in: bool) -> Vec<&'static str> {
@@ -548,7 +610,7 @@ pub fn catalog_section_labels(signed_in: bool) -> Vec<&'static str> {
 pub const GITHUB_CATALOG_OPEN_HEADING: &str = "Open now";
 /// Section label above unlinked worktrees in the projects folder.
 pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "Local Repositories";
-/// Section label above GitHub-linked repositories. Same dim style.
+/// Name of the signed-in GitHub block. The window shows one heading per owner.
 pub const GITHUB_CATALOG_REMOTE_HEADING: &str = "On GitHub";
 /// Footer door. Opens the archives page. Archives stay a folder.
 pub const GITHUB_CATALOG_ARCHIVES_FOOTER: &str = "Archived Repositories";
@@ -1004,6 +1066,9 @@ pub struct GithubRemoteRepo {
     /// `pushed_at` from an explicit list, Unix seconds. Missing on GraphQL
     /// fallback rows and synthesized create rows.
     pub pushed_at_unix: Option<i64>,
+    /// The signed-in account may push. Missing or false on a list row keeps
+    /// a linked clone linked.
+    pub can_push: bool,
 }
 
 /// GitHub About on the signed-in account page (`GET` / `PATCH /repos/…`).
@@ -1017,6 +1082,9 @@ pub struct GithubRepoAbout {
     pub watching: u64,
     /// `forks_count`.
     pub forks: u64,
+    /// `permissions.push` or a write-level viewer permission on the same
+    /// `GET /repos` body. The About cache does not store this.
+    pub can_push: bool,
 }
 
 /// Merged repository list plus how many App installations the token saw.
@@ -1086,6 +1154,7 @@ impl GithubRemoteRepo {
             clone_url: clone_url.into(),
             private,
             pushed_at_unix: None,
+            can_push: false,
         }
     }
 }

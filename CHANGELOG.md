@@ -6,6 +6,24 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [0.6.6] - 2026-12-07
+
+#### Changed
+
+- Beside **Local branches**, one monospace total counts the worktree against the last commit. It matches that button's height, stays unfilled until hover, and hides when nothing changed.
+- Choosing the total opens one panel. **Last commit:** and the date open **History** on that commit. The short id copies the full commit id. **All changes** lists each file once, newest first.
+- Choosing a path opens that file on **Files**. **All changes** fills the preview, one file after another. A heading can hide that file's lines. **Copy** pastes the same full diff. Conflicts stay out.
+- Each **Unstaged** or **Staged** file shows added and removed lines, green **+** and red **−**, lined up on the right. Unstaged is against the staged copy. Staged is against the last commit.
+- A long **Unstaged**, **Staged**, or **Conflicts** list keeps every file and draws only the rows on screen. Stage all, commit, the counts, and keyboard movement still include every file.
+- **Sign in with GitHub** requests repository access. After Sign out and Sign in, Push can use that account on repositories it can write, including one owned by someone else.
+- **Repository Center** groups signed-in GitHub repositories by owner. The signed-in account is first. Other owners follow by name. A linked clone stays under **Clone from GitHub**.
+
+#### Fixed
+
+- Switching to **GitHub** leaves the changes list where it was. A row does not jump up under **Repository Management**.
+- The developer launch keeps the shipped OAuth App client ID. **Sign in with GitHub** from that launch uses the OAuth App.
+- A repository the signed-in account can push is no longer kept as a linked clone. Refresh, Sign in, or opening Repository Management drops that private record and allows commits and Push.
+
 ### [0.6.5] - 2026-12-06
 
 #### Changed

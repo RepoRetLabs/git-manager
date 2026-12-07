@@ -146,6 +146,7 @@ pub fn parse_repo_about(body: &str) -> Result<GithubRepoAbout, GitHubError> {
         stars,
         watching,
         forks,
+        can_push: github_repo_can_push(&map),
     })
 }
 

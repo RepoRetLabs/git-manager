@@ -75,6 +75,7 @@ pub fn parse_github_about_cache(body: &str, repo: &GithubRepoRef) -> Option<Gith
         stars: cache_u64(&map, "stars")?,
         watching: cache_u64(&map, "watching").unwrap_or(0),
         forks: cache_u64(&map, "forks")?,
+        can_push: false,
     })
 }
 
@@ -148,6 +149,9 @@ pub fn github_repos_cache_body(login: &str, list: &GithubRepoList) -> String {
             if let Some(pushed) = repo.pushed_at_unix {
                 row["pushed_at_unix"] = serde_json::json!(pushed);
             }
+            if repo.can_push {
+                row["can_push"] = serde_json::json!(true);
+            }
             row
         })
         .collect();
@@ -201,6 +205,7 @@ pub fn parse_github_repos_cache(body: &str, login: &str) -> Option<GithubRepoLis
             clone_url,
             private,
             pushed_at_unix: cache_i64(row, "pushed_at_unix"),
+            can_push: cache_bool(row, "can_push").unwrap_or(false),
         };
         github_clone_url_to_fetch(&repo).ok()?;
         repos.push(repo);
@@ -278,6 +283,7 @@ fn parse_catalog_about_entry(value: &Value) -> Option<GithubRepoAbout> {
         stars: cache_u64(row, "stars")?,
         watching: cache_u64(row, "watching").unwrap_or(0),
         forks: cache_u64(row, "forks")?,
+        can_push: false,
     })
 }
 
@@ -414,6 +420,7 @@ pub fn github_repo_lists_match(left: &[GithubRemoteRepo], right: &[GithubRemoteR
             && a.private == b.private
             && a.clone_url == b.clone_url
             && a.pushed_at_unix == b.pushed_at_unix
+            && a.can_push == b.can_push
     })
 }
 
@@ -444,6 +451,7 @@ mod repos_cache_tests {
                 clone_url: "https://github.com/acme/app.git".into(),
                 private: false,
                 pushed_at_unix: Some(0),
+                can_push: true,
             }],
             installation_count: 1,
         }
@@ -457,6 +465,14 @@ mod repos_cache_tests {
         assert!(github_repo_lists_match(&parsed.repos, &list.repos));
         assert!(github_catalog_rows_same(&parsed.repos, &list.repos));
         assert_eq!(parsed.installation_count, 1);
+        assert!(parsed.repos[0].can_push);
+        let mut without_push = serde_json::from_str::<serde_json::Value>(&body).expect("json");
+        without_push["repos"][0]
+            .as_object_mut()
+            .expect("row")
+            .remove("can_push");
+        let older = parse_github_repos_cache(&without_push.to_string(), "alice").expect("older");
+        assert!(!older.repos[0].can_push);
         assert!(parse_github_repos_cache(&body, "bob").is_none());
         assert!(parse_github_repos_cache(
             "{\"version\":9,\"login\":\"alice\",\"repos\":[]}",
@@ -473,6 +489,11 @@ mod repos_cache_tests {
         right[0].pushed_at_unix = Some(10);
         assert!(github_catalog_rows_same(&left, &right));
         assert!(!github_repo_lists_match(&left, &right));
+        right[0].pushed_at_unix = Some(0);
+        right[0].can_push = false;
+        assert!(github_catalog_rows_same(&left, &right));
+        assert!(!github_repo_lists_match(&left, &right));
+        right[0].can_push = true;
         right[0].private = true;
         assert!(!github_catalog_rows_same(&left, &right));
         right[0].private = false;
@@ -482,6 +503,7 @@ mod repos_cache_tests {
             clone_url: "https://github.com/acme/other.git".into(),
             private: false,
             pushed_at_unix: Some(1),
+            can_push: false,
         });
         assert!(!github_catalog_rows_same(&left, &right));
     }
@@ -516,6 +538,7 @@ mod catalog_about_cache_tests {
             stars: 12,
             watching: 3,
             forks: 1,
+            can_push: false,
         }
     }
 
@@ -550,6 +573,7 @@ mod catalog_about_cache_tests {
             stars: 0,
             watching: 0,
             forks: 0,
+            can_push: false,
         };
         upsert_github_catalog_about_cache(tmp.path(), "alice", "acme/other", &extra)
             .expect("merge");

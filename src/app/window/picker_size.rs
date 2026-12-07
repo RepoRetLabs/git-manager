@@ -133,7 +133,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     assert!(present_body.contains("body.set_margin_end(12)"));
     assert!(present_body.contains("body.set_margin_top(GITHUB_CATALOG_BODY_MARGIN_TOP)"));
     assert!(present_body.contains("body.set_margin_bottom(GITHUB_CATALOG_BODY_MARGIN_BOTTOM)"));
-    assert!(present_body.contains("GITHUB_CATALOG_REMOTE_HEADING"));
+    assert!(present_body.contains("owner_host"));
     assert!(present_body.contains("github_split.set_hexpand(false)"));
     assert!(present_body.contains("catalog_split_row"));
     assert!(
@@ -207,9 +207,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
     let open_at = present_body
         .find("GITHUB_CATALOG_OPEN_HEADING")
         .expect("Open now");
-    let remote_at = present_body
-        .find("GITHUB_CATALOG_REMOTE_HEADING")
-        .expect("On GitHub");
+    let remote_at = present_body.find("owner_host").expect("owner sections");
     let local_at = present_body
         .find("GITHUB_CATALOG_LOCAL_HEADING")
         .expect("Local Repositories");
@@ -219,7 +217,7 @@ fn archive_center_keeps_the_896_by_512_catalog_budget() {
         .expect("left scroll");
     assert!(
         open_at < remote_at && remote_at < local_at && local_at < footer_at && footer_at < port_at,
-        "Open now, On GitHub, Local, then the archives footer share one left scroll"
+        "Open now, owner sections, Local, then the archives footer share one left scroll"
     );
     let list_port = picker
         .find("pub(crate) fn catalog_list_port")

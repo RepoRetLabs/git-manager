@@ -284,9 +284,15 @@ mod tests {
             .expect("window");
         window.present();
         reload.changes.inner.set_visible_child_name("commits");
-        let row = gtk::ListBoxRow::new();
-        row.set_tooltip_text(Some("note.txt"));
-        reload.changes.unstaged.append(&row);
+        {
+            let mut models = reload.changes.change_rows.borrow_mut();
+            models.unstaged.push(super::super::session::ChangeFileRow {
+                path: "note.txt".to_string(),
+                kind: crate::git::StatusKind::Modified,
+            });
+            models.unstaged_range = (usize::MAX, 0);
+        }
+        reload.changes.unstaged_wrap.set_visible(true);
         reload.changes.unstaged.set_visible(true);
         let mut parent = Some(reload.changes.unstaged.clone().upcast::<gtk::Widget>());
         while let Some(node) = parent {
@@ -295,9 +301,11 @@ mod tests {
         }
         super::super::sidebar::navigate_changes_edge(&reload, true);
         crate::test_support::pump_until("the file row takes focus", || {
-            row.has_focus()
-                || gtk::prelude::GtkWindowExt::focus(&window)
-                    .is_some_and(|widget| widget == row.clone().upcast::<gtk::Widget>())
+            reload.changes.unstaged.row_at_index(0).is_some_and(|row| {
+                row.has_focus()
+                    || gtk::prelude::GtkWindowExt::focus(&window)
+                        .is_some_and(|widget| widget == row.clone().upcast::<gtk::Widget>())
+            })
         });
         window.set_visible(false);
     }

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
 description: "Source-managed clone replacement and bounded package release checklist."
-version: "1.715.0"
+version: "1.729.0"
 status: current
 audience:
   - ai-agents
@@ -13,12 +13,12 @@ related:
   - ../SECURITY.md
   - ../CLI-GUIDE.md
   - ../CHANGELOG.md
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # Workboard
 
-**Updated:** 2026-12-06
+**Updated:** 2026-12-07
 
 **Primary program:** `source-managed-clones`
 
@@ -65,6 +65,7 @@ set. This board is an execution plan, not the shipped product contract.
 | Decision | Required implementation boundary |
 |----------|----------------------------------|
 | Linked means source-managed | Editing is allowed; every in-app commit path and Push refuses with an explanation and Detach guidance. UI disabling alone is insufficient. Ordinary repositories remain unchanged |
+| Push access is an ordinary repository | When an explicit repository list, or the live About body while signed-in Repository Management is open, reports push permission for the saved source, delete the private clone record and keep remotes. Commits and Push then use the ordinary paths, and a pending change shows the file lists. A response without push permission stays linked. The About cache cannot grant push. Detach still removes remotes and still blocks pushes to the old source. No socket on repository open, GitHub tab selection while that page stays closed, a timer, or FileMonitor |
 | Detach means independent | Commits become available; source Refresh/Pull/replacement stops. Preserve files, history and source identity without an automatic commit. Existing Restore Link must not silently re-enable updates over independent work |
 | External commits are expected | Detect local-only history and raw staged/worktree differences; do not classify commits as disposable from messages or authors. The explicit Update from source click authorizes replacement, with recovery preserved first |
 | Source authority is explicit | One click aligns the current branch and index with the verified source commit and restores source-owned paths. A fresh fetch that already matches HEAD returns current without replacing local edits or requiring replacement-only API evidence |
@@ -189,27 +190,24 @@ Keep these necessary steps; do not reopen unrelated feature work.
 
 ## Progress log
 
+- 2026-12-07: package version is 0.6.6. Existing `.deb` files were not rebuilt.
+- 2026-12-07 follow-up: the title-bar total matches the Local branches button height and stays unfilled until hover. The short id copies the full commit id. Choosing the date or subject opens History on that commit. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: the title-bar panel is one fixed width. Last commit: labels the date. All changes is the only list, so the total is not repeated. Counts share one right edge. A cut-off path shows its full name. Rows use the standard button height. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: hovering the title-bar worktree total washes the figures. A click opens the last commit, Copy, Recent changes, and All changes. A path opens on Files. All changes fills the preview in one scroll. Copy places that full diff on the clipboard. Conflicts left out of the total stay out of the list, the preview, and the paste. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: the title bar, to the right of Local branches, shows one total of the worktree against the last commit. A line staged and then edited again is counted once. The total is hidden when there is nothing to count. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: switching to GitHub leaves the changes list where it was. A row does not jump up under Repository Management. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: line counts use a monospace face, a / between the figures, and a shared right edge. Hover icons keep their gap. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: each Unstaged or Staged file shows added and removed lines, green + and red −. Unstaged is measured against the staged copy, and Staged against the last commit. Edit, stage, unstage, discard, and stash appear while the pointer is on that file. Focused tests only; no full suite, package, or commit.
+- 2026-12-07 follow-up: a long Unstaged, Staged, or Conflicts list keeps every path and draws only the rows on screen, plus a short margin. Stage all, commit, the counts, and keyboard movement still include every file. Focused tests only; no full suite, package, or commit.
+- 2026-12-06 follow-up: Repository Center groups signed-in GitHub repositories by owner. The signed-in account is first, then other owners by name. Linked clones stay under Clone from GitHub. Focused tests only; no full suite, package, or commit.
+- 2026-12-06 follow-up: `./src/build/run-dev.sh` compiles through Meson, and that build option still injected the old GitHub App client ID over the shipped OAuth App ID. The option is now empty, so the built-in ID is used. No full suite or commit.
+- 2026-12-06 follow-up: Sign in requests the OAuth App `repo` scope and ships that app's public client ID. An existing keyring token is unchanged until Sign out and Sign in. Focused tests only; no full suite, package, or commit.
+- 2026-12-06 follow-up: a signed-in Repository Management About response with push permission drops the private clone record and keeps the remote, including when that repository is missing from the signed-in list. A pending change then leaves Repository Management. The About cache cannot grant push. Focused tests only; no full suite, package, or commit.
+- 2026-12-06 follow-up: a repository list row with push permission drops the private clone record and keeps the remote, so commits and Push use the ordinary paths. Read-only rows stay linked. Focused tests only; no full suite, package, or commit.
 - 2026-12-06 follow-up: package version is 0.6.5. Existing `.deb` files were not rebuilt.
 - 2026-12-06 follow-up: Local only files on a linked clone no longer paint the uncommitted status icon in the repository list or Repository Center. A source-file edit still does. Focused test only; no full suite, package, or commit.
 - 2026-12-06 follow-up: Archive & Close on a linked clone packs the same non-ignored files as Archive locally, including files that cannot be committed, then closes. Ordinary repositories still ask for a commit. Focused test only; no full suite, package, or commit.
 - 2026-12-06 follow-up: restoring an archived linked clone left `.git/git-manager` group-writable, so the source fetch was refused and the GitHub tab showed “The source repository can't be reached.” Restore now seals that directory owner-only. Focused test only; no full suite, package, or commit.
-- 2026-12-06 follow-up: the release compile warned that `row_is_uncommitted` and `files_row_change_dot_visible` were unused. The file list still decides the tint and the change dot through `row_shows_uncommitted_change`, which calls the base check when nothing is local-only. The unused dot helper is gone. Focused tests only; no full suite, package, or commit.
-- 2026-12-06 follow-up: linked clones keep Repository Management open, including when local-only files exist. Files shows those files with a Local only icon, a green name, no change dot, and no uncommitted color on a folder that only contains them. Focused tests only; no full suite, package, or commit.
-- 2026-12-06 follow-up: a finished source update stores the current check before the button is painted, so **Up to date** stays disabled. Linked clones omit GitHub commit rows, the composer, and the uncommitted mark. The repository list no longer spins for terminal activity. Focused tests only; no full suite, package, or commit.
-- 2026-12-03 one-click correction verified: the four fail-first regressions
-  passed alone twice after the fixes; the open-repository saved-buffer variant
-  also passed twice. Catalog and open-repository application both covered staged
-  and disk overlaps, external local commits, retained local-only files and
-  verified recovery index/staged/disk data. The focused source-update, clone-route,
-  panel and sync group passed 146 tests (6.83 s). Retained conflict Results refuse
-  without clearing their lease or changing the checkout. The obsolete approval
-  builder, checkbox, response handler and confirmation classifier were removed.
-  Current results remain successful in both UI completion paths; actual updates
-  settle cached counts and refresh Files/panels. Declared pre/post certification
-  passed; development release rebuilt in 41.29 s with zero compiler warnings.
-  CLI-GUIDE 0.1.647, SECURITY 0.1.181 and CHANGELOG describe the new behavior.
-  No full suite, user-clone mutation, package rebuild/install or commit occurred.
-  Existing Debian artifacts predate this correction; use the development binary.
 - 2026-12-03 one-click fail-first evidence: both current-fetch route tests failed
   alone twice at their successful-result assertion (0.04–0.05 s), the known-current
   button failed alone twice at its disabled-action assertion (0.06–0.07 s), and
@@ -406,10 +404,6 @@ Keep these necessary steps; do not reopen unrelated feature work.
   retains a configured remote while marking the clone detached and asserts Pull
   refuses before updating HEAD. Run each alone twice before its guard and twice
   afterward. Existing ordinary commit and Detach controls must still pass.
-- 2026-12-03: User replaced legacy-only history repair with source-managed clone
-  replacement. Old procedures removed from the live plan; evidence archived.
-  Policy mapping is next. This change updates documentation only, not product code.
-
 ## Deferred
 
 | Concern | Disposition |
@@ -436,6 +430,20 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|-------|
+| 1.729.0 | Record package version 0.6.6 (2026-12-07) |
+| 1.728.0 | Record the title-bar total button box, commit-id copy, and History open (2026-12-07) |
+| 1.727.0 | Record the fixed-width All changes panel, aligned counts, and Last commit label (2026-12-07) |
+| 1.726.0 | Record the title-bar total panel: last commit, Copy, Recent changes, All changes, and Files open (2026-12-07) |
+| 1.725.0 | Record the title-bar worktree total to the right of Local branches (2026-12-07) |
+| 1.724.0 | Record that switching to GitHub leaves the changes list where it was (2026-12-07) |
+| 1.723.0 | Record monospace line counts, a slash, right alignment, and icon spacing (2026-12-07) |
+| 1.722.0 | Record added and removed line counts on Unstaged and Staged rows (2026-12-07) |
+| 1.721.0 | Record windowed Unstaged, Staged, and Conflicts lists (2026-12-07) |
+| 1.720.0 | Record Repository Center owner sections (2026-12-06) |
+| 1.719.0 | Record the dev build no longer overriding the OAuth App client ID (2026-12-06) |
+| 1.718.0 | Record OAuth App `repo` scope on device-code sign-in (2026-12-06) |
+| 1.717.0 | Record About-body push permission dropping a linked clone record (2026-12-06) |
+| 1.716.0 | Record list-row push permission dropping a linked clone record (2026-12-06) |
 | 1.715.0 | Record package version 0.6.5 (2026-12-06) |
 | 1.714.0 | Record the linked-clone clean status icon for Local only files (2026-12-06) |
 | 1.713.0 | Record linked-clone Archive & Close packing uncommitted files (2026-12-06) |

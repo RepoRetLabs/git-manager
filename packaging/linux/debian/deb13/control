@@ -1,6 +1,6 @@
 Package: git-manager
 Source: git-manager
-Version: 0.6.5
+Version: 0.6.6
 Section: gnome
 Priority: optional
 Architecture: amd64

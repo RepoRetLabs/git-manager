@@ -1,4 +1,5 @@
-//! GitHub App OAuth **device flow** (RFC 8628) and `GET /user`.
+//! OAuth App **device flow** (RFC 8628) and `GET /user`.
+//! The device-code request sends `scope=repo`.
 //!
 //! Public client only: a `client_id` may be empty or the test id [`TEST_CLIENT_ID`].
 //! There is no `client_secret` field or constant. Production HTTP is the Linux
@@ -146,7 +147,7 @@ const VIEWER_PRIVATE_REPOS_QUERY: &str = concat!(
     "query($first:Int!,$after:String){viewer{repositories(first:$first,after:$after,",
     "privacy:PRIVATE,affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],",
     "ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER]){",
-    "pageInfo{hasNextPage endCursor}nodes{name isPrivate owner{login}}}}}"
+    "pageInfo{hasNextPage endCursor}nodes{name isPrivate owner{login} viewerPermission}}}}}"
 );
 
 /// Stop after this many `GET /user/installations` pages.

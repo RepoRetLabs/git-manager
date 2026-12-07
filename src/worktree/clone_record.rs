@@ -335,6 +335,59 @@ pub fn clone_record_commit_running(
     busy.lock().ok().is_some_and(|set| set.contains(path))
 }
 
+/// Drop the private clone record when `repos` says the signed-in account can
+/// push to the saved source. Remotes stay. A row without push permission
+/// leaves the link in place. Returns whether the record was removed.
+pub fn adopt_pushable_clone(
+    workdir: &Path,
+    repos: &[crate::github::GithubRemoteRepo],
+) -> Result<bool, git2::Error> {
+    crate::git::with_worktree_operation(workdir, "adopt pushable clone", || {
+        adopt_pushable_clone_locked(workdir, repos)
+    })
+}
+
+fn adopt_pushable_clone_locked(
+    workdir: &Path,
+    repos: &[crate::github::GithubRemoteRepo],
+) -> Result<bool, git2::Error> {
+    let Some(state) = read_clone_state_checked(workdir)? else {
+        return Ok(false);
+    };
+    let pushable = repos.iter().any(|repo| {
+        repo.can_push
+            && repo.owner.eq_ignore_ascii_case(&state.record.source.owner)
+            && repo.name.eq_ignore_ascii_case(&state.record.source.name)
+    });
+    if !pushable {
+        return Ok(false);
+    }
+    let repo = git2::Repository::open(workdir)?;
+    let private = repo.path().join(PRIVATE_CLONE_REL);
+    match fs::symlink_metadata(&private) {
+        Ok(meta) if meta.file_type().is_file() => {
+            fs::remove_file(&private).map_err(|err| {
+                git2::Error::from_str(&format!("cannot remove private clone state: {err}"))
+            })?;
+        }
+        Ok(_) => {
+            return Err(git2::Error::from_str("private clone state is not a file"));
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => {
+            return Err(git2::Error::from_str(&format!(
+                "cannot inspect private clone state: {err}"
+            )));
+        }
+    }
+    if read_clone_state_checked(workdir)?.is_some() {
+        return Err(git2::Error::from_str(
+            "A committed clone record still treats this folder as a source mirror.",
+        ));
+    }
+    Ok(true)
+}
+
 /// Record a newly cloned source without changing HEAD or the index.
 pub fn record_clone(workdir: &Path, record: &CloneRecord) -> Result<(), git2::Error> {
     crate::git::with_worktree_operation(workdir, "record clone state", || {

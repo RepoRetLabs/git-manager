@@ -147,6 +147,8 @@ pub(crate) struct PreviewPane {
     pub(crate) empty_slide: PreviewSlideLayout,
     pub(crate) binary_slide: PreviewSlideLayout,
     pub(crate) media_slide: PreviewSlideLayout,
+    /// Continuous worktree review. The stack child is `review`.
+    pub(crate) review_host: gtk::Box,
     pub(crate) preview_grid: gtk::Box,
     pub(crate) after_only: Rc<Cell<bool>>,
     pub(crate) slide_progress: Rc<Cell<f64>>,
@@ -303,6 +305,11 @@ pub(crate) struct HistoryReload {
     /// from here instead of jumping to the first or last commit.
     pub(crate) history_cursor: Rc<Cell<Option<HistoryCursor>>>,
     pub(crate) branches: gtk::DropDown,
+    /// Worktree against the last commit, shown to the right of Local branches.
+    pub(crate) branch_diff: gtk::Box,
+    pub(crate) branch_popover: gtk::Popover,
+    pub(crate) branch_review_host: gtk::Box,
+    pub(crate) branch_review: Rc<RefCell<Option<git::WorktreeReview>>>,
     pub(crate) selected_branch: Rc<RefCell<Option<String>>>,
     pub(crate) ignore_branch: Rc<Cell<bool>>,
     pub(crate) changes: ChangesPane,
@@ -637,8 +644,11 @@ pub(crate) struct GithubCatalogPane {
     /// **Open now**. One row, the active repository, or hidden when nothing is open.
     pub(crate) open_box: gtk::Box,
     pub(crate) open_list: gtk::ListBox,
-    /// **On GitHub**. Hidden while signed out. The open repository is not in this list.
+    /// **On GitHub**. Hidden while signed out. Owner sections live in [`Self::owner_host`].
     pub(crate) github_box: gtk::Box,
+    /// One heading and list per repository owner. The signed-in account is first.
+    pub(crate) owner_host: gtk::Box,
+    pub(crate) owner_lists: Rc<RefCell<Vec<gtk::ListBox>>>,
     /// **Clone from GitHub**. Linked clones in the projects folder, excluding the open one.
     pub(crate) clone_list: gtk::ListBox,
     pub(crate) clone_empty: gtk::Label,
@@ -806,6 +816,24 @@ impl TreeScrollHold {
     }
 }
 
+/// One stored Changes file. The list paints only the visible window of these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ChangeFileRow {
+    pub(crate) path: String,
+    pub(crate) kind: git::StatusKind,
+}
+
+/// Full Unstaged, Staged, and Conflicts lists, plus the indexes currently painted.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ChangeRowModels {
+    pub(crate) unstaged: Vec<ChangeFileRow>,
+    pub(crate) staged: Vec<ChangeFileRow>,
+    pub(crate) conflicts: Vec<ChangeFileRow>,
+    pub(crate) unstaged_range: (usize, usize),
+    pub(crate) staged_range: (usize, usize),
+    pub(crate) conflict_range: (usize, usize),
+}
+
 /// Changes mode: status lists + commit composer.
 #[derive(Clone)]
 pub(crate) struct ChangesPane {
@@ -940,4 +968,18 @@ pub(crate) struct ChangesPane {
     pub(crate) folder_tally_child: Rc<RefCell<Option<gio::Subprocess>>>,
     /// Summary paths when the selection is not exactly one folder.
     pub(crate) file_size_rels: Rc<RefCell<Vec<PathBuf>>>,
+    /// Every uncommitted path. Widgets exist only for the visible window.
+    pub(crate) change_rows: Rc<RefCell<ChangeRowModels>>,
+    /// Ignores scroll events caused by rebuilding that window.
+    pub(crate) change_window_lock: Rc<Cell<bool>>,
+    pub(crate) change_scroll_bound: Rc<Cell<bool>>,
+    /// Measured file-row height. Spacers use this so the scrollbar matches the list.
+    pub(crate) change_row_px: Rc<Cell<i32>>,
+    /// Bumps on each window rebuild so a late scroll restore cannot jump backward.
+    pub(crate) change_scroll_gen: Rc<Cell<u64>>,
+    /// Added and removed lines for painted Unstaged and Staged rows.
+    pub(crate) line_stats: Rc<RefCell<HashMap<(String, git::StatusSide), (u32, u32)>>>,
+    /// Drops a line-count result that started before the latest status.
+    pub(crate) line_stat_gen: Rc<Cell<u64>>,
+    pub(crate) line_stat_poll: Rc<RefCell<Option<glib::SourceId>>>,
 }

@@ -98,6 +98,61 @@ overlay-split-view.pane-split > border {
   margin-left: 6px;
 }
 
+/* Same box as a header button: 24px plus 5px padding, 9px corners.
+   Unfilled until hover, so it does not look pressed at rest. */
+.branch-line-total {
+  min-height: 24px;
+  min-width: 16px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+}
+
+.branch-line-total:hover,
+.branch-line-total:focus-visible {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+popover.branch-review contents {
+  padding: 0;
+  min-width: 420px;
+}
+
+popover.branch-review button.flat:not(.commit-hash):not(.branch-review-commit) {
+  min-height: 34px;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+
+popover.branch-review button.commit-hash {
+  min-height: 0;
+  padding: 2px 4px;
+  font-weight: 400;
+}
+
+popover.branch-review button.commit-hash.copied {
+  opacity: 0.45;
+}
+
+popover.branch-review button.branch-review-commit {
+  min-height: 0;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.branch-review-fold {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border-radius: 9px;
+}
+
+.branch-review-patch {
+  font-family: ui-monospace, monospace;
+}
+
 /* Shrink the label only; the path button keeps a 240px CSS cap. */
 label.header-repo-path {
   min-width: 0;
@@ -602,11 +657,62 @@ list.changes-files > row.commit-file {
   min-height: 0;
   padding: 0;
 }
+list.changes-files > row.history-spacer,
+list.changes-files > row.history-spacer:hover,
+list.changes-files > row.history-spacer:selected {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}
+list.changes-files > row.history-spacer > box {
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  border: none;
+}
 list.changes-files > row.commit-file image.commit-file-icon {
   -gtk-icon-size: 16px;
 }
 list.changes-files > row.commit-file .commit-file-name {
   font-size: inherit;
+}
+list.changes-files > row.commit-file .change-line-add,
+list.changes-files > row.commit-file .change-line-del,
+list.changes-files > row.commit-file .change-line-slash,
+.branch-line-total .change-line-add,
+.branch-line-total .change-line-del,
+.branch-line-total .change-line-slash,
+.branch-review .change-line-add,
+.branch-review .change-line-del,
+.branch-review .change-line-slash {
+  font-family: ui-monospace, monospace;
+  font-weight: normal;
+  font-size: inherit;
+}
+list.changes-files > row.commit-file .change-line-add,
+.branch-line-total .change-line-add,
+.branch-review .change-line-add {
+  color: @success_color;
+}
+list.changes-files > row.commit-file .change-line-del,
+.branch-line-total .change-line-del,
+.branch-review .change-line-del {
+  color: @destructive_color;
+}
+list.changes-files > row.commit-file .change-line-slash,
+.branch-line-total .change-line-slash,
+.branch-review .change-line-slash {
+  color: alpha(@theme_fg_color, 0.55);
+  padding: 0 0.4em;
+}
+list.changes-files > row.commit-file.selected .change-line-slash {
+  color: @accent_fg_color;
+}
+list.changes-files > row.commit-file .change-line-stats {
+  padding-right: 0;
 }
 list.changes-files > row.commit-file button.change-stage,
 list.changes-files > row.commit-file button.change-edit-files,

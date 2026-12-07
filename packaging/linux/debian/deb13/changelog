@@ -1,3 +1,11 @@
+git-manager (0.6.6) unstable; urgency=medium
+
+  * Version 0.6.6. The title bar shows the worktree total and its
+    review. Line counts, owner groups, and push access ship.
+    Verbs in CLI-GUIDE.md.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Mon, 07 Dec 2026 00:00:00 +0000
+
 git-manager (0.6.5) unstable; urgency=medium
 
   * Version 0.6.5. Linked clones keep local-only files, archive them on

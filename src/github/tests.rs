@@ -424,9 +424,14 @@ fn request_device_code_posts_client_id_only() {
     assert_eq!(posts[0].url, DEVICE_CODE_URL);
     assert_eq!(
         posts[0].fields,
-        vec![("client_id".into(), TEST_CLIENT_ID.into())]
+        vec![
+            ("client_id".into(), TEST_CLIENT_ID.into()),
+            (
+                "scope".into(),
+                crate::github::oauth::DEVICE_FLOW_SCOPE.into()
+            ),
+        ]
     );
-    assert!(posts[0].fields.iter().all(|(key, _)| key != "scope"));
 }
 
 #[test]
@@ -452,14 +457,14 @@ fn sign_in_dialog_code_block_has_copy() {
 
 #[test]
 fn baked_client_id_ships_when_the_build_option_is_empty() {
-    assert!(BAKED_GITHUB_CLIENT_ID.starts_with("Iv"));
+    assert_eq!(BAKED_GITHUB_CLIENT_ID, "Ov23liRGb8Rk9DSLDwQY");
     assert!(BAKED_GITHUB_CLIENT_ID.len() >= 16);
     assert_eq!(client_id_from_build(None), BAKED_GITHUB_CLIENT_ID);
     assert_eq!(client_id_from_build(Some("")), BAKED_GITHUB_CLIENT_ID);
     assert_eq!(client_id_from_build(Some("  ")), BAKED_GITHUB_CLIENT_ID);
     assert_eq!(client_id_from_build(Some("Iv1.packager")), "Iv1.packager");
     assert!(!compile_time_client_id().is_empty());
-    assert!(compile_time_client_id().starts_with("Iv"));
+    assert_eq!(compile_time_client_id(), BAKED_GITHUB_CLIENT_ID);
 }
 
 #[test]
@@ -843,6 +848,7 @@ fn t8_parse_user_repos_requires_fields() {
     assert_eq!(repos.len(), 2);
     assert_eq!(repos[0].slug(), "acme/app");
     assert!(!repos[0].private);
+    assert!(!repos[0].can_push);
     assert_eq!(
         github_clone_url_to_fetch(&repos[0]).unwrap(),
         "https://github.com/acme/app.git"
@@ -1020,6 +1026,20 @@ fn t8_picker_open_does_not_use_transport() {
         GithubNetworkReason::FirstEnter
     ));
     assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
+}
+
+#[test]
+fn listed_push_permission_follows_the_repo_payload() {
+    let json = r#"[{"name":"app","owner":{"login":"acme"},"private":false,"clone_url":"https://github.com/acme/app.git","permissions":{"admin":false,"push":true,"pull":true}},{"name":"notes","owner":{"login":"acme"},"private":false,"clone_url":"https://github.com/acme/notes.git","permissions":{"admin":false,"push":false,"pull":true}},{"name":"org","owner":{"login":"acme"},"private":true,"clone_url":"https://github.com/acme/org.git","viewerPermission":"MAINTAIN"}]"#;
+    let listed = parse_user_repos(json).expect("parse");
+    assert!(listed[0].can_push);
+    assert!(!listed[1].can_push);
+    assert!(listed[2].can_push);
+    assert!(!parse_user_repos(
+        r#"[{"name":"app","owner":{"login":"acme"},"private":false,"clone_url":"https://github.com/acme/app.git","viewerPermission":"READ"}]"#
+    )
+    .unwrap()[0]
+        .can_push);
 }
 
 #[test]
@@ -1450,6 +1470,19 @@ fn t10c_catalog_opens_on_listed_worktree() {
     assert_eq!(catalog_membership(true, false), CatalogMembership::OpenNow);
     assert_eq!(catalog_membership(false, true), CatalogMembership::OnGitHub);
     assert_eq!(catalog_membership(false, false), CatalogMembership::Local);
+    let owners = ["RepoRet", "shainemeister", "RepoRet", "RepoRetLabs", "  "];
+    let sections = github_owner_sections(&owners, "shainemeister");
+    assert_eq!(sections.len(), 3);
+    assert_eq!(sections[0].owner, "shainemeister");
+    assert_eq!(sections[0].indexes, vec![1]);
+    assert_eq!(sections[1].owner, "RepoRet");
+    assert_eq!(sections[1].indexes, vec![0, 2]);
+    assert_eq!(sections[2].owner, "RepoRetLabs");
+    assert_eq!(sections[2].indexes, vec![3]);
+    let alpha = github_owner_sections(&owners, "");
+    assert_eq!(alpha[0].owner, "RepoRet");
+    assert_eq!(alpha[1].owner, "RepoRetLabs");
+    assert_eq!(alpha[2].owner, "shainemeister");
     assert!(!catalog_github_row_visible("Acme/App", Some("acme/app")));
     assert!(catalog_github_row_visible("acme/other", Some("acme/app")));
     assert!(catalog_github_row_visible("acme/app", None));
@@ -2670,6 +2703,27 @@ fn t21_repo_about_parse_uses_subscribers_not_watchers() {
     assert!(no_watchers.description.is_empty());
     assert_eq!(no_watchers.watching, 0);
     assert_eq!(no_watchers.forks, 2);
+    assert!(!parsed.can_push);
+    assert!(!no_watchers.can_push);
+}
+
+#[test]
+fn about_push_permission_follows_the_repo_payload() {
+    let push = parse_repo_about(
+        r#"{"description":"A library","stargazers_count":1,"subscribers_count":0,"forks_count":0,"permissions":{"push":true}}"#,
+    )
+    .expect("push");
+    assert!(push.can_push);
+    let read_only = parse_repo_about(
+        r#"{"description":"A library","stargazers_count":1,"subscribers_count":0,"forks_count":0,"permissions":{"push":false,"admin":true}}"#,
+    )
+    .expect("read only");
+    assert!(!read_only.can_push);
+    let maintain = parse_repo_about(
+        r#"{"description":"A library","stargazers_count":1,"subscribers_count":0,"forks_count":0,"viewerPermission":"MAINTAIN"}"#,
+    )
+    .expect("maintain");
+    assert!(maintain.can_push);
 }
 
 #[test]
@@ -2773,14 +2827,26 @@ fn t26_about_cache_roundtrip_and_rejects_mismatch() {
         stars: 12,
         watching: 3,
         forks: 1,
+        can_push: false,
     };
     let body = github_about_cache_body(&repo, &about);
     assert!(body.contains("\"version\":1"));
     assert!(!body.contains("access_token"));
     assert!(!body.contains("ghu_"));
     assert!(!body.contains("stargazers_count"));
+    assert!(!body.contains("can_push"));
     let parsed = parse_github_about_cache(&body, &repo).expect("cache");
     assert_eq!(parsed, about);
+    assert!(!parsed.can_push);
+    let mut granted = about.clone();
+    granted.can_push = true;
+    let stored = github_about_cache_body(&repo, &granted);
+    assert!(!stored.contains("can_push"));
+    let from_live = parse_github_about_cache(&stored, &repo).expect("cache ignores live push");
+    assert!(!from_live.can_push);
+    let poisoned = body.replacen('}', r#","can_push":true}"#, 1);
+    let from_disk = parse_github_about_cache(&poisoned, &repo).expect("poisoned cache");
+    assert!(!from_disk.can_push);
     let other = picker_local("acme", "other");
     assert!(parse_github_about_cache(&body, &other).is_none());
     let tmp = tempfile::tempdir().expect("temp");

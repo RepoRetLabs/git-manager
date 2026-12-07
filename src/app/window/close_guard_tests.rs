@@ -667,6 +667,17 @@ fn status_has(reload: &super::super::session::HistoryReload, probe: &str) -> boo
     {
         return true;
     }
+    let listed = reload.changes.change_rows.borrow();
+    let in_model = listed
+        .unstaged
+        .iter()
+        .chain(listed.staged.iter())
+        .chain(listed.conflicts.iter())
+        .any(|row| row.path == probe);
+    drop(listed);
+    if in_model {
+        return true;
+    }
     let mut index = 0;
     while let Some(row) = reload.changes.unstaged.row_at_index(index) {
         if super::super::files_changes::change_row_path(&row).as_deref() == Some(probe) {

@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.36"
+version: "1.0.38"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-10-29"
+last_updated: "2026-12-07"
 ---
 
 # docs/research/
@@ -34,6 +34,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 
 | File | Function |
 |------|----------|
+| [branch-total-popover/](./branch-total-popover/README.md) | Picture of the title-bar total panel, newest file first, with Copy at the top right |
 | [core-host-architecture/](./core-host-architecture/README.md) | Core, host, and payload map already used as repo structure |
 | [archive/](./archive/README.md) | Notes and packs that are not on the product road |
 
@@ -47,6 +48,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.38 | The title-bar sketch sorts files by latest edit and adds Copy (2026-12-07) |
+| 1.0.37 | Index the title-bar worktree-total sketch (2026-12-07) |
 | 1.0.36 | Road sources moved to docs/plan/product-road. Other notes are under archive/ (2026-10-29) |
 | 1.0.35 | Index the 2026-10-28 security read (2026-10-28) |
 | 1.0.34 | `icon-transformation-update/`, `markdown-enhancement/`, and `markdown-enhancement-2/` are archived (2026-10-28) |

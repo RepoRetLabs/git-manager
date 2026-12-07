@@ -458,14 +458,21 @@ pub(crate) fn show_multi_pick_empty(reload: &HistoryReload) {
 }
 
 fn show_one_pick(reload: &HistoryReload, pick: &ChangePick) {
-    let Some(row) = pick_row(reload, pick) else {
-        show_one_file_empty(reload);
+    if let Some(row) = pick_row(reload, pick) {
+        match pick {
+            ChangePick::File { path, side } => show_change_sides(reload, path, *side, &row),
+            ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, &row),
+        }
         return;
-    };
-    match pick {
-        ChangePick::File { path, side } => show_change_sides(reload, path, *side, &row),
-        ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, &row),
     }
+    // A windowed Changes list drops rows that left the screen. The file is
+    // still selected; load its diff without scrolling back to it.
+    if let ChangePick::File { path, side } = pick {
+        let row = gtk::ListBoxRow::new();
+        show_change_sides(reload, path, *side, &row);
+        return;
+    }
+    show_one_file_empty(reload);
 }
 
 fn apply_click_picks(
@@ -489,19 +496,17 @@ fn apply_click_picks(
 }
 
 fn side_ordered(reload: &HistoryReload, side: git::StatusSide) -> Vec<ChangePick> {
-    let list = match side {
-        git::StatusSide::Unstaged => &reload.changes.unstaged,
-        git::StatusSide::Staged => &reload.changes.staged,
+    let models = reload.changes.change_rows.borrow();
+    let rows = match side {
+        git::StatusSide::Unstaged => &models.unstaged,
+        git::StatusSide::Staged => &models.staged,
     };
-    let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if let Some(path) = change_row_path(&row) {
-            out.push(ChangePick::File { path, side });
-        }
-        i += 1;
-    }
-    out
+    rows.iter()
+        .map(|row| ChangePick::File {
+            path: row.path.clone(),
+            side,
+        })
+        .collect()
 }
 
 fn stash_ordered(reload: &HistoryReload) -> Vec<ChangePick> {

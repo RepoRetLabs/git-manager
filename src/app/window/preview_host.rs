@@ -42,6 +42,15 @@ pub(crate) fn set_empty_copy(page: &adw::StatusPage, title: &str, description: &
 }
 
 impl PreviewPane {
+    pub(crate) fn show_worktree_review(&self, page: &gtk::Box) {
+        self.hide_hunk_nav();
+        while let Some(child) = self.review_host.first_child() {
+            self.review_host.remove(&child);
+        }
+        self.review_host.append(page);
+        self.stack.set_visible_child_name("review");
+    }
+
     pub(crate) fn show_none(&self) {
         self.clear_hunk_chrome();
         if self.last_sides.borrow().is_none()
@@ -1622,6 +1631,14 @@ pub(crate) fn build_preview_pane(
     stack.add_named(&preview_clip, Some("preview"));
     stack.add_named(&binary_clip, Some("binary"));
     stack.add_named(&media_clip, Some("media"));
+    let review_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    review_host.add_css_class("branch-review");
+    let review_scroll = gtk::ScrolledWindow::builder()
+        .hexpand(true)
+        .vexpand(true)
+        .child(&review_host)
+        .build();
+    stack.add_named(&review_scroll, Some("review"));
     stack.set_visible_child_name("none");
     stack.set_hexpand(true);
     stack.set_vexpand(true);
@@ -1709,6 +1726,7 @@ pub(crate) fn build_preview_pane(
         empty_slide,
         binary_slide,
         media_slide,
+        review_host,
         preview_grid: preview_page,
         after_only: Rc::new(Cell::new(false)),
         slide_progress: Rc::new(Cell::new(0.0)),

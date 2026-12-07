@@ -2572,6 +2572,13 @@ pub(crate) fn load_history_then(
             return then;
         }
     };
+    let repos = reload.github_repos.borrow().clone();
+    if let Err(err) = crate::worktree::clone_record::adopt_pushable_clone(&path, &repos) {
+        reload.post_toast(adw::Toast::new(&format!(
+            "Could not open {} for commits: {err}",
+            recents::basename_label(&path)
+        )));
+    }
     let branches = match git::load_local_branches(&path) {
         Ok(branches) => branches,
         Err(err) => {

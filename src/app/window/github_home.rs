@@ -653,6 +653,7 @@ fn overlay_pending_open_about(reload: &HistoryReload) {
             stars: 0,
             watching: 0,
             forks: 0,
+            can_push: false,
         });
         reload.github_about_loaded.set(true);
     }
@@ -717,6 +718,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
                     stars: 0,
                     watching: 0,
                     forks: 0,
+                    can_push: false,
                 });
                 reload.github_about_loaded.set(true);
             }
@@ -735,6 +737,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
                 stars: 0,
                 watching: 0,
                 forks: 0,
+                can_push: false,
             });
             reload.github_about_loaded.set(true);
         }
@@ -750,8 +753,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     paint_github_repo_kind(reload, show);
     paint_account_title(reload);
     paint_github_about(reload, show);
-    let is_linked_clone = clone_state.as_ref().is_some_and(|state| state.linked);
-    if show && signed_in && repo.is_some() && !is_linked_clone && github_account_view_open(reload) {
+    if show && signed_in && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
     }
 }
@@ -963,10 +965,14 @@ fn apply_github_about_fetch(
                     about.description = text;
                 }
             }
+            let can_push = about.can_push;
             *reload.github_about.borrow_mut() = Some(about);
             reload.github_about_loaded.set(true);
             *reload.github_about_repo.borrow_mut() = Some(slug.to_string());
             paint_github_about(reload, true);
+            if can_push {
+                release_open_clone_for_push(reload, &repo);
+            }
         }
         Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(
             reload,
@@ -976,6 +982,40 @@ fn apply_github_about_fetch(
             "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
         )),
         Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+/// The live About body said this account can push. Drop the private clone
+/// record and keep the remote. The About cache does not carry that permission.
+fn release_open_clone_for_push(reload: &HistoryReload, repo: &github::GithubRepoRef) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let mut row = github::GithubRemoteRepo::new(
+        repo.owner.clone(),
+        repo.name.clone(),
+        format!("https://github.com/{}.git", repo.slug()),
+        false,
+    );
+    row.can_push = true;
+    match crate::worktree::clone_record::adopt_pushable_clone(&path, std::slice::from_ref(&row)) {
+        Ok(true) => {
+            reload.github_catalog_panel_cache.borrow_mut().remove(&path);
+            reload
+                .github_catalog_sync_checked
+                .borrow_mut()
+                .remove(&path);
+            super::repo_watch::reload_history_scope(&path, reload);
+            sync_github_home(reload);
+            super::files_changes::refresh_changes(reload);
+            reload.post_toast(adw::Toast::new(
+                "You can commit and push to this repository.",
+            ));
+        }
+        Ok(false) => {}
+        Err(err) => reload.post_toast(adw::Toast::new(&format!(
+            "Could not open this repository for commits: {err}"
+        ))),
     }
 }
 
@@ -1411,6 +1451,7 @@ fn note_open_about_description(reload: &HistoryReload, path: &Path, description:
                 stars: 0,
                 watching: 0,
                 forks: 0,
+                can_push: false,
             });
         }
     }
@@ -1989,6 +2030,70 @@ pub(crate) fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
     }
 }
 
+fn library_worktree_paths(reload: &HistoryReload) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut push = |path: std::path::PathBuf| {
+        if !out.iter().any(|have| have == &path) {
+            out.push(path);
+        }
+    };
+    if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
+        let opened = crate::host::linux::common::library::load(reload.settings.as_ref());
+        for path in library::list_worktrees_ordered(&grant, 1, &opened).paths {
+            push(path);
+        }
+        for dir in library::list_plain_dirs_under(&grant).paths {
+            for path in library::list_worktrees_ordered(&dir, 1, &opened).paths {
+                push(path);
+            }
+        }
+    }
+    if let Some(open) = reload.opened_repo.borrow().clone() {
+        push(open);
+    }
+    out
+}
+
+/// When the explicit repository list says this account can push, drop the
+/// private clone record and keep the remote. Read-only rows stay linked.
+pub(crate) fn adopt_listed_push_clones(reload: &HistoryReload, repos: &[github::GithubRemoteRepo]) {
+    if !repos.iter().any(|repo| repo.can_push) {
+        return;
+    }
+    let mut adopted = Vec::new();
+    for path in library_worktree_paths(reload) {
+        match crate::worktree::clone_record::adopt_pushable_clone(&path, repos) {
+            Ok(true) => adopted.push(path),
+            Ok(false) => {}
+            Err(err) => reload.post_toast(adw::Toast::new(&format!(
+                "Could not open {} for commits: {err}",
+                recents::basename_label(&path)
+            ))),
+        }
+    }
+    if adopted.is_empty() {
+        return;
+    }
+    let open = reload.opened_repo.borrow().clone();
+    for path in &adopted {
+        reload.github_catalog_panel_cache.borrow_mut().remove(path);
+        reload.github_catalog_sync_checked.borrow_mut().remove(path);
+        if open
+            .as_ref()
+            .is_some_and(|opened| super::library_picker::catalog_same_path(opened, path))
+        {
+            super::repo_watch::reload_history_scope(path, reload);
+            sync_github_home(reload);
+        }
+    }
+    let notice = if adopted.len() == 1 {
+        "You can commit and push to this repository.".to_string()
+    } else {
+        format!("You can commit and push to {} repositories.", adopted.len())
+    };
+    reload.post_toast(adw::Toast::new(&notice));
+}
+
 pub(crate) fn hydrate_github_repos_from_disk(reload: &HistoryReload) {
     if !reload.github_repos.borrow().is_empty() {
         return;
@@ -2146,6 +2251,7 @@ fn apply_github_repos_fetch(
                 }
             }
             store_github_repos_list_cache(reload, &listed);
+            adopt_listed_push_clones(reload, &listed.repos);
             reload.github_repos_network_ok.set(true);
             let had_cache = same_rows && reason == github::GithubNetworkReason::FirstEnter;
             if let Some(hint) = hint {
@@ -2797,6 +2903,8 @@ fn finish_github_clone_ok(
     then: super::clone_open::CloneThen,
 ) {
     with_worktree_git_identity(reload, path, "Could not set Git identity", || {});
+    let repos = reload.github_repos.borrow().clone();
+    adopt_listed_push_clones(reload, &repos);
     fill_library(reload);
     reload
         .github_catalog_locals

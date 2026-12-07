@@ -571,6 +571,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     }
     wire_repo_tree(reload);
+    super::branch_review::bind_branch_review(reload);
     reload.show_changes.connect_activate(clone!(
         #[strong]
         reload,

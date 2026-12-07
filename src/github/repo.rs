@@ -281,6 +281,7 @@ fn parse_graphql_repo_node(value: &Value) -> Result<GithubRemoteRepo, GitHubErro
         clone_url,
         private,
         pushed_at_unix: None,
+        can_push: github_repo_can_push(map),
     };
     github_clone_url_to_fetch(&repo)?;
     Ok(repo)
@@ -294,6 +295,7 @@ pub fn merge_github_remote_repos(into: &mut Vec<GithubRemoteRepo>, extra: Vec<Gi
             .find(|row| github_remote_slug_eq(row, &repo))
         {
             existing.private |= repo.private;
+            existing.can_push |= repo.can_push;
             if existing.pushed_at_unix.is_none() {
                 existing.pushed_at_unix = repo.pushed_at_unix;
             }
@@ -407,6 +409,7 @@ fn parse_user_repo_fields(value: &Value) -> Result<GithubRemoteRepo, GitHubError
             .get("pushed_at")
             .and_then(Value::as_str)
             .and_then(github_iso8601_to_unix),
+        can_push: github_repo_can_push(map),
     };
     github_clone_url_to_fetch(&repo)?;
     Ok(repo)
@@ -453,6 +456,24 @@ fn ymd_hms_to_unix(
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = (era as i64) * 146097 + i64::from(doe) - 719468;
     Some(days * 86400 + i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second))
+}
+
+/// REST `permissions.push`, or GraphQL `viewerPermission` of WRITE,
+/// MAINTAIN, or ADMIN. Absent means this payload does not grant push.
+pub(crate) fn github_repo_can_push(map: &Map<String, Value>) -> bool {
+    if map
+        .get("permissions")
+        .and_then(Value::as_object)
+        .and_then(|perms| perms.get("push"))
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return true;
+    }
+    matches!(
+        map.get("viewerPermission").and_then(Value::as_str),
+        Some("ADMIN" | "MAINTAIN" | "WRITE")
+    )
 }
 
 fn repo_private_flag(map: &Map<String, Value>) -> Result<bool, GitHubError> {

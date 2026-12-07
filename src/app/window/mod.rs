@@ -5,6 +5,7 @@ pub(crate) mod archive_auto;
 pub(crate) mod archive_center;
 pub(crate) mod archive_freshness;
 pub(crate) mod archive_popover;
+pub(crate) mod branch_review;
 pub(crate) mod card_archive_menu;
 pub(crate) mod card_menu_gate;
 pub(crate) mod card_open_links;
@@ -89,6 +90,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("github_auth.rs"),
     include_str!("../../host/linux/common/ui/files_tree.rs"),
     include_str!("files_changes.rs"),
+    include_str!("branch_review.rs"),
     include_str!("changes_menu.rs"),
     include_str!("tools_host.rs"),
     include_str!("island.rs"),
@@ -355,6 +357,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["history-branch"])
         .build();
     branch_dropdown.update_property(&[gtk::accessible::Property::Label("Local branches")]);
+    let branch_diff = files_changes::branch_line_total_box();
+    let branch_popover = gtk::Popover::new();
+    branch_popover.set_parent(&branch_diff);
+    branch_popover.add_css_class("branch-review");
+    branch_popover.set_position(gtk::PositionType::Bottom);
+    let branch_review_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    branch_review_host.set_width_request(branch_review::BRANCH_REVIEW_WIDTH);
+    branch_popover.set_child(Some(&branch_review_host));
 
     let github_home = build_github_home_pane();
     let changes = build_changes_pane(&scrolled, &changes_pending);
@@ -772,6 +782,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     unstage_all_action.set_enabled(false);
     header.pack_start(&history_toggle);
     header.pack_start(&branch_dropdown);
+    header.pack_start(&branch_diff);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
     let tools_toggle = gtk::ToggleButton::builder()
@@ -892,6 +903,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         selected_file: selected_file.clone(),
         history_cursor: Rc::new(Cell::new(None)),
         branches: branch_dropdown.clone(),
+        branch_diff: branch_diff.clone(),
+        branch_popover: branch_popover.clone(),
+        branch_review_host: branch_review_host.clone(),
+        branch_review: Rc::new(RefCell::new(None)),
         selected_branch: selected_branch.clone(),
         ignore_branch: ignore_branch.clone(),
         changes: changes.clone(),
