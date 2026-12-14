@@ -1,9 +1,9 @@
 Git Manager — Security and code-validation certification
 Phase: pre
 OverallPass: true
-GitCommit: a0cce2bed748914092bb19d1e0eb86454bdec336
+GitCommit: 1fe30bb38913c451562d5a1336c9d8d8c2c564dd
 GitBranch: main
-GeneratedAt: 2026-11-22T18:37:16Z
+GeneratedAt: 2026-12-14T03:03:50Z
 
 == Security ==
 OverallPass: true
@@ -16,7 +16,7 @@ CriticalFailed: false
 == Checks ==
 - [PASS] cargo-fmt (CodeValidation) exit 0
 - [PASS] cargo-clippy (CodeValidation) exit 0
-- [PASS] cargo-audit (Security) exit 0; 5 allowed warnings; local advisory database (no fetch)
+- [PASS] cargo-audit (Security) exit 0; 9 allowed warnings; local advisory database (no fetch)
 - [PASS] pylint (CodeValidation) exit 0
 - [PASS] bandit (Security) exit 0
 

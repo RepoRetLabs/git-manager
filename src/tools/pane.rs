@@ -270,6 +270,11 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {
+            action: "win.repo-search",
+            normally: &["<Control><Alt>f"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
             action: "win.show-github-tab",
             normally: &["<Control>2"],
             while_terminal: TOOLS_CAPTURE_NONE,

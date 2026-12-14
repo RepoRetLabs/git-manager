@@ -46,8 +46,8 @@ pub(crate) fn last_ignore_toast() -> Option<adw::Toast> {
 use crate::recents;
 use crate::settings::{
     self, KEY_APP_SUCCESS_SOUND, KEY_AUTO_HIDE_YAML_FRONT_MATTER, KEY_GITHUB_ACCOUNT,
-    KEY_OPEN_TOOLS_WHEN_WIDE, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
-    KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
+    KEY_OPEN_TOOLS_WHEN_WIDE, KEY_PIN_ROOT_README, KEY_REPO_SEARCH_AUTO_SORT, KEY_SHOW_INDEX,
+    KEY_SHOW_LINE_NUMBERS, KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES, KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
@@ -147,6 +147,19 @@ pub(crate) fn assemble(
     repository.add(&pin_readme);
     repository.add(&stop_auto);
     page.add(&repository);
+
+    let search = adw::PreferencesGroup::builder()
+        .title("Repository search")
+        .build();
+    let auto_sort = adw::SwitchRow::builder()
+        .title("Sort automatically")
+        .subtitle(
+            "Choosing a search field sets the list order. A column title sets the order and turns this off.",
+        )
+        .build();
+    bind_switch_row(settings, KEY_REPO_SEARCH_AUTO_SORT, &auto_sort, false);
+    search.add(&auto_sort);
+    page.add(&search);
 
     if let Some(settings) =
         settings.filter(|settings| settings::key_ready(settings, settings::KEY_GLOBAL_IGNORE_RULES))

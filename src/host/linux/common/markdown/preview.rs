@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use gtk::gdk::prelude::{DeviceExt, DisplayExt, PaintableExt, SeatExt};
 use gtk::glib;
+use gtk::glib::object::IsA;
 use gtk::glib::prelude::ObjectExt;
 use gtk::prelude::{
     ButtonExt, Cast, CheckButtonExt, EventControllerExt, GestureSingleExt, GridExt, RootExt,
-    TextViewExt, WidgetExt,
+    TextTagExt, TextViewExt, WidgetExt,
 };
 
 use crate::host::linux::common::markdown::link_review::{
@@ -107,6 +108,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         nav.md_scroll.vadjustment().value(),
     );
     if patch_markdown_preview(host, &blocks, nav) {
+        remark_markdown_sources(host);
         nav.scroll_hold.set(false);
         if let Some(held) = held {
             let gen = nav.fill_gen.get().wrapping_add(1);
@@ -493,6 +495,7 @@ fn label_source_span(label: &gtk::Label) -> Option<(usize, usize)> {
 }
 
 fn finish_md_fragment(nav: &MdPreviewNav) {
+    remark_markdown_sources(&nav.md_box);
     let pending = nav.pending_fragment.borrow().clone();
     if let Some(slug) = pending {
         if md_jump_fragment(nav, &slug) {
@@ -1144,7 +1147,18 @@ fn md_inlines_widget(
                     }
                 }
                 if !alt.is_empty() {
-                    box_.append(&md_text_label(&glib::markup_escape_text(alt)));
+                    let (words, background, foreground) = md_load_search(&nav.md_box);
+                    let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+                    let mark =
+                        background
+                            .as_deref()
+                            .filter(|_| !refs.is_empty())
+                            .map(|background| MdSearchMark {
+                                terms: refs.as_slice(),
+                                background,
+                                foreground: foreground.as_deref(),
+                            });
+                    box_.append(&md_text_label(&marked_piece(alt, mark, false)));
                 }
             }
             other => run.push(other.clone()),
@@ -1404,6 +1418,8 @@ fn md_flow_label(
         }
     }
     label.select_region(0, 0);
+    let (words, background, foreground) = md_load_search(&nav.md_box);
+    md_store_search(&label, &words, background.as_deref(), foreground.as_deref());
     md_set_flow_nodes(&label, nodes);
     adw::StyleManager::default().connect_dark_notify(glib::clone!(
         #[weak]
@@ -1518,10 +1534,197 @@ fn md_load_flow_nodes(label: &gtk::Label) -> Option<Vec<MdInline>> {
 fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
     let colors = md_code_colors(label);
     let dim = md_dim_pango(label);
-    apply_markup(
-        label,
-        &inline_markup(nodes, colors.as_ref(), dim.as_deref()),
-    );
+    let (words, background, foreground) = md_load_search(label);
+    let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mark = background
+        .as_deref()
+        .filter(|_| !refs.is_empty())
+        .map(|background| MdSearchMark {
+            terms: refs.as_slice(),
+            background,
+            foreground: foreground.as_deref(),
+        });
+    let markup = match mark {
+        Some(mark) => inline_markup_marked(nodes, colors.as_ref(), dim.as_deref(), Some(mark)),
+        None => inline_markup(nodes, colors.as_ref(), dim.as_deref()),
+    };
+    apply_markup(label, &markup);
+}
+
+const MD_SEARCH_WORDS: &str = "gm-md-search-words";
+const MD_SEARCH_BG: &str = "gm-md-search-bg";
+const MD_SEARCH_FG: &str = "gm-md-search-fg";
+
+fn md_store_search(
+    widget: &impl IsA<gtk::Widget>,
+    words: &[String],
+    background: Option<&str>,
+    foreground: Option<&str>,
+) {
+    let widget = widget.as_ref();
+    unsafe {
+        widget.set_data(MD_SEARCH_WORDS, words.to_vec());
+        widget.set_data(MD_SEARCH_BG, background.map(str::to_string));
+        widget.set_data(MD_SEARCH_FG, foreground.map(str::to_string));
+    }
+}
+
+fn md_load_search(widget: &impl IsA<gtk::Widget>) -> (Vec<String>, Option<String>, Option<String>) {
+    let widget = widget.as_ref();
+    let words = unsafe { widget.data::<Vec<String>>(MD_SEARCH_WORDS) }
+        .map(|ptr| unsafe { ptr.as_ref().clone() })
+        .unwrap_or_default();
+    let background = unsafe { widget.data::<Option<String>>(MD_SEARCH_BG) }
+        .and_then(|ptr| unsafe { ptr.as_ref().clone() });
+    let foreground = unsafe { widget.data::<Option<String>>(MD_SEARCH_FG) }
+        .and_then(|ptr| unsafe { ptr.as_ref().clone() });
+    (words, background, foreground)
+}
+
+/// Rebuild label markup from the stored runs and retarget fence and YAML search.
+/// The page is not parsed again.
+pub(crate) fn refresh_markdown_search(
+    host: &gtk::Box,
+    words: &[String],
+    background: Option<&str>,
+    foreground: Option<&str>,
+) {
+    md_store_search(host, words, background, foreground);
+    push_markdown_search(host.upcast_ref(), words, background, foreground);
+    sync_markdown_source_marks(host.upcast_ref(), words);
+}
+
+fn push_markdown_search(
+    widget: &gtk::Widget,
+    words: &[String],
+    background: Option<&str>,
+    foreground: Option<&str>,
+) {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        if md_load_flow_nodes(label).is_some() {
+            md_store_search(label, words, background, foreground);
+            md_refresh_flow_nodes(label);
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        push_markdown_search(&node, words, background, foreground);
+        child = node.next_sibling();
+    }
+}
+
+fn remark_markdown_sources(host: &gtk::Box) {
+    let (words, _, _) = md_load_search(host);
+    sync_markdown_source_marks(host.upcast_ref(), &words);
+}
+
+struct MdTermMark {
+    #[allow(dead_code)]
+    settings: sourceview5::SearchSettings,
+    #[allow(dead_code)]
+    context: sourceview5::SearchContext,
+}
+
+fn sync_markdown_source_marks(host: &gtk::Widget, words: &[String]) {
+    let marks = if words.is_empty() {
+        Vec::new()
+    } else {
+        let mut views = Vec::new();
+        collect_markdown_sources(host, &mut views);
+        views
+            .iter()
+            .filter_map(|view| {
+                let buf = view.buffer().downcast::<sourceview5::Buffer>().ok()?;
+                let settings = sourceview5::SearchSettings::new();
+                let context = sourceview5::SearchContext::new(&buf, Some(&settings));
+                apply_repo_term_highlight(&settings, &context, words);
+                Some(MdTermMark { settings, context })
+            })
+            .collect()
+    };
+    unsafe {
+        host.set_data("gm-md-term-marks", marks);
+    }
+}
+
+fn collect_markdown_sources(widget: &gtk::Widget, out: &mut Vec<sourceview5::View>) {
+    if widget.has_css_class("repo-md-code-view") || widget.has_css_class("repo-md-yaml") {
+        if let Some(view) = widget.downcast_ref::<sourceview5::View>() {
+            out.push(view.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        collect_markdown_sources(&node, out);
+        child = node.next_sibling();
+    }
+}
+
+pub(crate) fn apply_repo_term_highlight(
+    settings: &sourceview5::SearchSettings,
+    context: &sourceview5::SearchContext,
+    terms: &[String],
+) {
+    match crate::workdir::repo_term_pattern(terms) {
+        Some(pattern) => {
+            settings.set_regex_enabled(true);
+            settings.set_case_sensitive(false);
+            settings.set_at_word_boundaries(false);
+            settings.set_wrap_around(false);
+            settings.set_search_text(Some(&pattern));
+            context.set_highlight(true);
+        }
+        None => {
+            context.set_highlight(false);
+            settings.set_search_text(None);
+        }
+    }
+}
+
+pub(crate) struct MdSearchPaint {
+    pub background: String,
+    pub foreground: String,
+}
+
+/// The source-view search color, as a solid Pango background plus its foreground.
+/// A partly transparent search yellow is mixed over the scheme text background.
+pub(crate) fn markdown_search_paint(buffer: &sourceview5::Buffer) -> Option<MdSearchPaint> {
+    let scheme = buffer.style_scheme()?;
+    let style = scheme.style("search-match")?;
+    let tag = gtk::TextTag::new(None);
+    style.apply(&tag);
+    let paint = tag.background_rgba()?;
+    let page = scheme.style("text").and_then(|text| {
+        let page_tag = gtk::TextTag::new(None);
+        text.apply(&page_tag);
+        page_tag.background_rgba()
+    });
+    let foreground = tag.foreground_rgba().map(rgba_to_pango).unwrap_or_default();
+    Some(MdSearchPaint {
+        background: rgba_to_pango(solid_search_rgba(paint, page)),
+        foreground,
+    })
+}
+
+/// Mix `paint` over `page` when the search color is partly transparent.
+pub(crate) fn solid_search_rgba(
+    paint: gtk::gdk::RGBA,
+    page: Option<gtk::gdk::RGBA>,
+) -> gtk::gdk::RGBA {
+    if paint.alpha() >= 0.999 {
+        return gtk::gdk::RGBA::new(paint.red(), paint.green(), paint.blue(), 1.0);
+    }
+    let Some(page) = page else {
+        return gtk::gdk::RGBA::new(paint.red(), paint.green(), paint.blue(), 1.0);
+    };
+    let alpha = paint.alpha().clamp(0.0, 1.0);
+    let keep = 1.0 - alpha;
+    gtk::gdk::RGBA::new(
+        paint.red() * alpha + page.red() * keep,
+        paint.green() * alpha + page.green() * keep,
+        paint.blue() * alpha + page.blue() * keep,
+        1.0,
+    )
 }
 
 fn pango_href_attr(href: &str) -> String {
@@ -1770,8 +1973,19 @@ fn pango_keep_spaces(escaped: &str) -> String {
     escaped.replace(' ', "&#160;")
 }
 
-fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
-    let body = pango_keep_spaces(&glib::markup_escape_text(code));
+#[derive(Clone, Copy)]
+pub(crate) struct MdSearchMark<'a> {
+    pub terms: &'a [&'a str],
+    pub background: &'a str,
+    pub foreground: Option<&'a str>,
+}
+
+fn pango_inline_code(
+    code: &str,
+    colors: Option<&MdCodeColors>,
+    mark: Option<MdSearchMark<'_>>,
+) -> String {
+    let body = marked_piece(code, mark, true);
     match colors {
         Some(colors) => format!(
             "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">{body}</span>",
@@ -1787,27 +2001,37 @@ pub(crate) fn inline_markup(
     colors: Option<&MdCodeColors>,
     dim: Option<&str>,
 ) -> String {
+    inline_markup_marked(nodes, colors, dim, None)
+}
+
+pub(crate) fn inline_markup_marked(
+    nodes: &[MdInline],
+    colors: Option<&MdCodeColors>,
+    dim: Option<&str>,
+    mark: Option<MdSearchMark<'_>>,
+) -> String {
+    let mark = mark.filter(|mark| !mark.terms.is_empty());
     let mut out = String::new();
     for node in nodes {
         match node {
-            MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
+            MdInline::Text(text) => out.push_str(&marked_piece(text, mark, false)),
             MdInline::Code(code) => {
-                out.push_str(&pango_inline_code(code, colors));
+                out.push_str(&pango_inline_code(code, colors, mark));
             }
             MdInline::SoftBreak => out.push(' '),
             MdInline::HardBreak => out.push('\n'),
             MdInline::Emphasis(children) => {
                 out.push_str("<i>");
-                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str(&inline_markup_marked(children, colors, dim, mark));
                 out.push_str("</i>");
             }
             MdInline::Strong(children) => {
                 out.push_str("<b>");
-                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str(&inline_markup_marked(children, colors, dim, mark));
                 out.push_str("</b>");
             }
             MdInline::Strikethrough(children) => {
-                let inner = inline_markup(children, colors, dim);
+                let inner = inline_markup_marked(children, colors, dim, mark);
                 match dim {
                     Some(fg) => {
                         out.push_str("<span strikethrough=\"true\" foreground=\"");
@@ -1827,18 +2051,83 @@ pub(crate) fn inline_markup(
                 out.push_str("<a href=\"");
                 out.push_str(&pango_href_attr(href));
                 out.push_str("\">");
-                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str(&inline_markup_marked(children, colors, dim, mark));
                 out.push_str("</a>");
             }
-            MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
+            MdInline::Image { alt, .. } => out.push_str(&marked_piece(alt, mark, false)),
             MdInline::FootnoteRef(label) => {
                 out.push_str("<sup>");
-                out.push_str(&glib::markup_escape_text(label));
+                out.push_str(&marked_piece(label, mark, false));
                 out.push_str("</sup>");
             }
         }
     }
     out
+}
+
+fn marked_piece(text: &str, mark: Option<MdSearchMark<'_>>, keep_spaces: bool) -> String {
+    let plain = |slice: &str| {
+        let escaped = glib::markup_escape_text(slice).to_string();
+        if keep_spaces {
+            pango_keep_spaces(&escaped)
+        } else {
+            escaped
+        }
+    };
+    let Some(mark) = mark else {
+        return plain(text);
+    };
+    let ranges = merged_ranges(&crate::workdir::repo_term_ranges(text, mark.terms));
+    if ranges.is_empty() {
+        return plain(text);
+    }
+    let mut out = String::new();
+    let mut cursor = 0usize;
+    for (start, end) in ranges {
+        let start = start.max(cursor);
+        if start > text.len() || end > text.len() || start >= end {
+            continue;
+        }
+        if !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            continue;
+        }
+        if start > cursor {
+            out.push_str(&plain(&text[cursor..start]));
+        }
+        out.push_str("<span background=\"");
+        out.push_str(&pango_href_attr(mark.background));
+        out.push('"');
+        if let Some(foreground) = mark.foreground.filter(|color| !color.is_empty()) {
+            out.push_str(" foreground=\"");
+            out.push_str(&pango_href_attr(foreground));
+            out.push('"');
+        }
+        out.push('>');
+        out.push_str(&plain(&text[start..end]));
+        out.push_str("</span>");
+        cursor = end;
+    }
+    if cursor < text.len() && text.is_char_boundary(cursor) {
+        out.push_str(&plain(&text[cursor..]));
+    }
+    out
+}
+
+fn merged_ranges(ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut ranges = ranges.to_vec();
+    ranges.retain(|(start, end)| start < end);
+    ranges.sort_by_key(|range| (range.0, range.1));
+    let mut merged = Vec::new();
+    for (start, end) in ranges {
+        if let Some((_, last_end)) = merged.last_mut() {
+            if start <= *last_end {
+                *last_end = (*last_end).max(end);
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+    merged
 }
 
 #[cfg(test)]

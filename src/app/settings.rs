@@ -40,6 +40,8 @@ pub const KEY_SHOW_INDEX: &str = "show-index";
 pub const KEY_AUTO_HIDE_YAML_FRONT_MATTER: &str = "auto-hide-yaml-front-matter";
 /// Open Tools in Temporary mode when the file area fits the document column three times. Default off.
 pub const KEY_OPEN_TOOLS_WHEN_WIDE: &str = "open-tools-when-wide";
+/// Choosing a repository-search field sets the list order. A column title turns this off. Default on.
+pub const KEY_REPO_SEARCH_AUTO_SORT: &str = "repo-search-auto-sort";
 /// Legacy setting retained for compatibility; no longer used.
 pub const KEY_OS_NOTIFICATIONS: &str = "os-notifications";
 pub const KEY_APP_SUCCESS_SOUND: &str = "app-success-sound";
@@ -97,6 +99,7 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_SHOW_INDEX,
     KEY_AUTO_HIDE_YAML_FRONT_MATTER,
     KEY_OPEN_TOOLS_WHEN_WIDE,
+    KEY_REPO_SEARCH_AUTO_SORT,
     KEY_OS_NOTIFICATIONS,
     KEY_APP_SUCCESS_SOUND,
     crate::recents::KEY_RECENT_REPOSITORIES,
@@ -276,6 +279,12 @@ pub fn show_line_numbers(settings: Option<&gio::Settings>) -> bool {
     read_bool(settings, KEY_SHOW_LINE_NUMBERS, true)
 }
 
+/// Store line numbers. Missing key returns [`SettingsWriteError::NotStored`].
+#[cfg(test)]
+pub fn set_show_line_numbers(settings: &gio::Settings, on: bool) -> Result<(), SettingsWriteError> {
+    write_bool(settings, KEY_SHOW_LINE_NUMBERS, on)
+}
+
 /// Wrap preview and editor text. Default on.
 #[must_use]
 pub fn wrap_text(settings: Option<&gio::Settings>) -> bool {
@@ -310,6 +319,14 @@ pub fn set_auto_hide_yaml_front_matter(
 /// Store the GitHub Account switch.
 pub fn set_github_account(settings: &gio::Settings, on: bool) -> Result<(), SettingsWriteError> {
     write_bool(settings, KEY_GITHUB_ACCOUNT, on)
+}
+
+/// Store repository-search automatic sort. A missing key is not written.
+pub fn set_repo_search_auto_sort(
+    settings: &gio::Settings,
+    on: bool,
+) -> Result<(), SettingsWriteError> {
+    write_bool(settings, KEY_REPO_SEARCH_AUTO_SORT, on)
 }
 
 /// Known `pdf-default-zoom` tokens. Anything else, including a missing key, is 100.

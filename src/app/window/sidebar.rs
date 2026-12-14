@@ -716,6 +716,7 @@ pub(crate) fn sidebar_capture_yields(in_dialog: bool, editable_text: bool) -> bo
 /// Areas that keep their own keys. Enter, yield, and proceed share this list.
 const FOCUS_AREAS: &[&str] = &[
     "repo-find",
+    "repo-data-find",
     "repo-tree-filter",
     "repo-editor",
     "changes-composer",
@@ -1519,6 +1520,7 @@ pub(crate) fn repo_chrome_visible(repo_open: bool) -> bool {
 pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
+    reload.repo_data.set_visible(visible);
     reload.tools_toggle.set_visible(visible);
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
@@ -1533,6 +1535,7 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.show_github.set_enabled(false);
     reload.show_files_tab.set_enabled(visible);
     reload.filter_files.set_enabled(visible);
+    reload.repo_search.set_enabled(visible);
     reload.show_github_tab.set_enabled(visible);
     reload.show_history_tab.set_enabled(visible);
     reload.show_github_account.set_enabled(visible);

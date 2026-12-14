@@ -6,6 +6,37 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [0.7.0] - 2026-12-13
+
+#### Changed
+
+- Repository search sits before New file and New folder on the Files row.
+- Each file in the title-bar panel shows its icon. Choosing a path opens that file on GitHub with Show line changes on. A file that is also staged opens on Unstaged.
+- The GitHub Before bar and Versions show removed lines in red. Added lines sit on After in green, just left of Edit or Close. A binary file shows no number.
+- Show line changes keeps the two unchanged lines above and below each change. Other unchanged lines stay hidden.
+- A folder, a mixed selection, and three or more files show size and text as two groups under the title. Properties shows lines, characters, and the longest line. Two files stay side by side.
+- Nothing selected shows Repository data: size with .git, tracked size, and total size, then lines, characters, and the longest line. The header opens the same report and keeps the open file.
+- Repository search takes the current preview. A fresh search lists every file the census contains. Copy pastes that list as Markdown. Choosing a row previews that file. Open, double-click, and Enter leave the search and reveal the file in Files after the save succeeds. A refused save stays on the search.
+- Repository data shows a load dialog after one second. From, To, and Deep search wait 750 ms after a key. Modified, a date range, and deep search narrow the list. From and To take a year, a month, or a day. An unfinished value adds no bound. A value that cannot be a date is marked and adds no bound.
+- Repository search is a table. The header stays put while the rows scroll. Columns are Filename, one line figure, one size figure, and Modified. The line header reads Line length or Lines, and the size header reads Size or Characters. While Deep search has words, the line header reads Matches. Figures keep their full width. A narrow table scrolls sideways, and the filename takes the spare room. Copy keeps the full numbers. The path sits under the file name.
+- Sort sits under the name and starts on Modified Date, newest first. Deep search sits under Sort, and From and To share the next row. The line row is Line length or Lines, and the size row is File size or Characters. Each number starts at 0, and zero adds no bound. Sort automatically is on. Choosing a kind sets Sort to that kind. A year, a month, or a day sets Sort to Modified Date. Clearing the last complete value restores the earlier sort. Deep search with words sets Sort to Matches. The switch sits beside Sort and on the General page under Repository search. Turning it off leaves the order where it is. A column title sets that order and turns the switch off. Reset returns Modified Date and leaves the switch. The four titles match the row text, sit on the left, and the sorted title shows an arrow. The search bar centers its contents and uses the file header's top and bottom padding.
+- While Deep search has words, the stored line number stays and does not limit the list. The line header shows each file's match count, and files with none stay out. A File size or Characters minimum still applies. Clearing the field restores the line header. When the order is still Matches, it restores the earlier sort.
+- Repository search copy names the repository path once. Each file name links from that root. The table matches the four visible columns. Limits lists each bound that is on, joined with and: line length > N, lines > N, file size ≥ N, and characters ≥ N. While Deep search is set, the limits line names Deep search and the typed words, then an active size or character minimum.
+- Opening Repository search covers the file tree with the parameters. Filter files is the name, and that key updates the table at once. The tree stays whole underneath. The file bar fills the toolbar. The results half holds the title, the count, Copy as Markdown, and Close. The preview half holds Open. Closing restores the preview and filters the tree with that text.
+- The table and the preview share the search column, with a divider between them. Under 78rem the active side takes two thirds, and the default window does this. At 78rem and above the split stays even. Copy and Close sit on that divider, and Open sits on the right edge of the preview side. The buttons slide with the divider. Switching sides slides the two halves, and the list and the preview lay out once when the slide ends. An even half leaves the bar where it is. Choosing a row widens the preview at once. Scrolling a side widens that side at once. The pointer resting on a side widens it after 100 ms, and leaving the side cancels the wait. A selection keeps its side for 2 seconds. A pointer that has not moved does not change the side. Rest and scroll stay still while Select to preview is showing. The keyboard or a selection change widens the list. When the list is the narrow side, the file and the path take the whole row. The other columns return when the list is wide or the split is even. Source text is inset like Files, and a markdown file sits in the same 46rem column. A markdown file renders as the application preview. Any other text file is syntax-colored up to the same character limit as the editor. Deep search marks its words in the source preview and the rendered markdown page. The markdown mark uses the same search yellow as the source preview. Deep search shows Clear while it has text. Quotes keep a phrase together. Images and PDFs stay in the media view. A binary file reads that it is not shown as text. Repository data stays centered while Repository search sits at the bottom. A non-markdown preview shows line numbers, and Open continues at the same file line after the editor wraps. Each result row shows the Files file-type icon.
+- While the count is empty, the table waits. The count fills the rows when it arrives. The parameter cover is opaque.
+- Repository search closes Tools, gives the document the full width, and restores the mode, the slide, and the wide-room close when it leaves. A wide room leaves Tools up. Shrinking out of that room closes Tools and keeps the saved state. F4 and Ctrl+] do nothing unless the room is wide.
+- Alt+Left closes Repository search. Escape on Filter files clears the text, and closes the search when the text is already empty. Escape returns focus to the results list and makes that list wide in the compact split. A second Escape closes Repository search. A second click returns to the list and leaves the search open.
+- Repository search stays out of the preview until it opens. The table fills after the preview switches, and the Files list returns after search leaves. Opening it keeps the Files rows already on screen, and scrolling the list keeps those rows too.
+
+#### Fixed
+
+- Repository search keeps the rows already on screen while the list scrolls, and rewrites only a row that enters the window. Each source line that is still inside the current window stays, and one preview is prepared at a time. A source file past the editor character limit stays plain.
+- Opening a repository leaves the window at its opening height.
+- Opening a changed file counts the same added and removed lines as its summary. A long file no longer counts every line.
+- The title-bar total, All changes, the preview, and Copy leave out `.git-mgr`. Unstaged and Staged still count `.git-mgr/data`.
+- The toolbar total updates after the review panel is filled.
+
 ### [0.6.6] - 2026-12-07
 
 #### Changed

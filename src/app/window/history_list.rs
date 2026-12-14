@@ -63,7 +63,10 @@ pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::Workt
     reload.changes.current.replace(Some((path.clone(), side)));
     reload.changes.cursor.replace(Some((path.clone(), side)));
     match git::load_worktree_sides(&repo, Path::new(&path), side) {
-        Ok(sides) => reload.preview.show_sides_if_changed(&sides),
+        Ok(sides) => {
+            reload.preview.use_preview_line_counts(true);
+            reload.preview.show_sides_if_changed(&sides);
+        }
         Err(_) => reload.preview.show_none(),
     }
 }
@@ -1319,6 +1322,7 @@ pub(crate) fn file_row(
                     let blob = git::load_commit_blob_bytes(&repo_path, &commit_id, &path).ok();
                     reload.preview.stage_media_blob(blob);
                     restore_tools_half_for_file_preview(&reload);
+                    reload.preview.use_preview_line_counts(false);
                     reload.preview.show_sides(&sides);
                     reload.preview.present_hunk_toggle(false, sides.binary);
                 }

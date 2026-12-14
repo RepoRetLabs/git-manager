@@ -107,6 +107,11 @@
       <summary>GitHub Account</summary>
       <description>When false, GitHub sign-in is blocked. Turning it off while signed in clears the session. Default true.</description>
     </key>
+    <key name="repo-search-auto-sort" type="b">
+      <default>true</default>
+      <summary>Sort automatically</summary>
+      <description>Choosing a repository-search field sets the list order. A column title sets the order and turns this off.</description>
+    </key>
     <key name="pdf-default-zoom" type="s">
       <choices>
         <choice value="fit-width"/>

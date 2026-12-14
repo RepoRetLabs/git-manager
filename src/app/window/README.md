@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
-version: "1.1.268"
+version: "1.1.276"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../../docs/project_build/continuity.md
   - ../README.md
   - ../../host/linux/common/ui/README.md
-last_updated: "2026-12-07"
+last_updated: "2026-12-08"
 ---
 
 # src/app/window/
@@ -39,7 +39,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | [files_tree.rs](../../host/linux/common/ui/files_tree.rs) | Moved whole to the Linux host. Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk and background file load, and two-file side-by-side compare. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
 | `files_changes.rs` | GitHub-tab file lists, suggestions, conflicts, and Repository Management. Long lists keep every path and draw on-screen rows. GitHub keeps the scroll. Unstaged and Staged show lined-up added and removed counts. |
-| `branch_review.rs` | Title-bar worktree total beside Local branches. Hover opens one panel: last commit, a copy of the full id, and All changes. A path opens on Files. All changes fills the preview. Copy pastes that diff. |
+| `branch_review.rs` | Title-bar worktree total. Each file shows its icon. A path opens on GitHub with Show line changes. All changes fills the preview. Copy pastes that diff. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Catalog clone and Clone & Archive enqueue on the window queue. `github_repo_for_path` is `src/github/repo_path.rs` |
@@ -72,7 +72,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `card_shots.rs` | Ignored review shots of the repository card (`#[cfg(test)]`). `GM_VISUAL=1` writes `target/visual/` |
 | `version_menu.rs` | Versions commit list. Same overlay, placement, and Up/Down/Enter/Escape motion as Worklist. Ctrl+E opens it while Versions is open |
-| `preview_host.rs` | Before/After preview, Versions, media, and the worktree review. Stack child `review` is All changes. `set_empty_copy` sets the empty title and body. `show_media_page` shows the media page. `mount_binary` shows the binary page. |
+| `preview_host.rs` | Before/After preview, Versions, media, and the worktree review. Removed lines sit on Before. Added lines match the summary. Two lines stay above and below each change. `set_empty_copy` sets the empty title and body. |
 | `staged_chooser.rs` | Pull's guided choice for staged app data GitHub also changed: side-by-side sizes, Keep mine / Take theirs / Open in editor, Cancel by default. |
 | `staged_chooser_tests.rs` | `staged_chooser` modal dialog GTK tests (`#[cfg(test)]`) |
 | `repo_watch.rs` | Worktree file watch, GitHub sync Pull on a worker (also from the Push pause). |
@@ -85,7 +85,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes. After-pull and the success toast are `src/github/sync_plan.rs` |
 | `island.rs` | Task-complete island notice and card on the path button. |
 | `tools_host.rs` | Tools overlay host: tabs, width, busy poll, and terminal focus. |
-| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
+| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. Repository data opens from the header. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
 
 ## When to add a sibling
 
@@ -95,6 +95,14 @@ When adding, moving, or splitting a path here, follow [files.md](../../../kit/ru
 
 | Version | Notes |
 |---------|--------|
+| 1.1.276 | Repository data opens from the header, immediately left of Tools (2026-12-08) |
+| 1.1.275 | Show line changes also keeps the two unchanged lines below each change (2026-12-08) |
+| 1.1.274 | Show line changes keeps the two unchanged lines above each change (2026-12-08) |
+| 1.1.273 | An open file uses the same added and removed counts as its summary (2026-12-08) |
+| 1.1.272 | Removed lines sit on Before in red. Added lines sit on After in green, just left of Edit or Close (2026-12-08) |
+| 1.1.271 | The GitHub Before/After bar and Versions show added and removed lines just left of Edit or Close (2026-12-08) |
+| 1.1.270 | Each file in the title-bar panel shows its icon. A path opens on GitHub with Show line changes (2026-12-08) |
+| 1.1.269 | The title-bar review leaves out `.git-mgr` (2026-12-07) |
 | 1.1.268 | The title-bar total matches the Local branches button height. The short id copies the full commit id. The date opens History (2026-12-07) |
 | 1.1.267 | The title-bar panel is one fixed-width All changes list. Counts share one edge. A cut-off path shows its full name (2026-12-07) |
 | 1.1.266 | The title-bar total opens the last commit, Copy, Recent changes, and All changes. A path opens on Files. All changes uses preview stack child `review` (2026-12-07) |

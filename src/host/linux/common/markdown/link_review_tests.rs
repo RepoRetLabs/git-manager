@@ -165,6 +165,11 @@ fn markdown_web_link_launches_only_after_open() {
     let _guard = crate::host::linux::common::preview::launch::install_launch_sink(sink.clone());
     let uri = web_uri();
     let (_win, nav) = present(&format!("[go]({uri})\n"));
+    let files_markup = link_label(nav.md_box.upcast_ref()).label();
+    assert!(
+        !files_markup.contains("background="),
+        "the Files markdown markup has no search span: {files_markup}"
+    );
     activate(&nav, &uri);
     assert!(
         nav.link_popover.borrow().is_some(),

@@ -103,6 +103,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.github-catalog", &["<Control><Shift>o"]);
     app.set_accels_for_action("win.show-files-tab", &["<Control>1"]);
     app.set_accels_for_action("win.filter-files", &["<Control><Shift>f"]);
+    app.set_accels_for_action("win.repo-search", &["<Control><Alt>f"]);
     app.set_accels_for_action("win.show-github-tab", &["<Control>2"]);
     app.set_accels_for_action("win.show-history-tab", &["<Control>3"]);
     app.set_accels_for_action("win.show-github-account", &["<Control><Shift>g"]);

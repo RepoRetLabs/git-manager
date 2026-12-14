@@ -158,6 +158,9 @@ use crate::theme;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
 
+/// Header control immediately left of Tools.
+pub(crate) const REPO_DATA_ICON: &str = "dialog-information-symbolic";
+
 /// Primary-menu archive section. Archived Repositories and Export Repository only.
 #[must_use]
 pub(crate) fn main_menu_archive_section() -> gio::Menu {
@@ -802,6 +805,12 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     close_tools_tab.set_enabled(false);
     let cycle_tools_session = gio::SimpleAction::new("cycle-tools-session", None);
     cycle_tools_session.set_enabled(false);
+    let repo_data = gtk::Button::builder()
+        .icon_name(REPO_DATA_ICON)
+        .tooltip_text("Repository data")
+        .visible(false)
+        .build();
+    header.pack_end(&repo_data);
     header.pack_end(&tools_toggle);
 
     let toolbar = adw::ToolbarView::new();
@@ -964,6 +973,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         island_collapse: Rc::new(RefCell::new(None)),
         island_guard: Rc::new(Cell::new(false)),
         tools_toggle: tools_toggle.clone(),
+        repo_data: repo_data.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
         toggle_tools: toggle_tools.clone(),
@@ -978,6 +988,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         compare_collapsed: Rc::new(RefCell::new(None)),
         open_tools_when_wide: Rc::new(Cell::new(settings::open_tools_when_wide(settings.as_ref()))),
         tools_wide_closed_latch: Rc::new(Cell::new(false)),
+        repo_search_tools: Rc::new(RefCell::new(None)),
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
@@ -989,6 +1000,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_github: show_github.clone(),
         show_files_tab: session::new_disabled_action("show-files-tab"),
         filter_files: session::new_disabled_action("filter-files"),
+        repo_search: session::new_disabled_action("repo-search"),
         show_github_tab: session::new_disabled_action("show-github-tab"),
         show_history_tab: session::new_disabled_action("show-history-tab"),
         show_github_account: session::new_disabled_action("show-github-account"),

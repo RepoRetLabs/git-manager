@@ -70,8 +70,8 @@ pub(crate) const FILE_EDITED_MENU_MAX_H: i32 = 320;
 pub(crate) const FILE_EDITED_JOIN: i32 = 1;
 /// Matches `.file-undo-sizer` / `.file-redo-sizer` so the editor-half pair does not overlap.
 pub(crate) const UNDO_SLOT: i32 = 38;
-const FILE_CHROME_TOP_PAD: i32 = 2;
-const FILE_CHROME_BOTTOM_PAD: i32 = 4;
+pub(crate) const FILE_CHROME_TOP_PAD: i32 = 2;
+pub(crate) const FILE_CHROME_BOTTOM_PAD: i32 = 4;
 const FILE_ACTIONS_PATH_PAD: i32 = 24;
 /// One Editor `heading_points` pass per frame (md-v3 S3).
 const SCROLL_FRAME: Duration = Duration::from_millis(16);
@@ -150,6 +150,27 @@ pub(crate) struct CompareScrollPlace {
 pub(crate) struct EditorPane {
     pub(crate) stack: gtk::Box,
     pages: gtk::Stack,
+    /// Search page. It takes the preview slot and returns to the page underneath.
+    repo_search_host: gtk::Box,
+    /// Preview page to show again when search closes.
+    repo_search_return: Rc<RefCell<Option<String>>>,
+    /// Told when search takes the preview and when it leaves.
+    repo_search_page: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
+    /// Set when the sheet is built. Avoids walking the sheet to find Copy.
+    repo_copy_button: Rc<RefCell<Option<gtk::Button>>>,
+    /// File bar while `search` is the visible preview. The results half holds
+    /// the title, count, Copy, and Close. The preview half holds Open.
+    /// Both halves use the search split's fraction.
+    repo_search_bar: gtk::Widget,
+    /// List-side share of the search split and of this bar. `2/3`, `1/3`, or `1/2`.
+    repo_search_share: Rc<Cell<f64>>,
+    /// View-mode radios that were showing when the search bar took the header.
+    search_held_md: Rc<Cell<bool>>,
+    repo_search_count_slot: gtk::Box,
+    repo_search_copy_slot: gtk::Box,
+    repo_search_open_slot: gtk::Box,
+    repo_search_close: gtk::Button,
+    on_repo_search_close: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     empty: adw::StatusPage,
     /// 16px spinner on the summary description line. Not the status-page child.
     tally_spin: gtk::Spinner,
@@ -329,6 +350,12 @@ pub(crate) struct EditorPane {
     restore_gen: Rc<Cell<u32>>,
     /// Non-zero while a new file must stay at line 1. A user scroll clears it.
     open_top_gen: Rc<Cell<u32>>,
+    /// First editor line requested by Repository search. Zero keeps the open-top pin.
+    open_line: Rc<Cell<i32>>,
+    /// File line kept at the top after word wrap lays out again. Zero during the open-top pin.
+    open_anchor: Rc<Cell<i32>>,
+    /// Last measured y of `open_anchor`. Negative until that line has been placed.
+    open_anchor_y: Rc<Cell<i32>>,
     /// Non-zero while a disk reload is putting the source scroll back.
     reload_scroll_gen: Rc<Cell<u32>>,
     reload_scroll_seq: Rc<Cell<u32>>,
@@ -451,6 +478,36 @@ fn status_part(page: &adw::StatusPage, class: &str) -> Option<gtk::Widget> {
         None
     }
     walk(page.upcast_ref(), class)
+}
+
+fn find_tally_figures(widget: &gtk::Widget) -> Option<gtk::Widget> {
+    if widget.has_css_class("tally-figures") {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = find_tally_figures(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+fn find_class_button(widget: &gtk::Widget, class: &str) -> Option<gtk::Button> {
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if button.has_css_class(class) {
+            return Some(button.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = find_class_button(&next, class) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
 }
 
 /// Width a header slot reserves. The allocated width is the content box.
@@ -876,6 +933,48 @@ impl EditorPane {
         duo_rule.set_visible(false);
         header_row.add_overlay(&duo_rule);
         header_row.set_clip_overlay(&duo_rule, false);
+        let repo_search_title = gtk::Label::new(Some("Repository search"));
+        repo_search_title.add_css_class("heading");
+        repo_search_title.set_halign(gtk::Align::Start);
+        repo_search_title.set_valign(gtk::Align::Center);
+        repo_search_title.set_margin_start(8);
+        repo_search_title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let repo_search_count_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        repo_search_count_slot.set_halign(gtk::Align::Start);
+        repo_search_count_slot.set_valign(gtk::Align::Center);
+        let repo_search_copy_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        repo_search_copy_slot.set_valign(gtk::Align::Center);
+        let repo_search_close = gtk::Button::from_icon_name("window-close-symbolic");
+        repo_search_close.set_widget_name("repo-search-close");
+        repo_search_close.set_tooltip_text(Some("Close"));
+        repo_search_close.add_css_class("flat");
+        repo_search_close.set_valign(gtk::Align::Center);
+        repo_search_close.update_property(&[gtk::accessible::Property::Label("Close")]);
+        let repo_search_end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        repo_search_end.set_halign(gtk::Align::End);
+        repo_search_end.set_hexpand(true);
+        repo_search_end.set_valign(gtk::Align::Center);
+        repo_search_end.set_margin_end(FILE_CHROME_END_PAD);
+        repo_search_end.append(&repo_search_copy_slot);
+        repo_search_end.append(&repo_search_close);
+        let repo_search_lead = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        repo_search_lead.set_hexpand(true);
+        repo_search_lead.append(&repo_search_title);
+        repo_search_lead.append(&repo_search_count_slot);
+        repo_search_lead.append(&repo_search_end);
+        let repo_search_open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        repo_search_open_slot.set_halign(gtk::Align::Fill);
+        repo_search_open_slot.set_hexpand(true);
+        repo_search_open_slot.set_valign(gtk::Align::Center);
+        let (repo_search_bar, repo_search_share) =
+            crate::host::linux::common::ui::files_tree::new_repo_search_file_bar(
+                &repo_search_lead,
+                &repo_search_open_slot,
+            );
+        header_row.add_overlay(&repo_search_bar);
+        header_row.set_clip_overlay(&repo_search_bar, false);
+        header_row.set_measure_overlay(&repo_search_bar, true);
+        let on_repo_search_close: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
         let undo_anchor_half = Rc::new(Cell::new(false));
         let undo_anchor = undo_anchor_half.clone();
         // Editor wrap is created below. Allocate reads it.
@@ -946,6 +1045,11 @@ impl EditorPane {
             #[strong]
             settled_column,
             move |overlay, child| {
+                if child.has_css_class("repo-search-file-bar") {
+                    let w = overlay.width().max(1);
+                    let h = overlay.height().max(1);
+                    return Some(gtk::gdk::Rectangle::new(0, 0, w, h));
+                }
                 let current_split_half = || {
                     let layout = {
                         let slot = split_layout_for_pos.borrow();
@@ -1598,12 +1702,41 @@ impl EditorPane {
         tally_spin.set_can_target(false);
         tally_spin.set_visible(false);
         tally_spin.add_css_class("tally-line-spinner");
+        let repo_pages = gtk::Stack::new();
+        repo_pages.add_css_class("repo-report-pages");
+        repo_pages.set_hexpand(true);
+        repo_pages.set_vexpand(true);
+        repo_pages.set_transition_type(gtk::StackTransitionType::None);
+        let repo_search_open = gtk::Button::new();
+        repo_search_open.add_css_class("pill");
+        repo_search_open.add_css_class("repo-search-open");
+        repo_search_open.set_halign(gtk::Align::Center);
+        repo_search_open.set_valign(gtk::Align::End);
+        repo_search_open.set_margin_bottom(24);
+        repo_search_open.set_visible(false);
+        let open_content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        open_content.append(&gtk::Image::from_icon_name("system-search-symbolic"));
+        open_content.append(&gtk::Label::new(Some("Repository search")));
+        repo_search_open.set_child(Some(&open_content));
+        let data_page = gtk::Overlay::new();
+        data_page.add_css_class("repo-data-page");
+        data_page.set_hexpand(true);
+        data_page.set_vexpand(true);
+        data_page.set_child(Some(&empty));
+        data_page.add_overlay(&repo_search_open);
+        repo_pages.add_named(&data_page, Some("data"));
+        let repo_search_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        repo_search_host.set_hexpand(true);
+        repo_search_host.set_vexpand(true);
+        repo_search_host.add_css_class("repo-search-host");
         let tally_overlay = gtk::Overlay::new();
         tally_overlay.set_hexpand(true);
         tally_overlay.set_vexpand(true);
-        tally_overlay.set_child(Some(&empty));
+        tally_overlay.set_child(Some(&repo_pages));
         tally_overlay.add_overlay(&tally_spin);
         let pages = gtk::Stack::new();
+        pages.set_hhomogeneous(false);
+        pages.set_vhomogeneous(false);
         pages.add_named(&tally_overlay, Some("none"));
         pages.add_named(&work_page, Some("work"));
         pages.add_named(&binary, Some("binary"));
@@ -1698,6 +1831,8 @@ impl EditorPane {
             header_row.set_clip_overlay(&compare_right_bar.half, false);
         }
         pages.add_named(&compare_split, Some("compare"));
+        pages.add_named(&repo_search_host, Some("search"));
+        pages.set_transition_type(gtk::StackTransitionType::None);
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
         pages.set_vexpand(true);
@@ -1859,6 +1994,18 @@ impl EditorPane {
         let pane = Self {
             stack,
             pages,
+            repo_search_host,
+            repo_search_return: Rc::new(RefCell::new(None)),
+            repo_search_page: Rc::new(RefCell::new(None)),
+            repo_copy_button: Rc::new(RefCell::new(None)),
+            repo_search_bar,
+            repo_search_share,
+            search_held_md: Rc::new(Cell::new(false)),
+            repo_search_count_slot,
+            repo_search_copy_slot,
+            repo_search_open_slot,
+            repo_search_close,
+            on_repo_search_close,
             empty,
             tally_spin,
             tally_spin_gen: Rc::new(Cell::new(0)),
@@ -2007,6 +2154,9 @@ impl EditorPane {
             last_driver: Rc::new(Cell::new(ScrollDriver::Viewer)),
             restore_gen: Rc::new(Cell::new(0)),
             open_top_gen: Rc::new(Cell::new(0)),
+            open_line: Rc::new(Cell::new(0)),
+            open_anchor: Rc::new(Cell::new(0)),
+            open_anchor_y: Rc::new(Cell::new(-1)),
             reload_scroll_gen,
             reload_scroll_seq: Rc::new(Cell::new(0)),
             on_tools_column: Rc::new(RefCell::new(None)),
@@ -2162,6 +2312,16 @@ impl EditorPane {
                     return;
                 };
                 pane.toggle_pin_rel(&rel);
+            }
+        ));
+        pane.repo_search_close.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| {
+                let hook = pane.on_repo_search_close.borrow().clone();
+                if let Some(hook) = hook {
+                    hook();
+                }
             }
         ));
         pane.pin_menu_btn.connect_clicked(clone!(
@@ -2517,6 +2677,7 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _| {
                 pane.note_user_scroll();
+                pane.clear_open_anchor();
                 pane.open_top_gen.set(0);
                 pane.reload_scroll_gen.set(0);
                 glib::Propagation::Proceed
@@ -2530,6 +2691,7 @@ impl EditorPane {
             let pane = self.clone();
             move |_, _, _, _| {
                 pane.note_user_scroll();
+                pane.clear_open_anchor();
                 pane.open_top_gen.set(0);
                 pane.reload_scroll_gen.set(0);
             }
@@ -2596,6 +2758,19 @@ impl EditorPane {
             .md_scroll
             .vscrollbar()
             .add_controller(preview_bar);
+        let anchor = self.open_anchor.clone();
+        let anchor_y = self.open_anchor_y.clone();
+        let busy = Rc::new(Cell::new(false));
+        let view = self.view.clone();
+        let scroll = self.file_scroll.clone();
+        self.file_scroll.vadjustment().connect_changed(move |_| {
+            settle_editor_open_line(&view, &scroll, &anchor, &anchor_y, &busy);
+        });
+    }
+
+    fn clear_open_anchor(&self) {
+        self.open_anchor.set(0);
+        self.open_anchor_y.set(-1);
     }
 
     /// While a new file is opening, put back a coasting scroll that is not at the top.
@@ -2901,6 +3076,9 @@ impl EditorPane {
     }
 
     fn sync_index_visible(&self) {
+        if self.repo_search_showing() {
+            return;
+        }
         let allowed = self.index_chrome_allowed();
         let kind = self.index_kind.get();
         let tools = self.index_tools_progress.get();
@@ -2920,6 +3098,7 @@ impl EditorPane {
         let chrome = allowed;
         self.index_btn.set_visible(chrome);
         self.index_sizer.set_visible(chrome);
+        self.conceal_file_bar_for_search();
         if self.index_btn.is_active() != self.show_index.get() {
             self.md_view_syncing.set(true);
             self.index_btn.set_active(self.show_index.get());
@@ -2944,6 +3123,9 @@ impl EditorPane {
     }
 
     fn sync_file_versions(&self, has_file: bool, is_dir: bool) {
+        if self.repo_search_showing() {
+            return;
+        }
         let has_file = has_file && !self.compare_showing();
         let pdf = has_file && !is_dir && self.media.is_open_pdf();
         let on = file_versions_offered(has_file, is_dir, pdf);
@@ -2974,6 +3156,7 @@ impl EditorPane {
         }
         self.header_row.queue_allocate();
         self.sync_path_cap();
+        self.conceal_file_bar_for_search();
     }
 
     /// Viewer is the mode on screen, including Tools covering Split as Viewer.
@@ -3022,6 +3205,9 @@ impl EditorPane {
     }
 
     fn sync_tools_header_chrome(&self) {
+        if self.repo_search_showing() {
+            return;
+        }
         self.sync_undo_redo();
         self.sync_md_helper();
         self.sync_file_nav();
@@ -3491,6 +3677,9 @@ impl EditorPane {
     }
 
     pub(crate) fn focus_open_document(&self) -> bool {
+        if self.repo_search_showing() {
+            return false;
+        }
         if self.compare_showing() {
             let right = self.compare_focus_right.get();
             let view = if right {
@@ -3505,7 +3694,7 @@ impl EditorPane {
             };
             return view.grab_focus() || preview.grab_focus();
         }
-        if self.pages.visible_child_name().as_deref() == Some("work") {
+        if self.work_page_showing() {
             return self.view.grab_focus() || self.md_nav.md_scroll.grab_focus();
         }
         false
@@ -3813,6 +4002,9 @@ impl EditorPane {
     }
 
     fn sync_file_nav(&self) {
+        if self.repo_search_showing() {
+            return;
+        }
         let header = !self.header_path.borrow().is_empty();
         let show = self.file_nav_shown();
         let hist = self.file_nav.borrow();
@@ -3827,6 +4019,7 @@ impl EditorPane {
         self.nav_forward_sizer.set_visible(show);
         self.header_row.queue_allocate();
         self.publish_nav_dirs();
+        self.conceal_file_bar_for_search();
     }
 
     fn nav_dirs_enabled(&self) -> (bool, bool) {
@@ -3872,6 +4065,7 @@ impl EditorPane {
         let rel = self.current_rel.borrow().clone();
         self.gitignore.note_open(rel.as_deref(), workdir);
         self.header_row.queue_allocate();
+        self.conceal_file_bar_for_search();
     }
 
     pub(crate) fn set_git_job_running(&self, running: bool) {
@@ -4627,6 +4821,7 @@ impl EditorPane {
     pub(crate) fn adopt_external_text(&self, text: &str) {
         self.disk_reload.set(true);
         // A reload is not a new open. The open-top pin must not clamp this.
+        self.clear_open_anchor();
         self.open_top_gen.set(0);
         let saved = self.file_scroll.vadjustment().value();
         let saved_upper = self.file_scroll.vadjustment().upper();
@@ -4877,6 +5072,11 @@ impl EditorPane {
     /// The overlay bar is only mapped while the path stack shows Worklist.
     /// A duo half keeps that bar for the open list even though the header slot is hidden.
     fn sync_edited_bar_use(&self) {
+        if self.repo_search_showing() {
+            self.edited_bar.set_visible(false);
+            self.edited_panel.set_visible(false);
+            return;
+        }
         let on_menu = self.path_stack.visible_child_name().as_deref() == Some("menu");
         let duo_open =
             self.duo_header.get() && (self.edited_open.get() || self.edited_panel.is_visible());
@@ -5837,9 +6037,13 @@ impl EditorPane {
         let show = worklist_header_pin_shown(has_file, menu_open, dropdown);
         self.header_pin.set_visible(show);
         self.sync_edited_bar_slot();
-        if !show {
-            return;
+        if show {
+            self.paint_header_pin();
         }
+        self.conceal_file_bar_for_search();
+    }
+
+    fn paint_header_pin(&self) {
         let pinned = self
             .current_rel
             .borrow()
@@ -6430,6 +6634,9 @@ impl EditorPane {
     /// Undo and Redo stay in the header while the file bar is up.
     /// No selected file disables them. It does not hide them or follow dirty.
     fn sync_undo_redo(&self) {
+        if self.repo_search_showing() {
+            return;
+        }
         let buf = self.live();
         let open = self.header_row.is_visible() && !self.duo_header.get();
         let can_undo = buf.can_undo();
@@ -6473,6 +6680,7 @@ impl EditorPane {
         if let Some(hook) = self.on_undo.borrow().clone() {
             hook(show && undo_on, show && redo_on);
         }
+        self.conceal_file_bar_for_search();
     }
 
     /// Save stays hidden. Auto-save writes; Ctrl+S still flushes.
@@ -6640,6 +6848,7 @@ impl EditorPane {
             }
         }
         self.sync_md_helper();
+        self.conceal_file_bar_for_search();
     }
 
     fn sync_md_helper(&self) {
@@ -6647,7 +6856,7 @@ impl EditorPane {
     }
 
     fn show_work_page(&self, md: bool) {
-        self.pages.set_visible_child_name("work");
+        self.present_preview_page("work");
         self.set_md_mode_chrome(md);
     }
 
@@ -6664,7 +6873,7 @@ impl EditorPane {
 
     #[must_use]
     pub(crate) fn compare_showing(&self) -> bool {
-        self.pages.visible_child_name().as_deref() == Some("compare")
+        self.covered_page_is("compare")
     }
 
     /// A markdown page is on screen. Wide editor wrap follows that column.
@@ -6872,6 +7081,7 @@ impl EditorPane {
             self.header_row.queue_allocate();
         }
         self.sync_undo_redo();
+        self.conceal_file_bar_for_search();
     }
 
     fn set_compare_from_right(&self, from_right: bool) {
@@ -7322,7 +7532,7 @@ impl EditorPane {
 
         *self.compare_pair.borrow_mut() = Some((left_rel.to_path_buf(), right_rel.to_path_buf()));
         self.compare_layout.set_stack_full(false);
-        self.pages.set_visible_child_name("compare");
+        self.present_preview_page("compare");
         self.set_md_mode_chrome(false);
         if let Some((replaced_right, plan)) = side {
             if replaced_right {
@@ -8162,68 +8372,410 @@ impl EditorPane {
         self.empty.set_icon_name(Some("document-open-symbolic"));
     }
 
-    /// One blank description line so Adwaita keeps the label's height.
-    pub(crate) const TALLY_LINE_HOLD: &'static str = "\u{00a0}";
+    /// Blank figure value so the two bands keep their height while the count runs.
+    pub(crate) const TALLY_VALUE_HOLD: &'static str = "\u{00a0}";
 
-    /// Folder name and folder icon. The description line is reserved immediately.
-    /// A 16px spinner joins that line only if the count is still running.
+    /// Title of the empty-selection report.
+    pub(crate) const REPO_DATA_TITLE: &'static str = "Repository data";
+
+    /// Folder name and folder icon. The two bands are reserved immediately.
+    /// A 16px spinner joins that block only if the count is still running.
     pub(crate) fn show_folder_loading(&self, name: &str) {
-        self.begin_tally_line(name, "folder-symbolic");
+        self.begin_tally_bands(name, "folder-symbolic", true);
     }
 
-    /// Folder name, folder icon, and one files · folders · size line.
-    pub(crate) fn show_folder_counts(&self, name: &str, line: &str) {
-        self.finish_tally_line(name, "folder-symbolic", line);
+    /// Folder name, folder icon, and size then text. The file count stays.
+    pub(crate) fn show_folder_counts(&self, name: &str, tally: &crate::workdir::FolderTally) {
+        self.finish_tally_bands(name, "folder-symbolic", true, tally);
     }
 
-    /// File-count title. The document icon stays. The description line is reserved.
+    /// File-count title. The document icon stays. The file count is not repeated.
     pub(crate) fn show_files_size_loading(&self, title: &str) {
-        self.begin_tally_line(title, "document-open-symbolic");
+        self.begin_tally_bands(title, "document-open-symbolic", false);
     }
 
-    /// File-count title and one files · folders · size line. The document icon stays.
-    pub(crate) fn show_files_size_total(&self, title: &str, line: &str) {
-        self.finish_tally_line(title, "document-open-symbolic", line);
+    /// File-count title and size then text. The document icon stays.
+    pub(crate) fn show_files_size_total(&self, title: &str, tally: &crate::workdir::FolderTally) {
+        self.finish_tally_bands(title, "document-open-symbolic", false, tally);
     }
 
-    /// Count title and folder icon. The description line is reserved.
+    /// Count title and folder icon. The file count stays because a folder is in the set.
     pub(crate) fn show_mixed_picks_loading(&self, title: &str) {
-        self.begin_tally_line(title, "folder-symbolic");
+        self.begin_tally_bands(title, "folder-symbolic", true);
     }
 
-    /// Count title, folder icon, and one files · folders · size line.
-    pub(crate) fn show_mixed_picks_counts(&self, title: &str, line: &str) {
-        self.finish_tally_line(title, "folder-symbolic", line);
+    /// Count title, folder icon, and size then text.
+    pub(crate) fn show_mixed_picks_counts(&self, title: &str, tally: &crate::workdir::FolderTally) {
+        self.finish_tally_bands(title, "folder-symbolic", true, tally);
     }
 
-    fn begin_tally_line(&self, title: &str, icon: &str) {
-        self.prepare_empty_page(title, Self::TALLY_LINE_HOLD);
+    /// Repository report. The two bands are reserved immediately.
+    pub(crate) fn show_repo_loading(&self) {
+        self.prepare_empty_page(Self::REPO_DATA_TITLE, "");
+        self.empty.set_icon_name(Some("folder-symbolic"));
+        self.empty.add_css_class("repo-data-hero");
+        self.mount_repo_page(None);
+        if !self.repo_search_showing() {
+            self.set_repo_copy_ready(false, false);
+        }
+        self.repo_search_open_button().set_visible(true);
+        self.arm_tally_spinner();
+    }
+
+    /// Repository report with size, then text. Files and folders stay off.
+    pub(crate) fn show_repo_counts(&self, tally: &crate::workdir::RepoTally) {
+        self.prepare_empty_page(Self::REPO_DATA_TITLE, "");
+        self.empty.set_icon_name(Some("folder-symbolic"));
+        self.empty.add_css_class("repo-data-hero");
+        self.mount_repo_page(Some(tally));
+        if !self.repo_search_showing() {
+            self.set_repo_copy_ready(false, true);
+        }
+        self.repo_search_open_button().set_visible(true);
+    }
+
+    fn mount_repo_page(&self, tally: Option<&crate::workdir::RepoTally>) {
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        page.set_hexpand(true);
+        page.append(&Self::tally_figures_box(&Self::repo_figure_bands(tally)));
+        self.empty.set_child(Some(&page));
+    }
+
+    fn repo_pages(&self) -> gtk::Stack {
+        let mut next = self.empty.parent();
+        while let Some(widget) = next {
+            if widget.has_css_class("repo-report-pages") {
+                return widget.downcast::<gtk::Stack>().expect("repository pages");
+            }
+            next = widget.parent();
+        }
+        panic!("repository pages");
+    }
+
+    /// Search sheet. The file list is built into this box the first time search opens.
+    pub(crate) fn repo_search_host(&self) -> gtk::Box {
+        self.repo_search_host.clone()
+    }
+
+    pub(crate) fn repo_search_open_button(&self) -> gtk::Button {
+        let data = self
+            .repo_pages()
+            .child_by_name("data")
+            .expect("repository data page");
+        find_class_button(&data, "repo-search-open").expect("repository search")
+    }
+
+    pub(crate) fn remember_repo_copy_button(&self, button: &gtk::Button) {
+        self.repo_copy_button.replace(Some(button.clone()));
+    }
+
+    pub(crate) fn repo_search_bar_widget(&self) -> gtk::Widget {
+        self.repo_search_bar.clone()
+    }
+
+    pub(crate) fn repo_search_share(&self) -> Rc<Cell<f64>> {
+        self.repo_search_share.clone()
+    }
+
+    /// Count and Copy leave the search page and sit on the results half.
+    pub(crate) fn place_repo_search_file_bar(&self, count: &gtk::Label, copy: &gtk::Button) {
+        reparent_into(&self.repo_search_count_slot, count);
+        reparent_into(&self.repo_search_copy_slot, copy);
+        count.set_margin_bottom(0);
+        count.set_valign(gtk::Align::Center);
+    }
+
+    /// Open sits on the preview half of the same bar.
+    pub(crate) fn place_repo_search_open(&self, open: &gtk::Button) {
+        reparent_into(&self.repo_search_open_slot, open);
+    }
+
+    /// Close on the file bar. The Files tab runs `close_repo_search`.
+    pub(crate) fn connect_repo_search_close(&self, f: impl Fn() + 'static) {
+        *self.on_repo_search_close.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Search owns the file bar. Document controls hide until search leaves.
+    fn conceal_file_bar_for_search(&self) {
+        if !self.repo_search_showing() {
+            return;
+        }
+        if !self.repo_search_bar.get_visible() {
+            self.search_held_md.set(self.md_mode.get_visible());
+        }
+        self.header_row.set_visible(true);
+        self.header_row.set_margin_start(0);
+        self.header_row.set_margin_end(0);
+        self.header_row.set_margin_top(0);
+        self.header_row.set_margin_bottom(0);
+        self.repo_search_bar.set_visible(true);
+        self.nav_back.set_visible(false);
+        self.nav_back_sizer.set_visible(false);
+        self.nav_forward.set_visible(false);
+        self.nav_forward_sizer.set_visible(false);
+        self.path_stack.set_visible(false);
+        self.path_slot.set_visible(false);
+        self.path_slot.set_can_target(false);
+        self.header_pin.set_visible(false);
+        self.versions.set_visible(false);
+        self.versions_sizer.set_visible(false);
+        self.undo.set_visible(false);
+        self.undo_sizer.set_visible(false);
+        self.redo.set_visible(false);
+        self.redo_sizer.set_visible(false);
+        self.md_mode.set_visible(false);
+        self.md_mode_sizer.set_visible(false);
+        self.index_btn.set_visible(false);
+        self.index_sizer.set_visible(false);
+        self.pdf_settings.set_visible(false);
+        self.pdf_settings_sizer.set_visible(false);
+        self.gitignore.button.set_visible(false);
+        self.gitignore.sizer.set_visible(false);
+        self.edited_bar.set_visible(false);
+        self.edited_panel.set_visible(false);
+    }
+
+    /// The covered page paints its own header. Nothing here is forced on.
+    fn restore_file_bar_after_search(&self) {
+        let held_md = self.search_held_md.get();
+        self.repo_search_bar.set_visible(false);
+        self.header_row.set_margin_start(8);
+        self.header_row.set_margin_end(FILE_CHROME_END_PAD);
+        self.header_row.set_margin_top(FILE_CHROME_TOP_PAD);
+        self.header_row.set_margin_bottom(FILE_CHROME_BOTTOM_PAD);
+        self.path_stack.set_visible(true);
+        let path = self.header_path.borrow().clone();
+        let tip = self.header.tooltip_text().map(|text| text.to_string());
+        self.set_path_header(&path, tip.as_deref());
+        if held_md {
+            self.set_md_mode_chrome(true);
+        }
+        self.sync_tools_header_chrome();
+        self.sync_index_visible();
+        self.sync_gitignore_button(None);
+        self.sync_edited_bar_use();
+        if self.edited_open.get() && self.edited_bar.is_visible() {
+            self.edited_panel.set_visible(true);
+        }
+    }
+
+    pub(crate) fn repo_copy_button_opt(&self) -> Option<gtk::Button> {
+        self.repo_copy_button.borrow().clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn repo_copy_button(&self) -> gtk::Button {
+        self.repo_copy_button_opt().expect("repository copy")
+    }
+
+    /// Leave search and show the preview that was up when it opened.
+    pub(crate) fn park_repo_on_data(&self) {
+        let was_open = self.repo_search_showing();
+        if was_open {
+            let back = self
+                .repo_search_return
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| "none".to_string());
+            self.pages.set_visible_child_name(&back);
+        }
+        if let Some(button) = self.repo_copy_button_opt() {
+            button.set_visible(false);
+        }
+        self.repo_search_open_button()
+            .set_visible(self.empty.has_css_class("repo-data-hero"));
+        if was_open {
+            self.restore_file_bar_after_search();
+            self.emit_repo_search_page();
+        }
+    }
+
+    /// Take the preview slot. The page underneath is remembered.
+    pub(crate) fn show_repo_search(&self) {
+        if self.repo_search_showing() {
+            return;
+        }
+        let current = self.pages.visible_child_name().map(|name| name.to_string());
+        self.repo_search_return.replace(current);
+        self.pages.set_visible_child_name("search");
+        self.conceal_file_bar_for_search();
+        self.emit_repo_search_page();
+    }
+
+    pub(crate) fn repo_search_showing(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("search")
+    }
+
+    /// Runs when search becomes the preview, or when that page leaves.
+    pub(crate) fn connect_repo_search_page(&self, handler: impl Fn(bool) + 'static) {
+        self.repo_search_page.replace(Some(Rc::new(handler)));
+    }
+
+    fn emit_repo_search_page(&self) {
+        let showing = self.repo_search_showing();
+        let handler = self.repo_search_page.borrow().clone();
+        if let Some(handler) = handler {
+            handler(showing);
+        }
+    }
+
+    /// Visible preview page, including search.
+    #[cfg(test)]
+    pub(crate) fn preview_page_name(&self) -> Option<String> {
+        self.pages.visible_child_name().map(|name| name.to_string())
+    }
+
+    /// Page search is covering. Search itself reports the page it will return to.
+    fn covered_page_is(&self, name: &str) -> bool {
+        if self.repo_search_showing() {
+            return self.repo_search_return.borrow().as_deref() == Some(name);
+        }
+        self.pages.visible_child_name().as_deref() == Some(name)
+    }
+
+    /// Show `name`, or remember it while search is the visible page.
+    fn present_preview_page(&self, name: &str) {
+        if self.repo_search_showing() {
+            self.repo_search_return.replace(Some(name.to_string()));
+            return;
+        }
+        self.pages.set_visible_child_name(name);
+    }
+
+    /// Return key focus to the preview that stayed under the sheet.
+    pub(crate) fn focus_covered_preview(&self) {
+        if self.compare_showing() {
+            let _ = self.compare_left_view.grab_focus();
+            return;
+        }
+        if self.work_page_showing() {
+            let _ = self.view.grab_focus();
+        }
+    }
+
+    /// Copy belongs to the search page. The figures page keeps it hidden.
+    pub(crate) fn set_repo_copy_ready(&self, showing: bool, ready: bool) {
+        let Some(button) = self.repo_copy_button_opt() else {
+            return;
+        };
+        button.set_visible(showing);
+        button.set_sensitive(ready);
+    }
+
+    /// Repository bands. A missing tally keeps the blank values.
+    #[must_use]
+    pub(crate) fn repo_figure_bands(
+        tally: Option<&crate::workdir::RepoTally>,
+    ) -> [Vec<crate::workdir::TallyFigure>; 2] {
+        let [mut size, mut text] = crate::workdir::repository_tally_bands(
+            tally.unwrap_or(&crate::workdir::RepoTally::default()),
+        );
+        if tally.is_none() {
+            let hold = Self::TALLY_VALUE_HOLD.to_string();
+            for figure in size.iter_mut().chain(text.iter_mut()) {
+                figure.value.clone_from(&hold);
+            }
+        }
+        [size, text]
+    }
+
+    /// The two bands, shared by the status page and the repository sheet.
+    #[must_use]
+    pub(crate) fn tally_figures_box(bands: &[Vec<crate::workdir::TallyFigure>; 2]) -> gtk::Box {
+        let figures = gtk::Box::new(gtk::Orientation::Vertical, 18);
+        figures.set_halign(gtk::Align::Center);
+        figures.set_hexpand(true);
+        figures.set_can_focus(false);
+        figures.add_css_class("tally-figures");
+        figures.append(&Self::tally_band(&bands[0]));
+        figures.append(&Self::tally_band(&bands[1]));
+        figures
+    }
+
+    fn begin_tally_bands(&self, title: &str, icon: &str, include_files: bool) {
+        self.prepare_empty_page(title, "");
         self.empty.set_icon_name(Some(icon));
-        self.empty.set_child(None::<&gtk::Widget>);
-        self.pin_description_line(true);
+        self.mount_tally_figures(include_files, None);
+        self.arm_tally_spinner();
+    }
+
+    fn arm_tally_spinner(&self) {
         let gen = self.tally_spin_gen.get();
         let pane = self.clone();
         glib::timeout_add_local_once(Duration::from_millis(150), move || {
             if pane.tally_spin_gen.get() != gen {
                 return;
             }
-            let showing = pane
-                .empty
-                .description()
-                .map(|text| text.to_string())
-                .unwrap_or_default();
-            if showing != Self::TALLY_LINE_HOLD {
-                return;
-            }
             pane.show_tally_line_spinner();
         });
     }
 
-    fn finish_tally_line(&self, title: &str, icon: &str, line: &str) {
-        self.prepare_empty_page(title, line);
+    fn finish_tally_bands(
+        &self,
+        title: &str,
+        icon: &str,
+        include_files: bool,
+        tally: &crate::workdir::FolderTally,
+    ) {
+        self.prepare_empty_page(title, "");
         self.empty.set_icon_name(Some(icon));
-        self.empty.set_child(None::<&gtk::Widget>);
-        self.pin_description_line(true);
+        self.mount_tally_figures(include_files, Some(tally));
+    }
+
+    fn mount_tally_figures(
+        &self,
+        include_files: bool,
+        tally: Option<&crate::workdir::FolderTally>,
+    ) {
+        let hold = Self::TALLY_VALUE_HOLD.to_string();
+        let [mut size, mut text] = crate::workdir::selection_tally_bands(
+            tally.unwrap_or(&crate::workdir::FolderTally::default()),
+            include_files,
+        );
+        if tally.is_none() {
+            for figure in size.iter_mut().chain(text.iter_mut()) {
+                figure.value.clone_from(&hold);
+            }
+        }
+        self.mount_tally_bands(&[size, text]);
+    }
+
+    fn mount_tally_bands(&self, bands: &[Vec<crate::workdir::TallyFigure>; 2]) {
+        self.empty.set_child(Some(&Self::tally_figures_box(bands)));
+    }
+
+    fn tally_band(figures: &[crate::workdir::TallyFigure]) -> adw::WrapBox {
+        let band = adw::WrapBox::new();
+        band.set_halign(gtk::Align::Center);
+        band.set_hexpand(true);
+        band.set_align(0.5);
+        band.set_justify(adw::JustifyMode::None);
+        band.set_child_spacing(24);
+        band.set_line_spacing(8);
+        band.set_wrap_policy(adw::WrapPolicy::Natural);
+        band.set_can_focus(false);
+        band.add_css_class("tally-band");
+        for figure in figures {
+            band.append(&Self::tally_metric(figure.label, &figure.value));
+        }
+        band
+    }
+
+    fn tally_metric(caption: &str, value: &str) -> gtk::Box {
+        let metric = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        metric.set_halign(gtk::Align::Center);
+        metric.set_can_focus(false);
+        metric.add_css_class("tally-metric");
+        let caption_label = gtk::Label::new(Some(caption));
+        caption_label.add_css_class("dim-label");
+        caption_label.add_css_class("caption");
+        caption_label.set_halign(gtk::Align::Center);
+        let value_label = gtk::Label::new(Some(value));
+        value_label.add_css_class("tally-value");
+        value_label.set_halign(gtk::Align::Center);
+        metric.append(&caption_label);
+        metric.append(&value_label);
+        metric
     }
 
     fn dismiss_tally_spinner(&self) {
@@ -8240,13 +8792,14 @@ impl EditorPane {
     }
 
     fn place_tally_spinner(&self) {
-        let Some(label) = status_part(&self.empty, "description") else {
+        let Some(root) = self.empty.child() else {
             return;
         };
+        let figures = find_tally_figures(&root).unwrap_or(root);
         let Some(host) = self.tally_spin.parent() else {
             return;
         };
-        let Some(bounds) = label.compute_bounds(&host) else {
+        let Some(bounds) = figures.compute_bounds(&host) else {
             return;
         };
         let y = bounds.y().round() as i32;
@@ -8284,6 +8837,15 @@ impl EditorPane {
             return;
         }
         self.dismiss_tally_spinner();
+        self.empty.remove_css_class("repo-data-hero");
+        // Search is the visible preview. Refresh the figures underneath it
+        // without leaving that page or dropping the file it covers.
+        if self.repo_search_showing() {
+            let _unchanged = crate::window::set_empty_copy(&self.empty, title, description);
+            return;
+        }
+        self.park_repo_on_data();
+        self.set_repo_copy_ready(false, false);
         self.pin_description_line(false);
         self.pending_compare_scroll.set(None);
         self.clear_compare_page();
@@ -8316,9 +8878,13 @@ impl EditorPane {
         self.release_buffer_lease_if_empty();
     }
 
-    #[cfg(test)]
     pub(crate) fn empty_page_title(&self) -> String {
         self.empty.title().to_string()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn empty_page_child(&self) -> Option<gtk::Widget> {
+        self.empty.child()
     }
 
     #[cfg(test)]
@@ -8350,11 +8916,11 @@ impl EditorPane {
     }
 
     #[cfg(test)]
-    pub(crate) fn empty_page_description_height(&self) -> i32 {
-        let Some(label) = status_part(&self.empty, "description") else {
+    pub(crate) fn empty_page_figures_height(&self) -> i32 {
+        let Some(child) = self.empty.child() else {
             return 0;
         };
-        let (_min, natural, _, _) = label.measure(gtk::Orientation::Vertical, -1);
+        let (_min, natural, _, _) = child.measure(gtk::Orientation::Vertical, -1);
         natural
     }
 
@@ -8383,6 +8949,27 @@ impl EditorPane {
             .description()
             .map(|text| text.to_string())
             .unwrap_or_default()
+    }
+
+    /// Caption and value labels on the status-page figures, in reading order.
+    #[cfg(test)]
+    pub(crate) fn empty_page_figure_labels(&self) -> Vec<String> {
+        fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                out.push(label.label().to_string());
+            }
+            let mut next = widget.first_child();
+            while let Some(child) = next {
+                walk(&child, out);
+                next = child.next_sibling();
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(child) = self.empty.child() {
+            let figures = find_tally_figures(child.upcast_ref()).unwrap_or(child);
+            walk(figures.upcast_ref(), &mut out);
+        }
+        out
     }
 
     /// The open measure runs after `show`. On its last failure, leave the media page.
@@ -8527,11 +9114,42 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         self.media_stamp.set(None);
-        self.pages.set_visible_child_name("media");
+        self.present_preview_page("media");
         self.sync_file_versions(true, false);
         self.sync_file_nav();
         self.sync_markdown_print_chord();
         self.sync_undo_redo();
+    }
+
+    /// Remember the source-preview line Repository search should open on.
+    pub(crate) fn queue_repo_open_line(&self, line: i32) {
+        self.open_line.set(line.max(0));
+    }
+
+    /// Take the queued line. A later open does not reuse it.
+    pub(crate) fn take_repo_open_line(&self) -> i32 {
+        self.open_line.replace(0)
+    }
+
+    pub(crate) fn repo_open_line_pending(&self) -> bool {
+        self.open_line.get() > 0
+    }
+
+    /// Compare is leaving through its slide, and `show_file` will run again.
+    pub(crate) fn repo_compare_close_pending(&self) -> bool {
+        self.compare_exit.borrow().is_some()
+    }
+
+    pub(crate) fn place_repo_open_line(&self, line: i32) {
+        if line <= 0 {
+            self.clear_open_anchor();
+            return;
+        }
+        place_editor_open_line(&self.view, &self.file_scroll, line);
+        if let Some(iter) = self.view.buffer().iter_at_line(line) {
+            self.open_anchor_y.set(self.view.iter_location(&iter).y());
+        }
+        self.open_anchor.set(line);
     }
 
     pub(crate) fn show_file(
@@ -8622,6 +9240,7 @@ impl EditorPane {
         // A new generation stops the previous file's pin. Zero leaves Back / Forward alone.
         let gen = self.open_top_gen.get().wrapping_add(1).max(1);
         if !keep_scroll {
+            let open_line = self.open_line.replace(0);
             // Drop a pending heading restore from the file we just left.
             // Otherwise it lands on this buffer after layout and clamps to the bottom.
             self.restore_gen.set(self.restore_gen.get().wrapping_add(1));
@@ -8633,8 +9252,13 @@ impl EditorPane {
                 self.file_scroll.clone(),
                 gen,
                 self.open_top_gen.clone(),
+                open_line,
+                self.open_anchor.clone(),
+                self.open_anchor_y.clone(),
             );
         } else {
+            self.open_line.set(0);
+            self.clear_open_anchor();
             self.restore_gen.set(self.restore_gen.get().wrapping_add(1));
             self.open_top_gen.set(0);
         }
@@ -8684,6 +9308,7 @@ impl EditorPane {
             // Loading finishes the scroll later. A pending heading owns it.
             if !loading && !keep_fragment {
                 if let Some(back) = carried_back.as_ref() {
+                    self.clear_open_anchor();
                     self.open_top_gen.set(0);
                     self.md_nav
                         .md_scroll
@@ -8869,7 +9494,7 @@ impl EditorPane {
         if self.current_rel.borrow().is_none() {
             return false;
         }
-        if self.pages.visible_child_name().as_deref() != Some("work") {
+        if self.repo_search_showing() || !self.work_page_showing() {
             return false;
         }
         if self.md_mode.is_visible() && !self.editor_visible() {
@@ -8901,7 +9526,7 @@ impl EditorPane {
 
     #[must_use]
     fn work_page_showing(&self) -> bool {
-        self.pages.visible_child_name().as_deref() == Some("work")
+        self.covered_page_is("work")
     }
 
     #[must_use]
@@ -9148,6 +9773,36 @@ impl EditorPane {
         }
     }
 
+    /// Search uses the whole document. The Tools slide value stays in the snapshot.
+    pub(crate) fn park_tools_inset_for_search(&self, document: Option<PreviewSlideLayout>) {
+        if let Some(document) = document {
+            document.set_progress(0.0);
+        }
+        self.chrome_slide.set_progress(0.0);
+    }
+
+    /// Put the Tools inset back. A static Split keeps the host full width.
+    pub(crate) fn restore_tools_inset_after_search(
+        &self,
+        document: Option<PreviewSlideLayout>,
+        progress: f64,
+    ) {
+        let document_progress = if self.holds_preview_static() {
+            0.0
+        } else {
+            progress
+        };
+        let chrome = if self.holds_preview_static() {
+            progress
+        } else {
+            0.0
+        };
+        if let Some(document) = document {
+            document.set_progress(document_progress);
+        }
+        self.chrome_slide.set_progress(chrome);
+    }
+
     /// Window owns the editor-slide inset. Bind it once so a narrow compare can pin it.
     pub(crate) fn bind_tools_host_slide(&self, slide: PreviewSlideLayout) {
         let mut slot = self.host_slide.borrow_mut();
@@ -9276,6 +9931,9 @@ impl EditorPane {
 
     /// Hide Worklist and the pin once Maximize has covered the document column.
     fn sync_header_for_tools_cover(&self, progress: f64) {
+        if self.repo_search_showing() {
+            return;
+        }
         let full = self
             .stack
             .parent()
@@ -9727,7 +10385,7 @@ impl PreviewSlot for EditorPane {
     fn teardown_text(&self) {}
 
     fn mount_binary(&self, _bytes: &[u8]) -> bool {
-        self.pages.set_visible_child_name("binary");
+        self.present_preview_page("binary");
         true
     }
 
@@ -10290,7 +10948,12 @@ fn schedule_open_top(
     scroll: gtk::ScrolledWindow,
     gen: u32,
     open_top_gen: Rc<Cell<u32>>,
+    line: i32,
+    open_anchor: Rc<Cell<i32>>,
+    open_anchor_y: Rc<Cell<i32>>,
 ) {
+    open_anchor.set(0);
+    open_anchor_y.set(-1);
     cancel_scroll_coast(&scroll);
     let buffer = view.buffer();
     let start = buffer.start_iter();
@@ -10323,6 +10986,13 @@ fn schedule_open_top(
         if open_top_done(n, stable) {
             open_top_gen.set(0);
             buffer.delete_mark(&mark);
+            if line > 0 {
+                place_editor_open_line(&view, &scroll, line);
+                if let Some(iter) = view.buffer().iter_at_line(line) {
+                    open_anchor_y.set(view.iter_location(&iter).y());
+                }
+                open_anchor.set(line);
+            }
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
@@ -10348,6 +11018,60 @@ fn source_view_at_top(view: &sourceview5::View, scroll: &gtk::ScrolledWindow) ->
     let rect = view.visible_rect();
     let (iter, _) = view.line_at_y(rect.y());
     iter.line() == 0 && rect.y() <= 1
+}
+
+/// Put the open line back at the top when word wrap changes its y.
+/// A zero anchor means the open-top pin is still running, or the line is the top.
+fn settle_editor_open_line(
+    view: &sourceview5::View,
+    scroll: &gtk::ScrolledWindow,
+    anchor: &Cell<i32>,
+    anchor_y: &Cell<i32>,
+    busy: &Cell<bool>,
+) {
+    let line = anchor.get();
+    if line <= 0 || busy.replace(true) {
+        return;
+    }
+    let Some(iter) = view.buffer().iter_at_line(line) else {
+        busy.set(false);
+        return;
+    };
+    let y = view.iter_location(&iter).y();
+    let rect = view.visible_rect();
+    let (top, _) = view.line_at_y(rect.y());
+    let last = anchor_y.get();
+    let y_moved = last >= 0 && y != last;
+    let aligned = top.line() == line && (rect.y() - y).abs() <= 4;
+    if !aligned || y_moved {
+        place_editor_open_line(view, scroll, line);
+        if let Some(iter) = view.buffer().iter_at_line(line) {
+            anchor_y.set(view.iter_location(&iter).y());
+        }
+    } else {
+        anchor_y.set(y);
+    }
+    busy.set(false);
+}
+
+fn place_editor_open_line(view: &sourceview5::View, scroll: &gtk::ScrolledWindow, line: i32) {
+    if line <= 0 {
+        return;
+    }
+    let buffer = view.buffer();
+    let Some(iter) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let y = view.iter_location(&iter).y();
+    let adj = scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value(f64::from(y).clamp(0.0, max));
+    let rect = view.visible_rect();
+    let (top, _) = view.line_at_y(rect.y());
+    if top.line() < line {
+        let gap = f64::from(y.saturating_sub(rect.y())).max(1.0);
+        adj.set_value((adj.value() + gap).clamp(0.0, max));
+    }
 }
 
 fn force_editor_top(scroll: &gtk::ScrolledWindow) {
@@ -10990,6 +11714,17 @@ fn print_job_title(rel: &Path) -> String {
 fn header_path_label(display_path: &str, dirty: bool) -> String {
     let _ = dirty;
     display_path.to_string()
+}
+
+fn reparent_into(slot: &gtk::Box, widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    if widget.parent().as_ref() == Some(slot.upcast_ref::<gtk::Widget>()) {
+        return;
+    }
+    if widget.parent().is_some() {
+        widget.unparent();
+    }
+    slot.append(widget);
 }
 
 fn paint_header(header: &gtk::Label, menu_label: &gtk::Label, display_path: &str) {

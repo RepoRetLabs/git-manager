@@ -1239,6 +1239,16 @@ fn align_commit_record_stays_inside_one_commit() {
 }
 
 #[test]
+fn text_line_changes_counts_replacements_and_new_lines() {
+    assert_eq!(
+        text_line_changes(Some("a\nb\nc\n"), Some("a\nB\nc\nD\n")),
+        (2, 1)
+    );
+    assert_eq!(text_line_changes(None, Some("x\ny\n")), (2, 0));
+    assert_eq!(text_line_changes(Some("z\n"), None), (0, 1));
+}
+
+#[test]
 fn align_sides_pads_unique_lines() {
     let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
     assert_eq!(aligned.left, "keep\ngone\n");
@@ -1368,7 +1378,13 @@ fn two_non_adjacent_hunks_get_one_separator() {
     let flags = changed_line_flags(&aligned);
     assert_eq!(flags, vec![false, true, false, false, true, false]);
     assert_eq!(changed_hunks(&flags), vec![(1, 1), (4, 4)]);
-    assert_eq!(hunk_separator_lines(&flags), vec![1]);
+    assert_eq!(
+        hunk_separator_lines(&flags),
+        vec![3],
+        "the break sits after the two lines below the change"
+    );
+    let wide = [true, false, false, false, false, false, true];
+    assert_eq!(hunk_separator_lines(&wide), vec![2]);
 }
 
 #[test]

@@ -687,24 +687,30 @@ list.changes-files > row.commit-file .change-line-slash,
 .branch-line-total .change-line-slash,
 .branch-review .change-line-add,
 .branch-review .change-line-del,
-.branch-review .change-line-slash {
+.branch-review .change-line-slash,
+.preview-diff-counts .change-line-add,
+.preview-diff-counts .change-line-del,
+.preview-diff-counts .change-line-slash {
   font-family: ui-monospace, monospace;
   font-weight: normal;
   font-size: inherit;
 }
 list.changes-files > row.commit-file .change-line-add,
 .branch-line-total .change-line-add,
-.branch-review .change-line-add {
+.branch-review .change-line-add,
+.preview-diff-counts .change-line-add {
   color: @success_color;
 }
 list.changes-files > row.commit-file .change-line-del,
 .branch-line-total .change-line-del,
-.branch-review .change-line-del {
+.branch-review .change-line-del,
+.preview-diff-counts .change-line-del {
   color: @destructive_color;
 }
 list.changes-files > row.commit-file .change-line-slash,
 .branch-line-total .change-line-slash,
-.branch-review .change-line-slash {
+.branch-review .change-line-slash,
+.preview-diff-counts .change-line-slash {
   color: alpha(@theme_fg_color, 0.55);
   padding: 0 0.4em;
 }
@@ -2438,7 +2444,74 @@ textview.repo-md-code-view > text {
   font-weight: 600;
 }
 
-/* 16px tally spinner on the status-page description line. */
+/* Two tally bands under the status-page title. The spinner sits on that block. */
+.tally-figures {
+  margin-top: 12px;
+}
+
+.tally-value {
+  font-variant-numeric: tabular-nums;
+}
+
+statuspage.repo-data-hero .icon {
+  opacity: 0.72;
+}
+
+/* Opaque fill so OverDownUp does not show the file tree through the
+   parameter cover. `--sidebar-bg-color` is often unset; use the Adwaita name. */
+scrolledwindow.repo-search-parameters,
+scrolledwindow.repo-search-parameters overlay,
+scrolledwindow.repo-search-parameters viewport {
+  background-color: @sidebar_bg_color;
+}
+
+.repo-search-file-bar {
+  background-color: @headerbar_bg_color;
+}
+
+button.flat.repo-search-column-title {
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.repo-search-host {
+  background-color: @window_bg_color;
+}
+
+.repo-search-header {
+  border-bottom: 1px solid @borders;
+}
+
+.repo-search-header-scroll scrollbar.horizontal {
+  min-height: 0;
+  opacity: 0;
+}
+
+.repo-search-table row {
+  border-bottom: 1px solid alpha(@borders, 0.45);
+}
+
+.repo-search-hint {
+  font-style: italic;
+}
+
+.repo-search-file {
+  font-weight: 700;
+}
+
+.repo-search-metric {
+  font-variant-numeric: tabular-nums;
+}
+
+entry.repo-tree-linked {
+  opacity: 0.55;
+}
+
 spinner.tally-line-spinner {
   min-width: 16px;
   min-height: 16px;

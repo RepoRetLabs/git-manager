@@ -274,13 +274,18 @@ pub fn changed_hunks(changed: &[bool]) -> Vec<(usize, usize)> {
     hunks
 }
 
-/// Buffer line indices (0-based) that get a space-rule-space gap after them:
-/// the last row of each changed hunk except the final hunk.
+/// Buffer line indices (0-based) that get a space-rule-space gap after them.
+/// The gap follows the two unchanged rows below a change, and stays above the
+/// next change. The final change has no gap.
 #[must_use]
 pub fn hunk_separator_lines(changed: &[bool]) -> Vec<usize> {
     changed_hunks(changed)
         .windows(2)
-        .map(|pair| pair[0].1)
+        .map(|pair| {
+            let end = pair[0].1;
+            let next = pair[1].0;
+            end.saturating_add(2).min(next.saturating_sub(1))
+        })
         .collect()
 }
 
@@ -290,6 +295,17 @@ pub fn changed_line_flags_one(text: &str, marks: &[TextMark]) -> Vec<bool> {
     let mut flags = vec![false; split_display_lines(text).len()];
     paint_changed(text, marks, &mut flags);
     flags
+}
+
+/// Show line changes keeps a changed row and the two unchanged rows above and below it.
+#[must_use]
+pub fn change_only_keeps_line(changed: &[bool], line: usize) -> bool {
+    let changed_at = |index: usize| changed.get(index) == Some(&true);
+    changed_at(line)
+        || changed_at(line.saturating_add(1))
+        || changed_at(line.saturating_add(2))
+        || line.checked_sub(1).is_some_and(changed_at)
+        || line.checked_sub(2).is_some_and(changed_at)
 }
 
 /// Per-row flags: true when that aligned row has an added or removed span.

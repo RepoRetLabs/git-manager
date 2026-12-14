@@ -242,7 +242,7 @@ fn t13_files_github_history_use_preview_kind() {
     );
     assert!(WINDOW.contains("load_commit_blob_bytes"));
     assert!(WINDOW.contains("stage_media_blob"));
-    assert!(EDITOR.contains("set_visible_child_name(\"media\")"));
+    assert!(EDITOR.contains("present_preview_page(\"media\")"));
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn t14_raster_opens_media_not_binary_copy() {
         .find("\n    pub(crate) fn show_file")
         .expect("show_file");
     let show_body = &rest[..end];
-    assert!(show_body.contains("set_visible_child_name(\"media\")"));
+    assert!(show_body.contains("present_preview_page(\"media\")"));
     assert!(show_body.contains("preview_host"));
     assert!(!show_body.contains("is binary and is not shown as text"));
 }

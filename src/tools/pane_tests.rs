@@ -2357,7 +2357,11 @@ fn files_tab_versions_lists_path_commits() {
     let versions_body = &WINDOW[versions..versions_end];
     assert!(!versions_body.contains("dialog-information-symbolic"));
     assert!(!versions_body.contains("edit-copy-symbolic"));
-    assert!(!WINDOW.contains("dialog-information-symbolic"));
+    assert_eq!(
+        WINDOW.matches("dialog-information-symbolic").count(),
+        1,
+        "the header Repository data button is the only use"
+    );
     assert!(WINDOW.contains("version_bar.set_hexpand(false)"));
     assert!(WINDOW.contains("version_bar.set_halign(gtk::Align::Start)"));
     assert!(WINDOW.contains("Some(version_bar.upcast_ref())"));
@@ -2390,7 +2394,7 @@ fn files_tab_versions_lists_path_commits() {
     assert!(!open_body.contains("soft_undo"));
     assert!(!open_body.contains("request_leave_editor"));
     let show = WINDOW
-        .find("fn show_file_version_at")
+        .find("fn show_file_version_at(reload:")
         .expect("show_file_version_at");
     let show_body = &WINDOW[show..show + 1800];
     assert!(show_body.contains("git::load_path_version_sides"));

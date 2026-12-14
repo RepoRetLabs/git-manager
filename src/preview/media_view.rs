@@ -794,6 +794,12 @@ impl MediaView {
         self.bytes.borrow().as_deref() == Some(bytes)
     }
 
+    /// Search preview must not publish a natural size through this scroll.
+    pub(crate) fn quiet_natural_size(&self) {
+        self.scroll.set_propagate_natural_width(false);
+        self.scroll.set_propagate_natural_height(false);
+    }
+
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         self.dismiss_links();
         super::previewers::raster::cancel(self);

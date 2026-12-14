@@ -114,6 +114,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Expand folder", "Right");
     add_shortcut(&tree, "Collapse folder", "Left");
     add_shortcut(&tree, "Filter files", "<Ctrl><Shift>f");
+    add_shortcut(&tree, "Repository search", "<Ctrl><Alt>f");
     add_shortcut(&tree, "New file", "<Ctrl>n");
     add_shortcut(&tree, "New folder", "<Ctrl><Shift>n");
     add_shortcut(&tree, "Copy", "<Ctrl>c");

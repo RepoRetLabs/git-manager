@@ -234,6 +234,12 @@ impl PreviewSlideLayout {
         }
     }
 
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn progress(&self) -> f64 {
+        self.imp().progress.get()
+    }
+
     pub(crate) fn set_progress(&self, progress: f64) {
         let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         let imp = self.imp();

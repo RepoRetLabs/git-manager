@@ -7,6 +7,54 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+/// One completed selection tally. Properties and the preview share it.
+#[derive(Clone)]
+pub(crate) struct SelectionTallyCache {
+    pub(crate) repo: PathBuf,
+    pub(crate) rels: Vec<PathBuf>,
+    pub(crate) tally: workdir::FolderTally,
+}
+
+/// Lines, characters, and longest-line values while Properties is open.
+#[derive(Clone)]
+pub(crate) struct PropertiesText {
+    pub(crate) repo: PathBuf,
+    pub(crate) rels: Vec<PathBuf>,
+    pub(crate) lines: gtk::Label,
+    pub(crate) characters: gtk::Label,
+    pub(crate) longest: gtk::Label,
+}
+
+/// Repository data while a file, compare, or selection stays open.
+#[derive(Clone)]
+pub(crate) struct RepoDataSheet {
+    pub(crate) dialog: adw::Dialog,
+    pub(crate) host: gtk::Box,
+    pub(crate) copy: gtk::Button,
+}
+
+/// Tools state to put back when Repository search closes.
+/// Hiding the sidebar for search must not record a user close.
+#[derive(Clone, Copy)]
+pub(crate) struct RepoSearchToolsHold {
+    pub(crate) mode: crate::pane::ToolsPaneMode,
+    pub(crate) progress: f64,
+    pub(crate) latch: bool,
+    pub(crate) sidebar: bool,
+}
+
+/// Repository search controls. Held so a refill does not walk the split view.
+#[derive(Clone)]
+pub(crate) struct RepoSearchWidgets {
+    pub(crate) list: gtk::ListBox,
+    pub(crate) count: gtk::Label,
+    pub(crate) reset: gtk::Button,
+    pub(crate) results: gtk::Stack,
+    pub(crate) line_header: gtk::Button,
+    pub(crate) size_header: gtk::Button,
+    pub(crate) header: gtk::Box,
+}
+
 /// Per-window status-read and Changes-repaint counters, and the hold. Tests
 /// do not share one process flag.
 #[cfg(test)]
@@ -132,6 +180,12 @@ pub(crate) struct PreviewPane {
     pub(crate) version_message_popover: gtk::Popover,
     pub(crate) version_restore: gtk::Button,
     pub(crate) version_close: gtk::Button,
+    /// Removed lines on the Before bar.
+    pub(crate) removed_counts: gtk::Box,
+    /// Added lines on the After bar, left of Edit and Close.
+    pub(crate) added_counts: gtk::Box,
+    /// GitHub file preview and Versions show [`removed_counts`] and [`added_counts`].
+    pub(crate) preview_line_counts: Rc<Cell<bool>>,
     pub(crate) version_bound: Rc<Cell<bool>>,
     pub(crate) edit_bound: Rc<Cell<bool>>,
     pub(crate) time_machine: Rc<Cell<bool>>,
@@ -376,6 +430,8 @@ pub(crate) struct HistoryReload {
     pub(crate) island_collapse: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) island_guard: Rc<Cell<bool>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
+    /// Repository data. Sits immediately left of Tools.
+    pub(crate) repo_data: gtk::Button,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,
     pub(crate) toggle_tools: gio::SimpleAction,
@@ -393,6 +449,8 @@ pub(crate) struct HistoryReload {
     pub(crate) compare_collapsed: Rc<RefCell<Option<CompareCollapse>>>,
     pub(crate) open_tools_when_wide: Rc<Cell<bool>>,
     pub(crate) tools_wide_closed_latch: Rc<Cell<bool>>,
+    /// Tools mode, slide, latch, and sidebar as they were when search opened.
+    pub(crate) repo_search_tools: Rc<RefCell<Option<RepoSearchToolsHold>>>,
     pub(crate) sidebar_stack: gtk::Stack,
     pub(crate) content_host: gtk::Stack,
     pub(crate) sidebar_mode: Rc<Cell<git::SidebarMode>>,
@@ -404,6 +462,7 @@ pub(crate) struct HistoryReload {
     pub(crate) show_github: gio::SimpleAction,
     pub(crate) show_files_tab: gio::SimpleAction,
     pub(crate) filter_files: gio::SimpleAction,
+    pub(crate) repo_search: gio::SimpleAction,
     pub(crate) show_github_tab: gio::SimpleAction,
     pub(crate) show_history_tab: gio::SimpleAction,
     pub(crate) show_github_account: gio::SimpleAction,
@@ -922,9 +981,13 @@ pub(crate) struct ChangesPane {
     pub(crate) tab_history: gtk::ToggleButton,
     pub(crate) tab_bar: gtk::Box,
     pub(crate) files_page: gtk::Box,
+    /// File tree or search parameters. The stack sizes to the visible child.
+    pub(crate) repo_search_cover: gtk::Stack,
     pub(crate) new_file: gtk::Button,
     pub(crate) new_folder: gtk::Button,
     pub(crate) delete_file: gtk::Button,
+    /// Repository search for the Files list. The trash button is not on this bar.
+    pub(crate) repo_tree_sync: gtk::ToggleButton,
     pub(crate) tree_paste: gio::SimpleAction,
     pub(crate) tree_menu: gtk::PopoverMenu,
     /// Row under the pointer when the Files context menu opened (`None` for empty space or after non-menu actions).
@@ -951,6 +1014,17 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_index_inflight: Rc<Cell<bool>>,
     pub(crate) tree_index_gen: Rc<Cell<u64>>,
     pub(crate) tree_filter_queued: Rc<Cell<bool>>,
+    /// The Files box shares the repository name and the tree uses that search.
+    pub(crate) repo_tree_linked: Rc<Cell<bool>>,
+    /// Files paths that stay visible while Repository search is linked.
+    /// `None` shows every row already built.
+    pub(crate) files_link_keep: Rc<RefCell<Option<HashSet<PathBuf>>>>,
+    /// The Files list filter is installed once.
+    pub(crate) files_link_filter_on: Rc<Cell<bool>>,
+    /// Set while one name box is copying its text into the other.
+    pub(crate) repo_name_echo: Rc<Cell<bool>>,
+    /// Set while the Files control is being pressed to match the open search page.
+    pub(crate) repo_sync_hold: Rc<Cell<bool>>,
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
     /// The next clipboard `changed` signal was caused by Copy inside this app.
     pub(crate) clip_from_app: Rc<Cell<bool>>,
@@ -968,6 +1042,66 @@ pub(crate) struct ChangesPane {
     pub(crate) folder_tally_child: Rc<RefCell<Option<gio::Subprocess>>>,
     /// Summary paths when the selection is not exactly one folder.
     pub(crate) file_size_rels: Rc<RefCell<Vec<PathBuf>>>,
+    /// Last tally for one repository and path list. Properties reads this.
+    pub(crate) selection_tally: Rc<RefCell<Option<SelectionTallyCache>>>,
+    /// Bumps when Properties closes so a late tally cannot fill the next dialog.
+    pub(crate) properties_tally_gen: Rc<Cell<u64>>,
+    /// Text rows while Properties is open.
+    pub(crate) properties_text: Rc<RefCell<Option<PropertiesText>>>,
+    /// Bumps when a repository walk starts or the repository changes.
+    pub(crate) repo_tally_gen: Rc<Cell<u64>>,
+    /// Worktree whose repository walk is running.
+    pub(crate) repo_tally_repo: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) repo_tally_child: Rc<RefCell<Option<gio::Subprocess>>>,
+    /// Last repository report. Kept until the file tree changes.
+    pub(crate) repo_tally_cache: Rc<RefCell<Option<(PathBuf, workdir::RepoTally)>>>,
+    /// Name typed into the repository file list. Empty lists every match.
+    pub(crate) repo_find_name: Rc<RefCell<String>>,
+    /// Selected line bound. The other line number waits.
+    pub(crate) repo_find_line_kind: Rc<Cell<workdir::RepoLineKind>>,
+    /// Line length remembered for that kind. Zero adds no bound.
+    pub(crate) repo_find_longest: Rc<Cell<u64>>,
+    /// Line count remembered for that kind. Zero adds no bound.
+    pub(crate) repo_find_lines: Rc<Cell<u64>>,
+    /// Selected size bound. The other size number waits.
+    pub(crate) repo_find_size_kind: Rc<Cell<workdir::RepoSizeKind>>,
+    /// Minimum file size in bytes. Zero hides nothing.
+    pub(crate) repo_find_min_bytes: Rc<Cell<u64>>,
+    /// Minimum character count. Zero hides nothing.
+    pub(crate) repo_find_min_characters: Rc<Cell<u64>>,
+    /// Order of the repository file list.
+    pub(crate) repo_find_sort: Rc<Cell<workdir::RepoFindSort>>,
+    /// Sort replaced when Deep search gained terms. Session only.
+    pub(crate) repo_find_deep_sort: Rc<Cell<Option<workdir::RepoFindSort>>>,
+    /// True after this Deep search has already remembered a sort.
+    pub(crate) repo_find_deep_latched: Rc<Cell<bool>>,
+    /// Sort replaced when From or To first became complete. Session only.
+    pub(crate) repo_find_date_sort: Rc<Cell<Option<workdir::RepoFindSort>>>,
+    /// Sheet open over a file, compare, or selection. `None` when closed.
+    pub(crate) repo_sheet: Rc<RefCell<Option<RepoDataSheet>>>,
+    /// Search controls, built the first time Repository search opens.
+    pub(crate) repo_search_widgets: Rc<RefCell<Option<RepoSearchWidgets>>>,
+    /// Filtered rows. The list builds only the visible window.
+    pub(crate) repo_find_hits: Rc<RefCell<Vec<workdir::RepoFileRow>>>,
+    pub(crate) repo_find_window: Rc<Cell<(usize, usize)>>,
+    pub(crate) repo_find_window_lock: Rc<Cell<bool>>,
+    /// Path of the selected search row. Survives a window rebuild.
+    pub(crate) repo_find_selected: Rc<RefCell<String>>,
+    pub(crate) repo_find_scroll_bound: Rc<Cell<bool>>,
+    pub(crate) repo_find_row_px: Rc<Cell<i32>>,
+    /// Inclusive modified range, as typed `YYYY-MM-DD`. Empty does not limit.
+    pub(crate) repo_find_from: Rc<RefCell<String>>,
+    pub(crate) repo_find_to: Rc<RefCell<String>>,
+    /// Deep-search text. Spaces separate terms.
+    pub(crate) repo_find_deep: Rc<RefCell<String>>,
+    /// Bumps on each key so an older pause does not search.
+    pub(crate) repo_find_type_gen: Rc<Cell<u64>>,
+    pub(crate) repo_deep_gen: Rc<Cell<u64>>,
+    pub(crate) repo_deep_child: Rc<RefCell<Option<gtk::gio::Subprocess>>>,
+    /// `None` until a deep search finishes. An empty map matches nothing.
+    pub(crate) repo_deep_hits: Rc<RefCell<Option<HashMap<String, u64>>>>,
+    /// Shown when a repository walk is still running after one second.
+    pub(crate) repo_load_dialog: Rc<RefCell<Option<adw::Dialog>>>,
     /// Every uncommitted path. Widgets exist only for the visible window.
     pub(crate) change_rows: Rc<RefCell<ChangeRowModels>>,
     /// Ignores scroll events caused by rebuilding that window.

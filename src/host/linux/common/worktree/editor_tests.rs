@@ -1681,6 +1681,49 @@ fn t32_inline_code_is_monospace_chip() {
         "links stay in-flow anchors: {link}"
     );
     assert!(!link.contains("</u> ("));
+    assert!(
+        !link.contains("background="),
+        "the Files markup has no search span: {link}"
+    );
+    let marked = inline_markup_marked(
+        &[MdInline::Link {
+            href: "onlysecret".into(),
+            children: vec![MdInline::Text("catalog".into())],
+        }],
+        None,
+        None,
+        Some(MdSearchMark {
+            terms: &["catalog", "onlysecret"],
+            background: "#fff3a1",
+            foreground: Some("#3d3846"),
+        }),
+    );
+    assert!(
+        marked.contains("<span background=\"#fff3a1\" foreground=\"#3d3846\">catalog</span>"),
+        "the span sets that background and the search-match foreground: {marked}"
+    );
+    let paint = gtk::gdk::RGBA::new(246.0 / 255.0, 211.0 / 255.0, 45.0 / 255.0, 0.5);
+    let page = gtk::gdk::RGBA::new(
+        0x1d as f32 / 255.0,
+        0x1d as f32 / 255.0,
+        0x20 as f32 / 255.0,
+        1.0,
+    );
+    let mixed = solid_search_rgba(paint, Some(page));
+    let mixed_hex = format!(
+        "#{:02x}{:02x}{:02x}",
+        (mixed.red().clamp(0.0, 1.0) * 255.0).round() as u8,
+        (mixed.green().clamp(0.0, 1.0) * 255.0).round() as u8,
+        (mixed.blue().clamp(0.0, 1.0) * 255.0).round() as u8
+    );
+    assert_eq!(
+        mixed_hex, "#8a7827",
+        "a half-alpha search yellow is mixed over the page color before it is written into the span"
+    );
+    assert!(
+        marked.contains("href=\"onlysecret\"") && !marked.contains(">onlysecret</span>"),
+        "a word that exists only in the link address is not wrapped: {marked}"
+    );
 }
 
 #[test]
@@ -2283,6 +2326,58 @@ fn file_source_uses_the_versions_gutter() {
     assert!(PREVIEW.contains("repo-editor"));
     const GUTTER: &str = include_str!("../../../../preview/line_gutter.rs");
     assert!(GUTTER.contains("\"line-numbers\""));
+}
+
+#[test]
+fn search_chrome_sync_returns_while_search_is_up() {
+    const EDITOR: &str = include_str!("editor.rs");
+    fn body<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let at = src.find(start).expect(start);
+        let rest = &src[at..];
+        let stop = rest.find(end).expect(end);
+        &rest[..stop]
+    }
+    fn guard_before(src: &str, start: &str, end: &str, show: &str) {
+        let body = body(src, start, end);
+        let guard = body.find("if self.repo_search_showing()");
+        let shown = body.find(show);
+        assert!(
+            guard.is_some_and(|guard| shown.is_some_and(|shown| guard < shown)),
+            "{start} returns before it shows document controls"
+        );
+    }
+    guard_before(
+        EDITOR,
+        "fn sync_undo_redo",
+        "fn sync_file_actions",
+        "self.undo.set_visible",
+    );
+    guard_before(
+        EDITOR,
+        "fn sync_file_versions",
+        "fn markdown_preview_shown",
+        "self.versions.set_visible",
+    );
+    guard_before(
+        EDITOR,
+        "fn sync_index_visible",
+        "fn set_versions_active",
+        "self.index_btn.set_visible",
+    );
+    let cover = body(
+        EDITOR,
+        "fn sync_header_for_tools_cover",
+        "\n    /// Docked Tools",
+    );
+    let search = cover
+        .find("repo_search_showing()")
+        .expect("tools cover sees search");
+    let ret = cover[search..].find("return").expect("return");
+    let between = &cover[search..search + ret];
+    assert!(
+        !between.contains("conceal_file_bar_for_search") && !between.contains("set_visible"),
+        "the tools cover tick does not rebuild the file bar while search is up"
+    );
 }
 
 #[test]
@@ -5223,16 +5318,17 @@ fn mount_binary_is_the_only_binary_page_switch() {
     const EDITOR: &str = include_str!("editor.rs");
     const HOST: &str = include_str!("../../../../app/window/preview_host.rs");
     let needle = "set_visible_child_name(\"binary\")";
-    assert_eq!(EDITOR.matches(needle).count(), 1);
+    let editor_needle = "present_preview_page(\"binary\")";
+    assert_eq!(EDITOR.matches(editor_needle).count(), 1);
     assert_eq!(HOST.matches(needle).count(), 1);
     assert_eq!(crate::window::WINDOW_ORACLE.matches(needle).count(), 1);
     let show = EDITOR.find("pub(crate) fn show_binary").expect("show");
     let show_end = EDITOR[show..]
         .find("pub(crate) fn show_media")
         .expect("media");
-    assert!(!EDITOR[show..show + show_end].contains(needle));
+    assert!(!EDITOR[show..show + show_end].contains(editor_needle));
     let mount = EDITOR.find("fn mount_binary").expect("mount");
-    assert!(EDITOR[mount..].contains(needle));
+    assert!(EDITOR[mount..].contains(editor_needle));
     let host_show = HOST.find("pub(crate) fn show_binary").expect("show");
     let host_end = HOST[host_show..]
         .find("pub(crate) fn stage_media_blob")
@@ -7905,30 +8001,48 @@ fn files_tab_folder_loading_keeps_folder_icon() {
         Some("folder-symbolic"),
         "show_folder_loading leaves the folder icon on the status page"
     );
-    assert_eq!(
-        pane.empty_page_description(),
-        EditorPane::TALLY_LINE_HOLD,
-        "the description line is reserved while the count runs"
+    assert!(
+        pane.empty_page_description().is_empty(),
+        "the description stays empty while the two bands hold the figures"
     );
     assert!(
-        pane.empty_page_child_unset(),
-        "the loading line is not an extra status-page child"
+        !pane.empty_page_child_unset(),
+        "the two bands are reserved while the count runs"
     );
-    pane.show_folder_counts("alpha", "1 file · 0 folders · 5 bytes");
+    let tally = crate::workdir::FolderTally {
+        files: 1,
+        folders: 0,
+        bytes: 5,
+        ..crate::workdir::FolderTally::default()
+    };
+    pane.show_folder_counts("alpha", &tally);
     assert_eq!(
         pane.empty_page_icon_name().as_deref(),
         Some("folder-symbolic"),
-        "the folder icon stays when the counts replace the loading line"
+        "the folder icon stays when the counts replace the blanks"
     );
     assert!(
         !pane.empty_page_is_spinner(),
         "a count that arrives first never shows the spinner"
     );
     assert_eq!(
-        pane.empty_page_description(),
-        "1 file · 0 folders · 5 bytes"
+        pane.empty_page_figure_labels(),
+        vec![
+            "Files".to_string(),
+            "1".to_string(),
+            "Folders".to_string(),
+            "0".to_string(),
+            "Size".to_string(),
+            "5 bytes".to_string(),
+            "Lines".to_string(),
+            "0".to_string(),
+            "Characters".to_string(),
+            "0".to_string(),
+            "Longest line".to_string(),
+            "0".to_string(),
+        ]
     );
-    assert!(pane.empty_page_child_unset());
+    assert!(!pane.empty_page_child_unset());
 }
 
 fn present_summary_fixture(pane: &EditorPane) -> crate::test_support::TestWindow {
@@ -7958,67 +8072,70 @@ fn summary_window_closes_after_panic() {
 }
 
 #[gtk::test]
-fn summary_counts_stay_on_one_description_line() {
+fn summary_bands_keep_the_icon_and_title_still() {
     let _windows = crate::test_support::window_permit();
     let _ = adw::init();
     let pane = EditorPane::new(None);
     let window = present_summary_fixture(&pane);
-    let line = crate::workdir::folder_tally_line(&crate::workdir::FolderTally {
+    let tally = crate::workdir::FolderTally {
         files: 2,
         folders: 0,
         bytes: 1500,
-    });
-    assert_eq!(line, "2 files · 0 folders · 1.5 kB");
-    assert_eq!(
-        pane.empty_page_description(),
-        EditorPane::TALLY_LINE_HOLD,
-        "loading reserves one description line under the title"
-    );
-    assert!(pane.empty_page_child_unset());
+        lines: 10,
+        characters: 40,
+        longest_line: 8,
+    };
+    assert!(pane.empty_page_description().is_empty());
+    assert!(!pane.empty_page_child_unset());
     let reserved = pane
         .empty_page_icon_title_y()
-        .expect("icon and title are allocated while the line is reserved");
-    let reserved_height = pane.empty_page_description_height();
-    assert!(
-        reserved_height > 0,
-        "the reserved description line has height"
-    );
+        .expect("icon and title are allocated while the bands are reserved");
+    let reserved_height = pane.empty_page_figures_height();
+    assert!(reserved_height > 0, "the reserved bands have height");
     pane.reveal_tally_line_spinner();
     assert_eq!(
-        pane.empty_page_description_height(),
+        pane.empty_page_figures_height(),
         reserved_height,
-        "showing the tally spinner does not change the description line height"
+        "showing the tally spinner does not change the band height"
     );
     assert_eq!(pane.tally_spinner_request(), (16, 16));
     assert!(
-        pane.empty_page_child_unset(),
+        !pane.empty_page_child_unset(),
         "the spinner is not the status-page child"
     );
-    pane.show_folder_counts("alpha", &line);
+    pane.show_folder_counts("alpha", &tally);
     crate::test_support::layout_now(&window);
     let finished = pane
         .empty_page_icon_title_y()
         .expect("icon and title are allocated after the counts");
     assert_eq!(
         finished.0, reserved.0,
-        "the status icon stays put when the counts replace the loading line"
+        "the status icon stays put when the counts replace the blanks"
     );
     assert_eq!(
         finished.1, reserved.1,
-        "the title stays put when the counts replace the loading line"
+        "the title stays put when the counts replace the blanks"
     );
     assert_eq!(
-        pane.empty_page_description(),
-        line,
-        "the counts are one line under the title"
-    );
-    assert!(
-        pane.empty_page_child_unset(),
-        "the extra child slot is unset once the line is showing"
+        pane.empty_page_figure_labels(),
+        vec![
+            "Files".to_string(),
+            "2".to_string(),
+            "Folders".to_string(),
+            "0".to_string(),
+            "Size".to_string(),
+            "1.5 kB".to_string(),
+            "Lines".to_string(),
+            "10".to_string(),
+            "Characters".to_string(),
+            "40".to_string(),
+            "Longest line".to_string(),
+            "8".to_string(),
+        ]
     );
     assert!(
         !pane.empty_page_is_spinner(),
-        "the spinner leaves when the counts replace the line"
+        "the spinner leaves when the counts replace the blanks"
     );
     drop(window);
 }
@@ -9687,6 +9804,24 @@ fn resize_drag_holds_both_documents_until_it_settles() {
         "Tools keeps its share of the width while the window moves"
     );
     assert!(width_body.contains("set_max_sidebar_width"));
+}
+
+#[test]
+fn preview_pages_measure_only_the_visible_child() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let pages = EDITOR
+        .find("let pages = gtk::Stack::new();")
+        .expect("pages");
+    let body = &EDITOR[pages..];
+    let body = &body[..body.find("pages.add_named").expect("first page")];
+    assert!(
+        body.contains("pages.set_hhomogeneous(false);"),
+        "the preview stack still sizes its width from the visible page"
+    );
+    assert!(
+        body.contains("pages.set_vhomogeneous(false);"),
+        "a hidden preview page must not set the window height"
+    );
 }
 
 #[test]

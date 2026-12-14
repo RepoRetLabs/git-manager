@@ -193,6 +193,39 @@ fn preferences_rules_group() {
     let settings = settings();
     let dialog = dialog_for(&settings);
     assert_eq!(page_title(&dialog), PREFERENCES_PAGE_TITLE);
+    let search_group = Rc::new(RefCell::new(None));
+    let search_switch = Rc::new(RefCell::new(None));
+    walk(&surface(&dialog), &mut |widget| {
+        if let Some(group) = widget.downcast_ref::<adw::PreferencesGroup>() {
+            if group.title().as_str() == "Repository search" {
+                *search_group.borrow_mut() = Some(group.clone());
+            }
+        }
+        if let Some(row) = widget.downcast_ref::<adw::SwitchRow>() {
+            if row.title().as_str() == "Sort automatically" {
+                *search_switch.borrow_mut() = Some(row.clone());
+            }
+        }
+    });
+    let search_group = search_group.borrow().clone();
+    let search_switch = search_switch.borrow().clone();
+    let schema = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+    let schema_key = schema
+        .split("name=\"repo-search-auto-sort\"")
+        .nth(1)
+        .unwrap_or("");
+    assert!(
+        search_group.is_some()
+            && search_switch.as_ref().is_some_and(|row| {
+                row.is_active()
+                    && row.subtitle().as_deref()
+                        == Some(
+                            "Choosing a search field sets the list order. A column title sets the order and turns this off.",
+                        )
+            })
+            && schema_key.contains("<default>true</default>"),
+        "Repository search offers Sort automatically"
+    );
     assert_eq!(
         dialog.visible_page().expect("page").icon_name().as_deref(),
         Some("emblem-system-symbolic")

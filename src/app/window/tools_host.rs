@@ -214,6 +214,9 @@ pub(crate) fn sync_tools_wide_room(reload: &HistoryReload) {
     if wide != was_wide {
         reload.tools_wide_room.set(wide);
     }
+    if was_wide && !wide && reload.editor.repo_search_showing() {
+        super::files_tree::conceal_tools_for_repo_search(reload);
+    }
     sync_compare_collapse(reload);
     super::files_tree::sync_tucked_file_dim(reload);
 }
@@ -239,6 +242,9 @@ pub(crate) fn sync_compare_collapse(reload: &HistoryReload) {
 }
 
 pub(crate) fn maybe_auto_open_tools_when_wide(reload: &HistoryReload) {
+    if reload.editor.repo_search_showing() {
+        return;
+    }
     if reload.opened_repo.borrow().is_none() {
         return;
     }
@@ -375,6 +381,9 @@ pub(crate) fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
 }
 
 pub(crate) fn activate_toggle_tools_expanded(reload: &HistoryReload) {
+    if reload.editor.repo_search_showing() && !reload.tools_wide_room.get() {
+        return;
+    }
     if reload.opened_repo.borrow().is_none() {
         return;
     }

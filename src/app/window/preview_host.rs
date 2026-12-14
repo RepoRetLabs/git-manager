@@ -66,6 +66,7 @@ impl PreviewPane {
         self.current_path.borrow_mut().take();
         self.last_sides.borrow_mut().take();
         self.preview_host.close(self);
+        self.use_preview_line_counts(false);
         self.open_button.set_sensitive(false);
         self.align.change_only.set(false);
         self.align.hunk_ends.borrow_mut().clear();
@@ -101,11 +102,13 @@ impl PreviewPane {
             && media::preview_kind(Path::new(&sides.path), blob).is_some()
             && self.try_show_media(&sides.path, blob)
         {
+            self.refresh_preview_line_counts();
             return;
         }
         self.preview_host.close(self);
         if sides.binary {
             self.show_binary(&sides.path);
+            self.refresh_preview_line_counts();
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
@@ -167,6 +170,49 @@ impl PreviewPane {
         if !self.after_only.get() {
             schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
         }
+        self.refresh_preview_line_counts();
+    }
+
+    /// GitHub file preview and Versions show removed lines on Before and added lines on After.
+    pub(crate) fn use_preview_line_counts(&self, on: bool) {
+        self.preview_line_counts.set(on);
+        self.refresh_preview_line_counts();
+    }
+
+    fn refresh_preview_line_counts(&self) {
+        if !self.preview_line_counts.get()
+            || self.stash_compare.get()
+            || self.conflict_compare.get()
+            || self.stack.visible_child_name().as_deref() != Some("preview")
+        {
+            self.clear_preview_line_counts();
+            return;
+        }
+        let sides = {
+            let held = self.last_sides.borrow();
+            held.clone()
+        };
+        let Some(sides) = sides.filter(|sides| !sides.binary) else {
+            self.clear_preview_line_counts();
+            return;
+        };
+        let (added, deleted) =
+            git::text_line_changes(sides.old_text.as_deref(), sides.new_text.as_deref());
+        files_changes::show_preview_side_count(
+            &self.removed_counts,
+            "change-line-del",
+            Some(&format!("-{deleted}")),
+        );
+        files_changes::show_preview_side_count(
+            &self.added_counts,
+            "change-line-add",
+            Some(&format!("+{added}")),
+        );
+    }
+
+    fn clear_preview_line_counts(&self) {
+        files_changes::show_preview_side_count(&self.removed_counts, "change-line-del", None);
+        files_changes::show_preview_side_count(&self.added_counts, "change-line-add", None);
     }
 
     fn try_show_media(&self, path: &str, blob: Option<&[u8]>) -> bool {
@@ -876,6 +922,19 @@ impl PreviewPane {
         self.clear_hunk_chrome();
     }
 
+    /// Turn **Show line changes** on and keep that choice.
+    pub(crate) fn arm_show_line_changes(&self) {
+        self.line_change_only.set(true);
+        self.sync_change_only_check();
+        let Some(settings) = crate::settings::load() else {
+            return;
+        };
+        if crate::settings::line_change_only(Some(&settings)) {
+            return;
+        }
+        let _ = crate::settings::set_line_change_only(&settings, true);
+    }
+
     fn sync_change_only_check(&self) {
         let on = self.line_change_only.get();
         if self.change_only.is_active() == on {
@@ -1361,12 +1420,16 @@ pub(crate) fn build_preview_pane(
     unstash_only.update_property(&[gtk::accessible::Property::Label("Unstash this file")]);
     let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     before_trailing.set_valign(gtk::Align::Center);
+    let removed_counts = files_changes::preview_side_count_box("change-line-del");
+    before_trailing.append(&removed_counts);
     before_trailing.append(&version_actions);
     before_trailing.append(&keep_stashed);
+    let added_counts = files_changes::preview_side_count_box("change-line-add");
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
     after_trailing.append(&unstash_only);
     after_trailing.append(&keep_latest);
+    after_trailing.append(&added_counts);
     after_trailing.append(&open_button);
     after_trailing.append(&version_close);
     let conflict_local_date = gtk::Label::builder()
@@ -1711,6 +1774,9 @@ pub(crate) fn build_preview_pane(
         version_message_popover,
         version_restore,
         version_close,
+        removed_counts,
+        added_counts,
+        preview_line_counts: Rc::new(Cell::new(false)),
         version_bound: Rc::new(Cell::new(false)),
         edit_bound: Rc::new(Cell::new(false)),
         time_machine: Rc::new(Cell::new(false)),
@@ -2337,8 +2403,8 @@ fn apply_buffer_change_only(buffer: &sourceview5::Buffer, changed: &[bool], enab
     if !enabled {
         return;
     }
-    for (line, is_changed) in changed.iter().enumerate() {
-        if *is_changed {
+    for line in 0..changed.len() {
+        if git::change_only_keeps_line(changed, line) {
             continue;
         }
         hide_buffer_line(buffer, line as i32);
@@ -2357,8 +2423,8 @@ pub(crate) fn apply_change_only_visibility(
     if !enabled {
         return;
     }
-    for (line, is_changed) in changed.iter().enumerate() {
-        if *is_changed {
+    for line in 0..changed.len() {
+        if git::change_only_keeps_line(changed, line) {
             continue;
         }
         hide_buffer_line(before, line as i32);
@@ -2747,6 +2813,8 @@ pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
 
 #[cfg(test)]
 mod tests {
+    use gtk::prelude::*;
+
     use super::{diff_mark_tag, DiffTag};
     use crate::git::AlignKind;
 
@@ -2758,6 +2826,172 @@ mod tests {
         assert_eq!(super::result_share_height(0), 0);
         assert_eq!(super::result_share_height(900), 405);
         assert_eq!(super::result_share_height(100), 45);
+    }
+
+    #[test]
+    fn preview_toolbar_counts_sit_left_of_edit_and_close() {
+        const SRC: &str = include_str!("preview_host.rs");
+        let before = SRC.find("let before_trailing").expect("before bar");
+        let before_body = &SRC[before..before + 400];
+        let removed = before_body
+            .find("removed_counts")
+            .expect("removed lines on the Before bar");
+        let before_actions = before_body
+            .find("&version_actions")
+            .expect("Before actions");
+        assert!(
+            removed < before_actions,
+            "removed lines sit on the right of Before, left of its actions"
+        );
+        let trailing = SRC.find("let after_trailing").expect("after bar");
+        let body = &SRC[trailing..trailing + 700];
+        let counts = body
+            .find("added_counts")
+            .expect("added lines on the After bar");
+        let edit = body.find("&open_button").expect("Edit");
+        let close = body.find("&version_close").expect("Close");
+        assert!(
+            counts < edit && edit < close,
+            "added lines sit left of Edit, and Close stays to the right of Edit"
+        );
+        assert!(
+            !body.contains("change-line-del") && !body.contains("removed_counts"),
+            "removed lines stay off the After bar"
+        );
+        assert!(
+            SRC.contains("text_line_changes"),
+            "the figures count the lines in the open diff"
+        );
+        let changes = include_str!("files_changes.rs");
+        let show = changes
+            .find("pub(crate) fn show_change_sides")
+            .expect("github");
+        let show_body = &changes[show..show + 2800];
+        assert!(
+            show_body.contains("use_preview_line_counts(true)"),
+            "a GitHub file shows the counts"
+        );
+        let tree = include_str!("../../host/linux/common/ui/files_tree.rs");
+        let versions = tree
+            .find("pub(crate) fn show_file_version_at")
+            .expect("versions");
+        let versions_body = &tree[versions..versions + 1200];
+        assert!(
+            versions_body.contains("use_preview_line_counts(true)"),
+            "Versions shows the counts"
+        );
+        let history = include_str!("history_list.rs");
+        let history_at = history
+            .find("reload.preview.show_sides(&sides)")
+            .expect("history");
+        let history_body = &history[history_at.saturating_sub(200)..history_at + 200];
+        assert!(
+            history_body.contains("use_preview_line_counts(false)"),
+            "History does not take the GitHub counts"
+        );
+    }
+
+    #[gtk::test]
+    fn line_change_only_keeps_two_lines_above_each_change() {
+        let _windows = crate::test_support::window_permit();
+        let text = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+        let before = sourceview5::Buffer::new(None);
+        let after = sourceview5::Buffer::new(None);
+        before.set_text(text);
+        after.set_text(text);
+        super::ensure_diff_tags(&before);
+        super::ensure_diff_tags(&after);
+        let changed = [
+            false, false, false, true, true, false, false, false, false, true,
+        ];
+        super::apply_change_only_visibility(&before, &after, &changed, true);
+        let expect = [
+            true, false, false, false, false, false, false, false, false, false,
+        ];
+        assert_eq!(
+            hidden_lines(&before),
+            expect,
+            "two unchanged lines above and below a change stay visible"
+        );
+        assert_eq!(hidden_lines(&after), expect);
+    }
+
+    #[gtk::test]
+    fn preview_line_counts_match_the_open_diff() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let sides = crate::git::FileSides {
+            path: "note.txt".into(),
+            old_text: Some("a\nb\nc\n".into()),
+            new_text: Some("a\nB\nc\nD\n".into()),
+            binary: false,
+        };
+        reload.preview.use_preview_line_counts(true);
+        reload.preview.show_sides(&sides);
+        assert_eq!(
+            count_label(&reload.preview.before_col, "change-line-del"),
+            "-1",
+            "removed lines sit on Before"
+        );
+        assert_eq!(
+            count_label(&reload.preview.after_col, "change-line-add"),
+            "+2",
+            "added lines sit on After"
+        );
+        assert!(
+            count_label(&reload.preview.after_col, "change-line-del").is_empty(),
+            "After does not show the removed count"
+        );
+        assert!(
+            count_label(&reload.preview.before_col, "change-line-add").is_empty(),
+            "Before does not show the added count"
+        );
+        let binary = crate::git::FileSides {
+            path: "pic.bin".into(),
+            old_text: None,
+            new_text: None,
+            binary: true,
+        };
+        reload.preview.show_sides(&binary);
+        assert!(
+            count_label(&reload.preview.before_col, "change-line-del").is_empty()
+                && count_label(&reload.preview.after_col, "change-line-add").is_empty(),
+            "a binary file shows no number"
+        );
+    }
+
+    fn hidden_lines(buffer: &sourceview5::Buffer) -> Vec<bool> {
+        let tag = buffer
+            .tag_table()
+            .lookup("diff-context-hidden")
+            .expect("hidden tag");
+        (0..10)
+            .map(|line| {
+                buffer
+                    .iter_at_line(line)
+                    .is_some_and(|iter| iter.has_tag(&tag))
+            })
+            .collect()
+    }
+
+    fn count_label(root: &impl gtk::prelude::IsA<gtk::Widget>, class: &str) -> String {
+        let root = root.upcast_ref::<gtk::Widget>();
+        fn walk(widget: &gtk::Widget, class: &str) -> Option<String> {
+            if widget.has_css_class(class) {
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    return Some(label.text().to_string());
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(text) = walk(&node, class) {
+                    return Some(text);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        walk(root, class).unwrap_or_default()
     }
 
     #[test]
@@ -2867,7 +3101,7 @@ mod tests {
         let media_call = ["self.show_media_", "page()"].concat();
         assert_eq!(HOST.matches(media_call.as_str()).count(), 2);
 
-        let work_child = ["self.pages.set_visible_child_name(\"", "work\");"].concat();
+        let work_child = ["self.present_preview_page(\"", "work\");"].concat();
         let work_seq = [work_child.as_str(), "self.set_md_mode_chrome(md);"].join("\n        ");
         let work_owner = ["fn show_work_", "page"].concat();
         let work_at = EDITOR.find(&work_owner).expect("work page");

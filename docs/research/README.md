@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.38"
+version: "1.0.42"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-12-07"
+last_updated: "2026-12-12"
 ---
 
 # docs/research/
@@ -36,6 +36,10 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 |------|----------|
 | [branch-total-popover/](./branch-total-popover/README.md) | Picture of the title-bar total panel, newest file first, with Copy at the top right |
 | [core-host-architecture/](./core-host-architecture/README.md) | Core, host, and payload map already used as repo structure |
+| [window-height-on-open.md](./window-height-on-open.md) | Why the main window grows a few pixels after a repository opens |
+| [repository-search-presentation.md](./repository-search-presentation.md) | Earlier sheet recommendation. Superseded by repository-search-enhancement.md |
+| [repository-search-enhancement.md](./repository-search-enhancement.md) | Implementor reference: Files parameter cover, fixed preview split, locked values |
+| [repository-search-performance.md](./repository-search-performance.md) | Source-level performance findings and optimization recommendations for Repository search |
 | [archive/](./archive/README.md) | Notes and packs that are not on the product road |
 
 ## When to add a sibling
@@ -48,6 +52,10 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.42 | Index the Repository search performance assessment (2026-12-12) |
+| 1.0.41 | Index the repository-search enhancement implementor reference (2026-12-11) |
+| 1.0.40 | Index the repository-search presentation recommendation (2026-12-11) |
+| 1.0.39 | Index the window-height-on-open findings (2026-12-11) |
 | 1.0.38 | The title-bar sketch sorts files by latest edit and adds Copy (2026-12-07) |
 | 1.0.37 | Index the title-bar worktree-total sketch (2026-12-07) |
 | 1.0.36 | Road sources moved to docs/plan/product-road. Other notes are under archive/ (2026-10-29) |

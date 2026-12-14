@@ -194,6 +194,9 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |_, _| {
+            if reload.editor.repo_search_showing() && !reload.tools_wide_room.get() {
+                return;
+            }
             let next = pane::tools_toggle(reload.tools_mode.get());
             if next == ToolsPaneMode::Hidden {
                 reload.tools_wide_closed_latch.set(true);
@@ -201,11 +204,29 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             apply_tools_pane_mode(&reload, next);
         }
     ));
+    reload.repo_data.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| present_repository_data_control(&reload)
+    ));
     reload.tools_toggle.connect_toggled(clone!(
         #[strong]
         reload,
         move |button| {
             if reload.ignore_tools.get() {
+                return;
+            }
+            if reload.editor.repo_search_showing() && !reload.tools_wide_room.get() {
+                let snapshot = {
+                    let hold = reload.repo_search_tools.borrow();
+                    hold.as_ref().map(|hold| hold.sidebar)
+                };
+                let want = snapshot.unwrap_or_else(|| reload.tools_split.shows_sidebar());
+                if button.is_active() != want {
+                    reload.ignore_tools.set(true);
+                    button.set_active(want);
+                    reload.ignore_tools.set(false);
+                }
                 return;
             }
             let next = if button.is_active() {
@@ -616,6 +637,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |_, _| focus_files_filter(&reload)
+    ));
+    reload.repo_search.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_repo_search(&reload)
     ));
     reload.show_github_tab.connect_activate(clone!(
         #[strong]
@@ -1725,6 +1751,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.show_github);
     window.add_action(&reload.show_files_tab);
     window.add_action(&reload.filter_files);
+    window.add_action(&reload.repo_search);
     window.add_action(&reload.show_github_tab);
     window.add_action(&reload.show_history_tab);
     window.add_action(&reload.show_github_account);

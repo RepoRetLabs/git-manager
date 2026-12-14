@@ -540,6 +540,17 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat", "circular"])
         .build();
     delete_file.update_property(&[gtk::accessible::Property::Label("Delete")]);
+    let repo_tree_sync = gtk::ToggleButton::builder()
+        .icon_name("system-search-symbolic")
+        .has_frame(false)
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Repository search",
+            "<Control><Alt>f",
+        ))
+        .css_classes(["flat", "circular"])
+        .build();
+    repo_tree_sync.set_widget_name("repo-tree-sync");
+    repo_tree_sync.update_property(&[gtk::accessible::Property::Label("Repository search")]);
     let tree_paste = gio::SimpleAction::new("paste", None);
     let tree_filter = gtk::SearchEntry::builder()
         .placeholder_text("Filter files")
@@ -553,9 +564,9 @@ pub(crate) fn build_changes_pane(
     )));
     let tree_icons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tree_icons.set_halign(gtk::Align::End);
+    tree_icons.append(&repo_tree_sync);
     tree_icons.append(&new_file);
     tree_icons.append(&new_folder);
-    tree_icons.append(&delete_file);
     let tree_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     tree_actions.add_css_class("repo-tree-actions");
     tree_actions.set_hexpand(true);
@@ -710,7 +721,25 @@ pub(crate) fn build_changes_pane(
     files_page.set_vexpand(true);
     files_page.set_hexpand(true);
     files_page.append(&tree_actions);
-    files_page.append(&files_host);
+    let repo_search_parameters = gtk::ScrolledWindow::new();
+    repo_search_parameters.set_widget_name("repo-search-parameters");
+    repo_search_parameters.add_css_class("repo-search-parameters");
+    repo_search_parameters.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    repo_search_parameters.set_propagate_natural_height(false);
+    repo_search_parameters.set_propagate_natural_width(false);
+    repo_search_parameters.set_vexpand(true);
+    repo_search_parameters.set_hexpand(true);
+    let repo_search_cover = gtk::Stack::new();
+    repo_search_cover.set_widget_name("repo-search-cover");
+    repo_search_cover.set_hhomogeneous(false);
+    repo_search_cover.set_vhomogeneous(false);
+    repo_search_cover.set_vexpand(true);
+    repo_search_cover.set_hexpand(true);
+    repo_search_cover.set_transition_duration(STASH_FILES_TRANSITION_MS);
+    repo_search_cover.add_named(&files_host, Some("files"));
+    repo_search_cover.add_named(&repo_search_parameters, Some("parameters"));
+    repo_search_cover.set_visible_child_name("files");
+    files_page.append(&repo_search_cover);
     let tree_menu = gtk::PopoverMenu::from_model(Some(&gio::Menu::new()));
     tree_menu.set_autohide(workdir::tree_menu_autohide());
     tree_menu.set_has_arrow(true);
@@ -896,9 +925,11 @@ pub(crate) fn build_changes_pane(
         tab_history,
         tab_bar,
         files_page,
+        repo_search_cover,
         new_file,
         new_folder,
         delete_file,
+        repo_tree_sync,
         tree_paste,
         tree_menu,
         tree_menu_rel: Rc::new(RefCell::new(None)),
@@ -919,6 +950,11 @@ pub(crate) fn build_changes_pane(
         tree_index_inflight: Rc::new(Cell::new(false)),
         tree_index_gen: Rc::new(Cell::new(0)),
         tree_filter_queued: Rc::new(Cell::new(false)),
+        repo_tree_linked: Rc::new(Cell::new(false)),
+        files_link_keep: Rc::new(RefCell::new(None)),
+        files_link_filter_on: Rc::new(Cell::new(false)),
+        repo_name_echo: Rc::new(Cell::new(false)),
+        repo_sync_hold: Rc::new(Cell::new(false)),
         clipboard: Rc::new(RefCell::new(Vec::new())),
         clip_from_app: Rc::new(Cell::new(false)),
         files_delete_undo: Rc::new(RefCell::new(Vec::new())),
@@ -929,6 +965,40 @@ pub(crate) fn build_changes_pane(
         folder_tally_repo: Rc::new(RefCell::new(None)),
         folder_tally_child: Rc::new(RefCell::new(None)),
         file_size_rels: Rc::new(RefCell::new(Vec::new())),
+        selection_tally: Rc::new(RefCell::new(None)),
+        properties_tally_gen: Rc::new(Cell::new(0)),
+        properties_text: Rc::new(RefCell::new(None)),
+        repo_tally_gen: Rc::new(Cell::new(0)),
+        repo_tally_repo: Rc::new(RefCell::new(None)),
+        repo_tally_child: Rc::new(RefCell::new(None)),
+        repo_tally_cache: Rc::new(RefCell::new(None)),
+        repo_find_name: Rc::new(RefCell::new(String::new())),
+        repo_find_line_kind: Rc::new(Cell::new(crate::workdir::RepoLineKind::Length)),
+        repo_find_longest: Rc::new(Cell::new(crate::workdir::REPO_FIND_LONGEST_DEFAULT)),
+        repo_find_lines: Rc::new(Cell::new(crate::workdir::REPO_FIND_LINES_DEFAULT)),
+        repo_find_size_kind: Rc::new(Cell::new(crate::workdir::RepoSizeKind::Bytes)),
+        repo_find_min_bytes: Rc::new(Cell::new(0)),
+        repo_find_min_characters: Rc::new(Cell::new(0)),
+        repo_find_sort: Rc::new(Cell::new(crate::workdir::RepoFindSort::Modified)),
+        repo_find_deep_sort: Rc::new(Cell::new(None)),
+        repo_find_deep_latched: Rc::new(Cell::new(false)),
+        repo_find_date_sort: Rc::new(Cell::new(None)),
+        repo_sheet: Rc::new(RefCell::new(None)),
+        repo_search_widgets: Rc::new(RefCell::new(None)),
+        repo_find_hits: Rc::new(RefCell::new(Vec::new())),
+        repo_find_window: Rc::new(Cell::new((0, 0))),
+        repo_find_window_lock: Rc::new(Cell::new(false)),
+        repo_find_selected: Rc::new(RefCell::new(String::new())),
+        repo_find_scroll_bound: Rc::new(Cell::new(false)),
+        repo_find_row_px: Rc::new(Cell::new(52)),
+        repo_find_from: Rc::new(RefCell::new(String::new())),
+        repo_find_to: Rc::new(RefCell::new(String::new())),
+        repo_find_deep: Rc::new(RefCell::new(String::new())),
+        repo_find_type_gen: Rc::new(Cell::new(0)),
+        repo_deep_gen: Rc::new(Cell::new(0)),
+        repo_deep_child: Rc::new(RefCell::new(None)),
+        repo_deep_hits: Rc::new(RefCell::new(None)),
+        repo_load_dialog: Rc::new(RefCell::new(None)),
         change_rows: Rc::new(RefCell::new(session::ChangeRowModels::default())),
         change_window_lock: Rc::new(Cell::new(false)),
         change_scroll_bound: Rc::new(Cell::new(false)),
@@ -3618,6 +3688,7 @@ pub(crate) fn show_stash_file_sides(
     paint_change_picks(reload);
     reload.preview.clear_hunk_chrome();
     reload.preview.present_hunk_toggle(false, true);
+    reload.preview.use_preview_line_counts(false);
     reload.preview.stash_compare.set(true);
     let kind = git::inspect_stash_path(&repo, index, path).ok();
     if !stash_row_is_live(&reload.changes.stashes, row) {
@@ -4366,6 +4437,7 @@ fn paint_stash_review_entry(
     };
     match git::load_stash_vs_worktree_sides(repo, stash_index, &next.path) {
         Ok(sides) => {
+            reload.preview.use_preview_line_counts(false);
             reload.preview.stash_compare.set(true);
             reload.preview.set_after_only(false);
             reload.preview.show_sides(&sides);
@@ -4667,7 +4739,7 @@ const CHANGE_ROW_Y_PAD: i32 = 3;
 const CHANGE_ROW_X_START: i32 = 4;
 const CHANGE_ROW_X_END: i32 = 8;
 
-fn change_file_icon(path: &str) -> gtk::Image {
+pub(crate) fn change_file_icon(path: &str) -> gtk::Image {
     let icon = file_mime_icon(path);
     icon.set_pixel_size(CHANGE_ICON_PX);
     icon
@@ -4717,19 +4789,13 @@ pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32
         None => (2, 2),
     };
     let box_ = &reload.branch_diff;
-    let Some(add) = widget_by_class(box_, "change-line-add")
-        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
-    else {
+    let Some(add) = toolbar_line_label(box_, "change-line-add") else {
         return;
     };
-    let Some(del) = widget_by_class(box_, "change-line-del")
-        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
-    else {
+    let Some(del) = toolbar_line_label(box_, "change-line-del") else {
         return;
     };
-    let Some(slash) = widget_by_class(box_, "change-line-slash")
-        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
-    else {
+    let Some(slash) = toolbar_line_label(box_, "change-line-slash") else {
         return;
     };
     apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
@@ -4942,6 +5008,41 @@ fn change_line_stats_box(counts: Option<(u32, u32)>, add_width: i32, del_width: 
     box_
 }
 
+/// One preview figure, `+N` or `−M`. Hidden until that side is filled.
+pub(crate) fn preview_side_count_box(class: &str) -> gtk::Box {
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    box_.add_css_class("change-line-stats");
+    box_.add_css_class("preview-diff-counts");
+    box_.set_can_target(false);
+    box_.set_halign(gtk::Align::End);
+    box_.set_valign(gtk::Align::Center);
+    let label = gtk::Label::builder().css_classes([class]).build();
+    label.set_can_target(false);
+    label.set_xalign(1.0);
+    box_.append(&label);
+    box_.set_visible(false);
+    box_
+}
+
+/// `Some("+2")` or `Some("-1")` shows that figure. `None` clears it.
+pub(crate) fn show_preview_side_count(box_: &gtk::Box, class: &str, text: Option<&str>) {
+    let Some(label) =
+        widget_by_class(box_, class).and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    else {
+        return;
+    };
+    let Some(text) = text else {
+        label.set_label("");
+        box_.set_visible(false);
+        return;
+    };
+    label.set_width_chars(i32::try_from(text.chars().count()).unwrap_or(2));
+    label.set_xalign(1.0);
+    label.set_label(text);
+    label.set_visible(true);
+    box_.set_visible(true);
+}
+
 fn apply_line_count_labels(
     add: &gtk::Label,
     slash: &gtk::Label,
@@ -4971,6 +5072,28 @@ fn apply_line_count_labels(
             del.set_visible(false);
         }
     }
+}
+
+/// Toolbar totals sit on `branch_diff`. The review popover is parented there
+/// and repeats the same classes, so a full descent would keep the first total.
+fn toolbar_line_label(root: &impl IsA<gtk::Widget>, class: &str) -> Option<gtk::Label> {
+    fn walk(widget: &gtk::Widget, class: &str) -> Option<gtk::Label> {
+        if widget.downcast_ref::<gtk::Popover>().is_some() {
+            return None;
+        }
+        if widget.has_css_class(class) {
+            return widget.clone().downcast().ok();
+        }
+        let mut child = widget.first_child();
+        while let Some(found) = child {
+            if let Some(label) = walk(&found, class) {
+                return Some(label);
+            }
+            child = found.next_sibling();
+        }
+        None
+    }
+    walk(root.upcast_ref(), class)
 }
 
 fn widget_by_class(root: &impl IsA<gtk::Widget>, class: &str) -> Option<gtk::Widget> {
@@ -5366,6 +5489,7 @@ pub(crate) fn show_change_sides(
     paint_change_picks(reload);
     match git::load_worktree_sides(&repo, Path::new(path), side) {
         Ok(sides) => {
+            reload.preview.use_preview_line_counts(true);
             reload.preview.show_sides(&sides);
             reload.preview.hunk.side.set(Some(side));
             reload.preview.bind_hunk_actions(reload);
@@ -6277,6 +6401,7 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             clear_change_picks(reload);
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
+            reload.preview.use_preview_line_counts(false);
             reload.preview.set_conflict_compare_chrome();
             let (local_time, pull_time) = git::conflict_side_times(&repo).unwrap_or((None, None));
             reload.preview.set_conflict_dates(
@@ -7553,6 +7678,34 @@ mod change_window_tests {
         assert_eq!(widget_label(&total, "change-line-add"), "+4");
         assert_eq!(widget_label(&total, "change-line-slash"), "/");
         assert_eq!(widget_label(&total, "change-line-del"), "-1");
+        crate::window::branch_review::install_branch_review(
+            &reload,
+            crate::git::WorktreeReview {
+                added: 4,
+                deleted: 1,
+                conflicts: 0,
+                time_seconds: None,
+                commit_id: String::new(),
+                short_id: String::new(),
+                subject: String::new(),
+                files: vec![crate::git::WorktreeFileDiff {
+                    path: "note.txt".to_string(),
+                    added: 2,
+                    deleted: 1,
+                    binary: false,
+                    edited: 0,
+                    patch: String::new(),
+                }],
+                diff_text: String::new(),
+            },
+        );
+        super::show_branch_line_total(&reload, Some((9, 3)));
+        assert_eq!(
+            widget_label(&total, "change-line-add"),
+            "+9",
+            "after the review panel has rows, a later total changes the toolbar"
+        );
+        assert_eq!(widget_label(&total, "change-line-del"), "-3");
         let add = total
             .first_child()
             .and_then(|widget| widget.downcast::<gtk::Label>().ok())

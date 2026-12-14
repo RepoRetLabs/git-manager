@@ -3,8 +3,9 @@
 //! Unstaged counts compare the worktree with the index. Staged counts compare
 //! the index with the last commit. The worktree total compares the worktree
 //! with the last commit, so a line staged and then edited again is counted once.
-//! A conflicted path is omitted. A binary file is reported with
-//! [`ChangeLineStat::binary`] and zero lines.
+//! That review leaves out `.git-mgr`. Unstaged and Staged still count
+//! `.git-mgr/data`. A conflicted path is omitted. A binary file is reported
+//! with [`ChangeLineStat::binary`] and zero lines.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -100,7 +101,7 @@ pub fn worktree_review(
     entries: &[StatusEntry],
 ) -> Result<WorktreeReview, git2::Error> {
     let repo = open_repository(root)?;
-    let diff = diff_worktree(&repo)?;
+    let diff = diff_worktree(&repo, entries)?;
     let map = tally(&diff)?;
     let patches = collect_patches(&diff)?;
     let conflicts = conflict_paths(entries);
@@ -234,7 +235,7 @@ fn collect_patches(diff: &git2::Diff<'_>) -> Result<HashMap<String, String>, git
 #[cfg(test)]
 pub fn worktree_line_total(root: &Path) -> Result<(u32, u32), git2::Error> {
     let repo = open_repository(root)?;
-    let diff = diff_worktree(&repo)?;
+    let diff = diff_worktree(&repo, &[])?;
     let map = tally(&diff)?;
     let mut seen = std::collections::HashSet::new();
     let mut added = 0u32;
@@ -304,6 +305,41 @@ fn push_side(
     });
 }
 
+/// Added and removed lines between two file texts.
+///
+/// Uses the same zero-context hunk totals as the Unstaged, Staged, and title-bar
+/// summary. One replaced line is +1 and −1. A long file still counts only the
+/// lines Git marks changed.
+#[must_use]
+pub fn text_line_changes(old: Option<&str>, new: Option<&str>) -> (u32, u32) {
+    let old_text = old.unwrap_or("");
+    let new_text = new.unwrap_or("");
+    let mut opts = diff_options();
+    let Ok(patch) = git2::Patch::from_buffers(
+        old_text.as_bytes(),
+        None,
+        new_text.as_bytes(),
+        None,
+        Some(&mut opts),
+    ) else {
+        return (0, 0);
+    };
+    let delta = patch.delta();
+    if delta.old_file().is_binary() || delta.new_file().is_binary() {
+        return (0, 0);
+    }
+    let mut added = 0u32;
+    let mut deleted = 0u32;
+    for index in 0..patch.num_hunks() {
+        let Ok((hunk, _)) = patch.hunk(index) else {
+            return (0, 0);
+        };
+        added = added.saturating_add(hunk.new_lines());
+        deleted = deleted.saturating_add(hunk.old_lines());
+    }
+    (added, deleted)
+}
+
 fn diff_options() -> git2::DiffOptions {
     let mut opts = git2::DiffOptions::new();
     opts.context_lines(0)
@@ -321,14 +357,60 @@ fn diff_unstaged<'repo>(repo: &'repo git2::Repository) -> Result<git2::Diff<'rep
     repo.diff_index_to_workdir(None, Some(&mut opts))
 }
 
-fn diff_worktree<'repo>(repo: &'repo git2::Repository) -> Result<git2::Diff<'repo>, git2::Error> {
+fn diff_worktree<'repo>(
+    repo: &'repo git2::Repository,
+    entries: &[StatusEntry],
+) -> Result<git2::Diff<'repo>, git2::Error> {
     let mut opts = diff_options();
     let tree = head_tree(repo)?;
-    let mut diff = repo.diff_tree_to_workdir(tree.as_ref(), Some(&mut opts))?;
+    // An empty list has not collected status, so the diff stays whole-tree.
+    // The window always passes the status it already read. Those paths are
+    // the diff's path list, and `.git-mgr` is left off it, so libgit2 does
+    // not walk or read that tree. No second pass drops deltas afterwards.
+    let mut diff = if entries.is_empty() {
+        repo.diff_tree_to_workdir(tree.as_ref(), Some(&mut opts))?
+    } else {
+        let paths = review_paths(entries);
+        if paths.is_empty() {
+            return repo.diff_tree_to_tree(tree.as_ref(), tree.as_ref(), None);
+        }
+        opts.disable_pathspec_match(true);
+        for path in &paths {
+            opts.pathspec(path.as_str());
+        }
+        repo.diff_tree_to_workdir(tree.as_ref(), Some(&mut opts))?
+    };
     let mut find = git2::DiffFindOptions::new();
     find.renames(true);
     diff.find_similar(Some(&mut find))?;
     Ok(diff)
+}
+
+/// Status paths the worktree review may open. `.git-mgr` is omitted.
+/// A rename keeps its old path so the diff can still pair the two sides.
+fn review_paths(entries: &[StatusEntry]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        push_review_path(&mut out, &mut seen, &entry.path);
+        if let Some(from) = entry.renamed_from.as_deref() {
+            push_review_path(&mut out, &mut seen, from);
+        }
+    }
+    out
+}
+
+fn push_review_path(
+    out: &mut Vec<String>,
+    seen: &mut std::collections::HashSet<String>,
+    path: &str,
+) {
+    if path.is_empty() || crate::worktree::mgr::is_mgr_rel(Path::new(path)) {
+        return;
+    }
+    if seen.insert(path.to_string()) {
+        out.push(path.to_string());
+    }
 }
 
 fn head_tree(repo: &git2::Repository) -> Result<Option<git2::Tree<'_>>, git2::Error> {
@@ -395,6 +477,7 @@ fn tally(diff: &git2::Diff<'_>) -> Result<HashMap<String, LineAcc>, git2::Error>
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
     use super::{change_line_stats, edit_age, worktree_line_total, worktree_review};
@@ -475,6 +558,69 @@ mod tests {
             binary.map(|stat| stat.binary).unwrap_or(true),
             "a binary file has no line count"
         );
+    }
+
+    #[test]
+    fn preview_line_counts_match_the_summary_on_a_long_file() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let repo = init_repo(tmp.path());
+        let mut body = String::new();
+        for i in 0..800 {
+            body.push_str(&format!("line {i}\n"));
+        }
+        commit_file(&repo, "long.txt", &body);
+        let mut edited = String::new();
+        for i in 0..800 {
+            if i == 10 {
+                edited.push_str("changed\n");
+            } else {
+                edited.push_str(&format!("line {i}\n"));
+            }
+        }
+        edited.push_str("extra\n");
+        std::fs::write(repo.workdir().expect("workdir").join("long.txt"), &edited).expect("edit");
+        let status = crate::git::load_status(tmp.path()).expect("status");
+        let stats = change_line_stats(tmp.path(), &status.entries).expect("stats");
+        let stat = stats
+            .iter()
+            .find(|stat| stat.path == "long.txt" && stat.side == StatusSide::Unstaged)
+            .expect("long file");
+        assert_eq!((stat.added, stat.deleted), (2, 1));
+        let sides = crate::git::load_worktree_sides(
+            tmp.path(),
+            Path::new("long.txt"),
+            StatusSide::Unstaged,
+        )
+        .expect("sides");
+        assert_eq!(
+            crate::git::text_line_changes(sides.old_text.as_deref(), sides.new_text.as_deref()),
+            (stat.added, stat.deleted),
+            "the open file must use the summary's added and removed lines"
+        );
+    }
+
+    #[test]
+    fn open_worktree_preview_counts_match_the_summary() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let status = crate::git::load_status(root).expect("status");
+        let stats = change_line_stats(root, &status.entries).expect("stats");
+        for stat in &stats {
+            if stat.binary {
+                continue;
+            }
+            let sides = crate::git::load_worktree_sides(root, Path::new(&stat.path), stat.side)
+                .unwrap_or_else(|err| panic!("{}: {err}", stat.path));
+            if sides.binary {
+                continue;
+            }
+            assert_eq!(
+                super::text_line_changes(sides.old_text.as_deref(), sides.new_text.as_deref()),
+                (stat.added, stat.deleted),
+                "{} {:?}",
+                stat.path,
+                stat.side
+            );
+        }
     }
 
     /// A line staged and then edited again is one change against the last commit.
@@ -570,6 +716,113 @@ mod tests {
         assert!(review.commit_id.starts_with(review.short_id.as_str()));
         assert!(review.commit_id.len() > review.short_id.len());
         assert_eq!(review.subject, "fixture");
+    }
+
+    /// The title-bar review never opens `.git-mgr`. Status still lists `data/`.
+    #[test]
+    fn worktree_review_leaves_out_git_mgr() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let repo = init_repo(tmp.path());
+        commit_file(&repo, "note.txt", "a\nb\n");
+        commit_file(&repo, "gone.txt", "z\n");
+        commit_file(&repo, "old-name.txt", "same\n");
+        let workdir = repo.workdir().expect("workdir");
+        std::fs::create_dir_all(workdir.join(".git-mgr/data")).expect("data dir");
+        std::fs::create_dir_all(workdir.join(".git-mgr/github")).expect("cache dir");
+        commit_file(&repo, ".git-mgr/data/keep.txt", "old\n");
+        std::fs::write(workdir.join("note.txt"), "a\nC\n").expect("edit");
+        std::fs::write(workdir.join(".git-mgr/data/keep.txt"), "old\nnew\n").expect("data");
+        std::fs::write(workdir.join(".git-mgr/github/cache.json"), "GITHUBCACHE\n").expect("cache");
+        std::fs::write(workdir.join(".git-mgr/library.json"), "LIBRARY\n").expect("library");
+        std::fs::remove_file(workdir.join("gone.txt")).expect("delete");
+        std::fs::rename(workdir.join("old-name.txt"), workdir.join("new-name.txt"))
+            .expect("rename");
+        let mut index = repo.index().expect("index");
+        index
+            .remove_path(Path::new("old-name.txt"))
+            .expect("unstage old");
+        index
+            .add_path(Path::new("new-name.txt"))
+            .expect("stage new");
+        index.write().expect("index write");
+
+        let status = crate::git::load_status(tmp.path()).expect("status");
+        assert!(
+            status
+                .entries
+                .iter()
+                .any(|entry| entry.path == ".git-mgr/data/keep.txt"),
+            "status still lists .git-mgr/data"
+        );
+        assert!(
+            status
+                .entries
+                .iter()
+                .all(|entry| !entry.path.starts_with(".git-mgr/github")),
+            "status already hides the app cache"
+        );
+        let stats = change_line_stats(tmp.path(), &status.entries).expect("stats");
+        let data = stats
+            .iter()
+            .find(|stat| stat.path == ".git-mgr/data/keep.txt" && stat.side == StatusSide::Unstaged)
+            .expect("unstaged data line count");
+        assert_eq!((data.added, data.deleted), (1, 0));
+
+        // The cache is unreadable. The review must not open it.
+        let cache = workdir.join(".git-mgr/github/cache.json");
+        let mut perms = std::fs::metadata(&cache).expect("cache meta").permissions();
+        perms.set_mode(0o000);
+        std::fs::set_permissions(&cache, perms).expect("hide cache");
+
+        let review = worktree_review(tmp.path(), &status.entries).expect("review");
+        let paths = review
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            paths.iter().all(|path| !path.starts_with(".git-mgr")),
+            "review paths {paths:?}"
+        );
+        assert!(!review.diff_text.contains(".git-mgr"));
+        assert!(!review.diff_text.contains("GITHUBCACHE"));
+        assert!(!review.diff_text.contains("LIBRARY"));
+        let note = review
+            .files
+            .iter()
+            .find(|file| file.path == "note.txt")
+            .expect("source file");
+        assert_eq!((note.added, note.deleted), (1, 1));
+        assert!(
+            paths.contains(&"gone.txt"),
+            "a deleted source file stays in the review"
+        );
+        assert!(
+            paths.contains(&"new-name.txt") || paths.contains(&"old-name.txt"),
+            "a renamed source file stays in the review: {paths:?}"
+        );
+    }
+
+    #[test]
+    fn worktree_review_is_empty_when_only_git_mgr_changed() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let repo = init_repo(tmp.path());
+        commit_file(&repo, "note.txt", "a\n");
+        let workdir = repo.workdir().expect("workdir");
+        std::fs::create_dir_all(workdir.join(".git-mgr/data")).expect("data dir");
+        std::fs::create_dir_all(workdir.join(".git-mgr/github")).expect("cache dir");
+        commit_file(&repo, ".git-mgr/data/keep.txt", "old\n");
+        std::fs::write(workdir.join(".git-mgr/data/keep.txt"), "old\nnew\n").expect("data");
+        std::fs::write(workdir.join(".git-mgr/github/cache.json"), "GITHUBCACHE\n").expect("cache");
+        let status = crate::git::load_status(tmp.path()).expect("status");
+        assert!(status
+            .entries
+            .iter()
+            .any(|entry| entry.path.starts_with(".git-mgr/data/")));
+        let review = worktree_review(tmp.path(), &status.entries).expect("review");
+        assert_eq!((review.added, review.deleted), (0, 0));
+        assert!(review.files.is_empty());
+        assert!(review.diff_text.is_empty());
     }
 
     fn set_mtime(path: &Path, seconds: u64) {

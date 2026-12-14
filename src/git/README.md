@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.69"
+version: "1.2.72"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-12-07"
+last_updated: "2026-12-08"
 ---
 
 # src/git/
@@ -25,11 +25,11 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | File | Function |
 |------|----------|
 | `mod.rs` | Crate docs, consts, re-exports |
-| `align.rs` | Before/after line align and hunk marks; conflict compare (`align_commit_record`) highlights one commit against the merge base and records each display line's base anchor |
+| `align.rs` | Before/after line align and hunk marks. Show line changes keeps two lines above and below a change. Conflict compare records each display line's base anchor |
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone progress, anonymous public clone (no credentials) |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD time. Lists `.git-mgr/data` and hides the rest of `.git-mgr` |
-| `line_stats.rs` | Added and removed lines for Unstaged, Staged, and the worktree against the last commit. `worktree_review` is one diff: each path once, newest edit first, conflicts omitted, and the clipboard patch |
+| `line_stats.rs` | Unstaged and Staged line counts, and one worktree review against the last commit. The review skips `.git-mgr`. Unstaged and Staged still count `.git-mgr/data` |
 | `staged_set.rs` | Staged set aside and restored byte for byte; Pull, creation commit |
 | `staged_choice.rs` | R9.4 chooser at the git level: Keep mine, Take theirs, Open in editor (staged-only conflict), plus the two sides' sizes. |
 | `commit.rs` | Commit message draft from staged paths, and the confirmed index commit. |
@@ -67,4 +67,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.2.72 | Show line changes keeps two lines above and below a change (2026-12-08) |
+| 1.2.71 | Show line changes keeps two lines above a change (2026-12-08) |
+| 1.2.70 | The worktree review skips `.git-mgr`. Unstaged and Staged still count `.git-mgr/data` (2026-12-07) |
 | 1.2.69 | Catalog `line_stats.rs`: side counts and one worktree review against the last commit (2026-12-07) |

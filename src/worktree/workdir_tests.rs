@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 
 fn tree() -> tempfile::TempDir {
@@ -2154,7 +2155,107 @@ fn t9_tree_filter_entry_is_left_of_icons() {
     assert!(filter_at < icons_at);
     assert!(chunk.contains("tree_icons.append(&new_file)"));
     assert!(chunk.contains("tree_icons.append(&new_folder)"));
-    assert!(chunk.contains("tree_icons.append(&delete_file)"));
+    assert!(
+        !chunk.contains("tree_icons.append(&delete_file)"),
+        "the trash button leaves the Files bar"
+    );
+    let sync_at = chunk
+        .find("tree_icons.append(&repo_tree_sync)")
+        .expect("repository search control");
+    let file_at = chunk
+        .find("tree_icons.append(&new_file)")
+        .expect("new file");
+    let folder_at = chunk
+        .find("tree_icons.append(&new_folder)")
+        .expect("new folder");
+    assert!(
+        sync_at < file_at && file_at < folder_at,
+        "repository search sits before New file and New folder"
+    );
+}
+
+#[test]
+fn repository_tree_sync_uses_the_full_search() {
+    let files = [
+        PathBuf::from("docs/note.txt"),
+        PathBuf::from("docs/short.txt"),
+        PathBuf::from("readme.md"),
+    ];
+    let rows = [
+        RepoFileRow {
+            path: "docs/note.txt".to_string(),
+            bytes: 200,
+            lines: 2,
+            characters: 40,
+            longest_line: 200,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+        RepoFileRow {
+            path: "docs/short.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+        RepoFileRow {
+            path: "readme.md".to_string(),
+            bytes: 8,
+            lines: 1,
+            characters: 8,
+            longest_line: 8,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+    ];
+    let mut open = HashSet::new();
+    open.insert(PathBuf::from("docs"));
+    let shown = files_tree_rows(
+        &files,
+        &rows,
+        true,
+        "*.md",
+        &RepoFindQuery::default(),
+        &open,
+    );
+    let paths: Vec<&Path> = shown.iter().map(|row| row.node.rel.as_path()).collect();
+    assert_eq!(
+        paths,
+        vec![
+            Path::new("docs"),
+            Path::new("docs/note.txt"),
+            Path::new("docs/short.txt"),
+            Path::new("readme.md"),
+        ],
+        "a fresh search lists the short files the old floors removed"
+    );
+    let mut hits = HashMap::new();
+    hits.insert("docs/short.txt".to_string(), 2);
+    hits.insert("docs/note.txt".to_string(), 0);
+    let deep = files_tree_rows(
+        &files,
+        &rows,
+        true,
+        "",
+        &RepoFindQuery {
+            longest_over: 10_000,
+            lines_over: 10_000,
+            deep_hits: Some(hits),
+            ..RepoFindQuery::default()
+        },
+        &open,
+    );
+    let deep_paths: Vec<&Path> = deep.iter().map(|row| row.node.rel.as_path()).collect();
+    assert_eq!(
+        deep_paths,
+        vec![Path::new("docs"), Path::new("docs/short.txt")],
+        "a file with no matches stays out of the tree"
+    );
 }
 
 #[test]
@@ -2212,6 +2313,75 @@ fn t12_tree_filter_does_not_steal_ctrl_f() {
     assert!(focus_body.contains("activate_files_tab"));
     assert!(focus_body.contains("tree_filter"));
     assert!(focus_body.contains("grab_focus"));
+}
+
+#[test]
+fn repository_search_chord_is_ctrl_alt_f() {
+    const MAIN: &str = include_str!("../main.rs");
+    assert!(
+        MAIN.contains("win.repo-search"),
+        "Ctrl+Alt+F is win.repo-search"
+    );
+    assert!(MAIN.contains("<Control><Alt>f"), "the chord is Ctrl+Alt+F");
+    assert!(MAIN.contains("win.filter-files"));
+    assert!(MAIN.contains("<Control><Shift>f"));
+    let table = crate::pane::tools_capture_accel_table();
+    let row = table
+        .iter()
+        .find(|row| row.action == "win.repo-search")
+        .expect("repo-search is suspended while the terminal is focused");
+    assert_eq!(row.normally, &["<Control><Alt>f"]);
+    assert!(
+        row.while_terminal.is_empty(),
+        "Ctrl+Alt+F stays with the terminal"
+    );
+    const FILES: &str = include_str!("../app/window/files_changes.rs");
+    assert!(
+        FILES.contains("tooltip_with_shortcut("),
+        "the sidebar button names its shortcut"
+    );
+    assert!(
+        FILES.contains("\"Repository search\""),
+        "the button label stays Repository search"
+    );
+    assert!(
+        FILES.contains("\"<Control><Alt>f\""),
+        "the tooltip names Ctrl+Alt+F"
+    );
+    const CHROME: &str = include_str!("../app/chrome.rs");
+    let tree_start = CHROME.find("title(\"Files\")").expect("Files shortcuts");
+    let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
+    assert!(tree.contains("Repository search"));
+    assert!(tree.contains("<Ctrl><Alt>f"));
+    assert!(tree.contains("Filter files"));
+    assert!(tree.contains("<Ctrl><Shift>f"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("fn activate_repo_search")
+        .expect("activate_repo_search");
+    let body = &WINDOW[start
+        ..WINDOW[start..]
+            .find("\nfn ")
+            .map(|end| start + end)
+            .unwrap_or(WINDOW.len())];
+    assert!(body.contains("opened_repo"));
+    assert!(body.contains("activate_files_tab"));
+    assert!(body.contains("repo_tree_sync"));
+    assert!(body.contains("set_active"));
+    assert!(body.contains("tree_filter"));
+    assert!(body.contains("grab_focus"));
+    let chrome = WINDOW
+        .find("fn sync_repo_chrome")
+        .expect("sync_repo_chrome");
+    let chrome_body = &WINDOW[chrome
+        ..WINDOW[chrome..]
+            .find("\nfn ")
+            .map(|end| chrome + end)
+            .unwrap_or(WINDOW.len())];
+    assert!(
+        chrome_body.contains("repo_search.set_enabled(visible)"),
+        "the chord is off until a repository is open"
+    );
 }
 
 #[test]
@@ -3081,43 +3251,1006 @@ fn folder_split_tally_counts_files_folders_and_symlink_bytes() {
 }
 
 #[test]
-fn folder_split_size_line_uses_format_byte_size() {
-    let body = folder_tally_line(&FolderTally {
-        files: 2,
+fn selection_tally_bands_group_size_then_text() {
+    let tally = FolderTally {
+        files: 3,
         folders: 0,
-        bytes: 1500,
-    });
+        bytes: 9,
+        lines: 216,
+        characters: 7233,
+        longest_line: 416,
+    };
+    let [size, text] = selection_tally_bands(&tally, false);
     assert_eq!(
-        body,
-        format!("2 files · 0 folders · {}", format_byte_size(1500)),
-        "the tally line joins files, folders, and format_byte_size with a middle dot"
+        size.iter().map(|figure| figure.label).collect::<Vec<_>>(),
+        ["Folders", "Size"]
     );
-    assert_eq!(body, "2 files · 0 folders · 1.5 kB");
-    let one = folder_tally_line(&FolderTally {
-        files: 1,
-        folders: 1,
-        bytes: 1,
+    assert_eq!(size[0].value, "0");
+    assert_eq!(size[1].value, format_byte_size(9));
+    assert_eq!(
+        text.iter()
+            .map(|figure| (figure.label, figure.value.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Lines", "216"),
+            ("Characters", "7,233"),
+            ("Longest line", "416")
+        ]
+    );
+    let [with_files, _] = selection_tally_bands(&tally, true);
+    assert_eq!(with_files[0].label, "Files");
+    assert_eq!(with_files[0].value, "3");
+    assert_eq!(format_grouped_count(0), "0");
+    assert_eq!(format_grouped_count(1_000_000), "1,000,000");
+}
+
+#[test]
+fn repository_search_keeps_figure_widths() {
+    let columns = [40, 40, 80];
+    let request = repo_column_request(16, 96, columns);
+    assert_eq!(request, 96 + 160 + 48);
+    let wide = place_repo_columns(request + 50, 16, 96, columns);
+    assert_eq!(wide.columns, columns);
+    assert_eq!(wide.filename, 96 + 50);
+    let tight = place_repo_columns(100, 16, 96, columns);
+    assert_eq!(
+        tight.columns, columns,
+        "a narrow width does not crush a figure"
+    );
+    assert_eq!(tight.filename, 96);
+}
+
+#[test]
+fn repository_tally_includes_git_tracked_and_text() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo_path = tmp.path().join("repo");
+    fs::create_dir_all(&repo_path).expect("repo");
+    let repo = git2::Repository::init(&repo_path).expect("init");
+    let excludes = repo_path.join("empty-excludes");
+    fs::write(&excludes, "").expect("excludes");
+    repo.config()
+        .expect("config")
+        .set_str(
+            "core.excludesFile",
+            excludes.to_str().expect("excludes path"),
+        )
+        .expect("excludes config");
+    fs::write(repo_path.join("a.txt"), "hello\n").expect("a");
+    let mut index = repo.index().expect("index");
+    index.add_path(Path::new("a.txt")).expect("add");
+    index.write().expect("write");
+    drop(index);
+    drop(repo);
+    fs::write(repo_path.join(".gitignore"), "skip.tmp\n").expect("ignore");
+    fs::write(repo_path.join("skip.tmp"), "ignored-bytes").expect("skipped");
+    fs::write(repo_path.join("bin.dat"), b"a\0b").expect("binary");
+    fs::write(repo_path.join(".git").join("note.txt"), "secret\n").expect("git text");
+
+    let tally = tally_repository(&repo_path).expect("tally");
+    assert!(
+        tally.repository > tally.total,
+        "repository bytes include .git, total={} repository={}",
+        tally.total,
+        tally.repository
+    );
+    assert_eq!(
+        tally.tracked, 6,
+        "tracked size is the worktree file, not the pack"
+    );
+    assert!(
+        tally.total > tally.tracked,
+        "total includes untracked and ignored bytes"
+    );
+    assert_eq!(
+        tally.lines, 2,
+        "text files count; .git, ignored, and binary do not"
+    );
+    assert_eq!(tally.characters, 6 + 9);
+    let note = tally
+        .rows
+        .iter()
+        .find(|row| row.path == "a.txt")
+        .expect("a.txt");
+    assert_eq!(
+        note.characters, 6,
+        "each file keeps its own character count"
+    );
+    assert_eq!(tally.longest_line, 8);
+    let [size, text] = repository_tally_bands(&tally);
+    assert_eq!(
+        size.iter().map(|figure| figure.label).collect::<Vec<_>>(),
+        ["Repository", "Tracked", "Total"]
+    );
+    assert_eq!(
+        text.iter().map(|figure| figure.label).collect::<Vec<_>>(),
+        ["Lines", "Characters", "Longest line"]
+    );
+    assert_eq!(
+        parse_repo_tally_output(&repo_tally_child_text(&tally)),
+        Some(tally)
+    );
+}
+
+#[test]
+fn repository_find_lists_long_text_and_skips_ignored() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo_path = tmp.path().join("repo");
+    fs::create_dir_all(&repo_path).expect("repo");
+    let repo = git2::Repository::init(&repo_path).expect("init");
+    let excludes = repo_path.join("empty-excludes");
+    fs::write(&excludes, "").expect("excludes");
+    repo.config()
+        .expect("config")
+        .set_str(
+            "core.excludesFile",
+            excludes.to_str().expect("excludes path"),
+        )
+        .expect("excludes config");
+    let wide = format!("{}\n", "w".repeat(121));
+    fs::write(repo_path.join("wide.txt"), &wide).expect("wide");
+    let mut index = repo.index().expect("index");
+    index.add_path(Path::new("wide.txt")).expect("add");
+    index.write().expect("write");
+    drop(index);
+    drop(repo);
+    let many = "ab\n".repeat(1001);
+    fs::write(repo_path.join("many.txt"), &many).expect("many");
+    fs::write(repo_path.join("short.txt"), "hi\n").expect("short");
+    fs::write(repo_path.join(".gitignore"), "skip.txt\n").expect("ignore");
+    fs::write(repo_path.join("skip.txt"), format!("{}\n", "z".repeat(200))).expect("skip");
+    fs::write(repo_path.join("bin.dat"), b"abc\0def").expect("bin");
+    fs::write(repo_path.join(".git").join("note.txt"), "secret\n").expect("git");
+
+    let tally = tally_repository(&repo_path).expect("tally");
+    let wide_row = tally
+        .rows
+        .iter()
+        .find(|row| row.path == "wide.txt")
+        .expect("wide.txt is a listed file");
+    assert!(wide_row.tracked && wide_row.text);
+    assert_eq!(wide_row.longest_line, 121);
+    let many_row = tally
+        .rows
+        .iter()
+        .find(|row| row.path == "many.txt")
+        .expect("many.txt is a listed file");
+    assert!(!many_row.tracked);
+    assert_eq!(many_row.lines, 1001);
+    assert!(tally
+        .rows
+        .iter()
+        .any(|row| row.path == "bin.dat" && !row.text));
+    assert!(tally.rows.iter().all(|row| row.path != "skip.txt"));
+    assert!(tally
+        .rows
+        .iter()
+        .all(|row| row.path != ".git" && !row.path.starts_with(".git/")));
+    let listed = filter_repo_files(&tally.rows, &RepoFindQuery::default());
+    let fresh_paths: Vec<String> = listed.iter().map(|row| row.path.clone()).collect();
+    assert!(
+        fresh_paths.iter().any(|path| path == "short.txt"),
+        "a fresh search lists the short files the old floors removed: {fresh_paths:?}"
+    );
+    let mut expected_rows = tally.rows.clone();
+    expected_rows.sort_by(|left, right| {
+        right
+            .modified
+            .cmp(&left.modified)
+            .then(left.path.cmp(&right.path))
     });
-    assert_eq!(one, format!("1 file · 1 folder · {}", format_byte_size(1)));
-    let mega = folder_tally_line(&FolderTally {
-        files: 1,
-        folders: 0,
-        bytes: 2_500_000,
-    });
-    assert!(mega.ends_with(&format_byte_size(2_500_000)));
-    assert!(mega.ends_with("2.5 MB"));
-    let giga = folder_tally_line(&FolderTally {
-        files: 0,
-        folders: 0,
-        bytes: 3_000_000_000,
-    });
-    assert!(giga.ends_with(&format_byte_size(3_000_000_000)));
-    let zero = folder_tally_line(&FolderTally {
-        files: 0,
-        folders: 0,
-        bytes: 0,
-    });
-    assert_eq!(zero, "0 files · 0 folders · 0 bytes");
+    let expected_paths: Vec<String> = expected_rows.iter().map(|row| row.path.clone()).collect();
+    assert_eq!(
+        fresh_paths, expected_paths,
+        "the default order is Modified, newest first"
+    );
+    let named = filter_repo_files(
+        &tally.rows,
+        &RepoFindQuery {
+            name: "wide".to_string(),
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0].path, "wide.txt");
+    let length = RepoFindQuery {
+        line_kind: RepoLineKind::Length,
+        longest_over: 120,
+        lines_over: 1_000,
+        ..RepoFindQuery::default()
+    };
+    let length_paths = listed_paths(&tally.rows, &length);
+    assert!(
+        length_paths.iter().any(|path| path == "wide.txt")
+            && !length_paths.iter().any(|path| path == "short.txt"),
+        "line length 120 keeps a longer line and drops a shorter one"
+    );
+    let by_lines = RepoFindQuery {
+        line_kind: RepoLineKind::Lines,
+        longest_over: 120,
+        lines_over: 1_000,
+        ..RepoFindQuery::default()
+    };
+    assert_eq!(
+        listed_paths(&tally.rows, &by_lines),
+        vec!["many.txt".to_string()],
+        "lines 1,000 keeps the longer file"
+    );
+    let other_line = RepoFindQuery {
+        line_kind: RepoLineKind::Lines,
+        longest_over: 120,
+        lines_over: 0,
+        ..RepoFindQuery::default()
+    };
+    assert!(
+        listed_paths(&tally.rows, &other_line)
+            .iter()
+            .any(|path| path == "short.txt"),
+        "the other line number does not filter"
+    );
+    let zero_line = RepoFindQuery {
+        line_kind: RepoLineKind::Length,
+        longest_over: 0,
+        lines_over: 1_000,
+        ..RepoFindQuery::default()
+    };
+    assert!(
+        listed_paths(&tally.rows, &zero_line)
+            .iter()
+            .any(|path| path == "short.txt"),
+        "zero on the selected kind filters nothing"
+    );
+}
+
+fn listed_paths(rows: &[RepoFileRow], query: &RepoFindQuery) -> Vec<String> {
+    filter_repo_files(rows, query)
+        .into_iter()
+        .map(|row| row.path.clone())
+        .collect()
+}
+
+#[test]
+fn repository_search_size_bound_defaults_off() {
+    let rows = [
+        RepoFileRow {
+            path: "small.txt".to_string(),
+            bytes: 10,
+            lines: 1,
+            characters: 1,
+            longest_line: 200,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+        RepoFileRow {
+            path: "big.txt".to_string(),
+            bytes: 4_000,
+            lines: 1,
+            characters: 1,
+            longest_line: 200,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+        RepoFileRow {
+            path: "rich.txt".to_string(),
+            bytes: 10,
+            lines: 1,
+            characters: 80,
+            longest_line: 80,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+    ];
+    let open = RepoFindQuery::default();
+    assert_eq!(
+        listed_paths(&rows, &open).len(),
+        3,
+        "zero size hides nothing"
+    );
+    let minimum = RepoFindQuery {
+        size_kind: RepoSizeKind::Bytes,
+        min_bytes: 1_000,
+        min_characters: 50,
+        ..open.clone()
+    };
+    assert_eq!(
+        listed_paths(&rows, &minimum),
+        vec!["big.txt".to_string()],
+        "file size 1,000 filters only while that kind is selected"
+    );
+    let letters = RepoFindQuery {
+        size_kind: RepoSizeKind::Characters,
+        min_bytes: 1_000,
+        min_characters: 50,
+        ..open.clone()
+    };
+    assert_eq!(
+        listed_paths(&rows, &letters),
+        vec!["rich.txt".to_string()],
+        "characters 50 filters only while that kind is selected"
+    );
+    let zero_size = RepoFindQuery {
+        size_kind: RepoSizeKind::Bytes,
+        min_bytes: 0,
+        min_characters: 50,
+        ..open.clone()
+    };
+    assert_eq!(
+        listed_paths(&rows, &zero_size).len(),
+        3,
+        "zero on the selected kind filters nothing"
+    );
+    let mut hits = HashMap::new();
+    hits.insert("small.txt".to_string(), 2);
+    hits.insert("big.txt".to_string(), 1);
+    hits.insert("rich.txt".to_string(), 4);
+    let deep = RepoFindQuery {
+        longest_over: 120,
+        lines_over: 1_000,
+        min_bytes: 1_000,
+        deep_hits: Some(hits),
+        deep_text: "cli git".to_string(),
+        ..RepoFindQuery::default()
+    };
+    assert_eq!(
+        listed_paths(&rows, &deep),
+        vec!["big.txt".to_string()],
+        "a size minimum still applies while Deep search is set"
+    );
+    assert_eq!(
+        repo_find_limits(&deep),
+        "Deep search is active: `cli git` and file size ≥ 1,000",
+        "an active size minimum is appended with and"
+    );
+    assert!(
+        !repo_find_custom(
+            RepoLineKind::Length,
+            0,
+            0,
+            RepoSizeKind::Bytes,
+            0,
+            0,
+            "",
+            "",
+            "",
+            RepoFindSort::Modified,
+        ),
+        "the defaults are not a custom filter"
+    );
+    assert!(
+        repo_find_custom(
+            RepoLineKind::Length,
+            0,
+            0,
+            RepoSizeKind::Bytes,
+            50,
+            0,
+            "",
+            "",
+            "",
+            RepoFindSort::Modified,
+        ),
+        "a size bound is a custom filter"
+    );
+    assert!(
+        repo_find_custom(
+            RepoLineKind::Lines,
+            0,
+            0,
+            RepoSizeKind::Bytes,
+            0,
+            0,
+            "",
+            "",
+            "",
+            RepoFindSort::Modified,
+        ),
+        "another line kind is a custom filter"
+    );
+    assert!(
+        repo_find_custom(
+            RepoLineKind::Length,
+            0,
+            0,
+            RepoSizeKind::Characters,
+            0,
+            0,
+            "",
+            "",
+            "",
+            RepoFindSort::Modified,
+        ),
+        "another size kind is a custom filter"
+    );
+}
+
+#[test]
+fn repository_search_characters_follow_text_search() {
+    let note = RepoFileRow {
+        path: "docs/cli/note.txt".to_string(),
+        bytes: 20,
+        lines: 2,
+        characters: 12,
+        longest_line: 9,
+        tracked: true,
+        text: true,
+        modified: 0,
+    };
+    let quiet = RepoFileRow {
+        path: "quiet.txt".to_string(),
+        bytes: 40,
+        lines: 1,
+        characters: 40,
+        longest_line: 40,
+        tracked: true,
+        text: true,
+        modified: 0,
+    };
+    assert_eq!(
+        repo_find_row_cells(&note, &RepoFindQuery::default()).line,
+        "9",
+        "the line figure is the longest line"
+    );
+    let mut hits = HashMap::new();
+    hits.insert(note.path.clone(), 3);
+    hits.insert(quiet.path.clone(), 0);
+    assert_eq!(
+        repo_find_row_cells(
+            &note,
+            &RepoFindQuery {
+                deep_hits: Some(hits.clone()),
+                ..RepoFindQuery::default()
+            }
+        )
+        .line,
+        "3",
+        "Matches shows the match count"
+    );
+    let rows = [note, quiet];
+    let listed = filter_repo_files(
+        &rows,
+        &RepoFindQuery {
+            longest_over: 10_000,
+            lines_over: 10_000,
+            deep_hits: Some(hits),
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| row.path.as_str())
+            .collect::<Vec<_>>(),
+        vec!["docs/cli/note.txt"],
+        "a file with no matches stays out"
+    );
+    let ranked = filter_repo_files(
+        &rows,
+        &RepoFindQuery {
+            sort: RepoFindSort::Characters,
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(
+        ranked
+            .iter()
+            .map(|row| row.path.as_str())
+            .collect::<Vec<_>>(),
+        vec!["quiet.txt", "docs/cli/note.txt"],
+        "characters sort puts the higher count first"
+    );
+}
+
+#[test]
+fn repository_search_row_is_one_column_each() {
+    let row = RepoFileRow {
+        path: "docs/cli/note.txt".to_string(),
+        bytes: 122,
+        lines: 2,
+        characters: 12,
+        longest_line: 121,
+        tracked: true,
+        text: true,
+        modified: 0,
+    };
+    let cells = repo_find_row_cells(&row, &RepoFindQuery::default());
+    assert_eq!(cells.file, "note.txt");
+    assert_eq!(
+        cells.path, "docs/cli/note.txt",
+        "the path sits under the file name"
+    );
+    assert_eq!(cells.line, "121");
+    assert_eq!(cells.size, format_byte_size(122));
+    assert_eq!(cells.modified, "1970-01-01");
+    let lines_cells = repo_find_row_cells(
+        &row,
+        &RepoFindQuery {
+            line_kind: RepoLineKind::Lines,
+            size_kind: RepoSizeKind::Characters,
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(lines_cells.line, "2");
+    assert_eq!(lines_cells.size, "12");
+    let shown = format!(
+        "{} {} {} {} {}",
+        cells.file, cells.path, cells.line, cells.size, cells.modified
+    );
+    assert_eq!(
+        shown.matches("121").count(),
+        1,
+        "the line figure is one column"
+    );
+    assert!(
+        !shown.contains("Tracked") && !shown.contains("Text"),
+        "tracked and text stay off the row"
+    );
+    assert_eq!(
+        repo_find_column_names(&RepoFindQuery::default()),
+        ["Filename", "Line length", "Size", "Modified"]
+    );
+    assert_eq!(
+        repo_find_column_names(&RepoFindQuery {
+            line_kind: RepoLineKind::Lines,
+            size_kind: RepoSizeKind::Characters,
+            ..RepoFindQuery::default()
+        }),
+        ["Filename", "Lines", "Characters", "Modified"]
+    );
+}
+
+#[test]
+fn repository_search_names_the_file_and_waits_to_search() {
+    let (file, parent) = repo_row_caption("docs/cli/note.txt");
+    assert_eq!(
+        file, "note.txt",
+        "the main text is the file, not the folder"
+    );
+    assert_eq!(parent, "docs/cli");
+    assert_eq!(repo_row_caption("note.txt"), ("note.txt", ""));
+    assert_eq!(REPO_LOAD_DIALOG_AFTER_MS, 1_000);
+    assert!(repo_load_dialog_due(1_000, true));
+    assert!(!repo_load_dialog_due(999, true));
+    assert!(!repo_load_dialog_due(1_500, false));
+    assert_eq!(REPO_FIND_TYPE_LAG_MS, 750);
+    assert!(repo_type_lag_applies(4, 4));
+    assert!(!repo_type_lag_applies(3, 4), "an older key does not search");
+    assert_eq!(
+        repo_term_hits("Cli git\nGIT tools\n", &["cli", "git"]),
+        Some(3),
+        "cli once and git twice, without matching case"
+    );
+    assert_eq!(
+        repo_term_hits("only cli here", &["cli", "git"]),
+        None,
+        "every word has to occur"
+    );
+    let catalog = repo_term_ranges("catalog", &["Cat"]);
+    assert_eq!(
+        catalog,
+        vec![(0, 3)],
+        "Cat marks the same letters inside catalog"
+    );
+    assert_eq!(&"catalog"[catalog[0].0..catalog[0].1], "cat");
+    let dotted = repo_term_ranges("a.b", &["."]);
+    assert_eq!(dotted, vec![(1, 2)], "a dot matches that literal character");
+    assert_eq!(&"a.b"[dotted[0].0..dotted[0].1], ".");
+    assert_eq!(
+        repo_search_terms("\"search repo\" \"repository search\""),
+        vec!["search repo".to_string(), "repository search".to_string()],
+        "quotes hold each phrase, and the quotes are not part of it"
+    );
+    assert_eq!(
+        repo_search_terms("foo \"search repo\" bar"),
+        vec![
+            "foo".to_string(),
+            "search repo".to_string(),
+            "bar".to_string()
+        ],
+        "words outside quotes still split on whitespace"
+    );
+    assert!(
+        repo_search_terms("\"\"").is_empty(),
+        "an empty pair adds no term"
+    );
+    assert_eq!(
+        repo_search_terms("\"rest of line"),
+        vec!["rest of line".to_string()],
+        "an unclosed quote keeps the rest of the line"
+    );
+    assert_eq!(
+        repo_search_terms("\"a\"\"b\""),
+        vec!["a".to_string(), "b".to_string()],
+        "touching quotes are two phrases"
+    );
+    assert_eq!(
+        repo_search_terms("\".\""),
+        vec![".".to_string()],
+        "a dot stays a literal term"
+    );
+    assert_eq!(
+        repo_search_terms("\"Search Repo\""),
+        vec!["Search Repo".to_string()],
+        "case is kept for display"
+    );
+    assert_eq!(format_unix_day(0), "1970-01-01");
+    assert_eq!(parse_repo_day_bounds("1970-01-02"), Some((86_400, 172_799)));
+    assert_eq!(parse_repo_day_bounds("1970/01/02"), Some((86_400, 172_799)));
+    assert_eq!(parse_repo_day_bounds("1970-01/02"), Some((86_400, 172_799)));
+    assert_eq!(parse_repo_day_bounds("1970"), Some((0, 31_535_999)));
+    assert_eq!(parse_repo_day_bounds("1970-01"), Some((0, 2_678_399)));
+    assert_eq!(parse_repo_day_bounds("1970/01"), Some((0, 2_678_399)));
+    assert_eq!(
+        parse_repo_day_bounds("1972-02-29"),
+        Some((68_169_600, 68_255_999))
+    );
+    assert_eq!(parse_repo_day_bounds("1970-02-29"), None);
+    assert_eq!(parse_repo_day_bounds("1970-13"), None);
+    assert_eq!(parse_repo_day_bounds("1970-"), None);
+    assert_eq!(parse_repo_day_bounds("197"), None);
+    assert!(repo_day_has_error("1970-13"));
+    assert!(repo_day_has_error("1970-02-29"));
+    assert!(repo_day_has_error("19700"));
+    assert!(!repo_day_has_error("1970-"));
+    assert!(!repo_day_has_error("197"));
+    assert!(!repo_day_has_error("1970"));
+    assert!(!repo_day_has_error(""));
+    let year = parse_repo_day_bounds("1970").expect("1970");
+    let dated_rows = [
+        RepoFileRow {
+            path: "june.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: 14_256_000,
+        },
+        RepoFileRow {
+            path: "old.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: -18_489_600,
+        },
+        RepoFileRow {
+            path: "next.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: 31_536_000,
+        },
+    ];
+    let from_year = filter_repo_files(
+        &dated_rows,
+        &RepoFindQuery {
+            modified_from: Some(year.0),
+            ..RepoFindQuery::default()
+        },
+    );
+    let from_paths: Vec<&str> = from_year.iter().map(|row| row.path.as_str()).collect();
+    assert!(
+        from_paths.contains(&"june.txt") && !from_paths.contains(&"old.txt"),
+        "From 1970 keeps June 1970 and drops 1969"
+    );
+    let to_year = filter_repo_files(
+        &dated_rows,
+        &RepoFindQuery {
+            modified_to: Some(year.1),
+            ..RepoFindQuery::default()
+        },
+    );
+    assert!(
+        to_year.iter().all(|row| row.path != "next.txt"),
+        "To 1970 drops a file modified in 1971"
+    );
+    let rows = [
+        RepoFileRow {
+            path: "docs/new.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: 86_400,
+        },
+        RepoFileRow {
+            path: "old.txt".to_string(),
+            bytes: 4,
+            lines: 1,
+            characters: 4,
+            longest_line: 4,
+            tracked: true,
+            text: true,
+            modified: 0,
+        },
+    ];
+    let dated = filter_repo_files(
+        &rows,
+        &RepoFindQuery {
+            longest_over: 0,
+            lines_over: 0,
+            modified_from: Some(86_400),
+            sort: RepoFindSort::Modified,
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(dated.len(), 1);
+    assert_eq!(dated[0].path, "docs/new.txt");
+    let mut hits = HashMap::new();
+    hits.insert("old.txt".to_string(), 3);
+    let deep = filter_repo_files(
+        &rows,
+        &RepoFindQuery {
+            longest_over: 10_000,
+            lines_over: 10_000,
+            sort: RepoFindSort::Matches,
+            deep_hits: Some(hits),
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(deep.len(), 1);
+    assert_eq!(deep[0].path, "old.txt");
+}
+
+#[test]
+fn repository_copy_markdown_uses_the_visible_report() {
+    let tally = RepoTally {
+        repository: 40,
+        tracked: 6,
+        total: 20,
+        lines: 2,
+        characters: 12,
+        longest_line: 121,
+        rows: vec![
+            RepoFileRow {
+                path: "a.txt".to_string(),
+                bytes: 122,
+                lines: 1,
+                characters: 6,
+                longest_line: 121,
+                tracked: true,
+                text: true,
+                modified: 0,
+            },
+            RepoFileRow {
+                path: "docs/b|note.txt".to_string(),
+                bytes: 6,
+                lines: 1,
+                characters: 0,
+                longest_line: 5,
+                tracked: false,
+                text: false,
+                modified: 0,
+            },
+        ],
+    };
+    assert_eq!(
+        repo_data_markdown(&tally),
+        "\
+## Repository data
+
+| | |
+| --- | ---: |
+| Repository | 40 bytes |
+| Tracked | 6 bytes |
+| Total | 20 bytes |
+| Lines | 2 |
+| Characters | 12 |
+| Longest line | 121 |
+"
+    );
+    let fresh = repo_search_markdown(Path::new("/repo"), &tally, &RepoFindQuery::default());
+    assert!(
+        fresh.contains("- **Limits:** none"),
+        "no numeric bound copies as none"
+    );
+    assert!(
+        !fresh.contains(" or "),
+        "a copied bound does not mention an or"
+    );
+    assert_eq!(
+        fresh,
+        "\
+## Repository search
+
+`/repo`
+
+- **Name:** (any)
+- **Limits:** none
+- **Sort:** Modified Date (desc)
+- **Matches:** 2
+
+| Filename | Line length | Size | Modified |
+| --- | ---: | ---: | --- |
+| [a.txt](a.txt) | 121 | 122 bytes | 1970-01-01 |
+| [b\\|note.txt](docs/b\\|note.txt) | 5 | 6 bytes | 1970-01-01 |
+"
+    );
+    let bounded = repo_search_markdown(
+        Path::new("/repo"),
+        &tally,
+        &RepoFindQuery {
+            line_kind: RepoLineKind::Length,
+            longest_over: 120,
+            lines_over: 1_000,
+            ..RepoFindQuery::default()
+        },
+    );
+    assert!(
+        bounded.contains("- **Limits:** line length > 120"),
+        "a line-length bound is copied as line length > N"
+    );
+    assert!(
+        !bounded.contains(" or "),
+        "a line-length bound does not mention an or"
+    );
+    assert_eq!(
+        repo_find_sort_phrase(RepoFindSort::Longest),
+        "Line length (desc)"
+    );
+    assert_eq!(
+        repo_find_sort_phrase(RepoFindSort::Size),
+        "File size (desc)"
+    );
+    assert_eq!(
+        repo_find_sort_phrase(RepoFindSort::Characters),
+        "Characters (desc)"
+    );
+    assert_eq!(
+        repo_find_sort_phrase(RepoFindSort::Modified),
+        "Modified Date (desc)"
+    );
+    let named = RepoFindQuery {
+        name: "note".to_string(),
+        longest_over: 0,
+        lines_over: 0,
+        sort: RepoFindSort::Name,
+        ..RepoFindQuery::default()
+    };
+    let search = repo_search_markdown(Path::new("/repo"), &tally, &named);
+    assert!(
+        search.contains("- **Name:** `note`"),
+        "a typed name is quoted in the copy"
+    );
+    assert!(
+        search.contains("[b\\|note.txt](docs/b\\|note.txt)"),
+        "a pipe in a path cannot break the table"
+    );
+    assert!(
+        search.contains("| [b\\|note.txt](docs/b\\|note.txt) | 5 |"),
+        "the matching binary row is in the copy"
+    );
+}
+
+#[test]
+fn repository_search_copy_matches_the_table() {
+    let root = Path::new("/tmp/census-repo");
+    let note = RepoFileRow {
+        path: "docs/cli/note.txt".to_string(),
+        bytes: 20,
+        lines: 2,
+        characters: 12,
+        longest_line: 9,
+        tracked: true,
+        text: true,
+        modified: 0,
+    };
+    let spaced = RepoFileRow {
+        path: "docs/a)b note.txt".to_string(),
+        bytes: 8,
+        lines: 1,
+        characters: 8,
+        longest_line: 8,
+        tracked: true,
+        text: true,
+        modified: 86_400,
+    };
+    let pipe = RepoFileRow {
+        path: "docs/b|note.txt".to_string(),
+        bytes: 6,
+        lines: 1,
+        characters: 0,
+        longest_line: 5,
+        tracked: false,
+        text: false,
+        modified: 0,
+    };
+    let tally = RepoTally {
+        rows: vec![note.clone(), spaced.clone(), pipe.clone()],
+        ..RepoTally::default()
+    };
+    let plain = repo_search_markdown(
+        root,
+        &tally,
+        &RepoFindQuery {
+            longest_over: 0,
+            lines_over: 0,
+            sort: RepoFindSort::Name,
+            ..RepoFindQuery::default()
+        },
+    );
+    assert_eq!(
+        plain,
+        "\
+## Repository search
+
+`/tmp/census-repo`
+
+- **Name:** (any)
+- **Limits:** none
+- **Sort:** Name (asc)
+- **Matches:** 3
+
+| Filename | Line length | Size | Modified |
+| --- | ---: | ---: | --- |
+| [a)b note.txt](<docs/a)b note.txt>) | 8 | 8 bytes | 1970-01-02 |
+| [b\\|note.txt](docs/b\\|note.txt) | 5 | 6 bytes | 1970-01-01 |
+| [note.txt](docs/cli/note.txt) | 9 | 20 bytes | 1970-01-01 |
+",
+        "the copy names the repository once and links each file"
+    );
+    assert_eq!(
+        plain.matches("/tmp/census-repo").count(),
+        1,
+        "the repository path appears once"
+    );
+    assert!(
+        !plain.contains("file://") && !plain.contains("hello from the file"),
+        "the copy keeps file contents and file:// targets out"
+    );
+    let mut hits = HashMap::new();
+    hits.insert(note.path.clone(), 3);
+    hits.insert(spaced.path.clone(), 0);
+    hits.insert(pipe.path, 1);
+    let deep = repo_search_markdown(
+        root,
+        &tally,
+        &RepoFindQuery {
+            longest_over: 10_000,
+            lines_over: 10_000,
+            deep_hits: Some(hits),
+            deep_text: "cli git".to_string(),
+            ..RepoFindQuery::default()
+        },
+    );
+    assert!(
+        deep.contains("| [note.txt](docs/cli/note.txt) | 3 |"),
+        "Characters shows the match count"
+    );
+    assert!(
+        !deep.contains("a)b note"),
+        "a file with no matches stays out"
+    );
+    assert_eq!(
+        REPO_FIND_CHARACTERS_HINT, "Match count while Deep search is set.",
+        "the Characters hint names Deep search"
+    );
+    assert!(
+        deep.contains(REPO_FIND_CHARACTERS_HINT),
+        "the copy says the number is the match count"
+    );
+    assert!(
+        deep.contains("- **Limits:** Deep search is active: `cli git`"),
+        "a copied report with deep hits names Deep search and the typed words"
+    );
+    assert!(
+        !deep.contains("longest line >"),
+        "a deep report does not describe the length floors"
+    );
+    assert!(
+        deep.contains("[b\\|note.txt](docs/b\\|note.txt)"),
+        "a pipe in a path cannot break the table"
+    );
 }
 
 #[test]
@@ -3167,6 +4300,81 @@ fn folder_split_child_prints_counts_before_gtk() {
     assert!(
         entry < app,
         "folder tally must run before the GTK application"
+    );
+}
+
+#[test]
+fn selection_tally_counts_text_and_skips_ignored_and_binary() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo_path = tmp.path().join("repo");
+    fs::create_dir_all(&repo_path).expect("repo");
+    let repo = git2::Repository::init(&repo_path).expect("init");
+    let excludes = repo_path.join("empty-excludes");
+    fs::write(&excludes, "").expect("excludes");
+    repo.config()
+        .expect("config")
+        .set_str(
+            "core.excludesFile",
+            excludes.to_str().expect("excludes path"),
+        )
+        .expect("excludes config");
+    drop(repo);
+
+    let note = "é\nplain\n";
+    let wide = "abcd\n";
+    let long_body = format!("{}\n", "x".repeat(12));
+    let rule = "skip.txt\n";
+    let skipped = "ignored line\nignored line\n";
+    let binary = b"ab\0cd\n";
+    fs::write(repo_path.join(".gitignore"), rule).expect("rule");
+    fs::write(repo_path.join("note.txt"), note).expect("note");
+    fs::write(repo_path.join("wide.txt"), wide).expect("wide");
+    fs::write(repo_path.join("long.txt"), &long_body).expect("long");
+    fs::write(repo_path.join("skip.txt"), skipped).expect("skip");
+    fs::write(repo_path.join("blob.bin"), binary).expect("bin");
+
+    let tally = tally_selection(&repo_path, &[PathBuf::new()]).expect("tally");
+    let lines = note.lines().count()
+        + wide.lines().count()
+        + long_body.lines().count()
+        + rule.lines().count();
+    let characters = note.chars().count()
+        + wide.chars().count()
+        + long_body.chars().count()
+        + rule.chars().count();
+    assert_eq!(
+        tally.lines, lines as u64,
+        "ignored and binary files add no lines"
+    );
+    assert_eq!(
+        tally.characters, characters as u64,
+        "characters count Unicode scalars, and ignored text is left out"
+    );
+    assert_eq!(
+        tally.longest_line, 12,
+        "the longest line is the 12-character line"
+    );
+    let text_bytes = note.len() + wide.len() + long_body.len() + rule.len();
+    let all_bytes = text_bytes + skipped.len() + binary.len();
+    assert_eq!(
+        tally.bytes, all_bytes as u64,
+        "ignored and binary files still count toward the byte size"
+    );
+    let printed = folder_tally_child_text(&tally);
+    let size_line = format!("{} {} {}", tally.files, tally.folders, tally.bytes);
+    let text_line = format!(
+        "{} {} {}",
+        tally.lines, tally.characters, tally.longest_line
+    );
+    assert_eq!(
+        printed,
+        format!("{size_line}\n{text_line}\n"),
+        "the child prints the size line before the text line"
+    );
+    assert_eq!(
+        parse_folder_tally_output(&printed),
+        Some(tally),
+        "the child text parses back to the same tally"
     );
 }
 

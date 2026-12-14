@@ -1,6 +1,5 @@
 //! Title-bar worktree total: last commit, recent files, and the preview of every change.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use gtk::glib;
@@ -9,7 +8,6 @@ use gtk::prelude::*;
 use super::session::HistoryReload;
 use super::{files_changes, history_list};
 use crate::git::{self, WorktreeFileDiff, WorktreeReview};
-use crate::workdir;
 
 /// One width for the title-bar panel. Paths truncate inside it.
 pub(crate) const BRANCH_REVIEW_WIDTH: i32 = 420;
@@ -265,6 +263,7 @@ fn all_changes_row(
         add_width,
         del_width,
     );
+    row.prepend(&review_icon_gap());
     show_full_text_when_cut(&button, &name, "All changes");
     button.set_child(Some(&row));
     let reload = reload.clone();
@@ -288,6 +287,7 @@ fn file_row(
         add_width,
         del_width,
     );
+    row.prepend(&files_changes::change_file_icon(&file.path));
     show_full_text_when_cut(&button, &name, &file.path);
     button.set_child(Some(&row));
     let path = file.path.clone();
@@ -402,11 +402,62 @@ fn edit_age_now(edited: i64) -> String {
     git::edit_age(now, edited)
 }
 
+fn review_icon_gap() -> gtk::Image {
+    let icon = gtk::Image::from_icon_name("text-x-generic-symbolic");
+    icon.set_pixel_size(16);
+    icon.set_opacity(0.0);
+    icon
+}
+
+/// Which GitHub row a panel path opens. Unstaged wins when both sides changed.
+/// A conflicted side is not a row in this panel.
+pub(crate) fn review_open_side(entry: &git::StatusEntry) -> Option<git::StatusSide> {
+    let unstaged = entry
+        .unstaged
+        .filter(|kind| *kind != git::StatusKind::Conflicted);
+    let staged = entry
+        .staged
+        .filter(|kind| *kind != git::StatusKind::Conflicted);
+    if unstaged.is_some() {
+        Some(git::StatusSide::Unstaged)
+    } else if staged.is_some() {
+        Some(git::StatusSide::Staged)
+    } else {
+        None
+    }
+}
+
+fn github_change_for_path(reload: &HistoryReload, path: &str) -> Option<(String, git::StatusSide)> {
+    let status = {
+        let held = reload.changes.last.borrow();
+        held.clone()
+    }?;
+    if let Some(entry) = status.entries.iter().find(|entry| entry.path == path) {
+        return review_open_side(entry).map(|side| (entry.path.clone(), side));
+    }
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.renamed_from.as_deref() == Some(path))?;
+    review_open_side(entry).map(|side| (entry.path.clone(), side))
+}
+
+pub(crate) fn finish_review_file(reload: &HistoryReload, path: &str) {
+    let Some((path, side)) = github_change_for_path(reload, path) else {
+        return;
+    };
+    reload.preview.arm_show_line_changes();
+    super::activate_changes_file(reload, &path, side);
+}
+
 fn open_review_path(reload: &HistoryReload, path: &str) {
     reload.branch_popover.popdown();
-    let rel = PathBuf::from(path);
-    super::show_repo_tab(reload, workdir::RepoTab::Repository, true);
-    super::reveal_tree_path(reload, &rel);
+    let path = path.to_string();
+    if super::editor_needs_leave(reload) {
+        super::request_leave_editor(reload, super::PendingLeave::ShowGithubChange { path });
+        return;
+    }
+    super::show_github_change(reload, &path);
 }
 
 fn review_page(reload: &HistoryReload, review: &WorktreeReview) -> gtk::Box {
@@ -611,6 +662,94 @@ mod tests {
         }
         walk(root, class, &mut out);
         out
+    }
+
+    #[test]
+    fn review_open_side_prefers_the_worktree_copy() {
+        fn entry(
+            unstaged: Option<crate::git::StatusKind>,
+            staged: Option<crate::git::StatusKind>,
+        ) -> crate::git::StatusEntry {
+            crate::git::StatusEntry {
+                path: "note.txt".into(),
+                unstaged,
+                staged,
+                renamed_from: None,
+            }
+        }
+        assert_eq!(
+            review_open_side(&entry(
+                Some(crate::git::StatusKind::Modified),
+                Some(crate::git::StatusKind::Modified)
+            )),
+            Some(crate::git::StatusSide::Unstaged),
+            "a file changed on both sides opens the worktree copy"
+        );
+        assert_eq!(
+            review_open_side(&entry(None, Some(crate::git::StatusKind::Added))),
+            Some(crate::git::StatusSide::Staged)
+        );
+        assert_eq!(
+            review_open_side(&entry(Some(crate::git::StatusKind::Conflicted), None)),
+            None
+        );
+    }
+
+    #[test]
+    fn review_file_opens_on_github_with_line_changes() {
+        const SRC: &str = include_str!("branch_review.rs");
+        let open = SRC.find("fn open_review_path").expect("open");
+        let next = SRC[open + 1..]
+            .find("\nfn ")
+            .map(|at| open + 1 + at)
+            .unwrap_or(SRC.len());
+        let body = &SRC[open..next];
+        assert!(
+            body.contains("ShowGithubChange"),
+            "a path from the panel must open on GitHub"
+        );
+        assert!(
+            SRC.contains("arm_show_line_changes("),
+            "opening a path must turn Show line changes on"
+        );
+        assert!(
+            !body.contains("reveal_tree_path"),
+            "a path must not open on Files"
+        );
+        assert!(
+            SRC.contains("change_file_icon("),
+            "each file row must use the shared file icon"
+        );
+    }
+
+    #[gtk::test]
+    fn branch_review_file_row_shows_the_file_icon() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        install_branch_review(&reload, sample());
+        let button =
+            button_with_class(&reload.branch_review_host, "branch-review-file").expect("file row");
+        assert!(
+            has_image(&button),
+            "the file row shows the same kind of icon as the rest of the app"
+        );
+    }
+
+    fn has_image(root: &impl IsA<gtk::Widget>) -> bool {
+        fn walk(widget: &gtk::Widget) -> bool {
+            if widget.downcast_ref::<gtk::Image>().is_some() {
+                return true;
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if walk(&node) {
+                    return true;
+                }
+                child = node.next_sibling();
+            }
+            false
+        }
+        walk(root.upcast_ref())
     }
 
     #[gtk::test]

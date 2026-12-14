@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, gitignore matcher, tracking review lists, and GTK-free editor policy. The Files editor lives under the Linux host.
-version: "1.0.156"
+version: "1.0.160"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-12-06"
+last_updated: "2026-12-08"
 ---
 
 # src/worktree/
@@ -26,7 +26,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | Jailed worktree list, first-chunk head load (`load_file_head`), create, delete, copy, move (`move_path`), and rename. |
+| `workdir.rs` | Jailed worktree list, first-chunk head load (`load_file_head`), create, delete, copy, move (`move_path`), and rename. A repository tally counts size, text, and listed files. Copy can write that as Markdown. |
 | `mgr.rs` | Reserved `.git-mgr` directory name, root path, `is_mgr_rel`, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `creation.rs` | Creation commit of app-written `.git-mgr/data` files when the README carries the app banner and HEAD tracks nothing under that tree. User files such as the icon and About stay out. |

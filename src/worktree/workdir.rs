@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1609,7 +1609,7 @@ pub fn filter_tree_rows(
     rows_for_hits(&hits, expanded)
 }
 
-fn rows_for_hits(hits: &[&Path], expanded: &HashSet<PathBuf>) -> Vec<VisibleRow> {
+pub(crate) fn rows_for_hits(hits: &[&Path], expanded: &HashSet<PathBuf>) -> Vec<VisibleRow> {
     let mut dirs = HashSet::new();
     for hit in hits {
         let mut parent = parent_rel(hit);
@@ -2852,34 +2852,1186 @@ pub fn home_dot_path(abs: &Path, home: Option<&Path>) -> String {
 }
 
 /// Private process flag. Not a user-facing verb. The child prints
-/// `files folders bytes` and exits before GTK starts.
+/// `files folders bytes`, then `lines characters longest`, and exits before GTK starts.
 pub const FOLDER_TALLY_ARG: &str = "--gm-folder-tally";
 
+/// Private process flag for the whole repository. The child prints
+/// `repository tracked total`, then `lines characters longest`.
+pub const REPO_TALLY_ARG: &str = "--gm-repo-tally";
+
+/// Private process flag. The child prints `count`, a tab, and a path for each
+/// text file that contains every term. It does not start GTK.
+pub const REPO_DEEP_ARG: &str = "--gm-repo-deep";
+
+/// Whole-repository figures. `repository` includes `.git`. `tracked` is the
+/// worktree size of indexed files. `total` is the worktree, including
+/// untracked and ignored files, and does not include `.git`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RepoTally {
+    pub repository: u64,
+    pub tracked: u64,
+    pub total: u64,
+    pub lines: u64,
+    pub characters: u64,
+    pub longest_line: u64,
+    /// Listed files. Ignored files and `.git` stay out. Empty until census-find fills them.
+    pub rows: Vec<RepoFileRow>,
+}
+
+/// One listed file from the repository walk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFileRow {
+    pub path: String,
+    pub bytes: u64,
+    pub lines: u64,
+    /// Unicode scalars. A binary file is 0.
+    pub characters: u64,
+    pub longest_line: u64,
+    pub tracked: bool,
+    pub text: bool,
+    /// Unix seconds from the file's own metadata. A symlink is not followed.
+    pub modified: i64,
+}
+
+/// The four search columns for one file. The path is the repository-relative path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFindCells {
+    pub file: String,
+    pub path: String,
+    pub line: String,
+    pub size: String,
+    pub modified: String,
+}
+
+/// Line-length number on a fresh search. Zero adds no bound.
+pub const REPO_FIND_LONGEST_DEFAULT: u64 = 0;
+
+/// Line-count number on a fresh search. Zero adds no bound.
+pub const REPO_FIND_LINES_DEFAULT: u64 = 0;
+
+/// Which stored line number filters. The other number waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepoLineKind {
+    /// Longest line, excluding the line break.
+    #[default]
+    Length,
+    /// Line count. An empty file counts as 0.
+    Lines,
+}
+
+/// Which stored size number filters. The other number waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepoSizeKind {
+    /// File size in bytes.
+    #[default]
+    Bytes,
+    /// Character count. A binary file counts as 0.
+    Characters,
+}
+
+/// What the longest-line mark explains.
+pub const REPO_FIND_LONGEST_HINT: &str =
+    "Characters on the longest line, excluding the line break.";
+
+/// What the line-count mark explains.
+pub const REPO_FIND_LINES_HINT: &str = "Number of lines. An empty file counts as 0.";
+
+/// What the file-size mark explains.
+pub const REPO_FIND_SIZE_HINT: &str = "Minimum size in bytes. Zero hides nothing.";
+
+/// What the character-minimum mark explains.
+pub const REPO_FIND_CHARACTER_HINT: &str = "Minimum character count. Zero hides nothing.";
+
+/// Characters header while Deep search has results.
+pub const REPO_FIND_CHARACTERS_HINT: &str = "Match count while Deep search is set.";
+
+/// What From and To explain.
+pub const REPO_FIND_DAY_HINT: &str = "A year, a month, or a day. Use - or /.";
+
+/// Caption above the content field.
+pub const REPO_FIND_DEEP_LABEL: &str = "Deep search";
+
+/// Empty sample in the content field.
+pub const REPO_FIND_DEEP_SAMPLE: &str = "Characters or strings";
+
+/// How the repository file list is ordered. The default is newest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepoFindSort {
+    /// Longest line, highest first.
+    Longest,
+    Lines,
+    Size,
+    /// Character count, highest first.
+    Characters,
+    Name,
+    /// Newest modified time first.
+    #[default]
+    Modified,
+    /// Deep-search occurrences, highest first.
+    Matches,
+}
+
+/// In-memory filter for [`RepoTally::rows`]. Changing it does not walk again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFindQuery {
+    pub name: String,
+    pub line_kind: RepoLineKind,
+    pub longest_over: u64,
+    pub lines_over: u64,
+    pub size_kind: RepoSizeKind,
+    /// Files smaller than this stay out when file size is selected. Zero hides nothing.
+    pub min_bytes: u64,
+    /// Files with fewer characters stay out when characters is selected. Zero hides nothing.
+    pub min_characters: u64,
+    pub sort: RepoFindSort,
+    /// Inclusive start. `None` does not limit the early side.
+    pub modified_from: Option<i64>,
+    /// Inclusive end. `None` does not limit the late side.
+    pub modified_to: Option<i64>,
+    /// Path to occurrence sum. `None` leaves content search off.
+    pub deep_hits: Option<HashMap<String, u64>>,
+    /// Typed Deep search text. Empty leaves the length floors in charge.
+    pub deep_text: String,
+}
+
+impl Default for RepoFindQuery {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            line_kind: RepoLineKind::Length,
+            longest_over: REPO_FIND_LONGEST_DEFAULT,
+            lines_over: REPO_FIND_LINES_DEFAULT,
+            size_kind: RepoSizeKind::Bytes,
+            min_bytes: 0,
+            min_characters: 0,
+            sort: RepoFindSort::Modified,
+            modified_from: None,
+            modified_to: None,
+            deep_hits: None,
+            deep_text: String::new(),
+        }
+    }
+}
+
+/// File name, then the parent path. A file at the worktree root has no parent.
+#[must_use]
+pub fn repo_row_caption(path: &str) -> (&str, &str) {
+    match path.rsplit_once('/') {
+        Some((parent, file)) if !file.is_empty() => (file, parent),
+        _ => (path, ""),
+    }
+}
+
+/// How long a repository walk may run before the load dialog appears.
+pub const REPO_LOAD_DIALOG_AFTER_MS: u64 = 1_000;
+
+/// The dialog appears only after the wait, and only while that walk is still running.
+#[must_use]
+pub fn repo_load_dialog_due(elapsed_ms: u64, still_running: bool) -> bool {
+    still_running && elapsed_ms >= REPO_LOAD_DIALOG_AFTER_MS
+}
+
+/// Pause after a key before the repository search applies.
+pub const REPO_FIND_TYPE_LAG_MS: u64 = 750;
+
+/// A newer key drops the search that an older key scheduled.
+#[must_use]
+pub fn repo_type_lag_applies(typed_gen: u64, current_gen: u64) -> bool {
+    typed_gen == current_gen
+}
+
+/// Words from a deep-search line. A `"` starts a phrase and the next `"` ends it.
+/// The quotes are not part of the phrase. Words outside quotes split on whitespace.
+/// Case is kept for display.
+#[must_use]
+pub fn repo_search_terms(text: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    for ch in text.chars() {
+        if ch == '"' {
+            if quoted {
+                if !word.is_empty() {
+                    terms.push(std::mem::take(&mut word));
+                }
+                quoted = false;
+            } else {
+                if !word.is_empty() {
+                    terms.push(std::mem::take(&mut word));
+                }
+                quoted = true;
+            }
+            continue;
+        }
+        if !quoted && ch.is_whitespace() {
+            if !word.is_empty() {
+                terms.push(std::mem::take(&mut word));
+            }
+            continue;
+        }
+        word.push(ch);
+    }
+    if !word.is_empty() {
+        terms.push(word);
+    }
+    terms
+}
+
+/// Case-insensitive counts for every term. `None` when any term is absent.
+#[must_use]
+pub fn repo_term_hits(text: &str, terms: &[&str]) -> Option<u64> {
+    let terms = repo_term_needles(terms);
+    if terms.is_empty() {
+        return None;
+    }
+    let fold = fold_repo_text(text);
+    let mut total = 0u64;
+    for term in &terms {
+        let found = repo_fold_ranges(&fold, term);
+        if found.is_empty() {
+            return None;
+        }
+        total = total.saturating_add(found.len() as u64);
+    }
+    Some(total)
+}
+
+/// Byte ranges of each term in the original text. Folding case maps back to those bytes.
+#[must_use]
+pub fn repo_term_ranges(text: &str, terms: &[&str]) -> Vec<(usize, usize)> {
+    let terms = repo_term_needles(terms);
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let fold = fold_repo_text(text);
+    let mut ranges = Vec::new();
+    for term in &terms {
+        ranges.extend(repo_fold_ranges(&fold, term));
+    }
+    ranges
+}
+
+/// One literal pattern for every word. A regex character matches itself.
+#[must_use]
+pub fn repo_term_pattern(terms: &[String]) -> Option<String> {
+    let mut pattern = String::new();
+    for term in terms {
+        if term.is_empty() {
+            continue;
+        }
+        if !pattern.is_empty() {
+            pattern.push('|');
+        }
+        for ch in term.chars() {
+            if matches!(
+                ch,
+                '\\' | '.' | '^' | '$' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|'
+            ) {
+                pattern.push('\\');
+            }
+            pattern.push(ch);
+        }
+    }
+    if pattern.is_empty() {
+        None
+    } else {
+        Some(pattern)
+    }
+}
+
+fn repo_term_needles(terms: &[&str]) -> Vec<String> {
+    terms
+        .iter()
+        .map(|term| term.trim().to_lowercase())
+        .filter(|term| !term.is_empty())
+        .collect()
+}
+
+struct RepoFold {
+    text: String,
+    start: Vec<usize>,
+    end: Vec<usize>,
+}
+
+fn fold_repo_text(text: &str) -> RepoFold {
+    let mut folded = String::new();
+    let mut start = Vec::new();
+    let mut end = Vec::new();
+    for (index, ch) in text.char_indices() {
+        let ch_end = index + ch.len_utf8();
+        for lower in ch.to_lowercase() {
+            let mut buf = [0u8; 4];
+            let encoded = lower.encode_utf8(&mut buf);
+            for _ in 0..encoded.len() {
+                start.push(index);
+                end.push(ch_end);
+            }
+            folded.push_str(encoded);
+        }
+    }
+    RepoFold {
+        text: folded,
+        start,
+        end,
+    }
+}
+
+fn repo_fold_ranges(fold: &RepoFold, needle: &str) -> Vec<(usize, usize)> {
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut from = 0usize;
+    while from < fold.text.len() {
+        let Some(found) = fold.text[from..].find(needle) else {
+            break;
+        };
+        let at = from + found;
+        let last = at + needle.len() - 1;
+        if last < fold.start.len() {
+            ranges.push((fold.start[at], fold.end[last]));
+        }
+        let next = at + needle.len();
+        if next <= from {
+            break;
+        }
+        from = next;
+    }
+    ranges
+}
+
+/// A year, a month, or a day as the first and last UTC second of that period.
+///
+/// Parts are separated by `-` or `/`. A four-digit year and a two-digit month or day
+/// are complete. A shorter prefix is unfinished and returns `None`. An impossible date
+/// also returns `None`; [`repo_day_has_error`] reports that case.
+#[must_use]
+pub fn parse_repo_day_bounds(text: &str) -> Option<(i64, i64)> {
+    match classify_repo_day(text) {
+        RepoDayClass::Complete(bounds) => Some(bounds),
+        _ => None,
+    }
+}
+
+/// True when `text` cannot become a repository-search date.
+#[must_use]
+pub fn repo_day_has_error(text: &str) -> bool {
+    matches!(classify_repo_day(text), RepoDayClass::Invalid)
+}
+
+enum RepoDayClass {
+    Empty,
+    Unfinished,
+    Invalid,
+    Complete((i64, i64)),
+}
+
+fn classify_repo_day(text: &str) -> RepoDayClass {
+    let text = text.trim();
+    if text.is_empty() {
+        return RepoDayClass::Empty;
+    }
+    let bytes = text.as_bytes();
+    let mut values = [0u32; 3];
+    let mut lens = [0usize; 3];
+    let mut count = 0usize;
+    let mut index = 0usize;
+    let mut trailing = false;
+    while index < bytes.len() {
+        if count == 3 {
+            return RepoDayClass::Invalid;
+        }
+        let start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        let len = index - start;
+        if len == 0 || (count == 0 && len > 4) || (count > 0 && len > 2) {
+            return RepoDayClass::Invalid;
+        }
+        let Ok(value) = text[start..index].parse::<u32>() else {
+            return RepoDayClass::Invalid;
+        };
+        values[count] = value;
+        lens[count] = len;
+        count += 1;
+        if index == bytes.len() {
+            break;
+        }
+        let sep = bytes[index];
+        if sep != b'-' && sep != b'/' {
+            return RepoDayClass::Invalid;
+        }
+        index += 1;
+        if index == bytes.len() {
+            trailing = true;
+            break;
+        }
+    }
+    if lens[0] < 4 || trailing || (count > 1 && lens[1] < 2) || (count > 2 && lens[2] < 2) {
+        return RepoDayClass::Unfinished;
+    }
+    let year = values[0] as i32;
+    match count {
+        1 => year_period(year)
+            .map(RepoDayClass::Complete)
+            .unwrap_or(RepoDayClass::Invalid),
+        2 => {
+            let month = values[1];
+            if !(1..=12).contains(&month) {
+                return RepoDayClass::Invalid;
+            }
+            month_period(year, month)
+                .map(RepoDayClass::Complete)
+                .unwrap_or(RepoDayClass::Invalid)
+        }
+        3 => {
+            let month = values[1];
+            let day = values[2];
+            if !(1..=12).contains(&month) || day == 0 || day > days_in_month(year, month) {
+                return RepoDayClass::Invalid;
+            }
+            let Some(start) = days_from_civil(year, month, day).checked_mul(86_400) else {
+                return RepoDayClass::Invalid;
+            };
+            let Some(end) = start.checked_add(86_399) else {
+                return RepoDayClass::Invalid;
+            };
+            RepoDayClass::Complete((start, end))
+        }
+        _ => RepoDayClass::Invalid,
+    }
+}
+
+fn year_period(year: i32) -> Option<(i64, i64)> {
+    let start = days_from_civil(year, 1, 1).checked_mul(86_400)?;
+    let next = days_from_civil(year.checked_add(1)?, 1, 1).checked_mul(86_400)?;
+    let end = next.checked_sub(1)?;
+    (end >= start).then_some((start, end))
+}
+
+fn month_period(year: i32, month: u32) -> Option<(i64, i64)> {
+    let start = days_from_civil(year, month, 1).checked_mul(86_400)?;
+    let (next_year, next_month) = if month == 12 {
+        (year.checked_add(1)?, 1)
+    } else {
+        (year, month + 1)
+    };
+    let next = days_from_civil(next_year, next_month, 1).checked_mul(86_400)?;
+    let end = next.checked_sub(1)?;
+    (end >= start).then_some((start, end))
+}
+
+/// UTC calendar day for a Unix time.
+#[must_use]
+pub fn format_unix_day(seconds: i64) -> String {
+    let (year, month, day) = civil_from_days(seconds.div_euclid(86_400));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+fn is_leap_year(year: i32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// Days since 1970-01-01. Howard Hinnant's civil-from-days conversion.
+fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
+    let year = year as i64 - i64::from(month <= 2);
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = (year - era * 400) as u64;
+    let month_prime = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * month_prime as u64 + 2) / 5 + day as u64 - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era as i64 - 719_468
+}
+
+fn civil_from_days(days: i64) -> (i32, u32, u32) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = (shifted - era * 146_097) as u64;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146_096) / 365;
+    let year = year_of_era as i64 + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    };
+    let year = year + i64::from(month <= 2);
+    (year as i32, month as u32, day as u32)
+}
+
+/// True when the sort, kinds, numbers, dates, or content text differ from the defaults.
+#[must_use]
+pub fn repo_find_custom(
+    line_kind: RepoLineKind,
+    longest: u64,
+    lines: u64,
+    size_kind: RepoSizeKind,
+    min_bytes: u64,
+    min_characters: u64,
+    from: &str,
+    to: &str,
+    text: &str,
+    sort: RepoFindSort,
+) -> bool {
+    sort != RepoFindSort::Modified
+        || line_kind != RepoLineKind::Length
+        || longest != REPO_FIND_LONGEST_DEFAULT
+        || lines != REPO_FIND_LINES_DEFAULT
+        || size_kind != RepoSizeKind::Bytes
+        || min_bytes != 0
+        || min_characters != 0
+        || !from.is_empty()
+        || !to.is_empty()
+        || !text.is_empty()
+}
+
+/// Files over either limit whose path contains `name`. Ignored files are already absent.
+#[must_use]
+pub fn filter_repo_files<'a>(
+    rows: &'a [RepoFileRow],
+    query: &RepoFindQuery,
+) -> Vec<&'a RepoFileRow> {
+    let needle = query.name.trim().to_lowercase();
+    let mut matched: Vec<&RepoFileRow> = rows
+        .iter()
+        .filter(|row| {
+            let name_ok = needle.is_empty() || row.path.to_lowercase().contains(&needle);
+            let dated = query.modified_from.is_none_or(|from| row.modified >= from)
+                && query.modified_to.is_none_or(|to| row.modified <= to);
+            let sized = match query.size_kind {
+                RepoSizeKind::Bytes => query.min_bytes == 0 || row.bytes >= query.min_bytes,
+                RepoSizeKind::Characters => {
+                    query.min_characters == 0 || row.characters >= query.min_characters
+                }
+            };
+            let over = if query.deep_hits.is_some() {
+                query
+                    .deep_hits
+                    .as_ref()
+                    .is_some_and(|hits| hits.get(&row.path).is_some_and(|count| *count > 0))
+            } else {
+                match query.line_kind {
+                    RepoLineKind::Length => {
+                        query.longest_over == 0 || row.longest_line > query.longest_over
+                    }
+                    RepoLineKind::Lines => query.lines_over == 0 || row.lines > query.lines_over,
+                }
+            };
+            name_ok && dated && sized && over
+        })
+        .collect();
+    matched.sort_by(|left, right| {
+        let hits = |row: &RepoFileRow| {
+            query
+                .deep_hits
+                .as_ref()
+                .and_then(|hits| hits.get(&row.path))
+                .copied()
+                .unwrap_or(0)
+        };
+        match query.sort {
+            RepoFindSort::Longest => right
+                .longest_line
+                .cmp(&left.longest_line)
+                .then(right.lines.cmp(&left.lines))
+                .then(right.bytes.cmp(&left.bytes))
+                .then(left.path.cmp(&right.path)),
+            RepoFindSort::Lines => right
+                .lines
+                .cmp(&left.lines)
+                .then(right.longest_line.cmp(&left.longest_line))
+                .then(right.bytes.cmp(&left.bytes))
+                .then(left.path.cmp(&right.path)),
+            RepoFindSort::Size => right
+                .bytes
+                .cmp(&left.bytes)
+                .then(right.longest_line.cmp(&left.longest_line))
+                .then(right.lines.cmp(&left.lines))
+                .then(left.path.cmp(&right.path)),
+            RepoFindSort::Characters => right
+                .characters
+                .cmp(&left.characters)
+                .then(left.path.cmp(&right.path)),
+            RepoFindSort::Name => left.path.cmp(&right.path),
+            RepoFindSort::Modified => right
+                .modified
+                .cmp(&left.modified)
+                .then(left.path.cmp(&right.path)),
+            RepoFindSort::Matches => hits(right)
+                .cmp(&hits(left))
+                .then(left.path.cmp(&right.path)),
+        }
+    });
+    matched
+}
+
+/// Files rows for the tree. `linked` uses the repository search. Otherwise the
+/// path words and globs stay. Ancestor folders of a matching file stay.
+#[must_use]
+pub fn files_tree_rows(
+    files: &[PathBuf],
+    repo_rows: &[RepoFileRow],
+    linked: bool,
+    path_query: &str,
+    repo_query: &RepoFindQuery,
+    expanded: &HashSet<PathBuf>,
+) -> Vec<VisibleRow> {
+    if !linked {
+        return filter_tree_rows(files, path_query, expanded);
+    }
+    let hits: Vec<PathBuf> = filter_repo_files(repo_rows, repo_query)
+        .into_iter()
+        .map(|row| PathBuf::from(&row.path))
+        .collect();
+    let refs: Vec<&Path> = hits.iter().map(PathBuf::as_path).collect();
+    rows_for_hits(&refs, expanded)
+}
+
+/// Six repository figures as a Markdown table.
+#[must_use]
+pub fn repo_data_markdown(tally: &RepoTally) -> String {
+    let [size, text] = repository_tally_bands(tally);
+    let mut out = String::from("## Repository data\n\n| | |\n| --- | ---: |\n");
+    for figure in size.iter().chain(text.iter()) {
+        out.push_str("| ");
+        out.push_str(figure.label);
+        out.push_str(" | ");
+        out.push_str(&markdown_table_cell(&figure.value));
+        out.push_str(" |\n");
+    }
+    out
+}
+
+/// The current name, limits, sort, and matching rows as Markdown.
+/// `root` is the repository path named once above the table.
+#[must_use]
+pub fn repo_search_markdown(root: &Path, tally: &RepoTally, query: &RepoFindQuery) -> String {
+    let matched = filter_repo_files(&tally.rows, query);
+    let name = query.name.trim();
+    let name_cell = if name.is_empty() {
+        "(any)".to_string()
+    } else {
+        format!("`{}`", markdown_inline_code(name))
+    };
+    let sort = repo_find_sort_phrase(query.sort);
+    let root_cell = markdown_inline_code(&root.display().to_string());
+    let limits = repo_find_limits(query);
+    let mut out = format!(
+        "\
+## Repository search
+
+`{root_cell}`
+
+- **Name:** {name_cell}
+- **Limits:** {limits}
+- **Sort:** {sort}
+- **Matches:** {matches}
+",
+        matches = matched.len(),
+    );
+    if query.deep_hits.is_some() {
+        out.push_str("- **Characters:** ");
+        out.push_str(REPO_FIND_CHARACTERS_HINT);
+        out.push('\n');
+    }
+    out.push('\n');
+    out.push_str("| ");
+    out.push_str(&repo_find_column_names(query).join(" | "));
+    out.push_str(" |\n| --- | ---: | ---: | --- |\n");
+    for row in matched {
+        let cells = repo_find_row_cells(row, query);
+        out.push_str("| ");
+        out.push_str(&repo_markdown_file_link(&cells.file, &cells.path));
+        out.push_str(" | ");
+        out.push_str(&cells.line);
+        out.push_str(" | ");
+        out.push_str(&cells.size);
+        out.push_str(" | ");
+        out.push_str(&cells.modified);
+        out.push_str(" |\n");
+    }
+    out
+}
+
+/// Sort phrase copied with the report.
+#[must_use]
+pub fn repo_find_sort_phrase(sort: RepoFindSort) -> &'static str {
+    match sort {
+        RepoFindSort::Longest => "Line length (desc)",
+        RepoFindSort::Lines => "Lines (desc)",
+        RepoFindSort::Size => "File size (desc)",
+        RepoFindSort::Characters => "Characters (desc)",
+        RepoFindSort::Name => "Name (asc)",
+        RepoFindSort::Modified => "Modified Date (desc)",
+        RepoFindSort::Matches => "Matches (desc)",
+    }
+}
+
+/// Limits line. Only bounds that are on are listed, joined with "and".
+#[must_use]
+pub fn repo_find_limits(query: &RepoFindQuery) -> String {
+    let mut parts = Vec::new();
+    if query.deep_hits.is_some() {
+        parts.push(format!(
+            "Deep search is active: `{}`",
+            markdown_inline_code(&query.deep_text)
+        ));
+    } else {
+        match query.line_kind {
+            RepoLineKind::Length if query.longest_over > 0 => {
+                parts.push(format!(
+                    "line length > {}",
+                    format_grouped_count(query.longest_over)
+                ));
+            }
+            RepoLineKind::Lines if query.lines_over > 0 => {
+                parts.push(format!(
+                    "lines > {}",
+                    format_grouped_count(query.lines_over)
+                ));
+            }
+            _ => {}
+        }
+    }
+    match query.size_kind {
+        RepoSizeKind::Bytes if query.min_bytes > 0 => {
+            parts.push(format!(
+                "file size ≥ {}",
+                format_grouped_count(query.min_bytes)
+            ));
+        }
+        RepoSizeKind::Characters if query.min_characters > 0 => {
+            parts.push(format!(
+                "characters ≥ {}",
+                format_grouped_count(query.min_characters)
+            ));
+        }
+        _ => {}
+    }
+    if parts.is_empty() {
+        "none".to_string()
+    } else {
+        parts.join(" and ")
+    }
+}
+
+/// Headers for the visible search table.
+#[must_use]
+pub fn repo_find_column_names(query: &RepoFindQuery) -> [&'static str; 4] {
+    let line = if query.deep_hits.is_some() {
+        "Matches"
+    } else {
+        match query.line_kind {
+            RepoLineKind::Length => "Line length",
+            RepoLineKind::Lines => "Lines",
+        }
+    };
+    let size = match query.size_kind {
+        RepoSizeKind::Bytes => "Size",
+        RepoSizeKind::Characters => "Characters",
+    };
+    ["Filename", line, size, "Modified"]
+}
+
+/// File name linking to its repository-relative path. The target is not `file://`.
+fn repo_markdown_file_link(file: &str, path: &str) -> String {
+    let target = markdown_link_target(path);
+    format!("[{}]({target})", markdown_link_text(file))
+}
+
+/// Link text. A pipe, bracket, or backslash stays inside the table cell.
+fn markdown_link_text(text: &str) -> String {
+    let flat = text.replace(['\n', '\r'], " ");
+    let mut out = String::new();
+    for ch in flat.chars() {
+        match ch {
+            '\\' | '[' | ']' | '|' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Link target. A space or parenthesis uses angle brackets so the path stays one target.
+fn markdown_link_target(text: &str) -> String {
+    let flat = text.replace(['\n', '\r'], " ");
+    let bracketed = flat.contains([' ', '(', ')', '<', '>']);
+    let mut out = String::new();
+    for ch in flat.chars() {
+        match ch {
+            '|' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '>' if bracketed => out.push_str("%3E"),
+            _ => out.push(ch),
+        }
+    }
+    if bracketed {
+        format!("<{out}>")
+    } else {
+        out
+    }
+}
+
+/// One code span. A backtick in the text would close the span.
+fn markdown_inline_code(text: &str) -> String {
+    text.replace(['\n', '\r'], " ").replace('`', "'")
+}
+
+/// A table cell. A pipe in a path must not start a new column.
+fn markdown_table_cell(text: &str) -> String {
+    text.replace(['\n', '\r'], " ").replace('|', "\\|")
+}
+
+/// `shown of listed files`. Zero stays visible.
+#[must_use]
+pub fn repo_find_count_label(shown: u64, listed: u64) -> String {
+    let word = if listed == 1 { "file" } else { "files" };
+    format!(
+        "{} of {} {word}",
+        format_grouped_count(shown),
+        format_grouped_count(listed)
+    )
+}
+
+/// Column text for one search row. The path is the full repository-relative path.
+/// Deep search replaces the line figure with that file’s match count.
+#[must_use]
+pub fn repo_find_row_cells(row: &RepoFileRow, query: &RepoFindQuery) -> RepoFindCells {
+    let (file, _) = repo_row_caption(&row.path);
+    let line = if let Some(hits) = query.deep_hits.as_ref() {
+        format_grouped_count(hits.get(&row.path).copied().unwrap_or(0))
+    } else {
+        match query.line_kind {
+            RepoLineKind::Length => format_grouped_count(row.longest_line),
+            RepoLineKind::Lines => format_grouped_count(row.lines),
+        }
+    };
+    let size = match query.size_kind {
+        RepoSizeKind::Bytes => format_byte_size(row.bytes),
+        RepoSizeKind::Characters => format_grouped_count(row.characters),
+    };
+    RepoFindCells {
+        file: file.to_string(),
+        path: row.path.clone(),
+        line,
+        size,
+        modified: format_unix_day(row.modified),
+    }
+}
+
+/// Count the opened repository. Text totals use the worktree walk and skip
+/// `.git`, ignored files, and binary files.
+pub fn tally_repository(workdir: &Path) -> Result<RepoTally, WorkdirError> {
+    let (tracked, tracked_paths) = tracked_index(workdir);
+    let ignore = load_tally_ignore(workdir);
+    let root = canon_dir(workdir)?;
+    let abs = jail_abs(workdir, Path::new(""))?;
+    let meta = fs::symlink_metadata(&abs).map_err(io_err)?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let mut work = FolderTally::default();
+    let mut rows = Vec::new();
+    tally_walk(
+        &root,
+        &abs,
+        Path::new(""),
+        ignore.as_ref(),
+        &mut work,
+        true,
+        &mut rows,
+        &tracked_paths,
+    )?;
+    rows.sort_by(|left, right| left.path.cmp(&right.path));
+    let git_bytes = git_tree_bytes(workdir);
+    Ok(RepoTally {
+        repository: work.bytes.saturating_add(git_bytes),
+        tracked,
+        total: work.bytes,
+        lines: work.lines,
+        characters: work.characters,
+        longest_line: work.longest_line,
+        rows,
+    })
+}
+
+/// Text files that contain every term. The count is the sum of occurrences.
+/// Ignored files, binary files, and `.git` stay out. Symlinks are not followed.
+pub fn deep_search_repository(
+    workdir: &Path,
+    terms: &[String],
+) -> Result<Vec<(String, u64)>, WorkdirError> {
+    let terms_ref: Vec<&str> = terms
+        .iter()
+        .map(String::as_str)
+        .filter(|term| !term.is_empty())
+        .collect();
+    if terms_ref.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ignore = load_tally_ignore(workdir);
+    let root = canon_dir(workdir)?;
+    let abs = jail_abs(workdir, Path::new(""))?;
+    let mut hits = Vec::new();
+    deep_walk(
+        &root,
+        &abs,
+        Path::new(""),
+        ignore.as_ref(),
+        &terms_ref,
+        &mut hits,
+    )?;
+    hits.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
+    Ok(hits)
+}
+
+fn deep_walk(
+    root: &Path,
+    dir_abs: &Path,
+    dir_rel: &Path,
+    ignore: Option<&super::ignore::IgnoreSet>,
+    terms: &[&str],
+    hits: &mut Vec<(String, u64)>,
+) -> Result<(), WorkdirError> {
+    let entries = fs::read_dir(dir_abs).map_err(io_err)?;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if skip_listed(dir_rel, name) {
+            continue;
+        }
+        let child_abs = dir_abs.join(name);
+        if !is_under(root, &child_abs) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&child_abs) else {
+            continue;
+        };
+        let child_rel = if dir_rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            dir_rel.join(name)
+        };
+        let kind = meta.file_type();
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
+            deep_walk(root, &child_abs, &child_rel, ignore, terms, hits)?;
+            continue;
+        }
+        if text_ignored(ignore, &child_rel) {
+            continue;
+        }
+        let Some(path) = child_rel.to_str() else {
+            continue;
+        };
+        let Some(text) = read_text_for_search(&child_abs) else {
+            continue;
+        };
+        if let Some(count) = repo_term_hits(&text, terms) {
+            hits.push((path.to_string(), count));
+        }
+    }
+    Ok(())
+}
+
+fn read_text_for_search(abs: &Path) -> Option<String> {
+    let file = fs::File::open(abs).ok()?;
+    let mut reader = io::BufReader::new(file);
+    let mut carry = Vec::new();
+    let mut buf = [0u8; 8192];
+    let mut text = String::new();
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) => return None,
+        };
+        match stream_cut(&mut carry, &buf[..n]) {
+            Ok(Some(piece)) => text.push_str(&piece),
+            Ok(None) => {}
+            Err(_) => return None,
+        }
+    }
+    match stream_flush(&mut carry) {
+        Ok(Some(piece)) => text.push_str(&piece),
+        Ok(None) => {}
+        Err(_) => return None,
+    }
+    Some(text)
+}
+
+/// `count`, a tab, and the repository-relative path.
+#[must_use]
+pub fn parse_repo_deep_output(text: &str) -> Option<HashMap<String, u64>> {
+    let mut hits = HashMap::new();
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let (count, path) = line.split_once('\t')?;
+        let count = count.parse().ok()?;
+        if !repo_row_path_ok(path) {
+            return None;
+        }
+        hits.insert(path.to_string(), count);
+    }
+    Some(hits)
+}
+
+fn repo_deep_child_text(hits: &[(String, u64)]) -> String {
+    let mut text = String::new();
+    for (path, count) in hits {
+        text.push_str(&format!("{count}\t{path}\n"));
+    }
+    text
+}
+
+/// Bytes of the `.git` file or directory inside the worktree. Symlinks add
+/// their own length and are not followed. Text is not counted.
+fn git_tree_bytes(workdir: &Path) -> u64 {
+    let git = workdir.join(".git");
+    let Ok(meta) = fs::symlink_metadata(&git) else {
+        return 0;
+    };
+    if meta.file_type().is_symlink() || meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    let mut total = 0u64;
+    let mut stack = vec![git];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() || meta.is_file() {
+                total = total.saturating_add(meta.len());
+            } else if meta.is_dir() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    total
+}
+
+/// Worktree bytes of indexed files. A missing file adds nothing. A gitlink
+/// adds nothing. The pack size is not used.
+/// Indexed worktree bytes, and the paths those bytes came from.
+fn tracked_index(workdir: &Path) -> (u64, HashSet<String>) {
+    let Ok(repo) = git2::Repository::open(workdir) else {
+        return (0, HashSet::new());
+    };
+    let Ok(index) = repo.index() else {
+        return (0, HashSet::new());
+    };
+    let mut seen = HashSet::new();
+    let mut total = 0u64;
+    for entry in index.iter() {
+        if entry.mode == 0o160000 {
+            continue;
+        }
+        let Ok(rel) = std::str::from_utf8(&entry.path) else {
+            continue;
+        };
+        if !seen.insert(rel.to_string()) {
+            continue;
+        }
+        if rel.split('/').any(|part| part.is_empty() || part == "..") {
+            continue;
+        }
+        let abs = workdir.join(rel);
+        let Ok(meta) = fs::symlink_metadata(&abs) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || meta.is_file() {
+            total = total.saturating_add(meta.len());
+        }
+    }
+    (total, seen)
+}
+
 /// Files, folders, and bytes under one folder. The folder itself is not included.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// `lines`, `characters`, and `longest_line` count text files only. Ignored
+/// files and binary files stay in `files` and `bytes` and add nothing here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FolderTally {
     pub files: u64,
     pub folders: u64,
     pub bytes: u64,
+    pub lines: u64,
+    pub characters: u64,
+    pub longest_line: u64,
 }
 
 /// Count everything under `rel` that the Files list can show.
 ///
 /// A symlink is one file. Its size is the link's own length. The walk does not
 /// follow it and does not leave the worktree. A directory named `.git` is skipped.
+/// Text totals skip a binary file and a file the Files list would dim.
 pub fn tally_folder(workdir: &Path, rel: &Path) -> Result<FolderTally, WorkdirError> {
+    let ignore = load_tally_ignore(workdir);
+    tally_folder_counted(workdir, rel, ignore.as_ref())
+}
+
+fn tally_folder_counted(
+    workdir: &Path,
+    rel: &Path,
+    ignore: Option<&super::ignore::IgnoreSet>,
+) -> Result<FolderTally, WorkdirError> {
     let root = canon_dir(workdir)?;
     let abs = jail_abs(workdir, rel)?;
     let meta = fs::symlink_metadata(&abs).map_err(io_err)?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(WorkdirError::NotFound);
     }
-    let mut tally = FolderTally {
-        files: 0,
-        folders: 0,
-        bytes: 0,
-    };
-    tally_walk(&root, &abs, rel, &mut tally)?;
+    let mut tally = FolderTally::default();
+    let mut rows = Vec::new();
+    tally_walk(
+        &root,
+        &abs,
+        rel,
+        ignore,
+        &mut tally,
+        false,
+        &mut rows,
+        &HashSet::new(),
+    )?;
     Ok(tally)
 }
 
@@ -2901,6 +4053,7 @@ pub fn tally_selection(workdir: &Path, rels: &[PathBuf]) -> Result<FolderTally, 
     if unique.len() == 1 && matches!(selected_kind(&root, &unique[0])?, SelectedKind::Dir) {
         return tally_folder(workdir, &unique[0]);
     }
+    let ignore = load_tally_ignore(workdir);
     let outermost: Vec<PathBuf> = unique
         .iter()
         .filter(|rel| {
@@ -2910,31 +4063,41 @@ pub fn tally_selection(workdir: &Path, rels: &[PathBuf]) -> Result<FolderTally, 
         })
         .cloned()
         .collect();
-    let mut tally = FolderTally {
-        files: 0,
-        folders: 0,
-        bytes: 0,
-    };
+    let mut tally = FolderTally::default();
     for rel in &outermost {
         match selected_kind(&root, rel)? {
             SelectedKind::Dir => {
                 tally.folders = tally.folders.saturating_add(1);
-                let inner = tally_folder(workdir, rel)?;
-                tally.files = tally.files.saturating_add(inner.files);
-                tally.folders = tally.folders.saturating_add(inner.folders);
-                tally.bytes = tally.bytes.saturating_add(inner.bytes);
+                let inner = tally_folder_counted(workdir, rel, ignore.as_ref())?;
+                add_folder_tally(&mut tally, &inner);
             }
-            SelectedKind::File { bytes } => {
+            SelectedKind::File { bytes, symlink } => {
                 tally.files = tally.files.saturating_add(1);
                 tally.bytes = tally.bytes.saturating_add(bytes);
+                if !symlink && !text_ignored(ignore.as_ref(), rel) {
+                    if let TextRead::Text(acc) = read_text_sample(&root.join(rel)) {
+                        add_text_sample(&mut tally, &acc);
+                    }
+                }
             }
         }
     }
     Ok(tally)
 }
 
+fn add_folder_tally(total: &mut FolderTally, inner: &FolderTally) {
+    total.files = total.files.saturating_add(inner.files);
+    total.folders = total.folders.saturating_add(inner.folders);
+    total.bytes = total.bytes.saturating_add(inner.bytes);
+    total.lines = total.lines.saturating_add(inner.lines);
+    total.characters = total.characters.saturating_add(inner.characters);
+    if inner.longest_line > total.longest_line {
+        total.longest_line = inner.longest_line;
+    }
+}
+
 enum SelectedKind {
-    File { bytes: u64 },
+    File { bytes: u64, symlink: bool },
     Dir,
 }
 
@@ -2960,13 +4123,19 @@ fn selected_kind(root: &Path, rel: &Path) -> Result<SelectedKind, WorkdirError> 
             if !last {
                 return Err(WorkdirError::NotFound);
             }
-            return Ok(SelectedKind::File { bytes: meta.len() });
+            return Ok(SelectedKind::File {
+                bytes: meta.len(),
+                symlink: true,
+            });
         }
         if last {
             if meta.is_dir() {
                 return Ok(SelectedKind::Dir);
             }
-            return Ok(SelectedKind::File { bytes: meta.len() });
+            return Ok(SelectedKind::File {
+                bytes: meta.len(),
+                symlink: false,
+            });
         }
         if !meta.is_dir() {
             return Err(WorkdirError::NotFound);
@@ -2979,7 +4148,11 @@ fn tally_walk(
     root: &Path,
     dir_abs: &Path,
     dir_rel: &Path,
+    ignore: Option<&super::ignore::IgnoreSet>,
     tally: &mut FolderTally,
+    collect: bool,
+    rows: &mut Vec<RepoFileRow>,
+    tracked: &HashSet<String>,
 ) -> Result<(), WorkdirError> {
     let entries = fs::read_dir(dir_abs).map_err(io_err)?;
     for entry in entries {
@@ -3009,59 +4182,501 @@ fn tally_walk(
         if kind.is_symlink() {
             tally.files = tally.files.saturating_add(1);
             tally.bytes = tally.bytes.saturating_add(meta.len());
+            if collect && !text_ignored(ignore, &child_rel) {
+                push_repo_row(rows, &child_rel, meta.len(), meta.mtime(), None, tracked);
+            }
             continue;
         }
         if kind.is_dir() {
             tally.folders = tally.folders.saturating_add(1);
-            tally_walk(root, &child_abs, &child_rel, tally)?;
+            tally_walk(
+                root, &child_abs, &child_rel, ignore, tally, collect, rows, tracked,
+            )?;
             continue;
         }
         tally.files = tally.files.saturating_add(1);
         tally.bytes = tally.bytes.saturating_add(meta.len());
+        if text_ignored(ignore, &child_rel) {
+            continue;
+        }
+        match read_text_sample(&child_abs) {
+            TextRead::Text(acc) => {
+                add_text_sample(tally, &acc);
+                if collect {
+                    push_repo_row(
+                        rows,
+                        &child_rel,
+                        meta.len(),
+                        meta.mtime(),
+                        Some(&acc),
+                        tracked,
+                    );
+                }
+            }
+            TextRead::NotText => {
+                if collect {
+                    push_repo_row(rows, &child_rel, meta.len(), meta.mtime(), None, tracked);
+                }
+            }
+        }
     }
     Ok(())
 }
 
-/// One preview line: files, folders, and [`format_byte_size`], separated by ` · `.
-#[must_use]
-pub fn folder_tally_line(tally: &FolderTally) -> String {
-    let files = if tally.files == 1 {
-        "1 file".to_string()
-    } else {
-        format!("{} files", tally.files)
+fn push_repo_row(
+    rows: &mut Vec<RepoFileRow>,
+    rel: &Path,
+    bytes: u64,
+    modified: i64,
+    sample: Option<&TextAcc>,
+    tracked: &HashSet<String>,
+) {
+    let Some(path) = rel.to_str() else {
+        return;
     };
-    let folders = if tally.folders == 1 {
-        "1 folder".to_string()
-    } else {
-        format!("{} folders", tally.folders)
+    let (lines, characters, longest_line, text) = match sample {
+        Some(acc) => (acc.lines, acc.characters, acc.longest, true),
+        None => (0, 0, 0, false),
     };
-    format!(
-        "{files} \u{00b7} {folders} \u{00b7} {}",
-        format_byte_size(tally.bytes)
-    )
+    rows.push(RepoFileRow {
+        path: path.to_string(),
+        bytes,
+        lines,
+        characters,
+        longest_line,
+        tracked: tracked.contains(path),
+        text,
+        modified,
+    });
 }
 
-/// `files folders bytes` from the tally child. `None` when the text is anything else.
+fn load_tally_ignore(workdir: &Path) -> Option<super::ignore::IgnoreSet> {
+    let repo = git2::Repository::open(workdir).ok()?;
+    Some(super::ignore::IgnoreSet::from_repo(&repo))
+}
+
+/// Files the list dims stay in the byte total and out of the text total.
+fn text_ignored(ignore: Option<&super::ignore::IgnoreSet>, rel: &Path) -> bool {
+    let Some(ignore) = ignore else {
+        return false;
+    };
+    let Some(rel) = rel.to_str() else {
+        return true;
+    };
+    ignore.is_dimmed(rel, false)
+}
+
+#[derive(Default)]
+struct TextAcc {
+    lines: u64,
+    characters: u64,
+    longest: u64,
+    open: u64,
+}
+
+impl TextAcc {
+    fn push(&mut self, text: &str) {
+        let mut chars = text.chars().peekable();
+        while let Some(ch) = chars.next() {
+            self.characters = self.characters.saturating_add(1);
+            match ch {
+                '\n' => self.finish_line(),
+                '\r' => {
+                    self.finish_line();
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                        self.characters = self.characters.saturating_add(1);
+                    }
+                }
+                _ => self.open = self.open.saturating_add(1),
+            }
+        }
+    }
+
+    fn finish_line(&mut self) {
+        self.lines = self.lines.saturating_add(1);
+        if self.open > self.longest {
+            self.longest = self.open;
+        }
+        self.open = 0;
+    }
+
+    fn finish(&mut self) {
+        if self.open > 0 {
+            self.finish_line();
+        }
+    }
+}
+
+enum TextRead {
+    Text(TextAcc),
+    NotText,
+}
+
+fn add_text_sample(tally: &mut FolderTally, acc: &TextAcc) {
+    tally.lines = tally.lines.saturating_add(acc.lines);
+    tally.characters = tally.characters.saturating_add(acc.characters);
+    if acc.longest > tally.longest_line {
+        tally.longest_line = acc.longest;
+    }
+}
+
+/// Stream one file. A NUL or a byte sequence that is not UTF-8 is not text.
+fn read_text_sample(abs: &Path) -> TextRead {
+    let Ok(file) = fs::File::open(abs) else {
+        return TextRead::NotText;
+    };
+    let mut reader = io::BufReader::new(file);
+    let mut carry = Vec::new();
+    let mut buf = [0u8; 8192];
+    let mut acc = TextAcc::default();
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) => return TextRead::NotText,
+        };
+        match stream_cut(&mut carry, &buf[..n]) {
+            Ok(Some(text)) => acc.push(&text),
+            Ok(None) => {}
+            Err(_) => return TextRead::NotText,
+        }
+    }
+    match stream_flush(&mut carry) {
+        Ok(Some(text)) => acc.push(&text),
+        Ok(None) => {}
+        Err(_) => return TextRead::NotText,
+    }
+    acc.finish();
+    TextRead::Text(acc)
+}
+
+/// One caption and its value on the selection summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TallyFigure {
+    pub label: &'static str,
+    pub value: String,
+}
+
+/// Size band, then text band. `include_files` is false when the title already
+/// says how many files are selected.
+#[must_use]
+pub(crate) fn selection_tally_bands(
+    tally: &FolderTally,
+    include_files: bool,
+) -> [Vec<TallyFigure>; 2] {
+    let mut size = Vec::new();
+    if include_files {
+        size.push(TallyFigure {
+            label: "Files",
+            value: format_grouped_count(tally.files),
+        });
+    }
+    size.push(TallyFigure {
+        label: "Folders",
+        value: format_grouped_count(tally.folders),
+    });
+    size.push(TallyFigure {
+        label: "Size",
+        value: format_byte_size(tally.bytes),
+    });
+    let text = vec![
+        TallyFigure {
+            label: "Lines",
+            value: format_grouped_count(tally.lines),
+        },
+        TallyFigure {
+            label: "Characters",
+            value: format_grouped_count(tally.characters),
+        },
+        TallyFigure {
+            label: "Longest line",
+            value: format_grouped_count(tally.longest_line),
+        },
+    ];
+    [size, text]
+}
+
+/// Digits grouped by three. The interface is English, so the separator is a comma.
+#[must_use]
+pub fn format_grouped_count(n: u64) -> String {
+    let raw = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in raw.chars().enumerate() {
+        if i > 0 && (raw.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Where one search row places the filename and the three figures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RepoColumnPlace {
+    pub filename: i32,
+    pub columns: [i32; 3],
+}
+
+/// Width of a search row before the pane gives it any spare room.
+#[must_use]
+pub fn repo_column_request(gap: i32, filename_floor: i32, columns: [i32; 3]) -> i32 {
+    filename_floor.max(0)
+        + columns
+            .iter()
+            .copied()
+            .map(|width| width.max(0))
+            .sum::<i32>()
+        + gap.max(0).saturating_mul(3)
+}
+
+/// Place figure columns at their text width. Spare room goes to the filename.
+/// A short allocation does not shrink a figure.
+#[must_use]
+pub fn place_repo_columns(
+    available: i32,
+    gap: i32,
+    filename_floor: i32,
+    columns: [i32; 3],
+) -> RepoColumnPlace {
+    let columns = columns.map(|width| width.max(0));
+    let request = repo_column_request(gap, filename_floor, columns);
+    let floor = filename_floor.max(0);
+    let filename = if available > request {
+        floor + available - request
+    } else {
+        floor
+    };
+    RepoColumnPlace { filename, columns }
+}
+
+/// Space between the filename and each metric column.
+pub const REPO_FIND_COLUMN_GAP: i32 = 16;
+
+/// The filename keeps at least this much of the row.
+pub const REPO_FIND_FILENAME_FLOOR: i32 = 96;
+
+/// Size line, then an optional text line, from the tally child.
+///
+/// The size line is `files folders bytes`. The text line is
+/// `lines characters longest`. A size line alone leaves the text fields at 0.
 #[must_use]
 pub fn parse_folder_tally_output(text: &str) -> Option<FolderTally> {
-    let mut parts = text.split_whitespace();
+    let mut lines = text.lines();
+    let size = lines.next()?;
+    let mut parts = size.split_whitespace();
     let files = parts.next()?.parse().ok()?;
     let folders = parts.next()?.parse().ok()?;
     let bytes = parts.next()?.parse().ok()?;
     if parts.next().is_some() {
         return None;
     }
-    Some(FolderTally {
+    let mut tally = FolderTally {
         files,
         folders,
         bytes,
+        ..FolderTally::default()
+    };
+    if let Some(detail) = lines.next() {
+        let mut parts = detail.split_whitespace();
+        tally.lines = parts.next()?.parse().ok()?;
+        tally.characters = parts.next()?.parse().ok()?;
+        tally.longest_line = parts.next()?.parse().ok()?;
+        if parts.next().is_some() {
+            return None;
+        }
+    }
+    if lines.next().is_some() {
+        return None;
+    }
+    Some(tally)
+}
+
+/// Two lines for the tally child. The size line is first.
+fn folder_tally_child_text(tally: &FolderTally) -> String {
+    format!(
+        "{} {} {}\n{} {} {}\n",
+        tally.files, tally.folders, tally.bytes, tally.lines, tally.characters, tally.longest_line
+    )
+}
+
+/// Size band, then text band, for the repository page.
+#[must_use]
+pub(crate) fn repository_tally_bands(tally: &RepoTally) -> [Vec<TallyFigure>; 2] {
+    let size = vec![
+        TallyFigure {
+            label: "Repository",
+            value: format_byte_size(tally.repository),
+        },
+        TallyFigure {
+            label: "Tracked",
+            value: format_byte_size(tally.tracked),
+        },
+        TallyFigure {
+            label: "Total",
+            value: format_byte_size(tally.total),
+        },
+    ];
+    let text = vec![
+        TallyFigure {
+            label: "Lines",
+            value: format_grouped_count(tally.lines),
+        },
+        TallyFigure {
+            label: "Characters",
+            value: format_grouped_count(tally.characters),
+        },
+        TallyFigure {
+            label: "Longest line",
+            value: format_grouped_count(tally.longest_line),
+        },
+    ];
+    [size, text]
+}
+
+/// `repository tracked total`, then `lines characters longest`, then one
+/// tab-separated row per listed file.
+#[must_use]
+pub fn parse_repo_tally_output(text: &str) -> Option<RepoTally> {
+    let mut lines = text.lines();
+    let size = lines.next()?;
+    let mut parts = size.split_whitespace();
+    let repository = parts.next()?.parse().ok()?;
+    let tracked = parts.next()?.parse().ok()?;
+    let total = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let detail = lines.next()?;
+    let mut parts = detail.split_whitespace();
+    let line_count = parts.next()?.parse().ok()?;
+    let characters = parts.next()?.parse().ok()?;
+    let longest_line = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        rows.push(parse_repo_file_row(line)?);
+    }
+    Some(RepoTally {
+        repository,
+        tracked,
+        total,
+        lines: line_count,
+        characters,
+        longest_line,
+        rows,
     })
 }
 
+fn parse_repo_file_row(line: &str) -> Option<RepoFileRow> {
+    let mut parts = line.splitn(8, '\t');
+    let bytes = parts.next()?.parse().ok()?;
+    let lines = parts.next()?.parse().ok()?;
+    let characters = parts.next()?.parse().ok()?;
+    let longest_line = parts.next()?.parse().ok()?;
+    let tracked = match parts.next()? {
+        "1" => true,
+        "0" => false,
+        _ => return None,
+    };
+    let text = match parts.next()? {
+        "1" => true,
+        "0" => false,
+        _ => return None,
+    };
+    let modified = parts.next()?.parse().ok()?;
+    let path = parts.next()?.to_string();
+    if !repo_row_path_ok(&path) {
+        return None;
+    }
+    Some(RepoFileRow {
+        path,
+        bytes,
+        lines,
+        characters,
+        longest_line,
+        tracked,
+        text,
+        modified,
+    })
+}
+
+fn repo_row_path_ok(path: &str) -> bool {
+    !path.is_empty()
+        && !path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+fn repo_tally_child_text(tally: &RepoTally) -> String {
+    let mut text = format!(
+        "{} {} {}\n{} {} {}\n",
+        tally.repository,
+        tally.tracked,
+        tally.total,
+        tally.lines,
+        tally.characters,
+        tally.longest_line
+    );
+    for row in &tally.rows {
+        text.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            row.bytes,
+            row.lines,
+            row.characters,
+            row.longest_line,
+            u8::from(row.tracked),
+            u8::from(row.text),
+            row.modified,
+            row.path
+        ));
+    }
+    text
+}
+
 /// Handle the private tally invocation. `None` when `args` is not that mode.
-/// `Some(0)` prints `files folders bytes` for every selected path.
+/// `Some(0)` prints the size line, then the text line, for every selected path.
 /// Does not start GTK.
 pub fn folder_tally_from_invocation(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first().and_then(|arg| arg.to_str()) == Some(REPO_DEEP_ARG) {
+        let Some(repo) = args.get(1) else {
+            return Some(1);
+        };
+        let terms = args
+            .iter()
+            .skip(2)
+            .filter_map(|arg| arg.to_str().map(str::to_string))
+            .collect::<Vec<_>>();
+        return match deep_search_repository(Path::new(repo), &terms) {
+            Ok(hits) => {
+                print!("{}", repo_deep_child_text(&hits));
+                let _ = std::io::stdout().flush();
+                Some(0)
+            }
+            Err(_) => Some(1),
+        };
+    }
+    if args.first().and_then(|arg| arg.to_str()) == Some(REPO_TALLY_ARG) {
+        let Some(repo) = args.get(1) else {
+            return Some(1);
+        };
+        if args.len() != 2 {
+            return Some(1);
+        }
+        return match tally_repository(Path::new(repo)) {
+            Ok(tally) => {
+                print!("{}", repo_tally_child_text(&tally));
+                let _ = std::io::stdout().flush();
+                Some(0)
+            }
+            Err(_) => Some(1),
+        };
+    }
     if args.first().and_then(|arg| arg.to_str()) != Some(FOLDER_TALLY_ARG) {
         return None;
     }
@@ -3074,7 +4689,7 @@ pub fn folder_tally_from_invocation(args: &[std::ffi::OsString]) -> Option<i32> 
     }
     match tally_selection(Path::new(repo), &rels) {
         Ok(tally) => {
-            println!("{} {} {}", tally.files, tally.folders, tally.bytes);
+            print!("{}", folder_tally_child_text(&tally));
             let _ = std::io::stdout().flush();
             Some(0)
         }
