@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.689"
+version: "0.1.690"
 status: current
 audience:
   - developers
@@ -19,7 +19,7 @@ last_updated: "2026-12-13"
 
 `git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
 
-**Package version:** 0.7.0
+**Package version:** 0.7.1
 
 | Item | Value |
 |------|--------|
@@ -330,6 +330,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.690 | Package version 0.7.1 (2026-12-13) |
 | 0.1.689 | Package version 0.7.0 (2026-12-13) |
 | 0.1.688 | Deep search sits under Sort. From and To sit under Deep search (2026-12-13) |
 | 0.1.687 | Repository search opens on Modified. The content field is labeled Deep search (2026-12-13) |

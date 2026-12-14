@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.190"
+version: "0.1.191"
 status: current
 audience:
   - security
@@ -21,7 +21,7 @@ last_updated: "2026-12-13"
 
 Privacy-first **local** Git history viewer on Debian 13. Optional GitHub Sign in is an explicit primary-menu action; OAuth tokens live in **libsecret** only (no app-side password store). Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** / **Push** / **Pull** / **Clone** / **Create repository** / **Create and push** are explicit. Writes (Restore, commit, Files-tab tree) are confirmed and jailed off `.git`, except private Git Manager clone metadata. **Stage resolution** writes the Result and stages it without a dialog. The Files editor writes continuously into the jailed worktree (no second confirm, no git add, no hooks). Untrusted text renders in GtkSourceView or GTK widgets — **not WebKit**. In-app verbs: [CLI-GUIDE.md](./CLI-GUIDE.md).
 
-**Package version:** 0.7.0  
+**Package version:** 0.7.1  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process  
 **Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md) · [`.git-mgr` layout](./docs/project_build/git-mgr-dir.md)
 
@@ -204,6 +204,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.191 | Package version 0.7.1 (2026-12-13) |
 | 0.1.190 | Package version 0.7.0 (2026-12-13) |
 | 0.1.189 | Package version 0.6.6 (2026-12-07) |
 | 0.1.188 | Sign-in requests the OAuth App `repo` scope. The token can write repositories that account can push, including another owner's repository (2026-12-06) |
