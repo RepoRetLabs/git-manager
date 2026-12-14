@@ -6,6 +6,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- The Debian packages and the Meson project version are 0.7.0.
+
 ### [0.7.0] - 2026-12-13
 
 #### Changed
