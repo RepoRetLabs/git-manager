@@ -62,6 +62,8 @@ Standard GTK / GIO flags (`--help`, `--help-all`, `--help-gtk`, `--help-gapplica
 | **0** | Process started (GTK main loop). In-app errors use dialogs/toasts, not this exit |
 | **nonzero** | Failed to start, or GTK/GIO reported an error |
 
+A panic writes its message and source location to `$XDG_STATE_HOME/git-manager/last-panic.log`, or to `$HOME/.local/state/git-manager/last-panic.log` when `XDG_STATE_HOME` is unset, and prints that same text on the error stream. The file replaces the previous log. It does not include file contents or credentials. The process still exits.
+
 ## Open a repository
 
 Opening, walking history, and live UI refresh do **not** use the network ([SECURITY.md](./SECURITY.md)).

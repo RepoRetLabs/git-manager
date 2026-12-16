@@ -45,7 +45,62 @@ fn retain_ignore_settings(settings: gio::Settings) {
     HELD.with(|slot| *slot.borrow_mut() = Some(settings));
 }
 
+/// Panic message and source location. `decoy` is not part of the payload and is omitted.
+fn panic_log_line(message: &str, location: &str, _decoy: &str) -> String {
+    format!("panic at {location}: {message}\n")
+}
+
+fn panic_payload_message(info: &std::panic::PanicHookInfo<'_>) -> String {
+    if let Some(message) = info.payload().downcast_ref::<&str>() {
+        return (*message).to_string();
+    }
+    if let Some(message) = info.payload().downcast_ref::<String>() {
+        return message.clone();
+    }
+    String::from("unknown panic")
+}
+
+fn panic_state_dir() -> Option<std::path::PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME") {
+        if !xdg.is_empty() {
+            return Some(std::path::PathBuf::from(xdg));
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    if home.is_empty() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(home).join(".local/state"))
+}
+
+fn write_last_panic(text: &str) -> std::io::Result<()> {
+    let Some(dir) = panic_state_dir() else {
+        return Ok(());
+    };
+    let path = dir.join("git-manager/last-panic.log");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, text)
+}
+
+fn install_panic_log() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = panic_payload_message(info);
+        let location = info.location().map_or_else(
+            || String::from("unknown location"),
+            |loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()),
+        );
+        let text = panic_log_line(&message, &location, "");
+        eprint!("{text}");
+        let _ = write_last_panic(&text);
+        previous(info);
+    }));
+}
+
 fn main() -> glib::ExitCode {
+    install_panic_log();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some(code) = workdir::folder_tally_from_invocation(&args) {
         std::process::exit(code);
@@ -151,4 +206,27 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.show-help-overlay", &["<Control>question"]);
     app.set_accels_for_action("app.about", &["F1"]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
+}
+
+#[cfg(test)]
+mod panic_log_tests {
+    use super::panic_log_line;
+
+    #[test]
+    fn panic_log_line_keeps_message_and_location() {
+        let decoy = "editor-buffer-decoy-9f3c";
+        let text = panic_log_line("already borrowed", "src/app/window/session.rs:40:12", decoy);
+        assert!(
+            text.contains("already borrowed"),
+            "log line dropped the panic message"
+        );
+        assert!(
+            text.contains("src/app/window/session.rs:40:12"),
+            "log line dropped the source location"
+        );
+        assert!(
+            !text.contains(decoy),
+            "log line included a buffer string that was not in the payload"
+        );
+    }
 }

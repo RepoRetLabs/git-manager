@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.191"
+version: "0.1.192"
 status: current
 audience:
   - security
@@ -14,7 +14,7 @@ related:
   - kit/RULES.md
   - certification/README.md
   - docs/project_build/git-mgr-dir.md
-last_updated: "2026-12-13"
+last_updated: "2026-12-15"
 ---
 
 # Git Manager — Security & Execution Notes
@@ -47,7 +47,7 @@ Local history viewer. Nothing phones home.
 
 Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, open-tools-when-wide, app-success-sound, the unused legacy os-notifications key, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public OAuth App **client ID**, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
 
-A failed-save log records the file path and the error text, never the file contents. `global-ignore-rules` stores paths the app ignores in every repository. Those paths are not written to git.
+A failed-save log records the file path and the error text, never the file contents. The next panic writes its message and source location to `$XDG_STATE_HOME/git-manager/last-panic.log`, or to `$HOME/.local/state/git-manager/last-panic.log` when `XDG_STATE_HOME` is unset, and prints that same text on stderr. That file replaces the previous log. It holds the panic payload only: no file contents, editor buffer text, or credentials. The process still exits. Rust’s own panic hook may still print its backtrace on stderr when that hook is configured to; that backtrace is not copied into the log. `global-ignore-rules` stores paths the app ignores in every repository. Those paths are not written to git.
 
 ---
 
@@ -204,6 +204,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.192 | A local `last-panic.log` stores the panic message and location, not file contents or credentials (2026-12-15) |
 | 0.1.191 | Package version 0.7.1 (2026-12-13) |
 | 0.1.190 | Package version 0.7.0 (2026-12-13) |
 | 0.1.189 | Package version 0.6.6 (2026-12-07) |

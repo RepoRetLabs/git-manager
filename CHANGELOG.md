@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A dirty file keeps auto-save after an archive hold and after loading finishes. If the file changed on disk, Write or Reload; Cancel keeps your text.
 - The repository button still opens the list while a notice is showing. The same notice is not repeated, and waiting notices stay within a small cap.
 - Opening a repository shows its name and the load bar at once. Branch listing and status finish in the background, and an older open does not replace the view or the file watches.
+- The next panic writes its message and location to a local log and to the error stream. The log replaces the previous file and does not include file contents or credentials.
 
 ### [0.7.1] - 2026-12-13
 
