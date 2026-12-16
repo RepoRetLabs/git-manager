@@ -1,8 +1,8 @@
 ---
 title: "repo-open-async"
 description: "Brief for moving repository-open Git work off the UI thread with a generation guard."
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: active
 audience:
   - ai-agents
   - developers
@@ -17,7 +17,7 @@ last_updated: "2026-12-15"
 
 # repo-open-async
 
-**Board row:** `repo-open-async` is `open`. Start when the board moves this row to `active`. `compare-save` and `notice-bound` are already `done`.
+**Board row:** `repo-open-async` is `active`.
 
 **Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md) §1.
 
@@ -73,4 +73,5 @@ The assertion is the skipped restore and the unchanged monitor set. A sleep is n
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for a generation-guarded repository open (2026-12-15) |
