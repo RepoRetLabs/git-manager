@@ -1,8 +1,8 @@
 ---
 title: "notice-bound"
 description: "Brief for one capped notice on the repository button and a single parent for a custom title."
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: active
 audience:
   - ai-agents
   - developers
@@ -17,7 +17,7 @@ last_updated: "2026-12-15"
 
 # notice-bound
 
-**Board row:** `notice-bound` is `open`. Start when the board moves this row to `active`.
+**Board row:** `notice-bound` is `active`.
 
 **Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md) §3. The custom-title parent was confirmed in `island.rs` `fill_island_card` and `present_github_session_invalid`.
 
@@ -78,4 +78,5 @@ Assert queue length and parent directly. Do not use the dismiss timer as the pro
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for a capped repository-button notice (2026-12-15) |

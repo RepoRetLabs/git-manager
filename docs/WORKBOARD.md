@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
 description: "stability-v1 execution board: two-file save, single-file re-arm, bounded notices, open-path stall, then a panic log."
-version: "1.753.0"
+version: "1.754.0"
 status: current
 audience:
   - ai-agents
@@ -65,13 +65,14 @@ focused `cargo test` for the phase. Fail-first follows
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
 | compare-save | Flush both Editor panes through `write_file` | `src/host/linux/common/worktree/editor.rs` | [brief](./plan/stability-v1/compare-save.md) | done | `02d3b12e` | Preview does not write. Selection, repository switch, and close flush both panes |
-| autosave-arm | Re-arm a dirty single-file buffer and recover `ChangedOnDisk` | `src/host/linux/common/worktree/editor.rs` | [brief](./plan/stability-v1/autosave-arm.md) | active | — | Thaw and end of load re-arm. The quiet interval stays 1500 ms |
-| notice-bound | Cap the repository-button queue and parent a custom title once | `src/app/window/island.rs` | [brief](./plan/stability-v1/notice-bound.md) | open | — | The button still opens the list. This phase does not fix a panic |
+| autosave-arm | Re-arm a dirty single-file buffer and recover `ChangedOnDisk` | `src/host/linux/common/worktree/editor.rs` | [brief](./plan/stability-v1/autosave-arm.md) | done | `8703cff4` | Thaw and end of load re-arm. The quiet interval stays 1500 ms |
+| notice-bound | Cap the repository-button queue and parent a custom title once | `src/app/window/island.rs` | [brief](./plan/stability-v1/notice-bound.md) | active | — | The button still opens the list. This phase does not fix a panic |
 | repo-open-async | Apply branch, status, and monitors only for the current open | `src/app/window/repo_watch.rs` | [brief](./plan/stability-v1/repo-open-async.md) | open | — | A stale generation must not restore the view or replace monitors |
 | panic-record | Write the next panic message and location to a local log | `src/main.rs` | [brief](./plan/stability-v1/panic-record.md) | open | — | No file bytes. SECURITY names the log. This phase does not fix a panic |
 
 ## Progress log
 
+- 2026-12-15 **autosave-arm** shipped in `8703cff4`. A dirty file keeps auto-save after thaw and after loading. A file changed on disk asks to write or reload. **notice-bound** is next.
 - 2026-12-15 **compare-save** shipped in `02d3b12e`. Both Editor panes flush through the jailed write. **autosave-arm** is next.
 - 2026-12-15 Registered **stability-v1**. Evidence is stability-assessment-a. Assessment B is not the contract.
 - 2026-12-15 Removed the **repository-data** phase table and its log. That work stays in the tree, uncommitted, and is deferred below. Board 1.751.0 was the last census row.
@@ -101,6 +102,7 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.754.0 | autosave-arm is done in `8703cff4`. notice-bound is current (2026-12-15) |
 | 1.753.0 | compare-save is done in `02d3b12e`. autosave-arm is current (2026-12-15) |
 | 1.752.0 | Register stability-v1. repository-data leaves the phase table (2026-12-15) |
 | 1.751.0 | Last repository-data row. census-sync was current and uncommitted (2026-12-08) |
