@@ -7264,6 +7264,108 @@ fn compare_left_editor_leaves_right_in_preview() {
     );
 }
 
+fn compare_flush_repo(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = git2::Repository::init(tmp.path()).expect("repo");
+    let work = repo.workdir().expect("work").to_path_buf();
+    drop(repo);
+    for (name, body) in files {
+        std::fs::write(work.join(name), body).expect("seed");
+    }
+    (tmp, work)
+}
+
+fn open_compare_pair(
+    work: &Path,
+    left: &str,
+    right: &str,
+) -> crate::window::session::HistoryReload {
+    let reload = crate::window::center_open::test_reload();
+    crate::window::repo_watch::load_history(work, &reload);
+    crate::window::repo_watch::stop_status_poll(&reload);
+    crate::host::linux::common::ui::files_tree::show_repo_tab(
+        &reload,
+        crate::workdir::RepoTab::Repository,
+        false,
+    );
+    crate::test_support::pump_until("repo opened", || reload.opened_repo.borrow().is_some());
+    crate::host::linux::common::ui::files_tree::show_tree_compare_files(
+        &reload,
+        Path::new(left),
+        Path::new(right),
+    );
+    assert!(reload.editor.compare_showing(), "the pair is open");
+    reload
+}
+
+fn insert_compare_suffix(buf: &sourceview5::Buffer, suffix: &str) {
+    use gtk::prelude::TextBufferExt;
+    let mut end = buf.end_iter();
+    buf.insert(&mut end, suffix);
+}
+
+/// Selection leave is `request_leave_editor`. The bytes are read before any quiet-timer wait.
+fn leave_compare_like_selection(reload: &crate::window::session::HistoryReload, next: &str) {
+    crate::host::linux::common::ui::files_tree::request_leave_editor(
+        reload,
+        crate::host::linux::common::ui::files_tree::PendingLeave::SelectTree {
+            rel: PathBuf::from(next),
+            activate: false,
+        },
+    );
+}
+
+#[gtk::test]
+fn compare_editor_pane_flush_writes_right_file() {
+    let _windows = crate::test_support::window_permit();
+    let left = "left.rs";
+    let right = "right.rs";
+    let next = "other.rs";
+    let original = "fn right() {}\n";
+    let typed = "fn right() {}\nTYPED-RIGHT\n";
+    let (_tmp, work) = compare_flush_repo(&[
+        (left, "fn left() {}\n"),
+        (right, original),
+        (next, "fn other() {}\n"),
+    ]);
+    let reload = open_compare_pair(&work, left, right);
+    let shown = {
+        use gtk::prelude::TextBufferExt;
+        let buf = &reload.editor.compare_right_buf;
+        buf.text(&buf.start_iter(), &buf.end_iter(), false)
+            .to_string()
+    };
+    assert_eq!(shown, original, "the right Editor pane is showing the file");
+    insert_compare_suffix(&reload.editor.compare_right_buf, "TYPED-RIGHT\n");
+    leave_compare_like_selection(&reload, next);
+    let disk = std::fs::read_to_string(work.join(right)).expect("right file");
+    assert_eq!(
+        disk, typed,
+        "leaving the selection writes the right Editor pane"
+    );
+}
+
+#[gtk::test]
+fn compare_preview_pane_does_not_write() {
+    let _windows = crate::test_support::window_permit();
+    let left = "left.md";
+    let right = "right.md";
+    let next = "other.md";
+    let original = "Hello\n";
+    let (_tmp, work) =
+        compare_flush_repo(&[(left, "Left\n"), (right, original), (next, "Other\n")]);
+    let reload = open_compare_pair(&work, left, right);
+    assert_eq!(
+        reload.editor.compare_right_mode.get(),
+        MdViewMode::Preview,
+        "a new Markdown pair leaves the right pane in Preview"
+    );
+    insert_compare_suffix(&reload.editor.compare_right_buf, "TYPED-RIGHT\n");
+    leave_compare_like_selection(&reload, next);
+    let disk = std::fs::read_to_string(work.join(right)).expect("right file");
+    assert_eq!(disk, original, "Preview does not write");
+}
+
 fn widget_badge(root: &gtk::Widget) -> Option<gtk::Label> {
     if root.has_css_class("compare-pick-badge") {
         return root.clone().downcast().ok();

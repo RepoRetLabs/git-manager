@@ -432,6 +432,16 @@ impl super::EditorPane {
         matches!(self.phase_of(&rel), Some(LoadPhase::Loading { .. }))
     }
 
+    pub(super) fn compare_side_streaming(&self, right: bool) -> bool {
+        let sink = if right {
+            LoadSink::CompareRight
+        } else {
+            LoadSink::CompareLeft
+        };
+        let slots = self.loads.slots.borrow();
+        matches!(slots[sink.index()].phase, LoadPhase::Loading { .. })
+    }
+
     pub(crate) fn save_load_guard(&self) -> SaveLoadGuard {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return SaveLoadGuard::Write;
@@ -894,18 +904,23 @@ impl super::EditorPane {
             }
             return;
         }
+        self.compare_applying.set(true);
         if changed {
             if let Some(root) = workdir {
                 if let Ok(file) = workdir::load_file(root, rel) {
                     if let Some(text) = file.text {
                         let buf = self.sink_buffer(sink);
                         buf.set_text(&text);
+                        self.compare_applying.set(false);
+                        self.capture_compare_baseline(right);
                         self.apply_compare_side(right);
                         return;
                     }
                 }
             }
         }
+        self.compare_applying.set(false);
+        self.capture_compare_baseline(right);
         self.apply_compare_side(right);
     }
 

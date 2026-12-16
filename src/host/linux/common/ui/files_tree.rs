@@ -716,7 +716,10 @@ pub(crate) fn open_tree_file_versions(reload: &HistoryReload) {
     if !editor::file_versions_offered(true, is_dir, pdf) {
         return;
     }
-    if editor_needs_leave(reload) && reload.editor.current_rel().as_deref() != Some(rel.as_path()) {
+    if editor_needs_leave(reload)
+        && (reload.editor.compare_showing()
+            || reload.editor.current_rel().as_deref() != Some(rel.as_path()))
+    {
         request_leave_editor(reload, PendingLeave::FileVersions { rel });
         return;
     }
@@ -1427,12 +1430,35 @@ fn save_failure_toast(failure: &SaveFailure) -> Option<String> {
         SaveFailKind::NoRepo => Some("Could not save file: no repository is open.".to_string()),
         SaveFailKind::ArchiveHold => Some(failure.detail.clone()),
         SaveFailKind::ChangedOnDisk => {
-            Some("This file changed on disk and was not saved.".to_string())
+            if failure.detail == "changed on disk" {
+                Some("This file changed on disk and was not saved.".to_string())
+            } else {
+                Some(failure.detail.clone())
+            }
         }
         SaveFailKind::StillLoading => Some("Not saved. The file is still loading.".to_string()),
         SaveFailKind::ReadOnly => Some("Not saved. The file is read-only.".to_string()),
         SaveFailKind::Write(_) => Some(format!("Could not save file: {}", failure.detail)),
         SaveFailKind::NotFound => None,
+    }
+}
+
+fn flush_compare_editors(reload: &HistoryReload) -> EditorSave {
+    let mut wrote = false;
+    for right in [false, true] {
+        let Some(pending) = reload.editor.compare_save_pending(right) else {
+            continue;
+        };
+        match write_compare_pane(reload, &pending) {
+            EditorSave::Saved => wrote = true,
+            EditorSave::Nothing => {}
+            EditorSave::Failed(failure) => return EditorSave::Failed(failure),
+        }
+    }
+    if wrote {
+        EditorSave::Saved
+    } else {
+        EditorSave::Nothing
     }
 }
 
@@ -1449,6 +1475,19 @@ fn classify_editor_save(reload: &HistoryReload) -> EditorSave {
         });
     }
     reload.editor.cancel_autosave();
+    let compare_wrote = match flush_compare_editors(reload) {
+        EditorSave::Failed(failure) => return EditorSave::Failed(failure),
+        EditorSave::Saved => true,
+        EditorSave::Nothing => false,
+    };
+    let text = reload.editor.buffer_text();
+    let differs = reload
+        .editor
+        .saved_text()
+        .is_some_and(|saved| !editor::autosave_skips_identical(&saved, &text));
+    if compare_wrote && !differs {
+        return EditorSave::Saved;
+    }
     match reload.editor.save_load_guard() {
         editor::SaveLoadGuard::StillLoading => {
             return EditorSave::Failed(plain_failure(
@@ -1462,11 +1501,6 @@ fn classify_editor_save(reload: &HistoryReload) -> EditorSave {
         }
         editor::SaveLoadGuard::Write => {}
     }
-    let text = reload.editor.buffer_text();
-    let differs = reload
-        .editor
-        .saved_text()
-        .is_some_and(|saved| !editor::autosave_skips_identical(&saved, &text));
     if !differs {
         return EditorSave::Nothing;
     }
@@ -1562,6 +1596,62 @@ pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user:
         return;
     }
     show_repo_tab_apply(reload, tab, user);
+}
+
+fn write_compare_pane(reload: &HistoryReload, pending: &editor::ComparePaneWrite) -> EditorSave {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::NoRepo,
+            rel: Some(pending.rel.clone()),
+            repo: None,
+            detail: "no repository is open".to_string(),
+        });
+    };
+    if !open_file_exists_on_disk(&repo, &pending.rel) {
+        return EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::NotFound,
+            rel: Some(pending.rel.clone()),
+            repo: Some(repo),
+            detail: pending.rel.display().to_string(),
+        });
+    }
+    if let Some(stored) = pending.mtime {
+        let current = editor_disk_mtime(&repo, &pending.rel);
+        let mtime_ok = current.is_some_and(|disk| editor::autosave_mtime_matches(stored, disk));
+        if !mtime_ok {
+            let disk_text = workdir::load_file(&repo, &pending.rel)
+                .ok()
+                .and_then(|file| file.text);
+            let outside = disk_text
+                .is_none_or(|disk| editor::autosave_refuses_stale_disk(&pending.saved, &disk));
+            if outside {
+                let name = pending.rel.display().to_string();
+                return EditorSave::Failed(SaveFailure {
+                    kind: SaveFailKind::ChangedOnDisk,
+                    rel: Some(pending.rel.clone()),
+                    repo: Some(repo),
+                    detail: format!("{name} changed on disk and was not saved."),
+                });
+            }
+            // Disk matches the last editor text. The stamp moved without an outside edit.
+        }
+    }
+    match workdir::write_file(&repo, &pending.rel, &pending.text) {
+        Ok(()) => {
+            let mtime = editor_disk_mtime(&repo, &pending.rel);
+            reload
+                .editor
+                .note_compare_written(pending.right, &pending.text, mtime);
+            refresh_changes(reload);
+            EditorSave::Saved
+        }
+        Err(err) => EditorSave::Failed(SaveFailure {
+            kind: SaveFailKind::Write(io_kind_from_workdir(&err)),
+            rel: Some(pending.rel.clone()),
+            repo: Some(repo),
+            detail: format!("{}: {err}", pending.rel.display()),
+        }),
+    }
 }
 
 fn hold_dirty_files_tab(reload: &HistoryReload, pending: PendingLeave) {
@@ -2903,6 +2993,9 @@ pub(crate) fn replace_compare_side(reload: &HistoryReload, right: bool, chosen: 
     if tree_path_is_dir(reload, chosen) {
         return;
     }
+    if !save_editor_file(reload) {
+        return;
+    }
     let Some((left, existing)) = reload.editor.compare_paths() else {
         reveal_tree_path(reload, chosen);
         return;
@@ -3259,6 +3352,9 @@ fn duo_other_needs_leave(reload: &HistoryReload, clicked_right: bool, rel: &Path
     if !editor_needs_leave(reload) {
         return false;
     }
+    if reload.editor.compare_showing() {
+        return true;
+    }
     let Some((left, right)) = reload.editor.compare_paths() else {
         return true;
     };
@@ -3433,7 +3529,7 @@ fn apply_file_nav_hop(reload: &HistoryReload, hop: FileNavHop) {
 
 pub(crate) fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
     let same = reload.changes.tree_current.borrow().as_deref() == Some(rel);
-    if !same && editor_needs_leave(reload) {
+    if editor_needs_leave(reload) && (!same || reload.editor.compare_showing()) {
         request_leave_editor(
             reload,
             PendingLeave::SelectTree {
@@ -3490,6 +3586,9 @@ pub(crate) fn on_tree_row_click(
 fn tree_picks_leave_editor(reload: &HistoryReload, picks: &[PathBuf]) -> bool {
     if !editor_needs_leave(reload) {
         return false;
+    }
+    if reload.editor.compare_showing() {
+        return true;
     }
     match picks {
         [only] => reload.editor.current_rel().as_deref() != Some(only.as_path()),
@@ -3827,6 +3926,9 @@ fn open_tree_compare(reload: &HistoryReload, left: &Path, right: &Path, unmaximi
 /// Worklist **Open in split view**: the open file stays on the left and `chosen` becomes the right file.
 pub(crate) fn open_worklist_in_split(reload: &HistoryReload, chosen: &Path) {
     if tree_path_is_dir(reload, chosen) {
+        return;
+    }
+    if !save_editor_file(reload) {
         return;
     }
     let compared = reload.editor.compare_paths();

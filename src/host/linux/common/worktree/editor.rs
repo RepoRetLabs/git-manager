@@ -145,6 +145,16 @@ pub(crate) struct CompareScrollPlace {
     pub right_viewer: u32,
 }
 
+/// Text from one compare Editor pane, ready for `write_file`.
+#[derive(Clone, Debug)]
+pub(crate) struct ComparePaneWrite {
+    pub(crate) right: bool,
+    pub(crate) rel: PathBuf,
+    pub(crate) text: String,
+    pub(crate) saved: String,
+    pub(crate) mtime: Option<SystemTime>,
+}
+
 /// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -419,6 +429,13 @@ pub(crate) struct EditorPane {
     pub(crate) compare_right_bar: CompareBar,
     compare_left_mode: Rc<Cell<MdViewMode>>,
     compare_right_mode: Rc<Cell<MdViewMode>>,
+    /// Last text written for an Editor pane. Preview keeps this empty.
+    compare_left_saved: Rc<RefCell<Option<String>>>,
+    compare_right_saved: Rc<RefCell<Option<String>>>,
+    compare_left_mtime: Rc<Cell<Option<SystemTime>>>,
+    compare_right_mtime: Rc<Cell<Option<SystemTime>>>,
+    /// Programmatic compare text. Those `changed` signals are not edits.
+    compare_applying: Rc<Cell<bool>>,
     pub(crate) compare_focus_right: Rc<Cell<bool>>,
     /// Compare is showing on the shared header. Undo stays off while this is set.
     duo_header: Rc<Cell<bool>>,
@@ -2210,6 +2227,11 @@ impl EditorPane {
             compare_right_bar,
             compare_left_mode: Rc::new(Cell::new(MdViewMode::Preview)),
             compare_right_mode: Rc::new(Cell::new(MdViewMode::Preview)),
+            compare_left_saved: Rc::new(RefCell::new(None)),
+            compare_right_saved: Rc::new(RefCell::new(None)),
+            compare_left_mtime: Rc::new(Cell::new(None)),
+            compare_right_mtime: Rc::new(Cell::new(None)),
+            compare_applying: Rc::new(Cell::new(false)),
             compare_focus_right: Rc::new(Cell::new(false)),
             duo_header,
             duo_rule,
@@ -2482,6 +2504,7 @@ impl EditorPane {
         ));
         pane.start_index_width_watch();
         pane.wire_compare_bars();
+        pane.watch_compare_buffers();
         pane.watch_window_wrap_width();
         let index_motion = gtk::EventControllerMotion::new();
         index_motion.connect_enter(clone!(
@@ -4459,6 +4482,9 @@ impl EditorPane {
 
     #[must_use]
     pub(crate) fn is_dirty(&self) -> bool {
+        if self.compare_editors_dirty() {
+            return true;
+        }
         if self.load_is_clean_partial() {
             return false;
         }
@@ -4466,6 +4492,153 @@ impl EditorPane {
             Some(orig) => buffer_dirty(orig, &self.buffer_text()),
             None => false,
         }
+    }
+
+    /// One Editor pane's text, path, and the mtime captured with that text.
+    #[must_use]
+    pub(crate) fn compare_save_pending(&self, right: bool) -> Option<ComparePaneWrite> {
+        if !self.compare_pane_dirty(right) {
+            return None;
+        }
+        let rel = self.compare_bar_rel(right)?;
+        let saved = self.compare_saved(right).borrow().clone()?;
+        let mtime = self.compare_mtime(right).get();
+        Some(ComparePaneWrite {
+            right,
+            rel,
+            text: self.compare_buffer_text(right),
+            saved,
+            mtime,
+        })
+    }
+
+    /// The pane was written. The baseline becomes `text`.
+    pub(crate) fn note_compare_written(&self, right: bool, text: &str, mtime: Option<SystemTime>) {
+        self.compare_saved(right).replace(Some(text.to_string()));
+        self.compare_mtime(right).set(mtime);
+        self.sync_dirty();
+    }
+
+    fn compare_editors_dirty(&self) -> bool {
+        self.compare_pane_dirty(false) || self.compare_pane_dirty(true)
+    }
+
+    fn compare_pane_dirty(&self, right: bool) -> bool {
+        if !self.compare_pane_accepts_edits(right) {
+            return false;
+        }
+        let saved = self.compare_saved(right).borrow().clone();
+        let Some(saved) = saved else {
+            return false;
+        };
+        buffer_dirty(&saved, &self.compare_buffer_text(right))
+    }
+
+    /// Non-markdown panes edit in place. A Markdown pane edits only in Editor.
+    fn compare_pane_accepts_edits(&self, right: bool) -> bool {
+        if !self.compare_showing() {
+            return false;
+        }
+        let Some(rel) = self.compare_bar_rel(right) else {
+            return false;
+        };
+        let mode = if right {
+            self.compare_right_mode.get()
+        } else {
+            self.compare_left_mode.get()
+        };
+        !paths::is_markdown_path(&rel) || mode == MdViewMode::Editor
+    }
+
+    fn compare_buffer_text(&self, right: bool) -> String {
+        let buf = if right {
+            &self.compare_right_buf
+        } else {
+            &self.compare_left_buf
+        };
+        buf.text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string()
+    }
+
+    fn compare_saved(&self, right: bool) -> &Rc<RefCell<Option<String>>> {
+        if right {
+            &self.compare_right_saved
+        } else {
+            &self.compare_left_saved
+        }
+    }
+
+    fn compare_mtime(&self, right: bool) -> &Rc<Cell<Option<SystemTime>>> {
+        if right {
+            &self.compare_right_mtime
+        } else {
+            &self.compare_left_mtime
+        }
+    }
+
+    fn capture_compare_baseline(&self, right: bool) {
+        if !self.compare_pane_accepts_edits(right) {
+            self.compare_saved(right).replace(None);
+            self.compare_mtime(right).set(None);
+            return;
+        }
+        let text = self.compare_buffer_text(right);
+        self.compare_saved(right).replace(Some(text));
+        self.stamp_compare_mtime(right);
+    }
+
+    fn stamp_compare_mtime(&self, right: bool) {
+        let root = self.md_workdir.borrow().clone();
+        let rel = self.compare_bar_rel(right);
+        let (Some(root), Some(rel)) = (root, rel) else {
+            return;
+        };
+        let Ok(abs) = crate::workdir::jail_abs(&root, &rel) else {
+            return;
+        };
+        let Ok(meta) = std::fs::symlink_metadata(abs) else {
+            return;
+        };
+        if meta.is_dir() {
+            return;
+        }
+        if let Ok(mtime) = meta.modified() {
+            self.compare_mtime(right).set(Some(mtime));
+        }
+    }
+
+    fn clear_compare_baselines(&self) {
+        self.compare_left_saved.replace(None);
+        self.compare_right_saved.replace(None);
+        self.compare_left_mtime.set(None);
+        self.compare_right_mtime.set(None);
+    }
+
+    fn on_compare_buffer_changed(&self, right: bool) {
+        if self.compare_applying.get() || self.compare_open_pending.get() {
+            return;
+        }
+        if self.compare_side_streaming(right) || !self.compare_pane_accepts_edits(right) {
+            return;
+        }
+        self.note_typing();
+        self.sync_dirty_while_typing();
+        self.arm_autosave();
+    }
+
+    fn watch_compare_buffers(&self) {
+        self.watch_compare_buffer(false);
+        self.watch_compare_buffer(true);
+    }
+
+    fn watch_compare_buffer(&self, right: bool) {
+        let pane = self.clone();
+        let buf = if right {
+            self.compare_right_buf.clone()
+        } else {
+            self.compare_left_buf.clone()
+        };
+        buf.connect_changed(move |_| pane.on_compare_buffer_changed(right));
     }
 
     pub(crate) fn connect_dirty_changed(&self, f: impl Fn(bool) + 'static) {
@@ -6492,10 +6665,12 @@ impl EditorPane {
             self.arm_autosave_after(AUTOSAVE_QUIET.saturating_sub(elapsed));
             return;
         }
-        let current = self.buffer_text();
-        let last = self.original.borrow().clone().unwrap_or_default();
-        if autosave_skips_identical(&last, &current) {
-            return;
+        if !self.compare_editors_dirty() {
+            let current = self.buffer_text();
+            let last = self.original.borrow().clone().unwrap_or_default();
+            if autosave_skips_identical(&last, &current) {
+                return;
+            }
         }
         if let Some(hook) = self.on_autosave.borrow().clone() {
             hook();
@@ -7239,7 +7414,16 @@ impl EditorPane {
             .compare_left_mode
             .replace(self.compare_right_mode.get());
         self.compare_right_mode.set(left_mode);
+        self.compare_applying.set(true);
         swap_buffer_document(&self.compare_left_buf, &self.compare_right_buf);
+        self.compare_applying.set(false);
+        let left_saved = self.compare_left_saved.borrow().clone();
+        let right_saved = self.compare_right_saved.borrow().clone();
+        self.compare_left_saved.replace(right_saved);
+        self.compare_right_saved.replace(left_saved);
+        let left_mtime = self.compare_left_mtime.get();
+        self.compare_left_mtime.set(self.compare_right_mtime.get());
+        self.compare_right_mtime.set(left_mtime);
         // Leave the preview widgets in their columns. A link label closes over
         // that column's nav, so moving the widget would report the other side
         // and resolve the href from the other file.
@@ -7321,12 +7505,15 @@ impl EditorPane {
         self.restore_file1_preview_scroller();
         let was_compare = self.compare_pair.borrow_mut().take().is_some();
         if was_compare {
+            self.compare_applying.set(true);
             self.compare_left_buf.begin_irreversible_action();
             self.compare_left_buf.set_text("");
             self.compare_left_buf.end_irreversible_action();
             self.compare_right_buf.begin_irreversible_action();
             self.compare_right_buf.set_text("");
             self.compare_right_buf.end_irreversible_action();
+            self.compare_applying.set(false);
+            self.clear_compare_baselines();
             clear_box(&self.compare_left_md_box);
             clear_box(&self.compare_right_md_box);
             self.compare_left_md_painted.replace(None);
@@ -7716,9 +7903,14 @@ impl EditorPane {
             &self.compare_left_buf
         };
         buf.set_highlight_syntax(editor_highlights(text.chars().count()));
+        self.compare_applying.set(true);
         buf.begin_irreversible_action();
         buf.set_text(text);
         buf.end_irreversible_action();
+        self.compare_applying.set(false);
+        if !self.compare_open_pending.get() {
+            self.capture_compare_baseline(right);
+        }
     }
 
     fn compare_exit_can_slide(&self) -> bool {
@@ -7801,9 +7993,11 @@ impl EditorPane {
         if paint_editor {
             buf.set_highlight_syntax(editor_highlights(text.chars().count()));
         }
+        self.compare_applying.set(true);
         buf.begin_irreversible_action();
         buf.set_text(&shown);
         buf.end_irreversible_action();
+        self.compare_applying.set(false);
     }
 
     fn paint_deferred_editor_slice(&self, right: bool) {
@@ -7837,7 +8031,9 @@ impl EditorPane {
         } else {
             &self.compare_left_buf
         };
+        self.compare_applying.set(true);
         buf.set_text(&slice);
+        self.compare_applying.set(false);
     }
 
     fn hold_compare_stream_chunk(&self, right: bool, text: &str) {
@@ -7885,8 +8081,12 @@ impl EditorPane {
         if !self.compare_open_pending.replace(false) {
             return;
         }
+        self.compare_applying.set(true);
         self.finish_compare_side_after_spring(false);
         self.finish_compare_side_after_spring(true);
+        self.compare_applying.set(false);
+        self.capture_compare_baseline(false);
+        self.capture_compare_baseline(true);
         self.apply_compare_side(false);
         self.apply_compare_side(true);
         self.apply_pending_compare_scroll();
@@ -7996,6 +8196,24 @@ impl EditorPane {
             MdViewMode::Editor => MdViewMode::Editor,
             MdViewMode::Preview | MdViewMode::Split => MdViewMode::Preview,
         };
+        let previous = if right {
+            self.compare_right_mode.get()
+        } else {
+            self.compare_left_mode.get()
+        };
+        if previous == MdViewMode::Editor
+            && mode != MdViewMode::Editor
+            && self.compare_pane_dirty(right)
+        {
+            let hook = self.on_autosave.borrow().clone();
+            if let Some(hook) = hook {
+                hook();
+                if self.compare_pane_dirty(right) {
+                    self.apply_compare_side(right);
+                    return;
+                }
+            }
+        }
         if right {
             self.compare_right_mode.set(mode);
         } else {
@@ -8005,6 +8223,9 @@ impl EditorPane {
             self.paint_deferred_editor_slice(right);
         }
         self.apply_compare_side(right);
+        if mode == MdViewMode::Editor && self.compare_saved(right).borrow().is_none() {
+            self.capture_compare_baseline(right);
+        }
     }
 
     fn apply_compare_side(&self, right: bool) {
@@ -8340,6 +8561,7 @@ impl EditorPane {
         let Some((left, right)) = pair else {
             return;
         };
+        self.compare_applying.set(true);
         if left == rel {
             let val = self.compare_left_scroll.vadjustment().value();
             self.compare_left_buf
@@ -8359,10 +8581,15 @@ impl EditorPane {
             self.compare_right_buf.end_irreversible_action();
             self.compare_right_scroll.vadjustment().set_value(val);
             self.compare_right_md_painted.replace(None);
-            self.apply_compare_side(true);
         }
+        self.compare_applying.set(false);
         if left == rel {
+            self.capture_compare_baseline(false);
             self.apply_compare_side(false);
+        }
+        if right == rel {
+            self.capture_compare_baseline(true);
+            self.apply_compare_side(true);
         }
     }
 

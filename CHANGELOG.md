@@ -6,6 +6,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- Two open Editor panes save before the selection, the repository, or the window changes. A Preview pane does not write. A refused save stays on that pair and names the file.
+
 ### [0.7.1] - 2026-12-13
 
 #### Changed
