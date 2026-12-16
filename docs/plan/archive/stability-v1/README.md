@@ -1,37 +1,37 @@
 ---
 title: "stability-v1 — program annex"
-description: "Open stability-v1 annex: phase order, evidence, and the link back to the workboard."
-version: "1.0.4"
-status: active
+description: "Archived stability-v1 annex. Shipped behavior is in CLI-GUIDE, CHANGELOG, and SECURITY."
+version: "1.0.5"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
-  - ../../research/stability-assessment-a.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../research/stability-assessment-a.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-15"
 ---
 
 # stability-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; stability-v1 is complete.
 
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)
 
-**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)
+**Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)
 
-**Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md). [stability-assessment-b](../../research/stability-assessment-b.md) is not the order of work.
+**Evidence:** [stability-assessment-a](../../../research/stability-assessment-a.md). [stability-assessment-b](../../../research/stability-assessment-b.md) is not the order of work.
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `stability-v1` |
-| **Status** | active |
-| **Next phase** | `panic-record` |
-| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../CHANGELOG.md). [SECURITY.md](../../../SECURITY.md) only in `panic-record` |
+| **Status** | complete / archived |
+| **Next phase** | none |
+| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../../CHANGELOG.md). [SECURITY.md](../../../../SECURITY.md) only in `panic-record` |
 
 ## Contents of this annex
 
@@ -61,11 +61,13 @@ Run the board’s `active` row only. The order is the dependency order:
 3. One allow list per phase. A file shared with a later brief is edited only for this brief’s exit.
 4. Promote shipped behavior to CLI-GUIDE and CHANGELOG in the same change set as the phase. This annex is not that contract.
 5. Do not claim a phase fixed a panic. No abort site is identified.
+6. This folder is archaeology under `docs/plan/archive/stability-v1/`.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | Program complete. Archived after panic-record `504679a9` (2026-12-15) |
 | 1.0.4 | repo-open-async shipped in `ebda85b3`. Next phase is panic-record (2026-12-15) |
 | 1.0.3 | notice-bound shipped in `ccbf8d26`. Next phase is repo-open-async (2026-12-15) |
 | 1.0.2 | autosave-arm shipped in `8703cff4`. Next phase is notice-bound (2026-12-15) |

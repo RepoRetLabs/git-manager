@@ -1,7 +1,7 @@
 ---
 title: "compare-save"
 description: "Brief for flushing two-file Editor panes through write_file before the selection changes."
-version: "1.0.1"
+version: "1.0.2"
 status: done
 audience:
   - ai-agents
@@ -9,9 +9,9 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../research/stability-assessment-a.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../research/stability-assessment-a.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-15"
 ---
 
@@ -19,7 +19,7 @@ last_updated: "2026-12-15"
 
 **Board row:** `compare-save` is `done` in `02d3b12e`.
 
-**Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md) §2.
+**Evidence:** [stability-assessment-a](../../../research/stability-assessment-a.md) §2.
 
 ## Current state
 
@@ -74,5 +74,6 @@ Show the Editor-pane assertion fail with the fix reverted, then the pass with th
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Links retargeted for the archive (2026-12-15) |
 | 1.0.1 | Shipped in `02d3b12e` (2026-12-15) |
 | 1.0.0 | Active brief for two-file Editor flush (2026-12-15) |

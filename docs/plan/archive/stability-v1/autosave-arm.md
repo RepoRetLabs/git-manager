@@ -1,7 +1,7 @@
 ---
 title: "autosave-arm"
 description: "Brief for re-arming single-file autosave after thaw and load, and for ChangedOnDisk recovery."
-version: "1.0.2"
+version: "1.0.3"
 status: done
 audience:
   - ai-agents
@@ -9,9 +9,9 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../research/stability-assessment-a.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../research/stability-assessment-a.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-15"
 ---
 
@@ -19,7 +19,7 @@ last_updated: "2026-12-15"
 
 **Board row:** `autosave-arm` is `done` in `8703cff4`.
 
-**Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md) §2, plus the three single-file paths checked against `editor.rs` and `files_tree.rs` on 2026-12-15. These paths leave the text in the buffer. They are not the two-file disappearance.
+**Evidence:** [stability-assessment-a](../../../research/stability-assessment-a.md) §2, plus the three single-file paths checked against `editor.rs` and `files_tree.rs` on 2026-12-15. These paths leave the text in the buffer. They are not the two-file disappearance.
 
 ## Current state
 
@@ -79,6 +79,7 @@ Assert the armed source and the buffer text directly. Do not sleep for 1500 ms a
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Links retargeted for the archive (2026-12-15) |
 | 1.0.2 | Shipped in `8703cff4` (2026-12-15) |
 | 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for single-file re-arm and ChangedOnDisk recovery (2026-12-15) |

@@ -1,7 +1,7 @@
 ---
 title: "Stability assessment A"
 description: Source assessment of repository-switch lag, two-file edit loss, and title-bar notices. Causes are named only where the current source supports them.
-version: "1.0.1"
+version: "1.0.2"
 status: draft
 audience:
   - ai-agents
@@ -21,7 +21,7 @@ last_updated: "2026-12-15"
 
 Findings from a source read on 2026-12-15. **Not** a product promise and **not** an implementation. No runtime trace, crash log, or `RUST_BACKTRACE` was available. A cause is stated only where the current source supports it.
 
-**Execution:** [stability-v1](../plan/stability-v1/README.md) on the [workboard](../WORKBOARD.md). The prompts at the bottom of this note are the evidence those briefs were written from. The annex is the order an implementer runs.
+**Execution:** [stability-v1](../plan/archive/stability-v1/README.md) is complete. Shipped behavior is in [CLI-GUIDE](../../CLI-GUIDE.md), [CHANGELOG](../../CHANGELOG.md), and [SECURITY](../../SECURITY.md). The prompts at the bottom of this note are the evidence those briefs were written from.
 
 The three reports are three mechanisms. Repository-switch lag and two-file edit loss have causes in the source. The crashes do not: this pass does not identify an abort site.
 
@@ -182,11 +182,12 @@ Proof: Fail first. Posting more than the cap does not grow island_queue past the
 
 ## What would change the crash conclusion
 
-A terminal excerpt or `RUST_BACKTRACE` from one exit decides the abort site. Until that exists, the supported work is the annex: two-file save, single-file re-arm, the bounded repository-button notice, the open-path stall, and then a local panic log. The log does not fix an abort.
+A terminal excerpt or `RUST_BACKTRACE` from one exit decides the abort site. The annex shipped two-file save, single-file re-arm, the bounded repository-button notice, the open-path stall, and a local panic log. The log does not fix an abort. The annex is archived.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | stability-v1 is complete and archived (2026-12-15) |
 | 1.0.1 | Point execution at the stability-v1 annex (2026-12-15) |
 | 1.0.0 | Source assessment of repository-switch lag, two-file edit loss, and title-bar notices (2026-12-15) |

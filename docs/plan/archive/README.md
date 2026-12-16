@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.52"
+version: "1.0.53"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-12-03"
+last_updated: "2026-12-15"
 ---
 
 # docs/plan/archive/
@@ -30,6 +30,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [stability-v1](./stability-v1/) | 2026-12-15 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [Superseded clone repair](./clone-repair-superseded-2026-12-03.md) | 2026-12-03 (cancelled, not shipped) | [Replacement execution plan](../../WORKBOARD.md); shipped behavior remains in [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [SECURITY.md](../../../SECURITY.md) |
 | [files-list-v1](./files-list-v1/) | 2026-10-28 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [markdown-enhance-v1](./markdown-enhance-v1/) | 2026-10-20 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |

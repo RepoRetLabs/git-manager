@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.44"
+version: "1.0.45"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [repository-search-presentation.md](./repository-search-presentation.md) | Earlier sheet recommendation. Superseded by repository-search-enhancement.md |
 | [repository-search-enhancement.md](./repository-search-enhancement.md) | Implementor reference: Files parameter cover, fixed preview split, locked values |
 | [repository-search-performance.md](./repository-search-performance.md) | Source-level performance findings and optimization recommendations for Repository search |
-| [stability-assessment-a.md](./stability-assessment-a.md) | Source assessment of repository-switch lag, two-file edit loss, and title-bar notices. Execution is stability-v1 |
+| [stability-assessment-a.md](./stability-assessment-a.md) | Source assessment of repository-switch lag, two-file edit loss, and title-bar notices. stability-v1 is archived |
 | [stability-assessment-b.md](./stability-assessment-b.md) | Broader defect list for the same three reports. Not the execution contract |
 | [archive/](./archive/README.md) | Notes and packs that are not on the product road |
 
@@ -54,6 +54,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.45 | stability-v1 is archived. Assessment A stays evidence, not an open program (2026-12-15) |
 | 1.0.44 | Index stability-assessment-b as a defect list. Assessment A remains the execution evidence (2026-12-15) |
 | 1.0.43 | Index the stability assessment of repository-switch lag, two-file edit loss, and title-bar notices (2026-12-15) |
 | 1.0.42 | Index the Repository search performance assessment (2026-12-12) |

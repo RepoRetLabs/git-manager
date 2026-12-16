@@ -1,7 +1,7 @@
 ---
 title: "repo-open-async"
 description: "Brief for moving repository-open Git work off the UI thread with a generation guard."
-version: "1.0.2"
+version: "1.0.3"
 status: done
 audience:
   - ai-agents
@@ -9,9 +9,9 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../research/stability-assessment-a.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../research/stability-assessment-a.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-15"
 ---
 
@@ -19,7 +19,7 @@ last_updated: "2026-12-15"
 
 **Board row:** `repo-open-async` is `done` in `ebda85b3`.
 
-**Evidence:** [stability-assessment-a](../../research/stability-assessment-a.md) §1.
+**Evidence:** [stability-assessment-a](../../../research/stability-assessment-a.md) §1.
 
 ## Current state
 
@@ -73,6 +73,7 @@ The assertion is the skipped restore and the unchanged monitor set. A sleep is n
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Links retargeted for the archive (2026-12-15) |
 | 1.0.2 | Shipped in `ebda85b3` (2026-12-15) |
 | 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for a generation-guarded repository open (2026-12-15) |
