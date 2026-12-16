@@ -1,8 +1,8 @@
 ---
 title: "panic-record"
 description: "Brief for a local panic log that records the next exit and does not change editor or open behavior."
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: active
 audience:
   - ai-agents
   - developers
@@ -18,7 +18,7 @@ last_updated: "2026-12-15"
 
 # panic-record
 
-**Board row:** `panic-record` is `open`. Start when the board moves this row to `active`. The four behavior phases are already `done`.
+**Board row:** `panic-record` is `active`. The four behavior phases are already `done`.
 
 **Evidence:** `src/main.rs` installs no `std::panic::set_hook`. A desktop launch can exit with nothing recorded. [stability-assessment-a](../../research/stability-assessment-a.md) leaves the abort site unidentified.
 
@@ -73,4 +73,5 @@ Add the formatter as a function that returns an empty string, and show this asse
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for a local panic log (2026-12-15) |

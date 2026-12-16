@@ -1,7 +1,7 @@
 ---
 title: "stability-v1 — program annex"
 description: "Open stability-v1 annex: phase order, evidence, and the link back to the workboard."
-version: "1.0.3"
+version: "1.0.4"
 status: active
 audience:
   - ai-agents
@@ -30,7 +30,7 @@ last_updated: "2026-12-15"
 |-------|--------|
 | **Program id** | `stability-v1` |
 | **Status** | active |
-| **Next phase** | `repo-open-async` |
+| **Next phase** | `panic-record` |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../CHANGELOG.md). [SECURITY.md](../../../SECURITY.md) only in `panic-record` |
 
 ## Contents of this annex
@@ -66,6 +66,7 @@ Run the board’s `active` row only. The order is the dependency order:
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | repo-open-async shipped in `ebda85b3`. Next phase is panic-record (2026-12-15) |
 | 1.0.3 | notice-bound shipped in `ccbf8d26`. Next phase is repo-open-async (2026-12-15) |
 | 1.0.2 | autosave-arm shipped in `8703cff4`. Next phase is notice-bound (2026-12-15) |
 | 1.0.1 | compare-save shipped in `02d3b12e`. Next phase is autosave-arm (2026-12-15) |
