@@ -28,7 +28,37 @@ use crate::settings;
 use crate::workdir;
 
 use super::session::{HistoryReload, OpenedGitDirs};
+
+/// Paths chosen by one repository open. File monitors are created later, on the UI thread.
+#[derive(Clone)]
+struct WatchPlan {
+    git_dir: PathBuf,
+    common_dir: PathBuf,
+    info_dir: Option<PathBuf>,
+    config_path: PathBuf,
+}
+
+fn discover_watch_plan(repo_path: &Path) -> Option<WatchPlan> {
+    let repo = git::open_repository(repo_path).ok()?;
+    let git_dir = repo.path().to_path_buf();
+    let common_dir = repo.commondir().to_path_buf();
+    let info = common_dir.join("info");
+    let info_dir = info.is_dir().then_some(info);
+    let config_path = common_dir.join("config");
+    Some(WatchPlan {
+        git_dir,
+        common_dir,
+        info_dir,
+        config_path,
+    })
+}
+
 pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
+    let plan = discover_watch_plan(repo_path);
+    install_repo_watch(reload, repo_path, plan.as_ref());
+}
+
+fn install_repo_watch(reload: &HistoryReload, repo_path: &Path, plan: Option<&WatchPlan>) {
     reload.monitors.borrow_mut().clear();
     reload.worktree_watches.borrow_mut().clear();
     reload.worktree_watch_capped.set(false);
@@ -38,23 +68,20 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
     if let Some(id) = reload.git_config_debounce.borrow_mut().take() {
         id.remove();
     }
-    let Ok(repo) = git::open_repository(repo_path) else {
+    let Some(plan) = plan else {
         reload.git_dirs.borrow_mut().take();
         reload.git_excludes.borrow_mut().take();
         arm_status_poll(reload);
         return;
     };
-    let git_dir = repo.path().to_path_buf();
-    let common_dir = repo.commondir().to_path_buf();
-    drop(repo);
     *reload.git_dirs.borrow_mut() = Some(OpenedGitDirs {
-        git: git_dir.clone(),
-        common: common_dir,
+        git: plan.git_dir.clone(),
+        common: plan.common_dir.clone(),
     });
     let mut holders = Vec::new();
-    attach_watch(&git_dir, true, reload, &mut holders);
+    attach_watch(&plan.git_dir, true, reload, &mut holders);
     for rel in git::GIT_WATCH_RELATIVE {
-        let path = git_dir.join(rel);
+        let path = plan.git_dir.join(rel);
         let directory = *rel == "refs";
         let kind = if *rel == "index" {
             WatchKind::Index
@@ -67,52 +94,26 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
             attach_watch(&path.join("remotes"), true, reload, &mut holders);
         }
     }
-    attach_info_exclude_watch(repo_path, reload, &mut holders);
-    attach_git_config_watch(repo_path, reload, &mut holders);
+    if let Some(info) = plan.info_dir.as_ref() {
+        if !worktree_watch_full(reload, holders.len()) {
+            attach_watch_kind(info, true, reload, &mut holders, WatchKind::InfoExclude);
+        }
+    }
+    if !worktree_watch_full(reload, holders.len()) {
+        attach_watch_kind(
+            &plan.config_path,
+            false,
+            reload,
+            &mut holders,
+            WatchKind::GitConfig,
+        );
+    }
     *reload.monitors.borrow_mut() = holders;
     // Root, plus folders that are already open. Git metadata stays on `monitors`.
     attach_worktree_watch(repo_path, reload);
     attach_global_excludes_watch(repo_path, reload);
     begin_git_excludes_lookup(reload);
     arm_status_poll(reload);
-}
-
-/// `.git/info` (or the linked worktree's common git dir). Missing `info/`
-/// is skipped. The slot counts toward [`WORKTREE_WATCH_CAP`].
-fn attach_info_exclude_watch(
-    repo_path: &Path,
-    reload: &HistoryReload,
-    holders: &mut Vec<gio::FileMonitor>,
-) {
-    if worktree_watch_full(reload, holders.len()) {
-        return;
-    }
-    let Ok(repo) = git::open_repository(repo_path) else {
-        return;
-    };
-    let info = repo.commondir().join("info");
-    drop(repo);
-    if !info.is_dir() {
-        return;
-    }
-    attach_watch_kind(&info, true, reload, holders, WatchKind::InfoExclude);
-}
-
-/// `.git/config` in the common git directory. A change drops every ignore rule.
-fn attach_git_config_watch(
-    repo_path: &Path,
-    reload: &HistoryReload,
-    holders: &mut Vec<gio::FileMonitor>,
-) {
-    if worktree_watch_full(reload, holders.len()) {
-        return;
-    }
-    let Ok(repo) = git::open_repository(repo_path) else {
-        return;
-    };
-    let config = repo.commondir().join("config");
-    drop(repo);
-    attach_watch_kind(&config, false, reload, holders, WatchKind::GitConfig);
 }
 
 /// Parent of each global excludes file. Only that file refreshes ignore rules.
@@ -2542,9 +2543,9 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
 
 /// Open `path`. When unsaved edits park the open, `then` rides on that leave.
 ///
-/// Returns `then` only when this call did not hand it to the leave prompt.
-/// The caller runs it when the open took. The prompt's own handler runs it
-/// when the user saves or discards.
+/// Returns `then` when this call finished the open itself. A background read
+/// returns `None` and runs `then` only if that open is still current when it
+/// finishes. The leave prompt's own handler runs it when the user saves or discards.
 pub(crate) fn load_history_then(
     path: &Path,
     reload: &HistoryReload,
@@ -2554,6 +2555,7 @@ pub(crate) fn load_history_then(
     let opened_now = reload.opened_repo.borrow().clone();
     let switching = leaving && opened_now.as_ref().is_some_and(|open| open != path);
     if switching {
+        stash_open_followup(reload, then);
         request_leave_editor(
             reload,
             PendingLeave::OpenRepo {
@@ -2561,6 +2563,10 @@ pub(crate) fn load_history_then(
                 then,
             },
         );
+        let opened_after = reload.opened_repo.borrow().clone();
+        if opened_after == opened_now {
+            let _ = take_open_followup(reload);
+        }
         return None;
     }
     let path = match git::resolve_git_worktree(path) {
@@ -2579,20 +2585,7 @@ pub(crate) fn load_history_then(
             recents::basename_label(&path)
         )));
     }
-    let branches = match git::load_local_branches(&path) {
-        Ok(branches) => branches,
-        Err(err) => {
-            reload.post_toast(adw::Toast::new(&format!(
-                "Could not open repository: {err}"
-            )));
-            return then;
-        }
-    };
-    let mut status = git::load_status(&path).ok();
-    if let Some(found) = status.as_mut() {
-        stamp_status_disk(&path, found);
-    }
-    let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
+    let carried = take_open_followup(reload).or(then);
     let previous = reload.opened_repo.borrow().clone();
     let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
     let need_history =
@@ -2622,8 +2615,258 @@ pub(crate) fn load_history_then(
         reload.library_monitors.borrow_mut().clear();
         refresh_recent_ui(reload);
     }
-    fill_branch_dropdown(&branches, selected.as_deref(), reload);
-    if need_history {
+    reload.stack.set_visible_child_name("open");
+    show_open_load_bar(reload);
+    let gen = bump_open_generation(reload);
+    #[cfg(test)]
+    if !open_is_held(reload) {
+        let finished = read_repository_open(&path, None, previous, isolate, need_history, carried);
+        let opened = apply_finished_open(reload, gen, finished, false);
+        return opened.then_some(carried).flatten();
+    }
+    schedule_repository_read(reload, gen, path, previous, isolate, need_history, carried);
+    None
+}
+
+fn show_open_load_bar(reload: &HistoryReload) {
+    reload.load_bar.set_fraction(0.0);
+    reload.load_bar.set_opacity(1.0);
+    reload.load_bar.set_visible(true);
+    reload.load_bar.pulse();
+}
+
+fn hide_open_load_bar(reload: &HistoryReload) {
+    reload.load_bar.set_opacity(0.0);
+    reload.load_bar.set_visible(false);
+    reload.load_bar.set_fraction(0.0);
+}
+
+const OPEN_FOLLOWUP: &str = "gm-open-followup";
+
+fn stash_open_followup(reload: &HistoryReload, then: Option<super::open_followup::OpenFollowup>) {
+    let Some(then) = then else {
+        return;
+    };
+    unsafe {
+        reload.stack.set_data(OPEN_FOLLOWUP, then);
+    }
+}
+
+fn take_open_followup(reload: &HistoryReload) -> Option<super::open_followup::OpenFollowup> {
+    unsafe { reload.stack.steal_data(OPEN_FOLLOWUP) }
+}
+
+fn schedule_repository_read(
+    reload: &HistoryReload,
+    gen: u64,
+    path: PathBuf,
+    previous: Option<PathBuf>,
+    isolate: bool,
+    need_history: bool,
+    then: Option<super::open_followup::OpenFollowup>,
+) {
+    #[cfg(test)]
+    let hold = Some(open_hold(reload));
+    #[cfg(test)]
+    open_hold(reload)
+        .status_entered
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let finished = read_repository_open(
+            &path,
+            #[cfg(test)]
+            hold,
+            previous,
+            isolate,
+            need_history,
+            then,
+        );
+        let _ = tx.send(finished);
+    });
+    let queued = reload.clone();
+    glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
+        Ok(finished) => {
+            let _opened = apply_finished_open(&queued, gen, finished, true);
+            glib::ControlFlow::Break
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+    });
+}
+
+fn read_repository_open(
+    path: &Path,
+    #[cfg(test)] hold: Option<Arc<OpenHold>>,
+    previous: Option<PathBuf>,
+    isolate: bool,
+    need_history: bool,
+    then: Option<super::open_followup::OpenFollowup>,
+) -> FinishedOpen {
+    #[cfg(test)]
+    if let Some(gate) = hold.as_ref() {
+        let mut flag = gate.hold.lock().expect("open hold");
+        while *flag {
+            flag = gate.cv.wait(flag).expect("open hold");
+        }
+    }
+    let (branches, branch_error) = match git::load_local_branches(path) {
+        Ok(branches) => (branches, None),
+        Err(err) => (Vec::new(), Some(err.to_string())),
+    };
+    #[cfg(test)]
+    if let Some(gate) = hold.as_ref() {
+        gate.status_entered
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    let mut status = if branch_error.is_none() {
+        git::load_status(path).ok()
+    } else {
+        None
+    };
+    if let Some(found) = status.as_mut() {
+        stamp_status_disk(path, found);
+    }
+    let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
+    let watch = if branch_error.is_none() {
+        discover_watch_plan(path)
+    } else {
+        None
+    };
+    FinishedOpen {
+        path: path.to_path_buf(),
+        branches,
+        status,
+        selected,
+        previous,
+        isolate,
+        need_history,
+        branch_error,
+        watch,
+        then,
+    }
+}
+
+const OPEN_GEN: &str = "gm-open-gen";
+
+fn open_generation(reload: &HistoryReload) -> u64 {
+    unsafe { reload.stack.data::<u64>(OPEN_GEN) }
+        .map(|ptr| unsafe { *ptr.as_ref() })
+        .unwrap_or(0)
+}
+
+fn set_open_generation(reload: &HistoryReload, gen: u64) {
+    unsafe {
+        reload.stack.set_data(OPEN_GEN, gen);
+    }
+}
+
+fn bump_open_generation(reload: &HistoryReload) -> u64 {
+    let next = open_generation(reload).saturating_add(1);
+    set_open_generation(reload, next);
+    next
+}
+
+#[cfg(test)]
+const OPEN_HOLD: &str = "gm-open-hold";
+
+#[cfg(test)]
+struct OpenHold {
+    hold: std::sync::Mutex<bool>,
+    cv: std::sync::Condvar,
+    status_entered: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(test)]
+fn open_hold(reload: &HistoryReload) -> Arc<OpenHold> {
+    if let Some(ptr) = unsafe { reload.stack.data::<Arc<OpenHold>>(OPEN_HOLD) } {
+        return unsafe { ptr.as_ref() }.clone();
+    }
+    let created = Arc::new(OpenHold {
+        hold: std::sync::Mutex::new(false),
+        cv: std::sync::Condvar::new(),
+        status_entered: std::sync::atomic::AtomicBool::new(false),
+    });
+    unsafe {
+        reload.stack.set_data(OPEN_HOLD, Arc::clone(&created));
+    }
+    created
+}
+
+#[cfg(test)]
+fn open_is_held(reload: &HistoryReload) -> bool {
+    *open_hold(reload).hold.lock().expect("open hold")
+}
+
+#[cfg(test)]
+fn hold_open_runs(reload: &HistoryReload, hold: bool) {
+    let gate = open_hold(reload);
+    let mut flag = gate.hold.lock().expect("open hold");
+    *flag = hold;
+    if !hold {
+        gate.cv.notify_all();
+    }
+}
+
+#[cfg(test)]
+fn open_status_entered(reload: &HistoryReload) -> bool {
+    open_hold(reload)
+        .status_entered
+        .load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[cfg(test)]
+struct ReleaseOpenHold(Arc<OpenHold>);
+
+#[cfg(test)]
+impl Drop for ReleaseOpenHold {
+    fn drop(&mut self) {
+        let mut flag = self.0.hold.lock().expect("open hold");
+        *flag = false;
+        self.0.cv.notify_all();
+    }
+}
+
+struct FinishedOpen {
+    path: PathBuf,
+    branches: Vec<git::BranchInfo>,
+    status: Option<git::WorktreeStatus>,
+    selected: Option<String>,
+    previous: Option<PathBuf>,
+    isolate: bool,
+    need_history: bool,
+    branch_error: Option<String>,
+    watch: Option<WatchPlan>,
+    then: Option<super::open_followup::OpenFollowup>,
+}
+
+fn open_still_current(reload: &HistoryReload, gen: u64, path: &Path) -> bool {
+    gen == open_generation(reload) && reload.opened_repo.borrow().as_deref() == Some(path)
+}
+
+/// Apply one finished repository read on the UI thread.
+///
+/// `gen` names the open that started the read. A generation that is no longer
+/// the one on screen does not restore the view and does not replace monitors.
+fn apply_finished_open(
+    reload: &HistoryReload,
+    gen: u64,
+    finished: FinishedOpen,
+    run_followup: bool,
+) -> bool {
+    if !open_still_current(reload, gen, &finished.path) {
+        return false;
+    }
+    if let Some(err) = finished.branch_error.as_deref() {
+        reload.post_toast(adw::Toast::new(&format!(
+            "Could not open repository: {err}"
+        )));
+        install_repo_watch(reload, &finished.path, None);
+        hide_open_load_bar(reload);
+        return false;
+    }
+    fill_branch_dropdown(&finished.branches, finished.selected.as_deref(), reload);
+    if finished.need_history {
         request_history_page(reload, None, true);
     } else {
         replace_rows(&[], reload);
@@ -2631,21 +2874,32 @@ pub(crate) fn load_history_then(
     }
     reload.stack.set_visible_child_name("open");
     sync_repo_chrome(reload);
-    start_repo_watch(reload, &path);
-    reload.pending_status.replace(status.clone());
-    let mode = status
+    if let Some(plan) = finished.watch.as_ref() {
+        install_repo_watch(reload, &finished.path, Some(plan));
+    } else {
+        start_repo_watch(reload, &finished.path);
+    }
+    reload.pending_status.replace(finished.status.clone());
+    let mode = finished
+        .status
         .as_ref()
         .map(git::WorktreeStatus::default_sidebar_mode)
         .unwrap_or(git::SidebarMode::Changes);
     apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
-    if isolate || previous.is_none() {
-        restore_repo_view(reload, &path);
+    if finished.isolate || finished.previous.is_none() {
+        restore_repo_view(reload, &finished.path);
     }
-    sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
+    sync_tools_tabs_on_repo_change(reload, finished.previous.as_deref(), &finished.path);
     maybe_auto_open_tools_when_wide(reload);
-    schedule_repo_icon_readme(reload, &path);
+    schedule_repo_icon_readme(reload, &finished.path);
     super::archive_auto::note_archive_activity(reload);
-    then
+    hide_open_load_bar(reload);
+    if run_followup {
+        if let Some(followup) = finished.then {
+            super::open_followup::after_pending_open(reload, &finished.path, Some(followup));
+        }
+    }
+    true
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
@@ -3021,6 +3275,116 @@ mod live_status_tests {
             XCloseDisplay(display);
             present
         }
+    }
+
+    #[gtk::test]
+    fn stale_open_generation_skips_restore_and_monitors() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().to_path_buf();
+        let monitor = gio::File::for_path(&path)
+            .monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+            .expect("monitor");
+        reload.monitors.borrow_mut().push(monitor);
+        let before = reload.monitors.borrow().len();
+        let marker = std::path::PathBuf::from("from-stale-open");
+        reload.changes.expanded.borrow_mut().clear();
+        let view = crate::workdir::RepoView {
+            tree_file: Some(std::path::PathBuf::from("nested/keep.txt")),
+            expanded: vec![marker.clone()],
+            ..crate::workdir::RepoView::default()
+        };
+        reload.repo_views.borrow_mut().insert(path.clone(), view);
+        reload.changes.tree_current.replace(None);
+        *reload.opened_repo.borrow_mut() = Some(path.clone());
+        set_open_generation(&reload, 2);
+        apply_finished_open(
+            &reload,
+            1,
+            FinishedOpen {
+                path,
+                branches: Vec::new(),
+                status: None,
+                selected: None,
+                previous: None,
+                isolate: false,
+                need_history: false,
+                branch_error: None,
+                watch: None,
+                then: None,
+            },
+            false,
+        );
+        assert!(
+            !reload.changes.expanded.borrow().contains(&marker),
+            "restore_repo_view ran for a stale open"
+        );
+        assert!(
+            reload.changes.tree_current.borrow().is_none(),
+            "restore_repo_view ran for a stale open"
+        );
+        assert_eq!(
+            reload.monitors.borrow().len(),
+            before,
+            "monitor set changed for a stale open"
+        );
+    }
+
+    /// Click path on the UI thread, before branch listing and status: the compare
+    /// flush, worktree resolve, clone adopt, storing the path, the path button,
+    /// the load bar, and the library refresh when that rule already says to rebuild.
+    ///
+    /// Off the UI thread: local branches, status, and the git open that chooses
+    /// watch paths.
+    ///
+    /// Still on the UI thread, and only when this open's generation is current:
+    /// creating the file monitors and replacing that set, the branch control,
+    /// history, the sidebar, restoring the saved view, and hiding the load bar.
+    /// The global excludes watch still opens the repository on this thread.
+    /// Later status and history results stay on their own generations.
+    #[gtk::test]
+    fn open_returns_before_status_and_paints_the_load_bar() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let monitor = gio::File::for_path(&work)
+            .monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+            .expect("monitor");
+        reload.monitors.borrow_mut().push(monitor);
+        let before = reload.monitors.borrow().len();
+        hold_open_runs(&reload, true);
+        let _release = ReleaseOpenHold(open_hold(&reload));
+        let _returned = load_history_then(&work, &reload, None);
+        assert_eq!(
+            reload.monitors.borrow().len(),
+            before,
+            "open replaced monitors before returning to the UI loop"
+        );
+        assert!(
+            !open_status_entered(&reload),
+            "git status finished before the open returned"
+        );
+        assert!(
+            reload.load_bar.get_visible() && reload.load_bar.opacity() > 0.5,
+            "open did not paint the load bar before returning"
+        );
+        assert_eq!(
+            reload.path_label.label().as_str(),
+            crate::recents::basename_label(&work)
+        );
+        assert_eq!(reload.opened_repo.borrow().as_deref(), Some(work.as_path()));
+        hold_open_runs(&reload, false);
+        let reload_wait = reload.clone();
+        crate::test_support::pump_until("open apply finished", move || {
+            open_status_entered(&reload_wait)
+                && reload_wait.load_bar.opacity() == 0.0
+                && reload_wait.monitors.borrow().len() != before
+        });
     }
 
     #[gtk::test]

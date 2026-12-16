@@ -13,6 +13,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Two open Editor panes save before the selection, the repository, or the window changes. A Preview pane does not write. A refused save stays on that pair and names the file.
 - A dirty file keeps auto-save after an archive hold and after loading finishes. If the file changed on disk, Write or Reload; Cancel keeps your text.
 - The repository button still opens the list while a notice is showing. The same notice is not repeated, and waiting notices stay within a small cap.
+- Opening a repository shows its name and the load bar at once. Branch listing and status finish in the background, and an older open does not replace the view or the file watches.
 
 ### [0.7.1] - 2026-12-13
 
