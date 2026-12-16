@@ -1406,6 +1406,12 @@ fn save_editor_file_kind(reload: &HistoryReload, explicit: bool) -> bool {
             true
         }
         EditorSave::Failed(failure) => {
+            if !explicit && failure.kind == SaveFailKind::StillLoading {
+                reload.editor.note_autosave_when_ready();
+            }
+            if failure.kind == SaveFailKind::ChangedOnDisk && failure.detail == "changed on disk" {
+                offer_changed_on_disk(reload);
+            }
             if let Some(text) = save_failure_toast(&failure) {
                 let refusal = matches!(
                     failure.kind,
@@ -1538,7 +1544,7 @@ fn classify_editor_save(reload: &HistoryReload) -> EditorSave {
                 .and_then(|file| file.text);
             let outside =
                 disk_text.is_none_or(|disk| editor::autosave_refuses_stale_disk(&saved, &disk));
-            if outside {
+            if outside && !reload.editor.take_stale_overwrite() {
                 return EditorSave::Failed(SaveFailure {
                     kind: SaveFailKind::ChangedOnDisk,
                     rel: Some(rel),
@@ -10840,6 +10846,64 @@ fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
         .clone()
         .or_else(|| reload.changes.tree_cursor.borrow().clone());
     workdir::tree_action_rels(menu.as_deref(), &picks, current.as_deref())
+}
+
+/// Write the typed buffer or replace it from disk. Cancel leaves the text.
+fn offer_changed_on_disk(reload: &HistoryReload) {
+    let parent = &reload.changes.files;
+    if parent
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+        .is_none()
+    {
+        return;
+    }
+    let dialog = adw::AlertDialog::builder()
+        .heading("This file changed on disk")
+        .body("Write your copy over the file, or reload the copy on disk. Cancel keeps what you typed.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("reload", "Reload");
+    dialog.add_response("write", "Write");
+    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response == "write" {
+                    reload.editor.allow_stale_overwrite();
+                    let _saved = save_editor_file(&reload);
+                } else if response == "reload" {
+                    replace_open_buffer_from_disk(&reload);
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.files));
+}
+
+fn replace_open_buffer_from_disk(reload: &HistoryReload) {
+    let repo = reload.opened_repo.borrow().clone();
+    let Some(repo) = repo else {
+        return;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    let Ok(file) = workdir::load_file(&repo, &rel) else {
+        return;
+    };
+    let Some(text) = file.text else {
+        return;
+    };
+    reload.editor.adopt_external_text(&text);
+    if let Some(mtime) = editor_disk_mtime(&repo, &rel) {
+        reload.editor.set_file_mtime(mtime, true);
+    }
 }
 
 pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {

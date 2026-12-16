@@ -386,6 +386,10 @@ pub(crate) struct EditorPane {
     on_autosave: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     /// Archive & Close holds the buffer until the pack finishes.
     editing_frozen: Rc<Cell<bool>>,
+    /// An automatic save returned while the file was still loading.
+    autosave_after_load: Rc<Cell<bool>>,
+    /// The changed-on-disk choice asked to write this buffer once.
+    overwrite_stale_disk: Rc<Cell<bool>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
     /// Preview paint is waiting until the Editor column has settled.
     preview_layout_wait: Rc<Cell<bool>>,
@@ -2187,6 +2191,8 @@ impl EditorPane {
             autosave_source: Rc::new(RefCell::new(None)),
             on_autosave: Rc::new(RefCell::new(None)),
             editing_frozen: Rc::new(Cell::new(false)),
+            autosave_after_load: Rc::new(Cell::new(false)),
+            overwrite_stale_disk: Rc::new(Cell::new(false)),
             preview_rebuild_queued: Rc::new(Cell::new(false)),
             preview_layout_wait: Rc::new(Cell::new(false)),
             md_index,
@@ -6539,7 +6545,37 @@ impl EditorPane {
             } else {
                 self.set_editable_view(true);
             }
+            if self.single_buffer_dirty() {
+                self.arm_autosave();
+            }
         }
+    }
+
+    /// Remember an automatic save that ran before the file could be written.
+    pub(crate) fn note_autosave_when_ready(&self) {
+        self.autosave_after_load.set(true);
+    }
+
+    /// The next stale-disk refusal writes the buffer instead of stopping.
+    pub(crate) fn allow_stale_overwrite(&self) {
+        self.overwrite_stale_disk.set(true);
+    }
+
+    pub(crate) fn take_stale_overwrite(&self) -> bool {
+        let armed = self.overwrite_stale_disk.get();
+        self.overwrite_stale_disk.set(false);
+        armed
+    }
+
+    /// Dirty single-file text. Compare panes stay on their own flush.
+    fn single_buffer_dirty(&self) -> bool {
+        if self.load_is_clean_partial() {
+            return false;
+        }
+        self.original
+            .borrow()
+            .as_ref()
+            .is_some_and(|orig| buffer_dirty(orig, &self.buffer_text()))
     }
 
     pub(crate) fn cancel_autosave(&self) {
@@ -6731,7 +6767,26 @@ impl EditorPane {
     }
 
     fn sync_dirty(&self) {
+        self.deliver_autosave_after_load();
         self.apply_dirty(true);
+    }
+
+    /// Arm after the load can accept a write. A still-loading guard keeps the flag.
+    fn deliver_autosave_after_load(&self) {
+        if !self.autosave_after_load.get() {
+            return;
+        }
+        if !matches!(self.save_load_guard(), stream_load::SaveLoadGuard::Write) {
+            return;
+        }
+        self.autosave_after_load.set(false);
+        if !self.single_buffer_dirty() {
+            return;
+        }
+        if self.last_edit.get().is_none() {
+            self.note_typing();
+        }
+        self.arm_autosave();
     }
 
     /// Keystroke path. GTK reports both undo and redo false until the user

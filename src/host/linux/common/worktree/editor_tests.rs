@@ -10544,3 +10544,227 @@ fn sample_png(width: u32, height: u32) -> Vec<u8> {
 fn tiny_png() -> Vec<u8> {
     sample_png(1, 1)
 }
+
+fn open_single_file(work: &Path, name: &str) -> crate::window::session::HistoryReload {
+    let reload = crate::window::center_open::test_reload();
+    crate::window::repo_watch::load_history(work, &reload);
+    crate::window::repo_watch::stop_status_poll(&reload);
+    crate::host::linux::common::ui::files_tree::show_repo_tab(
+        &reload,
+        crate::workdir::RepoTab::Repository,
+        false,
+    );
+    crate::test_support::pump_until("repo opened", || reload.opened_repo.borrow().is_some());
+    crate::host::linux::common::ui::files_tree::select_tree_path(&reload, Path::new(name), false);
+    crate::test_support::pump_until("file open", || {
+        reload.editor.current_rel().as_deref() == Some(Path::new(name))
+    });
+    reload
+}
+
+fn disk_choice_alert() -> Option<adw::AlertDialog> {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{Cast, WidgetExt};
+
+    fn walk(widget: &gtk::Widget) -> Option<adw::AlertDialog> {
+        if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+            if dialog.is_visible()
+                && dialog
+                    .heading()
+                    .is_some_and(|heading| heading.contains("This file changed on disk"))
+            {
+                return Some(dialog);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = walk(&next) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
+    }
+    let mut found = None;
+    for widget in gtk::Window::list_toplevels() {
+        if let Some(dialog) = walk(widget.upcast_ref()) {
+            found = Some(dialog);
+        }
+    }
+    found
+}
+
+fn click_disk_choice(dialog: &adw::AlertDialog, id: &str) {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::{ButtonExt, Cast, WidgetExt};
+
+    assert!(
+        dialog.has_response(id),
+        "missing {id} heading {:?} body {:?}",
+        dialog.heading(),
+        dialog.body()
+    );
+    let text = dialog.response_label(id).to_string();
+    assert!(!text.is_empty(), "missing {id}");
+    fn walk(widget: &gtk::Widget, text: &str) -> bool {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+            if button.label().as_deref() == Some(text) {
+                button.emit_clicked();
+                return true;
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if walk(&next, text) {
+                return true;
+            }
+            child = next.next_sibling();
+        }
+        false
+    }
+    assert!(walk(dialog.upcast_ref(), &text), "clicked {text}");
+}
+
+#[gtk::test]
+fn thaw_rearms_autosave_when_dirty() {
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[("keep.txt", "keep\n")]);
+    let reload = open_single_file(&work, "keep.txt");
+    reload.editor.set_buffer_text_for_test("keep\nTYPED\n");
+    assert!(
+        reload.editor.is_dirty(),
+        "the buffer is dirty before freeze"
+    );
+    reload.editor.set_editing_frozen(true);
+    assert!(
+        !reload.editor.autosave_pending_for_test(),
+        "freeze cancels the quiet timer"
+    );
+    reload.editor.set_editing_frozen(false);
+    assert!(
+        reload.editor.autosave_pending_for_test(),
+        "thaw arms autosave without another edit"
+    );
+    assert_eq!(reload.editor.buffer_text(), "keep\nTYPED\n");
+    assert_eq!(
+        std::fs::read_to_string(work.join("keep.txt")).expect("disk"),
+        "keep\n"
+    );
+}
+
+#[gtk::test]
+fn still_loading_autosave_rearms_when_ready() {
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[("keep.txt", "keep\n")]);
+    let reload = open_single_file(&work, "keep.txt");
+    {
+        let rel = reload.editor.current_rel().expect("open file");
+        let mut map = reload.editor.undo_files.borrow_mut();
+        let entry = map.get_mut(&rel).expect("undo entry");
+        entry.load = super::stream_load::LoadPhase::Loading { gen: 1 };
+    }
+    reload.editor.set_buffer_text_for_test("keep\nTYPED\n");
+    assert!(reload.editor.is_dirty(), "an edit during load stays dirty");
+    assert!(
+        !crate::host::linux::common::ui::files_tree::save_editor_file_auto(&reload),
+        "an automatic save while loading must not write"
+    );
+    assert!(
+        !reload.editor.autosave_pending_for_test(),
+        "still loading does not arm yet"
+    );
+    {
+        let rel = reload.editor.current_rel().expect("open file");
+        let mut map = reload.editor.undo_files.borrow_mut();
+        let entry = map.get_mut(&rel).expect("undo entry");
+        entry.load = super::stream_load::LoadPhase::Complete;
+    }
+    reload.editor.sync_dirty();
+    assert!(
+        reload.editor.autosave_pending_for_test(),
+        "a ready dirty buffer arms autosave after StillLoading"
+    );
+    assert!(
+        reload.editor.buffer_text().contains("TYPED"),
+        "the typed text stays in the buffer"
+    );
+    assert_eq!(
+        std::fs::read_to_string(work.join("keep.txt")).expect("disk"),
+        "keep\n"
+    );
+}
+
+#[gtk::test]
+fn changed_on_disk_keeps_buffer_until_choice() {
+    use std::time::{Duration, SystemTime};
+
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[("keep.txt", "keep\n")]);
+    let reload = open_single_file(&work, "keep.txt");
+    let file = work.join("keep.txt");
+    let older = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+    std::fs::write(&file, "other\n").expect("outside");
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .expect("open")
+        .set_modified(older)
+        .expect("mtime");
+    reload.editor.set_buffer_text_for_test("edited\n");
+    if let Some(root) = reload.overlay.root() {
+        root.set_visible(true);
+    }
+    crate::test_support::drain_pending();
+    assert!(
+        !crate::host::linux::common::ui::files_tree::save_editor_file_auto(&reload),
+        "autosave wrote over an outside edit"
+    );
+    crate::test_support::drain_pending();
+    assert_eq!(reload.editor.buffer_text(), "edited\n");
+    assert_eq!(std::fs::read_to_string(&file).expect("disk"), "other\n");
+    let dialog = disk_choice_alert().expect("a changed-on-disk save offers write and reload");
+    assert!(dialog.has_response("write"), "missing write");
+    assert!(dialog.has_response("reload"), "missing reload");
+    click_disk_choice(&dialog, "cancel");
+    crate::test_support::drain_pending();
+    assert_eq!(
+        reload.editor.buffer_text(),
+        "edited\n",
+        "cancel keeps the typed text"
+    );
+    assert_eq!(std::fs::read_to_string(&file).expect("disk"), "other\n");
+    assert!(
+        !crate::host::linux::common::ui::files_tree::save_editor_file_auto(&reload),
+        "the file is still changed on disk"
+    );
+    crate::test_support::drain_pending();
+    let dialog = disk_choice_alert().expect("write is still offered");
+    click_disk_choice(&dialog, "write");
+    crate::test_support::drain_pending();
+    assert_eq!(std::fs::read_to_string(&file).expect("disk"), "edited\n");
+    assert_eq!(reload.editor.buffer_text(), "edited\n");
+    let again = SystemTime::UNIX_EPOCH + Duration::from_secs(20);
+    std::fs::write(&file, "from-disk\n").expect("outside again");
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .expect("open")
+        .set_modified(again)
+        .expect("mtime");
+    reload.editor.set_buffer_text_for_test("typed-again\n");
+    assert!(
+        !crate::host::linux::common::ui::files_tree::save_editor_file_auto(&reload),
+        "a second outside edit still asks"
+    );
+    crate::test_support::drain_pending();
+    assert_eq!(reload.editor.buffer_text(), "typed-again\n");
+    let dialog = disk_choice_alert().expect("reload is still offered");
+    click_disk_choice(&dialog, "reload");
+    crate::test_support::drain_pending();
+    assert_eq!(reload.editor.buffer_text(), "from-disk\n");
+    assert_eq!(std::fs::read_to_string(&file).expect("disk"), "from-disk\n");
+    assert!(!reload.editor.is_dirty(), "reload clears the dirty buffer");
+}
