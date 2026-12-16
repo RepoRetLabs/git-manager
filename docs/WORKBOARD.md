@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "Repository data: file and selection totals, and a filterable list of large text."
-version: "1.751.0"
+description: "stability-v1 execution board: two-file save, single-file re-arm, bounded notices, open-path stall, then a panic log."
+version: "1.753.0"
 status: current
 audience:
   - ai-agents
@@ -13,28 +13,37 @@ related:
   - ../SECURITY.md
   - ../CLI-GUIDE.md
   - ../CHANGELOG.md
-last_updated: "2026-12-08"
+  - ./plan/stability-v1/README.md
+  - ./research/stability-assessment-a.md
+last_updated: "2026-12-15"
 ---
 
 # Workboard
 
-**Updated:** 2026-12-08
+**Updated:** 2026-12-15
 
-**Primary program:** `repository-data`
+**Primary program:** `stability-v1`
 
 **Rules:** [workboard lifecycle](../kit/rules/workboard.md).
 
+Status: `open` not started; `active` current; `blocked` waiting; `done` shipped;
+`cancelled` dropped; `deferred` parked. Prefer one `active` row.
+
 ## Active program
 
-**Goal:** Report file size, lines, and characters for one file, for three or more
-selected files, and for the whole repository, and find files that have grown
-large enough to split. The later phases turn that list into a fixed table and
-let the Files tree follow it.
+**Goal:** Stop two-file edits from disappearing, re-arm single-file autosave
+where the timer is dropped, keep repository-button notices bounded, and take
+repository-open Git work off the UI thread. Record the next panic. Do not
+treat any of that as an identified abort fix.
+
+**Evidence:** [stability-assessment-a](./research/stability-assessment-a.md).
+[stability-assessment-b](./research/stability-assessment-b.md) is a broader
+defect list and is not this program.
 
 **L4 docs to update:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md)
-when a phase ships. [SECURITY](../SECURITY.md) stays as it is: no new socket.
+when a phase ships. [SECURITY](../SECURITY.md) changes only in `panic-record`.
 
-**Optional annex:** none.
+**Optional annex:** [docs/plan/stability-v1/](./plan/stability-v1/README.md)
 
 **Smoke / gates:** `cargo fmt --check`; kit clippy in [RULES.md](../kit/RULES.md);
 focused `cargo test` for the phase. Fail-first follows
@@ -44,61 +53,37 @@ focused `cargo test` for the phase. Fail-first follows
 
 | Decision | Required implementation boundary |
 |----------|----------------------------------|
-| Two files stay a compare | Preview totals start at three files, one folder, or a mixed selection. One file still opens |
-| One walk | Text figures extend `tally_selection`. The existing tally child runs it. The interface does not read file bodies |
-| One result | Preview and Properties format one selection tally. Properties does not walk those paths again. The info control formats the repository tally |
-| Sizes, then text | The child prints bytes first. Lines and characters fill in after the text pass. Repeat the same paths from the cache until the tree changes |
-| Repository data | Nothing selected shows Repository data. Repository size includes `.git`. Tracked size is the index. Lines and characters count text files only |
-| Binary files | They add to the size and stay out of the line and character totals |
-| Find on the cached list | Repository search opens the cached rows and slides that list up. Typing waits 750 ms. Modified, a date range, and deep search narrow it. A load dialog appears after one second. Choosing a row opens that file. The phases below replace the packed row |
-| Result columns | Filename, Characters, Lines, Longest, Size, and Date modified. The repository-relative path sits under the file name. The header stays put while the rows scroll. Tracked, text or binary, and a second longest-line figure stay off the row |
-| Search controls | Sort sits under the name box. Longest’s i says “Characters on the longest line, excluding the line break.” Lines’ i says “Number of lines. An empty file counts as 0.” The mark is a text i, not the header info icon. A minimum size sits with those bounds. Zero or empty hides nothing |
-| Text search | The field label and the empty sample both say Text search. While terms are set, Characters shows that file’s match count, the header tooltip says so, and files with no matches stay out. Clearing the field restores character totals |
-| Copy table | Markdown names the full repository path once. Each file name is a link from the repository root. The table uses the same columns and the same Characters numbers as the list |
-| Files sync | The trash button leaves the bar beside the Files filter. Delete stays on the file menu and the Delete key. A repository-search control there opens Repository search, dims the Files box without blocking typing, and both boxes share the name. The tree keeps its folders and shows only files that pass the full search. Turning the control off restores the name and glob filter |
-| No editor settings | Indent and tab width stay out of this program |
+| Two-file Editor panes persist | Each Editor pane writes its own path through the existing jailed `write_file`. Preview stays read-only. Flush both panes before a selection change, a repository switch, and close |
+| Single-file gaps stay on that buffer | Thaw and the end of loading re-arm autosave when the buffer is dirty. `ChangedOnDisk` keeps the typed text and offers write or reload |
+| Notices stay on the repository button | One current notice, identical titles coalesce, the queue has a cap, and one timeout owns dismissal. A custom title has one parent. `os-notifications` stays unused |
+| Open path leaves the UI thread | The click stores the path and paints the existing load bar. Branch listing, status, and monitors apply only when that open's generation still matches. `fill_library` stays where it is |
+| Crashes stay unassigned | No abort site is in the evidence. `panic-record` writes a local log. It does not change editor, notice, or open behavior |
+| One phase at a time | The child edits the active brief's allow list only, and does not edit this board. The parent records status and the commit SHA |
 
 ## Phases
 
-Status: `open` not started; `active` current; `blocked` waiting; `done` shipped;
-`cancelled` dropped; `deferred` parked. Prefer one `active` row. An `open` row
-whose Notes say the work is already in the tree is waiting for its commit.
-
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
-| census-measure | Count lines and characters in the existing tally walk | `src/worktree/workdir.rs` | — | open | — | Already in the tree, uncommitted. One visit returns bytes, lines, characters, and the longest line. The child prints sizes first |
-| census-selection | Show those totals for three or more files and in Properties | `src/host/linux/common/ui/files_tree.rs` | — | open | — | Two groups under the title: size, then text. Two files stay side by side. In the tree, uncommitted |
-| census-repo | Show Repository data when nothing is selected | `src/host/linux/common/ui/files_tree.rs` | — | open | — | Already in the tree, uncommitted. Repository size includes `.git`. Tracked size comes from the index. The info control left of Tools opens the same report |
-| census-find | Filter and sort the cached file rows | `src/host/linux/common/ui/files_tree.rs` | — | open | — | Search waits 750 ms. Modified, a date range, and deep search narrow the cached rows. A load dialog appears after one second. In the tree, uncommitted |
-| census-columns | Show the result list as a fixed table | `src/host/linux/common/ui/files_tree.rs` | — | open | — | Sticky header. Columns are Filename, Characters, Lines, Longest, Size, and Date modified. The path sits under the file name. In the tree, uncommitted |
-| census-controls | Place sort, line hints, a size bound, and Text search | `src/host/linux/common/ui/files_tree.rs` | — | open | — | Sort sits under the name. Longest and Lines have an i tooltip. The size bound defaults off. The content field says Text search. In the tree, uncommitted |
-| census-text | Show match counts in Characters | `src/worktree/workdir.rs` | — | open | — | While Text search has terms, Characters shows the match count and files with none stay out. In the tree, uncommitted |
-| census-copy | Match the Markdown copy to that table | `src/worktree/workdir.rs` | — | open | — | The copy names the repository path once. Each file name links from the repository root. The table matches the list, including match counts. In the tree, uncommitted |
-| census-sync | Let the Files tree follow Repository search | `src/app/window/files_changes.rs` | — | active | — | Repository search covers the open preview and closes back to it. The left side is titled Repository Search, with Copy at its top right. The Files name stays shared. In the tree, uncommitted |
+| compare-save | Flush both Editor panes through `write_file` | `src/host/linux/common/worktree/editor.rs` | [brief](./plan/stability-v1/compare-save.md) | done | `02d3b12e` | Preview does not write. Selection, repository switch, and close flush both panes |
+| autosave-arm | Re-arm a dirty single-file buffer and recover `ChangedOnDisk` | `src/host/linux/common/worktree/editor.rs` | [brief](./plan/stability-v1/autosave-arm.md) | active | — | Thaw and end of load re-arm. The quiet interval stays 1500 ms |
+| notice-bound | Cap the repository-button queue and parent a custom title once | `src/app/window/island.rs` | [brief](./plan/stability-v1/notice-bound.md) | open | — | The button still opens the list. This phase does not fix a panic |
+| repo-open-async | Apply branch, status, and monitors only for the current open | `src/app/window/repo_watch.rs` | [brief](./plan/stability-v1/repo-open-async.md) | open | — | A stale generation must not restore the view or replace monitors |
+| panic-record | Write the next panic message and location to a local log | `src/main.rs` | [brief](./plan/stability-v1/panic-record.md) | open | — | No file bytes. SECURITY names the log. This phase does not fix a panic |
 
 ## Progress log
 
-- 2026-12-08 **census-sync** covers the open preview with Repository search. Closing it restores that preview. The name stays shared. No commit yet.
-- 2026-12-08 **census-copy** names the repository path once. Each file name links from that root. The table matches the list, including match counts. No commit yet.
-- 2026-12-08 **census-text** shows the match count in Characters while Text search has words. Files with none stay out. Clearing the field restores character totals. No commit yet.
-- 2026-12-08 **census-controls** puts Sort under the name. Longest and Lines explain themselves. A size of zero hides nothing. The content field reads Text search. No commit yet.
-- 2026-12-08 **census-columns** shows the search list as a table. The header stays put. The path sits under the file name. No commit yet.
-- 2026-12-08 Registered **census-columns**, **census-controls**, **census-text**, **census-copy**, and **census-sync**, in that order. None is started. **census-find** stays current.
-- 2026-12-08 **census-find** waits 750 ms after a key. Modified, a date range, and deep search narrow the list. A load dialog appears after one second. The file name leads each row. No commit yet.
-- 2026-12-08 **census-find** puts Repository search at the bottom. It slides the cached list up. Repository data returns. Copy pastes that list as Markdown. Choosing a row opens that file. No commit yet.
-- 2026-12-08 **census-find** opens Search files for the cached list. Defaults are a longest line over 120 and over 1,000 lines. Copy pastes the figures or that list as Markdown. Choosing a row opens that file. No commit yet.
-- 2026-12-08 **census-find** lists cached files by name, size, lines, longest line, tracked, and text or binary. Defaults are a longest line over 120 and over 1,000 lines. Choosing a row opens that file. No commit yet.
-- 2026-12-08 **census-repo** shows Repository data when nothing is selected. Repository size includes `.git`. Tracked size is the index. The info control left of Tools opens the same report. No commit yet.
-- 2026-12-08 **census-selection** shows size and text as two groups under the title for a folder, a mixed selection, and three or more files. Properties shows the same text figures. Two files stay side by side. No commit yet.
-- 2026-12-08 **census-measure** counts lines, characters, and the longest line in the existing tally. Ignored and binary files stay in the byte size only. The child prints sizes first. Focused test passed. No commit yet.
-- 2026-12-08 Registered **repository-data**. The previous ordered phases and their log were removed from this board. Linked-clone behavior already in the tree stays; it is not this program. No code, package, or commit for this program.
+- 2026-12-15 **compare-save** shipped in `02d3b12e`. Both Editor panes flush through the jailed write. **autosave-arm** is next.
+- 2026-12-15 Registered **stability-v1**. Evidence is stability-assessment-a. Assessment B is not the contract.
+- 2026-12-15 Removed the **repository-data** phase table and its log. That work stays in the tree, uncommitted, and is deferred below. Board 1.751.0 was the last census row.
 
 ## Deferred
 
 | Concern | Disposition |
 |---------|-------------|
+| repository-data | Census phases census-measure through census-sync were on board 1.751.0. They remain in the tree, uncommitted. Not this program |
 | PDF settings popover | Explicitly deferred: intermittent `pdf_settings_gear_sets_zoom_and_leaves_versions_put` failure |
 | Streaming clipboard | Earlier `s3_select_and_copy_during_load` transfer-format failure remains unexplained |
+| Panic abort fix | No `RUST_BACKTRACE` and no abort site. Do not schedule a RefCell sweep or an island replacement as that fix |
 
 ## Recently completed
 
@@ -115,19 +100,8 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 ## Document history
 
 | Version | Notes |
-|---------|-------|
-| 1.751.0 | Census-sync is current. Repository search covers the open preview (2026-12-08) |
-| 1.750.0 | Census-copy is current. The Markdown table links each file (2026-12-08) |
-| 1.749.0 | Census-text is current. Characters shows the match count (2026-12-08) |
-| 1.748.0 | Census-controls is current. Sort, line hints, a size bound, and Text search (2026-12-08) |
-| 1.747.0 | Census-columns is current. The search list is a fixed table (2026-12-08) |
-| 1.746.0 | Register the result table, Text search, Markdown copy, and Files sync. None is started (2026-12-08) |
-| 1.745.0 | Search waits after a key. Date range and deep search narrow the list (2026-12-08) |
-| 1.744.0 | Repository search sits at the bottom and slides the list up. Copy pastes that list (2026-12-08) |
-| 1.743.0 | Search files opens the cached list. Copy pastes Markdown (2026-12-08) |
-| 1.742.0 | Census-find is current. The repository report lists files over the line limits (2026-12-08) |
-| 1.741.0 | Census-repo is current. Nothing selected shows Repository data (2026-12-08) |
-| 1.740.0 | Census-selection shows size and text as two groups under the title (2026-12-08) |
-| 1.739.0 | Census-selection is current. The tally walk stays in the tree, uncommitted (2026-12-08) |
-| 1.738.0 | Start census-measure: text totals on the existing tally walk (2026-12-08) |
-| 1.737.0 | Replace the source-managed clone phases with the repository-data program (2026-12-08) |
+|---------|--------|
+| 1.753.0 | compare-save is done in `02d3b12e`. autosave-arm is current (2026-12-15) |
+| 1.752.0 | Register stability-v1. repository-data leaves the phase table (2026-12-15) |
+| 1.751.0 | Last repository-data row. census-sync was current and uncommitted (2026-12-08) |
+| 1.737.0 | repository-data replaced the source-managed clone phases (2026-12-08). Versions 1.738.0–1.750.0 were that program's diary |

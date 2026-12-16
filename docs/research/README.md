@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.42"
+version: "1.0.44"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-12-12"
+last_updated: "2026-12-15"
 ---
 
 # docs/research/
@@ -40,6 +40,8 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 | [repository-search-presentation.md](./repository-search-presentation.md) | Earlier sheet recommendation. Superseded by repository-search-enhancement.md |
 | [repository-search-enhancement.md](./repository-search-enhancement.md) | Implementor reference: Files parameter cover, fixed preview split, locked values |
 | [repository-search-performance.md](./repository-search-performance.md) | Source-level performance findings and optimization recommendations for Repository search |
+| [stability-assessment-a.md](./stability-assessment-a.md) | Source assessment of repository-switch lag, two-file edit loss, and title-bar notices. Execution is stability-v1 |
+| [stability-assessment-b.md](./stability-assessment-b.md) | Broader defect list for the same three reports. Not the execution contract |
 | [archive/](./archive/README.md) | Notes and packs that are not on the product road |
 
 ## When to add a sibling
@@ -52,6 +54,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.44 | Index stability-assessment-b as a defect list. Assessment A remains the execution evidence (2026-12-15) |
+| 1.0.43 | Index the stability assessment of repository-switch lag, two-file edit loss, and title-bar notices (2026-12-15) |
 | 1.0.42 | Index the Repository search performance assessment (2026-12-12) |
 | 1.0.41 | Index the repository-search enhancement implementor reference (2026-12-11) |
 | 1.0.40 | Index the repository-search presentation recommendation (2026-12-11) |
