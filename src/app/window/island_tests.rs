@@ -365,3 +365,111 @@ fn island_notice_is_its_own_module() {
         "fn play_app_success missing from island.rs"
     );
 }
+
+fn find_css(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if root.has_css_class(class) {
+        return Some(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_css(&node, class) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn queued_titles(reload: &HistoryReload) -> Vec<String> {
+    reload
+        .island_queue
+        .borrow()
+        .iter()
+        .map(|item| match item {
+            super::session::IslandQueued::Message(message) => {
+                message.toast.title().unwrap_or_default().to_string()
+            }
+        })
+        .collect()
+}
+
+/// Small cap recorded next to the queue. The test names 8 before the constant exists.
+const NOTICE_QUEUE_CAP: usize = 8;
+
+#[gtk::test]
+fn island_queue_stops_at_cap() {
+    let _windows = crate::test_support::window_permit();
+    let reload = super::center_open::test_reload();
+    for index in 0..=NOTICE_QUEUE_CAP {
+        reload.post_toast(adw::Toast::new(&format!("queued-{index}")));
+    }
+    let titles = queued_titles(&reload);
+    assert_eq!(
+        super::island::ISLAND_QUEUE_CAP,
+        NOTICE_QUEUE_CAP,
+        "the cap recorded next to the queue"
+    );
+    assert!(
+        titles.len() <= NOTICE_QUEUE_CAP,
+        "island queue grew to {}, past the cap of {NOTICE_QUEUE_CAP}",
+        titles.len()
+    );
+    assert_eq!(
+        titles.last().map(String::as_str),
+        Some("queued-8"),
+        "the newest notice stays at the end of the queue"
+    );
+}
+
+#[gtk::test]
+fn identical_title_does_not_add_a_second_row() {
+    let _windows = crate::test_support::window_permit();
+    let reload = super::center_open::test_reload();
+    reload.post_toast(adw::Toast::new("Same notice"));
+    reload.post_toast(adw::Toast::new("Same notice"));
+    let titles = queued_titles(&reload);
+    assert_eq!(
+        titles.len(),
+        1,
+        "identical title added a second row: {titles:?}"
+    );
+}
+
+#[gtk::test]
+fn session_invalid_custom_title_has_one_parent() {
+    let _windows = crate::test_support::window_permit();
+    let reload = super::center_open::test_reload();
+    let _shown = present(&reload);
+    reload.island_over_button.set(true);
+    reload.island_card.set_visible(true);
+    let message = "GitHub session needs repair";
+    super::github_auth::present_github_session_invalid(&reload, message);
+    let card = reload.island_card_custom.upcast_ref::<gtk::Widget>();
+    let sink = reload.island_toast_sink.upcast_ref::<gtk::Widget>();
+    let on_card = find_css(card, "github-session-invalid-toast");
+    let on_sink = find_css(sink, "github-session-invalid-toast");
+    assert!(
+        on_card.is_some() && on_sink.is_none(),
+        "custom title card={} sink={}",
+        on_card.is_some(),
+        on_sink.is_some()
+    );
+}
+
+#[gtk::test]
+fn notice_still_lets_the_button_toggle() {
+    let _windows = crate::test_support::window_permit();
+    let reload = super::center_open::test_reload();
+    reload.post_toast(adw::Toast::new("Still listed"));
+    assert!(super::picker::island_notice_visible(&reload));
+    let took = super::island::island_take_activate(&reload, &reload.path_button);
+    assert!(
+        !took,
+        "a notice still lets the repository button toggle the list"
+    );
+    assert!(
+        super::picker::island_notice_visible(&reload),
+        "the notice stays while the button toggles"
+    );
+    assert_eq!(reload.island_queue.borrow().len(), 1);
+}

@@ -86,17 +86,115 @@ pub(crate) fn concise_notice(text: &str) -> String {
 
 const ISLAND_CARD_DELAY_MS: u64 = 150;
 const ISLAND_CARD_RECT: &str = "gm-island-card-rect";
+const ISLAND_TIMEOUT: &str = "gm-island-timeout";
+const ISLAND_CUSTOM: &str = "gm-island-custom";
+const ISLAND_TEXT: &str = "gm-island-text";
+
+/// Waiting notices on the repository button. Not read from GSettings.
+pub(crate) const ISLAND_QUEUE_CAP: usize = 8;
+
+fn notice_seconds(toast: &adw::Toast) -> u32 {
+    unsafe { toast.data::<u32>(ISLAND_TIMEOUT) }
+        .map(|ptr| unsafe { *ptr.as_ref() })
+        .unwrap_or_else(|| toast.timeout())
+}
+
+fn notice_custom(toast: &adw::Toast) -> Option<gtk::Widget> {
+    if let Some(custom) = toast.custom_title() {
+        return Some(custom);
+    }
+    unsafe { toast.data::<gtk::Widget>(ISLAND_CUSTOM) }.map(|ptr| unsafe { ptr.as_ref().clone() })
+}
+
+/// Adwaita clears `title` when a custom title is set, so the words live on the widget.
+fn widget_notice_text(widget: &gtk::Widget) -> Option<String> {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        let text = label.text();
+        if !text.is_empty() {
+            return Some(text.to_string());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(text) = widget_notice_text(&node) {
+            return Some(text);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn live_notice_text(toast: &adw::Toast) -> String {
+    let title = toast.title().unwrap_or_default();
+    if !title.is_empty() {
+        return title.to_string();
+    }
+    toast
+        .custom_title()
+        .as_ref()
+        .and_then(widget_notice_text)
+        .unwrap_or_default()
+}
+
+fn shown_title(toast: &adw::Toast) -> String {
+    unsafe { toast.data::<String>(ISLAND_TEXT) }
+        .map(|ptr| unsafe { ptr.as_ref().clone() })
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| toast.title().unwrap_or_default().to_string())
+}
+
+/// Remember the island timeout and custom title, then stop the overlay timer.
+fn park_notice(toast: &adw::Toast) {
+    let text = live_notice_text(toast);
+    let seconds = toast.timeout();
+    let custom = toast.custom_title();
+    unsafe {
+        toast.set_data(ISLAND_TEXT, text);
+        toast.set_data(ISLAND_TIMEOUT, seconds);
+        if let Some(custom) = &custom {
+            toast.set_data(ISLAND_CUSTOM, custom.clone());
+        }
+    }
+    toast.set_timeout(0);
+    if custom.is_some() {
+        toast.set_custom_title(None::<&gtk::Widget>);
+    }
+}
 
 impl HistoryReload {
     /// Show a main-window toast on the repository button.
     pub(crate) fn post_toast(&self, toast: adw::Toast) {
-        let title = toast.title().unwrap_or_default();
+        let title = live_notice_text(&toast);
         if title.is_empty() {
             return;
         }
+        let duplicate = self.island_queue.borrow().iter().any(|item| {
+            matches!(
+                item,
+                super::session::IslandQueued::Message(message) if shown_title(&message.toast) == title
+            )
+        });
+        if duplicate {
+            return;
+        }
+        park_notice(&toast);
         let queued = self.clone();
         toast.connect_dismissed(move |toast| on_message_dismissed(&queued, toast));
         self.island_toast_sink.add_toast(toast.clone());
+        // The overlay read timeout 0 and did not start its timer. Callers still see the island seconds.
+        toast.set_timeout(notice_seconds(&toast));
+        let overflow = {
+            let mut queue = self.island_queue.borrow_mut();
+            let mut dropped = Vec::new();
+            while queue.len() >= ISLAND_QUEUE_CAP {
+                let super::session::IslandQueued::Message(message) = queue.remove(0);
+                dropped.push(message.toast);
+            }
+            dropped
+        };
+        for old in overflow {
+            old.dismiss();
+        }
         self.island_queue
             .borrow_mut()
             .push(super::session::IslandQueued::Message(
@@ -114,22 +212,9 @@ pub(crate) fn island_escape(reload: &HistoryReload) {
     collapse_island(reload);
 }
 
-pub(crate) fn island_take_activate(reload: &HistoryReload, button: &gtk::ToggleButton) -> bool {
-    if reload.island_guard.get() {
-        return true;
-    }
-    if !super::picker::island_notice_visible(reload) {
-        return false;
-    }
-    reload.island_guard.set(true);
-    button.set_active(false);
-    reload.island_guard.set(false);
-    if latest_is_message(reload) {
-        dismiss_top_message(reload);
-        return true;
-    }
-    collapse_island(reload);
-    true
+pub(crate) fn island_take_activate(reload: &HistoryReload, _button: &gtk::ToggleButton) -> bool {
+    // A visible notice does not consume the click. The toggle handler opens the list.
+    reload.island_guard.get()
 }
 
 /// Collapse at once, with no crossfade, so Ctrl+O can place the list.
@@ -320,7 +405,7 @@ fn show_island_latest(reload: &HistoryReload) {
 fn paint_queued(reload: &HistoryReload, item: &super::session::IslandQueued) {
     match item {
         super::session::IslandQueued::Message(message) => {
-            let title = message.toast.title().unwrap_or_default();
+            let title = shown_title(&message.toast);
             let shown = concise_notice(&title);
             reload.island_message.set_label(&shown);
             reload.island_message.set_visible(true);
@@ -332,7 +417,9 @@ fn paint_queued(reload: &HistoryReload, item: &super::session::IslandQueued) {
             reload
                 .path_button
                 .announce(&shown, gtk::AccessibleAnnouncementPriority::Medium);
-            reload.island_timeout_secs.set(message.toast.timeout());
+            reload
+                .island_timeout_secs
+                .set(notice_seconds(&message.toast));
         }
     }
 }
@@ -416,7 +503,7 @@ pub(crate) fn island_line_needs_card(reload: &HistoryReload) -> bool {
                 .toast
                 .button_label()
                 .is_some_and(|label| !label.is_empty())
-                || message.toast.custom_title().is_some()
+                || notice_custom(&message.toast).is_some()
         }
         None => false,
     }
@@ -488,7 +575,7 @@ fn fill_island_card(reload: &HistoryReload) {
     clear_island_card_custom(reload);
     match latest {
         super::session::IslandQueued::Message(message) => {
-            let title = concise_notice(&message.toast.title().unwrap_or_default());
+            let title = concise_notice(&shown_title(&message.toast));
             reload.island_card_label.set_label(&title);
             let action = message.toast.button_label().unwrap_or_default();
             if action.is_empty() {
@@ -497,8 +584,10 @@ fn fill_island_card(reload: &HistoryReload) {
                 reload.island_card_action.set_label(&action);
                 reload.island_card_action.set_visible(true);
             }
-            if let Some(custom) = message.toast.custom_title() {
-                reload.island_card_custom.append(&custom);
+            if let Some(custom) = notice_custom(&message.toast) {
+                if custom.parent().is_none() {
+                    reload.island_card_custom.append(&custom);
+                }
                 reload.island_card_custom.set_visible(true);
             }
         }
