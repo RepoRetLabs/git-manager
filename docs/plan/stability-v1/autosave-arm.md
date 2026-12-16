@@ -1,8 +1,8 @@
 ---
 title: "autosave-arm"
 description: "Brief for re-arming single-file autosave after thaw and load, and for ChangedOnDisk recovery."
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: active
 audience:
   - ai-agents
   - developers
@@ -79,4 +79,5 @@ Assert the armed source and the buffer text directly. Do not sleep for 1500 ms a
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Board row is active (2026-12-15) |
 | 1.0.0 | Brief for single-file re-arm and ChangedOnDisk recovery (2026-12-15) |
