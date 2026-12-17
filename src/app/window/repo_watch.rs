@@ -356,7 +356,11 @@ pub(crate) fn sync_worktree_watches(reload: &HistoryReload) {
 
 fn sync_worktree_watches_at(reload: &HistoryReload, root: &Path) {
     let expanded = reload.changes.expanded.borrow().clone();
-    let desired = with_mgr_data_watch(root, visible_watch_dirs(root, &expanded));
+    let desired = with_open_file_watch(
+        root,
+        reload,
+        with_mgr_data_watch(root, visible_watch_dirs(root, &expanded)),
+    );
     let desired_set: HashSet<PathBuf> = desired.iter().cloned().collect();
     let stale: Vec<PathBuf> = reload
         .worktree_watches
@@ -554,6 +558,51 @@ fn with_mgr_data_watch(root: &Path, mut desired: Vec<PathBuf>) -> Vec<PathBuf> {
         desired.insert(at + offset, rel);
     }
     desired
+}
+
+/// The open file's folder stays watched after it is collapsed, and so does each compare side.
+fn with_open_file_watch(
+    root: &Path,
+    reload: &HistoryReload,
+    mut desired: Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut extra = Vec::new();
+    for rel in open_watched_files(reload) {
+        let Some(parent) = rel.parent() else {
+            continue;
+        };
+        if parent.as_os_str().is_empty() || editor::worktree_watch_skips_rel(parent) {
+            continue;
+        }
+        if desired.iter().any(|have| have == parent) || extra.iter().any(|have| have == parent) {
+            continue;
+        }
+        let abs = root.join(parent);
+        let Ok(meta) = std::fs::symlink_metadata(&abs) else {
+            continue;
+        };
+        if meta.is_dir() && !meta.file_type().is_symlink() {
+            extra.push(parent.to_path_buf());
+        }
+    }
+    let at = usize::from(
+        desired
+            .first()
+            .is_some_and(|rel| rel.as_os_str().is_empty()),
+    );
+    for (offset, rel) in extra.into_iter().enumerate() {
+        desired.insert(at + offset, rel);
+    }
+    desired
+}
+
+fn open_watched_files(reload: &HistoryReload) -> Vec<PathBuf> {
+    if reload.editor.compare_showing() {
+        if let Some((left, right)) = reload.editor.compare_paths() {
+            return vec![left, right];
+        }
+    }
+    reload.editor.current_rel().into_iter().collect()
 }
 
 /// Re-read this folder's `.gitignore` after it was hidden. The file list reads the entries.

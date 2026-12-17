@@ -1410,7 +1410,13 @@ fn save_editor_file_kind(reload: &HistoryReload, explicit: bool) -> bool {
                 reload.editor.note_autosave_when_ready();
             }
             if failure.kind == SaveFailKind::ChangedOnDisk && failure.detail == "changed on disk" {
+                reload.editor.clear_disk_choice_compare();
                 offer_changed_on_disk(reload);
+            } else if failure.kind == SaveFailKind::ChangedOnDisk
+                && reload.editor.peek_disk_choice_compare().is_some()
+            {
+                let side = reload.editor.peek_disk_choice_compare();
+                offer_changed_on_disk_for(reload, side);
             }
             if let Some(text) = save_failure_toast(&failure) {
                 let refusal = matches!(
@@ -1630,7 +1636,8 @@ fn write_compare_pane(reload: &HistoryReload, pending: &editor::ComparePaneWrite
                 .and_then(|file| file.text);
             let outside = disk_text
                 .is_none_or(|disk| editor::autosave_refuses_stale_disk(&pending.saved, &disk));
-            if outside {
+            if outside && !reload.editor.take_compare_stale(pending.right) {
+                reload.editor.arm_disk_choice_compare(pending.right);
                 let name = pending.rel.display().to_string();
                 return EditorSave::Failed(SaveFailure {
                     kind: SaveFailKind::ChangedOnDisk,
@@ -1846,10 +1853,19 @@ pub(crate) fn show_repo_tab_apply_at(
 
 /// Pull an outside save into the open Files editor.
 /// A clean buffer takes the new bytes. Unsaved typing stays, with one notice.
+/// Each compare pane uses that rule on its own.
 pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    // A missing single file closes even while a load or Versions is up.
+    // A missing compare side stays; that pane is refreshed only when idle.
+    if reload.editor.compare_showing() {
+        if !reload.editor.load_blocks_refresh() && !reload.editor.versions.is_active() {
+            refresh_compare_from_disk(reload, &repo);
+        }
+        return;
+    }
     let Some(rel) = reload.editor.current_rel() else {
         return;
     };
@@ -1909,6 +1925,55 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
                     reload.post_toast(adw::Toast::new(
                         "This file changed on disk and was not saved.",
                     ));
+                }
+            }
+        }
+    }
+}
+
+fn refresh_compare_from_disk(reload: &HistoryReload, repo: &Path) {
+    refresh_compare_side(reload, repo, false);
+    refresh_compare_side(reload, repo, true);
+}
+
+fn refresh_compare_side(reload: &HistoryReload, repo: &Path, right: bool) {
+    let Some(rel) = reload.editor.compare_bar_rel(right) else {
+        return;
+    };
+    if !open_file_exists_on_disk(repo, &rel) {
+        return;
+    }
+    let Ok(file) = workdir::load_file(repo, &rel) else {
+        return;
+    };
+    let Some(disk) = file.text else {
+        return;
+    };
+    let dirty = reload.editor.compare_side_unsaved(right);
+    let buffer = reload.editor.compare_side_text(right);
+    match editor::disk_refresh_action(dirty, &buffer, &disk) {
+        editor::DiskRefresh::Same => {
+            if let Some(mtime) = editor_disk_mtime(repo, &rel) {
+                reload.editor.note_compare_disk_same(right, mtime);
+            }
+        }
+        editor::DiskRefresh::Reload => {
+            let mtime = editor_disk_mtime(repo, &rel);
+            reload.editor.adopt_compare_disk(right, &disk, mtime);
+        }
+        editor::DiskRefresh::KeepDirty => {
+            let saved = reload.editor.compare_saved_text(right).unwrap_or_default();
+            if editor::autosave_echo_keeps_timer(&saved, &disk) {
+                if let Some(mtime) = editor_disk_mtime(repo, &rel) {
+                    reload.editor.note_compare_disk_same(right, mtime);
+                }
+            } else {
+                reload.editor.cancel_autosave();
+                let Some(mtime) = editor_disk_mtime(repo, &rel) else {
+                    return;
+                };
+                if reload.editor.claim_external_warn(mtime) {
+                    offer_changed_on_disk_for(reload, Some(right));
                 }
             }
         }
@@ -2019,8 +2084,9 @@ fn tree_filter_skips_walk(reload: &HistoryReload) -> bool {
 }
 
 pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
-    // Opening a folder watches it. Collapsing stops that watch. The list then
-    // re-reads the folder, so a hidden ignore change is current when it shows.
+    // Opening a folder watches it. Collapsing stops that watch, except the
+    // folder of a file that is still open. The list then re-reads the folder,
+    // so a hidden ignore change is current when it shows.
     if reload.opened_repo.borrow().is_some() {
         sync_worktree_watches(reload);
     }
@@ -3779,13 +3845,16 @@ pub(crate) fn show_tree_compare_files(reload: &HistoryReload, left: &Path, right
 }
 
 /// Reuse text already on that half. A changed path still comes from disk.
+/// A clean buffer with a moved mtime is read again.
 fn compare_side_head(
     reload: &HistoryReload,
     repo: &Path,
     rel: &Path,
     right: bool,
 ) -> Result<workdir::WorktreeFileHead, workdir::WorkdirError> {
-    if !right {
+    let stale = editor_disk_mtime(repo, rel)
+        .is_some_and(|mtime| reload.editor.clean_path_mtime_moved(rel, mtime));
+    if !stale && !right {
         if let Some(text) = reload.editor.open_text_if_current(rel) {
             return Ok(workdir::WorktreeFileHead {
                 file: workdir::WorktreeFile {
@@ -3799,17 +3868,19 @@ fn compare_side_head(
             });
         }
     }
-    if let Some(text) = reload.editor.compare_text_if_current(rel, right) {
-        return Ok(workdir::WorktreeFileHead {
-            file: workdir::WorktreeFile {
-                rel: rel.to_path_buf(),
-                text: Some(text),
-                binary: false,
-                editable: true,
-            },
-            truncated: false,
-            size: 0,
-        });
+    if !stale {
+        if let Some(text) = reload.editor.compare_text_if_current(rel, right) {
+            return Ok(workdir::WorktreeFileHead {
+                file: workdir::WorktreeFile {
+                    rel: rel.to_path_buf(),
+                    text: Some(text),
+                    binary: false,
+                    editable: true,
+                },
+                truncated: false,
+                size: 0,
+            });
+        }
     }
     workdir::load_file_head(repo, rel)
 }
@@ -8920,18 +8991,22 @@ fn open_worktree_file(reload: &HistoryReload, rel: &Path, unmaximize: bool) -> R
         return Err("cannot safely coordinate the editor with repair.".to_string());
     }
     if let Some((text, _)) = reload.editor.compare_memory(rel) {
-        let file = workdir::WorktreeFile {
-            rel: rel.to_path_buf(),
-            text: Some(text),
-            binary: false,
-            editable: true,
-        };
-        if unmaximize {
-            present_worktree_file(reload, &repo, &file);
-        } else if !refresh_worktree_file_already_showing(reload, rel) {
-            paint_worktree_file(reload, &repo, &file, false);
+        let stale = editor_disk_mtime(&repo, rel)
+            .is_some_and(|mtime| reload.editor.clean_path_mtime_moved(rel, mtime));
+        if !stale {
+            let file = workdir::WorktreeFile {
+                rel: rel.to_path_buf(),
+                text: Some(text),
+                binary: false,
+                editable: true,
+            };
+            if unmaximize {
+                present_worktree_file(reload, &repo, &file);
+            } else if !refresh_worktree_file_already_showing(reload, rel) {
+                paint_worktree_file(reload, &repo, &file, false);
+            }
+            return Ok(());
         }
-        return Ok(());
     }
     if reload.editor.shows(rel)
         && !reload.editor.compare_showing()
@@ -9336,9 +9411,7 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
         return;
     }
     reload.content_host.set_visible_child_name("editor");
-    if !editor::reload_allowed(reload.editor.is_dirty()) {
-        return;
-    }
+    let dirty_blocked = !editor::reload_allowed(reload.editor.is_dirty());
     let picks = reload.changes.tree_picks.borrow().clone();
     if picks.len() >= 2 {
         if let [left, right] = picks.as_slice() {
@@ -9347,11 +9420,19 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
                 if parked {
                     return;
                 }
-                if !reload.editor.shows_compare(left, right) {
-                    show_tree_compare_files(reload, left, right);
+                if reload.editor.shows_compare(left, right) {
+                    refresh_open_file_from_disk(reload);
+                    return;
                 }
+                if dirty_blocked {
+                    return;
+                }
+                show_tree_compare_files(reload, left, right);
                 return;
             }
+        }
+        if dirty_blocked {
+            return;
         }
         cancel_folder_tally(reload);
         reload.editor.show_none(
@@ -9361,15 +9442,25 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
         return;
     }
     let Some(rel) = reload.changes.tree_current.borrow().clone() else {
+        if dirty_blocked {
+            return;
+        }
         show_files_empty(reload);
         return;
     };
     if tree_current_is_dir(reload, &rel) {
+        if dirty_blocked {
+            return;
+        }
         present_folder_tally(reload, &rel);
         return;
     }
     cancel_folder_tally(reload);
-    if reload.editor.shows(&rel) {
+    if reload.editor.shows(&rel) && !reload.editor.compare_showing() {
+        refresh_open_file_from_disk(reload);
+        return;
+    }
+    if dirty_blocked {
         return;
     }
     if reload.opened_repo.borrow().is_none() {
@@ -10850,6 +10941,11 @@ fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
 
 /// Write the typed buffer or replace it from disk. Cancel leaves the text.
 fn offer_changed_on_disk(reload: &HistoryReload) {
+    offer_changed_on_disk_for(reload, None);
+}
+
+/// `compare_right` is `Some` when the choice is one pane of two open files.
+fn offer_changed_on_disk_for(reload: &HistoryReload, compare_right: Option<bool>) {
     let parent = &reload.changes.files;
     if parent
         .root()
@@ -10857,6 +10953,11 @@ fn offer_changed_on_disk(reload: &HistoryReload) {
         .is_none()
     {
         return;
+    }
+    if let Some(right) = compare_right {
+        reload.editor.arm_disk_choice_compare(right);
+    } else {
+        reload.editor.clear_disk_choice_compare();
     }
     let dialog = adw::AlertDialog::builder()
         .heading("This file changed on disk")
@@ -10874,16 +10975,43 @@ fn offer_changed_on_disk(reload: &HistoryReload) {
             #[strong]
             reload,
             move |_, response| {
+                let compare = reload.editor.take_disk_choice_compare();
                 if response == "write" {
-                    reload.editor.allow_stale_overwrite();
+                    if let Some(right) = compare {
+                        reload.editor.allow_compare_stale(right);
+                    } else {
+                        reload.editor.allow_stale_overwrite();
+                    }
                     let _saved = save_editor_file(&reload);
                 } else if response == "reload" {
-                    replace_open_buffer_from_disk(&reload);
+                    if let Some(right) = compare {
+                        replace_compare_side_from_disk(&reload, right);
+                    } else {
+                        replace_open_buffer_from_disk(&reload);
+                    }
                 }
             }
         ),
     );
     dialog.present(Some(&reload.changes.files));
+}
+
+fn replace_compare_side_from_disk(reload: &HistoryReload, right: bool) {
+    let repo = reload.opened_repo.borrow().clone();
+    let Some(repo) = repo else {
+        return;
+    };
+    let Some(rel) = reload.editor.compare_bar_rel(right) else {
+        return;
+    };
+    let Ok(file) = workdir::load_file(&repo, &rel) else {
+        return;
+    };
+    let Some(text) = file.text else {
+        return;
+    };
+    let mtime = editor_disk_mtime(&repo, &rel);
+    reload.editor.adopt_compare_disk(right, &text, mtime);
 }
 
 fn replace_open_buffer_from_disk(reload: &HistoryReload) {

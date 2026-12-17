@@ -10768,3 +10768,261 @@ fn changed_on_disk_keeps_buffer_until_choice() {
     assert_eq!(std::fs::read_to_string(&file).expect("disk"), "from-disk\n");
     assert!(!reload.editor.is_dirty(), "reload clears the dirty buffer");
 }
+
+fn undo_entry_text_mtime(
+    editor: &EditorPane,
+    rel: &Path,
+) -> Option<(String, Option<std::time::SystemTime>)> {
+    use gtk::prelude::TextBufferExt;
+
+    let map = editor.undo_files.borrow();
+    let entry = map.get(rel)?;
+    let text = entry
+        .buf
+        .text(&entry.buf.start_iter(), &entry.buf.end_iter(), true)
+        .to_string();
+    Some((text, entry.mtime))
+}
+
+fn bump_mtime(path: &Path) {
+    use std::time::{Duration, SystemTime};
+
+    let newer = SystemTime::now() + Duration::from_secs(30);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .expect("open")
+        .set_modified(newer)
+        .expect("mtime");
+}
+
+fn preview_label_text(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> String {
+    use gtk::prelude::{Cast, WidgetExt};
+
+    fn walk(widget: &gtk::Widget, out: &mut String) {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            out.push_str(label.text().as_str());
+            out.push('\n');
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            walk(&next, out);
+            child = next.next_sibling();
+        }
+    }
+    let mut out = String::new();
+    walk(widget.upcast_ref(), &mut out);
+    out
+}
+
+#[gtk::test]
+fn compare_write_stamps_undo_file() {
+    let _windows = crate::test_support::window_permit();
+    let left = "left.rs";
+    let right = "right.rs";
+    let next = "other.rs";
+    let typed = "fn right() {}\nTYPED-RIGHT\n";
+    let (_tmp, work) = compare_flush_repo(&[
+        (left, "fn left() {}\n"),
+        (right, "fn right() {}\n"),
+        (next, "fn other() {}\n"),
+    ]);
+    let reload = open_compare_pair(&work, left, right);
+    insert_compare_suffix(&reload.editor.compare_right_buf, "TYPED-RIGHT\n");
+    leave_compare_like_selection(&reload, next);
+    let disk_path = work.join(right);
+    let disk = std::fs::read_to_string(&disk_path).expect("right file");
+    assert_eq!(disk, typed, "the compare pane did not write");
+    let disk_mtime = std::fs::metadata(&disk_path)
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    let (text, mtime) = undo_entry_text_mtime(&reload.editor, Path::new(right))
+        .expect("the written path has an undo entry");
+    assert_eq!(text, disk, "undo text is not the bytes on disk");
+    assert_eq!(
+        mtime,
+        Some(disk_mtime),
+        "undo mtime is not the mtime on disk"
+    );
+}
+
+#[gtk::test]
+fn clean_compare_side_reloads_from_disk() {
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[("left.rs", "left\n"), ("right.rs", "right\n")]);
+    let reload = open_compare_pair(&work, "left.rs", "right.rs");
+    std::fs::write(work.join("left.rs"), "left-disk\n").expect("left");
+    std::fs::write(work.join("right.rs"), "right-disk\n").expect("right");
+    bump_mtime(&work.join("left.rs"));
+    bump_mtime(&work.join("right.rs"));
+    crate::host::linux::common::ui::files_tree::refresh_open_file_from_disk(&reload);
+    assert_eq!(
+        reload.editor.compare_side_text_for_test(false),
+        "left-disk\n",
+        "the clean left pane kept the old bytes"
+    );
+    assert_eq!(
+        reload.editor.compare_side_text_for_test(true),
+        "right-disk\n",
+        "the clean right pane kept the old bytes"
+    );
+}
+
+#[gtk::test]
+fn clean_reopen_uses_disk_when_mtime_moved() {
+    let _windows = crate::test_support::window_permit();
+    let left = "left.rs";
+    let right = "right.rs";
+    let next = "other.rs";
+    let (_tmp, work) =
+        compare_flush_repo(&[(left, "left\n"), (right, "right\n"), (next, "other\n")]);
+    let reload = open_single_file(&work, left);
+    crate::host::linux::common::ui::files_tree::show_tree_compare_files(
+        &reload,
+        Path::new(left),
+        Path::new(right),
+    );
+    assert!(reload.editor.compare_showing(), "the pair did not open");
+    let disk_text = "left-from-disk\n";
+    let left_path = work.join(left);
+    std::fs::write(&left_path, disk_text).expect("outside");
+    bump_mtime(&left_path);
+    crate::host::linux::common::ui::files_tree::select_tree_path(&reload, Path::new(next), false);
+    crate::host::linux::common::ui::files_tree::select_tree_path(&reload, Path::new(left), false);
+    assert_eq!(
+        reload.editor.buffer_text(),
+        disk_text,
+        "leaving the pair and opening the file again showed the old buffer"
+    );
+    let again = "left-from-disk\nagain\n";
+    std::fs::write(&left_path, again).expect("outside again");
+    bump_mtime(&left_path);
+    crate::host::linux::common::ui::files_tree::show_repository_editor(&reload);
+    assert_eq!(
+        reload.editor.buffer_text(),
+        again,
+        "showing Files again left the old buffer on screen"
+    );
+    reload
+        .editor
+        .set_buffer_text_for_test("left-from-disk\nagain\nx\n");
+    assert!(
+        crate::host::linux::common::ui::files_tree::save_editor_file(&reload),
+        "the next save was ChangedOnDisk"
+    );
+}
+
+#[gtk::test]
+fn dirty_compare_side_keeps_text_and_offers_choice() {
+    use adw::prelude::AlertDialogExt;
+    use gtk::prelude::WidgetExt;
+
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[("left.rs", "left\n"), ("right.rs", "right\n")]);
+    let reload = open_compare_pair(&work, "left.rs", "right.rs");
+    insert_compare_suffix(&reload.editor.compare_right_buf, "TYPED\n");
+    let typed = reload.editor.compare_side_text_for_test(true);
+    assert!(
+        typed.contains("TYPED"),
+        "the right pane did not take the typed text"
+    );
+    let right_path = work.join("right.rs");
+    std::fs::write(&right_path, "outside\n").expect("outside");
+    bump_mtime(&right_path);
+    if let Some(root) = reload.overlay.root() {
+        root.set_visible(true);
+    }
+    crate::test_support::drain_pending();
+    crate::host::linux::common::ui::files_tree::refresh_open_file_from_disk(&reload);
+    assert_eq!(
+        reload.editor.compare_side_text_for_test(true),
+        typed,
+        "a dirty compare pane was replaced from disk"
+    );
+    let dialog = disk_choice_alert().expect("Reload, Write, and Cancel were not offered");
+    assert!(dialog.has_response("reload"), "missing reload");
+    assert!(dialog.has_response("write"), "missing write");
+    assert!(dialog.has_response("cancel"), "missing cancel");
+    click_disk_choice(&dialog, "reload");
+    crate::test_support::drain_pending();
+    assert_eq!(
+        reload.editor.compare_side_text_for_test(true),
+        "outside\n",
+        "Reload did not show the bytes on disk"
+    );
+}
+
+#[gtk::test]
+fn open_file_parent_stays_watched_when_collapsed() {
+    let _windows = crate::test_support::window_permit();
+    let (_tmp, work) = compare_flush_repo(&[]);
+    std::fs::create_dir(work.join("nested")).expect("nested");
+    std::fs::write(work.join("nested/a.txt"), "a\n").expect("a");
+    std::fs::create_dir(work.join("other")).expect("other");
+    std::fs::write(work.join("other/b.txt"), "b\n").expect("b");
+    let reload = crate::window::center_open::test_reload();
+    crate::window::repo_watch::load_history(&work, &reload);
+    crate::window::repo_watch::stop_status_poll(&reload);
+    crate::host::linux::common::ui::files_tree::show_repo_tab(
+        &reload,
+        crate::workdir::RepoTab::Repository,
+        false,
+    );
+    crate::test_support::pump_until("repo opened", || reload.opened_repo.borrow().is_some());
+    let nested = Path::new("nested");
+    let other = Path::new("other");
+    crate::host::linux::common::ui::files_tree::toggle_tree_dir(&reload, nested);
+    crate::host::linux::common::ui::files_tree::toggle_tree_dir(&reload, other);
+    assert!(
+        crate::window::repo_watch::worktree_dir_watched(&reload, nested),
+        "setup: an expanded folder was not watched"
+    );
+    assert!(
+        crate::window::repo_watch::worktree_dir_watched(&reload, other),
+        "setup: an expanded folder was not watched"
+    );
+    crate::host::linux::common::ui::files_tree::show_tree_compare_files(
+        &reload,
+        Path::new("nested/a.txt"),
+        Path::new("other/b.txt"),
+    );
+    assert!(reload.editor.compare_showing(), "the pair did not open");
+    crate::host::linux::common::ui::files_tree::toggle_tree_dir(&reload, nested);
+    crate::host::linux::common::ui::files_tree::toggle_tree_dir(&reload, other);
+    assert!(
+        !reload.changes.expanded.borrow().contains(other),
+        "the compare parent did not collapse"
+    );
+    assert!(
+        crate::window::repo_watch::worktree_dir_watched(&reload, other),
+        "collapsing the parent of a compare side dropped that watch"
+    );
+    assert!(
+        crate::window::repo_watch::worktree_dir_watched(&reload, nested),
+        "collapsing the parent of the other compare side dropped that watch"
+    );
+}
+
+#[gtk::test]
+fn compare_markdown_preview_follows_buffer() {
+    let _ = adw::init();
+    let pane = EditorPane::new(None);
+    pane.show_compare_files(
+        Path::new("docs/a.md"),
+        "./docs/a.md",
+        None,
+        "Hello\n",
+        Path::new("docs/b.md"),
+        "./docs/b.md",
+        None,
+        "Other\n",
+        None,
+    );
+    insert_compare_suffix(&pane.compare_left_buf, "FRESH-LINE\n");
+    let body = preview_label_text(&pane.compare_left_md_box);
+    assert!(
+        body.contains("FRESH-LINE"),
+        "the preview stayed on the old text: {body}"
+    );
+}

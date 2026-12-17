@@ -390,6 +390,11 @@ pub(crate) struct EditorPane {
     autosave_after_load: Rc<Cell<bool>>,
     /// The changed-on-disk choice asked to write this buffer once.
     overwrite_stale_disk: Rc<Cell<bool>>,
+    /// Next write of this compare pane may replace a file changed outside the editor.
+    compare_stale_overwrite: Rc<Cell<Option<bool>>>,
+    /// Reload / Write is about a compare pane, not the single open file.
+    disk_choice_compare: Rc<Cell<bool>>,
+    disk_choice_right: Rc<Cell<bool>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
     /// Preview paint is waiting until the Editor column has settled.
     preview_layout_wait: Rc<Cell<bool>>,
@@ -2193,6 +2198,9 @@ impl EditorPane {
             editing_frozen: Rc::new(Cell::new(false)),
             autosave_after_load: Rc::new(Cell::new(false)),
             overwrite_stale_disk: Rc::new(Cell::new(false)),
+            compare_stale_overwrite: Rc::new(Cell::new(None)),
+            disk_choice_compare: Rc::new(Cell::new(false)),
+            disk_choice_right: Rc::new(Cell::new(false)),
             preview_rebuild_queued: Rc::new(Cell::new(false)),
             preview_layout_wait: Rc::new(Cell::new(false)),
             md_index,
@@ -4518,11 +4526,227 @@ impl EditorPane {
         })
     }
 
-    /// The pane was written. The baseline becomes `text`.
+    /// The pane was written. The baseline becomes `text`, and that path's undo entry matches.
     pub(crate) fn note_compare_written(&self, right: bool, text: &str, mtime: Option<SystemTime>) {
         self.compare_saved(right).replace(Some(text.to_string()));
         self.compare_mtime(right).set(mtime);
+        if let Some(rel) = self.compare_bar_rel(right) {
+            self.stamp_undo_saved(&rel, text, mtime);
+        }
         self.sync_dirty();
+    }
+
+    /// Unsaved typing in one compare pane. The other pane does not count.
+    #[must_use]
+    pub(crate) fn compare_side_unsaved(&self, right: bool) -> bool {
+        self.compare_pane_dirty(right)
+    }
+
+    /// Text in one compare pane.
+    #[must_use]
+    pub(crate) fn compare_side_text(&self, right: bool) -> String {
+        self.compare_buffer_text(right)
+    }
+
+    /// Last saved text for one compare pane.
+    #[must_use]
+    pub(crate) fn compare_saved_text(&self, right: bool) -> Option<String> {
+        let saved = self.compare_saved(right);
+        saved.borrow().clone()
+    }
+
+    /// Replace one clean compare pane with bytes from outside this editor.
+    pub(crate) fn adopt_compare_disk(&self, right: bool, text: &str, mtime: Option<SystemTime>) {
+        let buf = if right {
+            self.compare_right_buf.clone()
+        } else {
+            self.compare_left_buf.clone()
+        };
+        self.compare_applying.set(true);
+        buf.begin_irreversible_action();
+        buf.set_text(text);
+        buf.end_irreversible_action();
+        self.compare_applying.set(false);
+        self.compare_saved(right).replace(Some(text.to_string()));
+        self.compare_mtime(right).set(mtime);
+        if let Some(rel) = self.compare_bar_rel(right) {
+            self.stamp_undo_saved(&rel, text, mtime);
+        }
+        self.apply_compare_side(right);
+        self.cancel_autosave();
+        self.sync_dirty();
+    }
+
+    /// A clean path whose stored mtime is not the file's mtime should be read again.
+    #[must_use]
+    pub(crate) fn clean_path_mtime_moved(&self, rel: &Path, disk_mtime: SystemTime) -> bool {
+        if self.path_unsaved(rel) {
+            return false;
+        }
+        self.path_stored_mtime(rel)
+            .is_some_and(|stored| stored != disk_mtime)
+    }
+
+    /// The next write of this compare pane may replace an outside edit.
+    pub(crate) fn allow_compare_stale(&self, right: bool) {
+        self.compare_stale_overwrite.set(Some(right));
+    }
+
+    #[must_use]
+    pub(crate) fn take_compare_stale(&self, right: bool) -> bool {
+        if self.compare_stale_overwrite.get() == Some(right) {
+            self.compare_stale_overwrite.set(None);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Reload / Write targets this compare pane.
+    pub(crate) fn arm_disk_choice_compare(&self, right: bool) {
+        self.disk_choice_compare.set(true);
+        self.disk_choice_right.set(right);
+    }
+
+    pub(crate) fn clear_disk_choice_compare(&self) {
+        self.disk_choice_compare.set(false);
+    }
+
+    /// `Some(right)` when the open Reload / Write choice is a compare pane.
+    #[must_use]
+    pub(crate) fn peek_disk_choice_compare(&self) -> Option<bool> {
+        if self.disk_choice_compare.get() {
+            Some(self.disk_choice_right.get())
+        } else {
+            None
+        }
+    }
+
+    /// Take the compare-pane choice. `None` is the single open file.
+    #[must_use]
+    pub(crate) fn take_disk_choice_compare(&self) -> Option<bool> {
+        let choice = self.peek_disk_choice_compare();
+        self.clear_disk_choice_compare();
+        choice
+    }
+
+    fn path_unsaved(&self, rel: &Path) -> bool {
+        if self.compare_showing() {
+            if let Some((left, right)) = self.compare_paths() {
+                if left == rel {
+                    return self.compare_pane_dirty(false);
+                }
+                if right == rel {
+                    return self.compare_pane_dirty(true);
+                }
+            }
+        }
+        let found = {
+            let map = self.undo_files.borrow();
+            map.get(rel)
+                .map(|entry| (entry.buf.clone(), entry.original.clone()))
+        };
+        let Some((buf, original)) = found else {
+            return false;
+        };
+        let text = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        text != original
+    }
+
+    fn path_stored_mtime(&self, rel: &Path) -> Option<SystemTime> {
+        let from_undo = {
+            let map = self.undo_files.borrow();
+            map.get(rel).and_then(|entry| entry.mtime)
+        };
+        if from_undo.is_some() {
+            return from_undo;
+        }
+        let (left, right) = self.compare_paths()?;
+        if left == rel {
+            self.compare_left_mtime.get()
+        } else if right == rel {
+            self.compare_right_mtime.get()
+        } else {
+            None
+        }
+    }
+
+    /// One path, one buffer. A compare save stores that path's text and mtime.
+    fn stamp_undo_saved(&self, rel: &Path, text: &str, mtime: Option<SystemTime>) {
+        let existing = {
+            let map = self.undo_files.borrow();
+            map.get(rel).map(|entry| entry.buf.clone())
+        };
+        let Some(buf) = existing else {
+            self.insert_undo_saved(rel, text, mtime);
+            return;
+        };
+        let current = buf
+            .text(&buf.start_iter(), &buf.end_iter(), true)
+            .to_string();
+        if current != text {
+            self.disk_reload.set(true);
+            buf.begin_irreversible_action();
+            buf.set_text(text);
+            buf.end_irreversible_action();
+            self.disk_reload.set(false);
+        }
+        let mut map = self.undo_files.borrow_mut();
+        let Some(entry) = map.get_mut(rel) else {
+            return;
+        };
+        if current != text {
+            entry.floor = text.to_string();
+            entry.undo.clear();
+            entry.redo.clear();
+        }
+        entry.original = text.to_string();
+        entry.captured.clone_from(&entry.original);
+        if mtime.is_some() {
+            entry.mtime = mtime;
+        }
+    }
+
+    fn insert_undo_saved(&self, rel: &Path, text: &str, mtime: Option<SystemTime>) {
+        let buf = sourceview5::Buffer::builder().enable_undo(true).build();
+        self.disk_reload.set(true);
+        buf.begin_irreversible_action();
+        buf.set_text(text);
+        buf.end_irreversible_action();
+        self.disk_reload.set(false);
+        self.undo_files.borrow_mut().insert(
+            rel.to_path_buf(),
+            FileUndo {
+                buf: buf.clone(),
+                floor: text.to_string(),
+                original: text.to_string(),
+                mtime,
+                captured: text.to_string(),
+                undo: Vec::new(),
+                redo: Vec::new(),
+                load: stream_load::LoadPhase::Complete,
+                user_edit_during_load: false,
+            },
+        );
+        self.watch_file_buffer(rel, &buf);
+    }
+
+    fn stamp_undo_mtime(&self, rel: &Path, mtime: SystemTime) {
+        let mut map = self.undo_files.borrow_mut();
+        let Some(entry) = map.get_mut(rel) else {
+            return;
+        };
+        entry.mtime = Some(mtime);
+    }
+
+    /// The compare pane saw the same bytes with a new stamp.
+    pub(crate) fn note_compare_disk_same(&self, right: bool, mtime: SystemTime) {
+        self.compare_mtime(right).set(Some(mtime));
+        if let Some(rel) = self.compare_bar_rel(right) {
+            self.stamp_undo_mtime(&rel, mtime);
+        }
     }
 
     fn compare_editors_dirty(&self) -> bool {
@@ -4624,12 +4848,32 @@ impl EditorPane {
         if self.compare_applying.get() || self.compare_open_pending.get() {
             return;
         }
+        self.refill_compare_preview(right);
         if self.compare_side_streaming(right) || !self.compare_pane_accepts_edits(right) {
             return;
         }
         self.note_typing();
         self.sync_dirty_while_typing();
         self.arm_autosave();
+    }
+
+    /// A markdown pane shows the buffer it has now, not the last paint.
+    fn refill_compare_preview(&self, right: bool) {
+        let Some(rel) = self.compare_bar_rel(right) else {
+            return;
+        };
+        if !paths::is_markdown_path(&rel) {
+            return;
+        }
+        let mode = if right {
+            self.compare_right_mode.get()
+        } else {
+            self.compare_left_mode.get()
+        };
+        if mode == MdViewMode::Editor {
+            return;
+        }
+        self.apply_compare_side(right);
     }
 
     fn watch_compare_buffers(&self) {
@@ -5044,6 +5288,34 @@ impl EditorPane {
         if self.preview_visible() {
             self.rebuild_markdown_preview();
         }
+    }
+
+    /// A clean reused buffer was behind the bytes just read. Scroll is left to the open.
+    fn adopt_reused_disk(&self, rel: &Path, text: &str) {
+        self.disk_reload.set(true);
+        self.clear_open_anchor();
+        self.open_top_gen.set(0);
+        self.original.replace(Some(text.to_string()));
+        let buf = self.live();
+        buf.begin_irreversible_action();
+        buf.set_text(text);
+        buf.end_irreversible_action();
+        {
+            let mut map = self.undo_files.borrow_mut();
+            if let Some(entry) = map.get_mut(rel) {
+                entry.floor = text.to_string();
+                entry.original = text.to_string();
+                entry.captured.clone_from(&entry.original);
+                entry.undo.clear();
+                entry.redo.clear();
+            }
+        }
+        self.disk_reload.set(false);
+        self.cancel_autosave();
+        self.external_warn.replace(None);
+        self.flush_undo_store();
+        self.sync_dirty();
+        self.sync_undo_redo();
     }
 
     /// A new file view ends a disk-reload scroll that is still running.
@@ -8338,12 +8610,7 @@ impl EditorPane {
                         .text(&buf.start_iter(), &buf.end_iter(), false)
                         .to_string();
                     let already = painted.borrow().as_deref() == Some(text.as_str());
-                    // Blocks left over from the previous text are not a live paint.
-                    // A reload clears the painted record so the new text can land.
-                    let live = painted.borrow().is_some()
-                        && preview_box_has_body(md_box)
-                        && !nav.painted_blocks.borrow().is_empty();
-                    if !already && !live {
+                    if !already {
                         fill_markdown_preview(md_box, &text, nav);
                         painted.replace(Some(text));
                     }
@@ -9495,9 +9762,16 @@ impl EditorPane {
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
         let reused = self.reuse_file_buffer(rel);
+        let mut adopted_disk = false;
         if reused {
             if stream.is_some() {
                 self.cancel_editor_stream();
+            }
+            let saved = self.original.borrow().clone();
+            let clean = saved.as_deref() == Some(self.buffer_text().as_str());
+            if clean && self.buffer_text() != text {
+                self.adopt_reused_disk(rel, text);
+                adopted_disk = true;
             }
         } else {
             self.load_file_buffer(rel, text, language.as_ref(), workdir, stream);
@@ -9556,6 +9830,13 @@ impl EditorPane {
         self.media_stamp.set(None);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        if adopted_disk {
+            if let Some(root) = workdir {
+                if let Some(mtime) = disk_mtime_of(root, rel) {
+                    self.set_file_mtime(mtime, true);
+                }
+            }
+        }
         self.sync_gitignore_button(workdir);
         self.refresh_edited_menu();
         self.md_workdir
@@ -13174,6 +13455,15 @@ fn swap_widget_parents(a: &gtk::Widget, b: &gtk::Widget) {
     b.unparent();
     a.set_parent(&parent_b);
     b.set_parent(&parent_a);
+}
+
+fn disk_mtime_of(root: &Path, rel: &Path) -> Option<SystemTime> {
+    let abs = crate::workdir::jail_abs(root, rel).ok()?;
+    let meta = std::fs::symlink_metadata(abs).ok()?;
+    if meta.is_dir() {
+        return None;
+    }
+    meta.modified().ok()
 }
 
 fn preview_box_has_body(host: &gtk::Box) -> bool {
