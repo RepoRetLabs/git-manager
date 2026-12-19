@@ -1,7 +1,7 @@
 ---
 title: "switch-quiet-v1 — order of operations"
 description: "Goals, constraints, and the six-phase order for repository-switch reliability and idle quiet."
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -11,6 +11,7 @@ related:
   - ./README.md
   - ./switch-io.md
   - ./idle-wake.md
+  - ./idle-retain.md
   - ../../WORKBOARD.md
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/testing.md
@@ -23,7 +24,7 @@ last_updated: "2026-12-18"
 
 **Annex index:** [README.md](./README.md)
 
-The active-phase packet is [idle-wake.md](./idle-wake.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`.
+The active-phase packet is [idle-retain.md](./idle-retain.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`. `idle-wake` shipped in `b5e8cdba`.
 
 ## 1. Goals and non-goals
 
@@ -65,7 +66,7 @@ History, merge, and push stay on gix. Do not vendor libgit2.
 | `history_page_is_current` compares generation and `repo_open`. It does not compare the path | A history event from the previous repository applies until `history_gen` moves |
 | `read_repository_open` already runs off the UI thread | Extend that payload. Do not add a second worker family |
 | `reset_repo_view` calls `rebuild_ignore_set` before `show_open_load_bar` | A large index freezes the window before the load bar paints. `switch-io` moves that work |
-| `status_poll_delay` returns 2s when focused and 5s when blurred | Blur still runs `git::load_status`. File monitors cover expanded folders and git metadata, not collapsed directories |
+| `status_poll_delay` returns 2s when focused and `None` when unfocused (`b5e8cdba`) | A collapsed-folder edit waits until focus. Expanded folders and git metadata stay on FileMonitors |
 | Header ticks in `editor.rs` and `markdown/helper.rs` reschedule every frame | Break them when width is unchanged. Re-arm from the width and map signals those files already connect |
 | `note_archive_activity` is one 120s shot (`AUTO_ARCHIVE_IDLE_DELAY`) | Unfocused fire re-arms the same delay. It is not a loop |
 
@@ -201,6 +202,7 @@ Each phase: name the fail-first test, run it red, then implement, then `cargo fm
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Active packet is idle-retain. idle-wake shipped in `b5e8cdba` (2026-12-18) |
 | 1.0.2 | Active packet is idle-wake. switch-io shipped in `8f388c0f` (2026-12-18) |
 | 1.0.1 | Active packet is switch-io. switch-guard shipped in `b7deeb8e` (2026-12-18) |
 | 1.0.0 | Order for switch-guard through data-button (2026-12-18) |

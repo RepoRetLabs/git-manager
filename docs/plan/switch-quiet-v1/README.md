@@ -1,7 +1,7 @@
 ---
 title: "switch-quiet-v1 — program annex"
 description: "Repository-switch reliability, then idle wakeups, retained buffers, and two header removals."
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -10,9 +10,9 @@ doc_type: plan
 related:
   - ../../WORKBOARD.md
   - ./OOO.md
-  - ./switch-guard.md
   - ./switch-io.md
   - ./idle-wake.md
+  - ./idle-retain.md
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/testing.md
 last_updated: "2026-12-18"
@@ -30,7 +30,7 @@ last_updated: "2026-12-18"
 |-------|--------|
 | **Program id** | `switch-quiet-v1` |
 | **Status** | active |
-| **Next phase** | `idle-wake` |
+| **Next phase** | `idle-retain` |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../CHANGELOG.md). [SECURITY.md](../../../SECURITY.md) only when a phase changes the trust write-up |
 
 ## Contents of this annex
@@ -41,7 +41,8 @@ last_updated: "2026-12-18"
 | [OOO.md](./OOO.md) | Goals, order, allow lists, and the steps for every phase |
 | [switch-guard.md](./switch-guard.md) | Shipped brief for moving history and file tokens with the open |
 | [switch-io.md](./switch-io.md) | Shipped brief for building the open view off the UI thread |
-| [idle-wake.md](./idle-wake.md) | Active brief for stopping unfocused polls, header ticks, and the idle history drain |
+| [idle-wake.md](./idle-wake.md) | Shipped brief for stopping unfocused polls, header ticks, and the idle history drain |
+| [idle-retain.md](./idle-retain.md) | Active brief for dropping buffers that are off screen and deferring the unfocused archive |
 
 A later phase gets its own brief when its board row becomes `active`. Until then its steps live in [OOO.md](./OOO.md).
 
@@ -69,6 +70,7 @@ Run the board’s `active` row only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | idle-wake shipped in `b5e8cdba`. Next phase is idle-retain (2026-12-18) |
 | 1.0.2 | switch-io shipped in `8f388c0f`. Next phase is idle-wake (2026-12-18) |
 | 1.0.1 | switch-guard shipped in `b7deeb8e`. Next phase is switch-io (2026-12-18) |
 | 1.0.0 | Open the annex. Next phase is switch-guard (2026-12-18) |

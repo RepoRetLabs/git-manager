@@ -1,8 +1,8 @@
 ---
 title: "idle-wake"
 description: "Brief for stopping unfocused status and Tools polls, perpetual header ticks, and the history drain when no page is in flight."
-version: "1.0.0"
-status: active
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
@@ -18,7 +18,7 @@ last_updated: "2026-12-18"
 
 # idle-wake
 
-**Board row:** `idle-wake` is `active`. Commit is `—`.
+**Board row:** `idle-wake` is `done` in `b5e8cdba`.
 
 **Order:** [OOO.md](./OOO.md) §4. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`.
 
@@ -84,4 +84,5 @@ Today that call is `Some(STATUS_POLL_BLURRED)` (5s). A sleep is not the proof.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Shipped in `b5e8cdba` (2026-12-18) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |
