@@ -1097,24 +1097,21 @@ pub(crate) fn run_local_refresh(reload: &HistoryReload) {
 
 /// Focused window. A hidden or minimised window does not tick.
 pub(crate) const STATUS_POLL_FOCUSED: Duration = Duration::from_secs(2);
-/// Window on screen without focus.
+/// Former unfocused interval. An unfocused window does not poll.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const STATUS_POLL_BLURRED: Duration = Duration::from_secs(5);
 
 /// How long to wait before the next status read.
 ///
-/// `None` pauses the timer. Minimised and hidden both pause. The same rule
-/// is used on every platform from the window's own visible, active, and
-/// toplevel state.
+/// `None` pauses the timer. An unfocused, minimised, or hidden window pauses.
+/// The same rule is used on every platform from the window's own visible,
+/// active, and toplevel state.
 #[must_use]
 pub(crate) fn status_poll_delay(active: bool, visible: bool, minimized: bool) -> Option<Duration> {
-    if !visible || minimized {
+    if !visible || minimized || !active {
         return None;
     }
-    Some(if active {
-        STATUS_POLL_FOCUSED
-    } else {
-        STATUS_POLL_BLURRED
-    })
+    Some(STATUS_POLL_FOCUSED)
 }
 
 fn poll_window(reload: &HistoryReload) -> Option<gtk::Window> {
@@ -3310,10 +3307,7 @@ mod live_status_tests {
             status_poll_delay(true, true, false),
             Some(STATUS_POLL_FOCUSED)
         );
-        assert_eq!(
-            status_poll_delay(false, true, false),
-            Some(STATUS_POLL_BLURRED)
-        );
+        assert_eq!(status_poll_delay(false, true, false), None);
         assert_eq!(STATUS_POLL_FOCUSED.as_secs(), 2);
         assert_eq!(STATUS_POLL_BLURRED.as_secs(), 5);
         assert!(status_poll_delay(true, false, false).is_none());
@@ -3831,8 +3825,11 @@ mod live_status_tests {
         });
     }
 
+    /// A collapsed-folder edit stays out of Changes while the window is unfocused.
+    /// Focusing the window reads status and lists the file. The status poll
+    /// stays down for the whole unfocused stretch, and Changes is not repainted.
     #[gtk::test]
-    fn collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint() {
+    fn collapsed_edit_waits_for_focus_and_an_unfocused_window_does_not_poll() {
         // Every wait below ends on a condition; the deadline only bounds a
         // loaded :0 run, so a passing run is not slower.
         const SETTLE_MS: u64 = 30_000;
@@ -3840,7 +3837,7 @@ mod live_status_tests {
         let reload = crate::window::center_open::test_reload();
         if !window_manager_present() {
             eprintln!(
-                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                "collapsed_edit_waits_for_focus_and_an_unfocused_window_does_not_poll: \
                  no window manager (_NET_SUPPORTING_WM_CHECK is unset); skipping"
             );
             return;
@@ -3862,7 +3859,7 @@ mod live_status_tests {
         let window = host_window(&reload);
         let Some(blur) = blur_window(&window) else {
             eprintln!(
-                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                "collapsed_edit_waits_for_focus_and_an_unfocused_window_does_not_poll: \
                  no window manager (the repository window stayed focused); skipping"
             );
             stop_status_poll(&reload);
@@ -3886,33 +3883,25 @@ mod live_status_tests {
             !window.is_active(),
             "the live check runs while the window is unfocused"
         );
+        let watch = window.clone();
+        let hold = blur.clone();
+        let reload_wait = reload.clone();
         crate::test_support::pump_until_for(
-            || {
-                format!(
-                    "status poll armed, visible {}, active {}",
-                    window.is_visible(),
-                    window.is_active()
-                )
-            },
+            || "status poll stops while the window is unfocused".to_string(),
             SETTLE_MS,
-            || status_poll_armed(&reload),
-        );
-        let runs = status_run_count(&reload);
-        crate::test_support::pump_until_for(
-            || {
-                format!(
-                    "an unchanged status read finished, runs {}, repaints {}",
-                    status_run_count(&reload),
-                    changes_repaint_count(&reload)
-                )
+            move || {
+                if watch.is_active() {
+                    hold.present();
+                }
+                watch.is_visible()
+                    && !watch.is_active()
+                    && !status_poll_armed(&reload_wait)
+                    && !reload_wait.status_inflight.get()
             },
-            SETTLE_MS,
-            || status_run_count(&reload) > runs && !reload.status_inflight.get(),
         );
-        assert_eq!(
-            changes_repaint_count(&reload),
-            0,
-            "an unchanged status does not repaint the Changes list"
+        assert!(
+            !status_poll_armed(&reload),
+            "an unfocused window kept the status poll"
         );
         let readme = work.join(".git-mgr").join("data").join("README.md");
         let mut idle_passes = 0u32;
@@ -3950,22 +3939,44 @@ mod live_status_tests {
             0,
             "settling watches does not repaint an unchanged Changes list"
         );
+        assert!(
+            !status_poll_armed(&reload),
+            "settling watches armed the status poll while unfocused"
+        );
         clear_files_disk_paths();
         set_record_files_disk_paths(true);
         let _stop_path_log = StopPathLog;
         let runs_before = status_run_count(&reload);
         std::fs::write(work.join("nested").join("live.txt"), "live\n").expect("edit");
+        let mut idle_passes = 0u32;
+        let mut regained = false;
         let watch = window.clone();
         let hold = blur.clone();
-        let showed = crate::test_support::try_pump_until_for(SETTLE_MS, || {
+        let reload_quiet = reload.clone();
+        let stayed = crate::test_support::try_pump_until_for(SETTLE_MS, || {
             if watch.is_active() {
                 hold.present();
             }
-            !watch.is_active() && unstaged_has(&reload, "nested/live.txt")
+            if watch.is_active() {
+                regained = true;
+                return true;
+            }
+            let quiet = !status_poll_armed(&reload_quiet)
+                && !reload_quiet.status_inflight.get()
+                && !reload_quiet.status_pending.get()
+                && reload_quiet.files_debounce.borrow().is_none()
+                && !unstaged_has(&reload_quiet, "nested/live.txt")
+                && status_run_count(&reload_quiet) == runs_before;
+            if quiet {
+                idle_passes = idle_passes.saturating_add(1);
+            } else {
+                idle_passes = 0;
+            }
+            idle_passes >= 3
         });
-        if !showed && window.is_active() {
+        if regained {
             eprintln!(
-                "collapsed_edit_shows_without_refocus_and_a_quiet_tick_does_not_repaint: \
+                "collapsed_edit_waits_for_focus_and_an_unfocused_window_does_not_poll: \
                  the repository window regained focus; skipping"
             );
             stop_status_poll(&reload);
@@ -3973,12 +3984,13 @@ mod live_status_tests {
             return;
         }
         assert!(
-            showed,
-            "nested/live.txt is in Changes while unfocused, active {}, runs {}, repaints {}, watches {:?}",
+            stayed,
+            "unfocused edit did not stay quiet, active {}, runs {} -> {}, listed {}, poll {}",
             window.is_active(),
+            runs_before,
             status_run_count(&reload),
-            changes_repaint_count(&reload),
-            files_disk_paths()
+            unstaged_has(&reload, "nested/live.txt"),
+            status_poll_armed(&reload)
         );
         // Other tests on this GTK thread can log their own paths here.
         let ours: Vec<_> = files_disk_paths()
@@ -3989,13 +4001,28 @@ mod live_status_tests {
             ours.is_empty(),
             "a collapsed folder edit is not a file watch, paths {ours:?}"
         );
+        assert_eq!(
+            changes_repaint_count(&reload),
+            0,
+            "an unfocused window repainted Changes"
+        );
+        blur.set_visible(false);
+        window.set_can_focus(true);
+        window.present();
+        let reload_focus = reload.clone();
+        let showed = crate::test_support::try_pump_until_for(SETTLE_MS, || {
+            window.is_active() && unstaged_has(&reload_focus, "nested/live.txt")
+        });
         assert!(
-            !window.is_active(),
-            "the edit showed while the window stayed unfocused"
+            showed,
+            "nested/live.txt stayed out of Changes after focus, active {}, runs {} -> {}",
+            window.is_active(),
+            runs_before,
+            status_run_count(&reload)
         );
         assert!(
             status_run_count(&reload) > runs_before,
-            "the background status read is what lists the edit, runs {} -> {}",
+            "focus did not read status, runs {} -> {}",
             runs_before,
             status_run_count(&reload)
         );

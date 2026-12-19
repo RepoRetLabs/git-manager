@@ -1860,6 +1860,14 @@ pub(crate) fn wire_window(
             let active = window.is_active();
             let open = reload.opened_repo.borrow().clone();
             arm_status_poll(&reload);
+            if active {
+                ensure_tools_busy_poll(&reload);
+            } else {
+                let tick = reload.tools_busy_tick.borrow_mut().take();
+                if let Some(id) = tick {
+                    id.remove();
+                }
+            }
             if active && open.is_some() {
                 request_live_status(&reload);
             }

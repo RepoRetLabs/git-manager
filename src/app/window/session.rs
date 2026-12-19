@@ -345,6 +345,8 @@ pub(crate) struct HistoryReload {
     pub(crate) history_gen: Rc<Cell<u64>>,
     pub(crate) history_exhausted: Rc<Cell<bool>>,
     pub(crate) history_inflight: Rc<Cell<bool>>,
+    /// 20ms drain of history pages. Armed only while a page is in flight.
+    pub(crate) history_drain: Rc<RefCell<Option<glib::SourceId>>>,
     /// Full commit id to expand once History has loaded it.
     pub(crate) history_reveal_id: Rc<RefCell<Option<String>>>,
     /// True after a reveal already switched to the checked-out branch.

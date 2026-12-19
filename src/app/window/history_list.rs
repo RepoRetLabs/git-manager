@@ -141,6 +141,7 @@ pub(crate) fn request_history_refresh(reload: &HistoryReload) {
         .set(reload.history_gen.get().wrapping_add(1));
     reload.history_exhausted.set(false);
     request_history_page(reload, None, false);
+    super::arm_history_drain(reload);
 }
 
 pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>, reset: bool) {
@@ -160,6 +161,7 @@ pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>
     let branch = reload.selected_branch.borrow().clone();
     let gen = reload.history_gen.get();
     reload.history_inflight.set(true);
+    super::arm_history_drain(reload);
     let tx = reload.history_tx.clone();
     std::thread::spawn(move || {
         let result = fetch_commit_page(&path, branch.as_deref(), after.as_deref());

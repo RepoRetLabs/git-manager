@@ -157,6 +157,10 @@ pub(crate) struct Chrome {
     pub(crate) settled_column: Rc<Cell<Option<(i32, i32)>>>,
     /// Undo and Redo should be on screen once the editor half has settled.
     pub(crate) undo_show: Rc<Cell<bool>>,
+    /// Header room tick is running. Cleared when the room repeats or the helper hides.
+    room_tick: Rc<Cell<bool>>,
+    /// Last room the header tick measured. `i32::MIN` means none yet.
+    seen_room: Rc<Cell<i32>>,
 }
 
 pub(crate) fn build() -> Chrome {
@@ -276,6 +280,8 @@ pub(crate) fn build() -> Chrome {
         column_hits: Rc::new(Cell::new(0)),
         settled_column: Rc::new(Cell::new(None)),
         undo_show: Rc::new(Cell::new(false)),
+        room_tick: Rc::new(Cell::new(false)),
+        seen_room: Rc::new(Cell::new(i32::MIN)),
     };
     // GtkWidget has no width notification. Follow the allocation until it
     // repeats, then stop. Window resizes call fit(), which can show buttons
@@ -637,11 +643,22 @@ pub(crate) fn bind(pane: &EditorPane) {
     chrome
         .fitted
         .set(i32::try_from(HELPER_BUTTONS).unwrap_or(0));
+    sync(pane);
+}
+
+/// Sample the helper room until it repeats, then stop. Width and map handlers
+/// call [`fit`], which arms this again.
+fn arm_header_room_watch(pane: &EditorPane) {
+    if pane.md_helper.room_tick.get() {
+        return;
+    }
+    pane.md_helper.room_tick.set(true);
     let pane_room = pane.clone();
-    let seen_room = Rc::new(Cell::new(i32::MIN));
     pane.header_row.add_tick_callback(move |header, _| {
         if !pane_room.md_helper.group.is_visible() {
-            return gtk::glib::ControlFlow::Continue;
+            pane_room.md_helper.room_tick.set(false);
+            pane_room.md_helper.seen_room.set(i32::MIN);
+            return gtk::glib::ControlFlow::Break;
         }
         if !pill_on_header(&pane_room) {
             let width = pane_room.md_helper.center.width();
@@ -651,8 +668,9 @@ pub(crate) fn bind(pane: &EditorPane) {
             let room = width
                 .saturating_sub(pane_room.md_helper.group.margin_start())
                 .saturating_sub(pane_room.md_helper.group.margin_end());
-            if seen_room.replace(room) == room {
-                return gtk::glib::ControlFlow::Continue;
+            if pane_room.md_helper.seen_room.replace(room) == room {
+                pane_room.md_helper.room_tick.set(false);
+                return gtk::glib::ControlFlow::Break;
             }
             apply_helper_room(&pane_room, room);
             header.queue_allocate();
@@ -661,15 +679,15 @@ pub(crate) fn bind(pane: &EditorPane) {
         let Some(room) = helper_room(&pane_room) else {
             return gtk::glib::ControlFlow::Continue;
         };
-        if seen_room.replace(room) == room {
-            return gtk::glib::ControlFlow::Continue;
+        if pane_room.md_helper.seen_room.replace(room) == room {
+            pane_room.md_helper.room_tick.set(false);
+            return gtk::glib::ControlFlow::Break;
         }
         if sync_helper_collapse(&pane_room) {
             header.queue_allocate();
         }
         gtk::glib::ControlFlow::Continue
     });
-    sync(pane);
 }
 
 fn wire_table_cells(pane: &EditorPane) {
@@ -882,6 +900,7 @@ pub(crate) fn fit(pane: &EditorPane) {
     if !pane.md_helper.ready.get() || !pane.md_helper.group.is_visible() {
         return;
     }
+    arm_header_room_watch(pane);
     // Split places the pill from the Editor column during header allocate.
     // Margins on the spacer would slide the mode buttons and are not the center.
     if pill_on_header(pane) {

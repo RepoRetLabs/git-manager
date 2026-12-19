@@ -409,6 +409,8 @@ pub(crate) struct EditorPane {
     index_hide_gen: Rc<Cell<u32>>,
     index_width_tick: Rc<Cell<bool>>,
     index_last_preview_width: Rc<Cell<i32>>,
+    /// Header column tick is running. Cleared once the column repeats.
+    column_tick: Rc<Cell<bool>>,
     /// Editor header bar. The helper group is packed here, left of the mode cluster.
     pub(crate) file_header: gtk::Box,
     /// Italic, bold, lists, table, picture, and link. One group for the focused editor.
@@ -1012,8 +1014,6 @@ impl EditorPane {
         let split_widget_slot: Rc<RefCell<Option<gtk::Widget>>> = Rc::new(RefCell::new(None));
         let split_layout_for_pos = split_layout_slot.clone();
         let split_widget_for_pos = split_widget_slot.clone();
-        let split_layout_for_tick = split_layout_slot.clone();
-        let split_widget_for_tick = split_widget_slot.clone();
         let settled_column = md_helper.settled_column.clone();
         let duo_header = Rc::new(Cell::new(false));
         let duo_on = duo_header.clone();
@@ -1824,6 +1824,7 @@ impl EditorPane {
             let mut split_slot = duo_split.borrow_mut();
             *split_slot = Some(split);
         }
+        let column_watch: Rc<RefCell<Option<EditorPane>>> = Rc::new(RefCell::new(None));
         {
             let header = header_row.clone();
             let duo = duo_header.clone();
@@ -1831,7 +1832,16 @@ impl EditorPane {
             let rule = duo_rule.clone();
             let progress = compare_header_progress.clone();
             let resizing = resize_drag.clone();
+            let watch_slot = column_watch.clone();
             compare_split.connect_notify_local(Some("width"), move |split, _| {
+                let pane = {
+                    let slot = watch_slot.borrow();
+                    slot.clone()
+                };
+                if let Some(pane) = pane {
+                    pane.start_header_column_watch();
+                    pane.start_index_width_watch();
+                }
                 if !duo_header_follows_split(duo.get(), true) {
                     return;
                 }
@@ -1876,62 +1886,6 @@ impl EditorPane {
         stack.append(&chrome_clip);
         stack.append(&pages);
         editor_column_root.set(Some(stack.upcast_ref()));
-        let pane_slot_fill: Rc<RefCell<Option<EditorPane>>> = Rc::new(RefCell::new(None));
-        {
-            // The header allocates before the split, so one pass sees the previous
-            // column. The next frame, after the editor host has moved, allocates again.
-            let header = header_row.clone();
-            let root_slot = editor_column_root.clone();
-            let column_prev = md_helper.column_prev.clone();
-            let column_hits = md_helper.column_hits.clone();
-            let settled_column = md_helper.settled_column.clone();
-            let layout_slot = split_layout_for_tick.clone();
-            let widget_slot = split_widget_for_tick.clone();
-            let pane_slot = pane_slot_fill.clone();
-            header_row.add_tick_callback(move |_, _| {
-                let split = header_split_half(&header);
-                let sample = if split {
-                    let layout = {
-                        let slot = layout_slot.borrow();
-                        slot.clone()
-                    };
-                    let widget = {
-                        let slot = widget_slot.borrow();
-                        slot.clone()
-                    };
-                    let root = root_slot.upgrade();
-                    match (layout, widget, root) {
-                        (Some(layout), Some(widget), Some(root)) => split_half_in_header(
-                            header.upcast_ref(),
-                            &widget,
-                            &layout,
-                            root.upcast_ref(),
-                        ),
-                        _ => None,
-                    }
-                } else if header.width() > 1 {
-                    Some((0, header.width()))
-                } else {
-                    None
-                };
-                let (stored, hits, _) =
-                    md_helper::note_column_sample(column_prev.get(), column_hits.get(), sample);
-                column_prev.set(stored);
-                column_hits.set(hits);
-                let column_changed = settled_column.replace(sample) != sample;
-                if column_changed {
-                    let pane = {
-                        let slot = pane_slot.borrow();
-                        slot.clone()
-                    };
-                    if let Some(pane) = pane {
-                        let _ = md_helper::sync_helper_collapse(&pane);
-                    }
-                    header.queue_allocate();
-                }
-                gtk::glib::ControlFlow::Continue
-            });
-        }
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
@@ -2214,6 +2168,7 @@ impl EditorPane {
             index_hide_gen: Rc::new(Cell::new(0)),
             index_width_tick: Rc::new(Cell::new(false)),
             index_last_preview_width: Rc::new(Cell::new(0)),
+            column_tick: Rc::new(Cell::new(false)),
             file_header: header_bar.clone(),
             md_helper,
             work_page,
@@ -2514,9 +2469,13 @@ impl EditorPane {
         pane.work_page.connect_map(clone!(
             #[strong]
             pane,
-            move |_| pane.start_index_width_watch()
+            move |_| {
+                pane.start_index_width_watch();
+                pane.start_header_column_watch();
+            }
         ));
         pane.start_index_width_watch();
+        pane.start_header_column_watch();
         pane.wire_compare_bars();
         pane.watch_compare_buffers();
         pane.watch_window_wrap_width();
@@ -2538,7 +2497,7 @@ impl EditorPane {
             }
         ));
         pane.md_index.widget().add_controller(index_motion);
-        *pane_slot_fill.borrow_mut() = Some(pane.clone());
+        *column_watch.borrow_mut() = Some(pane.clone());
         #[cfg(test)]
         stream_load::note_tracked_pane(&pane);
         if let Some(preview) = pane.work_page.child() {
@@ -3275,12 +3234,63 @@ impl EditorPane {
                 return glib::ControlFlow::Break;
             }
             let w = pane.index_measure_preview_width();
-            if w != pane.index_last_preview_width.replace(w) {
-                pane.recompute_index_kind();
+            if w <= 1 || w != pane.index_last_preview_width.replace(w) {
+                if w > 1 {
+                    pane.recompute_index_kind();
+                }
+                return glib::ControlFlow::Continue;
             }
-            glib::ControlFlow::Continue
+            pane.index_width_tick.set(false);
+            glib::ControlFlow::Break
         });
         self.recompute_index_kind();
+    }
+
+    /// Sample the editor column until the same width repeats, then stop.
+    /// Width and map handlers call this again.
+    fn start_header_column_watch(&self) {
+        if self.column_tick.get() {
+            return;
+        }
+        self.column_tick.set(true);
+        let pane = self.clone();
+        self.header_row.add_tick_callback(move |_, _| {
+            let sample = pane.header_column_sample();
+            let (stored, hits, _) = md_helper::note_column_sample(
+                pane.md_helper.column_prev.get(),
+                pane.md_helper.column_hits.get(),
+                sample,
+            );
+            pane.md_helper.column_prev.set(stored);
+            pane.md_helper.column_hits.set(hits);
+            if sample.is_none() {
+                return glib::ControlFlow::Continue;
+            }
+            let changed = pane.md_helper.settled_column.replace(sample) != sample;
+            if changed {
+                let _ = md_helper::sync_helper_collapse(&pane);
+                pane.header_row.queue_allocate();
+                return glib::ControlFlow::Continue;
+            }
+            pane.column_tick.set(false);
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn header_column_sample(&self) -> Option<(i32, i32)> {
+        let header = &self.header_row;
+        if header_split_half(header) {
+            split_half_in_header(
+                header.upcast_ref(),
+                self.md_split.upcast_ref(),
+                &self.md_split_layout,
+                self.stack.upcast_ref(),
+            )
+        } else if header.width() > 1 {
+            Some((0, header.width()))
+        } else {
+            None
+        }
     }
 
     fn recompute_index_kind(&self) {
@@ -3614,6 +3624,8 @@ impl EditorPane {
         // The header width property does not notify, so the helper would keep
         // the margins from the last mode change. Place it for this size.
         md_helper::fit(self);
+        self.start_header_column_watch();
+        self.start_index_width_watch();
         self.park_open_previews();
         self.settle_width_motion(WidthMotion::Resize, true);
         let pane = self.clone();

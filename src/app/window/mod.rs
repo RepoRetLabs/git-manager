@@ -904,6 +904,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         history_gen: Rc::new(Cell::new(0)),
         history_exhausted: Rc::new(Cell::new(true)),
         history_inflight: Rc::new(Cell::new(false)),
+        history_drain: Rc::new(RefCell::new(None)),
         history_reveal_id: Rc::new(RefCell::new(None)),
         history_reveal_retried: Rc::new(Cell::new(false)),
         history_scroll_pin: Rc::new(Cell::new(None)),
@@ -1175,27 +1176,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     );
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
-    glib::timeout_add_local(
-        std::time::Duration::from_millis(20),
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            history_rx,
-            move || {
-                loop {
-                    match history_rx.borrow_mut().try_recv() {
-                        Ok(event) => apply_history_page_event(&reload, event),
-                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                            return glib::ControlFlow::Break;
-                        }
-                    }
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
+    unsafe {
+        reload.list.set_data("gm-history-rx", history_rx.clone());
+    }
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -1209,6 +1192,53 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     wire_window(&reload, &window, &menu_button, &header, &restore, files);
 
     window.present();
+}
+
+/// Arm the 20ms history drain while a page is in flight.
+///
+/// The callback receives queued pages before it looks at `history_inflight`.
+/// One drain after that flag clears applies or drops a late page, then stops.
+pub(crate) fn arm_history_drain(reload: &HistoryReload) {
+    if !reload.history_inflight.get() {
+        return;
+    }
+    if reload.history_drain.borrow().is_some() {
+        return;
+    }
+    let history_rx = {
+        let ptr = unsafe {
+            reload
+                .list
+                .data::<Rc<RefCell<std::sync::mpsc::Receiver<HistoryPageEvent>>>>("gm-history-rx")
+        };
+        let Some(ptr) = ptr else {
+            return;
+        };
+        unsafe { ptr.as_ref().clone() }
+    };
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
+        loop {
+            let received = {
+                let rx = history_rx.borrow_mut();
+                rx.try_recv()
+            };
+            match received {
+                Ok(event) => apply_history_page_event(&queued, event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    queued.history_drain.borrow_mut().take();
+                    return glib::ControlFlow::Break;
+                }
+            }
+        }
+        if !queued.history_inflight.get() {
+            queued.history_drain.borrow_mut().take();
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
+    });
+    *reload.history_drain.borrow_mut() = Some(id);
 }
 
 #[cfg(test)]
