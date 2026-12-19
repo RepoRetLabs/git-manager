@@ -2667,6 +2667,28 @@ pub(crate) fn load_history_then(
     reload.stack.set_visible_child_name("open");
     show_open_load_bar(reload);
     let gen = bump_open_generation(reload);
+    reload
+        .history_gen
+        .set(reload.history_gen.get().wrapping_add(1));
+    reload.history_inflight.set(false);
+    reload
+        .changes
+        .line_stat_gen
+        .set(reload.changes.line_stat_gen.get().wrapping_add(1));
+    let line_stat_poll = reload.changes.line_stat_poll.borrow_mut().take();
+    if let Some(id) = line_stat_poll {
+        id.remove();
+    }
+    invalidate_live_status(reload);
+    let files_timer = reload.files_debounce.borrow_mut().take();
+    if let Some(id) = files_timer {
+        id.remove();
+    }
+    let local_timer = reload.debounce.borrow_mut().take();
+    if let Some(id) = local_timer {
+        id.remove();
+    }
+    reload.files_pending.borrow_mut().clear();
     #[cfg(test)]
     if !open_is_held(reload) {
         let finished = read_repository_open(&path, None, previous, isolate, need_history, carried);
@@ -3434,6 +3456,77 @@ mod live_status_tests {
                 && reload_wait.load_bar.opacity() == 0.0
                 && reload_wait.monitors.borrow().len() != before
         });
+    }
+
+    /// A newer open drops the previous repository's history page, line stats,
+    /// and waiting file refresh before the open worker is released.
+    #[gtk::test]
+    fn switch_drops_stale_history_before_the_open_read() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let old_history_gen = reload.history_gen.get();
+        let old_line_stat_gen = reload.changes.line_stat_gen.get();
+        assert_eq!(old_history_gen, 0, "a fresh reload starts history_gen at 0");
+        assert_eq!(
+            old_line_stat_gen, 0,
+            "a fresh reload starts line_stat_gen at 0"
+        );
+        reload.history_inflight.set(true);
+        {
+            let mut pending = reload.files_pending.borrow_mut();
+            pending.push(work.join("nested/keep.txt"));
+        }
+        schedule_files_disk_refresh(&reload, None);
+        schedule_local_refresh(&reload);
+        assert!(
+            reload.files_debounce.borrow().is_some(),
+            "files_debounce is armed before the open"
+        );
+        assert!(
+            reload.debounce.borrow().is_some(),
+            "debounce is armed before the open"
+        );
+        hold_open_runs(&reload, true);
+        let _release = ReleaseOpenHold(open_hold(&reload));
+        let _returned = load_history_then(&work, &reload, None);
+        let history_gen = reload.history_gen.get();
+        let line_stat_gen = reload.changes.line_stat_gen.get();
+        assert!(
+            history_gen > old_history_gen,
+            "history_gen stayed {history_gen} after a newer open"
+        );
+        assert!(
+            line_stat_gen > old_line_stat_gen,
+            "line_stat_gen stayed {line_stat_gen} after a newer open"
+        );
+        assert!(
+            !reload.history_inflight.get(),
+            "history_inflight stayed set across the open"
+        );
+        let pending_left = reload.files_pending.borrow().len();
+        assert_eq!(
+            pending_left, 0,
+            "files_pending kept {pending_left} path(s) from the previous repository"
+        );
+        assert!(
+            reload.files_debounce.borrow().is_none(),
+            "files_debounce stayed armed"
+        );
+        assert!(reload.debounce.borrow().is_none(), "debounce stayed armed");
+        assert!(
+            !crate::window::history_list::history_page_is_current(
+                old_history_gen,
+                history_gen,
+                true
+            ),
+            "a history page from generation {old_history_gen} is still current at {history_gen}"
+        );
+        hold_open_runs(&reload, false);
     }
 
     #[gtk::test]

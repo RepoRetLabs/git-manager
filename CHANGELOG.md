@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Choosing another repository drops the previous repository's in-flight history page and waiting file refresh before the new open finishes.
 - A clean file shows the bytes on disk while the window stays open, including each pane when two files are open. Unsaved typing stays. Collapsing a folder still watches an open file.
 - Two open Editor panes save before the selection, the repository, or the window changes. A Preview pane does not write. A refused save stays on that pair and names the file.
 - A dirty file keeps auto-save after an archive hold and after loading finishes. If the file changed on disk, Write or Reload; Cancel keeps your text.
