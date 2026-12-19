@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "git-manager"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "auth-git2",
  "flate2",

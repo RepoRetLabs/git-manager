@@ -204,7 +204,10 @@ fn toast_on_window(window: &gtk::Window, message: &str) {
         None
     }
     if let Some(overlay) = find(window.upcast_ref()) {
-        overlay.add_toast(adw::Toast::new(message));
+        crate::host::linux::common::worktree::gitignore_sync::deliver_overlay_toast(
+            &overlay,
+            adw::Toast::new(message),
+        );
     }
 }
 
@@ -238,9 +241,40 @@ impl Drop for LaunchSinkGuard {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use super::{open_confirm_dialog, open_prompt, OpenPrompt};
     use crate::preview::safety::{OpenClass, OpenHold};
     use adw::prelude::AlertDialogExt;
+    use gtk::prelude::Cast;
+
+    #[gtk::test]
+    fn system_open_failure_uses_the_window_toast() {
+        let _windows = crate::test_support::window_permit();
+        let overlay = adw::ToastOverlay::new();
+        let window = adw::ApplicationWindow::builder().content(&overlay).build();
+        let seen = Rc::new(RefCell::new(Vec::<String>::new()));
+        let record = Rc::clone(&seen);
+        crate::host::linux::common::worktree::gitignore_sync::install_toast_poster(
+            &overlay,
+            move |toast| {
+                if let Some(title) = toast.title() {
+                    record.borrow_mut().push(title.to_string());
+                }
+            },
+        );
+        super::toast_on_window(
+            window.upcast_ref::<gtk::Window>(),
+            "Could not open the file: missing",
+        );
+        assert!(
+            seen.borrow()
+                .iter()
+                .any(|title| title == "Could not open the file: missing"),
+            "system open failure did not use the window toast"
+        );
+    }
 
     fn hold_has_no_launch(prompt: &OpenPrompt) {
         assert!(

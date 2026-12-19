@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.698"
+version: "0.1.699"
 status: current
 audience:
   - developers
@@ -12,14 +12,14 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-12-18"
+last_updated: "2026-12-19"
 ---
 
 # Git Manager — CLI and in-app verbs
 
 `git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
 
-**Package version:** 0.7.1
+**Package version:** 0.7.2
 
 | Item | Value |
 |------|--------|
@@ -332,6 +332,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.699 | Package version 0.7.2. A file the system cannot open reports that on the window toast (2026-12-19) |
 | 0.1.698 | The header no longer has a Repository data button. Nothing selected still shows that report (2026-12-19) |
 | 0.1.697 | A notice is a toast on the window. The repository button no longer shows a notice queue (2026-12-19) |
 | 0.1.696 | Leaving the window drops undo for files that are not open, drops preview text that is not on screen, and an unfocused automatic archive waits another 2 minutes (2026-12-19) |
