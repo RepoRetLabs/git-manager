@@ -195,11 +195,6 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             apply_tools_pane_mode(&reload, next);
         }
     ));
-    reload.repo_data.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| present_repository_data_control(&reload)
-    ));
     reload.tools_toggle.connect_toggled(clone!(
         #[strong]
         reload,
@@ -1917,6 +1912,31 @@ mod tests {
     use gtk::prelude::{
         ActionGroupExt, Cast, GtkApplicationExt, GtkWindowExt, ToggleButtonExt, WidgetExt,
     };
+
+    #[gtk::test]
+    fn header_has_no_repository_data_button() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        assert!(
+            !widget_tree_has_tooltip(&reload.header, "Repository data"),
+            "header still has a Repository data button"
+        );
+    }
+
+    fn widget_tree_has_tooltip(widget: &impl gtk::prelude::IsA<gtk::Widget>, tip: &str) -> bool {
+        let widget = widget.upcast_ref::<gtk::Widget>();
+        if widget.tooltip_text().as_deref() == Some(tip) {
+            return true;
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if widget_tree_has_tooltip(&node, tip) {
+                return true;
+            }
+            child = node.next_sibling();
+        }
+        false
+    }
 
     #[gtk::test]
     fn idle_search_drop_resets_index_flags() {

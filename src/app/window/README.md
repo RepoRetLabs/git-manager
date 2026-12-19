@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
-version: "1.1.276"
+version: "1.1.277"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../../docs/project_build/continuity.md
   - ../README.md
   - ../../host/linux/common/ui/README.md
-last_updated: "2026-12-08"
+last_updated: "2026-12-19"
 ---
 
 # src/app/window/
@@ -85,7 +85,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `sync_chain.rs` | Pull & Push: pulls, then pushes the same repository on one click. Stops on conflicts or changes. A plain Pull never pushes. After-pull and the success toast are `src/github/sync_plan.rs` |
 | `island.rs` | Task-complete island notice and card on the path button. |
 | `tools_host.rs` | Tools overlay host: tabs, width, busy poll, and terminal focus. |
-| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. Repository data opens from the header. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
+| `session_bind.rs` | Window signal wiring for tabs, Tools, Worklist, and markdown. The open Worklist bar shares the list overlay. Worklist and repository-list keys yield for a dialog or text field. |
 
 ## When to add a sibling
 
@@ -95,6 +95,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../../kit/ru
 
 | Version | Notes |
 |---------|--------|
+| 1.1.277 | The header no longer has a Repository data control (2026-12-19) |
 | 1.1.276 | Repository data opens from the header, immediately left of Tools (2026-12-08) |
 | 1.1.275 | Show line changes also keeps the two unchanged lines below each change (2026-12-08) |
 | 1.1.274 | Show line changes keeps the two unchanged lines above each change (2026-12-08) |

@@ -25,14 +25,6 @@ pub(crate) struct PropertiesText {
     pub(crate) longest: gtk::Label,
 }
 
-/// Repository data while a file, compare, or selection stays open.
-#[derive(Clone)]
-pub(crate) struct RepoDataSheet {
-    pub(crate) dialog: adw::Dialog,
-    pub(crate) host: gtk::Box,
-    pub(crate) copy: gtk::Button,
-}
-
 /// Tools state to put back when Repository search closes.
 /// Hiding the sidebar for search must not record a user close.
 #[derive(Clone, Copy)]
@@ -391,8 +383,6 @@ pub(crate) struct HistoryReload {
     #[cfg_attr(test, allow(dead_code))]
     pub(crate) app_success_media: Rc<RefCell<Option<gtk::MediaFile>>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
-    /// Repository data. Sits immediately left of Tools.
-    pub(crate) repo_data: gtk::Button,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,
     pub(crate) toggle_tools: gio::SimpleAction,
@@ -1038,8 +1028,6 @@ pub(crate) struct ChangesPane {
     pub(crate) repo_find_deep_latched: Rc<Cell<bool>>,
     /// Sort replaced when From or To first became complete. Session only.
     pub(crate) repo_find_date_sort: Rc<Cell<Option<workdir::RepoFindSort>>>,
-    /// Sheet open over a file, compare, or selection. `None` when closed.
-    pub(crate) repo_sheet: Rc<RefCell<Option<RepoDataSheet>>>,
     /// Search controls, built the first time Repository search opens.
     pub(crate) repo_search_widgets: Rc<RefCell<Option<RepoSearchWidgets>>>,
     /// Filtered rows. The list builds only the visible window.

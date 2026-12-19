@@ -983,7 +983,6 @@ pub(crate) fn build_changes_pane(
         repo_find_deep_sort: Rc::new(Cell::new(None)),
         repo_find_deep_latched: Rc::new(Cell::new(false)),
         repo_find_date_sort: Rc::new(Cell::new(None)),
-        repo_sheet: Rc::new(RefCell::new(None)),
         repo_search_widgets: Rc::new(RefCell::new(None)),
         repo_find_hits: Rc::new(RefCell::new(Vec::new())),
         repo_find_window: Rc::new(Cell::new((0, 0))),

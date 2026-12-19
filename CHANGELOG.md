@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The header no longer has a Repository data button beside Tools.
 - A notice is a toast on the window. The repository button no longer shows a notice queue.
 - Leaving the window keeps the open file's undo, writes other undo first, and drops it only after that write. Off-screen preview text is dropped. An unfocused automatic archive waits another 2 minutes.
 - An unfocused window stops reading repository status and stops polling a Tools shell. History keeps draining only while a page is loading.
@@ -37,7 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The GitHub Before bar and Versions show removed lines in red. Added lines sit on After in green, just left of Edit or Close. A binary file shows no number.
 - Show line changes keeps the two unchanged lines above and below each change. Other unchanged lines stay hidden.
 - A folder, a mixed selection, and three or more files show size and text as two groups under the title. Properties shows lines, characters, and the longest line. Two files stay side by side.
-- Nothing selected shows Repository data: size with .git, tracked size, and total size, then lines, characters, and the longest line. The header opens the same report and keeps the open file.
+- Nothing selected shows Repository data: size with .git, tracked size, and total size, then lines, characters, and the longest line. The header no longer opens that report over an open file.
 - Repository search takes the current preview. A fresh search lists every file the census contains. Copy pastes that list as Markdown. Choosing a row previews that file. Open, double-click, and Enter leave the search and reveal the file in Files after the save succeeds. A refused save stays on the search.
 - Repository data shows a load dialog after one second. From, To, and Deep search wait 750 ms after a key. Modified, a date range, and deep search narrow the list. From and To take a year, a month, or a day. An unfinished value adds no bound. A value that cannot be a date is marked and adds no bound.
 - Repository search is a table. The header stays put while the rows scroll. Columns are Filename, one line figure, one size figure, and Modified. The line header reads Line length or Lines, and the size header reads Size or Characters. While Deep search has words, the line header reads Matches. Figures keep their full width. A narrow table scrolls sideways, and the filename takes the spare room. Copy keeps the full numbers. The path sits under the file name.

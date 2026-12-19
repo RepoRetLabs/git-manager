@@ -1535,7 +1535,6 @@ pub(crate) fn repo_chrome_visible(repo_open: bool) -> bool {
 pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
-    reload.repo_data.set_visible(visible);
     reload.tools_toggle.set_visible(visible);
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);

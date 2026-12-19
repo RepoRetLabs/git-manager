@@ -853,7 +853,6 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
 }
 
 const PROPERTIES_DIALOG_WIDTH: i32 = 400;
-const REPO_DATA_DIALOG_WIDTH: i32 = 460;
 const PROPERTIES_ICON_PX: i32 = 64;
 
 fn properties_value_label(value: &str) -> gtk::Label {
@@ -4397,13 +4396,6 @@ fn repository_page_current(reload: &HistoryReload) -> bool {
     reload.editor.empty_page_title() == editor::EditorPane::REPO_DATA_TITLE
 }
 
-fn repository_report_is_showing(reload: &HistoryReload) -> bool {
-    if !repository_page_current(reload) {
-        return false;
-    }
-    reload.content_host.visible_child_name().as_deref() == Some("editor")
-}
-
 fn cancel_repo_tally(reload: &HistoryReload) {
     let child = reload.changes.repo_tally_child.borrow_mut().take();
     if let Some(child) = child {
@@ -4420,17 +4412,6 @@ fn clear_repository_tally(reload: &HistoryReload) {
     cancel_repo_tally(reload);
     cancel_repo_deep(reload);
     close_repo_load_dialog(reload);
-    close_repo_sheet(reload);
-}
-
-fn close_repo_sheet(reload: &HistoryReload) {
-    let dialog = {
-        let sheet = reload.changes.repo_sheet.borrow();
-        sheet.as_ref().map(|sheet| sheet.dialog.clone())
-    };
-    if let Some(dialog) = dialog {
-        dialog.close();
-    }
 }
 
 fn present_repository_data(reload: &HistoryReload) {
@@ -4440,7 +4421,6 @@ fn present_repository_data(reload: &HistoryReload) {
         reload.editor.show_none(title, body);
         return;
     };
-    close_repo_sheet(reload);
     let cached = reload.changes.repo_tally_cache.borrow().clone();
     if let Some((path, tally)) = cached {
         if path == repo {
@@ -4458,105 +4438,6 @@ fn present_repository_data(reload: &HistoryReload) {
     if reload.editor.empty_page_title() != editor::EditorPane::REPO_DATA_TITLE {
         paint_repository_page(reload, None, false);
     }
-}
-
-/// Header control. The open file, compare, or selection stays.
-pub(crate) fn present_repository_data_control(reload: &HistoryReload) {
-    if repository_report_is_showing(reload) {
-        return;
-    }
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
-    ensure_repo_sheet(reload);
-    let dialog = {
-        let sheet = reload.changes.repo_sheet.borrow();
-        let Some(sheet) = sheet.as_ref() else {
-            return;
-        };
-        sheet.dialog.clone()
-    };
-    dialog.present(Some(&reload.overlay));
-    let cached = reload.changes.repo_tally_cache.borrow().clone();
-    if let Some((path, tally)) = cached {
-        if path == repo {
-            fill_repo_sheet(reload, Some(&tally));
-            return;
-        }
-    }
-    fill_repo_sheet(reload, None);
-    let same_repo = reload.changes.repo_tally_repo.borrow().as_deref() == Some(repo.as_path());
-    let running = reload.changes.repo_tally_child.borrow().is_some() && same_repo;
-    if !running {
-        cancel_repo_tally(reload);
-        spawn_repo_tally(reload, &repo);
-    }
-}
-
-fn ensure_repo_sheet(reload: &HistoryReload) {
-    if reload.changes.repo_sheet.borrow().is_some() {
-        return;
-    }
-    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    host.set_margin_top(12);
-    host.set_margin_bottom(18);
-    host.set_margin_start(18);
-    host.set_margin_end(18);
-    let header = adw::HeaderBar::new();
-    header.set_show_end_title_buttons(true);
-    header.set_title_widget(Some(&adw::WindowTitle::new(
-        editor::EditorPane::REPO_DATA_TITLE,
-        "",
-    )));
-    let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
-    copy.set_tooltip_text(Some("Copy as Markdown"));
-    copy.add_css_class("flat");
-    copy.add_css_class("repo-sheet-copy");
-    copy.set_sensitive(false);
-    let reload_copy = reload.clone();
-    copy.connect_clicked(move |_| copy_repo_sheet(&reload_copy));
-    header.pack_end(&copy);
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&header);
-    view.set_content(Some(&host));
-    let dialog = adw::Dialog::builder()
-        .title(editor::EditorPane::REPO_DATA_TITLE)
-        .content_width(REPO_DATA_DIALOG_WIDTH)
-        .follows_content_size(true)
-        .child(&view)
-        .build();
-    let reload_closed = reload.clone();
-    dialog.connect_closed(move |_| {
-        reload_closed.changes.repo_sheet.borrow_mut().take();
-    });
-    reload
-        .changes
-        .repo_sheet
-        .replace(Some(RepoDataSheet { dialog, host, copy }));
-}
-
-fn fill_repo_sheet(reload: &HistoryReload, tally: Option<&workdir::RepoTally>) {
-    let host = {
-        let sheet = reload.changes.repo_sheet.borrow();
-        let Some(sheet) = sheet.as_ref() else {
-            return;
-        };
-        sheet.host.clone()
-    };
-    let bands = editor::EditorPane::repo_figure_bands(tally);
-    let figures = editor::EditorPane::tally_figures_box(&bands);
-    while let Some(child) = host.first_child() {
-        host.remove(&child);
-    }
-    host.append(&figures);
-    let copy = {
-        let sheet = reload.changes.repo_sheet.borrow();
-        let Some(sheet) = sheet.as_ref() else {
-            return;
-        };
-        sheet.copy.clone()
-    };
-    copy.set_sensitive(tally.is_some());
 }
 
 fn repo_find_query(reload: &HistoryReload) -> workdir::RepoFindQuery {
@@ -4645,15 +4526,6 @@ fn copy_repo_report(reload: &HistoryReload) {
         )
     };
     paste_markdown(reload, &text, &toast);
-}
-
-fn copy_repo_sheet(reload: &HistoryReload) {
-    let cached = reload.changes.repo_tally_cache.borrow().clone();
-    let Some((_, tally)) = cached else {
-        return;
-    };
-    let text = workdir::repo_data_markdown(&tally);
-    paste_markdown(reload, &text, "Copied repository data as Markdown");
 }
 
 fn paste_markdown(reload: &HistoryReload, text: &str, toast: &str) {
@@ -8616,7 +8488,6 @@ fn open_repo_find_row(reload: &HistoryReload, path: &str) {
     if !save_editor_file(reload) {
         return;
     }
-    close_repo_sheet(reload);
     reload.editor.park_repo_on_data();
     if reload.changes.tab.get() != workdir::RepoTab::Repository {
         show_repo_tab(reload, workdir::RepoTab::Repository, true);
@@ -8733,7 +8604,6 @@ pub(crate) fn apply_repo_tally(
     if repository_page_current(reload) {
         paint_repository_page(reload, Some(&report), true);
     }
-    fill_repo_sheet(reload, Some(&report));
     if reload.editor.repo_search_showing() {
         refill_repo_find(reload);
     }
@@ -8875,8 +8745,7 @@ fn refresh_repository_tally(reload: &HistoryReload) {
     cancel_repo_deep(reload);
     close_repo_load_dialog(reload);
     let page = repository_page_current(reload);
-    let sheet_open = reload.changes.repo_sheet.borrow().is_some();
-    if !page && !sheet_open && !search_open {
+    if !page && !search_open {
         cancel_repo_tally(reload);
         return;
     }
@@ -8887,14 +8756,6 @@ fn refresh_repository_tally(reload: &HistoryReload) {
     cancel_repo_tally(reload);
     if page && !search_open {
         paint_repository_page(reload, None, true);
-    }
-    if sheet_open {
-        let shown = if search_open {
-            reload.changes.repo_tally_cache.borrow().clone()
-        } else {
-            None
-        };
-        fill_repo_sheet(reload, shown.as_ref().map(|(_, tally)| tally));
     }
     spawn_repo_tally(reload, &repo);
 }
@@ -15401,14 +15262,6 @@ mod open_in_files_tests {
             tally_figures_holding(&reload),
             "the two bands are reserved before the repository count"
         );
-        assert_eq!(
-            reload.repo_data.icon_name().as_deref(),
-            Some(crate::window::REPO_DATA_ICON)
-        );
-        assert!(
-            reload.repo_data.get_visible(),
-            "Repository data sits with the other repository controls"
-        );
         let showed_loading = tally_figures_holding(&reload);
         let gen = reload.changes.repo_tally_gen.get();
         let opened = reload.opened_repo.borrow().clone().expect("repo");
@@ -15433,67 +15286,6 @@ mod open_in_files_tests {
             "the repository page shows size, then text, and keeps a zero"
         );
         assert!(showed_loading);
-        reload.repo_data.emit_clicked();
-        assert!(
-            reload.changes.repo_sheet.borrow().is_none(),
-            "the header control does nothing while the report is already showing"
-        );
-
-        let ctrl = gtk::gdk::ModifierType::CONTROL_MASK;
-        select_tree_path(&reload, Path::new("a.txt"), false);
-        on_tree_row_click(&reload, Path::new("b.txt"), false, ctrl);
-        assert!(reload.editor.compare_showing(), "two files still compare");
-        reload.repo_data.emit_clicked();
-        assert!(
-            reload.editor.compare_showing(),
-            "the report does not close the two-file compare"
-        );
-        let labels = {
-            let sheet = reload.changes.repo_sheet.borrow();
-            let host = sheet.as_ref().expect("sheet").host.clone();
-            drop(sheet);
-            let mut labels = Vec::new();
-            collect_label_text(host.upcast_ref(), &mut labels);
-            labels
-        };
-        assert!(
-            labels.starts_with(&repo_figure_labels(&tally)),
-            "the sheet shows the same repository bands"
-        );
-        let sheet_rows = {
-            let sheet = reload.changes.repo_sheet.borrow();
-            let host = sheet.as_ref().expect("sheet").host.clone();
-            drop(sheet);
-            let mut names = Vec::new();
-            walk_find_rows(host.upcast_ref(), &mut names);
-            names
-        };
-        assert!(
-            sheet_rows.is_empty(),
-            "the sheet keeps the figures and does not list files"
-        );
-        let sheet_copy = {
-            let sheet = reload.changes.repo_sheet.borrow();
-            sheet.as_ref().expect("sheet").copy.clone()
-        };
-        assert!(sheet_copy.is_sensitive(), "the sheet copies the figures");
-
-        on_tree_row_click(&reload, Path::new("keep.txt"), false, ctrl);
-        assert!(
-            !reload.editor.compare_showing(),
-            "three files do not open the two-file compare"
-        );
-        let summary_gen = reload.changes.folder_tally_gen.get();
-        let summary_rels = reload.changes.file_size_rels.borrow().clone();
-        let summary_title = reload.editor.empty_page_title();
-        reload.repo_data.emit_clicked();
-        assert_eq!(reload.changes.folder_tally_gen.get(), summary_gen);
-        assert_eq!(reload.changes.file_size_rels.borrow().clone(), summary_rels);
-        assert_eq!(reload.editor.empty_page_title(), summary_title);
-        assert!(
-            reload.editor.current_rel().is_none(),
-            "the sheet does not open a file"
-        );
     }
 
     #[gtk::test]
@@ -19762,7 +19554,6 @@ mod open_in_files_tests {
         reload.changes.repo_tally_cache.borrow_mut().take();
         reload.editor.repo_search_open_button().emit_clicked();
         stop_repo_census(&reload);
-        assert!(reload.changes.repo_sheet.borrow().is_none());
         assert!(reload.editor.repo_search_showing());
         refresh_repository_tally(&reload);
         let running = reload.changes.repo_tally_child.borrow().is_some();

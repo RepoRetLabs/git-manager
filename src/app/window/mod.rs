@@ -158,9 +158,6 @@ use crate::theme;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
 
-/// Header control immediately left of Tools.
-pub(crate) const REPO_DATA_ICON: &str = "dialog-information-symbolic";
-
 /// Primary-menu archive section. Archived Repositories and Export Repository only.
 #[must_use]
 pub(crate) fn main_menu_archive_section() -> gio::Menu {
@@ -733,12 +730,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     close_tools_tab.set_enabled(false);
     let cycle_tools_session = gio::SimpleAction::new("cycle-tools-session", None);
     cycle_tools_session.set_enabled(false);
-    let repo_data = gtk::Button::builder()
-        .icon_name(REPO_DATA_ICON)
-        .tooltip_text("Repository data")
-        .visible(false)
-        .build();
-    header.pack_end(&repo_data);
     header.pack_end(&tools_toggle);
 
     let toolbar = adw::ToolbarView::new();
@@ -876,7 +867,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_fg_sample: Rc::new(RefCell::new(HashMap::new())),
         app_success_media: Rc::new(RefCell::new(None)),
         tools_toggle: tools_toggle.clone(),
-        repo_data: repo_data.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
         toggle_tools: toggle_tools.clone(),

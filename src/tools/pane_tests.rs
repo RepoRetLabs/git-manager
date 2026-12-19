@@ -2359,8 +2359,8 @@ fn files_tab_versions_lists_path_commits() {
     assert!(!versions_body.contains("edit-copy-symbolic"));
     assert_eq!(
         WINDOW.matches("dialog-information-symbolic").count(),
-        1,
-        "the header Repository data button is the only use"
+        0,
+        "the header has no Repository data button"
     );
     assert!(WINDOW.contains("version_bar.set_hexpand(false)"));
     assert!(WINDOW.contains("version_bar.set_halign(gtk::Align::Start)"));
