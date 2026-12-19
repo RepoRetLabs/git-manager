@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Leaving the window keeps the open file's undo, writes other undo first, and drops it only after that write. Off-screen preview text is dropped. An unfocused automatic archive waits another 2 minutes.
 - An unfocused window stops reading repository status and stops polling a Tools shell. History keeps draining only while a page is loading.
 - Returning to a repository shows the folders that were open, and those folders are read with the rest of the open, off the UI thread.
 - Opening a repository paints the load bar before ignore rules, the stash list, and the file list are read, and that read finishes off the UI thread.

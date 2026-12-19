@@ -133,6 +133,31 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     *reload.ignore_set.borrow_mut() = None;
 }
 
+/// Drop search indexes when repository search is closed.
+///
+/// The parameters page keeps them. Ready and in-flight clear, then the
+/// generation bump stops the existing 16ms walk from writing the index back.
+/// This does not start another walk.
+pub(crate) fn drop_idle_search_hits(reload: &HistoryReload) {
+    let child = reload
+        .changes
+        .repo_search_cover
+        .visible_child_name()
+        .map(|name| name.to_string());
+    if child.as_deref() == Some("parameters") {
+        return;
+    }
+    reload.changes.tree_index.replace(Vec::new());
+    reload.changes.repo_deep_hits.replace(None);
+    reload.changes.repo_find_hits.replace(Vec::new());
+    reload.changes.tree_index_ready.set(false);
+    reload.changes.tree_index_inflight.set(false);
+    reload
+        .changes
+        .tree_index_gen
+        .set(reload.changes.tree_index_gen.get().wrapping_add(1));
+}
+
 pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
     reload.changes.tree_menu_rel.replace(None);
     reload.changes.tree_index.replace(Vec::new());

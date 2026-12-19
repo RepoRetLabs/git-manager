@@ -1867,6 +1867,18 @@ pub(crate) fn wire_window(
                 if let Some(id) = tick {
                     id.remove();
                 }
+                let page = reload
+                    .content_host
+                    .visible_child_name()
+                    .map(|name| name.to_string());
+                reload.editor.release_unfocused_undo();
+                reload
+                    .editor
+                    .drop_offscreen_markdown_paint(page.as_deref() == Some("editor"));
+                reload
+                    .preview
+                    .drop_offscreen_preview_text(page.as_deref() == Some("preview"));
+                drop_idle_search_hits(&reload);
             }
             if active && open.is_some() {
                 request_live_status(&reload);
@@ -1932,11 +1944,68 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
 
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
     use gtk::gio;
     use gtk::gio::prelude::{ActionExt, ActionMapExt};
     use gtk::prelude::{
         ActionGroupExt, Cast, GtkApplicationExt, GtkWindowExt, ToggleButtonExt, WidgetExt,
     };
+
+    #[gtk::test]
+    fn idle_search_drop_resets_index_flags() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        reload
+            .changes
+            .tree_index
+            .replace(vec![PathBuf::from("keep.txt")]);
+        reload.changes.tree_index_ready.set(true);
+        reload.changes.tree_index_inflight.set(true);
+        reload
+            .changes
+            .repo_deep_hits
+            .replace(Some(HashMap::from([("keep.txt".to_string(), 1u64)])));
+        reload
+            .changes
+            .repo_find_hits
+            .replace(vec![crate::workdir::RepoFileRow {
+                path: "keep.txt".to_string(),
+                bytes: 1,
+                lines: 1,
+                characters: 1,
+                longest_line: 1,
+                tracked: true,
+                text: true,
+                modified: 0,
+            }]);
+        let gen = reload.changes.tree_index_gen.get();
+        super::super::drop_idle_search_hits(&reload);
+        assert!(
+            reload.changes.tree_index.borrow().is_empty(),
+            "tree index stayed"
+        );
+        assert!(
+            reload.changes.repo_deep_hits.borrow().is_none(),
+            "deep hits stayed"
+        );
+        assert!(
+            reload.changes.repo_find_hits.borrow().is_empty(),
+            "find hits stayed"
+        );
+        assert_eq!(
+            reload.changes.tree_index_gen.get(),
+            gen.wrapping_add(1),
+            "tree index generation did not move"
+        );
+        assert!(
+            !reload.changes.tree_index_ready.get() && !reload.changes.tree_index_inflight.get(),
+            "tree index flags stayed ready={} inflight={}",
+            reload.changes.tree_index_ready.get(),
+            reload.changes.tree_index_inflight.get()
+        );
+    }
 
     #[gtk::test]
     fn ctrl_shift_v_does_nothing_while_a_pdf_is_open() {

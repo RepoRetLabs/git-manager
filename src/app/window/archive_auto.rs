@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -61,17 +63,8 @@ pub(crate) fn note_archive_activity(reload: &HistoryReload) {
     let reload_timer = reload.clone();
     let id = glib::timeout_add_local(wait, move || {
         reload_timer.archive_idle_timer.borrow_mut().take();
-        if reload_timer.archive_quit.load(Ordering::SeqCst) {
-            return glib::ControlFlow::Break;
-        }
-        let path_busy = reload_timer.repo_busy.is_busy(&repo);
-        if archive_write::auto_when_busy(reload_timer.export_busy.get() || path_busy)
-            == archive_write::BusyAuto::Rearm
-        {
-            reload_timer.archive_idle_held.set(true);
-            return glib::ControlFlow::Break;
-        }
-        spawn_automatic_archive(&reload_timer, repo.clone(), AutoArchiveKind::Idle);
+        let focused = super::picker::path_button_window_is_active(&reload_timer.stack);
+        idle_archive_due(&reload_timer, &repo, focused);
         glib::ControlFlow::Break
     });
     *reload.archive_idle_timer.borrow_mut() = Some(id);
@@ -203,7 +196,31 @@ fn fire_due_pushes(reload: &HistoryReload) {
     }
 }
 
+/// Idle timer fired. Quit returns. A busy repository waits. Focus is read by the caller.
+fn idle_archive_due(reload: &HistoryReload, repo: &Path, focused: bool) {
+    if reload.archive_quit.load(Ordering::SeqCst) {
+        return;
+    }
+    let path_busy = reload.repo_busy.is_busy(repo);
+    if archive_write::auto_when_busy(reload.export_busy.get() || path_busy)
+        == archive_write::BusyAuto::Rearm
+    {
+        reload.archive_idle_held.set(true);
+        return;
+    }
+    if !focused {
+        note_archive_activity(reload);
+        return;
+    }
+    spawn_automatic_archive(reload, repo.to_path_buf(), AutoArchiveKind::Idle);
+}
+
+#[cfg(test)]
+static SPAWN_AUTOMATIC_ARCHIVE_CALLS: AtomicUsize = AtomicUsize::new(0);
+
 fn spawn_automatic_archive(reload: &HistoryReload, workdir: PathBuf, kind: AutoArchiveKind) {
+    #[cfg(test)]
+    SPAWN_AUTOMATIC_ARCHIVE_CALLS.fetch_add(1, Ordering::SeqCst);
     if reload.archive_quit.load(Ordering::SeqCst) || archive_write::quit_schedules_archive() {
         return;
     }
@@ -390,5 +407,25 @@ mod tests {
         assert!(!reload.archive_writing.get());
         assert!(!reload.export_busy.get());
         drop(guard);
+    }
+
+    #[gtk::test]
+    fn unfocused_idle_archive_rearms_without_packing() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("temp");
+        let path = tmp.path().to_path_buf();
+        *reload.opened_repo.borrow_mut() = Some(path.clone());
+        let before = SPAWN_AUTOMATIC_ARCHIVE_CALLS.load(Ordering::SeqCst);
+        idle_archive_due(&reload, &path, false);
+        assert_eq!(
+            SPAWN_AUTOMATIC_ARCHIVE_CALLS.load(Ordering::SeqCst),
+            before,
+            "unfocused idle archive packed"
+        );
+        assert!(
+            reload.archive_idle_timer.borrow().is_some(),
+            "unfocused idle archive left the timer clear"
+        );
     }
 }

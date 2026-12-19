@@ -88,6 +88,19 @@ impl PreviewPane {
         *self.media_blob.borrow_mut() = blob;
     }
 
+    /// Drop stored preview bytes when the changes preview page is not showing.
+    ///
+    /// Leaves `current_path`. Does not read a file or switch the preview stack.
+    pub(crate) fn drop_offscreen_preview_text(&self, preview_showing: bool) {
+        if preview_showing {
+            return;
+        }
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        self.media_blob.borrow_mut().take();
+        self.last_sides.borrow_mut().take();
+    }
+
     pub(crate) fn show_sides(&self, sides: &FileSides) {
         let blob = self.media_blob.borrow_mut().take();
         self.show_sides_with_bytes(sides, blob.as_deref());

@@ -275,6 +275,9 @@ pub(crate) struct EditorPane {
     undo_flush: Rc<RefCell<Option<glib::SourceId>>>,
     /// Paths removed from the session map that must leave `undo.json`.
     undo_dropped: Rc<RefCell<std::collections::HashSet<String>>>,
+    /// Paths whose undo and redo were emptied while unfocused.
+    /// An empty stack for one of these stays in `undo.json` until the next edit.
+    undo_idle_kept: Rc<RefCell<std::collections::HashSet<PathBuf>>>,
     /// Split: Undo and Redo are positioned at the editor half, not in the left flow.
     pub(crate) undo_anchor_half: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
@@ -2059,6 +2062,7 @@ impl EditorPane {
             history_redo,
             undo_flush: Rc::new(RefCell::new(None)),
             undo_dropped: Rc::new(RefCell::new(std::collections::HashSet::new())),
+            undo_idle_kept: Rc::new(RefCell::new(std::collections::HashSet::new())),
             undo_anchor_half: undo_anchor_half.clone(),
             undo,
             redo,
@@ -6887,6 +6891,37 @@ impl EditorPane {
         } else {
             crate::worktree::undo::UndoCapture::Edit
         };
+        let has_entry = {
+            let files = self.undo_files.borrow();
+            files.contains_key(rel)
+        };
+        if !has_entry {
+            return;
+        }
+        let retained = {
+            let kept = self.undo_idle_kept.borrow();
+            kept.contains(rel)
+        };
+        if retained {
+            let root = {
+                let edited = self.edited_root.borrow();
+                edited.clone()
+            };
+            let restored = root.and_then(|root| {
+                let mut loaded = crate::worktree::undo::load_undo(&root);
+                rel.to_str()
+                    .and_then(|key| loaded.remove(key).map(|record| (record.undo, record.redo)))
+            });
+            if let Some((undo, redo)) = restored {
+                let mut files = self.undo_files.borrow_mut();
+                if let Some(entry) = files.get_mut(rel) {
+                    entry.undo = undo;
+                    entry.redo = redo;
+                }
+            }
+            let mut kept = self.undo_idle_kept.borrow_mut();
+            kept.remove(rel);
+        }
         let changed = {
             let mut map = self.undo_files.borrow_mut();
             let Some(entry) = map.get_mut(rel) else {
@@ -6921,10 +6956,13 @@ impl EditorPane {
     }
 
     /// Write serializable stacks for paths that still have undo or redo steps.
-    fn flush_undo_store(&self) {
+    ///
+    /// `false` when the edited root is missing or the write fails. Callers that
+    /// drop stacks must keep them in that case.
+    fn flush_undo_store(&self) -> bool {
         self.cancel_undo_flush();
         let Some(root) = self.edited_root.borrow().clone() else {
-            return;
+            return false;
         };
         let mut files = crate::worktree::undo::load_undo(&root);
         for rel in self.undo_dropped.borrow().iter() {
@@ -6938,7 +6976,13 @@ impl EditorPane {
                 continue;
             }
             if entry.undo.is_empty() && entry.redo.is_empty() {
-                files.remove(rel);
+                let retained = {
+                    let kept = self.undo_idle_kept.borrow();
+                    kept.contains(path)
+                };
+                if !retained {
+                    files.remove(rel);
+                }
                 continue;
             }
             if !crate::worktree::undo::undo_rel_ok(rel) {
@@ -6954,7 +6998,34 @@ impl EditorPane {
                 },
             );
         }
-        let _ = crate::worktree::undo::store_undo(&root, &files);
+        crate::worktree::undo::store_undo(&root, &files).is_ok()
+    }
+
+    /// Write every stack, then drop undo and redo for files that are not open.
+    ///
+    /// The open path keeps its buffer and both stacks. A load that is still
+    /// reading or has failed keeps its stacks. Other entries keep their buffer,
+    /// floor, original, and captured text. Their emptied stacks stay in the
+    /// undo file until the next edit of that path. A missing root or a failed
+    /// write keeps every stack.
+    pub(crate) fn release_unfocused_undo(&self) {
+        if !self.flush_undo_store() {
+            return;
+        }
+        let current = self.current_rel.borrow().clone();
+        let mut files = self.undo_files.borrow_mut();
+        let mut kept = self.undo_idle_kept.borrow_mut();
+        for (path, entry) in files.iter_mut() {
+            if current.as_ref().is_some_and(|open| open == path) {
+                continue;
+            }
+            if Self::entry_skips_flush(entry.load) {
+                continue;
+            }
+            entry.undo = Vec::new();
+            entry.redo = Vec::new();
+            kept.insert(path.clone());
+        }
     }
 
     fn arm_autosave(&self) {
@@ -7388,6 +7459,22 @@ impl EditorPane {
     #[must_use]
     pub(crate) fn compare_showing(&self) -> bool {
         self.covered_page_is("compare")
+    }
+
+    /// Drop markdown paint that is not on the visible editor page.
+    ///
+    /// `md_painted` stays while Preview or Split is on that page. A compare side
+    /// stays while that side is Preview or Split. This does not refill a page.
+    pub(crate) fn drop_offscreen_markdown_paint(&self, editor_page: bool) {
+        if !(editor_page && self.markdown_nav_preview_on_screen()) {
+            self.md_painted.borrow_mut().take();
+        }
+        if !self.compare_showing() || self.compare_left_mode.get() == MdViewMode::Editor {
+            self.compare_left_md_painted.borrow_mut().take();
+        }
+        if !self.compare_showing() || self.compare_right_mode.get() == MdViewMode::Editor {
+            self.compare_right_md_painted.borrow_mut().take();
+        }
     }
 
     /// A markdown page is on screen. Wide editor wrap follows that column.
