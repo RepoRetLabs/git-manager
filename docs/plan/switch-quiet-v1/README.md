@@ -1,7 +1,7 @@
 ---
 title: "switch-quiet-v1 — program annex"
 description: "Repository-switch reliability, then idle wakeups, retained buffers, and two header removals."
-version: "1.0.4"
+version: "1.0.5"
 status: active
 audience:
   - ai-agents
@@ -10,9 +10,9 @@ doc_type: plan
 related:
   - ../../WORKBOARD.md
   - ./OOO.md
-  - ./idle-wake.md
   - ./idle-retain.md
   - ./toast-overlay.md
+  - ./data-button.md
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/testing.md
 last_updated: "2026-12-19"
@@ -30,7 +30,7 @@ last_updated: "2026-12-19"
 |-------|--------|
 | **Program id** | `switch-quiet-v1` |
 | **Status** | active |
-| **Next phase** | `toast-overlay` |
+| **Next phase** | `data-button` |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../CHANGELOG.md). [SECURITY.md](../../../SECURITY.md) only when a phase changes the trust write-up |
 
 ## Contents of this annex
@@ -43,7 +43,8 @@ last_updated: "2026-12-19"
 | [switch-io.md](./switch-io.md) | Shipped brief for building the open view off the UI thread |
 | [idle-wake.md](./idle-wake.md) | Shipped brief for stopping unfocused polls, header ticks, and the idle history drain |
 | [idle-retain.md](./idle-retain.md) | Shipped brief for dropping off-screen undo, preview, and search buffers, and for re-arming the unfocused archive |
-| [toast-overlay.md](./toast-overlay.md) | Active brief for moving notices onto the window toast overlay and off the repository button |
+| [toast-overlay.md](./toast-overlay.md) | Shipped brief for moving notices onto the window toast overlay and off the repository button |
+| [data-button.md](./data-button.md) | Active brief for removing the Repository data button beside Tools |
 
 A later phase gets its own brief when its board row becomes `active`. Until then its steps live in [OOO.md](./OOO.md).
 
@@ -71,6 +72,7 @@ Run the board’s `active` row only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | toast-overlay shipped in `8c035e46`. Next phase is data-button (2026-12-19) |
 | 1.0.4 | idle-retain shipped in `c138dfb1`. Next phase is toast-overlay (2026-12-19) |
 | 1.0.3 | idle-wake shipped in `b5e8cdba`. Next phase is idle-retain (2026-12-18) |
 | 1.0.2 | switch-io shipped in `8f388c0f`. Next phase is idle-wake (2026-12-18) |

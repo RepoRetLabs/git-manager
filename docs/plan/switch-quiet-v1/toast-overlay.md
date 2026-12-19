@@ -1,8 +1,8 @@
 ---
 title: "toast-overlay"
 description: "Brief for showing main-window toasts on the existing overlay and removing the repository-button notice queue."
-version: "1.0.0"
-status: active
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
@@ -20,7 +20,7 @@ last_updated: "2026-12-19"
 
 **Board:** [docs/WORKBOARD.md](../../WORKBOARD.md). **Annex:** [README.md](./README.md). Fail-first follows [testing.md](../../../kit/rules/testing.md).
 
-**Board row:** `toast-overlay` is `active`. Commit is `—`.
+**Board row:** `toast-overlay` is `done` in `8c035e46`.
 
 **Order:** [OOO.md](./OOO.md) §4. [idle-retain](./idle-retain.md) shipped in `c138dfb1`. This phase does not drop buffers and it does not remove the Repository data button.
 
@@ -79,4 +79,5 @@ Today `post_toast` adds the toast to `island_toast_sink`, and `show_island_lates
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Shipped in `8c035e46` (2026-12-19) |
 | 1.0.0 | Brief for the active phase (2026-12-19) |

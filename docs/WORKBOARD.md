@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "switch-quiet-v1 is the active program. toast-overlay is current."
-version: "1.765.0"
+description: "switch-quiet-v1 is the active program. data-button is current."
+version: "1.766.0"
 status: current
 audience:
   - ai-agents
@@ -68,17 +68,18 @@ focused `cargo test` for a phase. Fail-first follows
 | switch-io | Build the open view from the worker payload | `src/app/window/repo_watch.rs` | [switch-io.md](./plan/switch-quiet-v1/switch-io.md) | done | `8f388c0f` | `apply_finished_open` does not walk stashes, the tree, or the ignore set on the UI thread |
 | idle-wake | Stop idle clocks | `src/app/window/repo_watch.rs` | [idle-wake.md](./plan/switch-quiet-v1/idle-wake.md) | done | `b5e8cdba` | An unfocused window does not poll status or Tools. The history drain runs only while a page is in flight |
 | idle-retain | Drop unused buffers and defer the unfocused archive | `src/app/window/archive_auto.rs` | [idle-retain.md](./plan/switch-quiet-v1/idle-retain.md) | done | `c138dfb1` | Unfocus drops non-visible undo, preview, and search buffers and does not start the archive pack |
-| toast-overlay | Park notices on the toast overlay | `src/app/window/island.rs` | [toast-overlay.md](./plan/switch-quiet-v1/toast-overlay.md) | active | — | The repository button no longer shows a notice queue |
-| data-button | Remove the Repository data header button | `src/app/window/mod.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | The header has no `repo_data` control beside Tools |
+| toast-overlay | Park notices on the toast overlay | `src/app/window/island.rs` | [toast-overlay.md](./plan/switch-quiet-v1/toast-overlay.md) | done | `8c035e46` | The repository button no longer shows a notice queue |
+| data-button | Remove the Repository data header button | `src/app/window/mod.rs` | [data-button.md](./plan/switch-quiet-v1/data-button.md) | active | — | The header has no `repo_data` control beside Tools |
 
-Run the `active` row only. `switch-guard`, `switch-io`, `idle-wake`, and
-`idle-retain` are done. `toast-overlay` moves notices onto the existing toast
-overlay. `data-button` stays last so the Repository data control is not removed
-in the same change as the notice queue.
+Run the `active` row only. `switch-guard`, `switch-io`, `idle-wake`,
+`idle-retain`, and `toast-overlay` are done. `data-button` removes the
+Repository data control beside Tools. It does not resume the deferred
+repository-data census.
 
 ## Progress log
 
-- 2026-12-19 **idle-retain** shipped in `c138dfb1`. Leaving the window keeps the open file's undo, drops other undo after writing it, and drops preview text that is not on screen. An unfocused automatic archive waits another 2 minutes. **toast-overlay** is next.
+- 2026-12-19 **toast-overlay** shipped in `8c035e46`. A notice is a toast on the window. The repository button no longer shows a notice queue. **data-button** is next.
+- 2026-12-19 **idle-retain** shipped in `c138dfb1`. Leaving the window keeps the open file's undo, drops other undo after writing it, and drops preview text that is not on screen. An unfocused automatic archive waits another 2 minutes.
 - 2026-12-18 **idle-wake** shipped in `b5e8cdba`. An unfocused window stops the status refresh and the Tools busy poll. The history drain runs only while a page is loading.
 - 2026-12-18 **switch-io** shipped in `8f388c0f`. Opening a repository paints the load bar before ignore rules, the stash list, and the file list are read off the UI thread. Returning shows the folders that were already open.
 - 2026-12-18 **switch-guard** shipped in `b7deeb8e`. Choosing another repository drops the previous repository's in-flight history page and waiting file refresh before the new open finishes.
@@ -112,6 +113,7 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.766.0 | toast-overlay is done in `8c035e46`. data-button is current (2026-12-19) |
 | 1.765.0 | idle-retain is done in `c138dfb1`. toast-overlay is current (2026-12-19) |
 | 1.764.0 | idle-wake is done in `b5e8cdba`. idle-retain is current (2026-12-18) |
 | 1.763.0 | switch-io is done in `8f388c0f`. idle-wake is current (2026-12-18) |

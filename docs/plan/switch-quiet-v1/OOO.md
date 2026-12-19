@@ -1,7 +1,7 @@
 ---
 title: "switch-quiet-v1 — order of operations"
 description: "Goals, constraints, and the six-phase order for repository-switch reliability and idle quiet."
-version: "1.0.4"
+version: "1.0.5"
 status: active
 audience:
   - ai-agents
@@ -9,9 +9,9 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ./idle-wake.md
-  - ./idle-retain.md
+  - ./data-button.md
   - ./toast-overlay.md
+  - ./idle-retain.md
   - ../../WORKBOARD.md
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/testing.md
@@ -26,7 +26,7 @@ last_updated: "2026-12-19"
 
 **Policy:** [workboard](../../../kit/rules/workboard.md). Fail-first follows [testing.md](../../../kit/rules/testing.md).
 
-The active-phase packet is [toast-overlay.md](./toast-overlay.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`. [idle-wake](./idle-wake.md) shipped in `b5e8cdba`. [idle-retain](./idle-retain.md) shipped in `c138dfb1`.
+The active-phase packet is [data-button.md](./data-button.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`. [idle-wake](./idle-wake.md) shipped in `b5e8cdba`. [idle-retain](./idle-retain.md) shipped in `c138dfb1`. [toast-overlay](./toast-overlay.md) shipped in `8c035e46`.
 
 ## 1. Goals and non-goals
 
@@ -71,6 +71,7 @@ History, merge, and push stay on gix. Do not vendor libgit2.
 | `status_poll_delay` returns 2s when focused and `None` when unfocused (`b5e8cdba`) | A collapsed-folder edit waits until focus. Expanded folders and git metadata stay on FileMonitors |
 | Header ticks in `editor.rs` and `markdown/helper.rs` reschedule every frame | Break them when width is unchanged. Re-arm from the width and map signals those files already connect |
 | `note_archive_activity` is one 120s shot. An unfocused due shot re-arms (`c138dfb1`) | It does not pack, and it does not log the path |
+| `post_toast` adds the toast to the window overlay (`8c035e46`) | The repository button has no notice queue |
 
 **Surfaces this program may touch:**
 
@@ -204,6 +205,7 @@ Each phase: name the fail-first test, run it red, then implement, then `cargo fm
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | Active packet is data-button. toast-overlay shipped in `8c035e46` (2026-12-19) |
 | 1.0.4 | Active packet is toast-overlay. idle-retain shipped in `c138dfb1` (2026-12-19) |
 | 1.0.3 | Active packet is idle-retain. idle-wake shipped in `b5e8cdba` (2026-12-18) |
 | 1.0.2 | Active packet is idle-wake. switch-io shipped in `8f388c0f` (2026-12-18) |
