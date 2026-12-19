@@ -219,7 +219,6 @@ fn toast_widget_count(reload: &super::super::session::HistoryReload) -> usize {
         }
     };
     walk(reload.overlay.upcast_ref(), &mut note);
-    walk(reload.island_toast_sink.upcast_ref(), &mut note);
     count
 }
 
@@ -234,7 +233,6 @@ fn toast_text(reload: &super::super::session::HistoryReload) -> String {
         }
     };
     walk(reload.overlay.upcast_ref(), &mut note);
-    walk(reload.island_toast_sink.upcast_ref(), &mut note);
     text
 }
 

@@ -5938,7 +5938,7 @@ fn picker_dropdown_stacks_above_worklist_overlay() {
         .find("reload.path_button.connect_toggled")
         .expect("path_button toggled");
     let end = BIND[toggled..]
-        .find("\n    let island_keys")
+        .find("\n    let dismiss")
         .expect("after picker toggle");
     let toggled_block = &BIND[toggled..toggled + end];
     assert!(

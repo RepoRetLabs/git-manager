@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- A notice is a toast on the window. The repository button no longer shows a notice queue.
 - Leaving the window keeps the open file's undo, writes other undo first, and drops it only after that write. Off-screen preview text is dropped. An unfocused automatic archive waits another 2 minutes.
 - An unfocused window stops reading repository status and stops polling a Tools shell. History keeps draining only while a page is loading.
 - Returning to a repository shows the folders that were open, and those folders are read with the rest of the open, off the UI thread.
@@ -18,7 +19,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - A clean file shows the bytes on disk while the window stays open, including each pane when two files are open. Unsaved typing stays. Collapsing a folder still watches an open file.
 - Two open Editor panes save before the selection, the repository, or the window changes. A Preview pane does not write. A refused save stays on that pair and names the file.
 - A dirty file keeps auto-save after an archive hold and after loading finishes. If the file changed on disk, Write or Reload; Cancel keeps your text.
-- The repository button still opens the list while a notice is showing. The same notice is not repeated, and waiting notices stay within a small cap.
 - Opening a repository shows its name and the load bar at once. Branch listing and status finish in the background, and an older open does not replace the view or the file watches.
 - The next panic writes its message and location to a local log and to the error stream. The log replaces the previous file and does not include file contents or credentials.
 

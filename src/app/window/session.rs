@@ -247,18 +247,6 @@ pub(crate) struct HistoryPageEvent {
     pub(crate) result: Result<CommitWalkPage, String>,
 }
 
-/// One queued path-button notice. A message keeps its [`adw::Toast`] alive.
-#[derive(Clone)]
-pub(crate) enum IslandQueued {
-    Message(MessageNotice),
-}
-
-/// A main-window toast parked on the repository button.
-#[derive(Clone)]
-pub(crate) struct MessageNotice {
-    pub(crate) toast: adw::Toast,
-}
-
 /// Two-file compare parked while Tools is open and the file area is under three columns.
 #[derive(Clone)]
 pub(crate) struct CompareCollapse {
@@ -402,35 +390,6 @@ pub(crate) struct HistoryReload {
     /// Keep the optional app-success sound alive during playback.
     #[cfg_attr(test, allow(dead_code))]
     pub(crate) app_success_media: Rc<RefCell<Option<gtk::MediaFile>>>,
-    /// Path page and toast page. Only the button width animates.
-    pub(crate) island_stack: gtk::Stack,
-    pub(crate) island_row: gtk::Box,
-    pub(crate) island_badge: gtk::Label,
-    pub(crate) island_message: gtk::Label,
-    pub(crate) island_card: gtk::Overlay,
-    pub(crate) island_card_ring: gtk::Box,
-    pub(crate) island_card_label: gtk::Label,
-    pub(crate) island_card_action: gtk::Button,
-    pub(crate) island_card_scroll: gtk::ScrolledWindow,
-    pub(crate) island_card_custom: gtk::Box,
-    pub(crate) island_card_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
-    pub(crate) island_card_gen: Rc<Cell<u32>>,
-    pub(crate) island_card_delay: Rc<RefCell<Option<glib::SourceId>>>,
-    pub(crate) island_card_interest: Rc<RefCell<Option<glib::SourceId>>>,
-    pub(crate) island_over_button: Rc<Cell<bool>>,
-    pub(crate) island_over_card: Rc<Cell<bool>>,
-    pub(crate) island_focus_button: Rc<Cell<bool>>,
-    pub(crate) island_focus_card: Rc<Cell<bool>>,
-    /// Seconds before the visible notice collapses. Zero stays until dismiss.
-    pub(crate) island_timeout_secs: Rc<Cell<u32>>,
-    pub(crate) island_target_w: Rc<Cell<i32>>,
-    pub(crate) island_queue: Rc<RefCell<Vec<IslandQueued>>>,
-    /// Unparented overlay so `toast.dismiss()` still emits `dismissed`.
-    pub(crate) island_toast_sink: adw::ToastOverlay,
-    pub(crate) island_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
-    pub(crate) island_anim_gen: Rc<Cell<u32>>,
-    pub(crate) island_collapse: Rc<RefCell<Option<glib::SourceId>>>,
-    pub(crate) island_guard: Rc<Cell<bool>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
     /// Repository data. Sits immediately left of Tools.
     pub(crate) repo_data: gtk::Button,

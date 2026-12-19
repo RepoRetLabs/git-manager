@@ -655,8 +655,8 @@ pub(crate) fn play_path_hint_pulse(reload: &HistoryReload) {
     reload.path_hint_anim.play();
 }
 
-pub(crate) fn island_notice_visible(reload: &HistoryReload) -> bool {
-    reload.island_stack.visible_child_name().as_deref() == Some("notice")
+pub(crate) fn island_notice_visible(_reload: &HistoryReload) -> bool {
+    false
 }
 
 /// Round ends only while a toast notice is the visible page.

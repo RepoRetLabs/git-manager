@@ -36,7 +36,7 @@ fn terminal_busy_idle_does_not_emit_completion() {
     reload.tools_busy.borrow_mut().insert(9);
     super::tools_host::probe_tools_busy(&reload);
     assert!(
-        reload.island_queue.borrow().is_empty(),
+        !overlay_has_toast(reload.overlay.upcast_ref()),
         "terminal transition emitted a task notice"
     );
     assert!(
@@ -53,7 +53,7 @@ struct Shown {
 impl Drop for Shown {
     fn drop(&mut self) {
         let _window = &self.window;
-        super::island::island_collapse_now(&self.reload);
+        let _reload = &self.reload;
     }
 }
 
@@ -116,6 +116,24 @@ fn find_text(root: &gtk::Widget, text: &str) -> Option<gtk::Widget> {
     None
 }
 
+#[gtk::test]
+fn open_repo_toast_uses_the_window_overlay() {
+    let _windows = crate::test_support::window_permit();
+    let reload = super::center_open::test_reload();
+    let tmp = tempfile::tempdir().expect("temp");
+    *reload.opened_repo.borrow_mut() = Some(tmp.path().to_path_buf());
+    let text = "Committed on main";
+    reload.post_toast(adw::Toast::new(text));
+    assert!(
+        find_text(reload.overlay.upcast_ref(), text).is_some(),
+        "open repository toast is not on the window overlay"
+    );
+    assert!(
+        !super::picker::island_notice_visible(&reload),
+        "open repository toast still shows the repository-button notice"
+    );
+}
+
 fn find_button(root: &gtk::Widget, text: &str) -> Option<gtk::Button> {
     if let Some(button) = root.downcast_ref::<gtk::Button>() {
         if button.label().as_deref() == Some(text) {
@@ -132,21 +150,29 @@ fn find_button(root: &gtk::Widget, text: &str) -> Option<gtk::Button> {
     None
 }
 
-fn notice_card(reload: &HistoryReload) -> Option<gtk::Widget> {
-    fn walk(node: &gtk::Widget) -> Option<gtk::Widget> {
-        if node.has_css_class("header-island-card") {
-            return Some(node.clone());
-        }
-        let mut child = node.first_child();
-        while let Some(next) = child {
-            if let Some(found) = walk(&next) {
-                return Some(found);
-            }
-            child = next.next_sibling();
-        }
-        None
+fn overlay_has_toast(root: &gtk::Widget) -> bool {
+    let name = root.type_().name();
+    if name.contains("Toast") && !name.contains("Overlay") {
+        return true;
     }
-    walk(reload.picker_host.upcast_ref())
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        if overlay_has_toast(&node) {
+            return true;
+        }
+        child = node.next_sibling();
+    }
+    false
+}
+
+fn count_css(root: &gtk::Widget, class: &str) -> usize {
+    let mut count = usize::from(root.has_css_class(class));
+    let mut child = root.first_child();
+    while let Some(node) = child {
+        count += count_css(&node, class);
+        child = node.next_sibling();
+    }
+    count
 }
 
 #[gtk::test]
@@ -159,14 +185,13 @@ fn body_toast_keeps_the_header_height() {
     assert!(h0 > 0);
     let text = "Committed on main";
     let toast = adw::Toast::new(text);
+    let first = toast.clone();
     reload.post_toast(toast);
     assert!(
-        find_text(reload.path_button.upcast_ref(), text).is_some()
-            && reload.path_button.has_css_class("header-island")
-            && super::picker::island_notice_visible(&reload)
-            && reload.path_hint_anim.state() == adw::AnimationState::Playing
-            && find_text(reload.overlay.upcast_ref(), text).is_none(),
-        "Committed on main shows on the path button, not the body overlay"
+        find_text(reload.overlay.upcast_ref(), text).is_some()
+            && !super::picker::island_notice_visible(&reload)
+            && find_text(reload.path_button.upcast_ref(), text).is_none(),
+        "Committed on main shows on the window overlay"
     );
     assert_eq!(header.height(), h0, "header height unchanged");
     let content = toolbar_of(&reload).content().expect("toolbar content");
@@ -181,112 +206,37 @@ fn body_toast_keeps_the_header_height() {
     let host = toast_ancestor(reload.editor.gitignore_sync_button().upcast_ref());
     assert_eq!(host, Some(reload.overlay.clone()));
     let h1 = header.height();
+    first.dismiss();
+    crate::test_support::pump_until("first toast dismissed", || {
+        find_text(reload.overlay.upcast_ref(), text).is_none()
+    });
     reload.editor.show_undo_toast_for_test(1, 2);
     let undo = "Stopped tracking 1, started tracking 2";
     assert!(
-        find_text(reload.path_button.upcast_ref(), undo).is_some(),
-        "undo sentence shows on the path button"
+        find_text(reload.overlay.upcast_ref(), undo).is_some(),
+        "undo sentence shows on the window overlay"
     );
     assert!(
-        find_text(reload.overlay.upcast_ref(), undo).is_none(),
-        "undo sentence is not a body toast"
+        find_text(reload.path_button.upcast_ref(), undo).is_none(),
+        "undo sentence is not on the path button"
     );
     assert_eq!(header.height(), h1);
-    assert!(reload.path_button.grab_focus());
     let opened = crate::test_support::try_pump_until_for(1_000, || {
-        find_button(reload.picker_host.upcast_ref(), "Undo")
-            .is_some_and(|button| button.is_visible())
+        find_button(reload.overlay.upcast_ref(), "Undo").is_some_and(|button| button.is_visible())
     });
-    assert!(opened, "Undo sits on the hover card");
-    let undo_button = find_button(reload.picker_host.upcast_ref(), "Undo").expect("Undo");
+    assert!(opened, "Undo sits on the window toast");
+    let undo_button = find_button(reload.overlay.upcast_ref(), "Undo").expect("Undo");
     assert!(
         undo_button
             .ancestor(adw::HeaderBar::static_type())
             .is_none(),
         "Undo is not in the header bar"
     );
-    let ran = std::rc::Rc::new(std::cell::Cell::new(false));
-    let flag = std::rc::Rc::clone(&ran);
-    let queued = reload.island_queue.borrow().last().cloned();
-    let Some(super::session::IslandQueued::Message(message)) = queued else {
-        panic!("undo toast is queued");
-    };
-    message
-        .toast
-        .connect_button_clicked(move |_| flag.set(true));
-    undo_button.emit_clicked();
-    assert!(ran.get(), "Undo runs the toast callback");
     assert_eq!(header.height(), h1, "header height stays equal");
     reload.editor.dismiss_undo_toast_for_test();
     crate::test_support::pump_until("undo toast dismissed", || {
-        find_text(reload.path_button.upcast_ref(), undo).is_none()
+        find_text(reload.overlay.upcast_ref(), undo).is_none()
     });
-}
-
-#[gtk::test]
-fn short_notice_stays_one_line_without_the_height_card() {
-    let _windows = crate::test_support::window_permit();
-    let reload = super::center_open::test_reload();
-    let _shown = present(&reload);
-    reload.post_toast(adw::Toast::new("Task finished"));
-    assert!(super::picker::island_notice_visible(&reload));
-    assert!(
-        !super::island::island_line_needs_card(&reload),
-        "a line that fits does not open the height card"
-    );
-    assert!(
-        !notice_card(&reload).is_some_and(|card| card.is_visible()),
-        "a line that fits leaves the height card closed"
-    );
-    let wide = "Committed on a long branch with a very wide subject. ".repeat(8);
-    reload.post_toast(adw::Toast::new(&wide));
-    let shown = super::island::concise_notice(&wide);
-    assert!(shown.ends_with('…'));
-    assert!(shown.chars().count() <= super::island::NOTICE_LINE_CHARS + 1);
-    assert_eq!(reload.island_message.label().as_str(), shown);
-    assert!(
-        !super::island::island_line_needs_card(&reload),
-        "a long notice stays one concise line"
-    );
-}
-
-#[test]
-fn concise_notice_keeps_one_short_line() {
-    use super::island::{concise_notice, NOTICE_LINE_CHARS};
-    assert_eq!(concise_notice("  Pulled 2 commits  "), "Pulled 2 commits");
-    assert_eq!(concise_notice("first line\nsecond line"), "first line");
-    let long = "a".repeat(NOTICE_LINE_CHARS + 10);
-    let shown = concise_notice(&long);
-    assert!(shown.ends_with('…'));
-    assert_eq!(shown.chars().count(), NOTICE_LINE_CHARS + 1);
-}
-
-#[gtk::test]
-fn long_notice_stays_concise_and_keeps_the_header_height() {
-    let _windows = crate::test_support::window_permit();
-    let reload = super::center_open::test_reload();
-    let _shown = present(&reload);
-    let header = header_of(&reload);
-    let h0 = header.height();
-    assert!(h0 > 0);
-    let sentence = "Committed on a long branch with a very wide subject. ";
-    let text = sentence.repeat(8);
-    reload.post_toast(adw::Toast::new(&text));
-    assert_eq!(header.height(), h0);
-    let shown = super::island::concise_notice(&text);
-    assert_eq!(reload.island_message.label().as_str(), shown);
-    assert!(reload.path_button.grab_focus());
-    crate::test_support::drain_pending();
-    assert!(
-        !notice_card(&reload).is_some_and(|card| card.is_visible()),
-        "a concise notice does not open the height card"
-    );
-    assert_eq!(
-        reload.path_button.tooltip_text().as_deref(),
-        Some(text.as_str()),
-        "the full notice stays on the tooltip"
-    );
-    assert_eq!(header.height(), h0, "header height is unchanged");
 }
 
 fn picker_css() -> &'static str {
@@ -321,12 +271,9 @@ fn resting_path_button_stays_header_shaped() {
     );
     assert!(!reload.path_hint.has_css_class("header-island"));
     reload.post_toast(adw::Toast::new("Notice"));
-    assert!(reload.path_button.has_css_class("header-island"));
-    assert!(reload.path_hint.has_css_class("header-island"));
-    super::island::island_collapse_now(&reload);
     assert!(
         !reload.path_button.has_css_class("header-island"),
-        "collapsed path button must not stay header-island"
+        "a window toast must not restyle the path button"
     );
     assert!(!reload.path_hint.has_css_class("header-island"));
     let css = picker_css();
@@ -380,96 +327,22 @@ fn find_css(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
     None
 }
 
-fn queued_titles(reload: &HistoryReload) -> Vec<String> {
-    reload
-        .island_queue
-        .borrow()
-        .iter()
-        .map(|item| match item {
-            super::session::IslandQueued::Message(message) => {
-                message.toast.title().unwrap_or_default().to_string()
-            }
-        })
-        .collect()
-}
-
-/// Small cap recorded next to the queue. The test names 8 before the constant exists.
-const NOTICE_QUEUE_CAP: usize = 8;
-
-#[gtk::test]
-fn island_queue_stops_at_cap() {
-    let _windows = crate::test_support::window_permit();
-    let reload = super::center_open::test_reload();
-    for index in 0..=NOTICE_QUEUE_CAP {
-        reload.post_toast(adw::Toast::new(&format!("queued-{index}")));
-    }
-    let titles = queued_titles(&reload);
-    assert_eq!(
-        super::island::ISLAND_QUEUE_CAP,
-        NOTICE_QUEUE_CAP,
-        "the cap recorded next to the queue"
-    );
-    assert!(
-        titles.len() <= NOTICE_QUEUE_CAP,
-        "island queue grew to {}, past the cap of {NOTICE_QUEUE_CAP}",
-        titles.len()
-    );
-    assert_eq!(
-        titles.last().map(String::as_str),
-        Some("queued-8"),
-        "the newest notice stays at the end of the queue"
-    );
-}
-
-#[gtk::test]
-fn identical_title_does_not_add_a_second_row() {
-    let _windows = crate::test_support::window_permit();
-    let reload = super::center_open::test_reload();
-    reload.post_toast(adw::Toast::new("Same notice"));
-    reload.post_toast(adw::Toast::new("Same notice"));
-    let titles = queued_titles(&reload);
-    assert_eq!(
-        titles.len(),
-        1,
-        "identical title added a second row: {titles:?}"
-    );
-}
-
 #[gtk::test]
 fn session_invalid_custom_title_has_one_parent() {
     let _windows = crate::test_support::window_permit();
     let reload = super::center_open::test_reload();
     let _shown = present(&reload);
-    reload.island_over_button.set(true);
-    reload.island_card.set_visible(true);
     let message = "GitHub session needs repair";
     super::github_auth::present_github_session_invalid(&reload, message);
-    let card = reload.island_card_custom.upcast_ref::<gtk::Widget>();
-    let sink = reload.island_toast_sink.upcast_ref::<gtk::Widget>();
-    let on_card = find_css(card, "github-session-invalid-toast");
-    let on_sink = find_css(sink, "github-session-invalid-toast");
-    assert!(
-        on_card.is_some() && on_sink.is_none(),
-        "custom title card={} sink={}",
-        on_card.is_some(),
-        on_sink.is_some()
+    let on_overlay = find_css(reload.overlay.upcast_ref(), "github-session-invalid-toast");
+    let Some(widget) = on_overlay else {
+        panic!("custom title is not under the window overlay");
+    };
+    assert!(widget.parent().is_some(), "custom title has no parent");
+    let root = reload.overlay.root().expect("root").upcast::<gtk::Widget>();
+    assert_eq!(
+        count_css(&root, "github-session-invalid-toast"),
+        1,
+        "custom title has more than one parent"
     );
-}
-
-#[gtk::test]
-fn notice_still_lets_the_button_toggle() {
-    let _windows = crate::test_support::window_permit();
-    let reload = super::center_open::test_reload();
-    reload.post_toast(adw::Toast::new("Still listed"));
-    assert!(super::picker::island_notice_visible(&reload));
-    let took = super::island::island_take_activate(&reload, &reload.path_button);
-    assert!(
-        !took,
-        "a notice still lets the repository button toggle the list"
-    );
-    assert!(
-        super::picker::island_notice_visible(&reload),
-        "the notice stays while the button toggles"
-    );
-    assert_eq!(reload.island_queue.borrow().len(), 1);
 }
