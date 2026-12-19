@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.149"
+version: "1.0.150"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [switch-quiet-v1](./switch-quiet-v1/README.md). Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** none. Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,7 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [switch-quiet-v1](./switch-quiet-v1/README.md) | active | Switch tokens, open payload off the UI thread, idle clocks and buffers, then header notice and Repository data button. Next phase is `data-button` |
+| [archive/switch-quiet-v1](./archive/switch-quiet-v1/README.md) | archived | Switch tokens, open payload off the UI thread, idle clocks and buffers, window toasts, and no Repository data header button. `954cf142` |
 | [archive/stability-v1](./archive/stability-v1/README.md) | archived | Two-file save, single-file re-arm, bounded notices, open off the UI thread, and a local panic log. `504679a9` |
 | [product-road](./product-road/README.md) | parked | Version annexes 0.7.0–0.17.0. Not the active program |
 | [archive/files-list-v1](./archive/files-list-v1/README.md) | archived | Files list spacing, trash undo, and OS open. Archaeology |
@@ -108,6 +108,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.150 | `switch-quiet-v1` is complete and archived. No open annex (2026-12-19) |
 | 1.0.149 | `toast-overlay` shipped in `8c035e46`. Next phase is `data-button` (2026-12-19) |
 | 1.0.148 | `idle-retain` shipped in `c138dfb1`. Next phase is `toast-overlay` (2026-12-19) |
 | 1.0.147 | `idle-wake` shipped in `b5e8cdba`. Next phase is `idle-retain` (2026-12-18) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "switch-quiet-v1 is the active program. data-button is current."
-version: "1.766.0"
+description: "No active program. switch-quiet-v1 is complete."
+version: "1.767.0"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../SECURITY.md
   - ../CLI-GUIDE.md
   - ../CHANGELOG.md
-  - ./plan/switch-quiet-v1/README.md
+  - ./plan/archive/switch-quiet-v1/README.md
   - ./plan/archive/stability-v1/README.md
 last_updated: "2026-12-19"
 ---
@@ -22,7 +22,7 @@ last_updated: "2026-12-19"
 
 **Updated:** 2026-12-19
 
-**Primary program:** `switch-quiet-v1`
+**Primary program:** `none`
 
 **Rules:** [workboard lifecycle](../kit/rules/workboard.md).
 
@@ -31,19 +31,15 @@ Status: `open` not started; `active` current; `blocked` waiting; `done` shipped;
 
 ## Active program
 
-**switch-quiet-v1** makes a repository switch drop stale work before it paints,
-moves the open walks off the UI thread, then stops idle wakeups and drops
-buffers the user is not looking at. The last two phases clear header chrome.
+No program is active. **switch-quiet-v1** is complete. The annex is archived.
 
-**Evidence:** source named in [the annex](./plan/switch-quiet-v1/README.md). No
-panic site is identified. A stalled main loop is enough for the desktop to
-report a crash.
+**Evidence:** `data-button` is `954cf142`. The pack is
+[switch-quiet-v1](./plan/archive/switch-quiet-v1/README.md).
 
-**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md) on
-each ship. [SECURITY](../SECURITY.md) only if a phase changes the trust
-write-up. No package bump.
+**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md).
+[SECURITY](../SECURITY.md) is unchanged.
 
-**Optional annex:** [docs/plan/switch-quiet-v1/](./plan/switch-quiet-v1/README.md)
+**Optional annex:** none
 
 **Smoke / gates:** `cargo fmt --check`; kit clippy in [RULES.md](../kit/RULES.md);
 focused `cargo test` for a phase. Fail-first follows
@@ -53,32 +49,18 @@ focused `cargo test` for a phase. Fail-first follows
 
 | Decision | Required implementation boundary |
 |----------|----------------------------------|
-| Switch tokens move together | In `load_history_then`, the same moment as `bump_open_generation` also moves `history_gen` and `changes.line_stat_gen`, calls `invalidate_live_status`, and disarms `files_debounce`, `debounce`, and `files_pending`. No second history fetch |
-| Open payload stays on the existing worker | No new crate, no `git` subprocess, no fetch on switch, no killed threads. One in-flight `read_repository_open` only if rapid switches still peg CPU after `switch-io` |
-| Idle stays offline | Open, timers, tab enter, and FileMonitor do not open sockets. `GithubNetworkReason` denials `OpenRepo`, `Timer`, `ModeEnter`, and `PickerOpen` stay. No token timer |
-| Unfocused archive waits | A due 120s archive while unfocused re-arms 120s. It packs when the window is focused |
-| Header notices use the toast overlay | `toast-overlay` removes the island queue. Notices use the existing `AdwToastOverlay`. This does not replace the deferred panic-abort row |
-| Header data button is chrome | `data-button` removes `repo_data` from the header. It does not resume the deferred repository-data census |
+| — | — |
 
 ## Phases
 
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
-| switch-guard | Invalidate stale switch tokens at the start of `load_history_then` | `src/app/window/repo_watch.rs` | [switch-guard.md](./plan/switch-quiet-v1/switch-guard.md) | done | `b7deeb8e` | A previous repository's history page does not apply after the open generation moves |
-| switch-io | Build the open view from the worker payload | `src/app/window/repo_watch.rs` | [switch-io.md](./plan/switch-quiet-v1/switch-io.md) | done | `8f388c0f` | `apply_finished_open` does not walk stashes, the tree, or the ignore set on the UI thread |
-| idle-wake | Stop idle clocks | `src/app/window/repo_watch.rs` | [idle-wake.md](./plan/switch-quiet-v1/idle-wake.md) | done | `b5e8cdba` | An unfocused window does not poll status or Tools. The history drain runs only while a page is in flight |
-| idle-retain | Drop unused buffers and defer the unfocused archive | `src/app/window/archive_auto.rs` | [idle-retain.md](./plan/switch-quiet-v1/idle-retain.md) | done | `c138dfb1` | Unfocus drops non-visible undo, preview, and search buffers and does not start the archive pack |
-| toast-overlay | Park notices on the toast overlay | `src/app/window/island.rs` | [toast-overlay.md](./plan/switch-quiet-v1/toast-overlay.md) | done | `8c035e46` | The repository button no longer shows a notice queue |
-| data-button | Remove the Repository data header button | `src/app/window/mod.rs` | [data-button.md](./plan/switch-quiet-v1/data-button.md) | active | — | The header has no `repo_data` control beside Tools |
-
-Run the `active` row only. `switch-guard`, `switch-io`, `idle-wake`,
-`idle-retain`, and `toast-overlay` are done. `data-button` removes the
-Repository data control beside Tools. It does not resume the deferred
-repository-data census.
+| — | — | — | — | — | — | — |
 
 ## Progress log
 
-- 2026-12-19 **toast-overlay** shipped in `8c035e46`. A notice is a toast on the window. The repository button no longer shows a notice queue. **data-button** is next.
+- 2026-12-19 **switch-quiet-v1** is complete. `switch-guard` is `b7deeb8e`, `switch-io` is `8f388c0f`, `idle-wake` is `b5e8cdba`, `idle-retain` is `c138dfb1`, `toast-overlay` is `8c035e46`, and `data-button` is `954cf142`. The annex is archived. No program is active.
+- 2026-12-19 **toast-overlay** shipped in `8c035e46`. A notice is a toast on the window. The repository button no longer shows a notice queue.
 - 2026-12-19 **idle-retain** shipped in `c138dfb1`. Leaving the window keeps the open file's undo, drops other undo after writing it, and drops preview text that is not on screen. An unfocused automatic archive waits another 2 minutes.
 - 2026-12-18 **idle-wake** shipped in `b5e8cdba`. An unfocused window stops the status refresh and the Tools busy poll. The history drain runs only while a page is loading.
 - 2026-12-18 **switch-io** shipped in `8f388c0f`. Opening a repository paints the load bar before ignore rules, the stash list, and the file list are read off the UI thread. Returning shows the folders that were already open.
@@ -99,6 +81,7 @@ repository-data census.
 
 | Program | Ended | Pointer |
 |---------|-------|---------|
+| switch-quiet-v1 | 2026-12-19 | [archive](./plan/archive/switch-quiet-v1/README.md) · `954cf142` |
 | files-refresh | 2026-12-16 | `pair-disk-refresh` · `b301fdcf` |
 | stability-v1 | 2026-12-15 | [archive](./plan/archive/stability-v1/README.md) · `504679a9` |
 | Test-failure triage | 2026-11-22 | `d3ab9611` |
@@ -113,6 +96,7 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.767.0 | switch-quiet-v1 is complete. data-button is `954cf142`. The annex is archived. No program is active (2026-12-19) |
 | 1.766.0 | toast-overlay is done in `8c035e46`. data-button is current (2026-12-19) |
 | 1.765.0 | idle-retain is done in `c138dfb1`. toast-overlay is current (2026-12-19) |
 | 1.764.0 | idle-wake is done in `b5e8cdba`. idle-retain is current (2026-12-18) |

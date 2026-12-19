@@ -1,8 +1,8 @@
 ---
 title: "data-button"
 description: "Brief for removing the Repository data button from the header without resuming the census."
-version: "1.0.0"
-status: active
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
@@ -11,16 +11,16 @@ related:
   - ./README.md
   - ./OOO.md
   - ./toast-overlay.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-19"
 ---
 
 # data-button
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md). **Annex:** [README.md](./README.md). Fail-first follows [testing.md](../../../kit/rules/testing.md).
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md). **Annex:** [README.md](./README.md). Fail-first follows [testing.md](../../../../kit/rules/testing.md).
 
-**Board row:** `data-button` is `active`. Commit is `—`.
+**Board row:** `data-button` is `done` in `954cf142`.
 
 **Order:** [OOO.md](./OOO.md) §4. [toast-overlay](./toast-overlay.md) shipped in `8c035e46`. This phase does not move notices.
 
@@ -82,4 +82,5 @@ Today `spawn_window` packs that button on `reload.header`.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Shipped in `954cf142`. Links retargeted for the archive (2026-12-19) |
 | 1.0.0 | Brief for the active phase (2026-12-19) |

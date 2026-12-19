@@ -1,8 +1,8 @@
 ---
 title: "switch-quiet-v1 — order of operations"
 description: "Goals, constraints, and the six-phase order for repository-switch reliability and idle quiet."
-version: "1.0.5"
-status: active
+version: "1.0.6"
+status: archived
 audience:
   - ai-agents
   - developers
@@ -12,21 +12,21 @@ related:
   - ./data-button.md
   - ./toast-overlay.md
   - ./idle-retain.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-19"
 ---
 
 # switch-quiet-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)
 
 **Annex index:** [README.md](./README.md)
 
-**Policy:** [workboard](../../../kit/rules/workboard.md). Fail-first follows [testing.md](../../../kit/rules/testing.md).
+**Policy:** [workboard](../../../../kit/rules/workboard.md). Fail-first follows [testing.md](../../../../kit/rules/testing.md).
 
-The active-phase packet is [data-button.md](./data-button.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`. [idle-wake](./idle-wake.md) shipped in `b5e8cdba`. [idle-retain](./idle-retain.md) shipped in `c138dfb1`. [toast-overlay](./toast-overlay.md) shipped in `8c035e46`.
+The program is complete. [data-button](./data-button.md) shipped in `954cf142`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`. [idle-wake](./idle-wake.md) shipped in `b5e8cdba`. [idle-retain](./idle-retain.md) shipped in `c138dfb1`. [toast-overlay](./toast-overlay.md) shipped in `8c035e46`.
 
 ## 1. Goals and non-goals
 
@@ -205,6 +205,7 @@ Each phase: name the fail-first test, run it red, then implement, then `cargo fm
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | Program complete. data-button shipped in `954cf142`. Links retargeted for the archive (2026-12-19) |
 | 1.0.5 | Active packet is data-button. toast-overlay shipped in `8c035e46` (2026-12-19) |
 | 1.0.4 | Active packet is toast-overlay. idle-retain shipped in `c138dfb1` (2026-12-19) |
 | 1.0.3 | Active packet is idle-retain. idle-wake shipped in `b5e8cdba` (2026-12-18) |

@@ -1,7 +1,7 @@
 ---
 title: "idle-wake"
 description: "Brief for stopping unfocused status and Tools polls, perpetual header ticks, and the history drain when no page is in flight."
-version: "1.0.1"
+version: "1.0.2"
 status: done
 audience:
   - ai-agents
@@ -11,9 +11,9 @@ related:
   - ./README.md
   - ./OOO.md
   - ./switch-io.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/testing.md
-last_updated: "2026-12-18"
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/testing.md
+last_updated: "2026-12-19"
 ---
 
 # idle-wake
@@ -84,5 +84,6 @@ Today that call is `Some(STATUS_POLL_BLURRED)` (5s). A sleep is not the proof.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Links retargeted for the archive (2026-12-19) |
 | 1.0.1 | Shipped in `b5e8cdba` (2026-12-18) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |

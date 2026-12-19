@@ -1,7 +1,7 @@
 ---
 title: "idle-retain"
 description: "Brief for dropping off-screen undo, preview, and search buffers on unfocus, and for re-arming the archive instead of packing."
-version: "1.0.1"
+version: "1.0.2"
 status: done
 audience:
   - ai-agents
@@ -11,8 +11,8 @@ related:
   - ./README.md
   - ./OOO.md
   - ./idle-wake.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-19"
 ---
 
@@ -85,5 +85,6 @@ Today the timeout clears `archive_idle_timer` and calls `spawn_automatic_archive
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Links retargeted for the archive (2026-12-19) |
 | 1.0.1 | Shipped in `c138dfb1` (2026-12-19) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |

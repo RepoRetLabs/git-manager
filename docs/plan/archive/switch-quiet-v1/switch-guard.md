@@ -1,7 +1,7 @@
 ---
 title: "switch-guard"
 description: "Brief for invalidating history, line-stat, status, and file-debounce tokens at the start of a repository open."
-version: "1.0.1"
+version: "1.0.2"
 status: done
 audience:
   - ai-agents
@@ -10,9 +10,9 @@ doc_type: plan
 related:
   - ./README.md
   - ./OOO.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/testing.md
-last_updated: "2026-12-18"
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/testing.md
+last_updated: "2026-12-19"
 ---
 
 # switch-guard
@@ -79,5 +79,6 @@ The current tree only calls `bump_open_generation` there, so the history and lin
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Links retargeted for the archive (2026-12-19) |
 | 1.0.1 | Shipped in `b7deeb8e` (2026-12-18) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |

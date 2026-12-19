@@ -1,37 +1,37 @@
 ---
 title: "switch-quiet-v1 — program annex"
-description: "Repository-switch reliability, then idle wakeups, retained buffers, and two header removals."
-version: "1.0.5"
-status: active
+description: "Archived switch-quiet-v1 annex. Shipped behavior is in CLI-GUIDE and CHANGELOG."
+version: "1.0.6"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
   - ./idle-retain.md
   - ./toast-overlay.md
   - ./data-button.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/rules/testing.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-19"
 ---
 
 # switch-quiet-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; switch-quiet-v1 is complete.
 
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md). Fail-first follows [kit/rules/testing.md](../../../kit/rules/testing.md).
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md). Fail-first follows [kit/rules/testing.md](../../../../kit/rules/testing.md).
 
-**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)
+**Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `switch-quiet-v1` |
-| **Status** | active |
-| **Next phase** | `data-button` |
-| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../CHANGELOG.md). [SECURITY.md](../../../SECURITY.md) only when a phase changes the trust write-up |
+| **Status** | complete / archived |
+| **Next phase** | none |
+| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../../CLI-GUIDE.md) and [CHANGELOG.md](../../../../CHANGELOG.md). [SECURITY.md](../../../../SECURITY.md) only when a phase changes the trust write-up |
 
 ## Contents of this annex
 
@@ -44,9 +44,9 @@ last_updated: "2026-12-19"
 | [idle-wake.md](./idle-wake.md) | Shipped brief for stopping unfocused polls, header ticks, and the idle history drain |
 | [idle-retain.md](./idle-retain.md) | Shipped brief for dropping off-screen undo, preview, and search buffers, and for re-arming the unfocused archive |
 | [toast-overlay.md](./toast-overlay.md) | Shipped brief for moving notices onto the window toast overlay and off the repository button |
-| [data-button.md](./data-button.md) | Active brief for removing the Repository data button beside Tools |
+| [data-button.md](./data-button.md) | Shipped brief for removing the Repository data button beside Tools |
 
-A later phase gets its own brief when its board row becomes `active`. Until then its steps live in [OOO.md](./OOO.md).
+Every phase brief is in this folder. The live board does not point here.
 
 ## Order
 
@@ -72,6 +72,7 @@ Run the board’s `active` row only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | Program complete. data-button shipped in `954cf142`. Archived (2026-12-19) |
 | 1.0.5 | toast-overlay shipped in `8c035e46`. Next phase is data-button (2026-12-19) |
 | 1.0.4 | idle-retain shipped in `c138dfb1`. Next phase is toast-overlay (2026-12-19) |
 | 1.0.3 | idle-wake shipped in `b5e8cdba`. Next phase is idle-retain (2026-12-18) |

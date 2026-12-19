@@ -1,7 +1,7 @@
 ---
 title: "toast-overlay"
 description: "Brief for showing main-window toasts on the existing overlay and removing the repository-button notice queue."
-version: "1.0.1"
+version: "1.0.2"
 status: done
 audience:
   - ai-agents
@@ -11,14 +11,14 @@ related:
   - ./README.md
   - ./OOO.md
   - ./idle-retain.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/testing.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/testing.md
 last_updated: "2026-12-19"
 ---
 
 # toast-overlay
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md). **Annex:** [README.md](./README.md). Fail-first follows [testing.md](../../../kit/rules/testing.md).
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md). **Annex:** [README.md](./README.md). Fail-first follows [testing.md](../../../../kit/rules/testing.md).
 
 **Board row:** `toast-overlay` is `done` in `8c035e46`.
 
@@ -79,5 +79,6 @@ Today `post_toast` adds the toast to `island_toast_sink`, and `show_island_lates
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Links retargeted for the archive (2026-12-19) |
 | 1.0.1 | Shipped in `8c035e46` (2026-12-19) |
 | 1.0.0 | Brief for the active phase (2026-12-19) |
