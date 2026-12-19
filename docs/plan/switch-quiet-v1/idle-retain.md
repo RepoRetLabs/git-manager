@@ -1,8 +1,8 @@
 ---
 title: "idle-retain"
 description: "Brief for dropping off-screen undo, preview, and search buffers on unfocus, and for re-arming the archive instead of packing."
-version: "1.0.0"
-status: active
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
@@ -13,12 +13,12 @@ related:
   - ./idle-wake.md
   - ../../WORKBOARD.md
   - ../../../kit/rules/testing.md
-last_updated: "2026-12-18"
+last_updated: "2026-12-19"
 ---
 
 # idle-retain
 
-**Board row:** `idle-retain` is `active`. Commit is `—`.
+**Board row:** `idle-retain` is `done` in `c138dfb1`.
 
 **Order:** [OOO.md](./OOO.md) §4. `idle-wake` shipped in `b5e8cdba`. An unfocused window no longer refills these buffers from the status poll.
 
@@ -85,4 +85,5 @@ Today the timeout clears `archive_idle_timer` and calls `spawn_automatic_archive
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Shipped in `c138dfb1` (2026-12-19) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |

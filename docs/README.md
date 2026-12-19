@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.121"
+version: "1.0.122"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
   - ./research/README.md
-last_updated: "2026-12-18"
+last_updated: "2026-12-19"
 ---
 
 # docs/ — AI resource workspace
@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | yes | [core-host-architecture](./research/core-host-architecture/README.md). The road is [product-road](./plan/product-road/WORKBOARD.md) (not L4; not a program) |
-| Workboard | `docs/WORKBOARD.md` | yes | [switch-quiet-v1](./plan/switch-quiet-v1/README.md) is active. `idle-retain` is current. `idle-wake` is `b5e8cdba` |
+| Workboard | `docs/WORKBOARD.md` | yes | [switch-quiet-v1](./plan/switch-quiet-v1/README.md) is active. `toast-overlay` is current. `idle-retain` is `c138dfb1` |
 | Plan | `docs/plan/` | yes | Open annex: [switch-quiet-v1](./plan/switch-quiet-v1/README.md). Archaeology: [plan/archive](./plan/archive/), including [stability-v1](./plan/archive/stability-v1/README.md) and [superseded clone-repair evidence](./plan/archive/clone-repair-superseded-2026-12-03.md) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) · [test practice](./project_build/testing.md) |
 

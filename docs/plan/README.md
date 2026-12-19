@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.147"
+version: "1.0.148"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-12-18"
+last_updated: "2026-12-19"
 ---
 
 # docs/plan/
@@ -37,7 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [switch-quiet-v1](./switch-quiet-v1/README.md) | active | Switch tokens, open payload off the UI thread, idle clocks and buffers, then header notice and Repository data button. Next phase is `idle-retain` |
+| [switch-quiet-v1](./switch-quiet-v1/README.md) | active | Switch tokens, open payload off the UI thread, idle clocks and buffers, then header notice and Repository data button. Next phase is `toast-overlay` |
 | [archive/stability-v1](./archive/stability-v1/README.md) | archived | Two-file save, single-file re-arm, bounded notices, open off the UI thread, and a local panic log. `504679a9` |
 | [product-road](./product-road/README.md) | parked | Version annexes 0.7.0–0.17.0. Not the active program |
 | [archive/files-list-v1](./archive/files-list-v1/README.md) | archived | Files list spacing, trash undo, and OS open. Archaeology |
@@ -108,6 +108,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.148 | `idle-retain` shipped in `c138dfb1`. Next phase is `toast-overlay` (2026-12-19) |
 | 1.0.147 | `idle-wake` shipped in `b5e8cdba`. Next phase is `idle-retain` (2026-12-18) |
 | 1.0.146 | `switch-io` shipped in `8f388c0f`. Next phase is `idle-wake` (2026-12-18) |
 | 1.0.145 | `switch-guard` shipped in `b7deeb8e`. Next phase is `switch-io` (2026-12-18) |
