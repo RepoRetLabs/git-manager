@@ -6,7 +6,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [Unreleased]
+### [0.7.3] - 2026-12-19
 
 #### Added
 
@@ -15,6 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - The title bar keeps Clean beside Local branches when the worktree matches the last commit. Copy summary places the path, branch, and that commit on the clipboard.
+- The package version is 0.7.3.
 
 ### [0.7.2] - 2026-12-19
 

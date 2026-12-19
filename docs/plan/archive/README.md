@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.54"
+version: "1.0.55"
 status: current
 audience:
   - ai-agents
@@ -30,6 +30,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [review-clean-v1](./review-clean-v1/) | 2026-12-19 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [switch-quiet-v1](./switch-quiet-v1/) | 2026-12-19 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 | [stability-v1](./stability-v1/) | 2026-12-15 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [Superseded clone repair](./clone-repair-superseded-2026-12-03.md) | 2026-12-03 (cancelled, not shipped) | [Replacement execution plan](../../WORKBOARD.md); shipped behavior remains in [CLI-GUIDE.md](../../../CLI-GUIDE.md) and [SECURITY.md](../../../SECURITY.md) |

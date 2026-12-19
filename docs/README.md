@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.125"
+version: "1.0.126"
 status: current
 audience:
   - ai-agents
@@ -31,8 +31,8 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | yes | [core-host-architecture](./research/core-host-architecture/README.md). The road is [product-road](./plan/product-road/WORKBOARD.md) (not L4; not a program) |
-| Workboard | `docs/WORKBOARD.md` | yes | `review-clean-v1` is active. `recent-slot` is `a4078019`. `clean-ignored` is current |
-| Plan | `docs/plan/` | yes | Open annex: none. Archaeology: [plan/archive](./plan/archive/), including [switch-quiet-v1](./plan/archive/switch-quiet-v1/README.md), [stability-v1](./plan/archive/stability-v1/README.md), and [superseded clone-repair evidence](./plan/archive/clone-repair-superseded-2026-12-03.md) |
+| Workboard | `docs/WORKBOARD.md` | yes | No active program. [review-clean-v1](./plan/archive/review-clean-v1/README.md) is complete. `clean-ignored` is `a53c7faa` |
+| Plan | `docs/plan/` | yes | Open annex: none. Archaeology: [plan/archive](./plan/archive/), including [review-clean-v1](./plan/archive/review-clean-v1/README.md), [switch-quiet-v1](./plan/archive/switch-quiet-v1/README.md), [stability-v1](./plan/archive/stability-v1/README.md), and [superseded clone-repair evidence](./plan/archive/clone-repair-superseded-2026-12-03.md) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) · [test practice](./project_build/testing.md) |
 
 ## How to update
