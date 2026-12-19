@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "switch-quiet-v1 is the active program. switch-io is current."
-version: "1.762.0"
+description: "switch-quiet-v1 is the active program. idle-wake is current."
+version: "1.763.0"
 status: current
 audience:
   - ai-agents
@@ -65,20 +65,21 @@ focused `cargo test` for a phase. Fail-first follows
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
 | switch-guard | Invalidate stale switch tokens at the start of `load_history_then` | `src/app/window/repo_watch.rs` | [switch-guard.md](./plan/switch-quiet-v1/switch-guard.md) | done | `b7deeb8e` | A previous repository's history page does not apply after the open generation moves |
-| switch-io | Build the open view from the worker payload | `src/app/window/repo_watch.rs` | [switch-io.md](./plan/switch-quiet-v1/switch-io.md) | active | — | `apply_finished_open` does not walk stashes, the tree, or the ignore set on the UI thread |
-| idle-wake | Stop idle clocks | `src/app/window/repo_watch.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | An unfocused window does not poll status or Tools. The history drain runs only while a page is in flight |
+| switch-io | Build the open view from the worker payload | `src/app/window/repo_watch.rs` | [switch-io.md](./plan/switch-quiet-v1/switch-io.md) | done | `8f388c0f` | `apply_finished_open` does not walk stashes, the tree, or the ignore set on the UI thread |
+| idle-wake | Stop idle clocks | `src/app/window/repo_watch.rs` | [idle-wake.md](./plan/switch-quiet-v1/idle-wake.md) | active | — | An unfocused window does not poll status or Tools. The history drain runs only while a page is in flight |
 | idle-retain | Drop unused buffers and defer the unfocused archive | `src/app/window/archive_auto.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | Unfocus drops non-visible undo, preview, and search buffers and does not start the archive pack |
 | toast-overlay | Park notices on the toast overlay | `src/app/window/island.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | The repository button no longer shows a notice queue |
 | data-button | Remove the Repository data header button | `src/app/window/mod.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | The header has no `repo_data` control beside Tools |
 
-Run the `active` row only. `switch-guard` is done. `switch-io` removes the
-UI-thread stall. `idle-wake` then `idle-retain` quiet the process after a switch
-is trustworthy. Header chrome is last so it is not edited in the same change as
-the generation counters.
+Run the `active` row only. `switch-guard` and `switch-io` are done.
+`idle-wake` stops the clocks that still fire while the user is away.
+`idle-retain` then drops buffers that are not on screen. Header chrome is last
+so it is not edited in the same change as the generation counters.
 
 ## Progress log
 
-- 2026-12-18 **switch-guard** shipped in `b7deeb8e`. Choosing another repository drops the previous repository's in-flight history page and waiting file refresh before the new open finishes. **switch-io** is next.
+- 2026-12-18 **switch-io** shipped in `8f388c0f`. Opening a repository paints the load bar before ignore rules, the stash list, and the file list are read off the UI thread. Returning shows the folders that were already open. **idle-wake** is next.
+- 2026-12-18 **switch-guard** shipped in `b7deeb8e`. Choosing another repository drops the previous repository's in-flight history page and waiting file refresh before the new open finishes.
 - 2026-12-16 **files-refresh** is complete. `pair-disk-refresh` is `b301fdcf`. No program is active.
 - 2026-12-15 **stability-v1** is complete. The annex is archived. Its phase table left this board.
 
@@ -109,6 +110,7 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.763.0 | switch-io is done in `8f388c0f`. idle-wake is current (2026-12-18) |
 | 1.762.0 | switch-guard is done in `b7deeb8e`. switch-io is current (2026-12-18) |
 | 1.761.0 | switch-guard is in the tree and verified. The row stays active until a commit SHA (2026-12-18) |
 | 1.760.0 | Register switch-quiet-v1. switch-guard is active (2026-12-18) |

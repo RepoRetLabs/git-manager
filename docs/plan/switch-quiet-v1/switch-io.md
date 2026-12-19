@@ -1,8 +1,8 @@
 ---
 title: "switch-io"
 description: "Brief for building the open view from the worker payload so the UI thread does not walk stashes, the tree, or the ignore set."
-version: "1.0.0"
-status: active
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
@@ -18,7 +18,7 @@ last_updated: "2026-12-18"
 
 # switch-io
 
-**Board row:** `switch-io` is `active`. Commit is `—`.
+**Board row:** `switch-io` is `done` in `8f388c0f`.
 
 **Order:** [OOO.md](./OOO.md) §4. `switch-guard` shipped in `b7deeb8e`.
 
@@ -78,4 +78,5 @@ A sleep is not the proof. The current tree still lists stashes and children from
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Shipped in `8f388c0f` (2026-12-18) |
 | 1.0.0 | Brief for the active phase (2026-12-18) |

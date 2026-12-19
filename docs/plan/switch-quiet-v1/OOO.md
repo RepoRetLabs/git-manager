@@ -1,7 +1,7 @@
 ---
 title: "switch-quiet-v1 — order of operations"
 description: "Goals, constraints, and the six-phase order for repository-switch reliability and idle quiet."
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -10,6 +10,7 @@ doc_type: plan
 related:
   - ./README.md
   - ./switch-io.md
+  - ./idle-wake.md
   - ../../WORKBOARD.md
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/testing.md
@@ -22,7 +23,7 @@ last_updated: "2026-12-18"
 
 **Annex index:** [README.md](./README.md)
 
-The active-phase packet is [switch-io.md](./switch-io.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`.
+The active-phase packet is [idle-wake.md](./idle-wake.md). Later packets are copied from this file when that row becomes `active`. `switch-guard` shipped in `b7deeb8e`. `switch-io` shipped in `8f388c0f`.
 
 ## 1. Goals and non-goals
 
@@ -200,5 +201,6 @@ Each phase: name the fail-first test, run it red, then implement, then `cargo fm
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Active packet is idle-wake. switch-io shipped in `8f388c0f` (2026-12-18) |
 | 1.0.1 | Active packet is switch-io. switch-guard shipped in `b7deeb8e` (2026-12-18) |
 | 1.0.0 | Order for switch-guard through data-button (2026-12-18) |
