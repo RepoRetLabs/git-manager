@@ -1485,7 +1485,22 @@ pub(crate) fn apply_sidebar_mode(
             if let Some(row) = reload.selected_file.borrow_mut().take() {
                 row.remove_css_class("selected");
             }
-            refresh_changes(reload);
+            if reason == SidebarModeReason::OpenRepo {
+                let status = {
+                    let mut pending = reload.pending_status.borrow_mut();
+                    pending.take()
+                };
+                let status = status.unwrap_or_else(|| git::WorktreeStatus {
+                    entries: Vec::new(),
+                    branch: None,
+                    detached: false,
+                    unborn: false,
+                    disk_stamps: Vec::new(),
+                });
+                fill_changes(&status, reload);
+            } else {
+                refresh_changes(reload);
+            }
             maybe_select_changes_branch(reload);
         }
         git::SidebarMode::GitHub => {}

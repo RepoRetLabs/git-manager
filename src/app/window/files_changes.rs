@@ -2836,16 +2836,24 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         update_stash_files_count(reload, n);
         return n;
     }
-    let repo = reload.opened_repo.borrow().clone();
-    let entries = match repo.as_deref() {
-        Some(path) => match git::list_stashes(path) {
-            Ok(entries) => entries,
-            Err(err) => {
-                reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
-                Vec::new()
-            }
-        },
-        None => Vec::new(),
+    let prepared = take_open_stashes(reload);
+    let entries = if let Some((entries, error)) = prepared {
+        if let Some(err) = error {
+            reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+        }
+        entries
+    } else {
+        let repo = reload.opened_repo.borrow().clone();
+        match repo.as_deref() {
+            Some(path) => match git::list_stashes(path) {
+                Ok(entries) => entries,
+                Err(err) => {
+                    reload.post_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+                    Vec::new()
+                }
+            },
+            None => Vec::new(),
+        }
     };
     let listed = stash_listing_from_entries(&entries);
     let shown = reload.changes.stash_listing.borrow().clone();

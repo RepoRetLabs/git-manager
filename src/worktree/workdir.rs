@@ -12,6 +12,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::git::{FileSides, StatusSide};
@@ -1315,10 +1317,28 @@ fn sort_nodes(nodes: &mut [TreeNode]) {
     });
 }
 
+#[cfg(test)]
+static LIST_CHILDREN_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many times [`list_children`] has been entered since the last reset.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn list_children_calls() -> usize {
+    LIST_CHILDREN_CALLS.load(Ordering::SeqCst)
+}
+
+/// Zero the [`list_children`] entry counter.
+#[cfg(test)]
+pub(crate) fn reset_list_children_calls() {
+    LIST_CHILDREN_CALLS.store(0, Ordering::SeqCst);
+}
+
 /// Immediate children of `rel`. Omits `.git`. At the worktree root, includes
 /// `.git-mgr`. Listing `.git-mgr` emits only `data`. Does not follow
 /// escaping dir symlinks.
 pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, WorkdirError> {
+    #[cfg(test)]
+    LIST_CHILDREN_CALLS.fetch_add(1, Ordering::SeqCst);
     let abs = jail_abs(workdir, rel)?;
     if !abs.is_dir() {
         return Err(WorkdirError::NotFound);

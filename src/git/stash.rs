@@ -112,8 +112,13 @@ pub struct StashEntry {
     pub paths: Vec<String>,
 }
 
+#[cfg(test)]
+pub(crate) use super::stash_calls::{list_stashes_calls, reset_list_stashes_calls};
+
 /// List stashes, newest first. An empty stash list is an empty vec.
 pub fn list_stashes(repo_path: &Path) -> Result<Vec<StashEntry>, git2::Error> {
+    #[cfg(test)]
+    super::stash_calls::note_list_stashes();
     let mut repo = open_worktree(repo_path)?;
     let mut entries = Vec::new();
     repo.stash_foreach(|index, message, id| {

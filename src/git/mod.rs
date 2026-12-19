@@ -103,6 +103,8 @@ mod source_update;
 mod staged_choice;
 mod staged_set;
 mod stash;
+#[cfg(test)]
+mod stash_calls;
 mod status;
 mod walk;
 

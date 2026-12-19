@@ -1,6 +1,6 @@
 //! repo watch helpers for the window shell.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -305,11 +305,26 @@ pub(crate) fn refresh_ignore_surfaces(reload: &HistoryReload) {
     }
     note_files_disk_refresh(reload);
     refresh_open_file_from_disk(reload);
-    refresh_changes(reload);
-    let tab = reload.changes.tab.get();
-    if tab == workdir::RepoTab::Repository {
-        refresh_tree(reload);
+    request_live_status(reload);
+    repaint_cached_ignore_dims(reload);
+}
+
+/// Dim Files rows from the ignore set already in memory.
+///
+/// Runs only when the stored status fingerprint still matches. This does not
+/// read the worktree or rebuild the file list.
+fn repaint_cached_ignore_dims(reload: &HistoryReload) {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        return;
     }
+    let status = reload.changes.last.borrow().clone();
+    let Some(status) = status else {
+        return;
+    };
+    if !changes_status_unchanged(reload, &status) {
+        return;
+    }
+    highlight_tree_place(reload);
 }
 
 /// Wait about 100ms, then start one excludes lookup for a config change.
@@ -2691,7 +2706,18 @@ pub(crate) fn load_history_then(
     reload.files_pending.borrow_mut().clear();
     #[cfg(test)]
     if !open_is_held(reload) {
-        let finished = read_repository_open(&path, None, previous, isolate, need_history, carried);
+        let excludes = cached_git_excludes_path(reload);
+        let expanded = saved_open_expanded(reload, &path);
+        let finished = read_repository_open(
+            &path,
+            None,
+            previous,
+            isolate,
+            need_history,
+            carried,
+            excludes,
+            &expanded,
+        );
         let opened = apply_finished_open(reload, gen, finished, false);
         return opened.then_some(carried).flatten();
     }
@@ -2742,6 +2768,8 @@ fn schedule_repository_read(
     open_hold(reload)
         .status_entered
         .store(false, std::sync::atomic::Ordering::SeqCst);
+    let excludes = cached_git_excludes_path(reload);
+    let expanded = saved_open_expanded(reload, &path);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let finished = read_repository_open(
@@ -2752,6 +2780,8 @@ fn schedule_repository_read(
             isolate,
             need_history,
             then,
+            excludes,
+            &expanded,
         );
         let _ = tx.send(finished);
     });
@@ -2773,6 +2803,8 @@ fn read_repository_open(
     isolate: bool,
     need_history: bool,
     then: Option<super::open_followup::OpenFollowup>,
+    excludes: Option<crate::worktree::ignore::GlobalIgnoreFile>,
+    expanded: &HashSet<PathBuf>,
 ) -> FinishedOpen {
     #[cfg(test)]
     if let Some(gate) = hold.as_ref() {
@@ -2804,6 +2836,11 @@ fn read_repository_open(
     } else {
         None
     };
+    let (stashes, stash_error, root_rows, root_error, ignore) = if branch_error.is_none() {
+        open_tree_snapshot(path, excludes.as_ref(), expanded)
+    } else {
+        (Vec::new(), None, Vec::new(), None, None)
+    };
     FinishedOpen {
         path: path.to_path_buf(),
         branches,
@@ -2815,7 +2852,48 @@ fn read_repository_open(
         branch_error,
         watch,
         then,
+        stashes,
+        stash_error,
+        root_rows,
+        root_error,
+        ignore,
     }
+}
+
+/// Expanded paths saved for `path`. An absent view is an empty set.
+fn saved_open_expanded(reload: &HistoryReload, path: &Path) -> HashSet<PathBuf> {
+    let views = reload.repo_views.borrow();
+    match views.get(path) {
+        Some(view) => view.expanded.iter().cloned().collect(),
+        None => HashSet::new(),
+    }
+}
+
+/// Stashes, the visible file rows, and the ignore snapshot. Runs on the open worker.
+fn open_tree_snapshot(
+    path: &Path,
+    excludes: Option<&crate::worktree::ignore::GlobalIgnoreFile>,
+    expanded: &HashSet<PathBuf>,
+) -> (
+    Vec<git::StashEntry>,
+    Option<String>,
+    Vec<workdir::VisibleRow>,
+    Option<String>,
+    Option<crate::worktree::ignore::IgnoreSet>,
+) {
+    let (stashes, stash_error) = match git::list_stashes(path) {
+        Ok(entries) => (entries, None),
+        Err(err) => (Vec::new(), Some(err.to_string())),
+    };
+    let (root_rows, root_error) = match workdir::flatten_visible(path, expanded) {
+        Ok(rows) => (rows, None),
+        Err(err) => (Vec::new(), Some(err.to_string())),
+    };
+    let ignore = git::open_repository(path).ok().map(|repo| match excludes {
+        Some(file) => crate::worktree::ignore::IgnoreSet::from_repo_with(&repo, Some(file)),
+        None => crate::worktree::ignore::IgnoreSet::from_repo(&repo),
+    });
+    (stashes, stash_error, root_rows, root_error, ignore)
 }
 
 const OPEN_GEN: &str = "gm-open-gen";
@@ -2898,6 +2976,82 @@ impl Drop for ReleaseOpenHold {
     }
 }
 
+const OPEN_PAINT: &str = "gm-open-paint";
+
+struct OpenPaint {
+    stashes: RefCell<Vec<git::StashEntry>>,
+    stash_error: RefCell<Option<String>>,
+    root_rows: RefCell<Vec<workdir::VisibleRow>>,
+    active: Cell<bool>,
+    stashes_taken: Cell<bool>,
+}
+
+fn store_open_paint(reload: &HistoryReload, finished: &mut FinishedOpen) {
+    let stashes = std::mem::take(&mut finished.stashes);
+    let stash_error = finished.stash_error.take();
+    let root_rows = std::mem::take(&mut finished.root_rows);
+    let paint = OpenPaint {
+        stashes: RefCell::new(stashes),
+        stash_error: RefCell::new(stash_error),
+        root_rows: RefCell::new(root_rows),
+        active: Cell::new(true),
+        stashes_taken: Cell::new(false),
+    };
+    unsafe {
+        reload.stack.set_data(OPEN_PAINT, paint);
+    }
+}
+
+fn clear_open_paint(reload: &HistoryReload) {
+    let taken: Option<OpenPaint> = unsafe { reload.stack.steal_data(OPEN_PAINT) };
+    drop(taken);
+}
+
+struct EndOpenPaint<'a>(&'a HistoryReload);
+
+impl Drop for EndOpenPaint<'_> {
+    fn drop(&mut self) {
+        clear_open_paint(self.0);
+    }
+}
+
+/// Stash rows captured by the open worker. `None` means this is not that paint.
+pub(crate) fn take_open_stashes(
+    reload: &HistoryReload,
+) -> Option<(Vec<git::StashEntry>, Option<String>)> {
+    let ptr = unsafe { reload.stack.data::<OpenPaint>(OPEN_PAINT) }?;
+    let paint = unsafe { ptr.as_ref() };
+    if !paint.active.get() {
+        return None;
+    }
+    if paint.stashes_taken.replace(true) {
+        return Some((Vec::new(), None));
+    }
+    let entries = {
+        let mut stashes = paint.stashes.borrow_mut();
+        std::mem::take(&mut *stashes)
+    };
+    let error = {
+        let mut stash_error = paint.stash_error.borrow_mut();
+        stash_error.take()
+    };
+    Some((entries, error))
+}
+
+/// Visible rows captured by the open worker. `None` means this is not that paint.
+pub(crate) fn supplied_open_root_rows(reload: &HistoryReload) -> Option<Vec<workdir::VisibleRow>> {
+    let ptr = unsafe { reload.stack.data::<OpenPaint>(OPEN_PAINT) }?;
+    let paint = unsafe { ptr.as_ref() };
+    if !paint.active.get() {
+        return None;
+    }
+    let rows = {
+        let borrowed = paint.root_rows.borrow();
+        borrowed.clone()
+    };
+    Some(rows)
+}
+
 struct FinishedOpen {
     path: PathBuf,
     branches: Vec<git::BranchInfo>,
@@ -2909,6 +3063,11 @@ struct FinishedOpen {
     branch_error: Option<String>,
     watch: Option<WatchPlan>,
     then: Option<super::open_followup::OpenFollowup>,
+    stashes: Vec<git::StashEntry>,
+    stash_error: Option<String>,
+    root_rows: Vec<workdir::VisibleRow>,
+    root_error: Option<String>,
+    ignore: Option<crate::worktree::ignore::IgnoreSet>,
 }
 
 fn open_still_current(reload: &HistoryReload, gen: u64, path: &Path) -> bool {
@@ -2922,7 +3081,7 @@ fn open_still_current(reload: &HistoryReload, gen: u64, path: &Path) -> bool {
 fn apply_finished_open(
     reload: &HistoryReload,
     gen: u64,
-    finished: FinishedOpen,
+    mut finished: FinishedOpen,
     run_followup: bool,
 ) -> bool {
     if !open_still_current(reload, gen, &finished.path) {
@@ -2950,15 +3109,26 @@ fn apply_finished_open(
     } else {
         start_repo_watch(reload, &finished.path);
     }
+    if let Some(err) = finished.root_error.as_deref() {
+        reload.post_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+    }
+    if let Some(set) = finished.ignore.take() {
+        let set = Rc::new(set);
+        *reload.ignore_set.borrow_mut() = Some(set);
+    }
     reload.pending_status.replace(finished.status.clone());
-    let mode = finished
-        .status
-        .as_ref()
-        .map(git::WorktreeStatus::default_sidebar_mode)
-        .unwrap_or(git::SidebarMode::Changes);
-    apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
-    if finished.isolate || finished.previous.is_none() {
-        restore_repo_view(reload, &finished.path);
+    {
+        store_open_paint(reload, &mut finished);
+        let _end_paint = EndOpenPaint(reload);
+        let mode = finished
+            .status
+            .as_ref()
+            .map(git::WorktreeStatus::default_sidebar_mode)
+            .unwrap_or(git::SidebarMode::Changes);
+        apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
+        if finished.isolate || finished.previous.is_none() {
+            restore_repo_view(reload, &finished.path);
+        }
     }
     sync_tools_tabs_on_repo_change(reload, finished.previous.as_deref(), &finished.path);
     maybe_auto_open_tools_when_wide(reload);
@@ -3384,6 +3554,11 @@ mod live_status_tests {
                 branch_error: None,
                 watch: None,
                 then: None,
+                stashes: Vec::new(),
+                stash_error: None,
+                root_rows: Vec::new(),
+                root_error: None,
+                ignore: None,
             },
             false,
         );
@@ -3527,6 +3702,133 @@ mod live_status_tests {
             "a history page from generation {old_history_gen} is still current at {history_gen}"
         );
         hold_open_runs(&reload, false);
+    }
+
+    /// A finished open paints stashes and the file list from the payload.
+    /// It does not list them again on the thread that applies the open.
+    #[gtk::test]
+    fn finished_open_does_not_list_stashes_or_children() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let status = git::load_status(&work).expect("status");
+        {
+            let mut opened = reload.opened_repo.borrow_mut();
+            *opened = Some(work.clone());
+        }
+        let gen = bump_open_generation(&reload);
+        let root_rows = vec![workdir::VisibleRow {
+            node: workdir::TreeNode {
+                name: "nested".to_string(),
+                rel: std::path::PathBuf::from("nested"),
+                is_dir: true,
+            },
+            depth: 0,
+            expanded: false,
+        }];
+        let stashes = Vec::new();
+        git::reset_list_stashes_calls();
+        workdir::reset_list_children_calls();
+        let _opened = apply_finished_open(
+            &reload,
+            gen,
+            FinishedOpen {
+                path: work.clone(),
+                branches: Vec::new(),
+                status: Some(status),
+                selected: Some("main".to_string()),
+                previous: None,
+                isolate: false,
+                need_history: false,
+                branch_error: None,
+                watch: None,
+                then: None,
+                stashes,
+                stash_error: None,
+                root_rows,
+                root_error: None,
+                ignore: None,
+            },
+            false,
+        );
+        let stash_calls = git::list_stashes_calls();
+        let child_calls = workdir::list_children_calls();
+        assert!(
+            stash_calls == 0 && child_calls == 0,
+            "finished open listed stashes {stash_calls} time(s) and children {child_calls} time(s)"
+        );
+    }
+
+    /// Returning to a repository shows the folder that was open, including its child.
+    #[gtk::test]
+    fn open_restores_an_expanded_folder() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let view = workdir::RepoView {
+            expanded: vec![std::path::PathBuf::from("nested")],
+            ..workdir::RepoView::default()
+        };
+        reload.repo_views.borrow_mut().insert(work.clone(), view);
+        let _returned = load_history_then(&work, &reload, None);
+        let rows = {
+            let borrowed = reload.changes.tree_rows.borrow();
+            borrowed.clone()
+        };
+        let nested_open = rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("nested") && row.expanded);
+        let child = rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("nested/keep.txt"));
+        assert!(
+            nested_open && child,
+            "open left nested expanded={nested_open} and keep.txt present={child}"
+        );
+    }
+
+    /// The load bar is up, and the ignore walk has not started, while the open worker is held.
+    #[gtk::test]
+    fn open_returns_before_the_ignore_walk() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = init_repo(tmp.path());
+        commit_keep(&repo);
+        let work = repo.workdir().expect("work").to_path_buf();
+        drop(repo);
+        let previous = tmp.path().join("previous-repo");
+        std::fs::create_dir_all(&previous).expect("previous");
+        {
+            let mut opened = reload.opened_repo.borrow_mut();
+            *opened = Some(previous);
+        }
+        hold_open_runs(&reload, true);
+        let _release = ReleaseOpenHold(open_hold(&reload));
+        crate::host::linux::common::ui::files_tree::reset_rebuild_ignore_set_calls();
+        let _returned = load_history_then(&work, &reload, None);
+        assert!(
+            reload.load_bar.get_visible() && reload.load_bar.opacity() > 0.5,
+            "open did not paint the load bar before returning"
+        );
+        let walks = crate::host::linux::common::ui::files_tree::rebuild_ignore_set_calls();
+        assert_eq!(
+            walks, 0,
+            "rebuild_ignore_set ran {walks} time(s) before the open returned"
+        );
+        hold_open_runs(&reload, false);
+        let reload_wait = reload.clone();
+        crate::test_support::pump_until("open apply finished", move || {
+            open_status_entered(&reload_wait) && reload_wait.load_bar.opacity() == 0.0
+        });
     }
 
     #[gtk::test]

@@ -649,10 +649,10 @@ fn rule_change_refreshes_open_window() {
     let live = reload.settings.clone().expect("settings");
     crate::settings::store_global_ignore_rules(&live, &[probe.to_string()]).expect("store");
     crate::test_support::drain_pending();
-    assert!(
-        !status_has(&reload, probe) && files_dimmed(&reload, probe),
-        "probe ignored"
-    );
+    let reload_wait = reload.clone();
+    crate::test_support::pump_until("probe ignored", move || {
+        !status_has(&reload_wait, probe) && files_dimmed(&reload_wait, probe)
+    });
     let _ = crate::settings::reset_global_ignore_rules(&live);
     crate::worktree::app_ignore::set_snapshot(crate::worktree::app_ignore::default_rules());
 }

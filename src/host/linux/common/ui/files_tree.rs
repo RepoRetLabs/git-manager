@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
@@ -128,7 +130,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
         scroll.vadjustment().set_value(0.0);
     }
-    rebuild_ignore_set(reload);
+    *reload.ignore_set.borrow_mut() = None;
 }
 
 pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
@@ -142,8 +144,26 @@ pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
         .set(reload.changes.tree_index_gen.get().wrapping_add(1));
 }
 
+#[cfg(test)]
+static REBUILD_IGNORE_SET_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many times [`rebuild_ignore_set`] has been entered since the last reset.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn rebuild_ignore_set_calls() -> usize {
+    REBUILD_IGNORE_SET_CALLS.load(Ordering::SeqCst)
+}
+
+/// Zero the [`rebuild_ignore_set`] entry counter.
+#[cfg(test)]
+pub(crate) fn reset_rebuild_ignore_set_calls() {
+    REBUILD_IGNORE_SET_CALLS.store(0, Ordering::SeqCst);
+}
+
 /// Replace the Files dimming snapshot in one assignment.
 pub(crate) fn rebuild_ignore_set(reload: &HistoryReload) {
+    #[cfg(test)]
+    REBUILD_IGNORE_SET_CALLS.fetch_add(1, Ordering::SeqCst);
     let path = reload.opened_repo.borrow().clone();
     let cached = cached_git_excludes_path(reload);
     let next = path.and_then(|path| {
@@ -2050,7 +2070,29 @@ fn sync_deleted_open_file(reload: &HistoryReload) {
     }
 }
 
+/// Build the Files list from the open worker's rows. Does not read the worktree.
+fn paint_open_root_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleRow>) {
+    let repo_open = reload.opened_repo.borrow().is_some();
+    if repo_open {
+        sync_worktree_watches(reload);
+    }
+    reload.changes.tree_source_paths.replace(None);
+    reload.changes.tree_index.replace(Vec::new());
+    reload.changes.tree_index_ready.set(false);
+    reload.changes.tree_index_inflight.set(false);
+    reload
+        .changes
+        .tree_index_gen
+        .set(reload.changes.tree_index_gen.get().wrapping_add(1));
+    present_tree_rows(reload, rows);
+    refresh_repository_tally(reload);
+}
+
 pub(crate) fn refresh_tree(reload: &HistoryReload) {
+    if let Some(nodes) = supplied_open_root_rows(reload) {
+        paint_open_root_rows(reload, nodes);
+        return;
+    }
     reload.changes.tree_source_paths.replace(None);
     let missing = reload.ignore_set.borrow().is_none();
     if missing {
@@ -12773,6 +12815,11 @@ mod open_in_files_tests {
         assert!(reload.changes.last.borrow().is_none());
         reset_repo_view(&reload);
         assert!(reload.changes.last.borrow().is_none());
+        assert!(
+            reload.ignore_set.borrow().is_none(),
+            "reset clears the ignore set"
+        );
+        rebuild_ignore_set(&reload);
         let set = reload.ignore_set.borrow().clone().expect("ignore set");
         let gen = set.gen;
         assert!(!set.is_dimmed("build", true));
@@ -12806,6 +12853,11 @@ mod open_in_files_tests {
         atomic_write(&excludes, "# none\n");
         reset_repo_view(&reload);
         assert!(reload.changes.last.borrow().is_none());
+        assert!(
+            reload.ignore_set.borrow().is_none(),
+            "reset clears the ignore set"
+        );
+        rebuild_ignore_set(&reload);
         let set = reload.ignore_set.borrow().clone().expect("rebuilt set");
         assert!(set.gen > gen);
         assert!(!set.is_dimmed("build/out", false));
