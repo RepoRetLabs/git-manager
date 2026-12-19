@@ -44,6 +44,13 @@ if [ -z "$pkg_name" ] || [ -z "$version" ] || [ -z "$arch" ]; then
     echo "packaging/linux/debian/deb13/control is missing Package, Version, or Architecture" >&2
     exit 1
 fi
+cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -n 1)
+meson_version=$(sed -n "s/^  version: '\\([^']*\\)'.*/\\1/p" "$root/meson.build" | head -n 1)
+nautilus_version=$(sed -n 's/^Version: //p' "$debian/git-manager-nautilus.control" | head -n 1)
+if [ "$cargo_version" != "$version" ] || [ "$meson_version" != "$version" ] || [ "$nautilus_version" != "$version" ]; then
+    echo "package version mismatch: control $version cargo ${cargo_version:-missing} meson ${meson_version:-missing} nautilus ${nautilus_version:-missing}" >&2
+    exit 1
+fi
 
 python3 "$root/src/build/certify.py" --pre
 

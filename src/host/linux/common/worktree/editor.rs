@@ -4379,8 +4379,14 @@ impl EditorPane {
             let _ = crate::worktree::undo::store_undo(&root, &std::collections::BTreeMap::new());
         }
         self.detach_to_scratch();
+        // A pending slide would open the next file. Close discards that.
+        self.compare_exit.borrow_mut().take();
+        self.clear_compare_page();
+        self.current_rel.borrow_mut().take();
         self.sync_undo_redo();
-        self.release_buffer_lease_if_empty();
+        // Close drops the worktree lock even when a path or compare page
+        // is still set. Those leftovers must not keep the previous directory.
+        self.buffer_lease.borrow_mut().take();
     }
 
     pub(crate) fn release_buffer_lease_if_empty(&self) {
@@ -4426,7 +4432,9 @@ impl EditorPane {
         };
         let result = {
             let existing = self.buffer_lease.borrow();
-            if let Some(lease) = existing.as_ref() {
+            // verify only checks the directory this lease already holds.
+            // A different directory takes its own shared lock.
+            if let Some(lease) = existing.as_ref().filter(|lease| lease.same_path(workdir)) {
                 lease.verify(workdir)
             } else {
                 drop(existing);

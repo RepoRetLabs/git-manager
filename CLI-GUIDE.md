@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.702"
+version: "0.1.703"
 status: current
 audience:
   - developers
@@ -19,7 +19,7 @@ last_updated: "2026-12-19"
 
 `git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
 
-**Package version:** 0.7.3
+**Package version:** 0.7.4
 
 | Item | Value |
 |------|--------|
@@ -333,6 +333,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.703 | Package version 0.7.4 (2026-12-19) |
 | 0.1.702 | Package version 0.7.3 (2026-12-19) |
 | 0.1.701 | Clean… on the card menu deletes ignored files an archive would leave out. .git and .git-mgr stay (2026-12-19) |
 | 0.1.700 | The title bar keeps Clean when the worktree matches the last commit. Copy summary places the path, branch, and that commit on the clipboard (2026-12-19) |

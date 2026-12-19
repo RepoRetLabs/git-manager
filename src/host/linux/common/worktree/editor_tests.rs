@@ -107,6 +107,110 @@ fn repair_lease_blocks_editor_open_and_compare_buffers_hold_lease() {
     assert!(crate::git::test_repair_lock_can_be_acquired(root));
 }
 
+#[gtk::test]
+fn different_worktree_replaces_the_editor_lease() {
+    adw::init().expect("adw");
+    let first = tempfile::tempdir().expect("first");
+    let second = tempfile::tempdir().expect("second");
+    git2::Repository::init(first.path()).expect("first repo");
+    git2::Repository::init(second.path()).expect("second repo");
+    let pane = EditorPane::new(None);
+    let first_rel = Path::new("first.txt");
+    let second_rel = Path::new("second.txt");
+    pane.show_file(
+        first_rel,
+        "first.txt",
+        None,
+        "first\n",
+        first_rel,
+        Some(first.path()),
+    );
+    assert_eq!(pane.buffer_text(), "first\n");
+    assert!(!crate::git::test_repair_lock_can_be_acquired(first.path()));
+    pane.show_file(
+        second_rel,
+        "second.txt",
+        None,
+        "second\n",
+        second_rel,
+        Some(second.path()),
+    );
+    assert_eq!(
+        pane.buffer_text(),
+        "second\n",
+        "a different worktree must open on its own lease"
+    );
+    assert!(
+        crate::git::test_repair_lock_can_be_acquired(first.path()),
+        "opening another worktree must release the previous lease"
+    );
+    assert!(
+        !crate::git::test_repair_lock_can_be_acquired(second.path()),
+        "the editor must lock the worktree it opened"
+    );
+
+    let parent = tempfile::tempdir().expect("parent");
+    let root = parent.path().join("repo");
+    std::fs::create_dir(&root).expect("repo dir");
+    git2::Repository::init(&root).expect("repo");
+    let kept = Path::new("kept.txt");
+    let replaced = EditorPane::new(None);
+    replaced.show_file(kept, "kept.txt", None, "original\n", kept, Some(&root));
+    assert_eq!(replaced.buffer_text(), "original\n");
+    let moved = parent.path().join("moved");
+    std::fs::rename(&root, &moved).expect("rename");
+    std::fs::create_dir(&root).expect("new dir");
+    git2::Repository::init(&root).expect("new repo");
+    replaced.show_file(kept, "kept.txt", None, "other\n", kept, Some(&root));
+    assert_eq!(
+        replaced.buffer_text(),
+        "original\n",
+        "a replaced directory must not take the open buffer"
+    );
+    assert!(
+        !crate::git::test_repair_lock_can_be_acquired(&moved),
+        "the editor must keep the lease on the directory it opened"
+    );
+    assert!(
+        crate::git::test_repair_lock_can_be_acquired(&root),
+        "the replacement directory must stay unlocked"
+    );
+}
+
+#[gtk::test]
+fn clear_undo_buffers_drops_the_worktree_lease_while_compare_is_open() {
+    adw::init().expect("adw");
+    let first = tempfile::tempdir().expect("first");
+    let second = tempfile::tempdir().expect("second");
+    git2::Repository::init(first.path()).expect("first repo");
+    git2::Repository::init(second.path()).expect("second repo");
+    let pane = EditorPane::new(None);
+    let left = Path::new("left.txt");
+    let right = Path::new("right.txt");
+    pane.show_compare_files(
+        left,
+        "left.txt",
+        None,
+        "left",
+        right,
+        "right.txt",
+        None,
+        "right",
+        Some(first.path()),
+    );
+    assert!(pane.compare_showing());
+    assert!(!crate::git::test_repair_lock_can_be_acquired(first.path()));
+    pane.clear_undo_buffers();
+    assert!(
+        crate::git::test_repair_lock_can_be_acquired(first.path()),
+        "close must drop the worktree lease while compare is open"
+    );
+    pane.show_file(left, "left.txt", None, "next\n", left, Some(second.path()));
+    assert_eq!(pane.buffer_text(), "next\n");
+    assert!(crate::git::test_repair_lock_can_be_acquired(first.path()));
+    assert!(!crate::git::test_repair_lock_can_be_acquired(second.path()));
+}
+
 #[test]
 fn helper_keeps_left_buttons_and_leaves_the_rest_under_the_ellipsis() {
     use super::md_helper::{helper_inline_count, helper_width_px, HELPER_BUTTONS, HELPER_SLOT_PX};

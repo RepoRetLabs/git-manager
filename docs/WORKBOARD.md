@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
 description: "No active program. review-clean-v1 is complete."
-version: "1.770.0"
+version: "1.771.0"
 status: current
 audience:
   - ai-agents
@@ -38,7 +38,7 @@ No program is active. **review-clean-v1** is complete. It had no annex.
 record is [review-clean-v1](./plan/archive/review-clean-v1/README.md).
 
 **L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md), [CHANGELOG](../CHANGELOG.md), and
-[SECURITY](../SECURITY.md). Package version is 0.7.3.
+[SECURITY](../SECURITY.md). Package version is 0.7.4.
 
 **Optional annex:** none
 
@@ -60,6 +60,7 @@ focused `cargo test` for a phase. Fail-first follows
 
 ## Progress log
 
+- 2026-12-19 Package version is 0.7.4.
 - 2026-12-19 **review-clean-v1** is complete. `recent-slot` is `a4078019` and `clean-ignored` is `a53c7faa`. No annex was opened. No program is active. Package version is 0.7.3.
 - 2026-12-19 **recent-slot** shipped in `a4078019`. The title bar keeps Clean when the worktree matches the last commit.
 - 2026-12-19 **switch-quiet-v1** is complete. `switch-guard` is `b7deeb8e`, `switch-io` is `8f388c0f`, `idle-wake` is `b5e8cdba`, `idle-retain` is `c138dfb1`, `toast-overlay` is `8c035e46`, and `data-button` is `954cf142`. The annex is archived. No program is active.
@@ -100,6 +101,7 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.771.0 | Package version is 0.7.4. No program is active (2026-12-19) |
 | 1.770.0 | review-clean-v1 is complete. clean-ignored is `a53c7faa`. Package version is 0.7.3. No program is active (2026-12-19) |
 | 1.769.0 | recent-slot is done in `a4078019`. clean-ignored is current (2026-12-19) |
 | 1.768.0 | Register review-clean-v1. recent-slot is active. clean-ignored deletes ignored untracked files on disk and keeps `.git-mgr` (2026-12-19) |

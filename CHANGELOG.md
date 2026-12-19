@@ -6,6 +6,16 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [0.7.4] - 2026-12-19
+
+#### Fixed
+
+- Opening a file in another repository drops the previous worktree lock. Closing the editor drops that lock while a file or compare is still open. A replaced worktree directory still refuses the open.
+
+#### Changed
+
+- The package version is 0.7.4.
+
 ### [0.7.3] - 2026-12-19
 
 #### Added
