@@ -836,6 +836,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         branch_popover: branch_popover.clone(),
         branch_review_host: branch_review_host.clone(),
         branch_review: Rc::new(RefCell::new(None)),
+        review_branch: Rc::new(RefCell::new(None)),
+        review_detached: Rc::new(Cell::new(false)),
         selected_branch: selected_branch.clone(),
         ignore_branch: ignore_branch.clone(),
         changes: changes.clone(),

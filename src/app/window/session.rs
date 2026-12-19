@@ -346,6 +346,10 @@ pub(crate) struct HistoryReload {
     pub(crate) branch_popover: gtk::Popover,
     pub(crate) branch_review_host: gtk::Box,
     pub(crate) branch_review: Rc<RefCell<Option<git::WorktreeReview>>>,
+    /// Branch from the status that installed the title-bar review.
+    pub(crate) review_branch: Rc<RefCell<Option<String>>>,
+    /// That status was detached. Copy summary says Detached.
+    pub(crate) review_detached: Rc<Cell<bool>>,
     pub(crate) selected_branch: Rc<RefCell<Option<String>>>,
     pub(crate) ignore_branch: Rc<Cell<bool>>,
     pub(crate) changes: ChangesPane,

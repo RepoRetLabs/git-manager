@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
-version: "1.1.277"
+version: "1.1.278"
 status: current
 audience:
   - developers
@@ -39,7 +39,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | [files_tree.rs](../../host/linux/common/ui/files_tree.rs) | Moved whole to the Linux host. Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk and background file load, and two-file side-by-side compare. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
 | `files_changes.rs` | GitHub-tab file lists, suggestions, conflicts, and Repository Management. Long lists keep every path and draw on-screen rows. GitHub keeps the scroll. Unstaged and Staged show lined-up added and removed counts. |
-| `branch_review.rs` | Title-bar worktree total. Each file shows its icon. A path opens on GitHub with Show line changes. All changes fills the preview. Copy pastes that diff. |
+| `branch_review.rs` | Title-bar worktree total. A clean worktree reads Clean and Copy summary. Each file shows its icon. A path opens on GitHub with Show line changes. All changes fills the preview. Copy pastes that diff. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home and Repository Management. Shared card and fixed About box. Card padding matches the Center. Catalog clone and Clone & Archive enqueue on the window queue. `github_repo_for_path` is `src/github/repo_path.rs` |
@@ -95,6 +95,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../../kit/ru
 
 | Version | Notes |
 |---------|--------|
+| 1.1.278 | A clean worktree keeps Clean beside Local branches. Copy summary places the path, branch, and last commit on the clipboard (2026-12-19) |
 | 1.1.277 | The header no longer has a Repository data control (2026-12-19) |
 | 1.1.276 | Repository data opens from the header, immediately left of Tools (2026-12-08) |
 | 1.1.275 | Show line changes also keeps the two unchanged lines below each change (2026-12-08) |

@@ -41,9 +41,16 @@ pub(crate) fn bind_branch_review(reload: &HistoryReload) {
     reload.branch_diff.add_controller(key);
 }
 
-pub(crate) fn install_branch_review(reload: &HistoryReload, review: WorktreeReview) {
+pub(crate) fn install_branch_review(
+    reload: &HistoryReload,
+    review: WorktreeReview,
+    branch: Option<String>,
+    detached: bool,
+) {
     let total = (review.added, review.deleted);
     *reload.branch_review.borrow_mut() = Some(review);
+    *reload.review_branch.borrow_mut() = branch;
+    reload.review_detached.set(detached);
     files_changes::show_branch_line_total(reload, Some(total));
     refill_branch_review(reload);
     if worktree_review_open(reload) {
@@ -53,6 +60,8 @@ pub(crate) fn install_branch_review(reload: &HistoryReload, review: WorktreeRevi
 
 pub(crate) fn clear_branch_review(reload: &HistoryReload) {
     reload.branch_review.borrow_mut().take();
+    reload.review_branch.borrow_mut().take();
+    reload.review_detached.set(false);
     refill_branch_review(reload);
     if worktree_review_open(reload) {
         reload.preview.show_none();
@@ -103,6 +112,10 @@ fn refill_branch_review(reload: &HistoryReload) {
         ),
     );
     host.append(&commit_head(reload, &review));
+    if review_has_no_changes(&review) {
+        host.append(&clean_note());
+        return;
+    }
     host.append(&all_changes_row(reload, &review, add_width, del_width));
     let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
     for file in &review.files {
@@ -123,6 +136,48 @@ fn refill_branch_review(reload: &HistoryReload) {
     }
 }
 
+fn review_has_no_changes(review: &WorktreeReview) -> bool {
+    review.added == 0 && review.deleted == 0 && review.files.is_empty()
+}
+
+fn last_commit_line(review: &WorktreeReview) -> String {
+    match review.time_seconds {
+        Some(seconds) => format!("Last commit: {}", history_list::format_commit_time(seconds)),
+        None => "Last commit: No commits yet".to_string(),
+    }
+}
+
+/// Clipboard text for a worktree that matches the last commit.
+/// An empty commit id or subject is left out. Does not read git.
+pub(crate) fn repository_summary(
+    repo: &std::path::Path,
+    home: Option<&std::path::Path>,
+    branch: Option<&str>,
+    detached: bool,
+    review: &WorktreeReview,
+) -> String {
+    let mut lines = vec![format!(
+        "Repository: {}",
+        crate::workdir::home_dot_path(repo, home)
+    )];
+    if detached {
+        lines.push("Branch: Detached".to_string());
+    } else if let Some(name) = branch.filter(|name| !name.is_empty()) {
+        lines.push(format!("Branch: {name}"));
+    } else {
+        lines.push("Branch: No branch".to_string());
+    }
+    lines.push(last_commit_line(review));
+    if !review.commit_id.is_empty() {
+        lines.push(review.commit_id.clone());
+    }
+    if !review.subject.is_empty() {
+        lines.push(review.subject.clone());
+    }
+    lines.push("Clean".to_string());
+    lines.join("\n")
+}
+
 fn commit_head(reload: &HistoryReload, review: &WorktreeReview) -> gtk::Box {
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     head.set_margin_top(10);
@@ -132,10 +187,7 @@ fn commit_head(reload: &HistoryReload, review: &WorktreeReview) -> gtk::Box {
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
     text.set_halign(gtk::Align::Start);
-    let when_text = match review.time_seconds {
-        Some(seconds) => format!("Last commit: {}", history_list::format_commit_time(seconds)),
-        None => "Last commit: No commits yet".to_string(),
-    };
+    let when_text = last_commit_line(review);
     let when = gtk::Label::builder()
         .label(&when_text)
         .xalign(0.0)
@@ -215,25 +267,34 @@ fn commit_id_button(commit_id: &str, short_id: &str) -> gtk::Button {
 }
 
 fn copy_button(reload: &HistoryReload) -> gtk::Button {
+    let summary = reload
+        .branch_review
+        .borrow()
+        .as_ref()
+        .is_some_and(review_has_no_changes);
     let button = gtk::Button::new();
     button.set_has_frame(false);
     button.add_css_class("flat");
     button.add_css_class("branch-review-copy");
-    button.set_tooltip_text(Some("Copy the diff"));
+    button.set_tooltip_text(Some(if summary {
+        "Copy repository summary"
+    } else {
+        "Copy the diff"
+    }));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     row.append(&gtk::Image::from_icon_name("edit-copy-symbolic"));
-    let label = gtk::Label::new(Some("Copy"));
+    let label = gtk::Label::new(Some(if summary { "Copy summary" } else { "Copy" }));
     label.add_css_class("branch-review-copy-label");
     row.append(&label);
     button.set_child(Some(&row));
     let reload = reload.clone();
     button.connect_clicked(move |button| {
-        let text = reload
-            .branch_review
-            .borrow()
-            .as_ref()
-            .map(|review| review.diff_text.clone())
-            .unwrap_or_default();
+        let review = reload.branch_review.borrow().clone();
+        let text = match &review {
+            Some(review) if review_has_no_changes(review) => clipboard_summary(&reload, review),
+            Some(review) => review.diff_text.clone(),
+            None => String::new(),
+        };
         if let Some(display) = gtk::gdk::Display::default() {
             display.clipboard().set_text(&text);
         }
@@ -374,6 +435,34 @@ fn count_marks(counts: Option<(u32, u32)>, add_width: i32, del_width: i32) -> gt
     marks.append(&slash);
     marks.append(&del);
     marks
+}
+
+fn clipboard_summary(reload: &HistoryReload, review: &WorktreeReview) -> String {
+    let path = reload.opened_repo.borrow().clone();
+    let branch = reload.review_branch.borrow().clone();
+    let detached = reload.review_detached.get();
+    let home = std::env::var_os("HOME");
+    let path = path.unwrap_or_default();
+    repository_summary(
+        &path,
+        home.as_deref().map(std::path::Path::new),
+        branch.as_deref(),
+        detached,
+        review,
+    )
+}
+
+fn clean_note() -> gtk::Label {
+    let label = gtk::Label::builder()
+        .label("No uncommitted changes.")
+        .xalign(0.0)
+        .css_classes(["branch-review-empty"])
+        .build();
+    label.set_margin_start(12);
+    label.set_margin_end(12);
+    label.set_margin_top(6);
+    label.set_margin_bottom(10);
+    label
 }
 
 fn conflict_note(conflicts: usize) -> gtk::Label {
@@ -726,7 +815,7 @@ mod tests {
     fn branch_review_file_row_shows_the_file_icon() {
         let _windows = crate::test_support::window_permit();
         let reload = crate::window::center_open::test_reload();
-        install_branch_review(&reload, sample());
+        install_branch_review(&reload, sample(), None, false);
         let button =
             button_with_class(&reload.branch_review_host, "branch-review-file").expect("file row");
         assert!(
@@ -756,7 +845,7 @@ mod tests {
     fn branch_review_shows_all_changes_and_the_newest_file_first() {
         let _windows = crate::test_support::window_permit();
         let reload = crate::window::center_open::test_reload();
-        install_branch_review(&reload, sample());
+        install_branch_review(&reload, sample(), None, false);
         assert!(
             labels(reload.branch_review_host.upcast_ref(), "branch-review-all")
                 .iter()
@@ -867,6 +956,101 @@ mod tests {
             reload.preview.stack.visible_child_name().as_deref(),
             Some("review"),
             "a status refresh leaves All changes in the preview"
+        );
+    }
+
+    #[gtk::test]
+    fn clean_worktree_keeps_the_title_bar_slot() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        *reload.opened_repo.borrow_mut() = Some(std::path::PathBuf::from("/tmp/repo"));
+        files_changes::show_branch_line_total(&reload, Some((0, 0)));
+        let slot = host_label_texts(&reload.branch_diff);
+        assert!(
+            reload.branch_diff.get_visible()
+                && reload.branch_diff.tooltip_text().as_deref()
+                    == Some("Worktree matches the last commit")
+                && slot.iter().any(|text| text == "Clean"),
+            "a clean worktree hides the title-bar total"
+        );
+        install_branch_review(
+            &reload,
+            WorktreeReview {
+                added: 0,
+                deleted: 0,
+                conflicts: 0,
+                time_seconds: Some(1_700_000_000),
+                commit_id: "a4c91e2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                short_id: "a4c91e2".into(),
+                subject: "Window the changes list".into(),
+                files: Vec::new(),
+                diff_text: String::new(),
+            },
+            Some("main".into()),
+            false,
+        );
+        assert_eq!(
+            labels(
+                reload.branch_review_host.upcast_ref(),
+                "branch-review-copy-label"
+            ),
+            vec!["Copy summary".to_string()]
+        );
+        let panel = host_label_texts(&reload.branch_review_host);
+        assert!(
+            panel.iter().any(|text| text == "No uncommitted changes."),
+            "a clean panel names the empty worktree, got {panel:?}"
+        );
+        assert!(
+            !panel.iter().any(|text| text == "All changes"),
+            "a clean panel must not list All changes, got {panel:?}"
+        );
+    }
+
+    #[test]
+    fn clean_worktree_keeps_the_title_bar_slot_summary() {
+        let home = std::path::Path::new("/home/stubb");
+        let repo = std::path::Path::new("/home/stubb/repo");
+        let review = WorktreeReview {
+            added: 0,
+            deleted: 0,
+            conflicts: 0,
+            time_seconds: Some(1_700_000_000),
+            commit_id: "a4c91e2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            short_id: "a4c91e2".into(),
+            subject: "Window the changes list".into(),
+            files: Vec::new(),
+            diff_text: String::new(),
+        };
+        let when = last_commit_line(&review);
+        let text = repository_summary(repo, Some(home), Some("main"), false, &review);
+        assert_eq!(
+            text,
+            format!(
+                "Repository: ./repo\nBranch: main\n{when}\n{}\n{}\nClean",
+                review.commit_id, review.subject
+            )
+        );
+        let mut empty = review.clone();
+        empty.commit_id.clear();
+        empty.subject.clear();
+        assert_eq!(
+            repository_summary(repo, Some(home), Some("main"), false, &empty),
+            format!(
+                "Repository: ./repo\nBranch: main\n{}\nClean",
+                last_commit_line(&empty)
+            )
+        );
+        let detached = repository_summary(repo, Some(home), None, true, &review);
+        assert!(
+            detached.lines().any(|line| line == "Branch: Detached"),
+            "detached is its own word, got {detached}"
+        );
+        assert!(!detached.contains("No branch"));
+        let missing = repository_summary(repo, Some(home), None, false, &review);
+        assert!(
+            missing.lines().any(|line| line == "Branch: No branch"),
+            "a missing branch reads No branch, got {missing}"
         );
     }
 }

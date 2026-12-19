@@ -4782,14 +4782,25 @@ pub(crate) fn branch_line_total_box() -> gtk::Box {
     box_.set_hexpand(false);
     box_.set_can_target(true);
     box_.set_visible(false);
-    box_.set_tooltip_text(Some("Changes since the last commit"));
-    box_.update_property(&[gtk::accessible::Property::Label(
-        "Changes since the last commit",
-    )]);
+    box_.set_tooltip_text(Some("Recent changes"));
+    box_.update_property(&[gtk::accessible::Property::Label("Recent changes")]);
+    let icon = gtk::Image::from_icon_name("object-select-symbolic");
+    icon.set_pixel_size(16);
+    icon.add_css_class("branch-line-clean-icon");
+    icon.set_can_target(false);
+    icon.set_visible(false);
+    icon.set_margin_end(6);
+    let clean = gtk::Label::new(Some("Clean"));
+    clean.add_css_class("branch-line-clean");
+    clean.set_can_target(false);
+    clean.set_visible(false);
+    box_.append(&icon);
+    box_.append(&clean);
     box_
 }
 
 pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32, u32)>) {
+    let open = reload.opened_repo.borrow().is_some();
     let counts = counts.filter(|(added, deleted)| *added > 0 || *deleted > 0);
     let (add_width, del_width) = match counts {
         Some(pair) => line_count_column_widths(std::iter::once(pair)),
@@ -4806,12 +4817,31 @@ pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32
         return;
     };
     apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
-    box_.set_visible(counts.is_some());
-    let a11y = match counts {
-        Some((added, deleted)) => format!("Changes since the last commit, +{added} / -{deleted}"),
-        None => "Changes since the last commit".to_string(),
-    };
-    box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    let clean = counts.is_none() && open;
+    show_branch_clean_mark(box_, clean);
+    if let Some((added, deleted)) = counts {
+        box_.set_visible(true);
+        box_.set_tooltip_text(Some("Recent changes"));
+        let a11y = format!("Recent changes, +{added} / -{deleted}");
+        box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    } else if clean {
+        box_.set_visible(true);
+        box_.set_tooltip_text(Some("Worktree matches the last commit"));
+        box_.update_property(&[gtk::accessible::Property::Label(
+            "Worktree matches the last commit",
+        )]);
+    } else {
+        box_.set_visible(false);
+    }
+}
+
+fn show_branch_clean_mark(box_: &gtk::Box, shown: bool) {
+    if let Some(icon) = widget_by_class(box_, "branch-line-clean-icon") {
+        icon.set_visible(shown);
+    }
+    if let Some(label) = widget_by_class(box_, "branch-line-clean") {
+        label.set_visible(shown);
+    }
 }
 
 fn drop_line_counts(reload: &HistoryReload) {
@@ -4857,22 +4887,45 @@ fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatu
         .entries
         .iter()
         .any(|entry| line_count_kind(entry.unstaged) || line_count_kind(entry.staged));
-    if !countable {
-        drop_line_counts(reload);
-        return;
-    }
     let gen = reload.changes.line_stat_gen.get().wrapping_add(1);
     reload.changes.line_stat_gen.set(gen);
-    let entries = status.entries.clone();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let stats = git::change_line_stats(&path, &entries).unwrap_or_default();
-        let review = git::worktree_review(&path, &entries).ok();
-        let _ = tx.send((stats, review));
-    });
     if let Some(id) = reload.changes.line_stat_poll.borrow_mut().take() {
         id.remove();
     }
+    if !countable {
+        reload.changes.line_stats.borrow_mut().clear();
+        refresh_painted_line_counts(reload);
+        show_branch_line_total(reload, None);
+        super::branch_review::clear_branch_review(reload);
+    }
+    let entries = if countable {
+        status.entries.clone()
+    } else {
+        Vec::new()
+    };
+    let branch = status.branch.clone();
+    let detached = status.detached;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let stats = if countable {
+            git::change_line_stats(&path, &entries).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        // An empty list diffs the whole tree. This path has nothing to count,
+        // so the panel keeps the last commit and leaves files and the patch empty.
+        let mut review = git::worktree_review(&path, &entries).ok();
+        if !countable {
+            if let Some(review) = review.as_mut() {
+                review.added = 0;
+                review.deleted = 0;
+                review.conflicts = 0;
+                review.files.clear();
+                review.diff_text.clear();
+            }
+        }
+        let _ = tx.send((stats, review));
+    });
     let queued = reload.clone();
     let id = glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
         match rx.try_recv() {
@@ -4881,7 +4934,12 @@ fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatu
                 if queued.changes.line_stat_gen.get() == gen {
                     install_change_line_stats(&queued, &stats);
                     if let Some(review) = review {
-                        super::branch_review::install_branch_review(&queued, review);
+                        super::branch_review::install_branch_review(
+                            &queued,
+                            review,
+                            branch.clone(),
+                            detached,
+                        );
                     } else {
                         show_branch_line_total(&queued, None);
                         super::branch_review::clear_branch_review(&queued);
@@ -7705,6 +7763,8 @@ mod change_window_tests {
                 }],
                 diff_text: String::new(),
             },
+            None,
+            false,
         );
         super::show_branch_line_total(&reload, Some((9, 3)));
         assert_eq!(

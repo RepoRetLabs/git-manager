@@ -6,6 +6,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Changed
+
+- The title bar keeps Clean beside Local branches when the worktree matches the last commit. Copy summary places the path, branch, and that commit on the clipboard.
+
 ### [0.7.2] - 2026-12-19
 
 #### Changed
