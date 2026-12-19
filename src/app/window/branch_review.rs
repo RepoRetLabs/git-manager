@@ -59,6 +59,7 @@ pub(crate) fn install_branch_review(
 }
 
 pub(crate) fn clear_branch_review(reload: &HistoryReload) {
+    reload.branch_popover.popdown();
     reload.branch_review.borrow_mut().take();
     reload.review_branch.borrow_mut().take();
     reload.review_detached.set(false);

@@ -87,6 +87,14 @@ pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
         .insert(repo.to_path_buf(), view);
 }
 
+/// Close ends that working session. Switching still uses [`capture_repo_view`].
+pub(crate) fn forget_repo_session(reload: &HistoryReload, repo: &Path) {
+    reload
+        .repo_views
+        .borrow_mut()
+        .retain(|path, _| !catalog_same_path(path, repo));
+}
+
 pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.last.replace(None);
     reload.changes.current.replace(None);
@@ -296,12 +304,11 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
 
 /// Return to the empty canvas. The window and path button stay.
 pub(crate) fn unload_repository(reload: &HistoryReload) {
-    if reload.opened_repo.borrow().is_none() {
+    let closing = reload.opened_repo.borrow().clone();
+    let Some(closing) = closing else {
         return;
-    }
-    if let Some(repo) = reload.opened_repo.borrow().clone() {
-        capture_repo_view(reload, &repo);
-    }
+    };
+    forget_repo_session(reload, &closing);
     reload.monitors.borrow_mut().clear();
     reload.worktree_watches.borrow_mut().clear();
     reload.worktree_watch_capped.set(false);
@@ -352,6 +359,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     refresh_conflicts(reload);
     update_path_button(reload);
     sync_repo_chrome(reload);
+    sync_library_open_sessions(reload);
 }
 
 pub(crate) fn wire_repo_tree(reload: &HistoryReload) {

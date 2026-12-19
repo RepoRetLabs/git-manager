@@ -632,6 +632,50 @@ pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
     }
 }
 
+/// The open repository, or one left behind by switching. Not the Tools terminal ring.
+pub(crate) fn repo_has_open_session(reload: &HistoryReload, path: &Path) -> bool {
+    let opened = reload.opened_repo.borrow().clone();
+    if opened
+        .as_ref()
+        .is_some_and(|open| catalog_same_path(open, path))
+    {
+        return true;
+    }
+    let views = reload.repo_views.borrow();
+    views.keys().any(|key| catalog_same_path(key, path))
+}
+
+fn paint_library_open_session(row: &adw::ActionRow, button: &gtk::Button, open: bool) {
+    if open {
+        row.add_css_class("library-repo-open");
+    } else {
+        row.remove_css_class("library-repo-open");
+    }
+    button.set_visible(open);
+}
+
+/// Refresh Ctrl+O session marks. A switch with the list closed does not rebuild rows.
+pub(crate) fn sync_library_open_sessions(reload: &HistoryReload) {
+    let rows = reload.library_open_rows.borrow().clone();
+    for (path, row, button) in rows {
+        let open = repo_has_open_session(reload, &path);
+        paint_library_open_session(&row, &button, open);
+    }
+}
+
+fn close_listed_repo_session(reload: &HistoryReload, path: &Path) {
+    let opened = reload.opened_repo.borrow().clone();
+    let foreground = opened
+        .as_ref()
+        .is_some_and(|open| catalog_same_path(open, path));
+    if foreground {
+        request_leave_editor(reload, PendingLeave::CloseRepo);
+        return;
+    }
+    forget_repo_session(reload, path);
+    sync_library_open_sessions(reload);
+}
+
 pub(crate) fn point_in_rect(x: f64, y: f64, rx: f32, ry: f32, rw: f32, rh: f32) -> bool {
     x >= rx as f64 && x <= (rx + rw) as f64 && y >= ry as f64 && y <= (ry + rh) as f64
 }
@@ -689,6 +733,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     reload.library_hints.borrow_mut().clear();
     reload.library_session_dots.borrow_mut().clear();
     reload.library_github_marks.borrow_mut().clear();
+    reload.library_open_rows.borrow_mut().clear();
     reload.library_monitors.borrow_mut().clear();
     reload
         .library_cache_gen
@@ -6630,11 +6675,32 @@ pub(crate) fn library_worktree_row(
     hint.add_css_class("library-status");
     hint.set_valign(gtk::Align::Center);
     hint.set_visible(false);
+    let session_open = repo_has_open_session(reload, path);
+    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.add_css_class("flat");
+    close.add_css_class("circular");
+    close.add_css_class("library-session-close");
+    close.set_tooltip_text(Some("Close session"));
+    close.update_property(&[gtk::accessible::Property::Label("Close session")]);
+    close.set_valign(gtk::Align::Center);
+    close.set_focus_on_click(false);
+    let close_path = path.to_path_buf();
+    close.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| close_listed_repo_session(&reload, &close_path)
+    ));
+    paint_library_open_session(&row, &close, session_open);
     let suffixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     suffixes.set_valign(gtk::Align::Center);
     suffixes.append(&mark);
     suffixes.append(&hint);
+    suffixes.append(&close);
     row.add_suffix(&suffixes);
+    reload
+        .library_open_rows
+        .borrow_mut()
+        .push((path.to_path_buf(), row.clone(), close));
     reload
         .library_github_marks
         .borrow_mut()
@@ -8496,6 +8562,148 @@ mod tests {
         assert!(pane.github_box.is_visible());
         close_github_catalog(&reload);
         window.set_visible(false);
+    }
+
+    #[gtk::test]
+    fn close_repository_forgets_the_saved_session() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let path = std::env::temp_dir().join(format!("gm-close-session-{}", std::process::id()));
+        let other = std::env::temp_dir().join(format!("gm-other-session-{}", std::process::id()));
+        let mut view = crate::workdir::RepoView::default();
+        view.expanded.push(std::path::PathBuf::from("kept"));
+        let mut other_view = crate::workdir::RepoView::default();
+        other_view.expanded.push(std::path::PathBuf::from("other"));
+        reload.repo_views.borrow_mut().insert(path.clone(), view);
+        reload
+            .repo_views
+            .borrow_mut()
+            .insert(other.clone(), other_view);
+        *reload.opened_repo.borrow_mut() = Some(path.clone());
+        crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+        let views = reload.repo_views.borrow();
+        assert!(
+            !views.keys().any(|key| catalog_same_path(key, &path)),
+            "Close Repository must drop that saved session"
+        );
+        assert!(
+            views.keys().any(|key| catalog_same_path(key, &other)),
+            "Close Repository must leave other saved sessions"
+        );
+    }
+
+    #[gtk::test]
+    fn close_repository_hides_recent_changes() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let path = std::env::temp_dir().join(format!("gm-recent-close-{}", std::process::id()));
+        *reload.opened_repo.borrow_mut() = Some(path);
+        crate::window::files_changes::show_branch_line_total(&reload, Some((3, 1)));
+        assert!(
+            reload.branch_diff.get_visible(),
+            "setup shows Recent changes"
+        );
+        reload.branch_popover.popup();
+        crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+        assert!(
+            !reload.branch_diff.get_visible(),
+            "Close Repository must hide Recent changes"
+        );
+        assert!(
+            !reload.branch_popover.is_visible(),
+            "Close Repository must dismiss the Recent changes panel"
+        );
+    }
+
+    #[gtk::test]
+    fn open_repository_list_marks_a_saved_session() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let path = std::env::temp_dir().join(format!("gm-listed-session-{}", std::process::id()));
+        let mut view = crate::workdir::RepoView::default();
+        view.expanded.push(std::path::PathBuf::from("kept"));
+        reload.repo_views.borrow_mut().insert(path.clone(), view);
+        *reload.opened_repo.borrow_mut() = None;
+        let row = super::library_worktree_row(&path, &path, &reload);
+        assert!(
+            row.has_css_class("library-repo-open"),
+            "a saved session is marked in the repository list"
+        );
+        let close = session_close_button(&row);
+        assert!(
+            close.is_visible(),
+            "Close session is visible for a saved session"
+        );
+        assert_eq!(close.tooltip_text().as_deref(), Some("Close session"));
+        assert!(
+            !close.has_css_class("library-session-active"),
+            "Close session is not the Tools terminal ring"
+        );
+        let foreground = std::env::temp_dir().join(format!("gm-foreground-{}", std::process::id()));
+        *reload.opened_repo.borrow_mut() = Some(foreground.clone());
+        close.emit_clicked();
+        assert!(
+            !reload
+                .repo_views
+                .borrow()
+                .keys()
+                .any(|key| catalog_same_path(key, &path)),
+            "closing a listed session drops that saved view"
+        );
+        assert_eq!(
+            reload.opened_repo.borrow().as_deref(),
+            Some(foreground.as_path()),
+            "closing a background session leaves the open repository"
+        );
+        let mut front_view = crate::workdir::RepoView::default();
+        front_view.expanded.push(std::path::PathBuf::from("front"));
+        reload
+            .repo_views
+            .borrow_mut()
+            .insert(foreground.clone(), front_view);
+        crate::window::files_changes::show_branch_line_total(&reload, Some((2, 1)));
+        let front = super::library_worktree_row(&foreground, &foreground, &reload);
+        assert!(front.has_css_class("library-repo-open"));
+        session_close_button(&front).emit_clicked();
+        assert!(
+            reload.opened_repo.borrow().is_none(),
+            "closing the open row leaves the window empty"
+        );
+        assert!(
+            !reload
+                .repo_views
+                .borrow()
+                .keys()
+                .any(|key| catalog_same_path(key, &foreground)),
+            "closing the open row drops that saved session"
+        );
+        assert!(
+            !reload.branch_diff.get_visible(),
+            "closing the open row hides Recent changes"
+        );
+        let quiet_path = std::env::temp_dir().join(format!("gm-no-session-{}", std::process::id()));
+        let quiet = super::library_worktree_row(&quiet_path, &quiet_path, &reload);
+        assert!(
+            !quiet.has_css_class("library-repo-open"),
+            "a repository with no session is unmarked"
+        );
+    }
+
+    fn session_close_button(row: &adw::ActionRow) -> gtk::Button {
+        fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+            if widget.has_css_class("library-session-close") {
+                return widget.clone().downcast::<gtk::Button>().ok();
+            }
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                if let Some(found) = walk(&node) {
+                    return Some(found);
+                }
+                child = node.next_sibling();
+            }
+            None
+        }
+        walk(row.upcast_ref()).expect("saved session has a Close session button")
     }
 
     fn owner_section_names(host: &gtk::Box) -> Vec<String> {

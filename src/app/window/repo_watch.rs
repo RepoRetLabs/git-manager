@@ -2657,6 +2657,7 @@ pub(crate) fn load_history_then(
         }
     }
     *reload.opened_repo.borrow_mut() = Some(path.clone());
+    sync_library_open_sessions(reload);
     if crate::settings::pin_root_readme(reload.settings.as_ref()) {
         let _ = crate::editor::ensure_root_readme_pin(&path);
     }

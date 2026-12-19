@@ -1275,6 +1275,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         update_stash_files_count(reload, 0);
         sync_changes_pending_dot(reload, false);
         paint_commit_placeholders(reload, None, None);
+        drop_line_counts(reload);
         return;
     };
     if let Some(status) = reload.pending_status.borrow_mut().take() {

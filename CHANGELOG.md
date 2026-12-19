@@ -11,6 +11,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - Opening a file in another repository drops the previous worktree lock. Closing the editor drops that lock while a file or compare is still open. A replaced worktree directory still refuses the open.
+- Close Repository drops that saved place and hides Recent changes. The list marks open sessions and can close one without closing the others.
+- Switching to another repository still keeps the previous place. The repository stays in the list.
 
 #### Changed
 

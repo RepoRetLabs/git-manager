@@ -809,6 +809,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_hints: Rc::new(RefCell::new(Vec::new())),
         library_session_dots: Rc::new(RefCell::new(Vec::new())),
         library_github_marks: Rc::new(RefCell::new(Vec::new())),
+        library_open_rows: Rc::new(RefCell::new(Vec::new())),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         repo_views: Rc::new(RefCell::new(HashMap::new())),

@@ -1014,6 +1014,17 @@ image.library-session-active {
   -gtk-icon-transform: none;
 }
 
+/* Working session on a Ctrl+O row. Separate from the Tools terminal ring. */
+row.library-repo-open {
+  box-shadow: inset 3px 0 0 @accent_color;
+}
+
+button.library-session-close {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px;
+}
+
 @keyframes tools-busy-pulse {
   0% {
     opacity: 1;

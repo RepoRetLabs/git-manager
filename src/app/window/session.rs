@@ -300,6 +300,8 @@ pub(crate) struct HistoryReload {
     pub(crate) library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_github_marks: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    /// Ctrl+O rows and their Close session buttons. Distinct from the Tools ring.
+    pub(crate) library_open_rows: Rc<RefCell<Vec<(PathBuf, adw::ActionRow, gtk::Button)>>>,
     pub(crate) settings: Option<gio::Settings>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
     /// Last Files | GitHub | History place per worktree (this window).
