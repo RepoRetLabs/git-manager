@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "No active program. files-refresh is complete."
-version: "1.759.0"
+description: "switch-quiet-v1 is the active program. switch-io is current."
+version: "1.762.0"
 status: current
 audience:
   - ai-agents
@@ -13,15 +13,16 @@ related:
   - ../SECURITY.md
   - ../CLI-GUIDE.md
   - ../CHANGELOG.md
+  - ./plan/switch-quiet-v1/README.md
   - ./plan/archive/stability-v1/README.md
-last_updated: "2026-12-16"
+last_updated: "2026-12-18"
 ---
 
 # Workboard
 
-**Updated:** 2026-12-16
+**Updated:** 2026-12-18
 
-**Primary program:** `none`
+**Primary program:** `switch-quiet-v1`
 
 **Rules:** [workboard lifecycle](../kit/rules/workboard.md).
 
@@ -30,14 +31,19 @@ Status: `open` not started; `active` current; `blocked` waiting; `done` shipped;
 
 ## Active program
 
-No program is active. **files-refresh** is complete. It had no annex.
+**switch-quiet-v1** makes a repository switch drop stale work before it paints,
+moves the open walks off the UI thread, then stops idle wakeups and drops
+buffers the user is not looking at. The last two phases clear header chrome.
 
-**Evidence:** `pair-disk-refresh` is `b301fdcf`.
+**Evidence:** source named in [the annex](./plan/switch-quiet-v1/README.md). No
+panic site is identified. A stalled main loop is enough for the desktop to
+report a crash.
 
-**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md), [CHANGELOG](../CHANGELOG.md), and
-[SECURITY](../SECURITY.md).
+**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md) on
+each ship. [SECURITY](../SECURITY.md) only if a phase changes the trust
+write-up. No package bump.
 
-**Optional annex:** none
+**Optional annex:** [docs/plan/switch-quiet-v1/](./plan/switch-quiet-v1/README.md)
 
 **Smoke / gates:** `cargo fmt --check`; kit clippy in [RULES.md](../kit/RULES.md);
 focused `cargo test` for a phase. Fail-first follows
@@ -47,16 +53,32 @@ focused `cargo test` for a phase. Fail-first follows
 
 | Decision | Required implementation boundary |
 |----------|----------------------------------|
-| — | — |
+| Switch tokens move together | In `load_history_then`, the same moment as `bump_open_generation` also moves `history_gen` and `changes.line_stat_gen`, calls `invalidate_live_status`, and disarms `files_debounce`, `debounce`, and `files_pending`. No second history fetch |
+| Open payload stays on the existing worker | No new crate, no `git` subprocess, no fetch on switch, no killed threads. One in-flight `read_repository_open` only if rapid switches still peg CPU after `switch-io` |
+| Idle stays offline | Open, timers, tab enter, and FileMonitor do not open sockets. `GithubNetworkReason` denials `OpenRepo`, `Timer`, `ModeEnter`, and `PickerOpen` stay. No token timer |
+| Unfocused archive waits | A due 120s archive while unfocused re-arms 120s. It packs when the window is focused |
+| Header notices use the toast overlay | `toast-overlay` removes the island queue. Notices use the existing `AdwToastOverlay`. This does not replace the deferred panic-abort row |
+| Header data button is chrome | `data-button` removes `repo_data` from the header. It does not resume the deferred repository-data census |
 
 ## Phases
 
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
-| — | — | — | — | — | — | — |
+| switch-guard | Invalidate stale switch tokens at the start of `load_history_then` | `src/app/window/repo_watch.rs` | [switch-guard.md](./plan/switch-quiet-v1/switch-guard.md) | done | `b7deeb8e` | A previous repository's history page does not apply after the open generation moves |
+| switch-io | Build the open view from the worker payload | `src/app/window/repo_watch.rs` | [switch-io.md](./plan/switch-quiet-v1/switch-io.md) | active | — | `apply_finished_open` does not walk stashes, the tree, or the ignore set on the UI thread |
+| idle-wake | Stop idle clocks | `src/app/window/repo_watch.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | An unfocused window does not poll status or Tools. The history drain runs only while a page is in flight |
+| idle-retain | Drop unused buffers and defer the unfocused archive | `src/app/window/archive_auto.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | Unfocus drops non-visible undo, preview, and search buffers and does not start the archive pack |
+| toast-overlay | Park notices on the toast overlay | `src/app/window/island.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | The repository button no longer shows a notice queue |
+| data-button | Remove the Repository data header button | `src/app/window/mod.rs` | [OOO.md](./plan/switch-quiet-v1/OOO.md) | open | — | The header has no `repo_data` control beside Tools |
+
+Run the `active` row only. `switch-guard` is done. `switch-io` removes the
+UI-thread stall. `idle-wake` then `idle-retain` quiet the process after a switch
+is trustworthy. Header chrome is last so it is not edited in the same change as
+the generation counters.
 
 ## Progress log
 
+- 2026-12-18 **switch-guard** shipped in `b7deeb8e`. Choosing another repository drops the previous repository's in-flight history page and waiting file refresh before the new open finishes. **switch-io** is next.
 - 2026-12-16 **files-refresh** is complete. `pair-disk-refresh` is `b301fdcf`. No program is active.
 - 2026-12-15 **stability-v1** is complete. The annex is archived. Its phase table left this board.
 
@@ -87,6 +109,9 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.762.0 | switch-guard is done in `b7deeb8e`. switch-io is current (2026-12-18) |
+| 1.761.0 | switch-guard is in the tree and verified. The row stays active until a commit SHA (2026-12-18) |
+| 1.760.0 | Register switch-quiet-v1. switch-guard is active (2026-12-18) |
 | 1.759.0 | files-refresh is complete. pair-disk-refresh is `b301fdcf`. No program is active (2026-12-16) |
 | 1.758.0 | Prune the shipped stability-v1 table. Register files-refresh (`pair-disk-refresh`) (2026-12-16) |
 | 1.757.0 | stability-v1 is complete in `504679a9`. The annex is archived. No program is active (2026-12-15) |

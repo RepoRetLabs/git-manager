@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.143"
+version: "1.0.145"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-12-15"
+last_updated: "2026-12-18"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** [switch-quiet-v1](./switch-quiet-v1/README.md). Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [switch-quiet-v1](./switch-quiet-v1/README.md) | active | Switch tokens, open payload off the UI thread, idle clocks and buffers, then header notice and Repository data button. Next phase is `switch-io` |
 | [archive/stability-v1](./archive/stability-v1/README.md) | archived | Two-file save, single-file re-arm, bounded notices, open off the UI thread, and a local panic log. `504679a9` |
 | [product-road](./product-road/README.md) | parked | Version annexes 0.7.0–0.17.0. Not the active program |
 | [archive/files-list-v1](./archive/files-list-v1/README.md) | archived | Files list spacing, trash undo, and OS open. Archaeology |
@@ -107,6 +108,8 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.145 | `switch-guard` shipped in `b7deeb8e`. Next phase is `switch-io` (2026-12-18) |
+| 1.0.144 | Open annex `switch-quiet-v1`. Next phase is `switch-guard` (2026-12-18) |
 | 1.0.143 | `stability-v1` is complete and archived. No open annex (2026-12-15) |
 | 1.0.142 | `compare-save` shipped in `02d3b12e`. Next phase is `autosave-arm` (2026-12-15) |
 | 1.0.141 | Open annex `stability-v1`. Next phase is `compare-save` (2026-12-15) |
