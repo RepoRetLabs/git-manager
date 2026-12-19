@@ -280,6 +280,12 @@ image.archive-state-icon.warning {
   color: @warning_color;
 }
 
+button.clean-repository,
+button.clean-repository label,
+button.clean-repository image {
+  color: @warning_color;
+}
+
 button.archive-state-icon.success,
 image.archive-state-icon.success {
   color: @success_color;

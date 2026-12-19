@@ -267,6 +267,17 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
     );
     show_files.set_tooltip_text(Some("Show in Files"));
     rows.append(&show_files);
+    let clean = repo_icon_menu_row(
+        &popover,
+        "Clean…",
+        "win.clean-repository",
+        "edit-clear-symbolic",
+    );
+    clean.add_css_class("clean-repository");
+    clean.set_tooltip_text(Some(
+        "Delete ignored files that an archive would leave out. .git and .git-mgr stay.",
+    ));
+    rows.append(&clean);
     let delete = repo_icon_menu_row(
         &popover,
         "Delete Repository…",
@@ -6882,6 +6893,51 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    #[gtk::test]
+    fn clean_sits_above_delete_repository() {
+        let _windows = crate::test_support::window_permit();
+        let menu = repo_icon_overflow();
+        let popover = menu.popover().expect("popover");
+        let rows = popover.child().expect("rows");
+        let mut child = rows.first_child();
+        let mut previous: Option<gtk::Widget> = None;
+        while let Some(widget) = child {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                if button_row_label(button) == "Delete Repository…" {
+                    let clean = previous
+                        .as_ref()
+                        .and_then(|widget| widget.downcast_ref::<gtk::Button>())
+                        .expect("Clean… is not above Delete Repository…");
+                    assert_eq!(
+                        button_row_label(clean),
+                        "Clean…",
+                        "Clean… is not above Delete Repository…"
+                    );
+                    assert!(
+                        clean.has_css_class("clean-repository"),
+                        "Clean… is not above Delete Repository…"
+                    );
+                    return;
+                }
+            }
+            previous = Some(widget.clone());
+            child = widget.next_sibling();
+        }
+        panic!("Clean… is not above Delete Repository…");
+    }
+
+    fn button_row_label(button: &gtk::Button) -> String {
+        let row = button.child().expect("row");
+        let mut child = row.first_child();
+        while let Some(widget) = child {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                return label.label().to_string();
+            }
+            child = widget.next_sibling();
+        }
+        String::new()
+    }
 
     #[gtk::test]
     fn scheduled_open_preserves_tracked_icon_readme() {

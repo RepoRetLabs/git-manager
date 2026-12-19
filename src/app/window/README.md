@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
-version: "1.1.278"
+version: "1.1.279"
 status: current
 audience:
   - developers
@@ -47,6 +47,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `card_open_links.rs` | The card's last line, Open Link: GitHub and Local Folder. Same in both panels. A missing link stays in place, dimmed. Local Folder opens the repository folder |
 | `repo_card.rs` | Shared card: colour app logo, title, centred kind with the archive icon, a fixed About box, one action, and the Open Link line. Repository Center, Repository Management, and Archived Repositories share the width and padding. Long About text wraps and is clipped |
 | `repo_delete.rs` | Delete Repository… from the card ⋯ menu. Optional Archive & Close first. Otherwise a confirm, or the typed name for the last copy or uncommitted changes, then the system trash. Never GitHub |
+| `repo_clean.rs` | Clean… above Delete Repository… deletes ignored untracked files on disk while .git and .git-mgr stay |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
 | `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push from Repository Center stays there |
@@ -95,6 +96,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../../kit/ru
 
 | Version | Notes |
 |---------|--------|
+| 1.1.279 | Clean… on the card menu deletes ignored files an archive would leave out (2026-12-19) |
 | 1.1.278 | A clean worktree keeps Clean beside Local branches. Copy summary places the path, branch, and last commit on the clipboard (2026-12-19) |
 | 1.1.277 | The header no longer has a Repository data control (2026-12-19) |
 | 1.1.276 | Repository data opens from the header, immediately left of Tools (2026-12-08) |

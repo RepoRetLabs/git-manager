@@ -595,6 +595,12 @@ fn apply_freshness(reload: &HistoryReload, results: &[(PathBuf, ArchiveFreshness
             action.is_some(),
             reload.export_busy.get(),
         ));
+    reload
+        .clean_repository
+        .set_enabled(super::repo_delete::delete_repository_enabled(
+            action.is_some(),
+            reload.export_busy.get(),
+        ));
 
     let pane = reload.github_catalog_pane.borrow().clone();
     if let Some(pane) = pane {
@@ -1563,6 +1569,7 @@ mod tests {
                 "separator".to_string(),
                 "Export…".to_string(),
                 "Show in Files".to_string(),
+                "Clean…".to_string(),
                 "Delete Repository…".to_string(),
             ]
         );

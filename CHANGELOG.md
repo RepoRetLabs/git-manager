@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [Unreleased]
 
+#### Added
+
+- Clean… on the card menu deletes ignored files an archive would leave out. .git and .git-mgr stay.
+
 #### Changed
 
 - The title bar keeps Clean beside Local branches when the worktree matches the last commit. Copy summary places the path, branch, and that commit on the clipboard.

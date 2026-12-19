@@ -865,6 +865,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| super::repo_delete::present_delete_repository(&reload)
     ));
+    reload.clean_repository.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| super::repo_clean::present_clean_repository(&reload)
+    ));
     reload.save_file.connect_activate(clone!(
         #[strong]
         reload,
@@ -1363,6 +1368,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.archive_action);
     window.add_action(&reload.archive_close_action);
     window.add_action(&reload.delete_repository);
+    window.add_action(&reload.clean_repository);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);

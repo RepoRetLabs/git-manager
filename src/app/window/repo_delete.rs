@@ -611,7 +611,13 @@ mod tests {
             button.tooltip_text().as_deref(),
             Some("Move this repository's folder to the trash. Nothing is removed from GitHub.")
         );
-        let show = button
+        let clean = button
+            .prev_sibling()
+            .expect("clean")
+            .downcast::<gtk::Button>()
+            .expect("clean button");
+        assert_eq!(row_label(&clean), "Clean…");
+        let show = clean
             .prev_sibling()
             .expect("show")
             .downcast::<gtk::Button>()

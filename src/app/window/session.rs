@@ -538,6 +538,8 @@ pub(crate) struct HistoryReload {
     pub(crate) archive_action: gio::SimpleAction,
     pub(crate) archive_close_action: gio::SimpleAction,
     pub(crate) delete_repository: gio::SimpleAction,
+    /// Clean… on the card menu. Enabled with Delete Repository….
+    pub(crate) clean_repository: gio::SimpleAction,
     pub(crate) archive_state: Rc<Cell<crate::pack::manifest::ArchiveFreshness>>,
     pub(crate) archive_freshness_gen: Rc<Cell<u64>>,
     pub(crate) archive_freshness_inflight: Rc<Cell<bool>>,

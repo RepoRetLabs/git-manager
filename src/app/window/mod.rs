@@ -39,6 +39,7 @@ pub(crate) mod preview_host;
 pub(crate) mod publish_dialog;
 pub(crate) mod repo_busy;
 pub(crate) mod repo_card;
+pub(crate) mod repo_clean;
 pub(crate) mod repo_delete;
 pub(crate) mod repo_facts;
 pub(crate) mod repo_panel;
@@ -70,6 +71,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("picker.rs"),
     include_str!("library_picker.rs"),
     include_str!("repo_delete.rs"),
+    include_str!("repo_clean.rs"),
     include_str!("repo_card.rs"),
     include_str!("card_open_links.rs"),
     include_str!("card_menu_gate.rs"),
@@ -661,6 +663,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     archive_close_action.set_enabled(false);
     let delete_repository = gio::SimpleAction::new("delete-repository", None);
     delete_repository.set_enabled(false);
+    let clean_repository = gio::SimpleAction::new("clean-repository", None);
+    clean_repository.set_enabled(false);
     let save_file = gio::SimpleAction::new("save-file", None);
     save_file.set_enabled(false);
     let undo = gio::SimpleAction::new("undo", None);
@@ -990,6 +994,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         archive_action: archive_action.clone(),
         archive_close_action: archive_close_action.clone(),
         delete_repository: delete_repository.clone(),
+        clean_repository: clean_repository.clone(),
         archive_state: archive_freshness::archive_state_cell(),
         archive_freshness_gen: Rc::new(Cell::new(0)),
         archive_freshness_inflight: Rc::new(Cell::new(false)),
