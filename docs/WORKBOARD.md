@@ -1,7 +1,7 @@
 ---
 title: "Git Manager - Active Workboard"
-description: "No active program. switch-quiet-v1 is complete."
-version: "1.767.0"
+description: "review-clean-v1 is active. clean-ignored is current."
+version: "1.769.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-12-19"
 
 **Updated:** 2026-12-19
 
-**Primary program:** `none`
+**Primary program:** `review-clean-v1`
 
 **Rules:** [workboard lifecycle](../kit/rules/workboard.md).
 
@@ -31,13 +31,13 @@ Status: `open` not started; `active` current; `blocked` waiting; `done` shipped;
 
 ## Active program
 
-No program is active. **switch-quiet-v1** is complete. The annex is archived.
+**review-clean-v1.** The title-bar worktree total stays when the tree is clean.
+The card menu can remove ignored files an archive would leave out.
 
-**Evidence:** `data-button` is `954cf142`. The pack is
-[switch-quiet-v1](./plan/archive/switch-quiet-v1/README.md).
+**Evidence:** `recent-slot` is `a4078019`. `clean-ignored` is current.
 
-**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md).
-[SECURITY](../SECURITY.md) is unchanged.
+**L4 docs:** [CLI-GUIDE](../CLI-GUIDE.md) and [CHANGELOG](../CHANGELOG.md) with
+each phase. [SECURITY](../SECURITY.md) with `clean-ignored` only.
 
 **Optional annex:** none
 
@@ -49,16 +49,21 @@ focused `cargo test` for a phase. Fail-first follows
 
 | Decision | Required implementation boundary |
 |----------|----------------------------------|
-| — | — |
+| Title-bar slot | Stays beside Local branches. Dirty tooltip is Recent changes. The clean face reads Clean, and its tooltip is Worktree matches the last commit. Copy keeps the diff. Copy summary is the path, branch, last commit, and clean state |
+| Clean set | Ignored untracked worktree paths only, the set an archive omits. `.git`, `.git-mgr`, tracked files, and untracked files that are not ignored stay. A link is not followed outside the worktree |
+| Clean removal | Deleted on disk after a confirm that names the space. Not the system trash. Nothing to remove is a toast. Refused while that repository is busy or an archive is written |
 
 ## Phases
 
 | ID | Work | File | Draft | Status | Commit | Notes |
 |----|------|------|-------|--------|--------|-------|
-| — | — | — | — | — | — | — |
+| recent-slot | Title-bar total stays, with a clean face and a summary copy | `src/app/window/branch_review.rs` | — | done | `a4078019` | Slot stays. Clean face is Clean. Copy summary when the total is zero |
+| clean-ignored | Yellow Clean… above Delete Repository… | `src/app/window/library_picker.rs` | — | active | — | Deletes ignored untracked files on disk. `.git-mgr` stays |
 
 ## Progress log
 
+- 2026-12-19 **recent-slot** shipped in `a4078019`. The title bar keeps Clean when the worktree matches the last commit. `clean-ignored` is current.
+- 2026-12-19 **review-clean-v1** is registered. Ignored untracked files are deleted on disk. `.git-mgr` stays. No annex.
 - 2026-12-19 **switch-quiet-v1** is complete. `switch-guard` is `b7deeb8e`, `switch-io` is `8f388c0f`, `idle-wake` is `b5e8cdba`, `idle-retain` is `c138dfb1`, `toast-overlay` is `8c035e46`, and `data-button` is `954cf142`. The annex is archived. No program is active.
 - 2026-12-19 **toast-overlay** shipped in `8c035e46`. A notice is a toast on the window. The repository button no longer shows a notice queue.
 - 2026-12-19 **idle-retain** shipped in `c138dfb1`. Leaving the window keeps the open file's undo, drops other undo after writing it, and drops preview text that is not on screen. An unfocused automatic archive waits another 2 minutes.
@@ -96,6 +101,8 @@ Shipped stack: [PLAN-CONCEPT](./concept/PLAN-CONCEPT.md). Product behavior:
 
 | Version | Notes |
 |---------|--------|
+| 1.769.0 | recent-slot is done in `a4078019`. clean-ignored is current (2026-12-19) |
+| 1.768.0 | Register review-clean-v1. recent-slot is active. clean-ignored deletes ignored untracked files on disk and keeps `.git-mgr` (2026-12-19) |
 | 1.767.0 | switch-quiet-v1 is complete. data-button is `954cf142`. The annex is archived. No program is active (2026-12-19) |
 | 1.766.0 | toast-overlay is done in `8c035e46`. data-button is current (2026-12-19) |
 | 1.765.0 | idle-retain is done in `c138dfb1`. toast-overlay is current (2026-12-19) |
