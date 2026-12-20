@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use gtk::prelude::WidgetExt;
+
 use super::*;
 use crate::preview::markdown::MdInline;
 
@@ -22,6 +24,116 @@ fn source_update_closes_saved_buffers_but_keeps_dirty_ones() {
     assert!(pane.current_rel().is_none());
     assert!(crate::git::test_repair_lock_can_be_acquired(root));
     assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"original\n");
+}
+
+#[gtk::test]
+fn open_files_drop_older_buffers_while_the_window_stays_focused() {
+    adw::init().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    git2::Repository::init(root).unwrap();
+    let pane = EditorPane::new(None);
+    let names = [
+        "a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt",
+    ];
+    for (index, name) in names.iter().enumerate() {
+        let rel = PathBuf::from(name);
+        let text = format!("{name}\n");
+        std::fs::write(root.join(&rel), &text).unwrap();
+        pane.show_file(&rel, name, None, &text, &rel, Some(root));
+        if index == 0 {
+            pane.set_buffer_text_for_test("edited\n");
+        }
+    }
+    let map = pane.undo_files.borrow();
+    assert!(
+        !map.contains_key(Path::new("b.txt")),
+        "older file buffers must leave memory while the open file stays"
+    );
+    assert!(
+        map.contains_key(Path::new("a.txt")),
+        "an edited file stays in memory"
+    );
+    assert!(
+        map.contains_key(Path::new("i.txt")),
+        "the open file stays in memory"
+    );
+    assert!(
+        map.len() <= 8,
+        "live file buffers stay capped, got {}",
+        map.len()
+    );
+}
+
+#[gtk::test]
+fn empty_selection_drops_a_clean_file_and_keeps_an_edit() {
+    adw::init().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    git2::Repository::init(root).unwrap();
+    let pane = EditorPane::new(None);
+    let dirty = Path::new("dirty.txt");
+    let clean = Path::new("clean.txt");
+    std::fs::write(root.join(dirty), "saved\n").unwrap();
+    std::fs::write(root.join(clean), "clean\n").unwrap();
+    pane.show_file(dirty, "dirty.txt", None, "saved\n", dirty, Some(root));
+    pane.set_buffer_text_for_test("edited\n");
+    pane.show_file(clean, "clean.txt", None, "clean\n", clean, Some(root));
+    pane.show_none("Repository data", "");
+    assert!(
+        !pane.undo_files.borrow().contains_key(clean),
+        "an empty Files selection must drop a clean file"
+    );
+    assert!(
+        pane.undo_files.borrow().contains_key(dirty),
+        "a file with unsaved edits stays"
+    );
+}
+
+#[gtk::test]
+fn offscreen_markdown_preview_drops_its_widgets() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    git2::Repository::init(root).unwrap();
+    std::fs::write(root.join("README.md"), "# Title\n\nA paragraph.\n").unwrap();
+    let reload = crate::window::center_open::test_reload();
+    *reload.opened_repo.borrow_mut() = Some(root.to_path_buf());
+    let rel = Path::new("README.md");
+    let text = "# Title\n\nA paragraph.\n";
+    reload
+        .editor
+        .show_file(rel, "README.md", None, text, rel, Some(root));
+    reload.changes.tree_current.replace(Some(rel.to_path_buf()));
+    reload.changes.tree_picks.replace(vec![rel.to_path_buf()]);
+    if let Some(root) = reload.editor.stack.root() {
+        root.set_visible(true);
+    }
+    crate::host::linux::common::markdown::preview::fill_markdown_preview(
+        &reload.editor.md_box,
+        text,
+        &reload.editor.md_nav,
+    );
+    assert!(
+        preview_box_has_body(&reload.editor.md_box),
+        "setup: the preview has widgets"
+    );
+    reload.content_host.set_visible_child_name("preview");
+    reload.editor.drop_offscreen_markdown_paint(false);
+    assert!(
+        !preview_box_has_body(&reload.editor.md_box),
+        "a markdown preview that is off screen must drop its widgets"
+    );
+    assert!(
+        reload.editor.md_nav.painted_blocks.borrow().is_empty(),
+        "an off-screen preview must drop its parsed blocks"
+    );
+    crate::host::linux::common::ui::files_tree::show_repository_editor(&reload);
+    assert!(
+        preview_box_has_body(&reload.editor.md_box),
+        "showing the file again must bring the preview back"
+    );
 }
 
 #[gtk::test]
@@ -209,6 +321,256 @@ fn clear_undo_buffers_drops_the_worktree_lease_while_compare_is_open() {
     assert_eq!(pane.buffer_text(), "next\n");
     assert!(crate::git::test_repair_lock_can_be_acquired(first.path()));
     assert!(!crate::git::test_repair_lock_can_be_acquired(second.path()));
+}
+
+fn save_failure_logged(root: &Path, state: &Path) -> bool {
+    fn dir_has_save_failed(dir: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            std::fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("save-failed"))
+        })
+    }
+    dir_has_save_failed(&root.join(".git-mgr").join("log"))
+        || dir_has_save_failed(&state.join("git-manager").join("log"))
+}
+
+/// Two files side by side, with the main buffer edited away from its saved text.
+fn two_file_compare() -> (
+    tempfile::TempDir,
+    crate::window::session::HistoryReload,
+    PathBuf,
+) {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path();
+    git2::Repository::init(repo).expect("repo");
+    let left = PathBuf::from("left.txt");
+    let right = PathBuf::from("right.txt");
+    std::fs::write(repo.join(&left), "saved\n").expect("left");
+    std::fs::write(repo.join(&right), "other\n").expect("right");
+    let reload = crate::window::center_open::test_reload();
+    *reload.opened_repo.borrow_mut() = Some(repo.to_path_buf());
+    reload
+        .editor
+        .show_file(&left, "left.txt", None, "saved\n", &left, Some(repo));
+    reload.editor.set_buffer_text_for_test("edited\n");
+    reload
+        .changes
+        .tree_picks
+        .replace(vec![left.clone(), right.clone()]);
+    crate::host::linux::common::ui::files_tree::show_tree_picks_preview(&reload);
+    assert!(
+        reload.editor.compare_showing(),
+        "setup: two files are side by side"
+    );
+    assert!(
+        reload.editor.is_dirty(),
+        "setup: the editor has unsaved text"
+    );
+    assert_eq!(
+        reload.editor.current_rel().as_deref(),
+        Some(left.as_path()),
+        "setup: compare keeps the left file"
+    );
+    reload.stack.set_visible_child_name("open");
+    crate::window::files_changes::show_branch_line_total(&reload, Some((139, 24)));
+    assert!(
+        reload.branch_diff.get_visible(),
+        "setup shows Recent changes"
+    );
+    (root, reload, left)
+}
+
+#[gtk::test]
+fn close_repository_releases_markdown_before_next_frame() {
+    let _windows = crate::test_support::window_permit();
+    let root = tempfile::tempdir().unwrap();
+    git2::Repository::init(root.path()).unwrap();
+    let reload = crate::window::center_open::test_reload();
+    reload.opened_repo.replace(Some(root.path().to_path_buf()));
+    let rel = Path::new("README.md");
+    reload.editor.show_file(
+        rel,
+        "README.md",
+        None,
+        "# Title\n\nSome text.\n",
+        rel,
+        Some(root.path()),
+    );
+    let buffer = reload.editor.view.buffer().downgrade();
+    crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+    assert!(
+        buffer.upgrade().is_none(),
+        "closed file buffer is still alive"
+    );
+}
+
+#[gtk::test]
+fn removed_worklist_row_releases_copy_button() {
+    adw::init().unwrap();
+    let pane = EditorPane::new(None);
+    pane.fill_edited_rows(&[EditedFileMenuRow {
+        rel: "README.md".into(),
+        label: "README.md".into(),
+        current: false,
+        pinned: false,
+        highlight: false,
+    }]);
+    let row = pane.edited_rows.first_child().unwrap();
+    let copy = row
+        .first_child()
+        .unwrap()
+        .next_sibling()
+        .unwrap()
+        .downgrade();
+    drop(row);
+    pane.fill_edited_rows(&[]);
+    assert!(
+        copy.upgrade().is_none(),
+        "discarded copy button is still alive"
+    );
+}
+
+#[gtk::test]
+fn discarded_markdown_labels_release_preview_state() {
+    adw::init().unwrap();
+    let pane = EditorPane::new(None);
+    let mut nav = pane.md_nav.clone();
+    nav.y_cache = Rc::default();
+    nav.fill_scroll.set(crate::editor::PreviewFillScroll::Leave);
+    let cache = Rc::downgrade(&nav.y_cache);
+    crate::host::linux::common::markdown::preview::fill_markdown_preview(
+        &nav.md_box,
+        "A paragraph.\n",
+        &nav,
+    );
+    assert!(preview_box_has_body(&nav.md_box));
+    clear_box(&nav.md_box);
+    drop(nav);
+    assert!(
+        cache.upgrade().is_none(),
+        "discarded label retained preview"
+    );
+}
+
+#[gtk::test]
+fn close_repository_releases_markdown_columns() {
+    let _windows = crate::test_support::window_permit();
+    let root = tempfile::tempdir().unwrap();
+    git2::Repository::init(root.path()).unwrap();
+    let reload = crate::window::center_open::test_reload();
+    reload.opened_repo.replace(Some(root.path().to_path_buf()));
+    let pane = &reload.editor;
+    pane.show_compare_files(
+        Path::new("AGENTS.md"),
+        "AGENTS.md",
+        None,
+        "# Instructions\n\nFirst file\n",
+        Path::new("CHANGELOG.md"),
+        "CHANGELOG.md",
+        None,
+        "# Changes\n\nSecond file\n",
+        Some(root.path()),
+    );
+    let columns = [&pane.compare_left_md_nav, &pane.compare_right_md_nav];
+    for nav in columns {
+        assert!(!nav.source.borrow().is_empty());
+        assert!(!nav.painted_blocks.borrow().is_empty());
+    }
+    crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+    for nav in columns {
+        assert_eq!(nav.source.borrow().capacity(), 0, "closed Markdown source");
+        assert_eq!(nav.painted_blocks.borrow().capacity(), 0, "closed blocks");
+        assert!(nav.headings.borrow().is_empty());
+        assert!(nav.heading_at.borrow().is_empty());
+        assert!(nav.y_cache.borrow().is_none());
+    }
+}
+
+#[gtk::test]
+fn close_repository_with_two_files_leaves_the_empty_page() {
+    let _windows = crate::test_support::window_permit();
+    let (root, reload, _left) = two_file_compare();
+    let state = tempfile::tempdir().expect("state");
+    crate::window::close_guard::set_log_dirs_for_test(Some(state.path().as_os_str()), None);
+    // The buffer still differs, and no file path is open. Close used to stop here.
+    reload.editor.current_rel.borrow_mut().take();
+    assert!(
+        reload.editor.current_rel().is_none(),
+        "setup: no file is open"
+    );
+    assert!(
+        reload.editor.is_dirty(),
+        "setup: detached text stays unsaved"
+    );
+    crate::host::linux::common::ui::files_tree::request_leave_editor(
+        &reload,
+        crate::host::linux::common::ui::files_tree::PendingLeave::CloseRepo,
+    );
+    assert_eq!(
+        reload.stack.visible_child_name().as_deref(),
+        Some("empty"),
+        "Close Repository must leave the empty page"
+    );
+    assert!(
+        !reload.branch_diff.get_visible(),
+        "Close Repository must hide Recent changes"
+    );
+    assert!(
+        !reload.editor.is_dirty(),
+        "Close Repository must leave the editor clean"
+    );
+    assert!(
+        reload.changes.tree_picks.borrow().is_empty(),
+        "Close Repository must clear the two-file selection"
+    );
+    assert!(
+        !save_failure_logged(root.path(), state.path()),
+        "Close Repository must not write a save-failure log"
+    );
+    crate::window::close_guard::clear_log_dirs_for_test();
+}
+
+#[gtk::test]
+fn window_close_after_two_file_close_does_not_report_no_file() {
+    let _windows = crate::test_support::window_permit();
+    let (root, reload, _left) = two_file_compare();
+    let state = tempfile::tempdir().expect("state");
+    crate::window::close_guard::set_log_dirs_for_test(Some(state.path().as_os_str()), None);
+    reload.editor.current_rel.borrow_mut().take();
+    crate::host::linux::common::ui::files_tree::request_leave_editor(
+        &reload,
+        crate::host::linux::common::ui::files_tree::PendingLeave::CloseRepo,
+    );
+    let save = crate::host::linux::common::ui::files_tree::try_save_editor_file(&reload);
+    assert!(
+        matches!(
+            save,
+            crate::host::linux::common::ui::files_tree::EditorSave::Nothing
+        ),
+        "closing the window must not report that no file is open"
+    );
+    assert!(
+        reload.opened_repo.borrow().is_none(),
+        "Close Repository must finish before the window closes"
+    );
+    let window = reload
+        .overlay
+        .root()
+        .and_then(|root| root.downcast::<adw::ApplicationWindow>().ok())
+        .expect("window");
+    let propagation = crate::window::close_guard::on_close_request(&reload, &window);
+    assert_eq!(
+        propagation,
+        gtk::glib::Propagation::Proceed,
+        "the window close must proceed"
+    );
+    assert!(
+        !save_failure_logged(root.path(), state.path()),
+        "the window close must not write a save-failure log"
+    );
+    crate::window::close_guard::clear_log_dirs_for_test();
 }
 
 #[test]
@@ -3877,7 +4239,7 @@ fn t34_identical_anchor_is_not_applied_twice() {
 fn t35_viewer_y_cache_invalidates_on_rebuild_theme_resize() {
     const PREVIEW: &str = include_str!("../markdown/preview.rs");
     assert!(PREVIEW.contains("y_cache.replace(None)"));
-    assert!(PREVIEW.contains("connect_dark_notify"));
+    assert!(PREVIEW.contains("\"notify::dark\""));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("y_cache.replace(None)"));
     assert!(EDITOR.contains("connect_changed"));

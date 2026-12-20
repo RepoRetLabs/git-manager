@@ -279,11 +279,15 @@ fn sourceview_scheme_dir() -> Option<std::path::PathBuf> {
 pub fn bind_sourceview_scheme(buffer: &sourceview5::Buffer) {
     install_sourceview_schemes();
     apply_sourceview_scheme(buffer);
-    adw::StyleManager::default().connect_dark_notify(glib::clone!(
-        #[weak]
-        buffer,
-        move |_| apply_sourceview_scheme(&buffer)
-    ));
+    adw::StyleManager::default().connect_closure(
+        "notify::dark",
+        false,
+        glib::closure_local!(
+            #[watch]
+            buffer,
+            move |_: adw::StyleManager, _: glib::ParamSpec| apply_sourceview_scheme(buffer)
+        ),
+    );
 }
 
 fn style_check(variant: &str, tooltip: &str, css: &str) -> gtk::CheckButton {

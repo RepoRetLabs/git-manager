@@ -2,6 +2,48 @@ use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[test]
+fn main_caps_pack_windows_before_the_application() {
+    let source = include_str!("../main.rs");
+    let call = source.find("cap_pack_windows()");
+    let start = source.find("fn main()");
+    let app = source.find("adw::Application::builder");
+    assert!(call.is_some(), "startup must cap pack windows");
+    let call = call.expect("startup call");
+    let start = start.expect("main");
+    let app = app.expect("application");
+    assert!(
+        call > start && call < app,
+        "pack windows are capped before the application starts"
+    );
+}
+
+#[test]
+fn pack_window_cap_is_finite() {
+    let before = unsafe {
+        (
+            git2::opts::get_mwindow_size().expect("window"),
+            git2::opts::get_mwindow_mapped_limit().expect("mapped"),
+            git2::opts::get_mwindow_file_limit().expect("files"),
+        )
+    };
+    cap_pack_windows();
+    let files = unsafe { git2::opts::get_mwindow_file_limit().expect("files") };
+    let mapped = unsafe { git2::opts::get_mwindow_mapped_limit().expect("mapped") };
+    let window = unsafe { git2::opts::get_mwindow_size().expect("window") };
+    unsafe {
+        git2::opts::set_mwindow_size(before.0).expect("restore window");
+        git2::opts::set_mwindow_mapped_limit(before.1).expect("restore mapped");
+        git2::opts::set_mwindow_file_limit(before.2).expect("restore files");
+    }
+    assert_eq!(
+        files, PACK_FILE_LIMIT,
+        "visited repositories must not map every pack"
+    );
+    assert_eq!(mapped, PACK_MAPPED_LIMIT, "mapped packs stay capped");
+    assert_eq!(window, PACK_WINDOW_BYTES, "one pack window stays capped");
+}
+
 fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
     let flags = changed_line_flags(&aligned);
     if !flags.iter().any(|changed| *changed) {

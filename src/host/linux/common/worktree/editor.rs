@@ -76,6 +76,9 @@ const FILE_ACTIONS_PATH_PAD: i32 = 24;
 /// One Editor `heading_points` pass per frame (md-v3 S3).
 const SCROLL_FRAME: Duration = Duration::from_millis(16);
 
+/// Live file buffers kept while the window stays focused. The open file stays.
+const LIVE_UNDO_FILES: usize = 8;
+
 /// One path's undo stack. The load text is the undo floor; `original` is the dirty baseline.
 struct FileUndo {
     buf: sourceview5::Buffer,
@@ -92,6 +95,8 @@ struct FileUndo {
     redo: Vec<String>,
     /// `Loading` until the streamed tail has been appended.
     load: LoadPhase,
+    /// Newer opens sort later. Close drops the whole map.
+    seen: u64,
     /// A change arrived while the file was still read-only. Defence only.
     user_edit_during_load: bool,
 }
@@ -4378,7 +4383,14 @@ impl EditorPane {
         if let Some(root) = self.edited_root.borrow().clone() {
             let _ = crate::worktree::undo::store_undo(&root, &std::collections::BTreeMap::new());
         }
+        self.original.replace(None);
         self.detach_to_scratch();
+        {
+            let scratch = self.scratch.clone();
+            scratch.begin_irreversible_action();
+            scratch.set_text("");
+            scratch.end_irreversible_action();
+        }
         // A pending slide would open the next file. Close discards that.
         self.compare_exit.borrow_mut().take();
         self.clear_compare_page();
@@ -4752,9 +4764,11 @@ impl EditorPane {
                 redo: Vec::new(),
                 load: stream_load::LoadPhase::Complete,
                 user_edit_during_load: false,
+                seen: undo_seen_tick(),
             },
         );
         self.watch_file_buffer(rel, &buf);
+        self.evict_idle_undo_files();
     }
 
     fn stamp_undo_mtime(&self, rel: &Path, mtime: SystemTime) {
@@ -5216,6 +5230,12 @@ impl EditorPane {
                 }
             });
         }
+    }
+
+    /// The main buffer has no file. It is not something Close Repository can write.
+    pub(crate) fn forget_detached_baseline(&self) {
+        self.original.replace(None);
+        self.sync_dirty();
     }
 
     /// Remember the bytes just written. Does not reload the buffer or clear undo.
@@ -7412,14 +7432,7 @@ impl EditorPane {
         if self.preserve_main_preview.get() {
             return;
         }
-        self.md_nav
-            .fill_gen
-            .set(self.md_nav.fill_gen.get().wrapping_add(1));
-        self.md_nav.scroll_hold.set(false);
-        self.md_nav.carried_scroll.set(None);
-        self.md_nav.painted_blocks.borrow_mut().clear();
-        self.md_painted.replace(None);
-        clear_box(&self.md_box);
+        release_markdown_column(&self.md_nav, &self.md_painted);
     }
 
     fn set_md_mode_chrome(&self, on: bool) {
@@ -7469,19 +7482,39 @@ impl EditorPane {
         self.covered_page_is("compare")
     }
 
-    /// Drop markdown paint that is not on the visible editor page.
+    pub(crate) fn release_repository_markdown(&self) {
+        // A compare slide can park the main preview behind either column.
+        release_markdown_column(&self.md_nav, &self.md_painted);
+        release_markdown_column(&self.compare_left_md_nav, &self.compare_left_md_painted);
+        release_markdown_column(&self.compare_right_md_nav, &self.compare_right_md_painted);
+    }
+
+    /// Drop a markdown preview that is not on screen, including its widgets.
     ///
-    /// `md_painted` stays while Preview or Split is on that page. A compare side
-    /// stays while that side is Preview or Split. This does not refill a page.
+    /// The saved source stays while Preview or Split is on the editor page.
+    /// A compare side stays while that side is Preview. This does not refill a page.
     pub(crate) fn drop_offscreen_markdown_paint(&self, editor_page: bool) {
-        if !(editor_page && self.markdown_nav_preview_on_screen()) {
-            self.md_painted.borrow_mut().take();
+        if !(editor_page && self.markdown_nav_preview_on_screen())
+            && !self.preserve_main_preview.get()
+        {
+            release_markdown_column(&self.md_nav, &self.md_painted);
         }
         if !self.compare_showing() || self.compare_left_mode.get() == MdViewMode::Editor {
-            self.compare_left_md_painted.borrow_mut().take();
+            release_markdown_column(&self.compare_left_md_nav, &self.compare_left_md_painted);
         }
         if !self.compare_showing() || self.compare_right_mode.get() == MdViewMode::Editor {
-            self.compare_right_md_painted.borrow_mut().take();
+            release_markdown_column(&self.compare_right_md_nav, &self.compare_right_md_painted);
+        }
+    }
+
+    /// Paint the open file's preview again after it was dropped off screen.
+    pub(crate) fn restore_offscreen_markdown(&self) {
+        if self.preserve_main_preview.get() || self.embedded_help.get() || self.compare_showing() {
+            return;
+        }
+        let open = self.current_rel.borrow().is_some();
+        if open && self.markdown_nav_preview_on_screen() && !preview_box_has_body(&self.md_box) {
+            self.paint_markdown_preview();
         }
     }
 
@@ -9531,6 +9564,9 @@ impl EditorPane {
         self.sync_file_nav();
         self.sync_undo_redo();
         self.sync_markdown_print_chord();
+        // Nothing is selected. A clean file's buffer and its three text copies go.
+        // A file with unsaved edits stays.
+        self.drop_clean_undo_files();
         self.release_buffer_lease_if_empty();
     }
 
@@ -10830,13 +10866,13 @@ impl EditorPane {
             self.undo_files.borrow_mut().remove(rel);
             return false;
         }
-        let found = self
-            .undo_files
-            .borrow()
-            .get(rel)
-            .map(|entry| (entry.buf.clone(), entry.original.clone()));
-        let Some((buf, original)) = found else {
-            return false;
+        let (buf, original) = {
+            let mut map = self.undo_files.borrow_mut();
+            let Some(entry) = map.get_mut(rel) else {
+                return false;
+            };
+            entry.seen = undo_seen_tick();
+            (entry.buf.clone(), entry.original.clone())
         };
         self.view.set_buffer(Some(&buf));
         self.buf.install(&buf);
@@ -10896,6 +10932,7 @@ impl EditorPane {
                 redo: Vec::new(),
                 load: self.phase_for_new_entry(stream),
                 user_edit_during_load: false,
+                seen: undo_seen_tick(),
             },
         );
         if loading {
@@ -10924,6 +10961,63 @@ impl EditorPane {
         // After the text is in. A watch during set_text would rebuild preview
         // and record the replay as new edits.
         self.watch_file_buffer(rel, &buf);
+        self.evict_idle_undo_files();
+    }
+
+    /// Empty selection drops every clean file. The open file and a dirty buffer stay.
+    fn drop_clean_undo_files(&self) {
+        let pins = self.pinned_undo_paths();
+        let victims: Vec<PathBuf> = {
+            let files = self.undo_files.borrow();
+            files
+                .iter()
+                .filter(|(path, entry)| undo_entry_evictable(path, entry, &pins))
+                .map(|(path, _)| path.clone())
+                .collect()
+        };
+        if victims.is_empty() {
+            return;
+        }
+        let mut files = self.undo_files.borrow_mut();
+        let mut idle = self.undo_idle_kept.borrow_mut();
+        for path in victims {
+            files.remove(&path);
+            idle.remove(&path);
+        }
+    }
+
+    fn evict_idle_undo_files(&self) {
+        let pins = self.pinned_undo_paths();
+        loop {
+            let victim = {
+                let files = self.undo_files.borrow();
+                if files.len() <= LIVE_UNDO_FILES {
+                    return;
+                }
+                files
+                    .iter()
+                    .filter(|(path, entry)| undo_entry_evictable(path, entry, &pins))
+                    .min_by_key(|(_, entry)| entry.seen)
+                    .map(|(path, _)| path.clone())
+            };
+            let Some(victim) = victim else {
+                return;
+            };
+            self.undo_files.borrow_mut().remove(&victim);
+            self.undo_idle_kept.borrow_mut().remove(&victim);
+        }
+    }
+
+    fn pinned_undo_paths(&self) -> Vec<PathBuf> {
+        let mut pins = Vec::new();
+        if let Some(path) = self.current_rel.borrow().clone() {
+            pins.push(path);
+        }
+        if let Some((left, right)) = self.compare_paths() {
+            pins.push(left);
+            pins.push(right);
+        }
+        pins
     }
 
     /// `None` when there is no entry, or the file bytes are not the saved baseline.
@@ -10990,6 +11084,27 @@ impl EditorPane {
         ctx.set_highlight(self.search_bar.is_search_mode());
         *self.search_ctx.borrow_mut() = ctx;
     }
+}
+
+fn undo_seen_tick() -> u64 {
+    static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn undo_entry_evictable(path: &Path, entry: &FileUndo, pins: &[PathBuf]) -> bool {
+    if pins.iter().any(|pin| pin == path) {
+        return false;
+    }
+    if entry.user_edit_during_load {
+        return false;
+    }
+    if matches!(entry.load, LoadPhase::Loading { .. } | LoadPhase::Failed) {
+        return false;
+    }
+    let text = entry
+        .buf
+        .text(&entry.buf.start_iter(), &entry.buf.end_iter(), true);
+    text.as_str() == entry.original
 }
 
 impl PreviewSlot for EditorPane {
@@ -11633,7 +11748,11 @@ fn schedule_open_top(
     let frames = Rc::new(Cell::new(0u8));
     let at_top = Rc::new(Cell::new(0u8));
     scroll.add_tick_callback(move |widget, _| {
-        if open_top_gen.get() != gen {
+        // A hidden scroller may not tick again until another file opens.
+        let Some(buffer) = mark.buffer() else {
+            return glib::ControlFlow::Break;
+        };
+        if open_top_gen.get() != gen || view.buffer() != buffer {
             buffer.delete_mark(&mark);
             return glib::ControlFlow::Break;
         }
@@ -12292,10 +12411,8 @@ fn fill_edited_rows_into(pane: &EditorPane, rows_box: &gtk::Box, rows: &[EditedF
             .build();
         copy_btn.update_property(&[gtk::accessible::Property::Label("Copy path")]);
         let copy_rel = row.rel.clone();
-        let copy_btn_ref = copy_btn.clone();
-        let copy_stack_ref = row_copy_stack.clone();
-        copy_btn.connect_clicked(move |_| {
-            EditorPane::copy_row_path(&copy_rel, &copy_btn_ref, &copy_stack_ref);
+        copy_btn.connect_clicked(move |button| {
+            EditorPane::copy_row_path(&copy_rel, button, &row_copy_stack);
         });
         let pin_btn = gtk::Button::from_icon_name("view-pin-symbolic");
         pin_btn.set_has_frame(false);
@@ -13571,6 +13688,24 @@ fn disk_mtime_of(root: &Path, rel: &Path) -> Option<SystemTime> {
         return None;
     }
     meta.modified().ok()
+}
+
+/// Drop one preview column: widgets, parsed blocks, and the stored source.
+fn release_markdown_column(
+    nav: &crate::host::linux::common::markdown::preview::MdPreviewNav,
+    painted: &Rc<RefCell<Option<String>>>,
+) {
+    nav.fill_gen.set(nav.fill_gen.get().wrapping_add(1));
+    nav.scroll_hold.set(false);
+    nav.carried_scroll.set(None);
+    nav.painted_blocks.take();
+    painted.replace(None);
+    nav.source.take();
+    nav.headings.take();
+    nav.heading_at.take();
+    nav.y_cache.replace(None);
+    crate::host::linux::common::markdown::link_review::close_md_link_review(nav);
+    clear_box(&nav.md_box);
 }
 
 fn preview_box_has_body(host: &gtk::Box) -> bool {

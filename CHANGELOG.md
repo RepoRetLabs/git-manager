@@ -6,6 +6,21 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [0.7.5] - 2026-12-19
+
+#### Fixed
+
+- Close Repository releases Markdown from both sides of a comparison and returns unused memory to the system.
+- Repeated repository opens no longer keep discarded Changes rows, stash rows, or Worklist copy buttons. Closing clears the hidden Changes lists.
+- Closing a document releases its text. The zoom menu stays in place instead of being rebuilt on each close.
+- Close Repository finishes when the editor has changes but no open file. The file selection is cleared, and closing the window no longer reports that no file is open.
+- Opening several repositories keeps Git pack data within a fixed limit. Closing or switching drops that repository's search, and older untouched files leave memory while the open file stays.
+- Leaving a file with no unsaved edits releases that file. A Markdown preview that is not on screen releases its preview, and the preview returns when that file is shown again.
+
+#### Changed
+
+- The package version is 0.7.5.
+
 ### [0.7.4] - 2026-12-19
 
 #### Fixed

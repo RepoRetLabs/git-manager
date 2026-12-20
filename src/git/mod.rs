@@ -293,6 +293,27 @@ pub(crate) use walk::{blob_text_at, is_unborn_or_missing_head, parse_object_id};
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
 const COMMIT_ID_HEX_LEN: usize = 40;
 
+/// One libgit2 pack window. The 64-bit library default is 1 GiB.
+pub(crate) const PACK_WINDOW_BYTES: usize = 16 * 1024 * 1024;
+/// Pack windows mapped at once. The 64-bit library default is 8 GiB.
+pub(crate) const PACK_MAPPED_LIMIT: usize = 64 * 1024 * 1024;
+/// Pack files kept mapped. The library default `0` is unlimited.
+pub(crate) const PACK_FILE_LIMIT: usize = 16;
+
+/// Cap process-wide libgit2 pack maps.
+///
+/// `main` calls this before any worker thread. A dropped `Repository` does
+/// not drop those maps, and the library default file limit is unlimited.
+pub(crate) fn cap_pack_windows() {
+    // SAFETY: `main` calls this before any worker thread. The pack-window
+    // test calls it on one thread and restores the previous limits.
+    unsafe {
+        let _ = git2::opts::set_mwindow_size(PACK_WINDOW_BYTES);
+        let _ = git2::opts::set_mwindow_mapped_limit(PACK_MAPPED_LIMIT);
+        let _ = git2::opts::set_mwindow_file_limit(PACK_FILE_LIMIT);
+    }
+}
+
 /// Distinct side-branch colors in the View-all list (wraps).
 const LANE_COUNT: u8 = 8;
 

@@ -389,7 +389,6 @@ fn kind_token(kind: &SaveFailKind) -> &'static str {
     match kind {
         SaveFailKind::ArchiveHold => "archive-hold",
         SaveFailKind::NoRepo => "no-repo",
-        SaveFailKind::NoFile => "no-file",
         SaveFailKind::ChangedOnDisk => "changed-on-disk",
         SaveFailKind::NotFound => "not-found",
         SaveFailKind::Write(_) => "write",

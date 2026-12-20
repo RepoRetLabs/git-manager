@@ -1828,6 +1828,13 @@ pub(crate) fn wire_window(
             arm_status_poll(&reload);
             if active {
                 ensure_tools_busy_poll(&reload);
+                let page = reload
+                    .content_host
+                    .visible_child_name()
+                    .map(|name| name.to_string());
+                if page.as_deref() == Some("editor") {
+                    reload.editor.restore_offscreen_markdown();
+                }
             } else {
                 let tick = reload.tools_busy_tick.borrow_mut().take();
                 if let Some(id) = tick {

@@ -80,6 +80,7 @@ pub struct MediaBody {
     zoom_out: gtk::Button,
     zoom_label: gtk::Label,
     zoom_menu: gtk::MenuButton,
+    zoom_menu_has_automatic: Cell<bool>,
     zoom_action: gio::SimpleAction,
     zoom_in: gtk::Button,
     page_prev: gtk::Button,
@@ -273,6 +274,7 @@ impl MediaView {
                 zoom_out,
                 zoom_label,
                 zoom_menu,
+                zoom_menu_has_automatic: Cell::new(false),
                 zoom_action,
                 zoom_in,
                 page_prev,
@@ -1620,7 +1622,9 @@ impl MediaView {
 
     pub(crate) fn install_zoom_menu(&self) {
         let pdf = self.kind.get() == Some(PreviewKind::Pdf);
-        self.zoom_menu.set_menu_model(Some(&zoom_preset_menu(pdf)));
+        if self.zoom_menu_has_automatic.replace(pdf) != pdf {
+            self.zoom_menu.set_menu_model(Some(&zoom_preset_menu(pdf)));
+        }
     }
 
     pub(crate) fn sync_chrome(&self) {
@@ -3463,6 +3467,15 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "–%");
         assert!(view.zoom_label.has_css_class("dim-label"));
         assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
+    }
+
+    #[gtk::test]
+    fn clearing_media_reuses_the_image_zoom_menu() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let menu = view.zoom_menu.menu_model().expect("image menu");
+        view.clear();
+        assert_eq!(view.zoom_menu.menu_model().as_ref(), Some(&menu));
     }
 
     #[gtk::test]

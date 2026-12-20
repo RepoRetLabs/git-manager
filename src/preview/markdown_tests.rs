@@ -891,7 +891,7 @@ fn t33_preview_rebuilds_inline_code_on_dark_notify() {
     );
     let start = EDITOR.find("fn md_flow_label").expect("flow label");
     let body = &EDITOR[start..EDITOR.find("fn md_label_shell").expect("shell")];
-    assert!(body.contains("connect_dark_notify"));
+    assert!(body.contains("\"notify::dark\""));
     assert!(body.contains("md_apply_flow_markup"));
     assert!(body.contains("inline_markup"));
     assert!(!body.contains("fill_markdown_preview"));

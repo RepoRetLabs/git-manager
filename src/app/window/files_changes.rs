@@ -1260,10 +1260,15 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.tree_cursor.replace(None);
         reload.changes.tree_current.replace(None);
         reload.changes.tree_rows.replace(Vec::new());
+        reload.changes.tree_picks.replace(Vec::new());
         reload.changes.expanded.borrow_mut().clear();
         reload.changes.composer.set_visible(false);
         sync_undo_commit_visible(reload, None);
         sync_github_publish_bar(reload, None);
+        reload.changes.change_rows.take();
+        clear_listbox(&reload.changes.unstaged);
+        clear_listbox(&reload.changes.staged);
+        clear_listbox(&reload.changes.conflicts);
         clear_listbox(&reload.changes.files);
         reload.changes.files_empty.set_visible(false);
         clear_listbox(&reload.changes.stashes);
@@ -3622,7 +3627,7 @@ fn stash_file_row(
     click.connect_released(clone!(
         #[strong]
         reload,
-        #[strong]
+        #[weak]
         row,
         #[strong]
         file,
@@ -3637,7 +3642,7 @@ fn stash_file_row(
     right.connect_pressed(clone!(
         #[strong]
         reload,
-        #[strong]
+        #[weak]
         row,
         #[strong]
         file,
@@ -5421,7 +5426,7 @@ pub(crate) fn append_change_row(
         click.connect_released(clone!(
             #[strong]
             reload,
-            #[strong]
+            #[weak]
             row,
             move |gesture, _, _, _| {
                 on_change_file_click(&reload, &file, side, &row, gesture.current_event_state());
@@ -7646,6 +7651,55 @@ mod change_window_tests {
             super::line_count_column_widths([(2, 1), (1036, 57)]),
             (5, 3)
         );
+    }
+
+    #[gtk::test]
+    fn close_repository_drops_change_lists() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let root = tempfile::tempdir().unwrap();
+        git2::Repository::init(root.path()).unwrap();
+        std::fs::write(root.path().join("README.md"), "# File").unwrap();
+        reload.opened_repo.replace(Some(root.path().to_path_buf()));
+        super::refresh_changes(&reload);
+        let row = row_named(&reload.changes.unstaged, "README.md").downgrade();
+        crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+        assert!(row.upgrade().is_none(), "closed repository retained a row");
+        assert!(reload.changes.change_rows.borrow().unstaged.is_empty());
+    }
+
+    #[gtk::test]
+    fn removed_stash_row_releases_its_handlers() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let row = super::stash_file_row(0, "README.md", "stash", &reload);
+        let weak = row.downgrade();
+        drop(row);
+        assert!(
+            weak.upgrade().is_none(),
+            "discarded stash row is still alive"
+        );
+    }
+
+    #[gtk::test]
+    fn removed_change_rows_release_their_handlers() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        for (list, stage) in [
+            (&reload.changes.unstaged, true),
+            (&reload.changes.staged, false),
+        ] {
+            super::append_change_row(
+                list,
+                "README.md",
+                crate::git::StatusKind::Modified,
+                Some(stage),
+                &reload,
+            );
+            let row = row_named(list, "README.md").downgrade();
+            super::clear_listbox(list);
+            assert!(row.upgrade().is_none(), "removed change row is still alive");
+        }
     }
 
     #[gtk::test]

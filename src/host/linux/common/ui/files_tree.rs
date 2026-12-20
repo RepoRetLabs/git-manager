@@ -107,7 +107,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.tree_picks.replace(Vec::new());
     reload.changes.tree_rows.replace(Vec::new());
     reload.changes.tree_source_paths.replace(None);
-    reset_tree_index_state(reload);
+    drop_repo_search_memory(reload);
     reload.changes.clipboard.replace(Vec::new());
     finish_tree_drag(reload);
     if !reload.changes.tree_filter.text().is_empty() {
@@ -164,6 +164,17 @@ pub(crate) fn drop_idle_search_hits(reload: &HistoryReload) {
         .changes
         .tree_index_gen
         .set(reload.changes.tree_index_gen.get().wrapping_add(1));
+}
+
+/// Drop the file-name index, search hits, and tally for the repository being left.
+///
+/// Close and a repository switch both use this. Idle search keeps its own
+/// parameters-page exception in [`drop_idle_search_hits`].
+pub(crate) fn drop_repo_search_memory(reload: &HistoryReload) {
+    reset_tree_index_state(reload);
+    reload.changes.repo_deep_hits.replace(None);
+    reload.changes.repo_find_hits.replace(Vec::new());
+    reload.changes.repo_tally_cache.borrow_mut().take();
 }
 
 pub(crate) fn reset_tree_index_state(reload: &HistoryReload) {
@@ -336,6 +347,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.preview.show_none();
     show_files_empty(reload);
     reload.editor.clear_undo_buffers();
+    reload.editor.release_repository_markdown();
     reload.editor.clear_file_nav();
     reload.changes.current.replace(None);
     reload.changes.cursor.replace(None);
@@ -357,9 +369,16 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     activate_history_mode(reload);
     refresh_changes(reload);
     refresh_conflicts(reload);
+    drop_repo_search_memory(reload);
     update_path_button(reload);
     sync_repo_chrome(reload);
     sync_library_open_sessions(reload);
+    #[cfg(target_env = "gnu")]
+    glib::idle_add_local_once(|| {
+        // Let GTK finish the close callbacks before returning free pages to Linux.
+        // SAFETY: glibc's malloc_trim is thread-safe and takes no pointers.
+        unsafe { libc::malloc_trim(0) };
+    });
 }
 
 pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
@@ -1401,8 +1420,6 @@ pub(crate) enum SaveFailKind {
     ArchiveHold,
     /// No repository is open.
     NoRepo,
-    /// The editor has no path.
-    NoFile,
     /// Disk bytes differ from the last write.
     ChangedOnDisk,
     /// The save target is gone.
@@ -1490,7 +1507,6 @@ fn save_editor_file_kind(reload: &HistoryReload, explicit: bool) -> bool {
 
 fn save_failure_toast(failure: &SaveFailure) -> Option<String> {
     match failure.kind {
-        SaveFailKind::NoFile => None,
         SaveFailKind::NoRepo => Some("Could not save file: no repository is open.".to_string()),
         SaveFailKind::ArchiveHold => Some(failure.detail.clone()),
         SaveFailKind::ChangedOnDisk => {
@@ -1577,12 +1593,10 @@ fn classify_editor_save(reload: &HistoryReload) -> EditorSave {
         });
     };
     let Some(rel) = reload.editor.current_rel() else {
-        return EditorSave::Failed(SaveFailure {
-            kind: SaveFailKind::NoFile,
-            rel: None,
-            repo: Some(repo),
-            detail: "no file is open".to_string(),
-        });
+        // A buffer with no path is not a file. Dropping the baseline lets
+        // Close Repository finish instead of stopping on a silent failure.
+        reload.editor.forget_detached_baseline();
+        return EditorSave::Nothing;
     };
     if !open_file_exists_on_disk(&repo, &rel) {
         return EditorSave::Failed(SaveFailure {
@@ -1981,6 +1995,7 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
             }
         }
     }
+    reload.editor.restore_offscreen_markdown();
 }
 
 fn refresh_compare_from_disk(reload: &HistoryReload, repo: &Path) {

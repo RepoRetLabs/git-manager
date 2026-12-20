@@ -8615,6 +8615,104 @@ mod tests {
         );
     }
 
+    fn seed_search_memory(reload: &HistoryReload, repo: &std::path::Path) {
+        reload
+            .changes
+            .tree_index
+            .replace(vec![std::path::PathBuf::from("AGENTS.md")]);
+        reload.changes.tree_index_ready.set(true);
+        let mut deep = std::collections::HashMap::new();
+        deep.insert("AGENTS.md".to_string(), 2);
+        reload.changes.repo_deep_hits.replace(Some(deep));
+        reload
+            .changes
+            .repo_find_hits
+            .replace(vec![crate::workdir::RepoFileRow {
+                path: "AGENTS.md".to_string(),
+                bytes: 10,
+                lines: 1,
+                characters: 8,
+                longest_line: 8,
+                tracked: true,
+                text: true,
+                modified: 0,
+            }]);
+        reload.changes.repo_tally_cache.borrow_mut().replace((
+            repo.to_path_buf(),
+            crate::workdir::RepoTally {
+                lines: 4,
+                ..crate::workdir::RepoTally::default()
+            },
+        ));
+    }
+
+    #[gtk::test]
+    fn close_repository_drops_search_memory() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let path = std::env::temp_dir().join(format!("gm-search-close-{}", std::process::id()));
+        let other = std::env::temp_dir().join(format!("gm-search-other-{}", std::process::id()));
+        let mut other_view = crate::workdir::RepoView::default();
+        other_view.expanded.push(std::path::PathBuf::from("kept"));
+        reload
+            .repo_views
+            .borrow_mut()
+            .insert(other.clone(), other_view);
+        *reload.opened_repo.borrow_mut() = Some(path);
+        seed_search_memory(&reload, &other);
+        crate::host::linux::common::ui::files_tree::unload_repository(&reload);
+        assert!(
+            reload.changes.tree_index.borrow().is_empty(),
+            "Close Repository must drop the file name index"
+        );
+        assert!(
+            reload.changes.repo_deep_hits.borrow().is_none(),
+            "Close Repository must drop deep search hits"
+        );
+        assert!(
+            reload.changes.repo_find_hits.borrow().is_empty(),
+            "Close Repository must drop file search hits"
+        );
+        assert!(
+            reload.changes.repo_tally_cache.borrow().is_none(),
+            "Close Repository must drop the tally cache"
+        );
+        assert!(
+            reload
+                .repo_views
+                .borrow()
+                .keys()
+                .any(|key| catalog_same_path(key, &other)),
+            "Close Repository must leave other saved sessions"
+        );
+    }
+
+    #[gtk::test]
+    fn switch_repository_drops_search_memory() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let path = std::env::temp_dir().join(format!("gm-search-switch-{}", std::process::id()));
+        *reload.opened_repo.borrow_mut() = Some(path.clone());
+        seed_search_memory(&reload, &path);
+        crate::host::linux::common::ui::files_tree::reset_repo_view(&reload);
+        assert!(
+            reload.changes.repo_find_hits.borrow().is_empty(),
+            "switching repositories must drop file search hits"
+        );
+        assert!(
+            reload.changes.repo_deep_hits.borrow().is_none(),
+            "switching repositories must drop deep search hits"
+        );
+        assert!(
+            reload.changes.repo_tally_cache.borrow().is_none(),
+            "switching repositories must drop the tally cache"
+        );
+        assert!(
+            reload.changes.tree_index.borrow().is_empty(),
+            "switching repositories must drop the file name index"
+        );
+    }
+
     #[gtk::test]
     fn open_repository_list_marks_a_saved_session() {
         let _windows = crate::test_support::window_permit();

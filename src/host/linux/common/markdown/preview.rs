@@ -1421,16 +1421,19 @@ fn md_flow_label(
     let (words, background, foreground) = md_load_search(&nav.md_box);
     md_store_search(&label, &words, background.as_deref(), foreground.as_deref());
     md_set_flow_nodes(&label, nodes);
-    adw::StyleManager::default().connect_dark_notify(glib::clone!(
-        #[weak]
-        label,
-        #[strong]
-        nav,
-        move |_| {
-            nav.y_cache.replace(None);
-            md_refresh_flow_nodes(&label);
-        }
-    ));
+    let y_cache = nav.y_cache.clone();
+    adw::StyleManager::default().connect_closure(
+        "notify::dark",
+        false,
+        glib::closure_local!(
+            #[watch]
+            label,
+            move |_: adw::StyleManager, _: glib::ParamSpec| {
+                y_cache.replace(None);
+                md_refresh_flow_nodes(label);
+            }
+        ),
+    );
     let _ = link_press(&label);
     let ctrl_gesture = gtk::GestureClick::new();
     ctrl_gesture.set_button(gtk::gdk::BUTTON_PRIMARY);

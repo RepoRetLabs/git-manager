@@ -101,6 +101,8 @@ fn install_panic_log() {
 
 fn main() -> glib::ExitCode {
     install_panic_log();
+    // Pack maps are process-wide. Cap them before the application starts workers.
+    git::cap_pack_windows();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some(code) = workdir::folder_tally_from_invocation(&args) {
         std::process::exit(code);
