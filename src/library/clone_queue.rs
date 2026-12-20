@@ -168,7 +168,11 @@ mod tests {
             "between items (G3)"
         );
         assert_eq!(queue.header_button_label(), "Clone (1/2)");
-        let tick = |current, total| CloneProgress { current, total };
+        let tick = |current, total| CloneProgress {
+            phase: crate::git::ClonePhase::Receiving,
+            current,
+            total,
+        };
         let cases = [
             (tick(0, 0), Some(Duration::ZERO)),
             (tick(0, 10), Some(Duration::from_secs(3))),
@@ -195,12 +199,22 @@ mod tests {
         assert!(queue.start(item("o/one")));
         let line = progress_line(
             CloneProgress {
+                phase: crate::git::ClonePhase::Receiving,
                 current: 50,
                 total: 100,
             },
             Some(Duration::from_secs(10)),
         );
-        assert_eq!(line, "Cloning 50/100 · About 10 seconds left");
+        assert_eq!(line, "Cloning 50/100 · About 19 seconds left");
+        let resolving = progress_line(
+            CloneProgress {
+                phase: crate::git::ClonePhase::Resolving,
+                current: 50,
+                total: 100,
+            },
+            Some(Duration::from_secs(10)),
+        );
+        assert_eq!(resolving, "Resolving 50/100 · About a few seconds left");
         assert_eq!(queue.queue_line().as_deref(), Some("1 of 1 · 0 pending"));
     }
 
@@ -320,20 +334,26 @@ mod tests {
         let running = item("o/one");
         assert!(queue.start(running.clone()));
         queue.enqueue(item("o/two"));
-        let (tick_tx, tick_rx) = std::sync::mpsc::channel();
+        let slot = std::sync::Arc::new(git::CloneProgressSlot::new());
         let flag = running.cancel.clone();
         let worker_dest = dest.clone();
+        let worker_slot = std::sync::Arc::clone(&slot);
         let worker = std::thread::spawn(move || {
-            git::clone_public_anonymous(&url, &worker_dest, Some(&tick_tx), Some(&flag))
+            git::clone_public_anonymous(&url, &worker_dest, Some(worker_slot.as_ref()), Some(&flag))
         });
-        // Wait for a transfer tick part-way through, then Cancel all (R5.2).
+        // Wait for a receiving sample part-way through, then Cancel all (R5.2).
         let mid = loop {
-            let tick: CloneProgress = tick_rx
-                .recv_timeout(Duration::from_secs(30))
-                .expect("a transfer tick before the clone ends");
-            if tick.current > 0 && tick.current < tick.total {
+            let tick = slot.latest();
+            if tick.phase == git::ClonePhase::Receiving
+                && tick.current > 0
+                && tick.current < tick.total
+            {
                 break tick;
             }
+            if worker.is_finished() {
+                panic!("clone ended before a partial receiving sample: {tick:?}");
+            }
+            std::thread::sleep(Duration::from_millis(5));
         };
         assert_eq!(queue.cancel_all(), 2);
         let result = worker.join().expect("worker");

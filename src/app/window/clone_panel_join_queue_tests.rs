@@ -222,13 +222,11 @@ fn ensure_clone_owner_tracks_live_locals_and_progress_ticks() {
         "Line 1 is already cloned.",
         "known closure reads live github_catalog_locals"
     );
-    owner
-        .tick_sender()
-        .send(crate::git::CloneProgress {
-            current: 4,
-            total: 10,
-        })
-        .expect("send tick");
+    owner.progress_slot().publish(crate::git::CloneProgress {
+        phase: crate::git::ClonePhase::Receiving,
+        current: 4,
+        total: 10,
+    });
     let (tick, elapsed) = owner.current_progress();
     assert_eq!(tick.current, 4);
     assert_eq!(tick.total, 10);

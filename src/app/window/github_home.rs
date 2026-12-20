@@ -2577,7 +2577,7 @@ pub(crate) fn do_github_clone(
         return;
     }
     let owner = ensure_clone_owner(reload);
-    let tick_tx = owner.tick_sender();
+    let progress_slot = owner.progress_slot();
     let slug_owned = slug.to_string();
     let url_owned = url.to_string();
     let dest_owned = dest.to_path_buf();
@@ -2586,11 +2586,17 @@ pub(crate) fn do_github_clone(
     let run = Arc::new(move |cancel: &Arc<AtomicBool>| {
         let url = url_owned.clone();
         let dest = dest_owned.clone();
-        let tick_tx = tick_tx.clone();
+        let progress_slot = Arc::clone(&progress_slot);
         let cloned =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(&url, &dest, auth, Some(&tick_tx), Some(cancel))
-                    .map_err(|err| err.to_string())
+                git::clone_repository_with_progress(
+                    &url,
+                    &dest,
+                    auth,
+                    Some(progress_slot.as_ref()),
+                    Some(cancel),
+                )
+                .map_err(|err| err.to_string())
             })
             .map(|_| dest.clone())
             .map_err(|err| github_https_failure_text(&err));
@@ -2699,7 +2705,7 @@ pub(crate) fn do_clone_archive(
         return;
     }
     let owner = ensure_clone_owner(reload);
-    let tick_tx = owner.tick_sender();
+    let progress_slot = owner.progress_slot();
     let slug_owned = slug.to_string();
     let url_owned = url.to_string();
     let projects_owned = projects.to_path_buf();
@@ -2710,11 +2716,17 @@ pub(crate) fn do_clone_archive(
         let temp = temp.clone();
         let projects = projects_owned.clone();
         let repo_name = repo_owned.clone();
-        let tick_tx = tick_tx.clone();
+        let progress_slot = Arc::clone(&progress_slot);
         let cloned =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::clone_repository_with_progress(&url, &temp, auth, Some(&tick_tx), Some(cancel))
-                    .map_err(|err| err.to_string())
+                git::clone_repository_with_progress(
+                    &url,
+                    &temp,
+                    auth,
+                    Some(progress_slot.as_ref()),
+                    Some(cancel),
+                )
+                .map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err));
         match cloned {
@@ -2769,13 +2781,9 @@ fn present_queue_progress(reload: &HistoryReload) {
     let area = CloneProgressArea::new(Rc::clone(&reload.clone_queue));
     let (tick, elapsed) = {
         let owner = reload.clone_owner.borrow().clone();
-        owner.map(|owner| owner.current_progress()).unwrap_or((
-            git::CloneProgress {
-                current: 0,
-                total: 0,
-            },
-            None,
-        ))
+        owner
+            .map(|owner| owner.current_progress())
+            .unwrap_or((git::CloneProgress::default(), None))
     };
     area.bar
         .set_text(Some(&library::clone_queue::progress_line(tick, elapsed)));
@@ -2815,13 +2823,9 @@ fn present_queue_progress(reload: &HistoryReload) {
         area_watch.sync();
         let (tick, elapsed) = {
             let owner = reload_flag.clone_owner.borrow().clone();
-            owner.map(|owner| owner.current_progress()).unwrap_or((
-                git::CloneProgress {
-                    current: 0,
-                    total: 0,
-                },
-                None,
-            ))
+            owner
+                .map(|owner| owner.current_progress())
+                .unwrap_or((git::CloneProgress::default(), None))
         };
         let fraction = git::clone_progress_fraction(tick);
         if fraction > 0.0 {

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), fail-first testing cite, and kit baseline 2.15.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.231"
+version: "2.7.232"
 status: current
 audience:
   - developers
@@ -180,7 +180,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Repository Center search | `src/app/window/center_search.rs` — header search, row scores, and Archived matches while a query is typed. The search stays inactive on Archived Repositories |
 | Repository Center keys | `src/app/window/center_keys.rs` — Enter opens or clones the highlighted row, footer opens Archived Repositories, Ctrl+Enter runs the card button, list ends stop. On Archived Repositories, arrows move that list and Enter follows Restore or Open |
 | Clone and Open | `src/app/window/clone_open.rs` — open-after flag from the Center clone entry to the finish; opens only when that row is still selected |
-| Clone from GitHub panel, URL parser, queue, and batch runner | `src/app/window/clone_panel.rs`, `src/library/clone_url.rs`, `src/library/clone_queue.rs`, `src/library/clone_batch.rs` — `Ctrl+D` and the Repository Center header/sidebar **Clone** button; public `https://github.com/owner/repo` validation, collision `-2`/`-3` suffixing, serial FIFO queue shared with catalog and archive clones, **Detach from GitHub Source** confirm, and **Restore Link** |
+| Clone from GitHub panel, URL parser, queue, and batch runner | `src/app/window/clone_panel.rs`, `src/library/clone_url.rs`, `src/library/clone_queue.rs`, `src/library/clone_batch.rs`, `src/git/resolve.rs` — `Ctrl+D` and the Repository Center header/sidebar **Clone** button; public `https://github.com/owner/repo` validation, collision `-2`/`-3` suffixing, serial FIFO queue shared with catalog and archive clones, **Detach from GitHub Source** confirm, and **Restore Link**. The clone bar covers the download, then resolving, then checkout. Cancel stops checkout |
 | Clone identity, source-managed updates, commit/push guards, and ordinary staged-overlap chooser | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/worktree/push_guard.rs`, `src/git/source_update.rs`, `src/git/staged_set.rs`, `src/git/staged_choice.rs`, `src/app/window/staged_chooser.rs` — private `.git/git-manager/clone.json`, no automatic metadata commits, legacy-record fallback, linked commit/Push refusal, detached source-update refusal, confirmed source replacement with recovery preservation and retained Local only files; staged chooser remains for ordinary repositories. Behavior: [CLI-GUIDE](../CLI-GUIDE.md#source-managed-clones); trust: [SECURITY](../SECURITY.md#source-managed-replacement) |
 | clone-v1 annex | [docs/plan/archive/clone-v1/](../docs/plan/archive/clone-v1/) — done; public URL clone dialog & FIFO queue, `.git-mgr/data/clone.json`, linked-clone push guard, Detach/Restore Link, Pull refresh & staged-overlap chooser, and `Clone from GitHub` sidebar group |
 | Repository Center panel | `src/app/window/center_panel.rs` — Center facts from the catalog-check cache, then the shared painter |
@@ -407,6 +407,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.232 | The clone bar covers the download, then resolving, then checkout. Cancel stops checkout (2026-12-19) |
 | 2.7.231 | A clean worktree keeps Clean beside Local branches (2026-12-19) |
 | 2.7.230 | An open file uses the same added and removed counts as its summary (2026-12-08) |
 | 2.7.229 | Removed lines sit on Before in red. Added lines sit on After in green, just left of Edit or Close (2026-12-08) |

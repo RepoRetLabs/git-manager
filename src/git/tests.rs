@@ -3150,20 +3150,42 @@ fn failed_clone_preserves_replaced_destination() {
 fn clone_progress_fraction_and_eta_copy() {
     assert_eq!(
         clone_progress_fraction(CloneProgress {
+            phase: ClonePhase::Receiving,
             current: 0,
             total: 0
         }),
         0.0
     );
-    assert_eq!(
-        clone_progress_fraction(CloneProgress {
-            current: 25,
-            total: 100
-        }),
-        0.25
+    let half_receive = clone_progress_fraction(CloneProgress {
+        phase: ClonePhase::Receiving,
+        current: 50,
+        total: 100,
+    });
+    assert!(
+        (half_receive - 0.35).abs() < 1e-9,
+        "half the download is 35% of the bar, got {half_receive}"
+    );
+    let half_resolve = clone_progress_fraction(CloneProgress {
+        phase: ClonePhase::Resolving,
+        current: 50,
+        total: 100,
+    });
+    assert!(
+        (half_resolve - 0.825).abs() < 1e-9,
+        "half the resolve is 82.5% of the bar, got {half_resolve}"
+    );
+    let receive_done = clone_progress_fraction(CloneProgress {
+        phase: ClonePhase::Receiving,
+        current: 100,
+        total: 100,
+    });
+    assert!(
+        (receive_done - 0.70).abs() < 1e-9,
+        "a finished download stays at 70% while indexing remains, got {receive_done}"
     );
     assert_eq!(
         clone_progress_copy(CloneProgress {
+            phase: ClonePhase::Receiving,
             current: 0,
             total: 0
         }),
@@ -3171,10 +3193,27 @@ fn clone_progress_fraction_and_eta_copy() {
     );
     assert_eq!(
         clone_progress_copy(CloneProgress {
+            phase: ClonePhase::Receiving,
             current: 2,
             total: 10
         }),
         "Cloning 2/10"
+    );
+    assert_eq!(
+        clone_progress_copy(CloneProgress {
+            phase: ClonePhase::Resolving,
+            current: 3,
+            total: 8
+        }),
+        "Resolving 3/8"
+    );
+    assert_eq!(
+        clone_progress_copy(CloneProgress {
+            phase: ClonePhase::Checkout,
+            current: 1,
+            total: 4
+        }),
+        "Checking out 1/4"
     );
     assert_eq!(
         clone_eta_copy(std::time::Duration::from_secs(1), 0.0),
@@ -3183,6 +3222,42 @@ fn clone_progress_fraction_and_eta_copy() {
     assert_eq!(
         clone_eta_copy(std::time::Duration::from_secs(10), 0.5),
         "About 10 seconds left"
+    );
+}
+
+#[test]
+fn clone_progress_slot_drops_a_burst_and_keeps_phase_changes() {
+    let slot = CloneProgressSlot::new();
+    slot.publish(CloneProgress {
+        phase: ClonePhase::Receiving,
+        current: 1,
+        total: 100,
+    });
+    slot.publish(CloneProgress {
+        phase: ClonePhase::Receiving,
+        current: 2,
+        total: 100,
+    });
+    assert_eq!(
+        slot.latest().current,
+        1,
+        "a second receiving sample inside 50 ms is dropped"
+    );
+    slot.publish(CloneProgress {
+        phase: ClonePhase::Resolving,
+        current: 1,
+        total: 10,
+    });
+    assert_eq!(slot.latest().phase, ClonePhase::Resolving);
+    slot.publish(CloneProgress {
+        phase: ClonePhase::Resolving,
+        current: 10,
+        total: 10,
+    });
+    assert_eq!(
+        slot.latest().current,
+        10,
+        "the sample that finishes a phase is kept"
     );
 }
 

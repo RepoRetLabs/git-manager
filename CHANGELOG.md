@@ -6,6 +6,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [Unreleased]
+
+#### Fixed
+
+- Clone progress keeps moving while the repository is resolved and checked out, and Cancel stops that checkout.
+
 ### [0.7.5] - 2026-12-19
 
 #### Fixed

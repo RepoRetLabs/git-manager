@@ -4,7 +4,8 @@ use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Debug)]
 pub struct ResolveError {
@@ -341,29 +342,151 @@ pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> 
     clone_repository_with_progress(url, dest, None, None, None)
 }
 
-/// Object or checkout counts for one clone progress tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which part of a clone the progress bar is showing.
+///
+/// Receiving is the object download. Resolving is pack indexing after the
+/// download count is already full. Checkout writes the work tree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClonePhase {
+    #[default]
+    Receiving,
+    Resolving,
+    Checkout,
+}
+
+/// One clone progress sample. `current` / `total` belong to `phase`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CloneProgress {
+    pub phase: ClonePhase,
     pub current: usize,
     pub total: usize,
 }
 
-/// Fraction for a clone progress bar. `0` total stays `0.0` (pulse instead).
+/// Download, then indexing, then checkout. A finished download is 70% of the bar.
+const CLONE_RECEIVE_WEIGHT: f64 = 0.70;
+const CLONE_RESOLVE_WEIGHT: f64 = 0.25;
+const CLONE_CHECKOUT_WEIGHT: f64 = 0.05;
+/// The UI reads the slot on a timer. Skip object-by-object writes inside this window.
+const CLONE_PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Fraction for a clone progress bar.
+///
+/// Receiving fills `0.00`–`0.70`, resolving fills `0.70`–`0.95`, and checkout
+/// fills `0.95`–`1.00`. A `0` total in Receiving stays `0.0` so the bar pulses.
 #[must_use]
 pub fn clone_progress_fraction(progress: CloneProgress) -> f64 {
-    if progress.total == 0 {
+    let ratio = if progress.total == 0 {
         0.0
     } else {
         (progress.current as f64 / progress.total as f64).clamp(0.0, 1.0)
+    };
+    match progress.phase {
+        ClonePhase::Receiving => CLONE_RECEIVE_WEIGHT * ratio,
+        ClonePhase::Resolving => CLONE_RECEIVE_WEIGHT + CLONE_RESOLVE_WEIGHT * ratio,
+        ClonePhase::Checkout => {
+            CLONE_RECEIVE_WEIGHT + CLONE_RESOLVE_WEIGHT + CLONE_CHECKOUT_WEIGHT * ratio
+        }
     }
 }
 
 #[must_use]
 pub fn clone_progress_copy(progress: CloneProgress) -> String {
+    let label = match progress.phase {
+        ClonePhase::Receiving => "Cloning",
+        ClonePhase::Resolving => "Resolving",
+        ClonePhase::Checkout => "Checking out",
+    };
     if progress.total == 0 {
-        "Cloning…".to_string()
+        format!("{label}…")
     } else {
-        format!("Cloning {}/{}", progress.current, progress.total)
+        format!("{label} {}/{}", progress.current, progress.total)
+    }
+}
+
+#[derive(Debug)]
+struct CloneProgressState {
+    progress: CloneProgress,
+    last_write: Option<Instant>,
+}
+
+/// Latest clone sample. The worker writes here; the UI reads [`Self::latest`] once per timer.
+#[derive(Debug)]
+pub struct CloneProgressSlot {
+    state: Mutex<CloneProgressState>,
+}
+
+impl CloneProgressSlot {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            state: Mutex::new(CloneProgressState {
+                progress: CloneProgress::default(),
+                last_write: None,
+            }),
+        }
+    }
+
+    /// Keep `progress` when the phase changed, the phase finished, or the last
+    /// kept sample is at least 50 ms old. Cancel checks stay outside this.
+    pub fn publish(&self, progress: CloneProgress) {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        let now = Instant::now();
+        let phase_changed = state.progress.phase != progress.phase;
+        let phase_done = progress.total > 0 && progress.current >= progress.total;
+        let due = state
+            .last_write
+            .is_none_or(|then| now.saturating_duration_since(then) >= CLONE_PROGRESS_MIN_INTERVAL);
+        if phase_changed || phase_done || due {
+            state.progress = progress;
+            state.last_write = Some(now);
+        }
+    }
+
+    #[must_use]
+    pub fn latest(&self) -> CloneProgress {
+        self.state
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .progress
+    }
+
+    /// Drop the sample so the next clone starts from an empty bar.
+    pub fn reset(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        state.progress = CloneProgress::default();
+        state.last_write = None;
+    }
+}
+
+impl Default for CloneProgressSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn progress_from_transfer(stats: git2::Progress<'_>) -> CloneProgress {
+    let received = stats.received_objects();
+    let total = stats.total_objects();
+    if total == 0 || received < total {
+        return CloneProgress {
+            phase: ClonePhase::Receiving,
+            current: received,
+            total,
+        };
+    }
+    let total_deltas = stats.total_deltas();
+    if total_deltas == 0 {
+        CloneProgress {
+            phase: ClonePhase::Resolving,
+            current: stats.indexed_objects(),
+            total,
+        }
+    } else {
+        CloneProgress {
+            phase: ClonePhase::Resolving,
+            current: stats.indexed_deltas(),
+            total: total_deltas,
+        }
     }
 }
 
@@ -395,7 +518,7 @@ pub fn clone_repository_with_progress(
     url: &str,
     dest: &Path,
     https_auth: Option<&super::HttpsPlaintextAuth>,
-    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
     clone_with(
@@ -417,7 +540,7 @@ pub const ANON_CLONE_REFUSED: &str = "anonymous clone: the host asked for creden
 pub fn clone_public_anonymous(
     url: &str,
     dest: &Path,
-    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
     clone_with(url, dest, CloneAccess::Anonymous, progress, cancelled)
@@ -433,7 +556,7 @@ fn clone_with(
     url: &str,
     dest: &Path,
     access: CloneAccess<'_>,
-    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
     clone_with_before_start(url, dest, access, progress, cancelled, || {}, || {})
@@ -461,7 +584,7 @@ fn clone_with_before_start(
     url: &str,
     dest: &Path,
     access: CloneAccess<'_>,
-    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
     before_start: impl FnOnce(),
     after_reserve: impl FnOnce(),
@@ -501,16 +624,12 @@ fn clone_with_before_start(
             )),
         }
     });
-    if let Some(tx) = progress {
-        let fetch_tx = tx.clone();
+    if let Some(slot) = progress {
         remote_callbacks.transfer_progress(move |stats| {
             if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return false;
             }
-            let _ = fetch_tx.send(CloneProgress {
-                current: stats.received_objects(),
-                total: stats.total_objects(),
-            });
+            slot.publish(progress_from_transfer(stats));
             true
         });
     }
@@ -518,10 +637,28 @@ fn clone_with_before_start(
     repo_builder.fetch_options(fetch_options);
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.disable_filters(true);
-    if let Some(tx) = progress {
-        let checkout_tx = tx.clone();
+    if cancelled.is_some() {
+        checkout.notify_on(
+            git2::CheckoutNotificationType::UPDATED
+                | git2::CheckoutNotificationType::CONFLICT
+                | git2::CheckoutNotificationType::DIRTY
+                | git2::CheckoutNotificationType::UNTRACKED
+                | git2::CheckoutNotificationType::IGNORED,
+        );
+        checkout.notify(move |_why, _path, _baseline, _target, _workdir| {
+            !cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst))
+        });
+    }
+    if let Some(slot) = progress {
         checkout.progress(move |_path, current, total| {
-            let _ = checkout_tx.send(CloneProgress { current, total });
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return;
+            }
+            slot.publish(CloneProgress {
+                phase: ClonePhase::Checkout,
+                current,
+                total,
+            });
         });
     }
     repo_builder.with_checkout(checkout);

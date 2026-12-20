@@ -653,11 +653,9 @@ pub(crate) struct PanelQueue {
     on_state_change: RefCell<Rc<dyn Fn()>>,
     /// Catalog and Clone & Archive jobs, keyed by slug. A failure stays for Retry.
     jobs: RefCell<HashMap<String, CloneJob>>,
-    /// Live transfer progress from the active clone worker.
-    tick_tx: mpsc::Sender<crate::git::CloneProgress>,
-    tick_rx: RefCell<mpsc::Receiver<crate::git::CloneProgress>>,
+    /// Latest transfer sample from the active clone worker.
+    progress_slot: Arc<crate::git::CloneProgressSlot>,
     started: Cell<Option<std::time::Instant>>,
-    last_tick: Cell<crate::git::CloneProgress>,
     /// Start and finish order. Tests read this. One worker appends it.
     #[cfg(test)]
     pub(crate) trace: Arc<Mutex<Vec<String>>>,
@@ -714,7 +712,6 @@ pub(crate) fn present_queue_panel(
     );
     let progress = super::github_home::CloneProgressArea::new(Rc::clone(&queue));
     panel.progress_slot.append(&progress.root);
-    let (tick_tx, tick_rx) = mpsc::channel();
     let bound = Rc::new(PanelQueue {
         panel,
         progress: progress.clone(),
@@ -727,13 +724,8 @@ pub(crate) fn present_queue_panel(
         on_success: RefCell::new(Rc::new(|| {})),
         on_state_change: RefCell::new(Rc::new(|| {})),
         jobs: RefCell::new(HashMap::new()),
-        tick_tx,
-        tick_rx: RefCell::new(tick_rx),
+        progress_slot: Arc::new(crate::git::CloneProgressSlot::new()),
         started: Cell::new(None),
-        last_tick: Cell::new(crate::git::CloneProgress {
-            current: 0,
-            total: 0,
-        }),
         #[cfg(test)]
         trace: Arc::new(Mutex::new(Vec::new())),
         #[cfg(test)]
@@ -802,39 +794,26 @@ impl PanelQueue {
         notify();
     }
 
-    /// Sender for transfer progress ticks from a custom [`CloneJob`] worker.
+    /// Shared sample the clone worker updates and the progress timers read.
     #[must_use]
-    pub(crate) fn tick_sender(&self) -> mpsc::Sender<crate::git::CloneProgress> {
-        self.tick_tx.clone()
+    pub(crate) fn progress_slot(&self) -> Arc<crate::git::CloneProgressSlot> {
+        Arc::clone(&self.progress_slot)
     }
 
-    /// Drain pending transfer progress ticks and return `(latest_tick, elapsed)`.
+    /// Read the latest sample once and return `(tick, elapsed)`.
     #[must_use]
     pub(crate) fn current_progress(&self) -> (crate::git::CloneProgress, Option<Duration>) {
-        self.drain_ticks();
-        let tick = self.last_tick.get();
+        let tick = self.progress_slot.latest();
+        if self.started.get().is_none() && (tick.current > 0 || tick.total > 0) {
+            self.started.set(Some(std::time::Instant::now()));
+        }
         let elapsed = self.started.get().map(|start| start.elapsed());
         (tick, elapsed)
     }
 
-    fn drain_ticks(&self) {
-        let rx = self.tick_rx.borrow_mut();
-        while let Ok(tick) = rx.try_recv() {
-            if self.started.get().is_none() && (tick.current > 0 || tick.total > 0) {
-                self.started.set(Some(std::time::Instant::now()));
-            }
-            self.last_tick.set(tick);
-        }
-    }
-
     fn reset_progress(&self) {
-        let rx = self.tick_rx.borrow_mut();
-        while rx.try_recv().is_ok() {}
+        self.progress_slot.reset();
         self.started.set(None);
-        self.last_tick.set(crate::git::CloneProgress {
-            current: 0,
-            total: 0,
-        });
     }
 
     /// Queue `slug`. `job` replaces the anonymous clone for that slug.
@@ -893,7 +872,7 @@ impl PanelQueue {
         let url = (self.source.url_for)(&slug);
         let dest = (self.source.dest_for)(&slug);
         let (done_tx, done_rx) = mpsc::channel();
-        let tick_tx = self.tick_tx.clone();
+        let progress_slot = Arc::clone(&self.progress_slot);
         let flag = cancel.clone();
         let record = self.record.borrow().clone();
         let slug_for_record = slug.clone();
@@ -936,8 +915,12 @@ impl PanelQueue {
                     })
                     .and_then(|()| {
                         let checkout = staging.join("checkout");
-                        let result =
-                            crate::git::clone_public_anonymous(&url, &checkout, Some(&tick_tx), Some(&flag))
+                        let result = crate::git::clone_public_anonymous(
+                            &url,
+                            &checkout,
+                            Some(progress_slot.as_ref()),
+                            Some(&flag),
+                        )
                         .and_then(|_| {
                             if dest.exists() {
                                 return Err(git2::Error::from_str("destination already exists"));
