@@ -23,6 +23,26 @@ use crate::pane::{self, ToolsPaneMode};
 use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
 
+/// The Files list itself has the keyboard. A row, a pin, or the list counts.
+/// The filter and the open document do not.
+fn files_list_focused(reload: &HistoryReload) -> bool {
+    let Some(root) = reload.overlay.root() else {
+        return false;
+    };
+    let Some(focus) = gtk::prelude::RootExt::focus(&root) else {
+        return false;
+    };
+    let list = reload.changes.files.upcast_ref::<gtk::Widget>();
+    let mut current = Some(focus);
+    while let Some(node) = current {
+        if node == *list {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
 /// Ctrl+Shift+. on the Files tab pins the open file. The terminal keeps the chord.
 fn files_pin_chord(
     window: &adw::ApplicationWindow,
@@ -880,11 +900,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.undo.connect_activate(clone!(
         #[strong]
         reload,
-        move |_, _| {
-            if super::files_tree::undo_files_delete(&reload) {
-                return;
+        move |_, _| match crate::worktree::policy::undo_chord(files_list_focused(&reload)) {
+            crate::worktree::policy::UndoChord::FilesDelete => {
+                let _ = super::files_tree::undo_files_delete(&reload);
             }
-            reload.editor.edit_undo();
+            crate::worktree::policy::UndoChord::Document => {
+                reload.editor.edit_undo();
+            }
         }
     ));
     reload.redo.connect_activate(clone!(

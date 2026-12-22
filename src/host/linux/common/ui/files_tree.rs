@@ -10815,7 +10815,8 @@ pub(crate) fn trash_or_delete_with(
     })
 }
 
-/// Ctrl+Z restores the last trashed Files delete before it touches the open document.
+/// Restores the newest trashed Files delete.
+/// The window calls this only while the Files list has the keyboard.
 pub(crate) fn undo_files_delete(reload: &HistoryReload) -> bool {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return false;

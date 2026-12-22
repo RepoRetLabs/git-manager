@@ -2885,12 +2885,17 @@ fn file_header_stays_up_without_a_file_and_hides_versions() {
     assert_eq!(files_tree_enter(false), FilesTreeEnter::EditFile);
     assert_eq!(files_tree_escape(true), FilesTreeEscape::ReturnToTree);
     assert_eq!(files_tree_escape(false), FilesTreeEscape::Deselect);
+    assert_eq!(undo_chord(false), UndoChord::Document);
+    assert_eq!(undo_chord(true), UndoChord::FilesDelete);
     assert!(EDITOR.contains("fn focus_for_edit"));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("focus_for_edit()"));
     assert!(WINDOW.contains("fn focus_files_tree"));
     assert!(WINDOW.contains("files_tree_enter"));
     assert!(WINDOW.contains("files_tree_escape(true)"));
+    assert!(WINDOW.contains("undo_chord(files_list_focused"));
+    assert!(WINDOW.contains("UndoChord::Document"));
+    assert!(WINDOW.contains("fn files_list_focused"));
     assert!(WINDOW.contains("FilesTreeEnter::EditFile"));
     assert!(WINDOW.contains("focus_files_tree(reload)"));
     const SIDEBAR_ENTER: &str = include_str!("../../../../app/window/sidebar.rs");

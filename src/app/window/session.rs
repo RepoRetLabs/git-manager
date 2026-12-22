@@ -986,7 +986,8 @@ pub(crate) struct ChangesPane {
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
     /// The next clipboard `changed` signal was caused by Copy inside this app.
     pub(crate) clip_from_app: Rc<Cell<bool>>,
-    /// Files deletes that went to the trash, newest last. Ctrl+Z restores one batch.
+    /// Files deletes that went to the trash, newest last.
+    /// Ctrl+Z restores one batch while the Files list has the keyboard.
     pub(crate) files_delete_undo: Rc<RefCell<Vec<Vec<workdir::TrashedItem>>>>,
     /// Worktree-relative path of an active in-tree drag (`None` when idle).
     pub(crate) tree_drag_source: Rc<RefCell<Option<PathBuf>>>,

@@ -1516,7 +1516,8 @@ pub(crate) fn apply_sidebar_mode(
     sync_changes_file_actions(reload);
 }
 
-/// Ctrl+Z is on when the editor can undo or a Files delete is waiting in the trash.
+/// Ctrl+Z is on when the document can undo or a Files delete is waiting.
+/// The waiting delete wins only while the Files list has the keyboard.
 #[must_use]
 pub(crate) fn win_undo_enabled(reload: &HistoryReload) -> bool {
     reload.editor.can_undo() || !reload.changes.files_delete_undo.borrow().is_empty()

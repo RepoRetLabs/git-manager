@@ -396,6 +396,24 @@ pub fn files_tree_enter(is_dir: bool) -> FilesTreeEnter {
     }
 }
 
+/// Ctrl+Z steps one stack. The Files list restores a trashed delete.
+/// Any other focus, including an open document, steps that document.
+/// A delete still waiting in the trash does not take the document's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndoChord {
+    Document,
+    FilesDelete,
+}
+
+#[must_use]
+pub fn undo_chord(files_list_focused: bool) -> UndoChord {
+    if files_list_focused {
+        UndoChord::FilesDelete
+    } else {
+        UndoChord::Document
+    }
+}
+
 /// Esc on the Files tab. The editor gives the keyboard back to the file list.
 /// The list keeps the open file so the next arrow moves between files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
