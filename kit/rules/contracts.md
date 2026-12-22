@@ -1,29 +1,23 @@
 ---
 title: Contracts
-description: What counts as a contract, canonical ownership, co-update rules, fixtures/schema/API (a bug fix names the flipping assert before the fix), and cross-reference policy.
-version: "1.4.3"
+description: "Stable promises a repository makes—behavior, shapes, exits, fields—and the rules for keeping them honest."
+version: "1.19.0"
 status: current
-audience:
-  - developers
-  - technical-writers
-  - analysts
-doc_type: other
+doc_type: rule
 related:
-  - ../RULES.md
-  - ./architecture.md
-  - ./versioning-and-git.md
-  - ./verification-and-ops.md
-  - ./files.md
-  - ./testing.md
-  - ../MARKDOWN-STANDARD.md
-last_updated: "2026-10-16"
+  - path: ../RULES.md
+  - path: ./versioning-and-git.md
+  - path: ./path-pattern.md
+  - path: ./git-commit.md
+  - path: ../MARKDOWN-STANDARD.md
+last_updated: "2026-11-01"
 ---
 
 # Contracts
 
 Stable promises a repository makes—behavior, shapes, exits, fields—and the rules for keeping them honest.
 
-**Related:** [RULES.md](../RULES.md) · [architecture.md](./architecture.md) · [versioning-and-git.md](./versioning-and-git.md) · [verification-and-ops.md](./verification-and-ops.md) · [files.md](./files.md) · [testing.md](./testing.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
+**Related:** [RULES.md](../RULES.md) · [versioning-and-git.md](./versioning-and-git.md) · [path-pattern.md](./path-pattern.md) · [git-commit.md](./git-commit.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
 
 ---
 
@@ -34,7 +28,7 @@ Stable promises a repository makes—behavior, shapes, exits, fields—and the r
 | Give every contract one **canonical** owner (authority map) | Duplicate full contracts across README / guides; fork a second full statement of an owned rule |
 | Update canonical docs with behavior in the **same change set**; retarget inbound links if an owned heading/path moves | Silently rename public APIs, CLI fields, or schema columns |
 | Cross-link with relative paths and deep anchors; at point of use: one sentence + deep link | Leave contracts empty until “docs later” after behavior ships |
-| Keep 3–7 purpose-labeled peers (`related:` + Related line or lead citations); last citation remains | Delete the last citation of an owner |
+| Keep the last citation of an owner. Frontmatter shape is [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md#frontmatter) | Delete the last citation of an owner |
 
 **Authority map** answers: *which file owns this concern?*  
 **This file** answers: *what counts as a contract, when it breaks, and what must move together?*
@@ -44,11 +38,12 @@ Stable promises a repository makes—behavior, shapes, exits, fields—and the r
 ## Contents
 
 1. [What counts as a contract](#what-counts-as-a-contract)
-2. [Ownership rules](#ownership-rules)
-3. [Same-change-set rule](#same-change-set-rule)
-4. [Cross-reference rules](#cross-reference-rules)
-5. [Anti-patterns](#anti-patterns)
-6. [Document history](#document-history)
+2. [Boundaries](#boundaries)
+3. [Ownership rules](#ownership-rules)
+4. [Same-change-set rule](#same-change-set-rule)
+5. [Cross-reference rules](#cross-reference-rules)
+6. [Anti-patterns](#anti-patterns)
+7. [Document history](#document-history)
 
 ---
 
@@ -62,21 +57,19 @@ Stable promises a repository makes—behavior, shapes, exits, fields—and the r
 | Methodology / scoring | `METHODOLOGY.md` | formulas, output columns |
 | Security / trust | `SECURITY.md` (when required) | privilege, network, secrets model |
 | Fixtures / golden tests | fixtures path | expected rows/outputs |
-| Style / SAST gates | language inventory + verification | declared tools and pass criteria |
+| Style / SAST gates | The checks the repository declares. Language checks sit outside the kit | Those checks |
 | Kit / maintenance policy | [RULES.md](../RULES.md) + [rules/](./) | authority map, baseline, gates |
 
-Package structure and runtime boundaries are **architecture** ([architecture.md](./architecture.md)); the promises those packages make are **contracts**.
+## Boundaries
+
+Keep packages composable at the workflow layer. A call from one stack into another needs a documented boundary. Prefer a documented entry point over an ad-hoc script as the public surface. Declare the dependency policy. Prefer schema or config over a hard-coded business list buried in an engine. Naming a path follows [path-pattern.md](./path-pattern.md). The trees are the root `ARCHITECTURE.md`.
 
 **Not contracts:**
 
-- Agent Instruct packs under `kit/agents/` are **views** over L4 law (`kit/RULES.md`, `kit/rules/*`, product contracts). They do not own CHANGELOG, SAST, hygiene, or public API promises—see [agents/README.md](../agents/README.md).  
-- Root **`docs/`** AI workspace (research, plan, project_build, resources) is **working memory for AI**—not the canonical home for public product promises. Promote durable findings to authority-map owners ([ai-docs-workspace](./ai-docs-workspace.md)).  
-- **`docs/WORKBOARD.md`** is an **execution contract** (what is open / next / SHA), not a product API/CLI/SECURITY contract. Still update it in the **same change set** as a phase ship ([workboard](./workboard.md)). Do not leave the only copy of a public promise on the board or in an annex.  
-- Root **`AGENTS.md`** and thin host aliases are **L0 discovery**, not product contracts and not a second RULES tree ([HABITAT](../agents/HABITAT.md)).
-
-### Agent Instruct bridge (when in use)
-
-When Agent Instruct is adopted, the primary pack’s `authority_paths` (and Expertise map) **direct** which L4 owners to open—they do **not** replace those owners. Operators still apply this file’s same-change-set rule to the **canonical** docs. Utilization order: [OPS.md](../agents/OPS.md). On feature or surface growth, update contracts **and** evolve agents via PLAN + [BUILD](../agents/BUILD.md) when enablement or authority paths change.
+- `docs/` is working memory. A public promise moves to the authority-map owner.
+- `WORKBOARD.md` records open work. An authorized commit updates it before that commit is created, and the update is in that commit. When a phase ships, that update is in the same change set. When the primary program is `—`, the commit does not file the board. When a named program has a phase `open`, `active`, or `blocked`, the update adds one progress line and does not file. When a named program has no phase `open`, `active`, or `blocked`, the update files the copy and restores the blank. The board is not the only copy of a public promise. Its instruct table links the procedure. [RULES.md](../RULES.md#workboard) requires that link.
+- `AGENTS.md` is the session order. It is not a second copy of these rules.
+- `ARCHITECTURE.md` owns purpose and architectural framework. It is not a second copy of these rules. Replacing `kit/` does not edit it.
 
 ---
 
@@ -86,7 +79,7 @@ When Agent Instruct is adopted, the primary pack’s `authority_paths` (and Expe
 2. **Field renames and type changes are breaking.** Update together: schema, samples, default config, fixtures, and affected docs.  
 3. **Public automation surfaces** (CLI flags, exit codes, stable output columns, JSON shapes) require guide updates and a version bump when they change.  
 4. **Explainability** (if the product scores, ranks, or attributes metrics): keep intermediate audit fields; do not collapse into a single misleading total without documentation.  
-5. **Fixtures / golden tests** are contracts. Behavior changes must keep validation green or deliberately refresh expected outputs with a documented reason. A bug-fix promise names the assert the fix flips, and how the fail-first will be shown, before the fix is written ([testing](./testing.md#where-the-names-live)).  
+5. **Fixtures / golden tests** are contracts. Behavior changes must keep validation green or deliberately refresh expected outputs with a documented reason.  
 6. **No real credentials, tokens, regulated personal data, or production dumps** in the repository. Samples are synthetic or non-sensitive illustrations.  
 7. **Regenerable output directories** (e.g. `output/`, build artifacts, diagnostics certificates) are workspace only—not source of truth and not versioned.
 
@@ -100,10 +93,9 @@ When behavior or a public contract changes, ship together (as applicable):
 
 1. Code (if any)  
 2. The **canonical** doc from the authority map  
-3. Version bump when a public surface changes  
-4. Project `CHANGELOG.md` when the change is release-worthy  
+3. Version bump when a public surface changes
 
-A new path or name follows [files.md](./files.md); this file still owns what is a contract. Details: [versioning-and-git.md](./versioning-and-git.md). Proof before “done”: [verification-and-ops.md](./verification-and-ops.md).
+A new path or name follows [path-pattern.md](./path-pattern.md). Versions follow [versioning-and-git.md](./versioning-and-git.md). Done means the checks in [RULES.md](../RULES.md#completion).
 
 ---
 
@@ -116,8 +108,8 @@ Every substantial markdown file should remain navigable for humans and AI agents
 | Mechanism | Use when |
 |-----------|----------|
 | **Authority map** ([hub](../RULES.md#authority-map)) | Establishing *owner path* for a concern |
-| Frontmatter **`related:`** | Peers to **co-update** or **open to apply this file** (3–7), not the entire tree |
-| In-body **Related:** line **or** lead citations | Same peers, human-scannable (not YAML-only) |
+| Frontmatter **`related:`** | Path net. The shape and the category of each path are [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md#related) |
+| In-body **Related:** line **or** lead citations | Human-scannable citations. Not a copy of the `related` list |
 | **Relative links** | Always from *this file’s* directory (`./`, `../`) |
 | **Deep anchors** | Point at a specific rule (e.g. `#same-change-set-rule`) |
 | **One-sentence summary + link** | **Must** at point of use (local consequence + deep link); do not paste another document’s full table |
@@ -127,14 +119,14 @@ Every substantial markdown file should remain navigable for humans and AI agents
 | Doc | Role |
 |-----|------|
 | **This file** | Policy: when/why to cross-link; what must co-update; incorporation |
-| [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md#density-force-and-incorporation) | Form + density: chrome, force, citation floor |
+| [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md#author-checklist) | Form: frontmatter, the lead, and the author checklist |
 
 ### Incorporation
 
 - A **second full statement** of a rule another file owns is **drift**. Cite the owner; do not reprint.  
 - Removing the **last citation** of an owner is **context loss**. A reprint may go only if a one-sentence citation + deep link remains.  
 - **Inbound same-change-set:** if this file’s owned heading, anchor, or path changes, grep inbound links and retarget in the **same change set**.  
-- Frontmatter `related:` lists peers you must **co-update** or **open to apply this file** (3–7), not the whole tree. Humans see the same peers via a **Related** line **or** lead citations ([density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)).  
+- Frontmatter `related:` is a path net ([related](../MARKDOWN-STANDARD.md#related)). A body citation is not a second copy of that list.  
 - **Point of use (Must):** when a foreign rule applies, write one sentence of local consequence and a **deep link** to the owner.
 
 ### Do not
@@ -150,19 +142,17 @@ Every substantial markdown file should remain navigable for humans and AI agents
 | Avoid | Prefer |
 |-------|--------|
 | README as the only API/CLI contract | Canonical package guide + short README summary |
-| Empty `SECURITY.md` “for the template” | Omit when [security modularity](./security.md#security-documentation-modularity) allows |
+| Empty `SECURITY.md` for the template | Omit unless the package executes, uses the network, elevates, or handles secrets |
 | Code ships, guide “later” | Same change set as the canonical doc |
-| Silent public field or API rename | Coordinated contract bump + fixtures + docs + CHANGELOG |
+| Silent public field or API rename | Coordinated contract bump + fixtures + docs |
 | Duplicating full matrices into every doc; second-home reprint of an owned rule | Link + short summary (one sentence + deep link) |
 | Deleting the last citation of an owner | Keep at least one citation; then drop the reprint |
-| Pack redefines CHANGELOG, SAST, hygiene, or public API law | Short procedure + `authority_paths` to L4; fix pack/BUILD if conflict ([agents](../agents/README.md)) |
-| Instruct in use but contracts updated without consulting pack authority_paths | Open primary pack expertise first ([OPS](../agents/OPS.md)); still edit L4 owners |
-| Public API/CLI matrix lives only under `docs/` | Promote to package contract; leave pointer in docs if useful ([ai-docs-workspace](./ai-docs-workspace.md)) |
-| Phase marked done only in chat | Same-change-set `docs/WORKBOARD.md` status + SHA ([workboard](./workboard.md)) |
-| Only explanation of shipped behavior lives in an annex | Promote to L4 owner; archive the annex |
-| Full `kit/rules/*` pasted into `AGENTS.md` / `CLAUDE.md` | Thin pointer to `kit/RULES.md` ([HABITAT](../agents/HABITAT.md)) |
-| Only CLI/API matrix lives in root README Operator prompts | Package guide owns the contract; Operator prompts is a load path |
-| Isolated work marked done only in chat (map/board never opened) | Parent updates L4 + workboard; child reports files and gates ([OPS](../agents/OPS.md#parent--child-when-work-is-isolated)) |
+| A procedure pack restates a rule this file owns | Cite the owner |
+| Public API or CLI matrix lives only under `docs/` | Promote it to the package contract |
+| Phase marked done only in chat | Update `WORKBOARD.md` in the same change set |
+| Commit that leaves the workboard stale | Update the board before that commit is created |
+| A second commit whose only change is the workboard filing | File the board in the authorized commit |
+| Full `kit/rules/*` pasted into `AGENTS.md` | Point at `kit/RULES.md` |
 
 ---
 
@@ -170,7 +160,21 @@ Every substantial markdown file should remain navigable for humans and AI agents
 
 | Version | Notes |
 |---------|--------|
-| 1.4.3 | A bug fix names the flipping assert before the fix; procedure owner is testing.md (kit 2.15.0) |
+| 1.19.0 | Style and SAST checks are the ones the repository declares. No kit security baseline |
+| 1.18.0 | The board's instruct table links each procedure. This file keeps the filing rule |
+| 1.17.0 | Board verbs are assigned in `kit/RULES.md`. This file keeps the filing rule |
+| 1.16.0 | The board procedures are the four workboard packs. Each stops when its edit is done |
+| 1.15.0 | `related` is a path net. It is not a co-update list |
+| 1.14.0 | Purpose stays in `ARCHITECTURE.md`. A release does not require a changelog file |
+| 1.13.0 | A named program is filed only when it has no open, active, or blocked phase. A primary program of `—` is not filed |
+| 1.12.0 | A new path cites path-pattern.md |
+| 1.11.0 | The board update is in the authorized commit, before that commit is created |
+| 1.10.0 | A program is filed when no phase is `open`, `active`, or `blocked` |
+| 1.9.0 | Every commit updates the workboard before the session closes. A finished program is filed and the blank restored |
+| 1.8.0 | A fully done board stays in place for the commit that shipped it. Filing the copy is the next task |
+| 1.7.0 | The multi-phase record is root `WORKBOARD.md` |
+| 1.6.0 | Style and SAST cite the security baseline. Language checks sit outside the kit |
+| 1.5.0 | Boundary rules live here. Architecture file retired. |
 | 1.4.2 | Cite files.md for new path/name; ownership and same-change-set unchanged |
 | 1.4.1 | Density restyle (kit 2.8.0); unique ownership, same-change-set, and incorporation rules unchanged |
 | 1.4.0 | Incorporation + inbound-link duty (kit 2.7.0) |
