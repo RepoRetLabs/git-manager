@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.45"
+version: "1.0.47"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-12-15"
+last_updated: "2026-12-21"
 ---
 
 # docs/research/
@@ -54,6 +54,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.47 | The Debian architecture draft was authorized and copied to the root. The research copy is removed (2026-12-21) |
+| 1.0.46 | Index the Debian root-architecture draft (2026-12-21) |
 | 1.0.45 | stability-v1 is archived. Assessment A stays evidence, not an open program (2026-12-15) |
 | 1.0.44 | Index stability-assessment-b as a defect list. Assessment A remains the execution evidence (2026-12-15) |
 | 1.0.43 | Index the stability assessment of repository-switch lag, two-file edit loss, and title-bar notices (2026-12-15) |

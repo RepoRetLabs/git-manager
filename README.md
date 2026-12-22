@@ -24,7 +24,7 @@ Working identity (never `org.gnome.*`):
 |--------------|------------|
 | Launch, tabs, keys, Fetch/Push | [CLI-GUIDE.md](./CLI-GUIDE.md) |
 | Security and privacy | [SECURITY.md](./SECURITY.md) |
-| Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) |
+| Architecture / stack | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | Maintenance policy | [kit/RULES.md](./kit/RULES.md) |
 
 ### Use cases
