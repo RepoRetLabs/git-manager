@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, REST/GraphQL leaves, About cache, sync plan and graph facts, repository path facts, create-repo, catalog copy, and clone URL checks. Linux adapters are not this folder.
-version: "1.1.88"
+version: "1.1.89"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-12-06"
+last_updated: "2026-12-21"
 ---
 
 # src/github/
@@ -29,7 +29,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. libsecret
 | `oauth.rs` | Device flow (`scope=repo`), `GitHubClient`, and the form and JSON parsers |
 | `session.rs` | Refresh of an expired GitHub access token on an explicit action. |
 | `secret.rs` | `MemoryTokenStore` and the token JSON codec |
-| `repo.rs` | List/merge user, installation, and GraphQL private repos; optional `pushed_at` Unix seconds; `can_push` from `permissions.push` or viewer permission WRITE, MAINTAIN, or ADMIN |
+| `repo.rs` | List/merge user and GraphQL private repos; optional `pushed_at` Unix seconds; `can_push` from `permissions.push` or viewer permission WRITE, MAINTAIN, or ADMIN |
 | `repo_path.rs` | Worktree path to a GitHub owner and name. No widgets and no token store |
 | `sync_graph.rs` | One sync graph, section and composer visibility, and discard and stash copy. No widgets |
 | `sync_plan.rs` | After a landed pull, push or stop. Success toast names the repository. No GTK |
@@ -51,6 +51,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.1.89 | Sign-in is the built-in OAuth App client ID. Repository listing does not call GitHub App installations (2026-12-21) |
 | 1.1.88 | Repository Center owner grouping: signed-in login first, then other owners by name (2026-12-06) |
 | 1.1.87 | Device-code sign-in requests the OAuth App `repo` scope (2026-12-06) |
 | 1.1.86 | Live About parse records push permission; the About cache does not (2026-12-06) |

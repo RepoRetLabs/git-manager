@@ -1603,7 +1603,6 @@ pub(crate) fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) 
     reload.github_home.repos_heading.set_visible(signed_in);
     if !signed_in {
         reload.github_repos.borrow_mut().clear();
-        reload.github_installation_count.set(0);
         reload.github_repos_network_ok.set(false);
         fill_library(reload);
     }
@@ -2009,21 +2008,11 @@ pub(crate) fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
             .build();
         reload.github_home.repos_list.append(&row);
     }
-    let hint = github::github_private_list_hint(&github::GithubRepoList {
-        repos: repos.clone(),
-        installation_count: reload.github_installation_count.get(),
-    });
     if capped {
         reload
             .github_home
             .repos_empty
             .set_text("Showing the first 500 repositories.");
-        reload.github_home.repos_empty.set_visible(true);
-    } else if let Some(hint) = hint {
-        reload
-            .github_home
-            .repos_empty
-            .set_text(github::github_private_list_hint_text(hint));
         reload.github_home.repos_empty.set_visible(true);
     } else {
         reload.github_home.repos_empty.set_visible(false);
@@ -2105,9 +2094,6 @@ pub(crate) fn hydrate_github_repos_from_disk(reload: &HistoryReload) {
     }
     for workdir in github_repos_cache_workdirs(reload) {
         if let Some(listed) = github::load_github_repos_cache(&workdir, login) {
-            reload
-                .github_installation_count
-                .set(listed.installation_count);
             *reload.github_repos.borrow_mut() = listed.repos;
             return;
         }
@@ -2225,13 +2211,8 @@ fn apply_github_repos_fetch(
         Ok(listed) => {
             let previous = reload.github_repos.borrow().clone();
             let n = listed.repos.len();
-            let hint = github::github_private_list_hint(&listed);
             let unchanged = github::github_repo_lists_match(&previous, &listed.repos);
-            let same_rows =
-                unchanged || github::github_catalog_rows_same(&previous, &listed.repos);
-            reload
-                .github_installation_count
-                .set(listed.installation_count);
+            let same_rows = unchanged || github::github_catalog_rows_same(&previous, &listed.repos);
             if !unchanged {
                 *reload.github_repos.borrow_mut() = listed.repos.clone();
             }
@@ -2254,16 +2235,7 @@ fn apply_github_repos_fetch(
             adopt_listed_push_clones(reload, &listed.repos);
             reload.github_repos_network_ok.set(true);
             let had_cache = same_rows && reason == github::GithubNetworkReason::FirstEnter;
-            if let Some(hint) = hint {
-                if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
-                    reload.post_toast(adw::Toast::new(
-                        github::github_private_list_hint_text(hint),
-                    ));
-                }
-                if reason == github::GithubNetworkReason::UserRefresh {
-                    prompt_github_private_install(reload, hint);
-                }
-            } else if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
+            if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
                 reload.post_toast(adw::Toast::new(&format!(
                     "Listed {n} GitHub repositor{}",
                     if n == 1 { "y" } else { "ies" }
@@ -2273,9 +2245,12 @@ fn apply_github_repos_fetch(
                 note_github_deleted_remotes(reload, gen, &previous, &listed);
             }
         }
-        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(reload, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST),
+        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        ),
         Err(github::GitHubError::HttpStatus(403)) => reload.post_toast(adw::Toast::new(
-            "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
+            "GitHub refused repository access. Sign out and sign in again.",
         )),
         Err(err) => {
             if reload.github_repos.borrow().is_empty() {
@@ -2423,59 +2398,6 @@ fn apply_github_deleted_remotes(
         reload.post_toast(adw::Toast::new(&format!(
             "{slug} is no longer on this GitHub account. This copy is only on this computer now."
         )));
-    }
-}
-
-pub(crate) fn prompt_github_private_install(
-    reload: &HistoryReload,
-    hint: github::GithubPrivateListHint,
-) {
-    let dialog = adw::AlertDialog::builder()
-        .heading("Private GitHub repositories")
-        .body(github::github_private_list_hint_text(hint))
-        .build();
-    dialog.add_response("close", "Close");
-    dialog.add_response("apps", "Open GitHub Apps");
-    dialog.set_response_appearance("apps", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("apps"));
-    dialog.set_close_response("close");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "apps" {
-                    return;
-                }
-                open_github_account_setup(&reload, github::GITHUB_SETTINGS_APPS_URL);
-            }
-        ),
-    );
-    dialog.present(Some(&reload.overlay));
-}
-
-pub(crate) fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
-    match github::github_account_setup_uri_to_open(uri) {
-        Ok(ok_uri) => {
-            let parent = overlay_window(&reload.overlay);
-            gtk::UriLauncher::new(ok_uri).launch(
-                parent.as_ref(),
-                gio::Cancellable::NONE,
-                clone!(
-                    #[strong]
-                    reload,
-                    move |result| {
-                        if let Err(err) = result {
-                            reload.post_toast(adw::Toast::new(&format!(
-                                "Could not open GitHub: {err}"
-                            )));
-                        }
-                    }
-                ),
-            );
-        }
-        Err(err) => reload.post_toast(adw::Toast::new(&err.to_string())),
     }
 }
 

@@ -54,11 +54,6 @@ pub fn list_user_repos(
     {
         merge_github_remote_repos(&mut all, private);
     }
-    let mut installation_count = 0;
-    if let Ok((count, installed)) = list_installation_accessible_repos(transport, access_token) {
-        installation_count = count;
-        merge_github_remote_repos(&mut all, installed);
-    }
     if let Ok(graphql) = list_viewer_private_repos(transport, access_token) {
         merge_github_remote_repos(&mut all, graphql);
     }
@@ -76,10 +71,7 @@ pub fn list_user_repos(
     if all.len() > cap {
         all.truncate(cap);
     }
-    Ok(GithubRepoList {
-        repos: all,
-        installation_count,
-    })
+    Ok(GithubRepoList { repos: all })
 }
 
 fn list_user_repos_from_base(
@@ -102,62 +94,6 @@ fn list_user_repos_from_base(
             }
             401 => return Err(GitHubError::SessionInvalid),
             other => return Err(GitHubError::HttpStatus(other)),
-        }
-    }
-    Ok(all)
-}
-
-fn list_installation_accessible_repos(
-    transport: &impl GitHubTransport,
-    access_token: &str,
-) -> Result<(usize, Vec<GithubRemoteRepo>), GitHubError> {
-    let mut ids = Vec::new();
-    for page in 1..=USER_INSTALLATIONS_MAX_PAGES {
-        let url = github_user_installations_page_url(page);
-        let response = transport.get_bearer(&url, access_token)?;
-        match response.status {
-            200 => {
-                let batch = parse_user_installation_ids(&response.body)?;
-                let n = batch.len();
-                ids.extend(batch);
-                if n < USER_REPOS_PER_PAGE {
-                    break;
-                }
-            }
-            401 => return Err(GitHubError::SessionInvalid),
-            other => return Err(GitHubError::HttpStatus(other)),
-        }
-    }
-    let mut repos = Vec::new();
-    for id in &ids {
-        match list_one_installation_repos(transport, access_token, *id) {
-            Ok(batch) => merge_github_remote_repos(&mut repos, batch),
-            Err(_) => continue,
-        }
-    }
-    Ok((ids.len(), repos))
-}
-
-fn list_one_installation_repos(
-    transport: &impl GitHubTransport,
-    access_token: &str,
-    installation_id: u64,
-) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
-    let mut all = Vec::new();
-    for page in 1..=USER_REPOS_MAX_PAGES {
-        let url = github_installation_repos_page_url(installation_id, page)?;
-        let response = transport.get_bearer(&url, access_token)?;
-        match response.status {
-            200 => {
-                let batch = parse_installation_repos(&response.body)?;
-                let n = batch.len();
-                all.extend(batch);
-                if n < USER_REPOS_PER_PAGE {
-                    break;
-                }
-            }
-            401 => return Err(GitHubError::SessionInvalid),
-            _ => break,
         }
     }
     Ok(all)
@@ -329,57 +265,8 @@ fn parse_user_repos_keep_valid(body: &str) -> Result<Vec<GithubRemoteRepo>, GitH
     Ok(out)
 }
 
-/// Parse `GET /user/installations` JSON. Skips suspended and id 0.
-pub fn parse_user_installation_ids(body: &str) -> Result<Vec<u64>, GitHubError> {
-    let map = json_object(body)?;
-    let Some(Value::Array(items)) = map.get("installations") else {
-        return Err(GitHubError::MissingField("installations"));
-    };
-    let mut ids = Vec::new();
-    for value in items {
-        let Some(obj) = value.as_object() else {
-            continue;
-        };
-        let Ok(id) = require_u64(obj, "id") else {
-            continue;
-        };
-        if id == 0 || installation_is_suspended(obj) {
-            continue;
-        }
-        ids.push(id);
-    }
-    Ok(ids)
-}
-
-fn installation_is_suspended(map: &Map<String, Value>) -> bool {
-    match map.get("suspended_at") {
-        Some(Value::Null) | None => false,
-        Some(Value::String(value)) => !value.is_empty(),
-        Some(_) => true,
-    }
-}
-
-/// Parse `GET /user/installations/{id}/repositories` JSON. Invalid rows are skipped.
-pub fn parse_installation_repos(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
-    let map = json_object(body)?;
-    let Some(Value::Array(items)) = map.get("repositories") else {
-        return Err(GitHubError::MissingField("repositories"));
-    };
-    let mut out = Vec::new();
-    for value in items {
-        if let Ok(repo) = parse_user_repo_value_installed(value) {
-            out.push(repo);
-        }
-    }
-    Ok(out)
-}
-
 pub(crate) fn parse_user_repo_value(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
     parse_user_repo_fields(value)
-}
-
-fn parse_user_repo_value_installed(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
-    parse_user_repo_value(value)
 }
 
 fn parse_user_repo_fields(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {

@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.46"
+version: "1.0.47"
 status: current
 audience:
   - ai-agents
@@ -17,7 +17,7 @@ related:
   - ../../src/worktree/undo.rs
   - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-12-03"
+last_updated: "2026-12-21"
 ---
 
 # Worktree `.git-mgr` directory
@@ -82,7 +82,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px), a cloned Repository Center list row (32px), an unlinked **Open now** or **Local Repositories** row (32px), the Repository Center emblem (128px), and the Repository Management emblem (128px). A cloud row keeps the GitHub mark. The list row stays the Adwaita 50px header. The emblem does not span the 300px preview. The push highlight stays on that row. Conflict Local and Pull marks stay themed. Deleting `icon.svg` clears the painted texture and those marks fall back at once. Cached by absolute path and mtime. Decode with the preview SVG path (64 KiB cap; no external refs). The logo click is **Change icon** and writes only this path. The **⋯** menu also has **Change icon**. A leading spacer matches that button so the logo stays centered; the spacer hides with the menu. Uncloned GitHub icons stay deferred. Never tokens. | User / **Change icon** / Files save under `data/` / AI install into this path |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
-| `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
+| `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, owner/name/clone_url/private/`pushed_at_unix`). An older file may still contain `installation_count`; that field is ignored. Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
 | `.git-mgr/github/catalog-about.json` | Signed-in catalog About map (`login`, slug → description / stars / watching / forks). Paints the Ctrl+Shift+O preview immediately; `GET /repos/…` runs only when that slug is missing. Never tokens. | After a successful catalog About GET |
 
 Files shows `.git-mgr/` with the Git Manager icon (the expander stays). The Files menu hides Rename and Delete for this folder and for `data/`.
@@ -124,6 +124,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.47 | Catalog cache no longer stores `installation_count`. An older file's field is ignored (2026-12-21) |
 | 1.0.46 | Map source-update recovery artifacts and archive snapshot exception (2026-12-03) |
 | 1.0.45 | Preserve existing and tracked icon README on automatic preparation (2026-12-03) |
 | 1.0.44 | Map repository app-data and additional Git operation-lock participation (2026-12-03) |

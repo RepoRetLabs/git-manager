@@ -1,4 +1,4 @@
-//! GitHub protocol leaf. Explicit-action refresh of a GitHub App user token.
+//! GitHub protocol leaf. Explicit-action refresh of an OAuth App user token.
 //!
 //! User access tokens expire after eight hours (`expires_in` 28800). The
 //! refresh token lasts about six months. `expires_in` on a saved secret is the
@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Non-empty stand-in so a remote URL can be checked without sending a token.
-const HTTPS_URL_PROBE: &str = "ghu_url_probe_not_sent_xx";
+const HTTPS_URL_PROBE: &str = "gho_url_probe_not_sent_xx";
 
 /// Refresh this many seconds before the access-token deadline.
 const ACCESS_SKEW_SECS: i64 = 120;
@@ -67,7 +67,7 @@ pub fn github_refresh_is_expired(tokens: &TokenSet, now_unix: i64) -> bool {
         .is_some_and(|deadline| now_unix >= deadline)
 }
 
-/// GitHub App refresh tokens use the `ghr_` prefix.
+/// OAuth refresh tokens use the `ghr_` prefix.
 #[must_use]
 pub fn github_refresh_token_is_usable(token: &str) -> bool {
     let token = token.trim();

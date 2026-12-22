@@ -158,7 +158,6 @@ pub fn github_repos_cache_body(login: &str, list: &GithubRepoList) -> String {
     serde_json::json!({
         "version": GITHUB_REPOS_CACHE_VERSION,
         "login": login.trim(),
-        "installation_count": list.installation_count as u64,
         "repos": repos,
     })
     .to_string()
@@ -180,7 +179,6 @@ pub fn parse_github_repos_cache(body: &str, login: &str) -> Option<GithubRepoLis
     if !stored.eq_ignore_ascii_case(login) || looks_like_oauth_token(&stored) {
         return None;
     }
-    let installation_count = cache_u64(&map, "installation_count").unwrap_or(0) as usize;
     let rows = map.get("repos")?.as_array()?;
     let cap = USER_REPOS_PER_PAGE * USER_REPOS_MAX_PAGES as usize;
     if rows.len() > cap {
@@ -210,10 +208,7 @@ pub fn parse_github_repos_cache(body: &str, login: &str) -> Option<GithubRepoLis
         github_clone_url_to_fetch(&repo).ok()?;
         repos.push(repo);
     }
-    Some(GithubRepoList {
-        repos,
-        installation_count,
-    })
+    Some(GithubRepoList { repos })
 }
 
 /// Load the catalog list. Missing, oversized, or mismatched files are `None`.
@@ -453,7 +448,6 @@ mod repos_cache_tests {
                 pushed_at_unix: Some(0),
                 can_push: true,
             }],
-            installation_count: 1,
         }
     }
 
@@ -464,7 +458,6 @@ mod repos_cache_tests {
         let parsed = parse_github_repos_cache(&body, "Alice").expect("parse");
         assert!(github_repo_lists_match(&parsed.repos, &list.repos));
         assert!(github_catalog_rows_same(&parsed.repos, &list.repos));
-        assert_eq!(parsed.installation_count, 1);
         assert!(parsed.repos[0].can_push);
         let mut without_push = serde_json::from_str::<serde_json::Value>(&body).expect("json");
         without_push["repos"][0]

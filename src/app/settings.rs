@@ -55,8 +55,6 @@ pub const KEY_GIT_USER_NAME: &str = "git-user-name";
 pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 /// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
-/// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
-pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
 /// Automatic PDF size. `fit-width`, `fit-page`, `100`, `125`, `150`, or `200`.
 pub const KEY_PDF_DEFAULT_ZOOM: &str = "pdf-default-zoom";
 /// Built-in automatic PDF size when the key is missing or the value is unknown.
@@ -108,7 +106,6 @@ const REQUIRED_KEYS: &[&str] = &[
     KEY_GIT_USER_NAME,
     KEY_GIT_USER_EMAIL,
     KEY_GITHUB_LOGIN,
-    KEY_GITHUB_CLIENT_ID,
     KEY_STOP_AUTOMATIC_ARCHIVE_UPDATES,
     KEY_GITHUB_ACCOUNT,
     KEY_PDF_DEFAULT_ZOOM,
@@ -707,35 +704,7 @@ pub fn store_github_login(
 }
 
 fn github_login_looks_like_token(value: &str) -> bool {
-    value.contains("ghu_") || value.contains("ghr_")
-}
-
-/// Trim a public GitHub App client ID. Empty after trim is unset. Token-shaped values are refused.
-pub fn normalize_github_client_id(value: &str) -> Result<String, GithubLoginError> {
-    normalize_github_login(value)
-}
-
-/// Load the public GitHub App client ID. Empty means unset.
-#[must_use]
-pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
-    let Some(raw) = read_string(settings, KEY_GITHUB_CLIENT_ID) else {
-        return String::new();
-    };
-    normalize_github_client_id(&raw).unwrap_or_default()
-}
-
-/// Store a public GitHub App client ID (trimmed). Empty clears the key. Token-shaped values are not written.
-#[cfg(test)]
-pub fn store_github_client_id(
-    settings: Option<&gio::Settings>,
-    client_id: &str,
-) -> Result<(), GithubLoginError> {
-    let normalized = normalize_github_client_id(client_id)?;
-    let Some(settings) = settings else {
-        return Err(GithubLoginError::NotStored);
-    };
-    write_string(settings, KEY_GITHUB_CLIENT_ID, &normalized)
-        .map_err(|_| GithubLoginError::NotStored)
+    value.contains("gho_") || value.contains("ghu_") || value.contains("ghr_")
 }
 
 #[cfg(debug_assertions)]
@@ -992,6 +961,10 @@ mod tests {
         assert_eq!(normalize_github_login("   ").unwrap(), "");
         assert_eq!(normalize_github_login("").unwrap(), "");
         assert_eq!(
+            normalize_github_login("gho_testaccesstokenfixture"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
             normalize_github_login("ghu_testaccesstokenfixture"),
             Err(GithubLoginError::TokenShaped)
         );
@@ -1023,24 +996,6 @@ mod tests {
         assert!(store_projects_folder(None, Some(Path::new("/tmp"))).is_err());
         assert_eq!(load_github_login(None), "");
         assert!(github_account_enabled(None));
-    }
-
-    #[test]
-    fn github_client_id_trim_empty_and_refuse_tokens() {
-        assert_eq!(
-            normalize_github_client_id("  Iv1.example  ").unwrap(),
-            "Iv1.example"
-        );
-        assert_eq!(normalize_github_client_id("").unwrap(), "");
-        assert_eq!(
-            normalize_github_client_id("ghu_testaccesstokenfixture"),
-            Err(GithubLoginError::TokenShaped)
-        );
-        assert_eq!(
-            store_github_client_id(None, "ghu_must_not_store"),
-            Err(GithubLoginError::TokenShaped)
-        );
-        assert_eq!(load_github_client_id(None), "");
     }
 
     #[gtk::test]

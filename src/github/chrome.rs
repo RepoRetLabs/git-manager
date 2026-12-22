@@ -59,34 +59,26 @@ pub fn github_device_code_copy_icon() -> &'static str {
 }
 
 /// Public OAuth App client ID shipped with Git Manager.
-/// A packager may pass a different non-empty `GIT_MANAGER_GITHUB_CLIENT_ID`.
-/// An empty build option does not remove this ID.
+/// A build option or a saved setting cannot replace it.
 pub const BAKED_GITHUB_CLIENT_ID: &str = "Ov23liRGb8Rk9DSLDwQY";
 
-/// Build-time client ID. Empty or missing env keeps [`BAKED_GITHUB_CLIENT_ID`].
+/// Device-flow client ID. Any build-time value is ignored.
 #[must_use]
-pub fn client_id_from_build(env_value: Option<&str>) -> &str {
-    match env_value.map(str::trim) {
-        Some(id) if !id.is_empty() => id,
-        _ => BAKED_GITHUB_CLIENT_ID,
-    }
+pub fn client_id_from_build(_env_value: Option<&str>) -> &'static str {
+    BAKED_GITHUB_CLIENT_ID
 }
 
-/// Client ID compiled into this binary.
+/// OAuth App client ID compiled into this binary.
 #[must_use]
 pub fn compile_time_client_id() -> &'static str {
-    client_id_from_build(option_env!("GIT_MANAGER_GITHUB_CLIENT_ID"))
+    client_id_from_build(None)
 }
 
-/// Public client ID for device flow. The baked or packager ID wins.
-/// A saved ID is used only when the binary has none. Preferences does not show a field.
+/// OAuth App client ID for device flow.
+/// A GitHub App ID passed as the compile-time or saved value is ignored.
 #[must_use]
-pub fn resolve_client_id(compile_time: &str, stored: &str) -> String {
-    let compile_time = compile_time.trim();
-    if !compile_time.is_empty() {
-        return compile_time.to_string();
-    }
-    stored.trim().to_string()
+pub fn resolve_client_id(_compile_time: &str, _stored: &str) -> String {
+    BAKED_GITHUB_CLIENT_ID.to_string()
 }
 
 /// Primary-menu account chrome (T12). Login is a public string, never a token.
@@ -256,9 +248,9 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
 }
 
-/// Repository list (`GET /user/repos`, installation repositories, and
-/// GraphQL private viewer repositories) runs on pane Refresh or first open
-/// of the Ctrl+O GitHub catalog, not on picker open or mode enter.
+/// Repository list (`GET /user/repos` and GraphQL private viewer
+/// repositories) runs on pane Refresh or first open of the Ctrl+O GitHub
+/// catalog, not on picker open or mode enter.
 #[must_use]
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
@@ -971,27 +963,6 @@ pub fn github_user_repos_private_page_url(page: u32) -> String {
     github_query_page_url(USER_REPOS_PRIVATE_URL, page)
 }
 
-/// `GET /user/installations` URL for one page. Page 1 is [`USER_INSTALLATIONS_URL`].
-#[must_use]
-pub fn github_user_installations_page_url(page: u32) -> String {
-    github_query_page_url(USER_INSTALLATIONS_URL, page)
-}
-
-/// `GET /user/installations/{id}/repositories` URL. `installation_id` is a
-/// positive integer (no JWT, no installation access-token mint).
-pub fn github_installation_repos_page_url(
-    installation_id: u64,
-    page: u32,
-) -> Result<String, GitHubError> {
-    if installation_id == 0 {
-        return Err(GitHubError::InvalidBrowserUri("installation".into()));
-    }
-    let base = format!(
-        "https://api.github.com/user/installations/{installation_id}/repositories?per_page=100"
-    );
-    Ok(github_query_page_url(&base, page))
-}
-
 pub(crate) fn github_query_page_url(base: &str, page: u32) -> String {
     if page <= 1 {
         base.to_string()
@@ -1087,51 +1058,10 @@ pub struct GithubRepoAbout {
     pub can_push: bool,
 }
 
-/// Merged repository list plus how many App installations the token saw.
+/// Merged repository list for the signed-in OAuth App token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubRepoList {
     pub repos: Vec<GithubRemoteRepo>,
-    pub installation_count: usize,
-}
-
-/// Why private repositories are missing after a successful public list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubPrivateListHint {
-    /// `GET /user/installations` was empty or failed open.
-    InstallApp,
-    /// Installations exist, but no private rows were merged.
-    GrantAllRepositories,
-}
-
-/// `None` when the list already includes a private row.
-#[must_use]
-pub fn github_private_list_hint(list: &GithubRepoList) -> Option<GithubPrivateListHint> {
-    if list.repos.iter().any(|repo| repo.private) {
-        return None;
-    }
-    if list.installation_count == 0 {
-        Some(GithubPrivateListHint::InstallApp)
-    } else {
-        Some(GithubPrivateListHint::GrantAllRepositories)
-    }
-}
-
-/// User-facing next step for [`github_private_list_hint`].
-#[must_use]
-pub fn github_private_list_hint_text(hint: GithubPrivateListHint) -> &'static str {
-    match hint {
-        GithubPrivateListHint::InstallApp => PRIVATE_REPOS_INSTALL_HINT,
-        GithubPrivateListHint::GrantAllRepositories => PRIVATE_REPOS_GRANT_HINT,
-    }
-}
-
-/// `Ok` only for the two GitHub account-setup pages. Does not launch.
-pub fn github_account_setup_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
-    if uri == GITHUB_SETTINGS_APPS_URL || uri == GITHUB_SETTINGS_INSTALLATIONS_URL {
-        Ok(uri)
-    } else {
-        Err(GitHubError::InvalidBrowserUri(uri.to_string()))
-    }
 }
 
 impl GithubRemoteRepo {
@@ -1186,7 +1116,7 @@ pub fn github_home_copy(login: &str, repo: Option<&GithubRepoRef>) -> GitHubHome
 }
 
 pub(crate) fn looks_like_oauth_token(s: &str) -> bool {
-    s.contains("ghu_") || s.contains("ghr_")
+    s.contains("gho_") || s.contains("ghu_") || s.contains("ghr_") || s.contains("github_pat_")
 }
 
 /// Parse a github.com HTTPS/SSH URL into owner/name. Local string only.
@@ -1640,9 +1570,7 @@ pub fn github_saved_token_is_corrupt(token: &str) -> bool {
     let usable = token.len() >= 20
         && token.is_ascii()
         && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && (token.starts_with("ghu_")
-            || token.starts_with("gho_")
-            || token.starts_with("github_pat_"));
+        && token.starts_with("gho_");
     !usable
 }
 

@@ -435,7 +435,6 @@ pub(crate) struct HistoryReload {
     pub(crate) github_refresh_issues: gio::SimpleAction,
     pub(crate) github_open_pull: gio::SimpleAction,
     pub(crate) github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
-    pub(crate) github_installation_count: Rc<Cell<usize>>,
     pub(crate) github_repos_inflight: Rc<Cell<bool>>,
     pub(crate) github_repos_fetch_gen: Rc<Cell<u64>>,
     pub(crate) github_repos_network_ok: Rc<Cell<bool>>,

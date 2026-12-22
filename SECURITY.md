@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (explicit GitHub actions may refresh a user token once), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.197"
+version: "0.1.198"
 status: current
 audience:
   - security
@@ -14,7 +14,7 @@ related:
   - kit/RULES.md
   - certification/README.md
   - docs/project_build/git-mgr-dir.md
-last_updated: "2026-12-19"
+last_updated: "2026-12-21"
 ---
 
 # Git Manager — Security & Execution Notes
@@ -39,13 +39,13 @@ Local history viewer. Nothing phones home.
 |---------|--------|
 | **Telemetry / analytics** | None |
 | **Phone-home** | None. No update pings, usage beacons, or vendor endpoints |
-| **Accounts / identity** | Optional GitHub OAuth device flow (primary menu only; not on startup). The device-code request sends the public client ID and `scope=repo`. That token can read and write repositories the signed-in account can access, including repositories owned by someone else. Tokens in libsecret. GSettings holds public login / client ID / Git name-email strings only — never tokens. Sign out wipes the libsecret item locally (no revoke API). No `client_secret` |
+| **Accounts / identity** | Optional GitHub OAuth App device flow (primary menu only; not on startup). The device-code request sends the built-in public OAuth App client ID and `scope=repo`. A build option or a saved client ID cannot replace that ID. A GitHub App user token or a personal access token is not this session. That OAuth token can read and write repositories the signed-in account can access, including repositories owned by someone else. Tokens in libsecret. GSettings holds the public login and Git name-email strings only — never tokens or a client ID. Sign out wipes the libsecret item locally (no revoke API). No `client_secret` |
 | **Crash relays** | None |
 | **Remote config** | None. Behavior is local (GSettings / XDG when those exist) |
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, open-tools-when-wide, app-success-sound, the unused legacy os-notifications key, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public OAuth App **client ID**, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, open-tools-when-wide, app-success-sound, the unused legacy os-notifications key, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, **stop-automatic-archive-updates** (default true; background archive rewrites are opt-in)), never secrets, diffs, or file contents.
 
 A failed-save log records the file path and the error text, never the file contents. The next panic writes its message and source location to `$XDG_STATE_HOME/git-manager/last-panic.log`, or to `$HOME/.local/state/git-manager/last-panic.log` when `XDG_STATE_HOME` is unset, and prints that same text on stderr. That file replaces the previous log. It holds the panic payload only: no file contents, editor buffer text, or credentials. The process still exits. Rust’s own panic hook may still print its backtrace on stderr when that hook is configured to; that backtrace is not copied into the log. `global-ignore-rules` stores paths the app ignores in every repository. Those paths are not written to git.
 
@@ -204,6 +204,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.198 | Sign-in is the built-in OAuth App only. A saved client ID and a GitHub App user token are not the session. GSettings no longer has `github-client-id` (2026-12-21) |
 | 0.1.197 | Package version 0.7.5 (2026-12-19) |
 | 0.1.196 | Package version 0.7.4 (2026-12-19) |
 | 0.1.195 | Package version 0.7.3 (2026-12-19) |

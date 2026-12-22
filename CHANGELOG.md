@@ -11,6 +11,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - Clone progress keeps moving while the repository is resolved and checked out, and Cancel stops that checkout.
+- **Sign in with GitHub** uses only the built-in OAuth App. A saved client ID cannot select the GitHub App, and an App token is not kept. Listing no longer asks you to install that App.
+
+#### Changed
+
+- The GSettings `github-client-id` key is gone. An older settings file's saved client ID is ignored. Sign out and sign in to get an OAuth App token.
 
 ### [0.7.5] - 2026-12-19
 

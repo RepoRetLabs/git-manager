@@ -18,9 +18,6 @@ export LIBSSH2_SYS_USE_PKG_CONFIG="${LIBSSH2_SYS_USE_PKG_CONFIG:-1}"
 # Compile uses the local crate cache. Unset or set false only for an
 # explicit `cargo fetch`. GitHub network stays in the running app.
 export CARGO_NET_OFFLINE="${CARGO_NET_OFFLINE:-true}"
-# Public OAuth App client ID (may be empty). Empty keeps the built-in ID. rustc reads option_env!.
-export GIT_MANAGER_GITHUB_CLIENT_ID="${GIT_MANAGER_GITHUB_CLIENT_ID:-}"
-
 # Rename --bin when the Cargo [[bin]] name changes.
 case "$buildtype" in
   debug)

@@ -200,7 +200,8 @@ fn append_form_component(out: &mut String, value: &str) {
 }
 
 pub(crate) fn sanitize_error_text(text: &str) -> String {
-    if text.contains("ghu_")
+    if text.contains("gho_")
+        || text.contains("ghu_")
         || text.contains("ghr_")
         || text.contains("Bearer ")
         || text.contains("access_token")

@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-const FIXTURE_ACCESS: &str = "ghu_testaccesstokenfixture";
+const FIXTURE_ACCESS: &str = "gho_testaccesstokenfixture";
 const FIXTURE_REFRESH: &str = "ghr_testrefreshtokenfixture";
 const FIXTURE_DEVICE_CODE: &str = "device_code_fixture_secret";
 const FIXTURE_USER_CODE: &str = "WDJB-MJHT";
@@ -462,24 +462,39 @@ fn baked_client_id_ships_when_the_build_option_is_empty() {
     assert_eq!(client_id_from_build(None), BAKED_GITHUB_CLIENT_ID);
     assert_eq!(client_id_from_build(Some("")), BAKED_GITHUB_CLIENT_ID);
     assert_eq!(client_id_from_build(Some("  ")), BAKED_GITHUB_CLIENT_ID);
-    assert_eq!(client_id_from_build(Some("Iv1.packager")), "Iv1.packager");
+    assert_eq!(
+        client_id_from_build(Some("Iv1.packager")),
+        BAKED_GITHUB_CLIENT_ID
+    );
     assert!(!compile_time_client_id().is_empty());
     assert_eq!(compile_time_client_id(), BAKED_GITHUB_CLIENT_ID);
 }
 
 #[test]
-fn effective_client_id_prefers_build_then_saved() {
-    assert_eq!(resolve_client_id("Iv1.build", "Iv1.saved"), "Iv1.build");
-    assert_eq!(resolve_client_id("", "Iv1.saved"), "Iv1.saved");
-    assert_eq!(resolve_client_id("  ", " Iv1.saved "), "Iv1.saved");
-    assert_eq!(resolve_client_id("", "  "), "");
+fn sign_in_client_id_is_the_oauth_app_only() {
+    assert_eq!(BAKED_GITHUB_CLIENT_ID, "Ov23liRGb8Rk9DSLDwQY");
     assert_eq!(
-        crate::host::linux::common::github::effective_client_id(None),
-        compile_time_client_id()
+        client_id_from_build(Some("Iv23lighLZSXV5IVcem5")),
+        BAKED_GITHUB_CLIENT_ID,
+        "a build-time GitHub App client ID must not replace the OAuth App"
     );
     assert_eq!(
-        crate::settings::normalize_github_client_id("  Iv1.abc  ").unwrap(),
-        "Iv1.abc"
+        resolve_client_id("Iv23lighLZSXV5IVcem5", "Iv23lighLZSXV5IVcem5"),
+        BAKED_GITHUB_CLIENT_ID,
+        "a saved GitHub App client ID must not replace the OAuth App"
+    );
+}
+
+#[test]
+fn effective_client_id_is_the_oauth_app() {
+    assert_eq!(
+        resolve_client_id("Iv1.build", "Iv1.saved"),
+        BAKED_GITHUB_CLIENT_ID
+    );
+    assert_eq!(resolve_client_id("", "Iv1.saved"), BAKED_GITHUB_CLIENT_ID);
+    assert_eq!(
+        crate::host::linux::common::github::effective_client_id(None),
+        BAKED_GITHUB_CLIENT_ID
     );
 }
 
@@ -1061,30 +1076,16 @@ fn t1_user_repos_url_asks_visibility_all() {
     assert!(!github_user_repos_page_url(2).contains("type="));
     assert!(USER_REPOS_PRIVATE_URL.contains("visibility=private"));
     assert!(!USER_REPOS_PRIVATE_URL.contains("type="));
-    assert!(!USER_INSTALLATIONS_URL.contains("type="));
     assert_eq!(
         github_user_repos_private_page_url(1),
         USER_REPOS_PRIVATE_URL
     );
-    assert_eq!(
-        github_installation_repos_page_url(42, 1).unwrap(),
-        "https://api.github.com/user/installations/42/repositories?per_page=100"
-    );
-    assert!(github_installation_repos_page_url(0, 1).is_err());
-    assert!(!github_installation_repos_page_url(42, 1)
-        .unwrap()
-        .contains("access_tokens"));
     assert_eq!(GRAPHQL_URL, "https://api.github.com/graphql");
     assert!(!GRAPHQL_URL.contains("access_tokens"));
     let graphql_body = github_viewer_private_repos_body(None);
     assert!(graphql_body.contains("privacy:PRIVATE"));
     assert!(graphql_body.contains("ownerAffiliations"));
     assert!(!graphql_body.contains("access_tokens"));
-    assert_eq!(
-        github_account_setup_uri_to_open(GITHUB_SETTINGS_APPS_URL).unwrap(),
-        GITHUB_SETTINGS_APPS_URL
-    );
-    assert!(!GITHUB_SETTINGS_APPS_URL.contains("access_tokens"));
 }
 
 #[test]
@@ -1117,41 +1118,40 @@ fn t_list_merges_private_from_visibility_private() {
 }
 
 #[test]
-fn t_list_merges_private_from_installation_repos() {
+fn oauth_repo_list_does_not_use_github_app_installations() {
     let transport = MockTransport::script(vec![
-            TransportResponse {
-                status: 200,
-                body: r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#.into(),
-            },
-            TransportResponse {
-                status: 200,
-                body: "[]".into(),
-            },
-            TransportResponse {
-                status: 200,
-                body: r#"{"total_count":1,"installations":[{"id":42,"suspended_at":null}]}"#.into(),
-            },
-            TransportResponse {
-                status: 200,
-                body: r#"{"total_count":1,"repositories":[{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]}"#.into(),
-            },
-        ]);
-    let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
-    assert_eq!(listed.len(), 2);
-    assert!(listed
-        .iter()
-        .any(|repo| repo.slug() == "acme/secret" && repo.private));
-    let gets = transport.gets.borrow();
-    assert_eq!(
-        gets[3].url,
-        "https://api.github.com/user/installations/42/repositories?per_page=100"
+        TransportResponse {
+            status: 200,
+            body: r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#.into(),
+        },
+        TransportResponse {
+            status: 200,
+            body: "[]".into(),
+        },
+        TransportResponse {
+            status: 200,
+            body: r#"{"total_count":1,"installations":[{"id":42,"suspended_at":null}]}"#.into(),
+        },
+        TransportResponse {
+            status: 200,
+            body: r#"{"total_count":1,"repositories":[{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]}"#.into(),
+        },
+    ]);
+    let listed = list_user_repos(&transport, "gho_testaccesstokenfixture")
+        .expect("list")
+        .repos;
+    assert!(
+        listed.iter().all(|repo| repo.slug() != "acme/secret"),
+        "an installation-only repository is the GitHub App list, not the OAuth list"
     );
-    assert!(gets.iter().all(|get| !get.url.contains("access_tokens")));
-    assert!(transport
-        .json_posts
-        .borrow()
-        .iter()
-        .all(|post| post.url == GRAPHQL_URL && !post.url.contains("access_tokens")));
+    assert!(
+        transport
+            .gets
+            .borrow()
+            .iter()
+            .all(|get| !get.url.contains("/installations")),
+        "repository list must not call GitHub App installation URLs"
+    );
 }
 
 #[test]
@@ -1164,36 +1164,6 @@ fn t_list_keeps_user_repos_when_installations_fail() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].slug(), "acme/app");
     assert!(!listed[0].private);
-}
-
-#[test]
-fn t_parse_installation_ids_skips_suspended() {
-    let ids = parse_user_installation_ids(
-            r#"{"total_count":3,"installations":[{"id":1,"suspended_at":null},{"id":2,"suspended_at":"2026-01-01T00:00:00Z"},{"id":0}]}"#,
-        )
-        .expect("ids");
-    assert_eq!(ids, vec![1]);
-    assert!(parse_user_installation_ids("{}").is_err());
-    assert!(parse_user_installation_ids("[]").is_err());
-}
-
-#[test]
-fn t_parse_installation_repos_skips_bad_keeps_private() {
-    let repos = parse_installation_repos(
-            r#"{"total_count":2,"repositories":[{"name":"bad","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/bad.git","private":true},{"name":"secret","owner":{"login":"acme"},"private":true}]}"#,
-        )
-        .expect("repos");
-    assert_eq!(repos.len(), 1);
-    assert_eq!(repos[0].slug(), "acme/secret");
-    assert!(repos[0].private);
-    assert_eq!(
-        github_clone_url_to_fetch(&repos[0]).unwrap(),
-        "https://github.com/acme/secret.git"
-    );
-    assert!(parse_installation_repos("[]").is_err());
-    assert!(parse_installation_repos(r#"{"repositories":[]}"#)
-        .unwrap()
-        .is_empty());
 }
 
 #[test]
@@ -1251,10 +1221,6 @@ fn t_list_merges_private_from_graphql() {
             },
             TransportResponse {
                 status: 200,
-                body: r#"{"total_count":0,"installations":[]}"#.into(),
-            },
-            TransportResponse {
-                status: 200,
                 body: r#"{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"name":"secret","isPrivate":true,"owner":{"login":"acme"}}]}}}}"#.into(),
             },
         ]);
@@ -1295,57 +1261,12 @@ fn t_graphql_errors_fail_open() {
             },
             TransportResponse {
                 status: 200,
-                body: r#"{"total_count":0,"installations":[]}"#.into(),
-            },
-            TransportResponse {
-                status: 200,
                 body: r#"{"errors":[{"message":"Resource not accessible by integration"}]}"#.into(),
             },
         ]);
     let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].slug(), "acme/app");
-}
-
-#[test]
-fn t_private_list_hint_install_vs_grant() {
-    let public = GithubRepoList {
-        repos: vec![picker_remote("acme", "app")],
-        installation_count: 0,
-    };
-    assert_eq!(
-        github_private_list_hint(&public),
-        Some(GithubPrivateListHint::InstallApp)
-    );
-    assert_eq!(
-        github_private_list_hint_text(GithubPrivateListHint::InstallApp),
-        PRIVATE_REPOS_INSTALL_HINT
-    );
-    let installed = GithubRepoList {
-        repos: public.repos.clone(),
-        installation_count: 1,
-    };
-    assert_eq!(
-        github_private_list_hint(&installed),
-        Some(GithubPrivateListHint::GrantAllRepositories)
-    );
-    let mut secret = picker_remote("acme", "secret");
-    secret.private = true;
-    let with_private = GithubRepoList {
-        repos: vec![secret],
-        installation_count: 0,
-    };
-    assert_eq!(github_private_list_hint(&with_private), None);
-    assert_eq!(
-        github_account_setup_uri_to_open(GITHUB_SETTINGS_APPS_URL).unwrap(),
-        GITHUB_SETTINGS_APPS_URL
-    );
-    assert_eq!(
-        github_account_setup_uri_to_open(GITHUB_SETTINGS_INSTALLATIONS_URL).unwrap(),
-        GITHUB_SETTINGS_INSTALLATIONS_URL
-    );
-    assert!(github_account_setup_uri_to_open("https://github.com/settings/apps/extra").is_err());
-    assert!(github_account_setup_uri_to_open("https://evil.example/settings/apps").is_err());
 }
 
 #[test]
@@ -2282,10 +2203,15 @@ fn t12c_bad_github_credentials_are_not_a_missing_repo() {
     assert!(github_saved_token_is_corrupt("ghu_\nbroken"));
     assert!(github_saved_token_is_corrupt("ghu_short"));
     assert!(!github_saved_token_is_corrupt(""));
-    assert!(!github_saved_token_is_corrupt("ghu_testaccesstokenfixture"));
-    assert!(!github_saved_token_is_corrupt(
-        "github_pat_11AAAAAAA0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    ));
+    assert!(
+        github_saved_token_is_corrupt("ghu_testaccesstokenfixture"),
+        "a GitHub App user token is not an OAuth App session"
+    );
+    assert!(
+        github_saved_token_is_corrupt("github_pat_11AAAAAAA0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        "a fine-grained personal access token is not an OAuth App session"
+    );
+    assert!(!github_saved_token_is_corrupt("gho_testaccesstokenfixture"));
     assert!(github_git_error_is_bad_credentials(
         "too many redirects or authentication replays"
     ));
@@ -3192,7 +3118,7 @@ fn certify_cargo_audit_does_not_fetch() {
     assert!(status.success(), "certify offline unittest failed");
 }
 
-const REFRESHED_ACCESS: &str = "ghu_refreshedaccesstoken1";
+const REFRESHED_ACCESS: &str = "gho_refreshedaccesstoken1";
 const REFRESHED_REFRESH: &str = "ghr_refreshedrefreshtoken1";
 const SESSION_NOW: i64 = 1_700_000_000;
 

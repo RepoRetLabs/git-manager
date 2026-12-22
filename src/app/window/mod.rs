@@ -915,7 +915,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_refresh_issues: github_refresh_issues.clone(),
         github_open_pull: github_open_pull.clone(),
         github_repos: Rc::new(RefCell::new(Vec::new())),
-        github_installation_count: Rc::new(Cell::new(0)),
         github_repos_inflight: Rc::new(Cell::new(false)),
         github_repos_fetch_gen: Rc::new(Cell::new(0)),
         github_repos_network_ok: Rc::new(Cell::new(false)),

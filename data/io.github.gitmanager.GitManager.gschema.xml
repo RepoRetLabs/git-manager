@@ -92,11 +92,6 @@
       <summary>GitHub login</summary>
       <description>Public GitHub login for chrome (Signed in as …). Never a token, password, or key. Empty means signed out.</description>
     </key>
-    <key name="github-client-id" type="s">
-      <default>''</default>
-      <summary>OAuth App client ID</summary>
-      <description>Not shown in Preferences. The app ships a public client ID. This saved value is used only if that built-in ID is missing.</description>
-    </key>
     <key name="stop-automatic-archive-updates" type="b">
       <default>true</default>
       <summary>Stop automatic archive updates</summary>

@@ -22,9 +22,8 @@
 //! `{workdir}/.git-mgr/github/repos.json` (never tokens). Catalog About may be
 //! cached under `{workdir}/.git-mgr/github/catalog-about.json` (never tokens).
 //! Repository list merges `GET /user/repos` (all and
-//! private) with installation repositories and GraphQL
-//! `viewer.repositories(privacy:PRIVATE)` so GitHub App user tokens still
-//! surface private repos; extra list endpoints fail open. Fetch/Push may use
+//! private) with GraphQL `viewer.repositories(privacy:PRIVATE)`.
+//! Extra list endpoints fail open. Fetch/Push may use
 //! the libsecret access token for
 //! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
 //! An explicit GitHub action may POST `grant_type=refresh_token` when that
@@ -107,13 +106,12 @@ pub const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 /// Identity verify URL (transport GET target).
 pub const USER_URL: &str = "https://api.github.com/user";
 
-/// List repositories for the signed-in user (transport GET target).
-/// `visibility=all` is required for GitHub App user tokens to include private
-/// repos. Do not send `type=` together with `visibility` (API 422).
+/// List repositories for the signed-in OAuth user (transport GET target).
+/// Do not send `type=` together with `visibility` (API 422).
 pub const USER_REPOS_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name&visibility=all&affiliation=owner,collaborator,organization_member";
 
-/// Same as [`USER_REPOS_URL`] with `visibility=private`. GitHub App user tokens
-/// often omit private repos from `visibility=all`; this second list is merged.
+/// Same as [`USER_REPOS_URL`] with `visibility=private`. Merged so a private
+/// repository omitted from `visibility=all` is still listed.
 pub const USER_REPOS_PRIVATE_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name&visibility=private&affiliation=owner,collaborator,organization_member";
 
 /// Page size for [`USER_REPOS_URL`].
@@ -122,36 +120,16 @@ pub const USER_REPOS_PER_PAGE: usize = 100;
 /// Stop after this many `GET /user/repos` pages (500 repos).
 pub const USER_REPOS_MAX_PAGES: u32 = 5;
 
-/// List GitHub App installations the user access token can see.
-pub const USER_INSTALLATIONS_URL: &str = "https://api.github.com/user/installations?per_page=100";
-
-/// GraphQL endpoint. Refresh merges `viewer.repositories(privacy:PRIVATE)`
-/// because GitHub App user tokens often omit private rows from REST lists.
+/// GraphQL endpoint. The list also merges `viewer.repositories(privacy:PRIVATE)`.
 pub const GRAPHQL_URL: &str = "https://api.github.com/graphql";
 
-/// Exact GitHub.com page to configure / install this user’s GitHub Apps.
-pub const GITHUB_SETTINGS_APPS_URL: &str = "https://github.com/settings/apps";
-
-/// Exact GitHub.com page of apps installed on the signed-in account.
-pub const GITHUB_SETTINGS_INSTALLATIONS_URL: &str = "https://github.com/settings/installations";
-
-/// Copy when Sign in succeeded but the App is not installed on the account.
-pub const PRIVATE_REPOS_INSTALL_HINT: &str = "Private repositories need the GitHub App installed on this account with All repositories, and Repository Metadata (read). Then Sign out and Sign in.";
-
-/// Copy when the App is installed but the list still has no private rows.
-pub const PRIVATE_REPOS_GRANT_HINT: &str = "The GitHub App is installed but no private repositories were listed. Edit the installation, choose All repositories, then Sign out and Sign in.";
-
 /// `viewer.repositories` with owner and collaborator org affiliations.
-/// `privacy:PRIVATE` is the missing REST set for GitHub App user tokens.
 const VIEWER_PRIVATE_REPOS_QUERY: &str = concat!(
     "query($first:Int!,$after:String){viewer{repositories(first:$first,after:$after,",
     "privacy:PRIVATE,affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],",
     "ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER]){",
     "pageInfo{hasNextPage endCursor}nodes{name isPrivate owner{login} viewerPermission}}}}}"
 );
-
-/// Stop after this many `GET /user/installations` pages.
-pub const USER_INSTALLATIONS_MAX_PAGES: u32 = 5;
 
 /// Create a repository for the signed-in user (transport POST JSON target).
 pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";

@@ -1,6 +1,0 @@
-option(
-  'github-client-id',
-  type: 'string',
-  value: '',
-  description: 'Public OAuth App client ID baked into the app. Empty keeps the built-in ID. A non-empty value replaces it for a packager build.',
-)
