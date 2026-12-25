@@ -490,6 +490,17 @@ mod tests {
                 "{name} resolved to {path:?}, outside the git-manager icon theme"
             );
         }
+        let python = icon_file_path(&theme, "text-x-python");
+        assert!(
+            python
+                .components()
+                .any(|part| part.as_os_str() == "git-manager"),
+            "text-x-python resolved to {python:?}, outside the git-manager icon theme"
+        );
+        assert!(
+            python.ends_with("text-x-python.svg"),
+            "text-x-python resolved to {python:?}"
+        );
         let fallback = icon_file_path(&theme, "go-previous-symbolic");
         assert!(
             fallback

@@ -50,6 +50,12 @@ Copyright: GitHub, Inc.
 License: MIT
 Comment: Official GitHub Mark (Invertocat). Recolorable. GitHub is a trademark of GitHub, Inc.
 
+Files: data/icons/Adwaita/python/text-x-python.svg
+Copyright: 2026 Simple Icons Contributors
+License: CC0-1.0
+Comment: Python source mime mark. Path from Simple Icons (slug python).
+ Fill is Python blue (#3776AB). Installed as text-x-python.
+
 Files: src/build/vendor/hayro/*
  src/build/vendor/hayro/examples/*
  src/build/vendor/hayro/src/*

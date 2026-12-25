@@ -4,7 +4,7 @@ Comment=Icons shipped with Git Manager
 Example=folder
 Inherits=Adwaita
 Hidden=true
-Directories=scalable/actions,scalable/apps,scalable/categories,scalable/places,scalable/status,symbolic/apps
+Directories=scalable/actions,scalable/apps,scalable/categories,scalable/mimetypes,scalable/places,scalable/status,symbolic/apps
 
 [scalable/actions]
 Context=Actions
@@ -22,6 +22,13 @@ Type=Scalable
 
 [scalable/categories]
 Context=Categories
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+
+[scalable/mimetypes]
+Context=MimeTypes
 Size=16
 MinSize=8
 MaxSize=512

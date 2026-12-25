@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor install tree for the app ring and vendored symbolics, plus Adwaita noun-folder portability catalog. Open when adding a symbolic; not desktop or gschema.
-version: "1.1.6"
+version: "1.1.7"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../meson.build
   - ../../packaging/linux/debian/deb13/copyright
   - ./Adwaita/README.md
-last_updated: "2026-12-24"
+last_updated: "2026-12-25"
 ---
 
 # data/icons/
@@ -35,7 +35,7 @@ Installable icons. App artwork is original. Symbolic copies come from Adwaita (`
 |------|------|
 | `Adwaita/` | The only SVG tree in the repo. Windows and Mac sets can sit beside this folder later |
 | `git-manager/` | Theme index. Installed beside the copied SVGs under `share/icons/git-manager/` |
-| Installed `share/icons/git-manager/` | In-app lookup. The theme inherits Adwaita for a name this package does not ship. `Adwaita/object/lang-function-symbolic.svg` is not installed |
+| Installed `share/icons/git-manager/` | In-app lookup. The theme inherits Adwaita for a name this package does not ship. `text-x-python` is installed under `scalable/mimetypes`. `Adwaita/object/lang-function-symbolic.svg` is not installed |
 | Installed `share/icons/hicolor/` | Application icon for the desktop shell |
 
 ## When to add a sibling
@@ -48,6 +48,7 @@ Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list 
 
 | Version | Notes |
 |---------|--------|
+| 1.1.7 | `text-x-python` joins the catalog and installs as a mime icon (2026-12-25) |
 | 1.1.6 | Original `ruler-right-symbolic` for the still-image Measure button (2026-12-24) |
 | 1.1.5 | In-app icons install into the `git-manager` theme. Six Adwaita names join the catalog (2026-10-28) |
 | 1.1.4 | Do not install `lang-function-symbolic.svg`; GtkSourceView owns that hicolor path (2026-10-28) |

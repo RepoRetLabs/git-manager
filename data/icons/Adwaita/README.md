@@ -1,7 +1,7 @@
 ---
 title: "data/icons/Adwaita/"
 description: "Noun-folder icon source for Linux. Meson installs these files into the hicolor layout."
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - developers
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../meson.build
   - ../../../packaging/linux/debian/deb13/copyright
-last_updated: "2026-12-24"
+last_updated: "2026-12-25"
 ---
 
 # data/icons/Adwaita/
@@ -53,6 +53,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [list/](list/README.md) | 12 | Markdown list parents/commands and list add/remove. |
 | [navigation/](navigation/README.md) | 5 | Up, down, next, and pan disclose controls. |
 | [object/](object/README.md) | 8 | Markdown object inserts (table, rule, code) and object-select. |
+| [python/](python/README.md) | 1 | Python source mime mark (`text-x-python` for `.py`). |
 | [settings/](settings/README.md) | 4 | System, display, browser, and diagnostics glyphs. |
 | [sidebar/](sidebar/README.md) | 2 | Left/right sidebar show controls and Markdown Map. |
 | [spell/](spell/README.md) | 1 | Spell-check candidate glyph. |
@@ -64,7 +65,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | Source | Role in this catalog |
 |--------|----------------------|
 | This tree | The only SVG copies in the repo |
-| Installed `share/icons/git-manager/` | Meson writes these files into the `git-manager` icon theme. The app selects that theme, so these files win over Adwaita. `object/lang-function-symbolic.svg` is not installed |
+| Installed `share/icons/git-manager/` | Meson writes these files into the `git-manager` icon theme. The app selects that theme, so these files win over Adwaita. `python/text-x-python.svg` installs under `scalable/mimetypes`. `object/lang-function-symbolic.svg` is not installed |
 | Installed `share/icons/hicolor/` | Application icon only, so the desktop shell can find it |
 
 ## When to add a sibling
@@ -79,6 +80,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | `python/text-x-python.svg` is the `.py` mime mark. Simple Icons path, Python blue fill (2026-12-25) |
 | 1.0.5 | `view/ruler-right-symbolic.svg` is the still-image Measure button. Original glyph (2026-12-24) |
 | 1.0.4 | Six Adwaita names used by the app join the catalog. Install goes to the `git-manager` theme (2026-10-28) |
 | 1.0.3 | `object/lang-function-symbolic.svg` stays in the catalog and is not installed (2026-10-28) |

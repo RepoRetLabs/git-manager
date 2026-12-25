@@ -80,6 +80,11 @@ install_data(
 )
 
 install_data(
+  'icons/Adwaita/python/text-x-python.svg',
+  install_dir: get_option('datadir') / 'icons' / 'git-manager' / 'scalable' / 'mimetypes',
+)
+
+install_data(
   'icons/Adwaita/alert/dialog-information-symbolic.svg',
   'icons/Adwaita/alert/dialog-warning-symbolic.svg',
   'icons/Adwaita/alert/info-outline-symbolic.svg',
