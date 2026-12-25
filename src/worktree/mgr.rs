@@ -1,8 +1,10 @@
 //! Reserved `.git-mgr` directory at the worktree root.
 //!
 //! Continuity layout: [docs/project_build/git-mgr-dir.md]. Git status omits
-//! this tree. Files may list `.git-mgr`, `.git-mgr/data`, and paths under
-//! `data/` only. `github/`, `worklist/`, and `library.json` stay hidden.
+//! this tree except `.git-mgr/data`. Files may list `.git-mgr`,
+//! `.git-mgr/README.md`, and the `data/`, `keep/`, and `resource/` trees.
+//! `github/`, `worklist/`, `log/`, `library.json`, and any other top-level
+//! name stay hidden.
 //! App-managed writes (`src/github/cache.rs`, `src/library/cache.rs`,
 //! `src/library/archive_pref.rs`, `src/worktree/close_log.rs`,
 //! `src/worktree/pins.rs`, `src/worktree/undo.rs`, `src/worktree/data.rs`)
@@ -15,6 +17,15 @@ pub const GIT_MGR_DIR: &str = ".git-mgr";
 
 /// Permanent data directory directly under [`GIT_MGR_DIR`].
 pub const GIT_MGR_DATA: &str = "data";
+
+/// Free-form user files directly under [`GIT_MGR_DIR`].
+pub const GIT_MGR_KEEP: &str = "keep";
+
+/// Categorized user files directly under [`GIT_MGR_DIR`].
+pub const GIT_MGR_RESOURCE: &str = "resource";
+
+/// Generated description of this directory, directly under [`GIT_MGR_DIR`].
+pub const GIT_MGR_README: &str = "README.md";
 
 /// Close-failure logs directly under [`GIT_MGR_DIR`]. Created on first write.
 pub const GIT_MGR_LOG: &str = "log";
@@ -36,10 +47,10 @@ pub fn is_mgr_rel(rel: &Path) -> bool {
 
 /// Files may open this worktree-relative path.
 ///
-/// Allowed app paths are `.git-mgr`, `.git-mgr/data`, and anything under
-/// `data/`. `library.json`, `github/`, `worklist/`, other siblings, and a
-/// nested `.git-mgr` are refused. A path that does not touch `.git-mgr` is
-/// allowed here; `.git` stays a separate jail check.
+/// Allowed app paths are `.git-mgr`, `.git-mgr/README.md`, and anything under
+/// `data/`, `keep/`, or `resource/`. `library.json`, `github/`, `worklist/`,
+/// `log/`, other siblings, and a nested `.git-mgr` are refused. A path that
+/// does not touch `.git-mgr` is allowed here; `.git` stays a separate jail check.
 #[must_use]
 pub fn allow_files_rel(rel: &Path) -> bool {
     let Some(parts) = normal_parts(rel) else {
@@ -52,16 +63,19 @@ pub fn allow_files_rel(rel: &Path) -> bool {
         return false;
     }
     match parts.as_slice() {
-        [GIT_MGR_DIR] | [GIT_MGR_DIR, GIT_MGR_DATA] => true,
-        [GIT_MGR_DIR, GIT_MGR_DATA, rest @ ..] => rest.iter().all(|name| *name != GIT_MGR_DIR),
+        [GIT_MGR_DIR] | [GIT_MGR_DIR, GIT_MGR_README] => true,
+        [GIT_MGR_DIR, folder] if is_user_tree(folder) => true,
+        [GIT_MGR_DIR, folder, rest @ ..] if is_user_tree(folder) => {
+            rest.iter().all(|name| *name != GIT_MGR_DIR)
+        }
         _ => false,
     }
 }
 
-/// `.git-mgr` and `.git-mgr/data` themselves.
+/// `.git-mgr`, `data/`, `keep/`, and `resource/` themselves.
 ///
-/// Files may open them and may create, rename, and delete files under `data/`.
-/// It may not create, rename, or delete these two directory nodes.
+/// Files may open them and may create, rename, and delete files inside the
+/// three folders. It may not create, rename, or delete these directory nodes.
 #[must_use]
 pub fn files_dir_locked(rel: &Path) -> bool {
     let Some(parts) = normal_parts(rel) else {
@@ -69,8 +83,17 @@ pub fn files_dir_locked(rel: &Path) -> bool {
     };
     matches!(
         parts.as_slice(),
-        [GIT_MGR_DIR] | [GIT_MGR_DIR, GIT_MGR_DATA]
+        [GIT_MGR_DIR]
+            | [GIT_MGR_DIR, GIT_MGR_DATA]
+            | [GIT_MGR_DIR, GIT_MGR_KEEP]
+            | [GIT_MGR_DIR, GIT_MGR_RESOURCE]
     )
+}
+
+/// `data`, `keep`, or `resource`.
+#[must_use]
+pub fn is_user_tree(name: &str) -> bool {
+    matches!(name, GIT_MGR_DATA | GIT_MGR_KEEP | GIT_MGR_RESOURCE)
 }
 
 /// `{workdir}/.git-mgr`. Does not create the directory.
@@ -104,20 +127,30 @@ mod tests {
         assert!(allow_files_rel(Path::new(".git-mgr/data")));
         assert!(allow_files_rel(Path::new(".git-mgr/data/icon.svg")));
         assert!(allow_files_rel(Path::new(".git-mgr/data/nested/a.txt")));
+        assert!(allow_files_rel(Path::new(".git-mgr/keep")));
+        assert!(allow_files_rel(Path::new(".git-mgr/keep/note.txt")));
+        assert!(allow_files_rel(Path::new(".git-mgr/resource/maps/a.png")));
+        assert!(allow_files_rel(Path::new(".git-mgr/README.md")));
         assert!(!allow_files_rel(Path::new(".git-mgr/library.json")));
         assert!(!allow_files_rel(Path::new(".git-mgr/archive-auto.json")));
         assert!(!allow_files_rel(Path::new(".git-mgr/github")));
         assert!(!allow_files_rel(Path::new(".git-mgr/github/about.json")));
         assert!(!allow_files_rel(Path::new(".git-mgr/worklist/pins.json")));
+        assert!(!allow_files_rel(Path::new(".git-mgr/log/x.log")));
         assert!(!allow_files_rel(Path::new(".git-mgr/other")));
+        assert!(!allow_files_rel(Path::new(".git-mgr/NOTES.md")));
         assert!(!allow_files_rel(Path::new("src/.git-mgr/data/icon.svg")));
         assert!(!allow_files_rel(Path::new(
             ".git-mgr/data/../github/about.json"
         )));
         assert!(files_dir_locked(Path::new(".git-mgr")));
         assert!(files_dir_locked(Path::new(".git-mgr/data")));
+        assert!(files_dir_locked(Path::new(".git-mgr/keep")));
+        assert!(files_dir_locked(Path::new(".git-mgr/resource")));
         assert!(files_dir_locked(Path::new(".git-mgr/./data")));
         assert!(!files_dir_locked(Path::new(".git-mgr/data/icon.svg")));
+        assert!(!files_dir_locked(Path::new(".git-mgr/keep/note.txt")));
+        assert!(!files_dir_locked(Path::new(".git-mgr/README.md")));
         assert!(!files_dir_locked(Path::new("README.md")));
         assert!(!files_dir_locked(Path::new(".git-mgr/github")));
     }

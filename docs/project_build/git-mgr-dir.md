@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.47"
+version: "1.0.53"
 status: current
 audience:
   - ai-agents
@@ -17,7 +17,7 @@ related:
   - ../../src/worktree/undo.rs
   - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-12-21"
+last_updated: "2026-12-25"
 ---
 
 # Worktree `.git-mgr` directory
@@ -43,6 +43,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 
 ```
 {workdir}/.git-mgr/
+  README.md
   library.json
   archive-auto.json
   data/
@@ -51,6 +52,8 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
     about-pending.json
     clone.json
     icon.svg
+  keep/
+  resource/
   worklist/
     pins.json
     undo.json
@@ -63,7 +66,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 
 | Path | Function | Writer |
 |------|----------|--------|
-| `.git-mgr/` | Reserved root. Files lists only `data/`. Status lists `.git-mgr/data` and hides the rest. Staged data is set aside around Pull | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/` | Reserved root. Opening a repository creates `data/`, `keep/`, and `resource/`. Files lists this folder, `README.md` when that file exists, and those three trees. The Files list puts this folder first. Its menu starts with `Tracking: on | off`. The idle word and the bar are gray. The row has no check. New file, New folder, and Paste are omitted on this folder. Off hides every `.git-mgr` path from status, stage, and commit. On admits `data/**`, `keep/**`, `resource/**`, and `README.md`. The same split is written to `.git/info/exclude`. `.gitignore` is not written | App, on repository open |
 | `.git-mgr/log/` | Failed-save report, created on first use. Hidden from Files, status, and archives. Not committed. Repo-local writes participate in the operation lock; lock refusal uses the state-home fallback. | `close_log.rs` |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. Writes participate in the operation lock. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/archive-auto.json` | Update archive automatically for this repository. Absent means follow Preferences. Not packed, not fingerprinted. Writes/removal participate in the operation lock. | `src/library/archive_pref.rs` |
@@ -71,6 +74,9 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
 | `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening the file restores Undo/Redo in the same groups as the open editor when the bytes still match the saved baseline. A different baseline drops that path and keeps the file text. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
 | `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Files lists this folder and the files under it, and may open, edit, and save those files. Files may not create, rename, or delete this folder. Later features add files here. | `src/worktree/data.rs` |
+| `.git-mgr/keep/` | Free-form files the user wants kept with this repository. The app creates the folder and does not create children. Files may open, edit, and save files under it, and may not rename or delete this folder. A sibling the app did not name stays hidden. | App on open. The user writes the files |
+| `.git-mgr/resource/` | Categorized user files. The app creates this folder and no subfolder. Every file the user adds under it belongs to this tree. Files may not rename or delete this folder. | App on open. The user writes the files |
+| `.git-mgr/README.md` | Kit index of every folder Git Manager controls, including the hidden ones. Written on open when missing. Replaced when the bytes still equal a generated copy. A different file is left alone. This is not `data/README.md`. | `src/worktree/data.rs` on open |
 | `.git-mgr/data/README.md` | How-to generated from `src/app/help/repository_icon.md` with repository name, purpose, repo-relative icon path and GitHub slug. Open and **Change icon** create it only when missing and absent from HEAD and index; they never replace an existing file. **Icon info** separately writes a missing or banner-bearing file, then opens Markdown Preview. No local folder, tokens or cache paths. | Open worktree / **Change icon** / **Icon info** |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
@@ -85,8 +91,8 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, owner/name/clone_url/private/`pushed_at_unix`). An older file may still contain `installation_count`; that field is ignored. Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
 | `.git-mgr/github/catalog-about.json` | Signed-in catalog About map (`login`, slug → description / stars / watching / forks). Paints the Ctrl+Shift+O preview immediately; `GET /repos/…` runs only when that slug is missing. Never tokens. | After a successful catalog About GET |
 
-Files shows `.git-mgr/` with the Git Manager icon (the expander stays). The Files menu hides Rename and Delete for this folder and for `data/`.
-Files under `data/` can still be renamed or deleted.
+Files shows `.git-mgr/` with the Git Manager icon (the expander stays). The Files menu hides Rename and Delete for this folder and for `data/`, `keep/`, and `resource/`.
+Files under those three folders can still be renamed or deleted. `github/`, `worklist/`, `log/`, `library.json`, `archive-auto.json`, and any other top-level name stay out of Files.
 
 When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../SECURITY.md) if the trust class changes.
 
@@ -98,19 +104,19 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 |-------|------|
 | Public GitHub repo description and counts | Access/refresh tokens, `Authorization` headers, git credentials |
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
-| Lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`) | No User Files create/rename/delete of the `.git-mgr` or `data` directory nodes (`WorkdirError::AppDir`) |
+| Lists `.git-mgr`, `.git-mgr/README.md`, and files under `data/`, `keep/`, and `resource/` (`allow_files_rel`) | No User Files create/rename/delete of the `.git-mgr`, `data`, `keep`, or `resource` directory nodes (`WorkdirError::AppDir`). Other top-level names under `.git-mgr` stay hidden |
 | Versioned private clone state, operation lock and confirmed source-update recovery under `.git/git-manager/` | Other unapproved writes under `.git/` or outside the worktree |
-| Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded; with Git, recovery snapshots retain their captured app-cache/undo content | Export packs live `github/`, `library.json`, `archive-auto.json`, `worklist/undo.json`, or any token |
+| Export and archive pack `.git-mgr/data/**`, `keep/**`, `resource/**`, and `.git-mgr/README.md` even when untracked, excluded, or tracking is off; with Git, recovery snapshots retain their captured app-cache/undo content | Export packs live `github/`, `worklist/`, `log/`, `library.json`, `archive-auto.json`, `track.json`, junk top-level names, or any token |
 | Export follows an in-worktree symlink and stores the target bytes under the link path when that target is a normal push-parity file | Export emits a zip symlink entry, or packs a link target outside the worktree, under `.git/**`, under `.git-mgr/**`, or omitted by ignore or exclude |
 
-Status lists `.git-mgr/data` except an untracked app-generated README. Tracked, staged, conflicted, and user-owned README files remain visible. Other `.git-mgr` paths stay hidden unless they are conflicted. Staged `.git-mgr/data` is set aside around Pull and restored byte for byte.
+Tracking defaults to off. While it is off, status, stage, and commit omit every `.git-mgr` path. While it is on, they admit `data/**`, `keep/**`, `resource/**`, and `.git-mgr/README.md`. An untracked app-generated `data/README.md` stays out of status. Conflicted paths stay visible. Other `.git-mgr` paths stay hidden. Staged `.git-mgr/data` is set aside around Pull and restored byte for byte.
 
 Git Manager does not create commits for README generation or clone metadata. Automatic preparation does not untrack or overwrite existing tracked data. Explicit confirmed source replacement follows the [source-managed policy](../../CLI-GUIDE.md#source-managed-clones), including app-data paths.
-The file watch descends into `data/` only. User Files also refuse any path outside `data/`.
+The file watch descends into `data/`, `keep/`, and `resource/`. User Files refuse any other path under `.git-mgr`.
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. A user ignore cannot hide `.git-mgr/data`. The rules live in `src/git/status.rs`.
 
-Local archive zips are not stored here. They live in the visible `{projects}/archives/` directory for the projects folder that is selected now. Changing the projects folder lists only that folder's `archives/`. Zips in a previous projects folder stay on disk and show up again if that folder is selected. Each zip stores `.git-mgr/archive.json` (HEAD, worktree fingerprint, slug, remote URL with userinfo removed, date, app version). That file is not written into the worktree. Archive identity JSON is under the platform cache directory (`glib` user cache), keyed by realpath, mtime, size, and a version stamp. There is no sidecar next to the zip.
+Local archive zips are not stored here. They live in the visible `{projects}/archives/` directory for the projects folder that is selected now. Changing the projects folder lists only that folder's `archives/`. Zips in a previous projects folder stay on disk and show up again if that folder is selected. Each zip stores `.git-mgr/archive.json` (HEAD, worktree fingerprint, slug, remote URL with userinfo removed, date, app version, and the tracking switch). That file is not written into the worktree. A change under `data/`, `keep/`, `resource/`, or in `.git-mgr/README.md`, or a change of the tracking switch, marks the archive out of date. Restore writes the packed entries back and sets the switch to the recorded value. An older zip with no switch restores it off. `track.json` is not a zip entry. Archive identity JSON is under the platform cache directory (`glib` user cache), keyed by realpath, mtime, size, and a version stamp. There is no sidecar next to the zip.
 
 ## Cross-platform
 
@@ -124,6 +130,12 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.53 | Archives pack `data/**`, `keep/**`, `resource/**`, and `.git-mgr/README.md`. `archive.json` records the tracking switch. A pocket edit or a flip marks the archive out of date (2026-12-25) |
+| 1.0.52 | `.git-mgr` tracking row grays the idle word and the bar. The menu has no check column (2026-12-25) |
+| 1.0.51 | `.git-mgr` menu starts with a tracking check. New file, New folder, and Paste are omitted. That folder is first in Files (2026-12-25) |
+| 1.0.50 | `.git-mgr` tracking defaults off. The menu row is `Tracking: on \| off`. `.git/info/exclude` follows the switch (2026-12-25) |
+| 1.0.49 | `.git-mgr/README.md` is generated on open and replaced only while it still matches a generated copy (2026-12-25) |
+| 1.0.48 | Opening a repository creates `keep/` and `resource/`. Files lists those trees and `README.md` when it exists. Other top-level names stay hidden (2026-12-25) |
 | 1.0.47 | Catalog cache no longer stores `installation_count`. An older file's field is ignored (2026-12-21) |
 | 1.0.46 | Map source-update recovery artifacts and archive snapshot exception (2026-12-03) |
 | 1.0.45 | Preserve existing and tracked icon README on automatic preparation (2026-12-03) |

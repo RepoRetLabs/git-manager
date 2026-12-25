@@ -745,6 +745,7 @@ mod tests {
             .add_path(Path::new("new-name.txt"))
             .expect("stage new");
         index.write().expect("index write");
+        crate::worktree::mgr_track::flip(tmp.path()).expect("tracking");
 
         let status = crate::git::load_status(tmp.path()).expect("status");
         assert!(
@@ -814,6 +815,7 @@ mod tests {
         commit_file(&repo, ".git-mgr/data/keep.txt", "old\n");
         std::fs::write(workdir.join(".git-mgr/data/keep.txt"), "old\nnew\n").expect("data");
         std::fs::write(workdir.join(".git-mgr/github/cache.json"), "GITHUBCACHE\n").expect("cache");
+        crate::worktree::mgr_track::flip(tmp.path()).expect("tracking");
         let status = crate::git::load_status(tmp.path()).expect("status");
         assert!(status
             .entries

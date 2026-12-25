@@ -552,6 +552,9 @@ pub(crate) fn build_changes_pane(
     repo_tree_sync.set_widget_name("repo-tree-sync");
     repo_tree_sync.update_property(&[gtk::accessible::Property::Label("Repository search")]);
     let tree_paste = gio::SimpleAction::new("paste", None);
+    let tree_menu_new_file = gio::SimpleAction::new("new-file", None);
+    let tree_menu_new_folder = gio::SimpleAction::new("new-folder", None);
+    let tree_menu_tracking = gio::SimpleAction::new("tracking", None);
     let tree_filter = gtk::SearchEntry::builder()
         .placeholder_text("Filter files")
         .hexpand(true)
@@ -931,6 +934,9 @@ pub(crate) fn build_changes_pane(
         delete_file,
         repo_tree_sync,
         tree_paste,
+        tree_menu_new_file,
+        tree_menu_new_folder,
+        tree_menu_tracking,
         tree_menu,
         tree_menu_rel: Rc::new(RefCell::new(None)),
         expanded: Rc::new(RefCell::new(HashSet::new())),
@@ -1111,6 +1117,17 @@ pub(crate) fn show_tree_context(
     let zip_file = rel.is_some_and(|path| !is_dir && crate::worktree::compress::is_zip_name(path));
     let activate =
         rel.is_some_and(|path| is_dir && reload.changes.venv_cache.borrow().activates(path));
+    let tracking = (selected < 2)
+        .then_some(rel)
+        .flatten()
+        .filter(|path| *path == Path::new(crate::worktree::mgr::GIT_MGR_DIR))
+        .map(|_| {
+            reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .is_some_and(|root| crate::worktree::mgr_track::enabled(root))
+        });
     let model = tree_menu_model(
         target,
         pinned,
@@ -1119,6 +1136,7 @@ pub(crate) fn show_tree_context(
         create_only,
         zip_file,
         activate,
+        tracking,
     );
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();

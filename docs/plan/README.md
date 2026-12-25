@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.153"
+version: "1.0.155"
 status: current
 audience:
   - ai-agents
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [archive/git-mgr-pocket-v1](./archive/git-mgr-pocket-v1/README.md) | archived | `.git-mgr` keep and resource pockets, generated README, tracking toggle, and archive coverage. Package 0.7.6. Filed 2026-12-25 |
 | [archive/files-tree-v1](./archive/files-tree-v1/README.md) | archived | Files tree guide lines, terminal, GNOME Files, still-image measure, zip, and Python activate. Filed 2026-12-25 |
 | [archive/review-clean-v1](./archive/review-clean-v1/README.md) | archived | Title-bar Clean and card-menu Clean…. `recent-slot` is `a4078019`. `clean-ignored` is `a53c7faa` |
 | [archive/switch-quiet-v1](./archive/switch-quiet-v1/README.md) | archived | Switch tokens, open payload off the UI thread, idle clocks and buffers, window toasts, and no Repository data header button. `954cf142` |
@@ -110,6 +111,8 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.155 | `git-mgr-pocket-v1` is complete and archived. No open annex (2026-12-25) |
+| 1.0.154 | Registered `git-mgr-pocket-v1`. Open annex (2026-12-25) |
 | 1.0.153 | `files-tree-v1` is complete and archived. No open annex (2026-12-25) |
 | 1.0.151 | `review-clean-v1` is complete. No open annex (2026-12-19) |
 | 1.0.150 | `switch-quiet-v1` is complete and archived. No open annex (2026-12-19) |

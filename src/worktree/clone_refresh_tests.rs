@@ -187,6 +187,7 @@ fn diverged_pull_leaves_the_staged_icon_out_of_head() {
     commit_all(&dest, "local change");
     upstream_moves(src.path(), &dest);
     let icon = ".git-mgr/data/icon.svg";
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write(&dest, icon, "<svg/>\n");
     crate::git::stage_path(&dest, Path::new(icon)).expect("stage");
     assert!(pull_and_refresh(&dest, &FakeAbout::about("new", 1)).is_err());

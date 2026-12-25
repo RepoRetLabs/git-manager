@@ -8,7 +8,7 @@ Git Manager (`git-manager`, binary `git-mgr`, application ID `io.github.gitmanag
 
 The supported operating system is Debian. This map names no other operating system, package, or host module. The optional Nautilus extension is a separate package, built from `src/nautilus/`. GitHub network and the secret store run only for an explicit user action.
 
-Package version 0.7.5. Edition 2021. `rust-version` 1.92. License GPL-3.0-or-later.
+Package version 0.7.6. Edition 2021. `rust-version` 1.92. License GPL-3.0-or-later.
 
 ## Foundational documents
 
@@ -20,7 +20,7 @@ Package version 0.7.5. Edition 2021. `rust-version` 1.92. License GPL-3.0-or-lat
 
 ```text
 git-manager/
-├── Cargo.toml              # one package; resolver = "2"; edition 2021; rust-version 1.92; version 0.7.5; exclude src/build/vendor/hayro
+├── Cargo.toml              # one package; resolver = "2"; edition 2021; rust-version 1.92; version 0.7.6; exclude src/build/vendor/hayro
 ├── Cargo.lock              # committed
 ├── rustfmt.toml            # rustfmt
 ├── clippy.toml             # clippy allow and deny notes for the declared lint

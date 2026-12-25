@@ -2861,6 +2861,9 @@ fn read_repository_open(
         gate.status_entered
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    if branch_error.is_none() {
+        let _ = crate::worktree::mgr_track::sync(path);
+    }
     let mut status = if branch_error.is_none() {
         git::load_status(path).ok()
     } else {
@@ -2875,6 +2878,9 @@ fn read_repository_open(
     } else {
         None
     };
+    if branch_error.is_none() {
+        let _ = crate::worktree::data::ensure_user_pockets(path);
+    }
     let (stashes, stash_error, root_rows, root_error, ignore) = if branch_error.is_none() {
         open_tree_snapshot(path, excludes.as_ref(), expanded)
     } else {

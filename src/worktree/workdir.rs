@@ -1,7 +1,8 @@
 //! Worktree file tree: list, jail, create, delete, copy. No git hooks.
 //!
 //! Paths are relative to the open worktree. `.git` is never listed or a dest.
-//! `.git-mgr` lists only `data/` ([`super::mgr::allow_files_rel`]).
+//! `.git-mgr` lists `README.md` and the `data/`, `keep/`, and `resource/`
+//! trees ([`super::mgr::allow_files_rel`]).
 //! Listing is local filesystem only.
 
 use std::collections::{HashMap, HashSet};
@@ -247,6 +248,7 @@ pub enum TreeMenuItem {
     OpenFiles,
     OpenTerminal,
     Activate,
+    Tracking,
 }
 
 fn tree_menu_base(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
@@ -342,6 +344,15 @@ pub fn tree_menu_items_for(
     items
 }
 
+/// `.git-mgr` itself does not accept New file, New folder, or Paste.
+#[must_use]
+pub fn mgr_root_menu_disabled(item: TreeMenuItem) -> bool {
+    matches!(
+        item,
+        TreeMenuItem::NewFile | TreeMenuItem::NewFolder | TreeMenuItem::Paste
+    )
+}
+
 /// Locked `.git-mgr` and `data/` folders keep Copy and Paste and hide Rename and Delete.
 #[must_use]
 pub fn tree_menu_locked_hides(item: TreeMenuItem, locked_dir: bool) -> bool {
@@ -380,6 +391,7 @@ pub enum TreeMenuAction {
     OpenFiles,
     OpenTerminal,
     Activate,
+    Tracking,
 }
 
 #[must_use]
@@ -402,6 +414,7 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::OpenFiles => TreeMenuAction::OpenFiles,
         TreeMenuItem::OpenTerminal => TreeMenuAction::OpenTerminal,
         TreeMenuItem::Activate => TreeMenuAction::Activate,
+        TreeMenuItem::Tracking => TreeMenuAction::Tracking,
     }
 }
 
@@ -426,6 +439,7 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
         TreeMenuItem::OpenFiles => "tree.open-files",
         TreeMenuItem::OpenTerminal => "tree.open-terminal",
         TreeMenuItem::Activate => "tree.activate",
+        TreeMenuItem::Tracking => "tree.tracking",
     }
 }
 
@@ -1556,7 +1570,8 @@ fn skip_name(name: &str) -> bool {
 }
 
 /// List filter. `.git` stays hidden. `.git-mgr` shows only where
-/// [`super::mgr::allow_files_rel`] allows (`data/` and its children).
+/// [`super::mgr::allow_files_rel`] allows (`README.md`, `data/`, `keep/`,
+/// `resource/`, and their children).
 fn skip_listed(parent_rel: &Path, name: &str) -> bool {
     if name == ".git" || super::compress::is_partial_name(name) {
         return true;
@@ -1578,10 +1593,19 @@ fn refuse_mgr_dir_mutation(rel: &Path) -> Result<(), WorkdirError> {
 }
 
 fn sort_nodes(nodes: &mut [TreeNode]) {
-    nodes.sort_by(|a, b| match (a.is_dir, b.is_dir) {
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    let rank = |node: &TreeNode| {
+        if node.name == super::mgr::GIT_MGR_DIR {
+            0
+        } else if node.is_dir {
+            1
+        } else {
+            2
+        }
+    };
+    nodes.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
 }
 
@@ -1602,8 +1626,8 @@ pub(crate) fn reset_list_children_calls() {
 }
 
 /// Immediate children of `rel`. Omits `.git`. At the worktree root, includes
-/// `.git-mgr`. Listing `.git-mgr` emits only `data`. Does not follow
-/// escaping dir symlinks.
+/// `.git-mgr`. Listing `.git-mgr` emits `README.md`, `data`, `keep`, and
+/// `resource` when those names exist. Does not follow escaping dir symlinks.
 pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, WorkdirError> {
     #[cfg(test)]
     LIST_CHILDREN_CALLS.fetch_add(1, Ordering::SeqCst);

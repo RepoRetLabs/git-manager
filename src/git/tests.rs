@@ -3612,6 +3612,7 @@ fn mgr_data_edit_is_a_status_row() {
     let path = dest.join(".git-mgr/data/about.json");
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
     std::fs::write(&path, "{\"dirty\":true}\n").expect("write");
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     let status = load_status(&dest).expect("status");
     assert_eq!(
         status
@@ -6111,6 +6112,7 @@ fn bare_main_has(bare: &Path, rel: &str) -> bool {
 fn mgr_data_is_staged_committed_and_pushed() {
     let (bare, work) = repo_with_bare_origin();
     let dir = work.path();
+    crate::worktree::mgr_track::flip(dir).expect("tracking");
     write_rel(dir, ".git-mgr/data/about.json", "{\"about\":\"x\"}\n");
     stage_path(dir, Path::new(".git-mgr/data/about.json")).expect("stage");
     let status = load_status(dir).expect("status");
@@ -6137,7 +6139,10 @@ fn internal_mgr_files_stay_out_of_status() {
     }
     let status = load_status(dir).expect("status");
     let paths: Vec<&str> = status.entries.iter().map(|e| e.path.as_str()).collect();
-    assert_eq!(paths, [".git-mgr/data/icon.svg"]);
+    assert!(
+        paths.iter().all(|path| !path.starts_with(".git-mgr")),
+        "tracking is off, so data stays out: {paths:?}"
+    );
 }
 
 #[test]
@@ -6176,6 +6181,7 @@ fn generated_readme_is_not_in_status_or_stage_all() {
 fn readme_status_keeps_user_owned_and_staged_files() {
     let (_bare, work) = repo_with_bare_origin();
     let dir = work.path();
+    crate::worktree::mgr_track::flip(dir).expect("tracking");
     let readme = ".git-mgr/data/README.md";
     write_rel(dir, readme, "user-owned README\n");
     assert!(load_status(dir)
@@ -6242,6 +6248,7 @@ fn generated_readme_symlink_remains_visible() {
     std::fs::create_dir_all(dir.join(".git-mgr/data")).expect("data directory");
     std::os::unix::fs::symlink("../../target.txt", dir.join(".git-mgr/data/README.md"))
         .expect("symlink");
+    crate::worktree::mgr_track::flip(dir).expect("tracking");
     assert!(
         load_status(dir)
             .expect("status")
@@ -6287,6 +6294,7 @@ fn conflicted_generated_readme_remains_visible() {
 fn mgr_data_tracked_despite_user_ignore() {
     let (bare, work) = repo_with_bare_origin();
     let dir = work.path();
+    crate::worktree::mgr_track::flip(dir).expect("tracking");
     write_rel(dir, ".gitignore", ".git-mgr/\n*.svg\n");
     write_rel(dir, ".git-mgr/data/icon.svg", "<svg/>\n");
     write_rel(dir, ".git-mgr/github/about.json", "{}\n");
@@ -6369,6 +6377,7 @@ fn unstaged_mgr_data_does_not_block_pull() {
 fn stage_mgr_data_reports_index_lock() {
     let (_bare, work) = repo_with_bare_origin();
     let dir = work.path();
+    crate::worktree::mgr_track::flip(dir).expect("tracking");
     let rel = ".git-mgr/data/about.json";
     write_rel(dir, rel, "{}\n");
     let lock = dir.join(".git/index.lock");
@@ -6566,6 +6575,7 @@ fn pull_merge_keeps_staged_mgr_data_out_of_the_commit() {
     commit_rel(&dest, "mine.txt", "mine\n", 1_800_004_160);
     fetch_remote(&dest, "origin", None).expect("fetch");
     let rel = ".git-mgr/data/about.json";
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write_rel(&dest, rel, "{\"staged\":true}\n");
     stage_path(&dest, Path::new(rel)).expect("stage");
     let staged = staged_blob(&dest, rel).expect("staged");
@@ -6585,6 +6595,7 @@ fn pull_ff_keeps_staged_mgr_data_staged() {
     commit_rel(origin.path(), "theirs.txt", "theirs\n", 1_800_004_200);
     fetch_remote(&dest, "origin", None).expect("fetch");
     let rel = ".git-mgr/data/about.json";
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write_rel(&dest, rel, "{\"staged\":true}\n");
     stage_path(&dest, Path::new(rel)).expect("stage");
     let staged = staged_blob(&dest, rel).expect("staged");
@@ -6601,6 +6612,7 @@ fn pull_refuses_staged_data_that_upstream_changed() {
     let other = ".git-mgr/data/notes.json";
     commit_rel(origin.path(), rel, "{\"theirs\":true}\n", 1_800_004_300);
     fetch_remote(&dest, "origin", None).expect("fetch");
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write_rel(&dest, rel, "{\"mine\":true}\n");
     write_rel(&dest, other, "{}\n");
     stage_path(&dest, Path::new(rel)).expect("stage");
@@ -6628,6 +6640,7 @@ fn conflicted_pull_restages_data_into_the_open_merge() {
     commit_rel(&dest, "shared.txt", "mine\n", 1_800_004_460);
     fetch_remote(&dest, "origin", None).expect("fetch");
     let rel = ".git-mgr/data/about.json";
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write_rel(&dest, rel, "{\"staged\":true}\n");
     stage_path(&dest, Path::new(rel)).expect("stage");
     let staged = staged_blob(&dest, rel).expect("staged");
@@ -6667,6 +6680,7 @@ fn chooser_fixture(merge: bool) -> (tempfile::TempDir, tempfile::TempDir, PathBu
         commit_rel(&dest, "mine.txt", "mine\n", 1_800_005_060);
     }
     fetch_remote(&dest, "origin", None).expect("fetch");
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     write_rel(&dest, CHOOSER_REL, "{\"mine\":true}\n");
     stage_path(&dest, Path::new(CHOOSER_REL)).expect("stage");
     let mine = staged_blob(&dest, CHOOSER_REL).expect("staged");
@@ -6918,6 +6932,7 @@ fn linked_pull_keeps_merge_with_resolved_clone_json() {
     let pulled = pull_upstream(&dest);
     assert!(matches!(pulled, Ok(PullResult::Conflicts)), "{pulled:?}");
     write_rel(&dest, MGR_CLONE, "{\"source\":\"resolved\"}\n");
+    crate::worktree::mgr_track::flip(&dest).expect("tracking");
     stage_path(&dest, Path::new(MGR_CLONE)).expect("resolve");
     let resolved = staged_blob(&dest, MGR_CLONE).expect("resolved");
     let again = pull_upstream(&dest);

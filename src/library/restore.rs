@@ -360,6 +360,10 @@ pub fn extract_archive(zip_path: &Path, dest: &Path) -> Result<RestoreReport, Re
         }
     }
     seal_private_clone_dir(&dest_root)?;
+    // A zip without a manifest keeps the current unpack and does not write a switch.
+    if let Ok(manifest) = crate::pack::manifest::read_manifest(zip_path) {
+        crate::worktree::mgr_track::apply(dest, manifest.tracking)?;
+    }
     Ok(RestoreReport {
         restored,
         skipped_links,
@@ -662,6 +666,35 @@ mod tests {
         assert_eq!(report.restored, 1);
         assert_eq!(fs::read(dest.join("keep.txt")).expect("read"), b"yes");
         assert!(report.skipped_links.is_empty());
+        assert!(!dest.join(".git-mgr").join("track.json").exists());
+    }
+
+    #[test]
+    fn restore_applies_the_recorded_tracking_switch() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let zip_path = tmp.path().join("demo.zip");
+        let manifest = r#"{"head":"abc","fingerprint":"def","slug":"","remote_url":"","date":"2026-12-25T00:00:00Z","app_version":"0.7.5","tracking":true}"#;
+        {
+            let file = File::create(&zip_path).expect("create");
+            let mut writer = ZipWriter::new(file);
+            writer
+                .start_file(".git-mgr/archive.json", SimpleFileOptions::default())
+                .expect("manifest");
+            writer.write_all(manifest.as_bytes()).expect("json");
+            writer
+                .start_file(".git-mgr/keep/note.txt", SimpleFileOptions::default())
+                .expect("note");
+            writer.write_all(b"keep-note").expect("bytes");
+            writer.finish().expect("finish");
+        }
+        let dest = tmp.path().join("out");
+        extract_archive(&zip_path, &dest).expect("extract");
+        assert_eq!(
+            fs::read(dest.join(".git-mgr/keep/note.txt")).expect("note"),
+            b"keep-note"
+        );
+        assert!(crate::worktree::mgr_track::enabled(&dest));
+        assert!(!dest.join(".git-mgr/github").exists());
     }
 
     #[test]

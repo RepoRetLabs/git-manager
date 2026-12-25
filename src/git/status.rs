@@ -160,7 +160,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         if entry.status() == git2::Status::WT_NEW && generated_readme(repo, path) {
             continue;
         }
-        if hidden_app_path(path) && !entry.status().contains(git2::Status::CONFLICTED) {
+        if hidden_app_path(repo, path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         if entry.status().contains(git2::Status::IGNORED) {
@@ -176,7 +176,7 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         } else {
             (path.to_string(), None)
         };
-        if hidden_app_path(&row_path) && !entry.status().contains(git2::Status::CONFLICTED) {
+        if hidden_app_path(repo, &row_path) && !entry.status().contains(git2::Status::CONFLICTED) {
             continue;
         }
         entries.push(StatusEntry {
@@ -227,7 +227,8 @@ pub(crate) fn has_uncommitted_mgr_change(repo: &git2::Repository) -> Result<bool
             return false;
         }
         entry.status().intersects(tracked_change)
-            || (entry.status().contains(git2::Status::WT_NEW) && path.starts_with(".git-mgr/data/"))
+            || (entry.status().contains(git2::Status::WT_NEW)
+                && crate::worktree::mgr_track::admits(repo.workdir(), path))
     }))
 }
 
@@ -238,11 +239,10 @@ fn skip_app_metadata_path(path: &str) -> bool {
     path == ".git-mgr" || path.starts_with(".git-mgr/")
 }
 
-/// `.git-mgr/data/**` is shared repo data and is a normal status row
-/// (clone doc L41). Everything else under `.git-mgr` (`github/`,
-/// `worklist/`, `library.json`) stays local and hidden.
-fn hidden_app_path(path: &str) -> bool {
-    skip_app_metadata_path(path) && !path.starts_with(MGR_DATA_PREFIX)
+/// `.git-mgr` stays out of status unless tracking is on and the path is
+/// `data/**`, `keep/**`, `resource/**`, or `README.md`.
+fn hidden_app_path(repo: &git2::Repository, path: &str) -> bool {
+    skip_app_metadata_path(path) && !crate::worktree::mgr_track::admits(repo.workdir(), path)
 }
 
 const MGR_DATA_PREFIX: &str = ".git-mgr/data/";
@@ -276,6 +276,9 @@ fn push_ignored_mgr_data(
     let Some(workdir) = repo.workdir() else {
         return Ok(());
     };
+    if !crate::worktree::mgr_track::enabled(workdir) {
+        return Ok(());
+    }
     if !workdir.join(MGR_DATA_PREFIX).is_dir() {
         return Ok(());
     }
@@ -467,6 +470,11 @@ pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
 fn stage_path_locked(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
+    if !crate::worktree::mgr_track::admits(repo.workdir(), &rel.to_string_lossy()) {
+        return Err(git2::Error::from_str(
+            "That path stays out of Git until tracking is on.",
+        ));
+    }
     let mut index = repo.index()?;
     stage_rel(&repo, &mut index, &rel)?;
     index.write()?;

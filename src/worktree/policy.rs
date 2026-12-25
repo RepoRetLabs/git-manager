@@ -319,14 +319,15 @@ pub fn disk_refresh_action(dirty: bool, buffer: &str, disk: &str) -> DiskRefresh
 }
 
 /// Directory names a worktree file watch must not descend into.
-/// `.git-mgr` is not in this list: the watch enters it and then keeps only
-/// `data/` ([`worktree_watch_skips_rel`]).
+/// `.git-mgr` is not in this list: the watch enters it and then keeps
+/// `data/`, `keep/`, and `resource/` ([`worktree_watch_skips_rel`]).
 #[must_use]
 pub fn worktree_watch_skips(name: &str) -> bool {
     matches!(name, ".git" | "target" | "node_modules")
 }
 
-/// Skip a worktree-relative watch path. Descends into `.git-mgr/data` only.
+/// Skip a worktree-relative watch path. Descends into `.git-mgr/data`,
+/// `.git-mgr/keep`, and `.git-mgr/resource` only.
 #[must_use]
 pub fn worktree_watch_skips_rel(rel: &Path) -> bool {
     for component in rel.components() {

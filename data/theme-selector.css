@@ -1099,13 +1099,12 @@ list.repo-tree > row.commit-file {
   min-height: 0;
   padding: 0;
 }
-list.repo-tree .files-tree-guide {
-  color: @borders;
-}
+list.repo-tree .files-tree-guide,
 list.repo-tree > row.commit-file.selected .files-tree-guide,
 list.repo-tree > row.commit-file.drop-hover .files-tree-guide,
-list.repo-tree > row.commit-file.nav-cursor .files-tree-guide {
-  color: @accent_fg_color;
+list.repo-tree > row.commit-file.nav-cursor .files-tree-guide,
+list.repo-tree > row.commit-file:hover .files-tree-guide {
+  color: @borders;
 }
 list.repo-tree button.files-folder-arrow,
 list.repo-tree button.files-folder-arrow:hover,

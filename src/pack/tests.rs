@@ -216,6 +216,105 @@ fn forced_data_is_stored_first_even_when_excluded() {
 }
 
 #[test]
+fn pockets_pack_for_an_owned_repo_and_a_clone_with_tracking_off_or_on() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let owned = tmp.path().join("owned");
+    fs::create_dir(&owned).expect("owned");
+    let repo = init_repo(&owned);
+    commit_file(&repo, "keep.txt", "kept\n");
+    drop(repo);
+    write_pockets(&owned);
+    let owned_zip = tmp.path().join("owned.zip");
+    stage_worktree(&owned, &owned_zip)
+        .expect("owned")
+        .publish()
+        .expect("publish owned");
+    assert_pockets(&owned_zip);
+
+    crate::worktree::mgr_track::flip(&owned).expect("tracking");
+    let owned_on = tmp.path().join("owned-on.zip");
+    stage_worktree(&owned, &owned_on)
+        .expect("owned on")
+        .publish()
+        .expect("publish owned on");
+    assert_pockets(&owned_on);
+
+    let origin = tmp.path().join("origin");
+    fs::create_dir(&origin).expect("origin");
+    let origin_repo = init_repo(&origin);
+    commit_file(&origin_repo, "keep.txt", "kept\n");
+    drop(origin_repo);
+    let cloned = tmp.path().join("cloned");
+    let url = format!("file://{}", origin.canonicalize().expect("canon").display());
+    git2::Repository::clone(&url, &cloned).expect("clone");
+    write_pockets(&cloned);
+    let clone_zip = tmp.path().join("clone.zip");
+    stage_archive(&cloned, &clone_zip)
+        .expect("clone archive")
+        .publish()
+        .expect("publish clone");
+    assert_pockets(&clone_zip);
+    let manifest = crate::pack::manifest::read_manifest(&clone_zip).expect("manifest");
+    assert!(!manifest.tracking);
+    crate::worktree::mgr_track::flip(&cloned).expect("clone tracking");
+    let clone_on = tmp.path().join("clone-on.zip");
+    stage_archive(&cloned, &clone_on)
+        .expect("clone on")
+        .publish()
+        .expect("publish clone on");
+    assert_pockets(&clone_on);
+    let manifest = crate::pack::manifest::read_manifest(&clone_on).expect("manifest on");
+    assert!(manifest.tracking);
+}
+
+fn write_pockets(root: &Path) {
+    let mgr = root.join(mgr::GIT_MGR_DIR);
+    fs::create_dir_all(mgr.join("data")).expect("data");
+    fs::write(mgr.join("data").join("icon.svg"), b"<svg/>").expect("icon");
+    fs::create_dir_all(mgr.join("keep").join("nested")).expect("keep");
+    fs::write(
+        mgr.join("keep").join("nested").join("note.txt"),
+        b"keep-note",
+    )
+    .expect("note");
+    fs::create_dir_all(mgr.join("resource")).expect("resource");
+    fs::write(mgr.join("resource").join("sheet.txt"), b"resource-sheet").expect("sheet");
+    fs::write(mgr.join("README.md"), b"index\n").expect("readme");
+    fs::create_dir_all(mgr.join("github")).expect("github");
+    fs::write(mgr.join("github").join("repos.json"), b"SECRET_CACHE").expect("cache");
+    fs::create_dir_all(mgr.join("worklist")).expect("worklist");
+    fs::write(mgr.join("worklist").join("pins.json"), b"pins").expect("pins");
+    fs::create_dir_all(mgr.join("log")).expect("log");
+    fs::write(mgr.join("log").join("fail.txt"), b"log").expect("log file");
+    fs::write(mgr.join("library.json"), b"lib").expect("library");
+    fs::write(mgr.join("archive-auto.json"), b"auto").expect("auto");
+    fs::write(mgr.join("junk.txt"), b"junk").expect("junk");
+    // Present on disk, and not a valid switch, so tracking stays off.
+    // The file itself must still stay out of the zip.
+    fs::write(mgr.join("track.json"), b"not-json").expect("track");
+}
+
+fn assert_pockets(dest: &Path) {
+    let names = read_zip(dest);
+    assert!(names.has(".git-mgr/data/icon.svg"));
+    assert!(names.has(".git-mgr/keep/nested/note.txt"));
+    assert!(names.has(".git-mgr/resource/sheet.txt"));
+    assert!(names.has(".git-mgr/README.md"));
+    assert!(!names.has(".git-mgr/github/repos.json"));
+    assert!(!names.has(".git-mgr/worklist/pins.json"));
+    assert!(!names.has(".git-mgr/log/fail.txt"));
+    assert!(!names.has(".git-mgr/library.json"));
+    assert!(!names.has(".git-mgr/archive-auto.json"));
+    assert!(!names.has(".git-mgr/junk.txt"));
+    assert!(!names.has(".git-mgr/track.json"));
+    assert_eq!(
+        entry_bytes(dest, ".git-mgr/keep/nested/note.txt"),
+        b"keep-note"
+    );
+    assert!(!secret_in_zip(dest, "SECRET_CACHE"));
+}
+
+#[test]
 fn sanitized_git_omits_hooks_logs_and_tokens() {
     let (tmp, dest) = fixture();
     let staged = stage_worktree(tmp.path(), &dest).expect("stage");

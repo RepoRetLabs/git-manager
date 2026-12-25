@@ -3,7 +3,7 @@
 
 project(
   'git-manager',
-  version: '0.7.5',
+  version: '0.7.6',
   meson_version: '>= 1.3.0',
   license: 'GPL-3.0-or-later',
   default_options: [

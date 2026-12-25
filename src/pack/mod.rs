@@ -1,9 +1,10 @@
 //! Zip export of one repository.
 //!
 //! Membership is a sanitized `.git/` directory, the push-parity worktree
-//! (honors `.gitignore` and exclude), and a forced `.git-mgr/data/**`.
-//! Caches, `worklist/undo.json`, and OAuth tokens stay out. Data files are
-//! stored first. The write is a temp file in the destination directory,
+//! (honors `.gitignore` and exclude), and `.git-mgr/data/**`, `keep/**`,
+//! `resource/**`, and `README.md`. Caches, `worklist/undo.json`, and OAuth
+//! tokens stay out. Data files are stored first. The write is a temp file
+//! in the destination directory,
 //! then a rename. The window packs with [`stage_export`] off the GTK thread.
 
 mod closed;
@@ -203,9 +204,9 @@ impl Drop for StagedPack {
 /// How much Git history an export keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackScope {
-    /// Sanitized `.git/` plus the worktree and `.git-mgr/data/**`.
+    /// Sanitized `.git/` plus the worktree and the packed `.git-mgr` pockets.
     Full,
-    /// Worktree and `.git-mgr/data/**` only.
+    /// Worktree and the packed `.git-mgr` pockets only.
     WithoutGit,
 }
 
@@ -243,7 +244,7 @@ fn stage_archive_locked(workdir: &Path, dest: &Path) -> Result<StagedPack, PackE
             git::verify_backup_history(&repo, oid)?;
         }
     }
-    let fingerprint = manifest::fingerprint_of(&planned, &backup_refs)?;
+    let fingerprint = manifest::fingerprint_of(workdir, &planned, &backup_refs)?;
     let json = manifest::to_json(&manifest::compose(workdir, &repo, &fingerprint))?;
     planned.insert(
         manifest::MANIFEST_ZIP_PATH.to_string(),

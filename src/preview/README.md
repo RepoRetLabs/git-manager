@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, preview jail and SVG checks, the preview registry, raster and SVG pixels drawn off the window, read-only Markdown and text, a binary fallback, GTK-free media kind and caps, raster decode, Fit/Fill/zoom-menu layout, markdown IR, and collapsed-row gutters. Raster uses the image crate; SVG uses resvg; PDF uses hayro. Texture upload and the URI opener are the Linux host. Not WebKit.
-version: "1.0.59"
+version: "1.0.60"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-24"
+last_updated: "2026-12-25"
 ---
 
 # src/preview/
@@ -68,7 +68,7 @@ the repository still opens in the app. Annotations stay drawn.
 | `pdf_links.rs` | PDF link parse and review text. Hidden links are skipped. A page destination jumps. Web Open needs a host, no text before @, and no hidden or control characters in the address that would open. The warning still names the real host. Mail Open allows only to, cc, bcc, subject, and body. A link with no page is copy-only. Other actions stay in the review and do not run |
 | `link_review.rs` | The address uses the theme monospace font and whole-line scroll. The scrollbar stays visible. No own background. Theme colours. `focus_dialog_start` owns dialog starting focus |
 
-`safety.rs` jails files with `allow_files_rel` (`.git-mgr/data/**` only). A Markdown link outside the repository opens only after the review, and that Open call comes through the Linux host launcher.
+`safety.rs` jails files with `allow_files_rel` (`.git-mgr/README.md` and the `data/`, `keep/`, and `resource/` trees). A Markdown link outside the repository opens only after the review, and that Open call comes through the Linux host launcher.
 A raster file past its cap opens from the Linux host launcher after the jail check. `safety_tests.rs` classifies schemes and refuses `..` and absolute paths.
 Tests can record a launch instead of asking the system to open it.
 

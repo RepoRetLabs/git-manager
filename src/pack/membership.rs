@@ -1,10 +1,15 @@
-//! Worktree membership: push-parity files plus forced `.git-mgr/data/**`.
+//! Worktree membership: push-parity files plus the packed `.git-mgr` pockets.
+//!
+//! Archives and exports always include `.git-mgr/data/**`, `.git-mgr/keep/**`,
+//! `.git-mgr/resource/**`, and `.git-mgr/README.md`, whether or not tracking
+//! is on. `github/`, `worklist/`, `log/`, `library.json`, `archive-auto.json`,
+//! `track.json`, and any other top-level name stay out.
 //!
 //! A worktree symlink is followed and stored as the target's bytes under the
 //! link's path. Directory links copy the target tree. The canonical path of
 //! each directory link is remembered so a cycle stops. A target is skipped
 //! when it lies outside the worktree, under `.git/`, under `.git-mgr/`
-//! (including `data/`, which is packed on its own), or when push-parity
+//! (the pockets are packed by their own walk), or when push-parity
 //! ignore rules would omit it. Broken and unreadable links are skipped.
 //! Zip names use `/`.
 
@@ -30,14 +35,15 @@ pub(crate) fn collect(
         root,
         repo,
     };
-    // Changed and untracked paths. `load_status` omits `.git-mgr` and ignored
-    // files, so data/ is collected separately.
+    // Changed and untracked paths. `load_status` omits `.git-mgr` unless
+    // tracking is on, and `insert_worktree` skips that tree either way.
+    // The pockets are collected by their own walk.
     let listed = git::load_status(workdir)?;
     for entry in listed.entries {
         insert_worktree(workdir, &entry.path, dest, false, &mut bag)?;
     }
     insert_status_paths(workdir, repo, dest, &mut bag)?;
-    insert_data(workdir, &mut bag)?;
+    insert_pockets(workdir, &mut bag)?;
     let skipped = bag.skipped.into_iter().collect();
     Ok((bag.planned, skipped))
 }
@@ -98,25 +104,59 @@ fn insert_worktree(
     place(bag, &zip_path, &abs, store, &mut stack, false)
 }
 
-fn insert_data(workdir: &Path, bag: &mut Bag<'_>) -> Result<(), PackError> {
-    let rel = PathBuf::from(mgr::GIT_MGR_DIR).join(mgr::GIT_MGR_DATA);
+/// `data/**`, `keep/**`, `resource/**`, and `.git-mgr/README.md`.
+///
+/// Directory nodes are not zip entries. `data/**` stays stored. The other
+/// pocket files are deflated with the rest of the worktree.
+fn insert_pockets(workdir: &Path, bag: &mut Bag<'_>) -> Result<(), PackError> {
+    insert_tree(workdir, mgr::GIT_MGR_DATA, true, bag)?;
+    insert_tree(workdir, mgr::GIT_MGR_KEEP, false, bag)?;
+    insert_tree(workdir, mgr::GIT_MGR_RESOURCE, false, bag)?;
+    insert_readme(workdir, bag)
+}
+
+fn insert_tree(
+    workdir: &Path,
+    folder: &str,
+    store: bool,
+    bag: &mut Bag<'_>,
+) -> Result<(), PackError> {
+    let rel = PathBuf::from(mgr::GIT_MGR_DIR).join(folder);
     let abs = workdir.join(&rel);
     if !mgr::allow_files_rel(&rel) {
         return Ok(());
     }
     let zip_path = zip_path(&rel)?;
     let mut stack = HashSet::new();
-    // The data directory itself is not a zip entry. Walk its children.
     let meta = match fs::symlink_metadata(&abs) {
         Ok(meta) => meta,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
         Err(err) => return Err(err.into()),
     };
     if meta.file_type().is_symlink() {
-        return place(bag, &zip_path, &abs, true, &mut stack, false);
+        return place(bag, &zip_path, &abs, store, &mut stack, false);
     }
     if meta.is_dir() {
-        walk_dir(bag, &abs, &zip_path, true, &mut stack, false)?;
+        walk_dir(bag, &abs, &zip_path, store, &mut stack, false)?;
+    }
+    Ok(())
+}
+
+fn insert_readme(workdir: &Path, bag: &mut Bag<'_>) -> Result<(), PackError> {
+    let rel = PathBuf::from(mgr::GIT_MGR_DIR).join(mgr::GIT_MGR_README);
+    let abs = workdir.join(&rel);
+    if !mgr::allow_files_rel(&rel) {
+        return Ok(());
+    }
+    let zip_path = zip_path(&rel)?;
+    let mut stack = HashSet::new();
+    let meta = match fs::symlink_metadata(&abs) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    if meta.is_file() || meta.file_type().is_symlink() {
+        place(bag, &zip_path, &abs, false, &mut stack, false)?;
     }
     Ok(())
 }
@@ -245,7 +285,7 @@ fn walk_dir(
 /// True when a resolved link target must not be packed.
 ///
 /// `.git/**` would bypass sanitized config. `.git-mgr/**` would pack caches
-/// or a second copy of `data/`. Ignored and excluded paths stay out, matching
+/// or a second copy of a pocket. Ignored and excluded paths stay out, matching
 /// push-parity status. A tracked file that happens to match an ignore rule
 /// is kept.
 fn link_target_denied(bag: &Bag<'_>, canon: &Path) -> bool {

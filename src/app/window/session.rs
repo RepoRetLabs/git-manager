@@ -947,6 +947,9 @@ pub(crate) struct ChangesPane {
     /// Repository search for the Files list. The trash button is not on this bar.
     pub(crate) repo_tree_sync: gtk::ToggleButton,
     pub(crate) tree_paste: gio::SimpleAction,
+    pub(crate) tree_menu_new_file: gio::SimpleAction,
+    pub(crate) tree_menu_new_folder: gio::SimpleAction,
+    pub(crate) tree_menu_tracking: gio::SimpleAction,
     pub(crate) tree_menu: gtk::PopoverMenu,
     /// Row under the pointer when the Files context menu opened (`None` for empty space or after non-menu actions).
     pub(crate) tree_menu_rel: Rc<RefCell<Option<PathBuf>>>,

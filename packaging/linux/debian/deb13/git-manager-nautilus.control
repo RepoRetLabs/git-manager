@@ -1,6 +1,6 @@
 Package: git-manager-nautilus
 Source: git-manager
-Version: 0.7.5
+Version: 0.7.6
 Section: gnome
 Priority: optional
 Architecture: all

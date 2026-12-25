@@ -307,6 +307,17 @@ fn t5_list_children_skips_git_and_sorts_dirs_first() {
     assert_eq!(mgr.len(), 1);
     assert_eq!(mgr[0].name, "data");
     assert!(mgr[0].is_dir);
+    fs::write(tmp.path().join(".git-mgr/README.md"), "map\n").expect("mgr readme");
+    fs::create_dir_all(tmp.path().join(".git-mgr/keep/notes")).expect("keep");
+    fs::write(tmp.path().join(".git-mgr/keep/notes/a.txt"), "a\n").expect("note");
+    fs::create_dir_all(tmp.path().join(".git-mgr/resource/maps")).expect("resource");
+    fs::create_dir_all(tmp.path().join(".git-mgr/log")).expect("log");
+    fs::create_dir_all(tmp.path().join(".git-mgr/junk")).expect("junk");
+    let mgr = list_children(tmp.path(), Path::new(".git-mgr")).expect("pockets");
+    let names: Vec<&str> = mgr.iter().map(|node| node.name.as_str()).collect();
+    assert_eq!(names, ["data", "keep", "resource", "README.md"]);
+    let notes = list_children(tmp.path(), Path::new(".git-mgr/keep/notes")).expect("notes");
+    assert!(notes.iter().any(|node| node.name == "a.txt"));
     let data = list_children(tmp.path(), Path::new(".git-mgr/data")).expect("data kids");
     assert!(data.iter().any(|n| n.name == "icon.svg" && !n.is_dir));
     let files = list_all_files(tmp.path()).expect("files");
@@ -320,6 +331,10 @@ fn t5_list_children_skips_git_and_sorts_dirs_first() {
         .iter()
         .all(|path| path.file_name().and_then(|name| name.to_str()) != Some("library.json")));
     assert_eq!(kids[0].name, ".git-mgr");
+    fs::create_dir(tmp.path().join("aaa")).expect("aaa");
+    let pinned = list_children(tmp.path(), Path::new("")).expect("pinned");
+    assert_eq!(pinned[0].name, ".git-mgr");
+    assert!(pinned.iter().any(|node| node.name == "aaa"));
     assert_eq!(kids[1].name, "src");
     assert!(kids[1].is_dir);
     assert!(kids.iter().any(|n| n.name == "README.md" && !n.is_dir));
@@ -396,6 +411,30 @@ fn t7_create_refuses_git_dotdot_empty_and_overwrite() {
         create_dir(tmp.path(), Path::new(".git-mgr"), "data"),
         Err(WorkdirError::AppDir)
     ));
+    assert!(matches!(
+        create_dir(tmp.path(), Path::new(".git-mgr"), "keep"),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        create_dir(tmp.path(), Path::new(".git-mgr"), "resource"),
+        Err(WorkdirError::AppDir)
+    ));
+    fs::create_dir_all(tmp.path().join(".git-mgr/keep")).expect("keep");
+    fs::create_dir_all(tmp.path().join(".git-mgr/resource")).expect("resource");
+    let kept = create_file(tmp.path(), Path::new(".git-mgr/keep"), "note.txt").expect("keep note");
+    assert_eq!(kept, PathBuf::from(".git-mgr/keep/note.txt"));
+    let nested = create_dir(tmp.path(), Path::new(".git-mgr/resource"), "maps").expect("maps");
+    assert_eq!(nested, PathBuf::from(".git-mgr/resource/maps"));
+    assert!(matches!(
+        delete_path(tmp.path(), Path::new(".git-mgr/keep")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        rename_path(tmp.path(), Path::new(".git-mgr/resource"), "stuff"),
+        Err(WorkdirError::AppDir)
+    ));
+    delete_path(tmp.path(), &kept).expect("delete keep note");
+    delete_path(tmp.path(), &nested).expect("delete maps");
     let note = create_file(tmp.path(), Path::new(".git-mgr/data"), "note.txt").expect("note");
     assert_eq!(note, PathBuf::from(".git-mgr/data/note.txt"));
     write_file(tmp.path(), &note, "hello").expect("save");
@@ -961,6 +1000,21 @@ fn t3_tree_selected_css_uses_accent() {
     let block = &block[..end];
     assert!(block.contains("@accent_bg_color"));
     assert!(block.contains("@accent_fg_color"));
+    let guide = CSS
+        .find("list.repo-tree .files-tree-guide,")
+        .expect("tree guide color");
+    let guide_end = CSS[guide..]
+        .find("list.repo-tree button.files-folder-arrow")
+        .expect("folder arrow after the tree line");
+    let guide_css = &CSS[guide..guide + guide_end];
+    assert!(
+        guide_css.contains("color: @borders"),
+        "the tree line stays the border color on a selected row"
+    );
+    assert!(
+        !guide_css.contains("@accent"),
+        "the tree line does not take the selection color"
+    );
     assert!(
         !block.contains('#'),
         "repo-tree highlight must not hardcode RGB"
@@ -1731,6 +1785,10 @@ fn t9_tree_menu_maps_to_existing_actions() {
         tree_menu_action(TreeMenuItem::Properties),
         TreeMenuAction::Properties
     );
+    assert!(mgr_root_menu_disabled(TreeMenuItem::NewFile));
+    assert!(mgr_root_menu_disabled(TreeMenuItem::NewFolder));
+    assert!(mgr_root_menu_disabled(TreeMenuItem::Paste));
+    assert!(!mgr_root_menu_disabled(TreeMenuItem::Copy));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW
         .find("fn handle_tree_menu")

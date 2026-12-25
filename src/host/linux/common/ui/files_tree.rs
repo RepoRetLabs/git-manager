@@ -15,9 +15,9 @@ use gtk::gio;
 use gtk::gio::prelude::{IconExt, InputStreamExt};
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::glib::prelude::{IsA, StaticType, ToValue, ToVariant};
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EntryExt, EventControllerExt, GestureExt,
+    AdjustmentExt, BoxExt, ButtonExt, Cast, EditableExt, EntryExt, EventControllerExt, GestureExt,
     GtkWindowExt, ListBoxRowExt, PopoverExt, TextViewExt, ToggleButtonExt, WidgetExt,
     WidgetExtManual,
 };
@@ -633,8 +633,18 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
         ));
         group.add_action(&action);
     };
-    add("new-file", workdir::TreeMenuItem::NewFile);
-    add("new-folder", workdir::TreeMenuItem::NewFolder);
+    reload.changes.tree_menu_new_file.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| handle_tree_menu(&reload, workdir::TreeMenuItem::NewFile)
+    ));
+    reload.changes.tree_menu_new_folder.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| handle_tree_menu(&reload, workdir::TreeMenuItem::NewFolder)
+    ));
+    group.add_action(&reload.changes.tree_menu_new_file);
+    group.add_action(&reload.changes.tree_menu_new_folder);
     add("compress", workdir::TreeMenuItem::Compress);
     add("extract", workdir::TreeMenuItem::Extract);
     add("copy", workdir::TreeMenuItem::Copy);
@@ -666,6 +676,12 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     add("open-files", workdir::TreeMenuItem::OpenFiles);
     add("open-terminal", workdir::TreeMenuItem::OpenTerminal);
     add("activate", workdir::TreeMenuItem::Activate);
+    reload.changes.tree_menu_tracking.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| flip_mgr_tracking(&reload)
+    ));
+    group.add_action(&reload.changes.tree_menu_tracking);
     reload
         .changes
         .files_page
@@ -783,6 +799,7 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::OpenFiles => open_tree_in_files(reload),
         workdir::TreeMenuAction::OpenTerminal => open_tree_in_terminal(reload),
         workdir::TreeMenuAction::Activate => open_tree_activate(reload),
+        workdir::TreeMenuAction::Tracking => flip_mgr_tracking(reload),
     }
     reload.changes.tree_menu_rel.replace(None);
 }
@@ -1444,11 +1461,29 @@ pub(crate) fn tree_menu_model(
     create_only: bool,
     zip_file: bool,
     activate: bool,
+    tracking: Option<bool>,
 ) -> gio::Menu {
     let menu = gio::Menu::new();
+    if let Some(on) = tracking {
+        let section = gio::Menu::new();
+        let item = gio::MenuItem::new(
+            Some(&crate::worktree::mgr_track::tracking_menu_markup(on)),
+            Some(workdir::tree_menu_action_name(
+                workdir::TreeMenuItem::Tracking,
+            )),
+        );
+        // GTK reads `use-markup` as a string. A boolean is ignored.
+        // A stateful action would reserve the check column on every row.
+        item.set_attribute_value("use-markup", Some(&"yes".to_variant()));
+        section.append_item(&item);
+        menu.append_section(None, &section);
+    }
     let mut section = gio::Menu::new();
     let mut last_kind = None;
     for &item in &workdir::tree_menu_items_for(target, folder_has_children, zip_file, activate) {
+        if tracking.is_some() && workdir::mgr_root_menu_disabled(item) {
+            continue;
+        }
         if workdir::tree_menu_locked_hides(item, locked_dir) {
             continue;
         }
@@ -1477,6 +1512,7 @@ pub(crate) fn tree_menu_model(
             | workdir::TreeMenuItem::OpenFiles
             | workdir::TreeMenuItem::OpenTerminal => 7,
             workdir::TreeMenuItem::Activate => 7,
+            workdir::TreeMenuItem::Tracking => 8,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
@@ -1501,11 +1537,26 @@ pub(crate) fn tree_menu_model(
             workdir::TreeMenuItem::OpenFiles => "Open in Files",
             workdir::TreeMenuItem::OpenTerminal => "Open in Terminal",
             workdir::TreeMenuItem::Activate => workdir::ACTIVATE_MENU_LABEL,
+            workdir::TreeMenuItem::Tracking => crate::worktree::mgr_track::TRACKING_MENU_LABEL,
         };
         section.append(Some(label), Some(workdir::tree_menu_action_name(item)));
     }
     menu.append_section(None, &section);
     menu
+}
+
+fn flip_mgr_tracking(reload: &HistoryReload) {
+    let Some(root) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    if current_tree_rel(reload).as_deref() != Some(Path::new(crate::worktree::mgr::GIT_MGR_DIR)) {
+        return;
+    }
+    if crate::worktree::mgr_track::flip(&root).is_err() {
+        reload.post_toast(adw::Toast::new("Could not change tracking."));
+        return;
+    }
+    refresh_changes(reload);
 }
 
 pub(crate) fn sync_repo_tab(reload: &HistoryReload, status: &git::WorktreeStatus, first: bool) {
@@ -13920,7 +13971,7 @@ mod open_in_files_tests {
     fn expand_collapse_menu_shows_only_for_a_folder_with_children() {
         let labels = |target, children| {
             menu_labels(&tree_menu_model(
-                target, false, false, children, false, false, false,
+                target, false, false, children, false, false, false, None,
             ))
         };
         let folder = labels(workdir::TreeMenuTarget::Folder, true);
@@ -13944,6 +13995,7 @@ mod open_in_files_tests {
             false,
             false,
             false,
+            None,
         ));
         let open_at = sections
             .iter()
@@ -13966,6 +14018,7 @@ mod open_in_files_tests {
             false,
             false,
             true,
+            None,
         ));
         assert_eq!(
             live[open_at],
@@ -13983,6 +14036,7 @@ mod open_in_files_tests {
             false,
             false,
             false,
+            None,
         ));
         assert_eq!(
             empty_sections.last().map(Vec::as_slice),
@@ -14013,6 +14067,7 @@ mod open_in_files_tests {
             false,
             false,
             false,
+            None,
         ));
         let zip_sections = menu_sections(&tree_menu_model(
             workdir::TreeMenuTarget::File,
@@ -14022,6 +14077,7 @@ mod open_in_files_tests {
             false,
             true,
             false,
+            None,
         ));
         assert_eq!(
             zip_sections.first().map(Vec::as_slice),
@@ -14034,6 +14090,39 @@ mod open_in_files_tests {
                 .as_slice()
             )
         );
+        let tracked_menu = tree_menu_model(
+            workdir::TreeMenuTarget::Folder,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            Some(false),
+        );
+        let tracked = menu_labels(&tracked_menu);
+        assert_eq!(
+            tracked.first().map(String::as_str),
+            Some(crate::worktree::mgr_track::tracking_menu_markup(false).as_str())
+        );
+        {
+            use gtk::gio::prelude::MenuModelExt;
+            use gtk::prelude::Cast;
+            let section = tracked_menu
+                .upcast_ref::<gio::MenuModel>()
+                .item_link(0, gio::MENU_LINK_SECTION)
+                .expect("tracking section");
+            assert_eq!(
+                section
+                    .item_attribute_value(0, "use-markup", None)
+                    .and_then(|value| value.str().map(str::to_string)),
+                Some("yes".to_string())
+            );
+        }
+        assert!(!tracked.iter().any(|label| label == "New file"));
+        assert!(!tracked.iter().any(|label| label == "New folder"));
+        assert!(!tracked.iter().any(|label| label == "Paste"));
+        assert!(!folder.iter().any(|label| label == "Tracking: on | off"));
         let open_file_at = file_sections
             .iter()
             .position(|section| section.iter().any(|label| label == "Open"))

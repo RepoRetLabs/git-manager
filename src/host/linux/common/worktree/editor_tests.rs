@@ -2525,6 +2525,12 @@ fn autosave_mtime_mismatch_skips_the_write() {
     assert!(!worktree_watch_skips_rel(Path::new(".git-mgr")));
     assert!(!worktree_watch_skips_rel(Path::new(".git-mgr/data")));
     assert!(!worktree_watch_skips_rel(Path::new(
+        ".git-mgr/keep/note.txt"
+    )));
+    assert!(!worktree_watch_skips_rel(Path::new(".git-mgr/resource")));
+    assert!(worktree_watch_skips_rel(Path::new(".git-mgr/log/x.log")));
+    assert!(worktree_watch_skips_rel(Path::new(".git-mgr/junk")));
+    assert!(!worktree_watch_skips_rel(Path::new(
         ".git-mgr/data/icon.svg"
     )));
     assert!(worktree_watch_skips("target"));

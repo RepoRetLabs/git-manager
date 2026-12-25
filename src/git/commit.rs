@@ -569,6 +569,7 @@ fn commit_index_locked(path: &Path, message: &str) -> Result<String, git2::Error
     if index.has_conflicts() {
         return Err(git2::Error::from_str("index has conflicts"));
     }
+    omit_mgr_paths(&repo, &mut index)?;
     let tree_id = index.write_tree()?;
     let tree = repo.find_tree(tree_id)?;
     let sig = repo.signature()?;
@@ -598,4 +599,39 @@ fn commit_index_locked(path: &Path, message: &str) -> Result<String, git2::Error
     }
     let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
     Ok(oid.to_string())
+}
+
+/// Staged `.git-mgr` paths the tracking switch does not admit leave this commit.
+fn omit_mgr_paths(repo: &git2::Repository, index: &mut git2::Index) -> Result<(), git2::Error> {
+    let workdir = repo.workdir();
+    let omitted: Vec<String> = index
+        .iter()
+        .filter_map(|entry| {
+            let path = std::str::from_utf8(&entry.path).ok()?;
+            if crate::worktree::mgr_track::admits(workdir, path) {
+                None
+            } else {
+                Some(path.to_string())
+            }
+        })
+        .collect();
+    if omitted.is_empty() {
+        return Ok(());
+    }
+    let head = repo.head().ok().and_then(|head| head.peel_to_tree().ok());
+    for rel in omitted {
+        let path = Path::new(&rel);
+        if let Some(tree) = &head {
+            if let Ok(entry) = tree.get_path(path) {
+                let blob = repo.find_blob(entry.id())?;
+                let mode = u32::try_from(entry.filemode()).unwrap_or(0o100644);
+                let index_entry = super::conflict::buffer_index_entry(path, mode)?;
+                index.add_frombuffer(&index_entry, blob.content())?;
+                continue;
+            }
+        }
+        index.remove_path(path)?;
+    }
+    index.write()?;
+    Ok(())
 }

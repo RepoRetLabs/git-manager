@@ -37,6 +37,8 @@ pub struct ArchiveManifest {
     pub remote_url: String,
     pub date: String,
     pub app_version: String,
+    /// Tracking switch at pack time. Absent in an older zip means off.
+    pub tracking: bool,
 }
 
 /// How the live worktree compares with its archive zip.
@@ -204,6 +206,7 @@ pub(crate) fn compose(
         remote_url,
         date: format_utc(unix),
         app_version: APP_VERSION.to_string(),
+        tracking: crate::worktree::mgr_track::enabled(workdir),
     }
 }
 
@@ -215,6 +218,7 @@ pub(crate) fn to_json(manifest: &ArchiveManifest) -> Result<String, PackError> {
         "remote_url": manifest.remote_url,
         "date": manifest.date,
         "app_version": manifest.app_version,
+        "tracking": manifest.tracking,
     });
     serde_json::to_string(&body)
         .map_err(|err| PackError::Io(io::Error::new(io::ErrorKind::InvalidData, err.to_string())))
@@ -225,7 +229,7 @@ pub fn live_fingerprint(workdir: &Path) -> Result<String, PackError> {
     let repo = git::open_repository(workdir)?;
     let (mut planned, _) = membership::collect(workdir, &repo, Path::new(""))?;
     super::gitdir::collect_clone_state(&repo, &mut planned)?;
-    fingerprint_of(&planned, &repair_backup_refs(&repo)?)
+    fingerprint_of(workdir, &planned, &repair_backup_refs(&repo)?)
 }
 
 pub(crate) fn repair_backup_refs(
@@ -247,6 +251,7 @@ pub(crate) fn repair_backup_refs(
 }
 
 pub(crate) fn fingerprint_of(
+    workdir: &Path,
     planned: &BTreeMap<String, Planned>,
     backup_refs: &[(String, String)],
 ) -> Result<String, PackError> {
@@ -265,6 +270,14 @@ pub(crate) fn fingerprint_of(
         };
         rows.push((norm, oid.to_string()));
     }
+    // The switch is not a zip entry. A flip still changes this fingerprint.
+    let mark = if crate::worktree::mgr_track::enabled(workdir) {
+        b"on" as &[u8]
+    } else {
+        b"off"
+    };
+    let tracking_oid = git2::Oid::hash_object(git2::ObjectType::Blob, mark)?;
+    rows.push((".git-mgr/tracking".to_string(), tracking_oid.to_string()));
     rows.extend_from_slice(backup_refs);
     fingerprint_rows(&rows).map_err(PackError::from)
 }
@@ -381,6 +394,10 @@ fn parse_manifest(buf: &[u8]) -> Result<ArchiveManifest, ManifestError> {
         remote_url: field("remote_url").ok_or(ManifestError::Unreadable)?,
         date: field("date").ok_or(ManifestError::Unreadable)?,
         app_version: field("app_version").ok_or(ManifestError::Unreadable)?,
+        tracking: value
+            .get("tracking")
+            .and_then(|item| item.as_bool())
+            .unwrap_or(false),
     })
 }
 
@@ -423,6 +440,7 @@ mod tests {
             remote_url: "ssh://example.invalid/acme/app.git".to_string(),
             date: "2026-10-06T00:00:00Z".to_string(),
             app_version: APP_VERSION.to_string(),
+            tracking: false,
         }
     }
 
@@ -642,6 +660,84 @@ mod tests {
         assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
         let _ = std::fs::remove_file(&zip);
         assert_eq!(classify(&repo, &projects), ArchiveFreshness::NotArchived);
+    }
+
+    #[test]
+    fn pocket_edits_and_the_tracking_switch_mark_the_archive_stale() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let repo = tmp.path().join("demo");
+        std::fs::create_dir(&repo).expect("repo");
+        git2::Repository::init(&repo).expect("init");
+        std::fs::write(repo.join("keep.txt"), b"one").expect("file");
+        let mgr = repo.join(".git-mgr");
+        std::fs::create_dir_all(mgr.join("keep")).expect("keep");
+        std::fs::write(mgr.join("keep").join("note.txt"), b"note").expect("note");
+        std::fs::create_dir_all(mgr.join("resource")).expect("resource");
+        std::fs::write(mgr.join("resource").join("sheet.txt"), b"sheet").expect("sheet");
+        std::fs::write(mgr.join("README.md"), b"index\n").expect("readme");
+        let projects = tmp.path().join("projects");
+        let zip = crate::library::archive_write::write_verified_archive(&repo, &projects)
+            .expect("archive");
+        let manifest = read_manifest(&zip).expect("manifest");
+        assert!(!manifest.tracking);
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::Current);
+        std::fs::write(mgr.join("keep").join("note.txt"), b"note2").expect("edit keep");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
+        crate::library::archive_write::write_verified_archive(&repo, &projects).expect("keep");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::Current);
+        std::fs::write(mgr.join("README.md"), b"index changed\n").expect("edit readme");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
+        crate::library::archive_write::write_verified_archive(&repo, &projects).expect("readme");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::Current);
+        std::fs::write(mgr.join("resource").join("sheet.txt"), b"sheet2").expect("edit resource");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
+        let _zip = crate::library::archive_write::write_verified_archive(&repo, &projects)
+            .expect("resource");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::Current);
+        crate::worktree::mgr_track::flip(&repo).expect("flip");
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::OutOfDate);
+        let zip = crate::library::archive_write::write_verified_archive(&repo, &projects)
+            .expect("switch");
+        assert!(read_manifest(&zip).expect("on").tracking);
+        assert_eq!(classify(&repo, &projects), ArchiveFreshness::Current);
+        let restored = tmp.path().join("restored");
+        crate::library::restore::extract_archive(&zip, &restored).expect("restore");
+        assert_eq!(
+            std::fs::read(restored.join(".git-mgr/keep/note.txt")).expect("note"),
+            b"note2"
+        );
+        assert_eq!(
+            std::fs::read(restored.join(".git-mgr/resource/sheet.txt")).expect("sheet"),
+            b"sheet2"
+        );
+        assert_eq!(
+            std::fs::read(restored.join(".git-mgr/README.md")).expect("readme"),
+            b"index changed\n"
+        );
+        assert!(crate::worktree::mgr_track::enabled(&restored));
+        assert!(!restored.join(".git-mgr/track.json").is_symlink());
+    }
+
+    #[test]
+    fn older_manifest_without_tracking_reads_as_off() {
+        let manifest = sample("abc", "def");
+        let json = to_json(&manifest).expect("json");
+        let mut value: serde_json::Value = serde_json::from_str(&json).expect("value");
+        value.as_object_mut().expect("object").remove("tracking");
+        let stripped = serde_json::to_string(&value).expect("stripped");
+        let file = tempfile::NamedTempFile::new().expect("temp");
+        {
+            let mut writer = zip::ZipWriter::new(File::create(file.path()).expect("create"));
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            writer.start_file(MANIFEST_ZIP_PATH, opts).expect("start");
+            use std::io::Write;
+            writer.write_all(stripped.as_bytes()).expect("write");
+            writer.finish().expect("finish");
+        }
+        let read = read_manifest(file.path()).expect("read");
+        assert!(!read.tracking);
+        assert_eq!(read.head, "abc");
     }
 
     #[test]
